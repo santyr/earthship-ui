@@ -1,13 +1,13 @@
 [Unit]
-Description=Earthship bounded Primal thermal reply collector (release-gated)
+Description=Earthship authenticated thermal confirmations and bounded follow-ups
 
 [Service]
 Type=oneshot
 UMask=0077
 Environment=PYTHONDONTWRITEBYTECODE=1
-Environment=PYTHONPATH=/home/sat/.local/libexec/earthship-thermal/primal-v2/code
-EnvironmentFile=/home/sat/.config/hex/thermal-primal.env
-ExecStart=/home/sat/.local/libexec/earthship-thermal/primal-v1/venv/bin/python /home/sat/.local/libexec/earthship-thermal/primal-v2/code/thermal_primal.py --poll-replies --policy /home/sat/.config/hex/thermal-primal/policy.json --routes /home/sat/.config/hex/thermal-primal/routes.json --state-dir /home/sat/.local/state/thermal-primal --nak ${EARTHSHIP_PRIMAL_NAK} --nak-sha256 ${EARTHSHIP_PRIMAL_NAK_SHA256} --nak-version ${EARTHSHIP_PRIMAL_NAK_VERSION}
+Environment=PYTHONPATH=/home/sat/.local/libexec/earthship-thermal/primal-v3/code
+EnvironmentFile=/home/sat/.config/hex/thermal-primal-followup.env
+ExecStart=/home/sat/.local/libexec/earthship-thermal/primal-v1/venv/bin/python /home/sat/.local/libexec/earthship-thermal/primal-v3/run-recurring.py --run --profile /home/sat/.config/hex/thermal-primal/recurring-v3-profile.json --profile-sha256 a714bfedc5195eac83dc694991564a165eb0da34e6c2f131effa3612ae44efe8
 TimeoutStartSec=360
 TimeoutStopSec=10
 KillMode=control-group
@@ -18,7 +18,5 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 StandardOutput=journal
 StandardError=journal
 
-# No Install section: only the separately reviewed timer schedules this unit.
-# Do not install/start until exact signer, routes, storage and restore gates pass.
-# v2 code includes the successful authenticated trial's default-sink fix.
-# The unchanged v1 venv supplies the two hash-pinned dependencies only.
+# Render with the independently pinned, recovered private release profile.
+# Only thermal-primal.timer schedules this unit. No actuator or operator key.
