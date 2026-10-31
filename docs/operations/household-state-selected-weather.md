@@ -137,3 +137,60 @@ and publisher integration, atmospheric diagnostic migration, native reverse
 rollout, one-owner retirement and the rest of S00–S22 remain open. The public
 range metadata is close to its size bound; normalize repeated point references
 before extending the public root further.
+
+## Lossless compact lineage for bounded publication
+
+The optional compact representation is
+`earthship-selected-weather-model-lineage/v2`, carried inside the existing
+weather-view v2 and forecast-bundle v2. Default construction and original expanded
+lineage v1 validation remain unchanged for replay. Source/model/admission triples
+are stored once in a sorted, unique table (at most 32 entries). Each displayed
+point references one entry with a bounded integer. Unused, duplicate, unordered,
+unknown and malformed references are rejected before the original point/model/
+source/clock checks. Nothing is removed from raw or local values and quantiles.
+
+Both Python validation and browser readers expand the references losslessly.
+The browser verifies the original wire identities first, keeps the wire object
+unchanged, and caches the validated expanded interpretation. Weather and
+production-range readers keep the original IDs and expiry; expiry withholds
+both views without a legacy fallback. Native range ordering is now checked in
+the browser as well as Python.
+
+The retained **22:40:15 UTC** production issue was rebuilt from its exact original
+component receipt, numerical parents, prepared production product and provider.
+It used its original computation/publication clocks. The complete root shrank
+from **491,382 to 393,232 bytes**, saving **98,150 bytes**, with all 447 displayed
+points and eight existing models retained. Its ten references expand exactly to
+the original lineage. Detail, source/model clocks, all numerical products and the
+snapshot are exactly equal. This is a representation replay, not a new forecast,
+new model, sensor acquisition or production publication.
+
+The actual retained root also passed the browser wire parser and weather/range
+selectors: ten weather days, 447 range rows, eight models, cached expanded detail
+and original expiry. Private replay packet:
+`artifacts/shared-selected-weather-compact-20261031.local/ed4b17ade3fd7b5a5f43d92c52f2e07c93a62f70869118101a74b1dab146142d.compact-replay.json`.
+The Node consumer result is retained alongside it as `CONSUMER_REPLAY.json`.
+
+Verification passed 42 backend tests and 14 subtests in 71.97 seconds under the
+existing 90-second admission, and 76 frontend weather, wire identity, range,
+chart and detail checks. The Python-generated compact fixture additionally
+covers original float encodings and malformed-but-reidentified references.
+No resource bound was enlarged. This completes the metadata-normalization
+subtask, not publication-owner integration, live migration or writer retirement.
+
+A second unpublished reconstruction used the actual charger-aware **23:40:15
+UTC** native parents. It retained all eight registered models (720 fitted of
+724 total original rows), exact existing production-detail parity and ten days.
+The complete compact root was **391,899 bytes**. Its browser wire-reader replay
+verified 445 displayed range rows and the original Float derived field/expiry
+as well as eight models, ten days and original weather expiry. The first current
+consumer probe incorrectly reused the earlier origin's 447-row expectation; it
+was retained, and a second probe checked membership against the current issue's
+actual displayed temperature/wind-mean targets. No model or public source was
+changed by that correction.
+
+The current-parent packet is
+`artifacts/shared-selected-weather-compact-20261031.local/0775dd09e9698de57fffa8ec9d316b185a5e926926f86e56b4a675a43e93fd30.production.json`;
+`CURRENT_CONSUMER_REPLAY.json` records the consumer check. This is still source
+reconstruction evidence. Current production source selection and the shared
+weather publication owner have not changed.

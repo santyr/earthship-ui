@@ -38,20 +38,20 @@ def _source(value,known,origin):
     return value['snapshot_sha256']
 
 
-def build_weather_view(*,provider,native_forecast,input_snapshot_id,scenario_id='baseline',computed_at,available_at,valid_until,production=None,production_available_by=None):
+def build_weather_view(*,provider,native_forecast,input_snapshot_id,scenario_id='baseline',computed_at,available_at,valid_until,production=None,production_available_by=None,compact_lineage=False):
     from weather_learning.native_forecast import validate_native_forecast
     from weather_learning.provider import ProviderSnapshot,forecast_payloads
     validate_native_forecast(native_forecast)
     if not isinstance(provider,ProviderSnapshot):raise ValueError('prepared selected weather required')
     if production is None:
-        if production_available_by is not None:raise ValueError('paired production context cutoff required')
+        if production_available_by is not None or compact_lineage:raise ValueError('paired production context cutoff required')
         _,_,detail=forecast_payloads(provider,now=clock(native_forecast['origin']));extra={}
     else:
         from weather_learning.production_forecast import production_payloads
         from .weather_production_view import build_production_lineage
         if production_available_by is None:raise ValueError('original production context cutoff required')
         _,_,detail=production_payloads(production,provider=provider,now=clock(native_forecast['origin']))
-        lineage=build_production_lineage(production,provider=provider,detail=detail,inputs_available_at=production_available_by)
+        lineage=build_production_lineage(production,provider=provider,detail=detail,inputs_available_at=production_available_by,compact=compact_lineage)
         valid_until=min([clock(valid_until),*[clock(m['valid_until']) for m in lineage['models']]]).isoformat()
         extra={'production':lineage}
     value=dict(schema='earthship-selected-weather-view/v2' if production is not None else 'earthship-selected-weather-view/v1',input_snapshot_id=input_snapshot_id,scenario_id=scenario_id,

@@ -212,3 +212,14 @@ This is H04 diagnostic evidence, not complete S14 acceptance or model promotion.
 Details, metrics, limitations and remaining charge-cycle/terminal-boundary work
 are in `docs/operations/household-state-charge-experiment.md`. All original
 S00–S22 requirements remain normative.
+
+## Bounded condition-rich weather lineage
+
+- [x] Add an optional, lossless compact source/model/admission reference table; retain default expanded replay and all raw/local points, ranges and original clocks.
+- [x] Validate bounded unique ordered references and original semantics in Python and browser readers; preserve wire identities and cached original-expiry behavior.
+- [x] Rebuild the exact retained 22:40:15 UTC production issue: 491,382 to 393,232 bytes, all 447 displayed points/eight models retained, exact lineage expansion, detail, numerical-product and snapshot parity.
+- [x] Verify actual retained wire-reader replay (ten days/447 range rows/eight models), 42 backend tests plus 14 subtests and 76 frontend checks under unchanged resource limits.
+
+Publication/acquisition-owner integration, original emission custody, live
+condition-rich selection, diagnostic consumers, rollback and redundant weather
+producer retirement remain open. See `docs/operations/household-state-selected-weather.md`.

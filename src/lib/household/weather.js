@@ -10,9 +10,32 @@ const number=v=>v===null||typeof v==='number'&&Number.isFinite(v);
 const sorted=v=>v.every((n,i)=>!i||v[i-1]<=n);
 const normalized=new WeakMap();
 const productionDetails=new WeakMap();
+const productionLineages=new WeakMap();
 const unavailable=reason=>Object.freeze({status:'unavailable',reason,legacyFallbackAllowed:false,generatedAtMs:null,timezone:HOUSEHOLD_TIMEZONE,days:Object.freeze([])});
 const missing=unavailable('Shared weather unavailable');
 const expired=unavailable('Shared weather expired');
+
+// Wire hashes are checked before this lossless internal-reference expansion.
+// Keep the wire object untouched so identity, caching and expiry stay original.
+function expandProduction(p){
+ if(p?.schema!=='earthship-selected-weather-model-lineage/v2')return p;
+ if(!shape(p,fields('schema issue_id provider_id inputs_available_at contexts models points references selected_row_count total_row_count issued local_coverage_qualified probability_claim automatic_actuation'))
+  ||!Array.isArray(p.references)||p.references.length>32||!Array.isArray(p.points)||p.points.length>500)return null;
+ const keys=[];
+ for(const r of p.references){
+  if(!shape(r,fields('source_id model_id admission_id'))||!pin(r.source_id)||['model_id','admission_id'].some(k=>r[k]!==null&&!pin(r[k])))return null;
+  keys.push([r.source_id,r.model_id??'',r.admission_id??''].join(':'));
+ }
+ if(keys.some((key,i)=>i>0&&keys[i-1]>=key))return null;
+ const used=new Set(),points=[];
+ for(const r of p.points){
+  if(!shape(r,fields('kind at profile reference value reason raw local'))||!Number.isInteger(r.reference)||r.reference<0||r.reference>=p.references.length)return null;
+  const {reference,...rest}=r;used.add(reference);points.push({...rest,...p.references[reference]});
+ }
+ if(used.size!==p.references.length)return null;
+ const {references,...rest}=p;
+ return {...rest,schema:'earthship-selected-weather-model-lineage/v1',points};
+}
 
 /** Called only after root, bundle and weather wire identities have passed. */
 export function validateSharedWeather(v,b){
@@ -80,7 +103,7 @@ export function validateSharedWeather(v,b){
   }
  }
  if(fitted){
-  const p=v.production,pm=d.productionModel;
+  const p=expandProduction(v.production),pm=d.productionModel;
   if(!shape(p,fields('schema issue_id provider_id inputs_available_at contexts models points selected_row_count total_row_count issued local_coverage_qualified probability_claim automatic_actuation'))||p.schema!=='earthship-selected-weather-model-lineage/v1'
    ||!pin(p.issue_id)||p.provider_id!==d.providerSnapshotSha256||['issued','local_coverage_qualified','probability_claim','automatic_actuation'].some(k=>p[k]!==false)
    ||!(known<=ms(p.inputs_available_at)&&ms(p.inputs_available_at)<=origin)||!p.contexts||typeof p.contexts!=='object'||Array.isArray(p.contexts)||Object.keys(p.contexts).some(k=>!['temperature','wind'].includes(k)))return false;
@@ -106,7 +129,7 @@ export function validateSharedWeather(v,b){
   if(Boolean(models.size)!==Boolean(p.selected_row_count))return false;
   for(let i=0;i<p.points.length;i++){
    const r=p.points[i];if(!shape(r,fields('kind at profile source_id model_id admission_id value reason raw local'))||JSON.stringify([r.kind,r.at,r.profile,r.value])!==JSON.stringify(shown[i])||r.source_id!==d.profiles[r.profile].source?.snapshot_sha256
-    ||!shape(r.raw,fields('mean p10 p50 p90 statistic'))||['mean','p10','p50','p90'].some(k=>!number(r.raw[k]))||r.raw.statistic!==(r.kind==='temperature_point'?'native_point':'native_boundary_mean_hour_approximation'))return false;
+    ||!shape(r.raw,fields('mean p10 p50 p90 statistic'))||['mean','p10','p50','p90'].some(k=>!number(r.raw[k]))||!sorted(['p10','p50','p90'].map(k=>r.raw[k]).filter(n=>n!==null))||r.raw.statistic!==(r.kind==='temperature_point'?'native_point':'native_boundary_mean_hour_approximation'))return false;
    if(r.model_id===null){if(r.local!==null||r.kind!=='temperature_point'||r.admission_id!==null||typeof r.reason!=='string'||!/^[a-z][a-z0-9_]{0,127}$/.test(r.reason))return false;}
    else{
     const m=models.get(r.model_id),l=r.local;
@@ -116,6 +139,7 @@ export function validateSharedWeather(v,b){
      ||r.kind==='wind_hour_mean'&&ms(r.at)-3600000<origin)return false;
    }
   }
+  productionLineages.set(v,p);
  }
  if(!Array.isArray(v.parent_ids)||v.parent_ids.length>64||JSON.stringify(v.parent_ids)!==JSON.stringify([v.native_forecast_id,...[...parents].sort()]))return false;
  const parsed=parseForecast10Day(JSON.stringify(d),{nowMs:ms(v.available_at)});
@@ -133,7 +157,7 @@ export function selectSharedWeather(state,{nowMs=Date.now()}={}){
 }
 
 export function sharedProductionDetails(state,{issueSha256,nowMs=Date.now()}={}){
- const weather=selectSharedWeather(state,{nowMs});const v=state?.forecast?.weather,p=v?.production;
+ const weather=selectSharedWeather(state,{nowMs});const v=state?.forecast?.weather,p=productionLineages.get(v);
  if(weather.status!=='ready'||!p||p.issue_id!==issueSha256)return {state:'unavailable',rows:[],models:{}};
  if(!productionDetails.has(v))productionDetails.set(v,Object.freeze({state:'ready',generatedAt:v.origin,rows:p.points.map(r=>({kind:r.kind==='temperature_point'?'temperature':'wind',target_end:r.at,raw:r.raw,
   local:r.local?{...r.local,model_sha256:r.model_id}:null,reason:r.reason})),models:Object.fromEntries(p.models.map(m=>[m.model_id,{actual_completed_at:m.fit_completed_at,procedure_sha256:m.procedure_id,support:m.support}]))}));
