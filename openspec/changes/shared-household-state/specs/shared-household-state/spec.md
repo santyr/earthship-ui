@@ -1,15 +1,30 @@
-# ADDED Requirements
+## ADDED Requirements
 
-## Requirement: Identified shared state
+### Requirement: Identified shared state
 The system SHALL extend HouseholdSnapshot with typed entity evidence and retain one bounded immutable state, centrally selected forecast and compatible human advice. No new equipment authority is granted.
 
-### Scenario: New current observations
+#### Scenario: New current observations
 - **WHEN** observations change after forecast issue
 - **THEN** the current snapshot advances while the forecast retains its original inputs and clocks; dependent advice is explicitly assessed.
 
-## Requirement: Honest qualification
+### Requirement: Honest qualification
 The system SHALL retain point-in-time evidence, matched chronological evaluation and separate source, deployment, physical, prediction and action-effect status.
 
-### Scenario: Missing shade history
+#### Scenario: Missing shade history
 - **WHEN** no confirmed positions exist
 - **THEN** action effects remain unsupported and independent energy products remain usable.
+
+### Requirement: Complete revision-4 acceptance
+The implementation SHALL satisfy all S00–S22 exit criteria, Q01–Q34 invariants,
+named tests, artifacts and applicable gates in the retained revision-4 package
+at `docs/earthship-shared-state-plan-2026-10-26-v4`. Missing physical or scientific
+support SHALL remain explicit where the plan permits it; such a status SHALL NOT
+substitute for required software, comparative experiments, consumer migration,
+observational history, monitoring or retirement.
+
+#### Scenario: Completion audit
+- **WHEN** the shared-state implementation is presented as complete
+- **THEN** each required task, invariant, named test and deliverable has current
+  authoritative execution evidence matching its scope
+- **AND** the implementation is a working common computation and learning
+  architecture rather than permanently independent producers behind a wrapper.
