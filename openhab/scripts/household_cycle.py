@@ -376,7 +376,7 @@ def load_cycle_delivery(publication,*,issue,guard,runtime=None,expected_artifact
 
 def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,code_revision,
                    evidence_directory,observation_cache,guard,clock=lambda:datetime.now(timezone.utc),
-                   runtime=None,expected_artifact_sha256=None,expected_capture_sha256=None,serving_model=None):
+                   runtime=None,expected_artifact_sha256=None,expected_capture_sha256=None,serving_model=None,shared_state_store=None):
     """Use verified original archives before any model or cache publication.
 
     The caller owns the forecast lock and the configuration/runtime guard.
@@ -493,6 +493,11 @@ def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,co
             directory=Path(observation_cache).parent,now=clock(),guard=unchanged,thermal_capture=capture)['status']
     except Exception:
         result['advice_status']='unavailable'
+    if shared_state_store is not None:
+        from household.state_cycle import publish_cycle_shadow
+        unchanged()
+        shared=publish_cycle_shadow(record=record,energy=locals().get('energy'),store=shared_state_store,guard=unchanged,now=clock().isoformat())
+        result['shared_state_shadow_id']=shared['state_id']
     return result
 
 

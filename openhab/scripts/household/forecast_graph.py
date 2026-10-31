@@ -1,0 +1,41 @@
+"""Bounded numerical DAG; cache keys contain consumed dependencies only.
+
+Adapters are explicitly supplied by the selected cycle, never imported or chosen
+from HTTP/UI requests. Pass an independent cache for numerical audit replay.
+"""
+from .codec import canonical,loads,identity
+
+def evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,configuration,models,cache,guard):
+    if not isinstance(scenarios,list) or not 1<=len(scenarios)<=8 or len(models)>32:raise ValueError('bounded numerical graph required')
+    result={}
+    for scenario in scenarios:
+        sid=scenario['scenario_id']
+        if sid in result:raise ValueError('duplicate scenario')
+        context={}
+        for source in (selected_inputs,initial_state,configuration,scenario['inputs']):
+            if set(context)&set(source):raise ValueError('implicit numerical input override refused')
+            context.update(source)
+        if set(context)&set(models):raise ValueError('model output cannot shadow selected input')
+        outputs={};pending=dict(models)
+        while pending:
+            progressed=False
+            for name,m in list(pending.items()):
+                if any(dep in pending for dep in m['dependencies']):continue
+                guard();progressed=True;del pending[name]
+                if any(dep not in context for dep in m['dependencies']):
+                    outputs[name]={'status':'unavailable','reason':'required_dependency_unavailable','value':None};continue
+                dependencies={key:context[key] for key in m['dependencies']}
+                key=identity({'model_id':m['model_id'],'runtime_id':m.get('runtime_id'),'dependencies':dependencies})
+                if key not in cache:
+                    if len(cache)>=1024:raise ValueError('bounded inference cache exhausted')
+                    try:
+                        value=m['evaluate'](loads(canonical(dependencies)));guard()
+                        # Freeze results so a later adapter cannot edit cached ancestors.
+                        cache[key]=canonical({'value':value})
+                    except (ValueError,ArithmeticError) as error:
+                        outputs[name]={'status':'unavailable','reason':'model_evaluation_failed','value':None};continue
+                value=loads(cache[key])['value'];context[name]=value
+                outputs[name]={'status':'available','reason':None,'value':value,'numerical_key':key}
+            if not progressed:raise ValueError('cyclic numerical graph refused')
+        result[sid]=outputs
+    return result
