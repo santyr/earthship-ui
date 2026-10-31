@@ -18,6 +18,7 @@ def runtime_manifest():
     return source_manifest()|{n:sha256(_read(ROOT/n,262144,source=True)).hexdigest() for n in (
         'openhab/scripts/weather_learning/production_pv_runtime.py','openhab/scripts/daily_pv_worker.py',
         'openhab/scripts/household_component_energy.py','openhab/scripts/component_household_files.py',
+        'openhab/scripts/household/forecast_compute.py','openhab/scripts/household/forecast_graph.py',
         'openhab/scripts/component_household_receipt.py','openhab/scripts/component_household_worker.py',
         'openhab/scripts/household_native_family.py',
         'openhab/scripts/household_calibrated_outcomes.py','openhab/scripts/household_profiled_storage.py',
@@ -40,7 +41,7 @@ class ComponentOwner:
         self.model_path=_path(p['model_path']);self.model_raw=_read(self.model_path,MAX_BYTES);body=json.loads(self.model_raw)
         if sha256(self.model_raw).hexdigest()!=p['model_file_sha256'] or body['calibration_sha256']!=p['calibration_sha256'] or body['authorization_policy_sha256']!=p['authorization_policy_sha256']:
             raise ValueError('unchanged explicitly selected component fit required')
-        self.model=load_calibration(body,at=instant(body['ready_at']));self.body=self.model.to_dict();self.context=self.body['context'];self._used=False;self._origin=None
+        self.model=load_calibration(body,at=instant(body['ready_at']));self.body=self.model.to_dict();self.context=self.body['context'];self._used=False;self._origin=None;self.numerical_cache={}
         self.configurations={}
         for field,pin,limit in (('system_path','system_sha256',16384),('horizon_path','horizon_sha256',16384),('power_policy_path','power_policy_sha256',65536)):
             path=_path(p[field]);raw=_read(path,limit,source=True)

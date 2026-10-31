@@ -101,3 +101,12 @@ These target builders are source-only and do not acquire telemetry, alter device
 - [x] Verify all 46 affected demand/episode/feature/learning/calibrated-outcome/AC-accounting checks against stable source files; strict OpenSpec validation passes.
 
 This is an H01 diagnostic result, not full S12 completion. See `docs/operations/household-state-demand-experiment.md` for source, evidence, qualification and remaining scope. No production model was changed.
+
+## Actual selected component numerical graph
+
+- [x] Route the selected component PV and constant/profiled/raw-comparison storage kernels through explicit shared graph nodes, preserving existing physics and receipt output fields.
+- [x] Scope the bounded inference cache to one verified component owner/publication opportunity and include graph source files in the exact runtime profile.
+- [x] Verify bank/current-load/profiled-load changes invalidate storage dependents while reusing PV; metadata-only changes reuse identical physics; cached results still enforce owner expiry.
+- [x] Verify 38 affected graph/owner/worker/receipt checks. Reconstruct retained production inputs through their original producer and confirm exact forcing and complete output parity at origin 20:40:15 UTC; repeated calculation reuses all six nodes.
+
+This advances actual S07 computation, not just a projection wrapper. Weather/thermal and daily-PV producer consolidation, common load computation, extended coverage, complete per-product applicability and writer retirement remain open. Deployment evidence is separate from source checks.
