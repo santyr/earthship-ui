@@ -1,0 +1,61 @@
+"""Synthetic contract cases; no household device or provider transport."""
+import copy, unittest
+from household.state_fields import normalize_observation, build_household_snapshot, restore_shared_snapshot
+
+NOW='2026-10-31T12:00:00+00:00'
+def spec(entity='hall', **kw):
+    return dict(key=f'thermal/{entity}/temperature/sensor_location', value_type='number', unit='degF',
+        source_id=entity, source_epoch='s1', hardware_epoch='h1', mapping_epoch='m1', transform_version='identity/v1',
+        temporal_kind='point', max_age_seconds=300, **kw)
+def receipt(value=70, **kw):
+    return dict(value=value, observed_at=NOW, received_at=NOW, available_at=NOW,
+        valid_until='2026-10-31T12:05:00+00:00', source_ref='a'*64, source_id='hall',
+        evidence_class='native_observation', **kw)
+def snapshot(fields):
+    return build_household_snapshot(observations=fields, estimates=[],entity_registry={'epoch':'e1'},
+        operating_context={}, as_of=NOW,known_at=NOW,temporal_policy={'groups':{}},code_revision='a'*40,config_revision='b'*64)
+class Contracts(unittest.TestCase):
+    def test_two_zone_temperatures_keep_identity(self):
+        fields=[normalize_observation(receipt(),field_spec=spec(),available_at=NOW),normalize_observation({**receipt(72),'source_id':'bed'},field_spec=spec('bed'),available_at=NOW)]
+        s=snapshot(fields); self.assertEqual(len(s.to_dict()['fields']),2)
+        self.assertEqual(restore_shared_snapshot(s.to_dict()).snapshot_id,s.snapshot_id)
+    def test_boolean_not_numeric(self):
+        with self.assertRaises(ValueError):normalize_observation(receipt(True),field_spec=spec(),available_at=NOW)
+    def test_unknown_position_is_not_closed(self):
+        f=normalize_observation({**receipt(None),'reason':'uncommissioned'},field_spec=spec(),available_at=NOW)
+        self.assertIsNone(f['value']);self.assertEqual(f['reason'],'uncommissioned')
+    def test_one_selected_owner_per_semantic_key(self):
+        f=normalize_observation(receipt(),field_spec=spec(),available_at=NOW)
+        with self.assertRaises(ValueError):snapshot([f,f])
+    def test_future_availability_excluded(self):
+        f=normalize_observation(receipt(),field_spec=spec(),available_at='2026-10-31T12:01:00+00:00')
+        self.assertIsNone(snapshot([f]).to_dict()['fields'][f['key']]['value'])
+    def test_autoupdate_not_motor_feedback(self):
+        f=normalize_observation({**receipt(),'evidence_class':'autoupdate'},field_spec=spec(),available_at=NOW)
+        self.assertIsNone(f['value']); self.assertEqual(f['reason'],'not_physical_observation')
+    def test_sensor_epoch_change_preserved(self):
+        f=normalize_observation(receipt(),field_spec={**spec(),'hardware_epoch':'h2'},available_at=NOW)
+        self.assertEqual(f['hardware_epoch'],'h2')
+    def test_detached_copy_and_digest(self):
+        s=snapshot([]); v=s.to_dict();v['operating_context']['changed']=True
+        self.assertNotIn('changed',s.to_dict()['operating_context'])
+        with self.assertRaises(ValueError):restore_shared_snapshot(v)
+    def test_forged_available_null_refused(self):
+        f=normalize_observation(receipt(),field_spec=spec(),available_at=NOW);f['value']=None
+        with self.assertRaises(ValueError):snapshot([f])
+    def test_unsupported_units_and_transform_refused(self):
+        with self.assertRaises(ValueError):normalize_observation(receipt(),field_spec={**spec(),'unit':'kelvin_guess'},available_at=NOW)
+    def test_fresh_unchanged_native_poll(self):
+        f=normalize_observation({**receipt(),'last_changed_at':'2026-10-30T00:00:00Z'},field_spec=spec(),available_at=NOW)
+        self.assertEqual(snapshot([f]).to_dict()['fields'][f['key']]['value'],70)
+    def test_uncommissioned_field_has_no_fabricated_clocks_or_source(self):
+        f=normalize_observation(dict(value=None,reason='uncommissioned',source_id='hall',source_ref=None,observed_at=None,received_at=None,valid_until=None),field_spec={**spec(),'source_epoch':None,'hardware_epoch':None,'mapping_epoch':None},available_at=None)
+        result=snapshot([f]).to_dict()['fields'][f['key']]
+        self.assertIsNone(result['source_ref']);self.assertIsNone(result['observed_at']);self.assertEqual(result['reason'],'uncommissioned')
+    def test_missing_native_observation_clock_cannot_be_renewed_by_reread(self):
+        with self.assertRaises(ValueError):normalize_observation({**receipt(),'observed_at':None},field_spec=spec(),available_at=NOW)
+    def test_enum_state_requires_documented_vocabulary(self):
+        s={**spec(),'value_type':'enum','unit':'enum','temporal_kind':'enum_state','enum_values':['bulk','absorption','float']}
+        f=normalize_observation(receipt('absorption'),field_spec=s,available_at=NOW)
+        self.assertEqual(f['value'],'absorption')
+        with self.assertRaises(ValueError):normalize_observation(receipt('invented_phase'),field_spec=s,available_at=NOW)
