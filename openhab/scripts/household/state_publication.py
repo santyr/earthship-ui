@@ -4,6 +4,7 @@ import os,secrets,fcntl
 from .codec import canonical,loads
 from .state_contracts import SCHEMA,MAX_STATE_BYTES,seal,validate_household_state
 from .state_fields import clock
+from .state_storage import recover_pending_links,entries
 from household_observation import _private_file,_directory
 
 def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now):
@@ -48,6 +49,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     temp=root/('.state-'+secrets.token_hex(16))
     try:
         fcntl.flock(lockfd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        recover_pending_links(objects,maximum=MAX_STATE_BYTES)
         previous=read_current(root)
         if (None if previous is None else previous['state_id'])!=expected_current_id or v['previous_state_id']!=expected_current_id:raise ValueError('state predecessor changed')
         if v['generation_sequence']!=(1 if previous is None else previous['generation_sequence']+1) or previous and clock(v['published_at'])<clock(previous['published_at']):raise ValueError('late job refused')
@@ -58,7 +60,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         except FileNotFoundError:old=None
         if old is not None and old!=encoded:raise ValueError('immutable state differs')
         if old is None:
-            if sum(p.stat().st_size for p in objects.iterdir())+len(encoded)>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
+            if sum(p.stat().st_size for p in entries(objects,reserve=1))+len(encoded)>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
             object_temp=objects/('.pending-'+secrets.token_hex(16))
             try:
                 _write(object_temp,encoded);os.link(object_temp,target)

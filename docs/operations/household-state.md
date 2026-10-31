@@ -99,7 +99,7 @@ the 72-hour storage extension and H01–H05 comparative experiments are not deli
 by the initial shared-state slice. Their absence is recorded as remaining work,
 not as a passing test or a hardware prerequisite for all development.
 
-The temporary state/journal retention cap is 16 MiB per store, with no automatic
+The temporary state/journal retention cap is 16 MiB and 16,384 objects per store, with no automatic
 pruning. It refuses optional writes rather than deleting originals. Production
 retention must be sized against measured cadence and required replay windows
 before activation; a shadow default is not an approved indefinite archive policy.

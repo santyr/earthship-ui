@@ -38,3 +38,11 @@ class Publication(unittest.TestCase):
         self.assertFalse(state['applicability']['products']['reported_soc']['available'])
         self.assertNotIn('potential_pv',state['applicability']['products'])
         self.assertEqual(state['forecast'],fixture['forecast'])
+    def test_interrupted_object_link_recovers_under_publication_lock(self):
+        import os
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            a=self.state();publish_household_state(a,store=d,expected_current_id=None,guard=lambda:None)
+            original=Path(d)/'objects'/(a['state_id']+'.json');raw=original.read_bytes();os.link(original,original.parent/('.pending-'+'c'*32))
+            b=self.state(a);publish_household_state(b,store=d,expected_current_id=a['state_id'],guard=lambda:None)
+            self.assertEqual(read_current(d),b);self.assertEqual(original.read_bytes(),raw);self.assertEqual(original.stat().st_nlink,1)
