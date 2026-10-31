@@ -27,3 +27,7 @@ node_modules
 deploy/lorawan/private/
 *.sqlite
 *.sqlite-*
+
+# Private household state/learning evidence; publish reviewed summaries only.
+reports/shared-household-state/
+reports/shared-state-learning/

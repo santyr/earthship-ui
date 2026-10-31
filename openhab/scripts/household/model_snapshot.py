@@ -134,6 +134,9 @@ def restore_model_snapshot(document,*,source_receipt):
 
 
 def restore_snapshot(document,source_contexts=None):
+    if document.get("schema")=="earthship-household-snapshot/v7":
+        from .state_fields import restore_shared_snapshot
+        return restore_shared_snapshot(document)
     if document.get('schema')=='earthship-household-snapshot/v6':
         from .measured_weather_snapshot import restore_measured_weather_snapshot
         if not isinstance(source_contexts,dict) or document.get('snapshot_id') not in source_contexts:raise ValueError('original measured weather context missing')

@@ -1,0 +1,2 @@
+# Shared household state
+Implement revision 4 of `docs/earthship-shared-state-plan-2026-10-26-v4` through the existing immutable snapshot and household cycle. Preserve selected numerical models, telemetry, equipment owners, clocks, archives and resource limits. Stage source/evidence, forecast parity, consumer migration, experiments, scenarios and release separately. Production installation and model selection require the plan's release gates.

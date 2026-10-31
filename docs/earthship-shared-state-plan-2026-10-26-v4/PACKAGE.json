@@ -1,0 +1,23 @@
+{
+  "name": "Earthship Shared Household State, Forecasting, and Learning",
+  "revision": 4,
+  "date": "2026-10-26",
+  "status": "planning_only",
+  "repository": "santyr/earthship-ui",
+  "reviewed_commit": "5c41b407bcb1e15fc337fca2a19db21c90bcd22c",
+  "implementation_tasks": 23,
+  "acceptance_requirements": 34,
+  "learning_hypotheses": 6,
+  "release_gates": 8,
+  "application_code_changed": false,
+  "repository_written": false,
+  "production_deployed": false,
+  "application_tests_executed": false,
+  "entrypoint": "FULL_PLAN.md",
+  "agent_handoff": "AGENT_HANDOFF.md",
+  "supersedes": [
+    "earthship-energy-outlook-plan revision 1",
+    "earthship-energy-outlook-plan revision 2",
+    "earthship-energy-outlook-plan revision 3"
+  ]
+}

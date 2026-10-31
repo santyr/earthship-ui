@@ -1,0 +1,935 @@
+{
+  "schema": "earthship-shared-state-plan-traceability/v1",
+  "revision": 4,
+  "date": "2026-10-26",
+  "repository": "santyr/earthship-ui",
+  "reviewed_commit": "5c41b407bcb1e15fc337fca2a19db21c90bcd22c",
+  "status": "planning_only",
+  "application_tests_run": false,
+  "production_changes_performed": false,
+  "tasks": [
+    {
+      "id": "S00",
+      "title": "Establish the local baseline and implementation boundaries",
+      "status": "planned"
+    },
+    {
+      "id": "S01",
+      "title": "Version the shared input and entity contracts",
+      "status": "planned"
+    },
+    {
+      "id": "S02",
+      "title": "Bind actual observations and capability context once",
+      "status": "planned"
+    },
+    {
+      "id": "S03",
+      "title": "Retain append-only state, action and outcome evidence",
+      "status": "planned"
+    },
+    {
+      "id": "S04",
+      "title": "Make charge state and accounting explicit",
+      "status": "planned"
+    },
+    {
+      "id": "S05",
+      "title": "Assemble the common household read model",
+      "status": "planned"
+    },
+    {
+      "id": "S06",
+      "title": "Centralize forecast and model selection",
+      "status": "planned"
+    },
+    {
+      "id": "S07",
+      "title": "Share numerical products and derive summaries",
+      "status": "planned"
+    },
+    {
+      "id": "S08",
+      "title": "Commit one selected forecast inside shared state",
+      "status": "planned"
+    },
+    {
+      "id": "S09",
+      "title": "Migrate UI and algorithm readers to the shared object",
+      "status": "planned"
+    },
+    {
+      "id": "S10",
+      "title": "Create common features and point-in-time datasets",
+      "status": "planned"
+    },
+    {
+      "id": "S11",
+      "title": "Implement cross-domain experiment and promotion reports",
+      "status": "planned"
+    },
+    {
+      "id": "S12",
+      "title": "Evaluate behavior-aware electrical demand",
+      "status": "planned"
+    },
+    {
+      "id": "S13",
+      "title": "Evaluate shared thermal, vent and shade features",
+      "status": "planned"
+    },
+    {
+      "id": "S14",
+      "title": "Evaluate charge-aware storage/capture candidates",
+      "status": "planned"
+    },
+    {
+      "id": "S15",
+      "title": "Evaluate bounded whole-house scenarios",
+      "status": "planned"
+    },
+    {
+      "id": "S16",
+      "title": "Coordinate non-conflicting household advice",
+      "status": "planned"
+    },
+    {
+      "id": "S17",
+      "title": "Present integrated advice without conflating observations or control",
+      "status": "planned"
+    },
+    {
+      "id": "S18",
+      "title": "Qualify multiday trajectories through the same graph",
+      "status": "planned"
+    },
+    {
+      "id": "S19",
+      "title": "Migrate OpenHAB/rule consumers with a single read projection",
+      "status": "planned"
+    },
+    {
+      "id": "S20",
+      "title": "Add lineage, quality, drift and resource monitoring",
+      "status": "planned"
+    },
+    {
+      "id": "S21",
+      "title": "Retire redundant operational producers, preserve replay",
+      "status": "planned"
+    },
+    {
+      "id": "S22",
+      "title": "Verify end-to-end, release in stages, and hand over",
+      "status": "planned"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "Q01",
+      "requirement": "Existing immutable snapshot/evidence ownership is extended; no competing physical-state collector.",
+      "tasks": [
+        "S00",
+        "S01",
+        "S02",
+        "S21"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q02",
+      "requirement": "Entity, physical scope, units, source and mapping epochs remain explicit. Unknown is never off/closed/zero by default.",
+      "tasks": [
+        "S01",
+        "S02",
+        "S03"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q03",
+      "requirement": "Observed, operator-reported, estimated, predicted, proposed, requested and confirmed information remain different classes.",
+      "tasks": [
+        "S01",
+        "S02",
+        "S03",
+        "S10",
+        "S17"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q04",
+      "requirement": "Historical feature visibility honors both event and availability clocks; corrections do not rewrite old knowledge.",
+      "tasks": [
+        "S03",
+        "S10",
+        "S11"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q05",
+      "requirement": "Current telemetry and actual alarms continue without the forecast/state publisher.",
+      "tasks": [
+        "S05",
+        "S09",
+        "S20",
+        "S21",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q06",
+      "requirement": "A forecast retains its input snapshot and does not silently rebase on newer measurements.",
+      "tasks": [
+        "S05",
+        "S08",
+        "S09"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q07",
+      "requirement": "Each selected semantic forecast key has one operational source/model/scenario policy.",
+      "tasks": [
+        "S06",
+        "S07",
+        "S08",
+        "S09",
+        "S21"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q08",
+      "requirement": "Equal numerical dependencies are computed once in production; independent replay remains explicit and intact.",
+      "tasks": [
+        "S07",
+        "S08",
+        "S20",
+        "S21"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q09",
+      "requirement": "Daily/hourly/remaining-day summaries reconcile over the same interval and energy domain, including DST.",
+      "tasks": [
+        "S07",
+        "S18"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q10",
+      "requirement": "One publication owner commits atomically; older jobs cannot replace newer releases.",
+      "tasks": [
+        "S05",
+        "S08",
+        "S21",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q11",
+      "requirement": "Normal component failure stays local; corrupt root integrity fails closed.",
+      "tasks": [
+        "S05",
+        "S08",
+        "S09"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q12",
+      "requirement": "Fresh wrappers, UI reads and repeated message delivery do not renew old evidence or expired forecasts.",
+      "tasks": [
+        "S01",
+        "S02",
+        "S03",
+        "S05",
+        "S06",
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q13",
+      "requirement": "100%/absorption does not imply fault, completion, extra capacity, zero ETA or guaranteed surplus.",
+      "tasks": [
+        "S04",
+        "S14",
+        "S16",
+        "S17",
+        "S18"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q14",
+      "requirement": "Post-100% terminal energy is retained continuously, without claiming all of it is recoverable storage.",
+      "tasks": [
+        "S04",
+        "S14"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q15",
+      "requirement": "Cutoff is 10% operationally; <=12% actual UI alarm and BMS/owner protections are preserved.",
+      "tasks": [
+        "S00",
+        "S04",
+        "S16",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q16",
+      "requirement": "Full trajectory minima/crossings precede any reassuring later recovery; modeled unmet demand is explicit after cutoff.",
+      "tasks": [
+        "S07",
+        "S16",
+        "S18"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q17",
+      "requirement": "Existing cloudy-day reductions and additional savings are not counted twice; protected loads remain protected.",
+      "tasks": [
+        "S12",
+        "S15",
+        "S16",
+        "S17"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q18",
+      "requirement": "Each coupled scenario uses one action schedule across affected thermal and electrical products.",
+      "tasks": [
+        "S13",
+        "S15",
+        "S16"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q19",
+      "requirement": "Missing action effects are not zero; incompatible suggestions are resolved or withheld.",
+      "tasks": [
+        "S13",
+        "S15",
+        "S16",
+        "S17"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q20",
+      "requirement": "Training/serving transforms match; training-only fitted preprocessing is frozen; future labels cannot leak.",
+      "tasks": [
+        "S10",
+        "S11"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q21",
+      "requirement": "Evaluation groups episodes and purges overlapping targets; matched coverage and negative slices are reported.",
+      "tasks": [
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S20"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q22",
+      "requirement": "Predictive skill, action-effect qualification, commissioning and actuator authority remain separate.",
+      "tasks": [
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S17",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q23",
+      "requirement": "Manual behavior and response to advice are retained without claiming counterfactual success.",
+      "tasks": [
+        "S03",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S20"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q24",
+      "requirement": "Shade previews/commands/autoupdates never become physical positions or confirmed training labels.",
+      "tasks": [
+        "S02",
+        "S03",
+        "S13",
+        "S17"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q25",
+      "requirement": "Weather horizon alone never authorizes longer storage/thermal reassurance; supported horizons are per product.",
+      "tasks": [
+        "S06",
+        "S07",
+        "S08",
+        "S18"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q26",
+      "requirement": "UI/API/compatibility projections cannot acquire weather, fit models, run inference or send new device commands.",
+      "tasks": [
+        "S09",
+        "S17",
+        "S19",
+        "S21"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q27",
+      "requirement": "Same state/bundle/scenario/parent IDs appear across operational consumers; selected daily PV matches interval PV.",
+      "tasks": [
+        "S07",
+        "S08",
+        "S09",
+        "S17",
+        "S19"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q28",
+      "requirement": "No new permanent forecast service, provider downloads, uncontrolled queue, or unbounded archive duplication.",
+      "tasks": [
+        "S00",
+        "S03",
+        "S08",
+        "S20",
+        "S21",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q29",
+      "requirement": "Existing operational behavior first passes parity; model refinements and deployment have separate gates.",
+      "tasks": [
+        "S00",
+        "S06",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q30",
+      "requirement": "One-owner rollback preserves original clocks, live protection and historical replay.",
+      "tasks": [
+        "S05",
+        "S21",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q31",
+      "requirement": "No freezer-off feature, hardware-setting change or automatic shade/vent/load enablement is introduced.",
+      "tasks": [
+        "S00",
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "S05",
+        "S06",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S17",
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q32",
+      "requirement": "Public content is bounded, privacy-reduced and free of commands/credentials/private coordinates.",
+      "tasks": [
+        "S01",
+        "S05",
+        "S09",
+        "S17",
+        "S19"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q33",
+      "requirement": "Model promotion policy is explicit and fixed before final comparison; missing support leaves baseline selected.",
+      "tasks": [
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S20",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    },
+    {
+      "id": "Q34",
+      "requirement": "Source/deployment/physical/scientific status is reported separately; absent data is not software success.",
+      "tasks": [
+        "S00",
+        "S20",
+        "S21",
+        "S22"
+      ],
+      "implementation_status": "planned",
+      "verification_evidence": []
+    }
+  ],
+  "task_coverage": {
+    "S00": [
+      "Q01",
+      "Q15",
+      "Q28",
+      "Q29",
+      "Q31",
+      "Q34"
+    ],
+    "S01": [
+      "Q01",
+      "Q02",
+      "Q03",
+      "Q12",
+      "Q31",
+      "Q32"
+    ],
+    "S02": [
+      "Q01",
+      "Q02",
+      "Q03",
+      "Q12",
+      "Q24",
+      "Q31"
+    ],
+    "S03": [
+      "Q02",
+      "Q03",
+      "Q04",
+      "Q12",
+      "Q23",
+      "Q24",
+      "Q28",
+      "Q31"
+    ],
+    "S04": [
+      "Q13",
+      "Q14",
+      "Q15",
+      "Q31"
+    ],
+    "S05": [
+      "Q05",
+      "Q06",
+      "Q10",
+      "Q11",
+      "Q12",
+      "Q30",
+      "Q31",
+      "Q32"
+    ],
+    "S06": [
+      "Q07",
+      "Q12",
+      "Q25",
+      "Q29",
+      "Q31"
+    ],
+    "S07": [
+      "Q07",
+      "Q08",
+      "Q09",
+      "Q12",
+      "Q16",
+      "Q25",
+      "Q27",
+      "Q29",
+      "Q31"
+    ],
+    "S08": [
+      "Q06",
+      "Q07",
+      "Q08",
+      "Q10",
+      "Q11",
+      "Q12",
+      "Q25",
+      "Q27",
+      "Q28",
+      "Q29",
+      "Q31"
+    ],
+    "S09": [
+      "Q05",
+      "Q06",
+      "Q07",
+      "Q11",
+      "Q12",
+      "Q26",
+      "Q27",
+      "Q29",
+      "Q31",
+      "Q32"
+    ],
+    "S10": [
+      "Q03",
+      "Q04",
+      "Q20",
+      "Q23",
+      "Q29",
+      "Q31"
+    ],
+    "S11": [
+      "Q04",
+      "Q20",
+      "Q21",
+      "Q22",
+      "Q23",
+      "Q29",
+      "Q31",
+      "Q33"
+    ],
+    "S12": [
+      "Q17",
+      "Q21",
+      "Q22",
+      "Q23",
+      "Q29",
+      "Q31",
+      "Q33"
+    ],
+    "S13": [
+      "Q18",
+      "Q19",
+      "Q21",
+      "Q22",
+      "Q23",
+      "Q24",
+      "Q29",
+      "Q31",
+      "Q33"
+    ],
+    "S14": [
+      "Q13",
+      "Q14",
+      "Q21",
+      "Q22",
+      "Q29",
+      "Q31",
+      "Q33"
+    ],
+    "S15": [
+      "Q17",
+      "Q18",
+      "Q19",
+      "Q22",
+      "Q31"
+    ],
+    "S16": [
+      "Q13",
+      "Q15",
+      "Q16",
+      "Q17",
+      "Q18",
+      "Q19",
+      "Q22",
+      "Q31"
+    ],
+    "S17": [
+      "Q03",
+      "Q13",
+      "Q17",
+      "Q19",
+      "Q22",
+      "Q24",
+      "Q26",
+      "Q27",
+      "Q31",
+      "Q32"
+    ],
+    "S18": [
+      "Q09",
+      "Q13",
+      "Q16",
+      "Q25",
+      "Q31"
+    ],
+    "S19": [
+      "Q26",
+      "Q27",
+      "Q31",
+      "Q32"
+    ],
+    "S20": [
+      "Q05",
+      "Q08",
+      "Q21",
+      "Q23",
+      "Q28",
+      "Q31",
+      "Q33",
+      "Q34"
+    ],
+    "S21": [
+      "Q01",
+      "Q05",
+      "Q07",
+      "Q08",
+      "Q10",
+      "Q26",
+      "Q28",
+      "Q30",
+      "Q31",
+      "Q34"
+    ],
+    "S22": [
+      "Q05",
+      "Q10",
+      "Q15",
+      "Q22",
+      "Q28",
+      "Q29",
+      "Q30",
+      "Q31",
+      "Q33",
+      "Q34"
+    ]
+  },
+  "named_test_and_suite_identifiers": [
+    "test_ack_not_physical_action",
+    "test_air_and_mass_proxy_distinct",
+    "test_append_correction_preserves_original",
+    "test_as_served_and_retrospective_separate",
+    "test_atomic_state_commit",
+    "test_autoupdate_not_motor_feedback",
+    "test_bank_change_invalidates_storage_only",
+    "test_baseline_always_present",
+    "test_behavior_change_invalidates_dependents",
+    "test_boolean_not_numeric",
+    "test_bright_interval_recovers_storage",
+    "test_captured_not_potential_pv",
+    "test_cloud_low_current_not_completion",
+    "test_clouds_not_behavior_confirmation",
+    "test_command_not_action_label",
+    "test_conflicting_vent_and_heat_advice_resolved",
+    "test_conservation_not_essential_floor_violation",
+    "test_corrupt_root_refused",
+    "test_cycle_freezes_model_selection",
+    "test_daily_equals_interval_sum",
+    "test_deadline_does_not_publish_mixed_issue",
+    "test_distinct_unchanged_observations_retained",
+    "test_dst_energy_conserved",
+    "test_dst_horizon_is_elapsed_hours",
+    "test_each_numeric_key_once",
+    "test_eight_scenario_bound",
+    "test_episode_split_disjoint",
+    "test_existing_pumps_not_saved_twice",
+    "test_expired_projection_unavailable",
+    "test_failed_thermal_keeps_weather_pv",
+    "test_failed_write_keeps_old_id_old_expiry",
+    "test_fan_energy_thermal_schedule_same",
+    "test_fan_off_updates_demand_and_thermal",
+    "test_float_alone_not_capacity_test",
+    "test_forecast_does_not_overwrite_measured_item",
+    "test_future_prediction_not_measured_label",
+    "test_historical_bulk_not_relabelled",
+    "test_household_state_",
+    "test_household_state_advice",
+    "test_household_state_authority",
+    "test_household_state_behavior",
+    "test_household_state_charge",
+    "test_household_state_charge_model",
+    "test_household_state_contracts",
+    "test_household_state_cycle",
+    "test_household_state_features",
+    "test_household_state_graph",
+    "test_household_state_history",
+    "test_household_state_horizons",
+    "test_household_state_learning",
+    "test_household_state_monitoring",
+    "test_household_state_openhab_views",
+    "test_household_state_publication",
+    "test_household_state_scenarios",
+    "test_household_state_selection",
+    "test_household_state_sources",
+    "test_household_state_thermal_actions",
+    "test_household_state_views",
+    "test_idle_inverter_not_active_mppt",
+    "test_index_rebuild_reproduces_history",
+    "test_invalid_original_not_silent_fallback",
+    "test_joint_effects_not_summed",
+    "test_label_not_available_before_cutoff",
+    "test_late_model_cannot_mutate_issue",
+    "test_late_report_not_known_earlier",
+    "test_late_weather_not_historical_input",
+    "test_later_storm_after_partial_recharge",
+    "test_losses_not_double_counted",
+    "test_manual_override_wins",
+    "test_mapping_change_ends_old_epoch",
+    "test_matched_coverage_comparison",
+    "test_missing_charge_model_keeps_conditional_baseline",
+    "test_missing_future_not_zero_pv",
+    "test_missing_thermal_is_partial",
+    "test_mixed_bank_epochs_refused",
+    "test_new_snapshot_does_not_recenter_forecast",
+    "test_night_saving_timed",
+    "test_no_action_feedback_recursion",
+    "test_no_capacity_from_zero_soc_delta",
+    "test_no_energy_above_supported_capacity",
+    "test_no_feasible_scenario_abstains",
+    "test_no_future_source",
+    "test_no_new_owner_permissions",
+    "test_old_job_cannot_replace_newer",
+    "test_old_snapshot_replay_unchanged",
+    "test_one_selected_owner_per_semantic_key",
+    "test_online_offline_features_equal",
+    "test_operator_report_available_when_entered",
+    "test_original_run_identity_retained",
+    "test_overlapping_targets_purged",
+    "test_partial_forecast_new_release",
+    "test_phase_not_repeated_for_entire_forecast",
+    "test_prediction_skill_not_action_authority",
+    "test_preview_not_training_position",
+    "test_projection_ids_match",
+    "test_projection_no_model_call",
+    "test_protected_load_not_recommended_off",
+    "test_remaining_not_full_day",
+    "test_replay_duplicate_idempotent",
+    "test_restart_does_not_refresh_observation",
+    "test_restore_does_not_confirm_device",
+    "test_same_initial_charge_context",
+    "test_same_interval_same_parent",
+    "test_scalar_updates_not_atomic_decision",
+    "test_sensor_epoch_change_preserved",
+    "test_sensor_placement_epoch_split",
+    "test_shared_irradiance_not_double_corrected",
+    "test_shifted_energy_reappears_in_rebound_window",
+    "test_short_slice_does_not_reselect",
+    "test_snapshot_update_not_new_provider_fetch",
+    "test_solar_admission_not_array_pv",
+    "test_taper_state_carried_across_steps",
+    "test_training_transform_not_fit_on_test",
+    "test_two_zone_temperatures_keep_identity",
+    "test_unchanged_poll_is_fresh",
+    "test_uncommissioned_shade_not_actionable",
+    "test_unconfirmed_action_outcome_unknown",
+    "test_unknown_action_effect_not_zero",
+    "test_unknown_coupling_blocks_numeric_benefit",
+    "test_unknown_position_is_not_closed",
+    "test_unknown_safety_input_not_pass",
+    "test_unknown_vent_does_not_erase_pv",
+    "test_unqualified_model_not_selected",
+    "test_unset_promotion_policy_blocks_selection",
+    "test_verification_replay_separate",
+    "test_zero_ttf_not_completion"
+  ],
+  "learning_hypotheses": [
+    "H01",
+    "H02",
+    "H03",
+    "H04",
+    "H05",
+    "H06"
+  ],
+  "release_gates": [
+    "G0",
+    "G1",
+    "G2",
+    "G3",
+    "G4",
+    "G5",
+    "G6",
+    "G7"
+  ]
+}
