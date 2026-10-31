@@ -1,4 +1,6 @@
 <script>
+  import {SHARED_STATE_ENABLED} from './lib/household/stateMode.js';
+  import {householdState} from './lib/household/stateStore.js';
   import { onMount } from 'svelte';
   import Shell from './lib/ui/Shell.svelte';
   import Home from './screens/Home.svelte';
@@ -16,6 +18,7 @@
 
   onMount(() => {
     const lifetime = new AbortController();
+    const stopSharedState = SHARED_STATE_ENABLED ? householdState.subscribe(() => {}) : () => {};
     async function boot() {
       let delay = 2_000;
       while (!lifetime.signal.aborted) {
@@ -43,6 +46,7 @@
     const stopAlerts = startStalenessMonitor();
     return () => {
       lifetime.abort();
+      stopSharedState();
       stopOpenhab();
       stopAlerts();
     };

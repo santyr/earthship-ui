@@ -1,4 +1,6 @@
 <script>
+  import {SHARED_STATE_ENABLED} from '../lib/household/stateMode.js';
+  import SharedForecastPanel from '../lib/ui/SharedForecastPanel.svelte';
   // Task 6.1 — Earthship console: the passive-thermal loop and greywater
   // circulation. North Mass (WH31E ch-193, the
   // earth-bermed thermal store) -> Room Air (WS2902A indoor console) -> South
@@ -131,11 +133,11 @@
   // ---- Thermal Advisory ------------------------------------------------------
   const outdoorForecast = $derived(parseForecast10Day($items.Forecast_10Day_JSON, { nowMs: wallClock }));
   const tomorrowForecast = $derived(forecastDaysFromToday(outdoorForecast, { nowMs: wallClock }).find(day => day.label === 'Tomorrow'));
-  const tomorrowHiLo = $derived(tomorrowForecast
+  const tomorrowHiLo = $derived(SHARED_STATE_ENABLED ? 'Shared forecast below' : tomorrowForecast
     ? `Tomorrow H ${fmt(tomorrowForecast.summary.highF, '°')} / L ${fmt(tomorrowForecast.summary.lowF, '°')}`
     : 'Outdoor forecast unavailable');
-  const advisoryActive = $derived(thermalModelResult.state === 'ready' && thermalModelResult.actionConfidence === 'confirmed');
-  const advisoryText = $derived(thermalModelResult.state === 'ready'
+  const advisoryActive = $derived(!SHARED_STATE_ENABLED && thermalModelResult.state === 'ready' && thermalModelResult.actionConfidence === 'confirmed');
+  const advisoryText = $derived(SHARED_STATE_ENABLED ? 'Shared household forecast' : thermalModelResult.state === 'ready'
     ? `Thermal forecast available · ${thermalModelResult.badge.toLowerCase()}`
     : thermalModelResult.state === 'stale' ? 'Thermal forecast stale' : 'Thermal forecast unavailable');
   const thermalModelResult = $derived(
@@ -215,7 +217,7 @@
   </div>
 
   <div class="cell thermal-model-cell">
-    <ThermalModelCard result={thermalModelResult} nowMs={wallClock} />
+    {#if SHARED_STATE_ENABLED}<SharedForecastPanel domain="thermal"/>{:else}<ThermalModelCard result={thermalModelResult} nowMs={wallClock} />{/if}
   </div>
 
   <div class="cell loop-cell">
@@ -302,10 +304,12 @@
   </div>
 </div>
 <section class="earthship-observation" aria-label="Household intelligence">
+  {#if SHARED_STATE_ENABLED}<SharedForecastPanel domain="energy"/>{:else}
   <HouseholdObservation />
   <EnergyForecast />
   <ProfiledEnergy />
   <WeatherSensitivity />
+  {/if}
 </section>
 </div>
 

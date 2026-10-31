@@ -1,3 +1,4 @@
+import {parseHouseholdState,HOUSEHOLD_STATE_MAX_BYTES} from './state.js';
 import { parseCalibratedEnergy, parseCalibratedPerformance } from './calibratedEnergy.js';
 import { parsePvPerformance } from '../energy/pvPerformance.js';
 import { parseDailyPvPotential } from '../energy/dailyPvPotential.js';
@@ -50,13 +51,14 @@ export async function readObservation(path, nowMs, validate = parseHouseholdObse
       || !same(parent, await stat(dirname(path))) || await realpath(path) !== path) throw new Error('unavailable');
     if(onBytes)onBytes(bytes.subarray(0,length));
     const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length));
-    if (!validate(raw, { nowMs })) throw new Error('unavailable');
+    if (!await validate(raw, { nowMs })) throw new Error('unavailable');
     return raw;
   } finally { await handle.close(); }
 }
 
 /** Fixed file transport only: no receipt replay, model execution or command path. */
 export function householdObservationPlugin({
+  householdStatePath = resolve(homedir(), '.local/state/household-intel/shared-state/current.json'),
   cachePath = process.env.HOUSEHOLD_OBSERVATION_CACHE || resolve(homedir(), '.local/state/household-intel/observation.json'),
   chronologicalCachePath = resolve(homedir(), '.local/state/household-intel/chronological-summary.json'),
   batteryCachePath = resolve(homedir(), '.local/state/household-intel/battery-performance.json'),
@@ -80,6 +82,7 @@ export function householdObservationPlugin({
     let url;
     try { url = new URL(req.url || '/', 'http://localhost'); } catch { return next(); }
     const route = {
+      '/api/household-state': [householdStatePath, parseHouseholdState, HOUSEHOLD_STATE_MAX_BYTES],
       '/api/weather-sensitivity': [weatherSensitivityPath, (raw,options)=>parseWeatherSensitivity(raw,options).state==='ready', MAX_SENSITIVITY_BYTES],
       '/api/weather-production': [weatherProductionPath, (raw,options)=>parseProductionWeather(raw,options).state==='ready', MAX_PRODUCTION_BYTES],
       '/api/weather-rain-shadow': [weatherRainPath, (raw,options)=>parseRainShadow(raw,options).state==='ready', MAX_RAIN_BYTES],
