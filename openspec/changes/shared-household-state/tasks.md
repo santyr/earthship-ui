@@ -165,7 +165,27 @@ and redundant weather-writer retirement remain open. See
 - [x] Bind the optional weather view to the plan's exact retained numerical forecast, shared input/scenario and original clocks; reject mismatched numerical parents.
 - [x] Verify 50 affected backend tests plus 14 subtests, strict OpenSpec validation and an unpublished actual-parent bundle with all nine products and ten weather days within 512 KiB.
 
-The initial weather view explicitly carries raw values. Existing selected local
-weather correction models, production detail v3 and their original context must
-also migrate before switching Home/Weather/modal readers. These source checks
-do not imply producer retirement, browser support for v2, or live deployment.
+The initial weather view explicitly carries raw values. The following source
+extension also carries selected local correction models and production detail
+v3. Neither source slice implies publisher integration, producer retirement or
+live deployment.
+
+- [x] Extend the shared weather source contract to selected production detail v3, preserving fitted/native points and ranges, explicit target semantics, original model/context clocks and raw fallback.
+- [x] Reuse the validated native outdoor receipt through the existing selected-weather owner, without another sensor/database acquisition.
+- [x] Migrate Home, Weather, modal and expanded production-range source readers to the same versioned shared bundle with wire validation, original expiry and no independent forecast fallback/subscription.
+- [x] Reconstruct the actual 22:40:15 UTC issue with all eight existing models unchanged, 720 fitted rows, exact production-detail parity and a bounded public root; do not publish or activate it.
+- [x] Verify backend/context, frontend/range and both shared/legacy browser paths as recorded in `docs/operations/household-state-selected-weather.md`.
+
+Publisher/acquisition-owner integration, common-cycle numerical ownership,
+retained originals, live v2 selection, diagnostic consumers, metadata size
+normalization, rollback and weather producer retirement remain open.
+
+## User-directed Home presentation and charger modeling
+
+- [x] Deploy isolated Home UI d89a60c: one feels-like/RH/H/L row and actual OpenHAB ChargerStatus label; verify six live pages and both tablet sizes, preserving native-weather compatibility.
+- [x] Confirm live native code 773 / Float, current source-update timestamp and actual managed mapping/freshness owner; confirm historical PV proxy training already uses Bulk-mode censoring.
+- [ ] Bind charger stage and its original source-update/availability/epoch evidence through the existing acquisition owner into actual selected energy-model inputs and retained history.
+- [ ] Evaluate charge-aware acceptance/finishing behavior against existing outcomes, preserving nominal capacity, BMS SoC, original replay and explicit scientific/activation gates.
+- [ ] Verify natural model/publication use of the charging-state Item before claiming the modeling request complete.
+
+Details and live UI evidence: `docs/operations/home-charger-stage-2026-10-31.md`.
