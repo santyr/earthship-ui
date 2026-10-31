@@ -17,7 +17,7 @@ def validate_product(p):
     if p['initial_value'] is not None and (type(p['initial_value']) not in (int,float) or not isfinite(p['initial_value'])):raise ValueError('finite initial value required')
     if not isinstance(p['intervals'],list) or len(p['intervals'])>576:raise ValueError('bounded native grid required')
     u=p['uncertainty']
-    if set(u)!={'qualification','assumptions'} or set(u['assumptions'])-{'nominal_bank_kwh','charge_completion_modeled'}:raise ValueError('closed bounded product assumptions required')
+    if set(u)!={'qualification','assumptions'} or set(u['assumptions'])-{'nominal_bank_kwh','charge_completion_modeled','bank_epoch_id'}:raise ValueError('closed bounded product assumptions required')
     if 'nominal_bank_kwh' in u['assumptions'] and (type(u['assumptions']['nominal_bank_kwh']) not in (int,float) or not 0<u['assumptions']['nominal_bank_kwh']<=10000):raise ValueError('declared nominal bank required')
     previous=None
     for row in p['intervals']:

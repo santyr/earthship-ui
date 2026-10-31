@@ -25,3 +25,8 @@ it('expires one product independently while retaining another valid product',()=
 it('returns an immutable shared view so another consumer cannot change its identity',async()=>{
  const v=await parseHouseholdState(raw,{nowMs});expect(Object.isFrozen(v.snapshot)).toBe(true);expect(()=>{v.history.event_count=100;}).toThrow();
 });
+it('withdraws inapplicable storage while retaining its immutable issued values',()=>{
+ const product={target:'reported_soc',quality:'conditional',valid_until:'2026-10-31T12:15:00Z',intervals:[{value:90}]};
+ const state={forecast:{valid_until:product.valid_until,products:[product]},applicability:{products:{reported_soc:{available:false,reason:'bank_configuration_changed'}}}};
+ expect(selectForecastProduct(state,{product:'reported_soc',nowMs})).toBeNull();expect(product.intervals[0].value).toBe(90);
+});

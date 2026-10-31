@@ -54,6 +54,9 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
         if selected is None:reasons.append('no_feasible_or_preferred_scenario')
         else:suggestions=selected.get('suggestions',[])
     storage=next((p for p in forecast_bundle['products'] if p['target']=='reported_soc'),None)
+    bank=snapshot.get('operating_context',{}).get('bank_configuration',{})
+    if storage is not None and bank.get('status')=='declared' and (storage['uncertainty']['assumptions'].get('bank_epoch_id')!=bank['epoch_id'] or storage['uncertainty']['assumptions'].get('nominal_bank_kwh')!=bank['nominal_bank_kwh']):
+        storage=None;selected=None;suggestions=[];reasons.append('bank_configuration_changed_or_unbound')
     field=snapshot.get('fields',{}).get('energy/battery_bank/reported_soc/bms_aggregate')
     measured=None if field is None else {'value':field['value'],'fresh':field['status']=='available' and clock(field['available_at'])<=clock(now)<clock(field['valid_until']) and (clock(now)-clock(field['observed_at'])).total_seconds()<=field['max_age_seconds']}
     advice_until=forecast_bundle['valid_until'] if storage is None else min(clock(forecast_bundle['valid_until']),clock(storage['valid_until'])).isoformat()

@@ -27,3 +27,14 @@ class Publication(unittest.TestCase):
             a=self.state();publish_household_state(a,store=d,expected_current_id=None,guard=lambda:None)
             with self.assertRaises(ValueError):publish_household_state(self.state(a),store=d,expected_current_id=a['state_id'],guard=lambda:None,maximum_store_bytes=1)
             self.assertEqual(read_current(d),a)
+    def test_bank_change_withdraws_storage_without_erasing_independent_pv(self):
+        from pathlib import Path
+        from household.codec import loads
+        from household.state_fields import build_household_snapshot
+        fixture=loads(Path('tests/fixtures/shared-state-forecast.json').read_bytes())
+        old=fixture['snapshot'];now=fixture['published_at']
+        current=build_household_snapshot(observations=[],estimates=[],entity_registry=old['entity_registry'],operating_context={'bank_configuration':{'status':'declared','epoch_id':'changed-bank','nominal_bank_kwh':15.36,'source_ref':'e'*64,'available_at':now}},as_of=now,known_at=now,temporal_policy={'groups':{}},code_revision='a'*40,config_revision='b'*64)
+        state=assemble_household_state(snapshot=current,forecast=fixture['forecast'],advisories=None,history={},applicability={},previous_state=None,now=now)
+        self.assertFalse(state['applicability']['products']['reported_soc']['available'])
+        self.assertNotIn('potential_pv',state['applicability']['products'])
+        self.assertEqual(state['forecast'],fixture['forecast'])

@@ -30,6 +30,10 @@ def snapshot_from_legacy(snapshot,*,known_at,code_revision=None):
             raw=dict(value=row['value'] if observed is not None else None,reason=row['reason'] if observed is not None else 'native_observation_clock_unavailable',observed_at=observed,received_at=ref['received_at'],available_at=available,
               valid_until=ref['valid_until'],source_ref=source_ref,source_id=source_id,evidence_class='native_observation')
             fields.append(normalize_observation(raw,field_spec=spec,available_at=available))
+    energy=snapshot['domains'].get('energy',{});bank=energy.get('physical_bank_epoch',{});capacity=energy.get('nominal_bank_kwh',{})
+    bank_context={'status':'unavailable','reason':'declared_bank_context_missing'}
+    if bank.get('value') is not None and capacity.get('value') is not None and bank.get('reason') is None and capacity.get('reason') is None:
+        bank_context=dict(status='declared',epoch_id=bank['value'],nominal_bank_kwh=capacity['value'],source_ref=bank['evidence']['digest'],available_at=bank['evidence']['available_at'])
     return build_household_snapshot(observations=fields,estimates=[],entity_registry={'epoch':'legacy_unmapped'},
-      operating_context={'original_snapshot_id':snapshot['snapshot_id']},as_of=snapshot['as_of'],known_at=known_at,
+      operating_context={'original_snapshot_id':snapshot['snapshot_id'],'bank_configuration':bank_context},as_of=snapshot['as_of'],known_at=known_at,
       temporal_policy={'groups':{}},code_revision=code_revision or snapshot['code_revision'],config_revision=snapshot['config_revision'])

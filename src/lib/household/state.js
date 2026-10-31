@@ -1,4 +1,5 @@
 import {wireTree,verifyWireIdentity} from './stateIntegrity.js';
+import {parseSourceTimestamp} from '../openhab/timestamp.js';
 import { uniqueObjectKeys } from './observation.js';
 export const HOUSEHOLD_STATE_MAX_BYTES=512*1024;
 const keys='schema state_id previous_state_id generation_sequence published_at assembled_at producer_revision snapshot forecast advisories applicability history learning_status component_status model_actuation_authority automatic_actuation'.split(' ');
@@ -8,7 +9,7 @@ const fieldKeys='key kind value unit temporal_kind interval_start interval_end o
 const productKeys='schema product_id target entity_id physical_scope unit temporal_kind origin computed_at available_at valid_until horizon_end input_snapshot_id scenario_id parent_ids model_id feature_set_id configuration_id quality reason intervals uncertainty initial_value'.split(' ');
 const subset=(v,names)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>names.includes(k));
 const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
-const time=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v));
+const time=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&parseSourceTimestamp(v,Number.MAX_SAFE_INTEGER)!==null;
 /** Validate the original canonical wire bytes, including Python numeric encoding.
  * Re-serializing JSON in JS would change 1.0 to 1 and break original identities.
  */
@@ -25,7 +26,7 @@ export async function parseHouseholdState(raw,{nowMs=Date.now()}={}){
   const s=v.snapshot;
   if(!shape(s,'schema snapshot_id as_of known_at code_revision config_revision fields entity_registry operating_context temporal_policy completeness planner_authority'.split(' '))||s.schema!=='earthship-household-snapshot/v7'||!digest(s.snapshot_id)||s.planner_authority!=='none'||!s.fields||Object.keys(s.fields).length>256)return null;
   if(!await verifyWireIdentity(raw,wire.fields.get('snapshot'),'snapshot_id',s.snapshot_id))return null;
-  if(!shape(s.entity_registry,['epoch'])||typeof s.entity_registry.epoch!=='string'||!subset(s.operating_context,['original_snapshot_id']))return null;
+  if(!shape(s.entity_registry,['epoch'])||typeof s.entity_registry.epoch!=='string'||!subset(s.operating_context,['original_snapshot_id','bank_configuration']))return null;
   for(const [key,f] of Object.entries(s.fields)){
    if(!shape(f,fieldKeys)||f.key!==key||!/^([a-z][a-z0-9_]{0,63}\/){3}[a-z][a-z0-9_]{0,63}$/.test(key)
     ||!['measurement','operator_report','derived_estimate'].includes(f.kind)||!['available','unavailable'].includes(f.status)
@@ -49,7 +50,7 @@ export async function parseHouseholdState(raw,{nowMs=Date.now()}={}){
    const selected=new Set();let productIndex=0;
    for(const p of b.products){
     const key=JSON.stringify([p.target,p.entity_id,p.physical_scope,p.unit,p.scenario_id]);
-    if(!shape(p,productKeys)||!shape(p.uncertainty,['qualification','assumptions'])||!subset(p.uncertainty.assumptions,['nominal_bank_kwh','charge_completion_modeled'])||typeof p.uncertainty.qualification!=='string'||selected.has(key)||p.input_snapshot_id!==b.input_snapshot_id||p.scenario_id!==b.scenario_id||p.origin!==b.origin
+    if(!shape(p,productKeys)||!shape(p.uncertainty,['qualification','assumptions'])||!subset(p.uncertainty.assumptions,['nominal_bank_kwh','charge_completion_modeled','bank_epoch_id'])||typeof p.uncertainty.qualification!=='string'||selected.has(key)||p.input_snapshot_id!==b.input_snapshot_id||p.scenario_id!==b.scenario_id||p.origin!==b.origin
      ||!digest(p.product_id)||!Array.isArray(p.intervals)||p.intervals.length>576||!time(p.valid_until))return null;
     for(const r of p.intervals)if(!shape(r,['start','end','value'])||!time(r.start)||!time(r.end)||Date.parse(r.start)>=Date.parse(r.end)||typeof r.value!=='number'||!Number.isFinite(r.value))return null;
     if(!await verifyWireIdentity(raw,bundleWire.fields.get('products').children[productIndex++],'product_id',p.product_id))return null;
@@ -71,6 +72,7 @@ export function selectHouseholdDomain(state,{domain,nowMs=Date.now()}={}){
 }
 export function selectForecastProduct(state,{product,scenarioId,start,end,nowMs=Date.now()}={}){
  const b=state?.forecast;
+ if(state?.applicability?.products?.[product]?.available===false)return null;
  if(!b||Date.parse(b.valid_until)<=nowMs||scenarioId!==undefined&&scenarioId!==b.scenario_id)return null;
  const matches=b.products.filter(p=>p.target===product);
  if(matches.length!==1)return null;
@@ -82,6 +84,7 @@ export function selectForecastProduct(state,{product,scenarioId,start,end,nowMs=
 }
 export function selectHouseholdAdvice(state,{domain,nowMs=Date.now()}={}){
  const a=state?.advisories;
+ if(state?.applicability?.products?.advisories?.available===false)return null;
  if(!a||Date.parse(a.valid_until)<=nowMs)return null;
  return {...a,suggestions:a.suggestions.filter(s=>!domain||s.domains?.includes(domain))};
 }

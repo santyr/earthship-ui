@@ -26,7 +26,13 @@ def validate_household_state(value,*,now):
     if snap.get('schema')!='earthship-household-snapshot/v7':raise ValueError('public typed snapshot required')
     restore_shared_snapshot(snap)
     if set(snap['entity_registry'])!={'epoch'} or not isinstance(snap['entity_registry']['epoch'],str):raise ValueError('public registry epoch only')
-    if set(snap['operating_context'])-{'original_snapshot_id'}:raise ValueError('public operating context must use bounded references')
+    if set(snap['operating_context'])-{'original_snapshot_id','bank_configuration'}:raise ValueError('public operating context must use bounded references')
+    bank=snap['operating_context'].get('bank_configuration')
+    if bank is not None:
+        if bank.get('status')=='declared':
+            if set(bank)!={'status','epoch_id','nominal_bank_kwh','source_ref','available_at'} or not isinstance(bank['epoch_id'],str) or len(bank['epoch_id'])>128 or type(bank['nominal_bank_kwh']) not in (int,float) or not 0<bank['nominal_bank_kwh']<=10000 or not DIGEST.fullmatch(bank['source_ref']):raise ValueError('closed declared bank configuration required')
+            if clock(bank['available_at'])>clock(snap['known_at']):raise ValueError('future bank configuration')
+        elif set(bank)!={'status','reason'} or bank['status']!='unavailable':raise ValueError('explicit bank configuration availability required')
     if v['forecast'] is not None:
         from .forecast_contracts import validate_forecast_bundle
         validate_forecast_bundle(v['forecast'])

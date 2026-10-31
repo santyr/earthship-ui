@@ -46,7 +46,7 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
         products.append(seal_product(dict(target=target,entity_id=entity,physical_scope=scope,unit=unit,temporal_kind=kind,
           origin=origin,computed_at=computed_at or computed,available_at=available_at or computed,valid_until=load_until if target in ('reported_soc','captured_pv','household_demand') else until,horizon_end=intervals[-1]['end'] if intervals else end,input_snapshot_id=sid,
           scenario_id='baseline',parent_ids=parent if product_parents is None else product_parents,model_id=model,feature_set_id=identity({'legacy_input_snapshot':plan['inputs']['snapshot']['snapshot_id']}),
-          configuration_id=snapshot['config_revision'],initial_value=initial_value,quality=quality,reason=reason,intervals=intervals,uncertainty={'qualification':'provisional','assumptions':({'nominal_bank_kwh':storage.get('nominal_bank_kwh'),'charge_completion_modeled':False} if target in ('reported_soc','captured_pv') else {})})))
+          configuration_id=snapshot['config_revision'],initial_value=initial_value,quality=quality,reason=reason,intervals=intervals,uncertainty={'qualification':'provisional','assumptions':({'nominal_bank_kwh':storage.get('nominal_bank_kwh'),'charge_completion_modeled':False,'bank_epoch_id':snapshot['operating_context'].get('bank_configuration',{}).get('epoch_id')} if target in ('reported_soc','captured_pv') else {})})))
     if steps:
         product('potential_pv','pv_array','array_dc','kWh','interval_total',[{'start':r['start'],'end':r['end'],'value':r['potential_pv_kwh']} for r in steps],'conditional',None,model_id)
         from .forecast_views import remaining_local_day_intervals
