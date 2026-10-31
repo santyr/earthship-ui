@@ -1,0 +1,111 @@
+"""Guarded source-only family upgrade; never a training or model promotion API."""
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import json
+import os
+import time
+
+
+def verify_same_model(previous, selected, old_config_raw, new_config_raw):
+    """No new model, runtime, fit evidence, configuration or freshness clocks."""
+    keys=('artifact_sha256','runtime_sha256','protected_runtime_sources',
+          'native_runtime_sources','native_originals')
+    if any(previous[k]!=selected[k] for k in keys):
+        raise ValueError('source upgrade must preserve exact fitted model and runtime')
+    if previous['model_verification']['receipt']!=selected['model_verification']['receipt']:
+        raise ValueError('source upgrade must preserve original model verification receipt')
+    if old_config_raw!=new_config_raw:
+        raise ValueError('source upgrade must preserve exact forecast configuration bytes')
+    if previous['source_manifest']==selected['source_manifest']:
+        raise ValueError('source upgrade requires an explicit changed source package')
+
+
+def activate_source(run):
+    from household_native_training import read,save,RamGuard,effective_selection,wait_for_handoff_window,selected_family_interpreter
+    from household_native_lifecycle import attach
+    from household_cycle_deploy import verify_stage,_qualify,_inactive_capped,_service_state
+    from thermal_model.capture_guard import SharedScoreLock
+    from thermal_model.runtime_bundle import _owned_bytes
+    import household_native_handoff as handoff
+    import household_native_install as install
+    run=Path(run);context=read(run/'activation-input.json')
+    selection,previous=context['selection'],context['previous'];stage=Path(selection['stage'])
+    if Path(__file__).resolve()!=stage/'sources/openhab/scripts/household_native_source_upgrade.py':
+        raise ValueError('exact staged source upgrade execution required')
+    resource_guard=RamGuard(seconds=540)
+    reservation=attach(Path(os.environ['EARTHSHIP_NATIVE_RESERVATION']),guard=resource_guard)
+    if reservation.data['run']!=str(run) or reservation.data['previous']!=previous:
+        raise ValueError('source upgrade reservation differs')
+    guard=reservation.check
+    current=verify_stage(Path(previous['stage']),expected_deployment_sha256=previous['deployment_sha256'])
+    target=verify_stage(stage,expected_deployment_sha256=selection['deployment_sha256'])
+    old_cycle=read(Path(previous['stage'])/'cycle.json');cycle=read(stage/'cycle.json')
+    old_raw=_owned_bytes(Path(old_cycle['forecast_config']),8192)
+    new_raw=_owned_bytes(Path(cycle['forecast_config']),8192)
+    verify_same_model(current,target,old_raw,new_raw)
+    units=('thermal-provisional-forecast.service','thermal-provisional-score.service','thermal-native-geometry-prepare.service')
+    import subprocess
+    deadline=time.monotonic()+240
+    opportunity=wait_for_handoff_window(guard=guard,minimum_lead=195,read_pids=lambda:[
+        subprocess.check_output(['systemctl','--user','show',unit,'-p','MainPID','--value'],text=True,timeout=10).strip() for unit in units])
+    _qualify(stage,deployment_sha256=selection['deployment_sha256'],interpreter=selected_family_interpreter(selection,guard=guard))
+    if time.monotonic()>=deadline or opportunity-datetime.now(timezone.utc)<timedelta(seconds=150):
+        raise TimeoutError('qualified source handoff opportunity elapsed')
+    from household_native_geometry_prepare import run as prepare_geometry
+    from native_thermal_live import geometry_path,read_geometry,GEOMETRY_MAX
+    from thermal_model.native_operational_io import _next_issue
+    settings=json.loads(new_raw)
+    prepared=prepare_geometry(run/'final-config.json',run/'geometry-libraries.json',stage=stage,deployment_sha256=selection['deployment_sha256'])
+    issue=_next_issue(datetime.now(timezone.utc));geometry=geometry_path(settings,issue)
+    if prepared.get('status')!='prepared' or prepared.get('path')!=str(geometry):
+        raise ValueError('next issue model-bound geometry required')
+    geometry_raw=_owned_bytes(geometry,GEOMETRY_MAX)
+    with SharedScoreLock(settings['shared_lock']) as lock:
+        def check():
+            lock.verify();guard()
+            if datetime.now(timezone.utc)>=issue-timedelta(seconds=35):
+                raise ValueError('source geometry handoff window elapsed')
+            if _owned_bytes(geometry,GEOMETRY_MAX)!=geometry_raw:
+                raise ValueError('source handoff geometry changed')
+        read_geometry(settings,issue=issue,guard=check)
+        reservation.quiesce(run/'family')
+        root=Path(target['service_file']).parent
+        install._services_inactive(root)
+        _inactive_capped(_service_state(root/'thermal-native-geometry-prepare.service'))
+        if effective_selection()!=previous:
+            raise ValueError('native selection changed during source upgrade')
+        # Recheck immutable model/config pins after quiescence, before any file replacement.
+        verify_same_model(verify_stage(Path(previous['stage']),expected_deployment_sha256=previous['deployment_sha256']),
+            verify_stage(stage,expected_deployment_sha256=selection['deployment_sha256']),
+            _owned_bytes(Path(old_cycle['forecast_config']),8192),_owned_bytes(Path(cycle['forecast_config']),8192))
+        handoff.prepare(run/'family',previous_forecast_stage=Path(previous['stage']),
+            previous_score_stage=Path(previous['stage']),previous_family=Path(previous['stage']).parent/'family',
+            previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check)
+        result=install._activate_handoff(run/'handoff',guard=check,_reservation=reservation)
+    save(run/'source-activation-result.json',result)
+    return result
+
+
+def main():
+    import argparse
+    from household_native_lifecycle import activation_lock,cancellation_boundary
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--activate',required=True,type=Path)
+    args=parser.parse_args()
+    try:
+        with activation_lock(args.activate),cancellation_boundary():result=activate_source(args.activate)
+    except Exception as error:
+        # Preserve private diagnostic evidence without printing endpoint/config data.
+        try:
+            import traceback,re
+            from household_native_training import read,save
+            trusted=read(Path('/home/sat/.local/state/earthship-weather/audit-rollout-8f3747-20261020-native/native-config.json'))
+            nonce=Path(os.environ['EARTHSHIP_NATIVE_RESERVATION']).name
+            if args.activate.resolve()==args.activate and args.activate.parent==Path(trusted['state_directory']) and re.fullmatch('[0-9a-f]{32}',nonce):
+                save(args.activate/('source-upgrade-failure-'+nonce+'.json'),dict(error=type(error).__name__,traceback=traceback.format_exc(),automatic_actuation=False))
+        except (OSError,ValueError,KeyError):pass
+        print(json.dumps(dict(status='native_source_upgrade_refused',error=type(error).__name__,automatic_actuation=False)))
+        return 1
+    print(json.dumps(result));return 0
+
+
+if __name__=='__main__':raise SystemExit(main())
