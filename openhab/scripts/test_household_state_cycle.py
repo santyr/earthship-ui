@@ -33,3 +33,23 @@ def test_pending_component_retains_independent_weather_and_thermal_without_raw_f
     targets={p['target'] for p in state['forecast']['products']}
     assert {'air_temperature','mass_temperature','outdoor_temperature','solar_radiation'}<=targets
     assert 'reported_soc' not in targets and 'potential_pv' not in targets
+
+def test_cycle_binds_observational_history_without_new_acquisition_or_clock_rewrite(tmp_path,monkeypatch,originals):
+    from household.state_history import HistoryStore
+    api,args,plan=fixture(tmp_path,monkeypatch,originals);energy=api.seal_energy_forecast(**args)
+    now=energy['inputs']['assessed_at'];path=tmp_path/'shared-history'
+    a=assemble_cycle_state(record=plan,energy=energy,history_directory=path,now=now)
+    b=assemble_cycle_state(record=plan,energy=energy,history_directory=path,previous_state=a,now=now)
+    assert a['forecast']==b['forecast'] and a['snapshot']==b['snapshot']
+    assert a['history']==b['history'] and a['component_status']['history']['available']
+    assert a['history']['event_count']==HistoryStore(path).count()
+    assert a['history']['event_count']>0
+
+def test_history_failure_does_not_erase_valid_weather_pv_or_thermal(tmp_path,monkeypatch,originals):
+    import household.action_history as history
+    api,args,plan=fixture(tmp_path,monkeypatch,originals);energy=api.seal_energy_forecast(**args)
+    def fail(*a,**kw):raise OSError('synthetic history disk refusal')
+    monkeypatch.setattr(history,'record_snapshot_facts',fail)
+    state=assemble_cycle_state(record=plan,energy=energy,history_directory=tmp_path/'shared-history',now=energy['inputs']['assessed_at'])
+    assert state['component_status']['history']=={'available':False,'reason':'history_ingestion_unavailable'}
+    assert {'potential_pv','air_temperature'}<={p['target'] for p in state['forecast']['products']}

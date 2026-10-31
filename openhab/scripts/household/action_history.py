@@ -34,3 +34,29 @@ def reference_shade_observation(event,*,store,guard):
       unit='percent',event_at=e['observed_at'],available_at=e['available_at'],valid_until=e['valid_until'],epoch=e['epoch'],source_ref=e['event_sha256'])
     fact['fact_id']=identity(fact)
     return store.append_fact(fact,guard=guard)
+
+def record_snapshot_facts(snapshot,*,store,available_at,guard):
+    """Index already acquired facts, with the actual interpretation/ingestion clock.
+
+    No device reads or model execution. A reread of one receipt reuses its first
+    retained fact, whereas a distinct unchanged native observation is retained.
+    Unsupported physical clocks are not replaced with the publication clock.
+    """
+    from .state_fields import restore_shared_snapshot,clock
+    from .codec import identity
+    s=restore_shared_snapshot(snapshot).to_dict();entered=clock(available_at)
+    if entered<clock(s['known_at']):raise ValueError('history interpretation cannot precede snapshot knowledge')
+    ids=[];omitted={}
+    for key,f in s['fields'].items():
+        guard()
+        if f['status']!='available' or f['observed_at'] is None or f['source_ref'] is None:
+            omitted[key]=f['reason'] or 'physical_observation_unavailable';continue
+        available=max(entered,clock(f['available_at'])).isoformat()
+        epoch=identity({'source_epoch':f['source_epoch'],'hardware_epoch':f['hardware_epoch'],
+          'mapping_epoch':f['mapping_epoch'],'transform_version':f['transform_version']})
+        fact=dict(schema='earthship-household-history-fact/v1',key=key,kind=f['kind'],value=f['value'],reason=None,
+          unit=f['unit'],event_at=f['observed_at'],available_at=available,valid_until=f['valid_until'],epoch=epoch,
+          source_ref=f['source_ref'],supersedes_id=None)
+        fact['fact_id']=identity(fact);ids.append(store.append_fact(fact,guard=guard))
+    return {'references':store.references(),'fact_ids':ids,'omitted':omitted,
+      'classification':'source_events_with_actual_interpretation_availability','automatic_actuation':False}

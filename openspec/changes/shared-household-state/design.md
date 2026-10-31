@@ -1,0 +1,69 @@
+# Design
+
+## Context
+
+The revision-4 package is the implementation authority. The current release
+publishes an initial shared-state slice; it has not completed S00–S22. The
+existing component worker owns the operational pointer, and the native cycle
+remains the source of retained weather/thermal and energy inputs. Current UI
+and numerical source selections are recorded in the rollout runbook. The
+dirty original checkout and retained releases remain outside implementation edits.
+
+## Goals / Non-Goals
+
+Finish the entire plan: source/entity inventory, typed evidence and action
+history, one selected computation graph, all consumer migrations, common
+features and episode builders, H01–H06 evaluations, coupled scenarios and human
+advice, supported extended horizons, projections, monitoring and retirement.
+Keep scientific decisions distinct from code completion: rejected candidates
+and genuinely unsupported action effects remain explicit results of working
+evaluators. Do not substitute missing experiments or missing software with an
+unsupported-status label. Preserve existing device owners and physical limits.
+
+## Decisions
+
+- Extend the existing immutable snapshot and acquisition owners. Bind native
+  receipt clocks and hardware/mapping epochs where supported; receipt time
+  without a physical timestamp remains a different semantic quantity.
+- Keep durable originals authoritative. SQLite accelerates historical queries
+  but cannot establish event time, availability, action confirmation or label
+  truth. Validate original identities on reads and bind index metadata to a
+  recoverable manifest, with serialized append/rebuild/read operations.
+- Integrate history through the current cycle/publication owner using facts
+  already acquired. Imported interpretations gain their actual ingestion
+  availability, never an invented earlier entry time. Preview/request/acknowledgment
+  records remain distinct from physical feedback.
+- Consolidate actual numerical producers through the shared dependency graph;
+  adapters and UI compatibility are migration steps with named retirement
+  criteria, not the final architecture. Retain native weather icons/charts
+  while moving their full condition-rich data contract into the shared selection.
+- Reuse the existing thermal, demand, PV and storage kernels and original
+  replay environments. Pure view transforms and shared features do not refit
+  or silently replace a selected model.
+- Freeze evaluation policies before final comparisons. Implement all named
+  hypotheses and scenario contracts; keep unsupported physical benefits null
+  and retain the baseline on a failed scientific gate.
+
+## Risks / Trade-offs
+
+- A corrupt derived index could leak later knowledge into training → verify
+  metadata and originals and rebuild atomically under the ledger lock.
+- Historical packet acquisition may lack a device measurement clock → retain
+  native receipt semantics and explicit unsupported fields, without fabricating
+  physical freshness or discarding the original prediction.
+- Broad producer migration could break retained replay → immutable source
+  packages, exact profile binding, explicit producer registry and scoped parity.
+- Finite archive budgets eventually stop optional writes → implement measured,
+  dependency-aware retention and monitoring, preserving all selected-model,
+  scored-issue and rollback dependencies.
+- Resource reservations can defer work → preserve admission, deadlines and
+  guards; measure the actual serving and replay workloads separately.
+
+## Migration Plan
+
+Complete and verify each original task against its actual acceptance criteria.
+Use isolated source commits, retained-data and synthetic tests, then attended
+shadow/read-only releases through the current owners. Model/advisory selection
+requires its distinct evidence and policy gate. Retire each old operational
+writer only after its consumers migrate and rollback is exercised. Current
+telemetry, actual alarms and established equipment rules remain independent.

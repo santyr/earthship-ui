@@ -58,3 +58,14 @@ Home's native daily weather publication and detail reader remain compatibility c
 - [x] Review the remaining pages; restore native Weather hourly/daily visualizations and the shared-data Earthship thermal card/plot; retain unknown evidence as unknown.
 - [x] Verify affected frontend suites (35 page/card/view and 19 weather-detail checks), legacy layouts (82), and enhanced shared-mode fixtures (2).
 - [x] Complete final live six-page, weather-modal, both shade tabs and thermal-details verification at 1340×800 and 1280×720; no browser errors, horizontal overflow, legacy forecast reads or mutation attempts.
+
+## Full-plan completion work (goal remains active)
+
+- [x] Repair OpenSpec design/delta artifacts so strict validation passes and the complete revision-4 scope remains normative.
+- [x] Reproduce and fix journal reads that could trust corrupted index timestamps or modified original facts.
+- [x] Serialize original/index binding, atomic rebuild, owned corrupt-index quarantine and original-preserving recovery.
+- [x] Add guarded opt-in ingestion of already-acquired snapshot facts through the existing selected worker; retain first ingestion availability and distinct native observations.
+- [x] Verify affected source suites (189), followed by focused recovery/worker checks (36) and final journal checks (22).
+- [ ] Rehearse the history path against actual retained originals, then verify its approved installation/natural ingestion and unchanged numerical output.
+
+These are concrete S03/S08/S10 subtasks. They do not close the main task boxes or replace the remaining source inventory, action imports, common graph, experiments, scenarios, migrations, monitoring and retirement work.

@@ -56,3 +56,45 @@ class History(unittest.TestCase):
             s=HistoryStore(d);s.append_fact(fact())
             with s._connection() as db:db.execute('DELETE FROM facts')
             self.assertEqual(HistoryStore(d).count(),1)
+    def test_changed_index_timestamp_cannot_make_a_future_fact_visible(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=HistoryStore(d);f=fact();s.append_fact(f)
+            with s._connection() as db:db.execute("UPDATE facts SET available_at='2026-10-31T09:00:00+00:00'")
+            with self.assertRaises(ValueError):s.read_as_known(keys=[f['key']],as_of=f['event_at'],known_at=f['event_at'])
+            restored=HistoryStore(d)
+            self.assertEqual(restored.read_as_known(keys=[f['key']],as_of=f['event_at'],known_at=f['event_at']),[])
+    def test_changed_original_cannot_become_an_unverified_training_fact(self):
+        from pathlib import Path
+        from household.codec import canonical
+        with tempfile.TemporaryDirectory() as d:
+            s=HistoryStore(d);f=fact();s.append_fact(f)
+            p=Path(d)/'originals'/(f['fact_id']+'.json');raw=p.read_bytes();p.write_bytes(canonical({**f,'value':100,'reason':None}))
+            with self.assertRaises(ValueError):s.read_as_known(keys=[f['key']],as_of=f['available_at'],known_at=f['available_at'])
+            self.assertNotEqual(p.read_bytes(),raw)  # Refusal must not rewrite damaged evidence.
+    def test_minimal_fact_schema_still_requires_original_event_and_value_semantics(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=HistoryStore(d)
+            for changes in ({'kind':'prediction'},{'key':'temperature'},{'value':70,'reason':'unknown'}):
+                original=fact();body={k:v for k,v in {**original,**changes}.items() if k!='fact_id'}
+                with self.assertRaises(ValueError):s.append_fact({**body,'fact_id':identity(body)})
+    def test_corrupt_owned_index_is_quarantined_and_original_facts_rebuild(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            s=HistoryStore(d);f=fact();s.append_fact(f);root=Path(d)
+            original=(root/'originals'/(f['fact_id']+'.json')).read_bytes()
+            damaged=b'not a sqlite database';(root/'index.sqlite').write_bytes(damaged)
+            restored=HistoryStore(d);self.assertEqual(restored.count(),1)
+            self.assertEqual((root/'originals'/(f['fact_id']+'.json')).read_bytes(),original)
+            self.assertEqual(next(root.glob('.corrupt-index-*')).read_bytes(),damaged)
+    def test_unmarked_foreign_corrupt_index_is_preserved_and_refused(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'index.sqlite';p.write_bytes(b'other owner data');p.chmod(0o600)
+            with self.assertRaisesRegex(ValueError,'owned index marker'):HistoryStore(d)
+            self.assertEqual(p.read_bytes(),b'other owner data')
+    def test_correction_cannot_rewrite_a_different_entity_or_earlier_knowledge(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=HistoryStore(d);original=fact();s.append_fact(original)
+            for changes in ({'key':'shades/other/position/feedback'},{'available_at':'2026-10-31T10:30:00Z'}):
+                body={k:v for k,v in {**original,**changes,'supersedes_id':original['fact_id']}.items() if k!='fact_id'}
+                with self.assertRaisesRegex(ValueError,'knowledge ordering'):s.append_fact({**body,'fact_id':identity(body)})
