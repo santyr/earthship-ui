@@ -39,3 +39,26 @@ exact reviewed runtime profile; do not edit an installed package or repurpose a
 measured OpenHAB Item. Record actual installation and natural operation separately
 from these source contracts. The complete retention lifecycle and monitoring
 remain part of S20–S22.
+
+## Installed verification, 2026-10-31
+
+Immutable backend source `c2be1dc6d77a26fd40ed10998baae5dbd344337e` is selected
+through the existing component worker with the history opt-in. Its reviewed
+profile changes only the runtime identity; model, configuration, authorization,
+resource bounds and schedule remain unchanged. All previous numerical producer
+registrations are retained. UI source remains `1ab31ce577ed` and was not restarted.
+
+Natural 20:05 and 20:10 UTC issues retained two and four native energy facts,
+respectively. Repeated partial/complete delivery retained each receipt once.
+The three legacy temperature fields lacking physical measurement clocks were
+not fabricated into clock-qualified facts; existing native temperature histories
+and thermal predictions remain intact. The 20:10 issue passed exact SoC and
+1e-9 kWh PV-total parity against the actual confirmed receipt. A copy of its
+retained facts survived corrupt-index quarantine/rebuild with identical bytes
+and clocks. The deployed HTTP reader accepted the history references.
+
+Private evidence and the guarded writer-only rollback are under
+`artifacts/shared-state-completion-20261031.local/`. Rolling back keeps the
+retained facts, source package and replay registration. This is observational
+history installation; complete action/outcome ingestion and S03 acceptance
+remain open. No equipment command or new device permission was introduced.
