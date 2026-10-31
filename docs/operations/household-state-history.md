@@ -62,3 +62,23 @@ Private evidence and the guarded writer-only rollback are under
 retained facts, source package and replay registration. This is observational
 history installation; complete action/outcome ingestion and S03 acceptance
 remain open. No equipment command or new device permission was introduced.
+
+
+## Source target builders (not installed)
+
+`household/episodes.py` builds demand days from measured AC power originals,
+thermal sensor-location endpoints and vent/shade/fan observation windows. Demand
+integration is explicitly adjacent linear power integration with a caller-supplied
+maximum gap. Day boundaries use America/Denver's civil calendar; UTC durations
+correctly retain 23/25-hour days. Missing coverage, ambiguous simultaneous records,
+estimates, negative demand or mixed epochs censor the target rather than filling
+gaps with zero. Label availability is the builder's actual assessment cutoff,
+not an invented earlier physical measurement clock.
+
+Action windows require native physical feedback and mapping identity to be
+uncensored. A measured temperature change after a confirmed action is still an
+observational association and never a qualified causal benefit. These builders
+have no acquisition/transport side effects. Their source tests do not prove that
+production archives contain the required measured AC or confirmed action inputs.
+The existing live estimated-load field cannot become a measured demand label.
+Actual source adapters and outcome collection remain separate acceptance work.

@@ -81,3 +81,13 @@ Next acceptance work remains the full S00–S22 scope. Specific gaps confirmed d
 - [x] Verify 33 focused history, ingestion, learning and feature checks under the existing resource admission limits; strict OpenSpec validation passes.
 
 This is source implementation only. It is not installed in the numerical worker and no existing model is claimed to have served v2 features. S10 remains open: target/episode builders, full registry metadata, interval-weighted transforms and actual model serving-vector retention/integration are still required. Window sample means do not imply continuous coverage or time-weighted means.
+
+
+## Observed target episodes
+
+- [x] Add deterministic demand-day targets over typed original AC power facts, civil-day DST boundaries, source deduplication, bounded adjacent-endpoint integration, native units and explicit gap/epoch censorship.
+- [x] Add sensor-location thermal endpoints that preserve event/availability clocks, endpoint age and original fact references; predictions and estimates cannot become observed labels.
+- [x] Add vent/shade/fan action-observation windows distinguishing confirmed physical feedback from requests, acknowledgements, transport acceptance and operator reports. Observed changes remain associations, not action-effect qualification.
+- [x] Verify 43 affected episode/feature/learning/history/ingestion checks through existing resource admission.
+
+These target builders are source-only and do not acquire telemetry, alter devices, or claim actual action support. Production archive adapters, retained outcome ingestion, charge-cycle/storm/recovery builders, model experiment integration and exact operational serving vectors remain outstanding; S10 and the full plan remain open.
