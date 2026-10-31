@@ -3,7 +3,7 @@
 from pathlib import Path
 from datetime import datetime,timedelta,timezone
 from hashlib import sha256
-import argparse,json,os,stat,shutil,time,traceback
+import argparse,json,os,stat,shutil,time,traceback,re
 from household.codec import canonical,loads,identity
 from household.control_contracts import instant
 from household_native_training import effective_selection,directory,save
@@ -84,9 +84,10 @@ def _already_published(store,*,origin,profile_sha256,guard):
     return value
  return None
 
-def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
+def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
  from household_cycle_pressure import PublicationHeadroom
  if type(publish) is not bool:raise ValueError('explicit component publication mode required')
+ if shared_state_store is not None and (not isinstance(shared_state_revision,str) or re.fullmatch('[0-9a-f]{40}',shared_state_revision) is None):raise ValueError('explicit immutable shared-state source revision required')
  state=directory(state);store=directory(state/'forecasts');started=time.monotonic();pressure=PublicationHeadroom()
  def check():
   guard();pressure.check()
@@ -100,7 +101,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   if publish:
    previous=_already_published(store,origin=origin,profile_sha256=profile_sha256,guard=check)
    if previous is not None:return dict(status='component_household_already_published',emission_sha256=previous['emission_sha256'],production_states_written=False,automatic_actuation=False)
-  owner=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock,guard=check)
+  owner=None if shared_state_store is not None else ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock,guard=check)
   if producer is None:
    producer=dict(schema=PRODUCER_SCHEMA,stage=str(stage),deployment_sha256=selected['deployment_sha256'])
    interpreter=selected_interpreter(stage,deployment_sha256=selected['deployment_sha256'],guard=check)
@@ -109,6 +110,21 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   producer=producer_reference(producer)
   if producer['stage']!=str(stage) or producer['deployment_sha256']!=selected['deployment_sha256']:raise ValueError('current original household producer required')
   context=prepare_component_inputs(energy=energy,plan=current['plan'],profiled=current['profiled'],producer=producer,guard=check)
+  if shared_state_store is not None and publish:
+   try:
+    # Source closure is established before this partial issue. Weather/thermal and
+    # current facts must not depend on successfully loading the PV correction.
+    from household.state_cycle import assemble_cycle_state
+    from household.state_publication import read_current,publish_household_state
+    previous=read_current(shared_state_store)
+    def partial_guard():
+     unchanged_current(current);check()
+     if effective_selection()!=selected:raise ValueError('selected household owner changed')
+    partial=assemble_cycle_state(record=current['plan'],energy=energy,profiled=current['profiled'],previous_state=previous,available_at=clock().isoformat(),component_required=True,producer_revision=shared_state_revision,now=clock().isoformat())
+    publish_household_state(partial,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=partial_guard)
+   except (OSError,ValueError,TimeoutError):
+    pass  # Optional state failure cannot relabel or suppress the legacy emission.
+  if owner is None:owner=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock,guard=check)
   # The source package is retained once per generation, not once per issue.
   capacity(state,len(canonical(context.to_dict()))+2*MAX_BYTES+16384,guard=check)
   receipt=seal(context,owner=owner,original_paths=dict(energy=current['energy_path'],plan=current['originals'][2],profiled=current['profiled_path']),state=state,assessed_at=clock())
@@ -148,8 +164,24 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   except Exception as error:
    return dict(result,status='PUBLISHED' if published else 'PUBLICATION_UNCERTAIN',production_states_written=True if published else None,
     production_retention_status='FAILED_AFTER_PUBLICATION' if published else 'UNKNOWN_PARTIAL',reason=type(error).__name__)
-  return dict(result,status='component_household_published',production_states_written=True,production_retention_status='CONFIRMED',
+  shared_status=None
+  if shared_state_store is not None:
+   try:
+    from household.state_cycle import assemble_cycle_state
+    from household.state_publication import read_current,publish_household_state
+    previous=read_current(shared_state_store)
+    def shared_guard():
+     unchanged_current(current);owner.verify();check()
+     if effective_selection()!=selected:raise ValueError('selected household owner changed')
+    shared=assemble_cycle_state(record=current['plan'],energy=energy,component=receipt,profiled=current['profiled'],previous_state=previous,producer_revision=shared_state_revision,available_at=emission['published_at'],now=clock().isoformat())
+    publish_household_state(shared,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=shared_guard)
+    shared_status={'status':'published','state_id':shared['state_id']}
+   except (OSError,ValueError,TimeoutError):
+    shared_status={'status':'unavailable','reason':'shared_state_publication_refused'}
+  response=dict(result,status='component_household_published',production_states_written=True,production_retention_status='CONFIRMED',
    emission_sha256=emission['emission_sha256'],seconds=time.monotonic()-started)
+  if shared_status is not None:response['shared_state']=shared_status
+  return response
 
 def main(argv=None):
  p=argparse.ArgumentParser(description=__doc__)
@@ -157,10 +189,10 @@ def main(argv=None):
  p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-observation.json')
  p.add_argument('--observation',type=Path,default=Path.home()/'.local/state/household-intel/observation.json')
  p.add_argument('--profile',type=Path,required=True);p.add_argument('--profile-sha256',required=True);p.add_argument('--producer-reference',type=Path)
- p.add_argument('--publish',action='store_true');a=p.parse_args(argv);os.umask(0o077)
+ p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');a=p.parse_args(argv);os.umask(0o077)
  try:
   producer=None if a.producer_reference is None else loads(_private_file(a.producer_reference,32768)[0])
-  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish)
+  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision)
   try:save(a.state/'last-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()))
   except Exception as error:
    result=dict(result,status='PUBLISHED' if result.get('production_states_written') is True else result['status'],
