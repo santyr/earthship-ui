@@ -1,5 +1,6 @@
 <script>
-  import {SHARED_STATE_ENABLED} from '../lib/household/stateMode.js';
+  import {SHARED_STATE_ENABLED,operationalHouseholdState} from '../lib/household/stateMode.js';
+  import {selectSharedWeather} from '../lib/household/weather.js';
   import { itemUpdateEvidence, thingStatuses } from '../lib/openhab/store.js';
   import { nativeCurrentSkyContext } from '../lib/weather/astroPresentation.js';
   import { stationPresentation, rainPeriodText } from '../lib/weather/stationPresentation.js';
@@ -110,7 +111,7 @@
   }
 
   // ---- Hourly (14h) ------------------------------------------------------
-  const forecastDetail = $derived(parseForecast10Day($items.Forecast_10Day_JSON,
+  const forecastDetail = $derived(SHARED_STATE_ENABLED ? selectSharedWeather($operationalHouseholdState, {nowMs: wallClock}) : parseForecast10Day($items.Forecast_10Day_JSON,
     { nowMs: wallClock }));
   const forecastHourly = $derived.by(() => {
     if (forecastDetail.status === 'ready') {
@@ -133,7 +134,7 @@
   });
 
   // ---- 10-day controls with null-safe legacy fallback ---------------------
-  const legacyForecast = $derived(parseLegacyDailyForecast($items.Forecast_Daily_JSON));
+  const legacyForecast = $derived(SHARED_STATE_ENABLED ? [] : parseLegacyDailyForecast($items.Forecast_Daily_JSON));
   const forecastDays = $derived(
     forecastDetail.status === 'stale' || (forecastDetail.status !== 'ready' && !forecastDetail.legacyFallbackAllowed) ? []
       : forecastDetail.days.length > 0
@@ -204,7 +205,7 @@
   }
 </script>
 
-<div class="weather-grid">
+<div class="weather-grid" data-bundle-id={SHARED_STATE_ENABLED ? $operationalHouseholdState?.forecast?.bundle_id : undefined} data-weather-id={SHARED_STATE_ENABLED ? $operationalHouseholdState?.forecast?.weather?.weather_id : undefined}>
   <div class="cell current-cell">
     <Tile label="Current Conditions" accent={colors.temperature}>
       <div class="current-body">

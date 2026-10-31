@@ -9,7 +9,8 @@ for(const size of [{width:1340,height:800},{width:1280,height:720}])test(`shared
  await page.setViewportSize(size);await page.clock.install({time:new Date('2026-10-31T12:01:00Z')});
  await page.addInitScript(()=>{window.EventSource=class{constructor(){setTimeout(()=>this.onopen?.({}),0);}close(){}};});
  const requests=[];page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))requests.push(new URL(r.url()).pathname);});
- const raw=await readFile(new URL('../fixtures/shared-state-full-forecast.json',import.meta.url),'utf8');
+ const raw=await readFile(new URL('../fixtures/shared-state-weather-forecast.json',import.meta.url),'utf8');
+ const shared=JSON.parse(raw);
  await page.route('**/api/household-state',r=>r.fulfill({contentType:'application/json',body:raw}));
  await page.route('**/config.json',r=>r.fulfill({json:{openhabUrl:'/fixture-openhab',apiToken:'fixture-only',staleBannerSeconds:90}}));
  await page.route('**/fixture-openhab/rest/items?*',r=>r.fulfill({json:[{name:'BMS_SOC',state:'85',type:'Number'},
@@ -25,7 +26,8 @@ for(const size of [{width:1340,height:800},{width:1280,height:720}])test(`shared
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);expect(overflow).toBe(false);
  await page.screenshot({path:test.info().outputPath(`shared-energy-${size.width}.png`)});
  await page.evaluate(()=>{location.hash='#/';});await expect(page.locator('.solar-sub')).toContainText('18.0 kWh potential left');
- await expect(page.locator('.daily-forecast .day-icon svg')).toHaveCount(2);
+ await expect(page.locator('.home-grid')).toHaveAttribute('data-weather-id',shared.forecast.weather.weather_id);
+ await expect(page.locator('.daily-forecast .day-icon svg')).toHaveCount(10);
  await expect(page.locator('.daily-forecast .day-icon svg').first()).toBeVisible();
  await expect(page.locator('.daily-forecast')).not.toContainText('PV ');
  expect(requests.filter(p=>p==='/api/household-state')).toHaveLength(1);
@@ -33,8 +35,15 @@ for(const size of [{width:1340,height:800},{width:1280,height:720}])test(`shared
  for(const route of ['weather','earthship','shades']){
   await page.evaluate(r=>{location.hash='#/'+r;},route);await expect(page.locator(route==='weather'?'.weather-grid':route==='earthship'?'.earthship-page':'.shades-page')).toBeVisible();
   if(route==='weather'){
-   await expect(page.locator('.daily-forecast .day-icon svg')).toHaveCount(2);
+   await expect(page.locator('.weather-grid')).toHaveAttribute('data-bundle-id',shared.forecast.bundle_id);
+   await expect(page.locator('.daily-forecast .day-icon svg')).toHaveCount(10);
    await expect(page.locator('.hs-icon-col svg')).toHaveCount(14);
+   await page.locator('.daily-forecast .forecast-day').first().click();
+   await expect(page.locator('.weather-detail-panel')).toBeVisible();
+   await expect(page.locator('.weather-detail-panel')).toHaveAttribute('data-weather-id',shared.forecast.weather.weather_id);
+   await expect(page.locator('.weather-detail-hour svg').first()).toBeVisible();
+   await expect(page.locator('.weather-detail-chart svg')).toBeVisible();
+   await page.getByRole('button',{name:'Close weather detail',exact:true}).click();
   }
   if(route==='earthship'){
    await expect(page.locator('.thermal-model-card')).toHaveAttribute('data-state','ready');

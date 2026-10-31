@@ -100,3 +100,20 @@ def test_expired_models_keep_original_clocks_and_use_named_raw_fallback(serving,
  assert product.to_dict()['rows'] and all(r['prediction'] is None for r in product.to_dict()['rows'])
  assert any(r['reason']=='registered_model_invalid_expired_or_missing_statistics' for r in product.to_dict()['rows'])
  assert runtime.verify(product) is True and all(p.read_bytes()==raw for p,raw in before.items())
+
+
+def test_common_cycle_can_supply_original_context_without_another_acquisition(serving,selected,monkeypatch):
+ from weather_learning.probabilistic_issue import temperature_context
+ import weather_temperature_history
+ runtime=load(serving,selected)
+ def forbidden(*args,**kwargs):pytest.fail('second temperature acquisition')
+ monkeypatch.setattr(weather_temperature_history,'fetch_temperature_grid_v2',forbidden)
+ contexts={'temperature':temperature_context(receipt(NOW),sampled_at=NOW,acquired_at=NOW,sensor_epoch=EPOCH)}
+ product=runtime.prepare(NOW,serving['provider'],origin_contexts=contexts)
+ assert any(r['kind']=='temperature' and r['prediction'] is not None for r in product.to_dict()['rows'])
+ assert product.to_dict()['origin_contexts']['temperature']==contexts['temperature'].to_dict()
+ assert runtime.contexts=={} and runtime.verify(product)
+ product=runtime.prepare(NOW,serving['provider'],origin_contexts={})
+ assert all(r['prediction'] is None for r in product.to_dict()['rows'] if r['kind']=='temperature')
+ with pytest.raises(ValueError,match='original cycle'):
+  runtime.prepare(NOW,serving['provider'],origin_contexts={'temperature':contexts['temperature'].to_dict()})

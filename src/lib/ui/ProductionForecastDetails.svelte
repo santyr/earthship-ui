@@ -1,9 +1,14 @@
 <script>
   import {productionWeatherRaw,productionWeatherClock} from '../weather/productionState.js';
   import {parseProductionWeather,productionWeatherAt} from '../weather/productionForecast.js';
+  import {readable} from 'svelte/store';
+  import {SHARED_STATE_ENABLED,operationalHouseholdState,householdStateClock} from '../household/stateMode.js';
+  import {sharedProductionDetails} from '../household/weather.js';
+  const legacyRaw=SHARED_STATE_ENABLED?readable(null):productionWeatherRaw;
+  const legacyClock=SHARED_STATE_ENABLED?readable(0):productionWeatherClock;
   let {issueSha256,timezone='America/Denver',hours=[]}=$props();
   let selected=$state('');
-  const product=$derived(parseProductionWeather($productionWeatherRaw,{nowMs:$productionWeatherClock,issueSha256}));
+  const product=$derived(SHARED_STATE_ENABLED?sharedProductionDetails($operationalHouseholdState,{nowMs:$householdStateClock,issueSha256}):parseProductionWeather($legacyRaw,{nowMs:$legacyClock,issueSha256}));
   const allowed=$derived(new Set(hours.map(h=>Date.parse(h.at))));
   const targets=$derived([...new Set(product.rows.filter(r=>!allowed.size||allowed.has(Date.parse(r.target_end))).map(r=>r.target_end))]);
   const at=$derived(targets.includes(selected)?selected:targets[0]??null);
@@ -39,7 +44,11 @@
       {/if}
     {/each}
     <p>Local interval coverage is unverified. Each range describes one target; it is not a daily or trajectory probability.</p>
-    <p class="source">Issued {time(product.publishedAt)}. These values match the original confirmed production forecast.</p>
+    {#if SHARED_STATE_ENABLED}
+      <p class="source">Forecast origin {time(product.generatedAt)}. Values and ranges come from the selected shared forecast.</p>
+    {:else}
+      <p class="source">Issued {time(product.publishedAt)}. These values match the original confirmed production forecast.</p>
+    {/if}
   {:else}
     <p role="status">Production ranges unavailable for the current forecast.</p>
   {/if}

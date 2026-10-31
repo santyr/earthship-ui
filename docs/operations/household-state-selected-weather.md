@@ -85,10 +85,55 @@ re-identified view carrying another numerical forecast ID was refused by the
 plan binding. Final source hashes and the unpublished state are retained in
 `artifacts/shared-selected-weather-20261031.local/9819b22552fea583c8ad30b36cf356adfeac258f982ff5e9f9274ff176607266.bundle.json`.
 
-This initial view explicitly describes raw weather (`UNTRAINED`, no release
-grant), distinct from the existing selected local weather correction models.
-The live Weather UI can consume `production_payloads` version 3. Before its
-migration, extend the shared view to carry that selected fitted/raw-fallback
-contract and original model/context evidence; do not silently replace corrected
-weather with this raw projection. No frontend reader, service selection or
-operational pointer was changed by this contract implementation.
+The raw view remains v1. The subsequent source extension below retains the
+selected fitted/raw-fallback detail; neither version is operational yet.
+
+## Existing selected local models and consumer migration
+
+`earthship-selected-weather-view/v2` additionally retains the existing
+`production_payloads` version-3 detail and closed model lineage. Native
+temperature points/quantiles, fitted points/quantiles, training support and
+original model/admission/procedure identities remain separate. Native wind
+stays instantaneous; fitted hourly-mean wind is a separate field and does not
+cover a partial hour. Original per-target fallback reasons survive. None of
+this confers local interval coverage, probability, physical or actuator authority.
+
+`origin_contexts_from_weather` reuses the validated native capture's outdoor
+receipt, grid target and input-collection completion clock. The selected weather
+owner accepts this immutable context explicitly; its original capture path and
+default behavior remain intact. This avoids another sensor/database acquisition.
+The original raw-weather cutoff and later native collection-complete clock are
+distinct public fields. Model validity bounds the view's original expiry.
+
+Home, Weather, modal and expanded experimental production-range source readers
+now consume this same validated bundle in shared mode. They verify original
+Python wire identities, retain ten days and fourteen hourly slots, use one cached
+normalized view, expire on original bundle/product clocks and refuse a legacy
+fallback. Expanded production ranges use the shared lineage, with a test that
+throws if the old production store is subscribed. Legacy mode remains available
+for rollback. Deploy this source only with a publisher that supplies bundle v2;
+the currently selected UI still uses its native-weather compatibility reader.
+
+The actual retained 22:40:15 UTC issue was reconstructed with its original
+22:39:46.689130 UTC weather cutoff and 22:40:09.145510 UTC collection completion.
+A disposable profile changed only its executing-source hash; all eight registered
+models and original admissions remained identical. The result retained 720 fitted
+rows out of 724, ten days and exact existing production-detail parity. Detail was
+58,407 bytes and the complete public state, including ranges, was 491,382 bytes
+under the existing 512 KiB bound. Retained packet and exact source hashes:
+`artifacts/shared-selected-weather-20261031.local/df85e6f95dabb0e5f016c374b6e56431bcc25c9b04822dfc471376bc64491dd5.production.json`.
+An earlier attempt correctly refused a changing selected-publication pointer;
+the subsequent reconstruction used a stable natural issue, without restarting
+any producer. No fitting, new acquisition, transport or source activation occurred.
+
+Focused verification includes 26 backend weather-view tests/14 subtests plus a
+final 53 selected-owner/native-weather/state/worker checks; 76 frontend/parser/
+range/chart checks; 82 legacy geometry cases and two shared-mode browser cases.
+The later requested Home presentation was independently verified in four
+normal/long fixture cases and all six live pages at both tablet sizes, and was
+then carried into integration before the final two shared browser checks. Tests are source
+evidence, distinct from deployment. Full common-cycle ownership, original retention
+and publisher integration, atmospheric diagnostic migration, native reverse
+rollout, one-owner retirement and the rest of S00–S22 remain open. The public
+range metadata is close to its size bound; normalize repeated point references
+before extending the public root further.

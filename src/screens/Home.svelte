@@ -1,5 +1,6 @@
 <script>
   import {SHARED_STATE_ENABLED,operationalHouseholdState} from '../lib/household/stateMode.js';
+  import {selectSharedWeather} from '../lib/household/weather.js';
   import {sharedStorageForecast,sharedEnergyForecast} from '../lib/household/stateViews.js';
   import { energyForecastRaw, energyForecastClock } from '../lib/energy/forecastState.js';
   import { energyForecastPresentation } from '../lib/energy/forecastPresentation.js';
@@ -402,6 +403,10 @@
   const battIndicator = $derived(
     batteryDirectionState($items.BatteryChargingStatus, $items.DCData_Current)
   );
+  const chargerStatus = $derived.by(() => {
+    const status = String($items.ChargerStatus ?? '').trim();
+    return status && !['NULL', 'UNDEF'].includes(status.toUpperCase()) ? status : 'unavailable';
+  });
   const battRuntimeEmpty = $derived(runtimeText(num($items.BMS_TimeToDischarge_Smoothed)));
   const battRuntimeFull = $derived(runtimeText(num($items.BMS_TimeToFull_Smoothed)));
 
@@ -465,9 +470,9 @@
     ];
   });
 
-  const forecastDetail = $derived(parseForecast10Day($items.Forecast_10Day_JSON, { nowMs: wallClock }));
+  const forecastDetail = $derived(SHARED_STATE_ENABLED ? selectSharedWeather($operationalHouseholdState, {nowMs: wallClock}) : parseForecast10Day($items.Forecast_10Day_JSON, { nowMs: wallClock }));
   const solarTodayForecast = $derived(SHARED_STATE_ENABLED ? null : todayPvForecastKwh(forecastDetail, { nowMs: wallClock }));
-  const legacyForecast = $derived(parseLegacyDailyForecast($items.Forecast_Daily_JSON));
+  const legacyForecast = $derived(SHARED_STATE_ENABLED ? [] : parseLegacyDailyForecast($items.Forecast_Daily_JSON));
   const forecastDays = $derived(
     forecastDetail.status === 'stale' || (forecastDetail.status !== 'ready' && !forecastDetail.legacyFallbackAllowed) ? []
       : forecastDetail.days.length > 0
@@ -578,7 +583,7 @@
   }
 </script>
 
-<div data-bundle-id={SHARED_STATE_ENABLED ? $operationalHouseholdState?.forecast?.bundle_id : undefined} class="home-grid">
+<div data-bundle-id={SHARED_STATE_ENABLED ? $operationalHouseholdState?.forecast?.bundle_id : undefined} data-weather-id={SHARED_STATE_ENABLED ? $operationalHouseholdState?.forecast?.weather?.weather_id : undefined} class="home-grid">
   <div class="cell powerflow-cell">
       <Tile label="Power Flow" accent={colors.solar} hideLabel fill clip centerBody padding="0.55rem 0.65rem">
         <div class="powerflow-body">
@@ -645,12 +650,14 @@
               {/if}
             </div>
           </div>
-          <div class="outdoor-sub">
-            feels like {fmt(stationItems.AmbientWeatherWS2902A_ApparentTemperature, '°')}
-            &middot; {fmt(stationItems.AmbientWeatherWS2902A_WeatherDataWs2902a_RelativeHumidity, '%')} RH
-          </div>
-          <div class="outdoor-hilo">
-            H {fmt(outdoorToday.high, '°')} &nbsp;/&nbsp; L {fmt(outdoorToday.low, '°')}
+          <div class="outdoor-meta">
+            <div class="outdoor-sub">
+              feels like {fmt(stationItems.AmbientWeatherWS2902A_ApparentTemperature, '°')}
+              &middot; {fmt(stationItems.AmbientWeatherWS2902A_WeatherDataWs2902a_RelativeHumidity, '%')} RH
+            </div>
+            <div class="outdoor-hilo">
+              H {fmt(outdoorToday.high, '°')} / L {fmt(outdoorToday.low, '°')}
+            </div>
           </div>
         </div>
         <div class="outdoor-spark"><Sparkline data={outdoorSpark} color={outdoorIconColor} lineWidth={2} heldUntil={wallClock} /></div>
@@ -706,7 +713,7 @@
               <span class="batt-icon" class:charging={battIndicator.text === 'charging'} style="color: {socColor}">
                 <OhIcon icon={batteryStatusIcon} size="1.35rem" />
               </span>
-              <span class="batt-indicator" style="color: {battIndicator.color}">{battIndicator.glyph} {battIndicator.text}</span>
+              <span class="batt-indicator" title="Solar charger status" style="color: {battIndicator.color}">{battIndicator.glyph} {chargerStatus}</span>
             </div>
             <span class="batt-runtime batt-runtime-empty"><strong>Empty</strong> {battRuntimeEmpty}</span>
             <span class="batt-runtime batt-runtime-full"><strong>Full</strong> {battRuntimeFull}</span>
@@ -1134,12 +1141,25 @@
   .rain-rate-chip {
     background: #202631;
   }
+  .outdoor-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+    font-size: clamp(0.72rem, 1.05vw, 0.95rem);
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+  .outdoor-sub,
+  .outdoor-hilo {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
   .outdoor-sub {
-    font-size: 1.05rem;
     color: #aab4c2;
   }
   .outdoor-hilo {
-    font-size: 1.05rem;
     color: #d7dee6;
   }
   .outdoor-spark {

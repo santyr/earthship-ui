@@ -26,6 +26,7 @@ const BASE_STATES = {
   AmbientWeatherWS2902A_WindGust: '18',
   AmbientWeatherWS2902A_WindSpeed: '11',
   BatteryChargingStatus: 'OFF',
+  ChargerStatus: 'Float',
   BatteryIcon: 'iconify:mdi:battery-60',
   BMS_Comms_Status: 'OK',
   BMS_DevicePresent: '1',
@@ -1006,7 +1007,9 @@ function expectHomeCardSeparation(geometry) {
   expect(outdoor.temp.right).toBeLessThanOrEqual(outdoor.chips.left + 0.5);
   expect(outdoor.temp.bottom).toBeLessThanOrEqual(outdoor.sub.top + 0.5);
   expect(outdoor.chips.bottom).toBeLessThanOrEqual(outdoor.sub.top + 0.5);
-  expect(outdoor.sub.bottom).toBeLessThanOrEqual(outdoor.hilo.top + 0.5);
+  expect(outdoor.sub.right).toBeLessThanOrEqual(outdoor.hilo.left + 0.5);
+  expect(Math.abs(outdoor.sub.top - outdoor.hilo.top)).toBeLessThanOrEqual(0.5);
+  expect(outdoor.sub.bottom).toBeLessThanOrEqual(outdoor.spark.top + 0.5);
   expect(outdoor.hilo.bottom).toBeLessThanOrEqual(outdoor.spark.top + 0.5);
   expect(indoor.icon.right).toBeLessThanOrEqual(indoor.temp.left + 0.5);
   expect(indoor.temp.right).toBeLessThanOrEqual(indoor.meta.left + 0.5);
@@ -1138,6 +1141,16 @@ for (const target of TARGETS) {
   test(`Home settled layout is bounded and usable at ${target.name}`, async ({ page }, testInfo) => {
     const runtime = await openHomeFixture(page, target);
     const geometry = await homeGeometry(page);
+
+    const outdoorMeta = await page.locator('.outdoor-meta').evaluate(row => {
+      const feels = row.querySelector('.outdoor-sub').getBoundingClientRect();
+      const hilo = row.querySelector('.outdoor-hilo').getBoundingClientRect();
+      return { topDifference: Math.abs(feels.top - hilo.top), fits: row.scrollWidth <= row.clientWidth, separated: feels.right <= hilo.left };
+    });
+    expect(outdoorMeta.topDifference).toBeLessThanOrEqual(1);
+    expect(outdoorMeta.fits).toBe(true);
+    expect(outdoorMeta.separated).toBe(true);
+    await expect(page.locator('.batt-indicator')).toContainText('Float');
 
     expectBounded(geometry, target);
     expectEqualPrimaryCards(geometry);
@@ -1359,6 +1372,7 @@ for (const target of TARGETS) {
         AmbientWeatherWS2902A_PressureTrend: 'falling',
         AmbientWeatherWS2902A_WindDirection: 'UNDEF',
         BatteryChargingStatus: 'NULL',
+        ChargerStatus: 'NULL',
         BatteryIcon: 'NULL',
         BMS_SOC: 'UNDEF',
         BMS_SOC_Evidence_JSON: 'UNDEF',

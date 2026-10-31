@@ -1,6 +1,7 @@
 import {wireTree,verifyWireIdentity} from './stateIntegrity.js';
 import {parseSourceTimestamp} from '../openhab/timestamp.js';
 import { uniqueObjectKeys } from './observation.js';
+import {validateSharedWeather} from './weather.js';
 export const HOUSEHOLD_STATE_MAX_BYTES=512*1024;
 const keys='schema state_id previous_state_id generation_sequence published_at assembled_at producer_revision snapshot forecast advisories applicability history learning_status component_status model_actuation_authority automatic_actuation'.split(' ');
 const shape=(v,names)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===names.length&&names.every(k=>Object.hasOwn(v,k));
@@ -42,10 +43,17 @@ export async function parseHouseholdState(raw,{nowMs=Date.now()}={}){
    ||!subset(v.applicability,['forecast_input_snapshot_id','current_snapshot_id','same_snapshot','products']))return null;
   const b=v.forecast;
   if(b!==null){
-   if(!shape(b,'schema bundle_id input_snapshot_id selection_id scenario_id origin computed_at available_at valid_until products component_status'.split(' '))||b.schema!=='earthship-forecast-bundle/v1'||!digest(b.bundle_id)||!digest(b.input_snapshot_id)||!digest(b.selection_id)
+   const bundleKeys='schema bundle_id input_snapshot_id selection_id scenario_id origin computed_at available_at valid_until products component_status'.split(' ');
+   if(b.schema==='earthship-forecast-bundle/v2')bundleKeys.push('weather');
+   if(!shape(b,bundleKeys)||!['earthship-forecast-bundle/v1','earthship-forecast-bundle/v2'].includes(b.schema)||!digest(b.bundle_id)||!digest(b.input_snapshot_id)||!digest(b.selection_id)
     ||!time(b.origin)||!time(b.computed_at)||!time(b.available_at)||!time(b.valid_until)||Date.parse(b.origin)>Date.parse(b.computed_at)||Date.parse(b.computed_at)>Date.parse(b.available_at)||Date.parse(b.available_at)>=Date.parse(b.valid_until)||Date.parse(b.available_at)>Date.parse(v.published_at)||!Array.isArray(b.products)||b.products.length>64)return null;
    const bundleWire=wire.fields.get('forecast');
    if(!await verifyWireIdentity(raw,bundleWire,'bundle_id',b.bundle_id))return null;
+   if(b.schema==='earthship-forecast-bundle/v2'){
+    const weatherWire=bundleWire.fields.get('weather'),detailWire=weatherWire.fields.get('detail');
+    if(new TextEncoder().encode(raw.slice(detailWire.start,detailWire.end)).length>65536
+     ||!await verifyWireIdentity(raw,weatherWire,'weather_id',b.weather.weather_id)||!validateSharedWeather(b.weather,b))return null;
+   }
    if(v.applicability.forecast_input_snapshot_id!==b.input_snapshot_id||v.applicability.current_snapshot_id!==s.snapshot_id||v.applicability.same_snapshot!==(b.input_snapshot_id===s.snapshot_id))return null;
    const selected=new Set();let productIndex=0;
    for(const p of b.products){

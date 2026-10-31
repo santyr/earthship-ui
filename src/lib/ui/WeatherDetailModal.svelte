@@ -1,5 +1,6 @@
 <script>
-  import { SHARED_STATE_ENABLED } from '../household/stateMode.js';
+  import { SHARED_STATE_ENABLED,operationalHouseholdState } from '../household/stateMode.js';
+  import {selectSharedWeather} from '../household/weather.js';
   import { onDestroy, tick } from 'svelte';
   import { currentRoute } from '../../routes.js';
   import { getEcharts } from '../charts/loadEcharts.js';
@@ -57,7 +58,7 @@
   // time while the timer also ages unchanged forecasts and rolling windows.
   const forecastNowMs = () => Math.max(wallClock, Date.now());
 
-  const forecast = $derived(parseForecast10Day(
+  const forecast = $derived(SHARED_STATE_ENABLED ? selectSharedWeather($operationalHouseholdState,{nowMs:forecastNowMs()}) : parseForecast10Day(
     $items.Forecast_10Day_JSON,
     { nowMs: forecastNowMs() },
   ));
@@ -260,6 +261,8 @@
     <div
       bind:this={panelEl}
       class="weather-detail-panel"
+      data-bundle-id={SHARED_STATE_ENABLED ? $operationalHouseholdState?.forecast?.bundle_id : undefined}
+      data-weather-id={SHARED_STATE_ENABLED ? $operationalHouseholdState?.forecast?.weather?.weather_id : undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby={TITLE_ID}
