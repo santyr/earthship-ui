@@ -1,6 +1,6 @@
 """Immutable state objects, serialized predecessor check and atomic read pointer."""
 from pathlib import Path
-import os,secrets,fcntl
+import os,secrets,fcntl,shutil
 from .codec import canonical,loads
 from .state_contracts import SCHEMA,MAX_STATE_BYTES,seal,validate_household_state
 from .state_fields import clock
@@ -42,6 +42,7 @@ def _write(path,encoded):
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
 def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024):
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
     root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
     objects=root/'objects';objects.mkdir(mode=0o700,exist_ok=True);_directory(objects)
@@ -55,7 +56,9 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         if v['generation_sequence']!=(1 if previous is None else previous['generation_sequence']+1) or previous and clock(v['published_at'])<clock(previous['published_at']):raise ValueError('late job refused')
         if previous and clock(v['snapshot']['as_of'])<clock(previous['snapshot']['as_of']):raise ValueError('older input snapshot refused')
         if previous and previous['forecast'] and v['forecast'] and clock(v['forecast']['origin'])<clock(previous['forecast']['origin']):raise ValueError('older forecast issue refused')
-        guard();target=objects/(v['state_id']+'.json')
+        guard()
+        if shutil.disk_usage(root).free<2*len(encoded)+32*1024**2:raise ValueError('state publication disk reserve exhausted')
+        target=objects/(v['state_id']+'.json')
         try:old=_private_file(target,MAX_STATE_BYTES)[0]
         except FileNotFoundError:old=None
         if old is not None and old!=encoded:raise ValueError('immutable state differs')
