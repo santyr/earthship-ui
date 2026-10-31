@@ -99,3 +99,47 @@ runs. The reusable parity CLI repeated the five exact comparisons against the
 `e2749f82d22a1834fc971d4fc821db9fd307ebfbdeb79d05c0135676f4213382`,
 retained at `reports/shared-state-learning/native-graph-final-parity.json`.
 No native producer activation is claimed by these checks.
+
+## Thermal/weather graph and immutable context reuse
+
+The shared planner's existing thermal rollout and weather projection now use
+independent nodes in one graph evaluation. Original model/sensor/runtime/issue
+binding and decision-time horizon checks remain before evaluation; a native
+weather context must contain the same prepared thermal inputs. Weather retains
+its original forecast rows, geometry, clocks and source lineage. The graph can
+retain weather when a thermal node is unavailable; the existing native plan's
+strict publication policy is preserved rather than silently changed by this
+source consolidation.
+
+Thermal cache keys exclude snapshot/capture wrapper identities while retaining
+coefficients, initial state, forcing, actions, model and geometry dependencies.
+Current snapshot/capture/prepared identities are rebound and rehashed outside
+the cached numerics. Changed thermal inputs recompute; unrelated view metadata
+reuses physics. The native coordinator's existing guard reaches these nodes.
+No model coefficient, geometry, action-effect flag or equipment permission is
+changed.
+
+Weather snapshots already had a cached weather property, but their constructors
+validated a separate context and discarded it. Weather, configured-energy and
+measured-weather snapshot constructors now retain that validated immutable
+context. `PreparedWeatherContext` retains its validated immutable prepared model
+as well. Returned documents remain detached copies. Every newly constructed
+context still performs original model-output verification, and explicit cold
+replay keeps its independent cache and validation. No freshness or source-file
+binding check is replaced by object reuse.
+
+Final verification: 40 graph/snapshot/native-weather/native-cycle checks and 52
+configured-weather/measured-weather/energy-source/trajectory checks passed.
+The measured snapshot regression caught and resolved a missing local assignment.
+The existing lazy-validation counter test now expects no extra validation after
+constructor validation; new counter tests independently prove that construction
+and fresh contexts still audit. Strict OpenSpec validation passes.
+
+The v2 parity CLI matched all seven outputs exactly at 21:10:15 UTC: raw PV,
+current flows, constant storage, learned load, profiled storage, thermal and
+weather. It retained eight cache entries and completed in 0.509 seconds. Private
+immutable evidence is `reports/shared-state-learning/thermal-weather-graph-final-parity.json`,
+ID `6c10350f2cc671100d230eafddd46bd5e7245012c537044e722db70eec987382`.
+The tested runtime manifests are embedded. These are source and retained-data
+checks; native producer activation and full common-cycle/cache ownership are
+still outstanding. The installed component source remains `4f6595e`.

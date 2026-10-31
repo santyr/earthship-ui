@@ -1,5 +1,6 @@
 """Original weather and operator context; forecasts are not measured sources."""
 from dataclasses import dataclass,asdict
+from functools import cached_property
 from copy import deepcopy
 from hashlib import sha256
 import base64,binascii,zlib
@@ -124,7 +125,8 @@ class PreparedWeatherContext:
         if not isinstance(self.content,bytes) or len(self.content)>MAX_GOOGLE_BYTES:raise ValueError('bounded immutable weather context required')
         value=loads(self.content)
         if len(self.content)>_context_limit(value):raise ValueError('bounded immutable weather context required')
-        _original(value)
+        prepared,_=_original(value)
+        object.__setattr__(self,'prepared',prepared)
 
     def to_dict(self):return loads(self.content)
 
@@ -132,7 +134,7 @@ class PreparedWeatherContext:
     def original_capture(self):
         value=self.to_dict();return _decode_original(value['original_capture'],maximum=_context_limit(value))
 
-    @property
+    @cached_property
     def prepared(self):return PreparedProjection(canonical(self.to_dict()['prepared_thermal']))
 
 

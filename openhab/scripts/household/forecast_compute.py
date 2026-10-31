@@ -4,7 +4,7 @@ The raw/current-load baseline is a parity target, not permission to replace the
 selected component calibration. Unsupported selection modes are refused.
 """
 from .forecast_graph import evaluate_forecast_products
-from .codec import identity
+from .codec import identity,canonical
 
 def evaluate_cycle_baseline(*,snapshot,system_source,horizon_source,topology_source,metric_source,now,cache,guard):
     from household_pv_model import project_pv
@@ -167,3 +167,51 @@ def evaluate_profiled_cycle(*, profile, pv_steps, original_storage, origin, now,
     if any(row['status']!='available' for row in result.values()):
         raise ValueError('native profiled numerical graph unavailable')
     return {name:row['value'] for name,row in result.items()}
+
+
+def evaluate_thermal_weather(*, prepared, weather_context, runtime_id, cache, guard):
+    """Existing frozen thermal rollout and its weather view, without acquisition.
+
+    Sensor/model binding and decision-time applicability remain caller gates.
+    Snapshot/capture identities are rebound after numerical cache lookup.
+    Weather is an independent node, never an output inferred from temperatures.
+    """
+    from .thermal_model import PreparedProjection, project
+    from .weather_context import PreparedWeatherContext, project_weather
+    if prepared is not None and not isinstance(prepared,PreparedProjection):
+        raise ValueError('frozen original thermal context required')
+    if weather_context is not None and not isinstance(weather_context,PreparedWeatherContext):
+        raise ValueError('frozen original weather context required')
+    if (prepared is not None and weather_context is not None
+            and canonical(prepared.to_dict()) != canonical(weather_context.prepared.to_dict())):
+        raise ValueError('original weather model binding differs')
+    selected, models = {}, {}
+    thermal_metadata = None
+    if prepared is not None:
+        value = prepared.to_dict()
+        thermal_metadata = dict(snapshot=value['snapshot'],prepared_sha256=value['prepared_sha256'],
+            original_capture_sha256=value['original_capture_sha256'],
+            executing_runtime_sha256=identity(value['executing_runtime']))
+        selected['thermal_inputs'] = {key:item for key,item in value.items() if key not in
+            ('snapshot','prepared_sha256','original_capture_sha256','executing_runtime')}
+        def thermal(dependencies):
+            out = project(prepared)
+            return {key:item for key,item in out.items() if key not in
+                    {*thermal_metadata,'projection_sha256'}}
+        models['thermal'] = dict(model_id='existing_frozen_thermal_rollout/v1',
+            runtime_id=runtime_id,dependencies=['thermal_inputs'],evaluate=thermal)
+    if weather_context is not None:
+        selected['weather_context'] = weather_context.to_dict()
+        models['weather'] = dict(model_id='existing_frozen_weather_view/v1',
+            runtime_id=runtime_id,dependencies=['weather_context'],
+            evaluate=lambda dependencies:project_weather(weather_context))
+    if not models:
+        return {}
+    result = evaluate_forecast_products(selected_inputs=selected,initial_state={},
+        scenarios=[dict(scenario_id='baseline',inputs={})],configuration={},models=models,
+        cache=cache,guard=guard)['baseline']
+    if thermal_metadata is not None and result['thermal']['status']=='available':
+        value = {**result['thermal']['value'],**thermal_metadata}
+        value['projection_sha256'] = identity(value)
+        result['thermal']['value'] = value
+    return result

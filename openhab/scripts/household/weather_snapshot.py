@@ -72,6 +72,7 @@ class WeatherSnapshot(ModelSnapshot):
         if doc.get('schema')!='earthship-household-snapshot/v4' or doc.get('planner_authority')!='none':raise ValueError('original weather snapshot required')
         weather=PreparedWeatherContext(self.original_weather)
         if canonical(_render(loads(self.original_source),weather,doc['code_revision']))!=self.content:raise ValueError('original weather snapshot differs')
+        object.__setattr__(self,'weather',weather)
 
     # Only immutable original context is reused; freshness is assessed by the planner.
     @cached_property

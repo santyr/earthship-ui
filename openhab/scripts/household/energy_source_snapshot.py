@@ -77,6 +77,7 @@ class EnergySourceSnapshot(WeatherSnapshot):
         weather=PreparedWeatherContext(self.original_weather);configuration=PreparedEnergyConfiguration(self.original_energy_configuration)
         if canonical(_render(loads(self.original_source),weather,configuration,doc['code_revision']))!=self.content:
             raise ValueError('original energy-source snapshot differs')
+        object.__setattr__(self,'weather',weather)
 
     @property
     def energy_configuration(self):return PreparedEnergyConfiguration(self.original_energy_configuration)
