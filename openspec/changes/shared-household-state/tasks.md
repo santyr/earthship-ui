@@ -66,6 +66,8 @@ Home's native daily weather publication and detail reader remain compatibility c
 - [x] Serialize original/index binding, atomic rebuild, owned corrupt-index quarantine and original-preserving recovery.
 - [x] Add guarded opt-in ingestion of already-acquired snapshot facts through the existing selected worker; retain first ingestion availability and distinct native observations.
 - [x] Verify affected source suites (189), followed by focused recovery/worker checks (36) and final journal checks (22).
-- [ ] Rehearse the history path against actual retained originals, then verify its approved installation/natural ingestion and unchanged numerical output.
+- [x] Rehearse against actual retained originals; install through the existing worker; verify 20:05/20:10 UTC natural ingestion, unchanged numerical output, original-preserving recovery and successful scheduled scoring.
 
 These are concrete S03/S08/S10 subtasks. They do not close the main task boxes or replace the remaining source inventory, action imports, common graph, experiments, scenarios, migrations, monitoring and retirement work.
+
+Next acceptance work remains the full S00–S22 scope. Specific gaps confirmed during this pass include complete installed writer/consumer/entity inventory; distinct native receiver-acquisition versus sensor measurement clocks; actual action/outcome imports; feature queries bounded before SQLite row limits; historical window coverage/expiry semantics and exact serving vectors; common numerical producers and condition-rich weather migration; H01–H05 experiments; coupled scenarios/advice; longer horizons; projection/monitoring/retention and retirement.
