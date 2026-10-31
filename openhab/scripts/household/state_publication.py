@@ -10,7 +10,15 @@ def assemble_household_state(*,snapshot,forecast,advisories,history,applicabilit
     if hasattr(snapshot,'to_dict'):snapshot=snapshot.to_dict()
     if forecast is not None:
         # A current snapshot is allowed to be newer, but forecast inputs stay frozen.
-        applicability={**applicability,'forecast_input_snapshot_id':forecast['input_snapshot_id'],
+        product_applicability=dict(applicability.get('products',{}));bank=snapshot['operating_context'].get('bank_configuration',{})
+        if bank.get('status')=='declared':
+            for p in forecast['products']:
+                if p['target'] not in ('reported_soc','captured_pv'):continue
+                assumptions=p['uncertainty']['assumptions']
+                if assumptions.get('bank_epoch_id')!=bank['epoch_id'] or assumptions.get('nominal_bank_kwh')!=bank['nominal_bank_kwh']:
+                    product_applicability[p['target']]={'available':False,'reason':'bank_configuration_changed_or_unbound'}
+                    product_applicability['advisories']={'available':False,'reason':'bank_configuration_changed_or_unbound'}
+        applicability={**applicability,'products':product_applicability,'forecast_input_snapshot_id':forecast['input_snapshot_id'],
           'current_snapshot_id':snapshot['snapshot_id'],'same_snapshot':forecast['input_snapshot_id']==snapshot['snapshot_id']}
     v=seal(dict(schema=SCHEMA,previous_state_id=None if previous_state is None else previous_state['state_id'],
       generation_sequence=1 if previous_state is None else previous_state['generation_sequence']+1,published_at=now,assembled_at=now,

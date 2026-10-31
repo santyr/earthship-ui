@@ -39,3 +39,14 @@ def remaining_local_day_intervals(intervals,*,origin,timezone,distribution):
         end=min(b,midnight)
         selected.append({'start':a.isoformat(),'end':end.isoformat(),'value':row['value']*(end-a).total_seconds()/(b-a).total_seconds()})
     return selected
+
+def select_state_product(state,*,target,now):
+    """Backend read projection with the same applicability/expiry as the UI."""
+    from .state_contracts import validate_household_state
+    s=validate_household_state(state,now=now);b=s['forecast']
+    if s['applicability'].get('products',{}).get(target,{}).get('available') is False:return None
+    if b is None or clock(now)>=clock(b['valid_until']):return None
+    products=[p for p in b['products'] if p['target']==target]
+    if len(products)!=1:return None
+    p=products[0]
+    return p if p['quality']!='unavailable' and clock(now)<clock(p['valid_until']) else None
