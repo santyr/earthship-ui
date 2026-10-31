@@ -54,3 +54,7 @@ Stage D policy/action qualification, model refinement and complete S00–S22 clo
 - [ ] Select and visually verify the Home icon repair in the live UI.
 
 Home's native daily weather publication and detail reader remain compatibility consumers pending a condition-rich shared weather product. The shared 24-hour numeric panel does not replace that icon UI.
+
+- [x] Review the remaining pages; restore native Weather hourly/daily visualizations and the shared-data Earthship thermal card/plot; retain unknown evidence as unknown.
+- [x] Verify affected frontend suites (35 page/card/view and 19 weather-detail checks), legacy layouts (82), and enhanced shared-mode fixtures (2).
+- [ ] Complete final live six-page, weather-modal and thermal-details verification after selecting the repaired UI package.

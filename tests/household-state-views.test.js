@@ -1,7 +1,20 @@
 import {it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {parseHouseholdState} from '../src/lib/household/state.js';
-import {sharedEnergyForecast,sharedStorageForecast} from '../src/lib/household/stateViews.js';
+import {sharedEnergyForecast,sharedStorageForecast,sharedThermalForecast} from '../src/lib/household/stateViews.js';
+it('restores the thermal card from selected products without inventing observations or intervals',async()=>{
+ const now=Date.parse('2026-10-31T12:01:00Z');
+ const state=await parseHouseholdState(readFileSync(new URL('./fixtures/shared-state-full-forecast.json',import.meta.url),'utf8'),{nowMs:now});
+ const result=sharedThermalForecast(state,now);
+ expect(result.state).toBe('ready');expect(result.bundleId).toBe(state.forecast.bundle_id);
+ expect(result.hallwayHigh).toBe(80);expect(result.hallwayLow).toBe(68.5);
+ expect(result.trajectory).toHaveLength(24);expect(result.observed).toEqual([]);expect(result.uncertaintyMode).toBe('none');
+ expect(result.trajectory.every(r=>r.lowF===null&&r.highF===null&&r.actions.length===0)).toBe(true);
+ expect(result.actionConfidence).toBe('withheld');expect(result.modelCreatedAtMs).toBeNull();
+ expect(sharedThermalForecast(state,Date.parse('2026-10-31T12:15:00Z')).state).toBe('unavailable');
+ const damaged=structuredClone(state);damaged.forecast.products.find(p=>p.target==='mass_temperature').intervals.pop();
+ expect(sharedThermalForecast(damaged,now).state).toBe('unavailable');
+});
 it('PV, capture and SoC use the same bundle and retain a low trough before recovery',async()=>{
  const now=Date.parse('2026-10-31T12:01:00Z');const raw=readFileSync(new URL('./fixtures/shared-state-forecast.json',import.meta.url),'utf8');const state=await parseHouseholdState(raw,{nowMs:now});
  const pv=sharedEnergyForecast(state,now),soc=sharedStorageForecast(state,now);

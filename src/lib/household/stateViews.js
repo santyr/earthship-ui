@@ -1,5 +1,23 @@
 import {selectForecastProduct} from './state.js';
 import {HOUSEHOLD_TIMEZONE} from '../site.js';
+export function sharedThermalForecast(state,nowMs){
+ const air=selectForecastProduct(state,{product:'air_temperature',nowMs});
+ const mass=selectForecastProduct(state,{product:'mass_temperature',nowMs});
+ if(!air||!mass||air.unit!=='degF'||mass.unit!=='degF'||air.origin!==mass.origin||air.intervals.length===0||air.intervals.length!==mass.intervals.length)return {state:'unavailable'};
+ const trajectory=[];
+ for(let i=0;i<air.intervals.length;i++){
+  const a=air.intervals[i],m=mass.intervals[i];
+  if(a.start!==m.start||a.end!==m.end)return {state:'unavailable'};
+  trajectory.push({atMs:Date.parse(a.end),hallwayF:a.value,massF:m.value,lowF:null,highF:null,actions:[]});
+ }
+ const localHour=new Intl.DateTimeFormat('en-US',{timeZone:HOUSEHOLD_TIMEZONE,hour:'numeric',hourCycle:'h23'});
+ const morning=trajectory.find(r=>{const h=Number(localHour.format(r.atMs));return h>=6&&h<10;});
+ return {state:'ready',badge:'CONDITIONAL',confidence:'provisional',generatedAtMs:Date.parse(air.computed_at),
+  modelCreatedAtMs:null,trainedThroughMs:null,artifactRevision:air.model_id,bundleId:state.forecast.bundle_id,
+  hallwayHigh:Math.max(...trajectory.map(r=>r.hallwayF)),hallwayLow:Math.min(...trajectory.map(r=>r.hallwayF)),morningMass:morning?.massF??null,
+  trajectory,observed:[],uncertaintyMode:'none',actionConfidence:'withheld',effect:null,ventWindow:null,baselineVentAssumption:null,
+  reasons:['Selected baseline; conditional forecast.','Mass is a model state. Shade and ventilation effects remain unqualified.']};
+}
 export function sharedStorageForecast(state,nowMs){
  const p=selectForecastProduct(state,{product:'reported_soc',nowMs});
  if(!p||p.initial_value===null)return null;

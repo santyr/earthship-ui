@@ -38,7 +38,7 @@
     : `${result.confidence.slice(0, 1).toUpperCase()}${result.confidence.slice(1)} confidence`);
 </script>
 
-<div class="thermal-model-card" data-state={result?.state || 'unavailable'}>
+<div class="thermal-model-card" data-state={result?.state || 'unavailable'} data-bundle-id={result?.bundleId}>
   <Tile label="Thermal Model" accent="#a78bfa" fill clip padding="0.65rem 0.75rem">
     <div class="card-body">
       <RecommendationPreview group="ventilation" />

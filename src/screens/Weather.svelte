@@ -1,6 +1,5 @@
 <script>
   import {SHARED_STATE_ENABLED} from '../lib/household/stateMode.js';
-  import SharedForecastPanel from '../lib/ui/SharedForecastPanel.svelte';
   import { itemUpdateEvidence, thingStatuses } from '../lib/openhab/store.js';
   import { nativeCurrentSkyContext } from '../lib/weather/astroPresentation.js';
   import { stationPresentation, rainPeriodText } from '../lib/weather/stationPresentation.js';
@@ -235,11 +234,9 @@
   </div>
 
   <div class="cell hourly-cell">
-    <Tile label={SHARED_STATE_ENABLED ? "Selected weather forecast" : "Next 14 Hours"} accent={colors.forecast}>
+    <Tile label="Next 14 Hours" accent={colors.forecast}>
       <div class="hourly-wrap">
-        {#if SHARED_STATE_ENABLED}
-          <SharedForecastPanel domain="weather"/>
-        {:else if forecastDetail.status === 'stale'}
+        {#if forecastDetail.status === 'stale'}
           <div class="forecast-unavailable" role="status">Forecast stale</div>
         {:else if forecastDetail.status !== 'ready' && !forecastDetail.legacyFallbackAllowed}
           <div class="forecast-unavailable" role="status">Forecast unavailable</div>
@@ -251,8 +248,8 @@
   </div>
 
   <div class="cell daily-cell">
-    <Tile label={SHARED_STATE_ENABLED ? 'Extended shared forecast' : forecastDetail.provider === 'weathernext3' ? '10-Day Forecast · WeatherNext 3' : '10-Day Forecast'} accent={colors.forecast}>
-      {#if SHARED_STATE_ENABLED}<p class="forecast-unavailable">Longer shared weather coverage is unavailable for this issue.</p>{:else}<DailyForecast days={forecastDays} variant="weather" onselect={selectForecastDay} />{/if}
+    <Tile label={forecastDetail.provider === 'weathernext3' ? '10-Day Forecast · WeatherNext 3' : '10-Day Forecast'} accent={colors.forecast}>
+      <DailyForecast days={forecastDays} variant="weather" showPv={!SHARED_STATE_ENABLED} onselect={selectForecastDay} />
       {#if !forecastDetail.productionModel && (hasItem('Forecast_Provider_Status_JSON') || hasItem('Forecast_Comparison_JSON') || hasItem('Forecast_Local_Shadow_JSON'))}
         {#if !SHARED_STATE_ENABLED}<ForecastComparison statusRaw={$items.Forecast_Provider_Status_JSON} comparisonRaw={$items.Forecast_Comparison_JSON} localRaw={$items.Forecast_Local_Shadow_JSON} nowMs={wallClock} connected={$connection === 'live'} />{/if}
       {/if}
