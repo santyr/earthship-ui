@@ -110,3 +110,14 @@ This is a finite evidence budget, not indefinite retention. Original model,
 forecast, scoring and rollback artifacts remain in their existing owner stores.
 Capacity and missing fresh shared publication require operator attention; the
 display expires the previous issue and never refreshes its clocks on refusal.
+
+## Runtime-profile preflight
+
+The component production profile pins `runtime_manifest()`, including the worker
+entry point. Reusing the previous profile after changing that worker fails closed
+before the component emission, even when the numerical model is unchanged. Before
+selecting a release, compare complete old/new manifests, retain the exact changed
+file list, bind a separate reviewed profile to the new manifest, and instantiate
+`ComponentOwner` against it under the existing resource launcher. Preserve the
+original profile and model. Never edit their pins in place or bypass validation.
+A source-only profile rebind is not a fitted-model promotion.

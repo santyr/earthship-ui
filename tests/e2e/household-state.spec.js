@@ -12,7 +12,8 @@ for(const size of [{width:1340,height:800},{width:1280,height:720}])test(`shared
  const raw=await readFile(new URL('../fixtures/shared-state-forecast.json',import.meta.url),'utf8');
  await page.route('**/api/household-state',r=>r.fulfill({contentType:'application/json',body:raw}));
  await page.route('**/config.json',r=>r.fulfill({json:{openhabUrl:'/fixture-openhab',apiToken:'fixture-only',staleBannerSeconds:90}}));
- await page.route('**/fixture-openhab/rest/items?*',r=>r.fulfill({json:[{name:'BMS_SOC',state:'85',type:'Number'}]}));
+ await page.route('**/fixture-openhab/rest/items?*',r=>r.fulfill({json:[{name:'BMS_SOC',state:'85',type:'Number'},
+  {name:'Forecast_Daily_JSON',type:'String',state:JSON.stringify([{d:'Today',hi:80,lo:50,p:0,w:1,pv:99},{d:'Tomorrow',hi:70,lo:45,p:0,w:3,pv:99}])}]}));
  await page.route('**/fixture-openhab/rest/things',r=>r.fulfill({json:[]}));
  await page.route('**/fixture-openhab/rest/persistence/items/**',r=>r.fulfill({json:{data:[]}}));
  await page.goto(baseURL+'#/energy');
@@ -23,6 +24,9 @@ for(const size of [{width:1340,height:800},{width:1280,height:720}])test(`shared
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);expect(overflow).toBe(false);
  await page.screenshot({path:test.info().outputPath(`shared-energy-${size.width}.png`)});
  await page.evaluate(()=>{location.hash='#/';});await expect(page.locator('.solar-sub')).toContainText('18.0 kWh potential left');
+ await expect(page.locator('.daily-forecast .day-icon svg')).toHaveCount(2);
+ await expect(page.locator('.daily-forecast .day-icon svg').first()).toBeVisible();
+ await expect(page.locator('.daily-forecast')).not.toContainText('PV ');
  expect(requests.filter(p=>p==='/api/household-state')).toHaveLength(1);
  await page.screenshot({path:test.info().outputPath(`shared-state-${size.width}.png`)});
  for(const route of ['weather','earthship','shades']){await page.evaluate(r=>{location.hash='#/'+r;},route);await expect(page.locator(route==='weather'?'.weather-grid':route==='earthship'?'.earthship-page':'.shades-page')).toBeVisible();}

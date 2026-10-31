@@ -1,13 +1,13 @@
 <script>
   import { dailyPvRaw, dailyPvClock } from '../energy/dailyPvState.js';
   import { parseDailyPvPotential, dailyPvForDate } from '../energy/dailyPvPotential.js';
-  const dailyPv = $derived(parseDailyPvPotential($dailyPvRaw, { nowMs: $dailyPvClock }));
+  const dailyPv = $derived(showPv ? parseDailyPvPotential($dailyPvRaw, { nowMs: $dailyPvClock }) : null);
   import OhIcon from './OhIcon.svelte';
   import { colors } from './tokens.js';
   import { rainAmountText } from '../openhab/values.js';
   import { forecastCondition } from '../weather/presentation.js';
 
-  let { days = [], variant = 'home', onselect = () => {} } = $props();
+  let { days = [], variant = 'home', showPv = true, onselect = () => {} } = $props();
 
   const value = (raw, suffix = '') => (
     typeof raw === 'number' && Number.isFinite(raw) ? `${Math.round(raw)}${suffix}` : '—'
@@ -63,7 +63,7 @@
         {#if day.summary.precipPct === null && !rainAmountText(day.summary.precipSumIn)}<span>{day.summary.precipSumIn === 0 ? '0.00″' : 'Rain unavailable'}</span>{/if}
         {#if variant !== 'home' && day.summary.precipitationScope === 'remaining'}<small class="range-note" title={`Rain forecast from ${day.summary.precipitationFromAt} through ${day.summary.precipitationThroughAt}`}>remaining</small>{/if}
         {#if pv}<span aria-hidden="true"> · </span><span data-testid="daily-pv-potential" title={pvTitle(pv)}>PV {pv.potentialKwh.toFixed(1)} kWh</span>
-        {:else if day.summary.pvKwh !== null}<span aria-hidden="true"> · </span><span>PV {value(day.summary.pvKwh, ' kWh')}</span>{/if}
+        {:else if showPv && day.summary.pvKwh !== null}<span aria-hidden="true"> · </span><span>PV {value(day.summary.pvKwh, ' kWh')}</span>{/if}
       </span>
     </button>
   {/each}

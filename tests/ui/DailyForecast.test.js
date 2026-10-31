@@ -24,6 +24,12 @@ const days = Array.from({ length: 10 }, (_, index) => ({
 afterEach(cleanup);
 
 describe('DailyForecast', () => {
+  it('retains weather symbols while omitting independent PV estimates in shared display', () => {
+    const {container}=render(DailyForecast,{props:{days:[days[0]],variant:'home',showPv:false}});
+    expect(container.querySelector('.day-icon svg')).toBeTruthy();
+    expect(container.textContent).not.toContain('PV ');
+    expect(screen.getByRole('button',{name:/Today.*sunny.*high 80 degrees/i})).toBeTruthy();
+  });
   it('renders ten native day buttons and emits the selected day', async () => {
     const onselect = vi.fn();
     const { container } = render(DailyForecast, {

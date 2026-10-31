@@ -36,3 +36,21 @@ Specification: original revision 4 package; OpenSpec replaces its historical Sup
 - [x] Document operating limits, staged retirement and rollback without changing production.
 
 The main S00–S22 boxes remain open because their complete acceptance criteria are not met. See `docs/operations/household-state.md` for remaining software and qualification work. Private reports distinguish source checks, deployment, model qualification and physical evidence.
+
+## Authorized staged rollout, 2026-10-31
+
+- [x] Package immutable runtime and preserve the previous UI/worker definitions.
+- [x] Rebind and validate only the reviewed worker source profile; preserve the original model/configuration/authorization.
+- [x] Observe two natural shadow issues and confirm nine-product parity plus explicit frozen component numerical replay.
+- [x] Select the read-only shared display and the same writer's operational root; verify HTTP 200, source identity, telemetry proxy and restored path activation.
+- [x] Complete the live browser audit after the existing training reservation releases: five routes at two viewports, no mutation attempts, page errors, overflow or legacy forecast reads.
+- [x] Observe the 19:00 UTC natural publication through the operational root and verify confirmed SoC/PV/capture parity.
+
+Stage D policy/action qualification, model refinement and complete S00–S22 closure are not implied by Stage C deployment. Runtime and evidence details are in `docs/operations/household-state-rollout-2026-10-31.md`.
+
+- [x] Append the immutable source/interpreter to the existing replay registry, preserving all 21 prior entries; verify existing outcome scoring succeeds.
+- [x] Rehearse previous UI/worker rollback and shared restoration; retain exact state bytes/clocks and the replay registry.
+- [x] Restore Home's native daily weather icon strip and suppress its independent PV estimates in shared mode; verify 18 focused unit checks and 82 legacy / 2 shared layout checks.
+- [ ] Select and visually verify the Home icon repair in the live UI.
+
+Home's native daily weather publication and detail reader remain compatibility consumers pending a condition-rich shared weather product. The shared 24-hour numeric panel does not replace that icon UI.
