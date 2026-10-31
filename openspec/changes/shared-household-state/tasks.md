@@ -110,3 +110,8 @@ This is an H01 diagnostic result, not full S12 completion. See `docs/operations/
 - [x] Verify 38 affected graph/owner/worker/receipt checks. Reconstruct retained production inputs through their original producer and confirm exact forcing and complete output parity at origin 20:40:15 UTC; repeated calculation reuses all six nodes.
 
 This advances actual S07 computation, not just a projection wrapper. Weather/thermal and daily-PV producer consolidation, common load computation, extended coverage, complete per-product applicability and writer retirement remain open. Deployment evidence is separate from source checks.
+
+- [x] Deploy immutable selected-graph source `4f6595e`, validate its runtime-only profile change, preserve all prior replay roots and rehearse previous worker restoration without changing state bytes.
+- [x] Verify the 20:50:15 UTC natural nine-product publication, confirmed SoC/PV parity, 20-event history and identical HTTP state; normal downstream scoring succeeds at 20:51 UTC. UI/model/resource/equipment settings remain unchanged.
+
+S07 remains open for common weather/thermal/load and extended daily-PV migration; no old producer is retired by this rollout.

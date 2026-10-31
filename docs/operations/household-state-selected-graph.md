@@ -31,3 +31,36 @@ This is source parity, not prospective model skill or action-effect evidence.
 This is an actual selected-kernel consolidation slice. Independent native
 weather/thermal, load-profile and daily-PV computation still require migration.
 No producer retirement or full S07 acceptance follows from this change.
+
+## Immutable deployment and natural verification
+
+Source `4f6595e0fed3bd4dda5ae57fbc9d6decf5342448` is installed at
+`artifacts/shared-selected-graph-20261031.local/release-4f6595e0fed3`.
+The existing calibrated-energy worker selects that source, keeping its model,
+physical configuration, schedule, 256–768 MiB admission, 24-task/90-second job
+budget and watcher. The UI remains on `release-1ab31ce577ed` without restart.
+The reviewed profile changes only `runtime_sha256`; the complete runtime delta
+is the graph/adapter, component energy module and component runtime owner.
+
+The retained-producer registry now contains 24 entries, with the current source
+first and every prior entry retained in its previous relative order. Source and
+interpreter pins remain explicit. The guarded `rollback.sh` restores the prior
+c2be1dc worker selection and preserves emitted originals, history and replay
+registrations. An actual previous-selection/restoration rehearsal passed with
+identical shared-state bytes. Original dirty checkout HEAD, status bytes and
+index were verified unchanged.
+
+The naturally scheduled 20:50:15 UTC issue published nine products successfully.
+Shared SoC matches the confirmed component receipt exactly; summed PV matches
+within 1e-9 kWh. History retained 20 events and the HTTP 200 response matched the
+committed state identity. The normal downstream score job completed successfully
+at 20:51:12 UTC with a fresh 20:51:11 report, without changing scorer source,
+schedule or limits. This proves natural publication and downstream operation,
+not new prospective accuracy or sustained resource qualification.
+
+Private source manifests, runtime/profile comparison, exact unit definitions,
+registry originals, parity results, rollback rehearsal and natural readback are
+retained in `artifacts/shared-selected-graph-20261031.local/`. The first live
+verifier looked for PV status at the state rather than forecast-bundle level;
+the corrected read-only verifier checked the already-completed publication.
+The worker was not restarted to repair that verifier.
