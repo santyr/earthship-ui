@@ -7,6 +7,7 @@ import {selectSharedWeather,sharedProductionDetails} from '../src/lib/household/
 import {hourlyForecastFromDetail} from '../src/lib/weather/forecastDetail.js';
 const raw=readFileSync(new URL('./fixtures/shared-state-weather-forecast.json',import.meta.url),'utf8');
 const fitted=readFileSync(new URL('./fixtures/shared-state-fitted-weather.json',import.meta.url),'utf8');
+const compact=readFileSync(new URL('./fixtures/shared-state-fitted-weather-compact.json',import.meta.url),'utf8');
 const nowMs=Date.parse('2026-10-31T12:01:00Z');
 const fitNow=Date.parse('2026-01-16T09:31:00Z');
 function reidentify(raw,path,key){
@@ -63,4 +64,33 @@ it('keeps missing or legacy shared weather unavailable and does not invent expan
  expect(selectSharedWeather(state,{nowMs}).legacyFallbackAllowed).toBe(false);
  const fittedState=await parseHouseholdState(fitted,{nowMs:fitNow});
  expect(sharedProductionDetails(fittedState,{nowMs:fitNow,issueSha256:'e'.repeat(64)}).state).toBe('unavailable');
+});
+
+it('expands compact Python lineage losslessly for weather and ranges without modifying wire identity or expiry',async()=>{
+ const old=await parseHouseholdState(fitted,{nowMs:fitNow}),state=await parseHouseholdState(compact,{nowMs:fitNow});
+ expect(state).not.toBeNull();const v=state.forecast.weather,p=v.production;
+ expect(p.schema).toBe('earthship-selected-weather-model-lineage/v2');expect(p.references).toHaveLength(4);
+ expect(selectSharedWeather(state,{nowMs:fitNow}).days).toEqual(selectSharedWeather(old,{nowMs:fitNow}).days);
+ const details=sharedProductionDetails(state,{issueSha256:p.issue_id,nowMs:fitNow});
+ expect(details).toEqual(sharedProductionDetails(old,{issueSha256:p.issue_id,nowMs:fitNow}));
+ expect(sharedProductionDetails(state,{issueSha256:p.issue_id,nowMs:fitNow+1000})).toBe(details);
+ expect(v.weather_id).toBe(JSON.parse(compact).forecast.weather.weather_id);
+ expect(v.valid_until).toBe(old.forecast.weather.valid_until);expect(Object.isFrozen(p.points)).toBe(true);
+ expect(sharedProductionDetails(state,{issueSha256:p.issue_id,nowMs:Date.parse(v.valid_until)}).state).toBe('unavailable');
+});
+
+it.each(['unknown reference','boolean reference','duplicate reference','unused reference','extra field','wrong source','wrong model','reversed native ranges'])('refuses compact %s with recomputed envelope identities',async damage=>{
+ const p=JSON.parse(compact).forecast.weather.production;
+ const first=p.points[0];
+ if(damage==='unknown reference')first.reference=p.references.length;
+ if(damage==='boolean reference')first.reference=true;
+ if(damage==='duplicate reference')p.references.push({...p.references[0]});
+ if(damage==='unused reference'){p.references.unshift({source_id:'0'.repeat(64),model_id:null,admission_id:null});for(const r of p.points)r.reference++;}
+ if(damage==='extra field')first.source_id='c'.repeat(64);
+ if(damage==='wrong source')p.references[first.reference].source_id='c'.repeat(64);
+ if(damage==='wrong model')p.references[first.reference].model_id='c'.repeat(64);
+ if(damage==='reversed native ranges')Object.assign(first.raw,{p10:2,p50:1,p90:0});
+ const node=wireTree(compact).fields.get('forecast').fields.get('weather').fields.get('production');
+ const changed=compact.slice(0,node.start)+JSON.stringify(p)+compact.slice(node.end);
+ expect(await parseHouseholdState(reseal(changed),{nowMs:fitNow})).toBeNull();
 });

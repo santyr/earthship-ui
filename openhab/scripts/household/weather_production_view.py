@@ -13,6 +13,46 @@ FIELDS=set('schema issue_id provider_id inputs_available_at contexts models poin
 MODEL=set('kind model_id bundle_id admission_id procedure_id fit_completed_at admitted_at valid_until method_family support'.split())
 CONTEXT=set('context_id semantics sampled_at available_at'.split())
 POINT=set('kind at profile source_id model_id admission_id value reason raw local'.split())
+REFERENCE={'source_id','model_id','admission_id'}
+
+
+def _reference_key(reference):
+    return ':'.join(reference[k] or '' for k in ('source_id','model_id','admission_id'))
+
+
+def compact_production_lineage(value):
+    """Lossless repeated source/model/admission normalization, never lossy ranges."""
+    if not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!='earthship-selected-weather-model-lineage/v1':
+        raise ValueError('original expanded production lineage required')
+    references={_reference_key(p):{k:p[k] for k in REFERENCE} for p in value['points']}
+    keys=sorted(references);indices={key:i for i,key in enumerate(keys)}
+    return dict(value,schema='earthship-selected-weather-model-lineage/v2',references=[references[k] for k in keys],
+        points=[{**{k:v for k,v in p.items() if k not in REFERENCE},'reference':indices[_reference_key(p)]} for p in value['points']])
+
+
+def expand_production_lineage(value):
+    """Validate bounded internal references before applying original semantics."""
+    if not isinstance(value,dict) or value.get('schema')!='earthship-selected-weather-model-lineage/v2':return value
+    if set(value)!=FIELDS|{'references'}:raise ValueError('closed compact production lineage required')
+    refs=value['references'];points=value['points']
+    if not isinstance(refs,list) or len(refs)>32 or not isinstance(points,list) or len(points)>500:
+        raise ValueError('bounded compact production lineage required')
+    for ref in refs:
+        if not isinstance(ref,dict) or set(ref)!=REFERENCE:raise ValueError('closed production reference required')
+        _pin(ref['source_id'])
+        for k in ('model_id','admission_id'):
+            if ref[k] is not None:_pin(ref[k])
+    keys=[_reference_key(ref) for ref in refs]
+    if keys!=sorted(set(keys)):raise ValueError('unique ordered production references required')
+    expanded=[];used=set()
+    for point in points:
+        if (not isinstance(point,dict) or set(point)!=(POINT-REFERENCE)|{'reference'} or
+                type(point['reference']) is not int or not 0<=point['reference']<len(refs)):
+            raise ValueError('original compact point reference required')
+        used.add(point['reference'])
+        expanded.append({**{k:v for k,v in point.items() if k!='reference'},**refs[point['reference']]})
+    if used!=set(range(len(refs))):raise ValueError('unused production references refused')
+    return {**{k:v for k,v in value.items() if k!='references'},'schema':'earthship-selected-weather-model-lineage/v1','points':expanded}
 
 
 def origin_contexts_from_weather(weather):
@@ -34,7 +74,7 @@ def _pin(value):
     if not isinstance(value,str) or not DIGEST.fullmatch(value):raise ValueError('production weather identity required')
 
 
-def build_production_lineage(product,*,provider,detail,inputs_available_at):
+def build_production_lineage(product,*,provider,detail,inputs_available_at,compact=False):
     from weather_learning.production_forecast import _original,MPH
     from weather_learning.production_scoring import _procedure
     body=_original(product,provider,clock(provider.to_dict()['decision_at']))
@@ -76,10 +116,11 @@ def build_production_lineage(product,*,provider,detail,inputs_available_at):
                 points.append(dict(kind='temperature_point' if kind=='temperature' else 'wind_hour_mean',at=hour['at'],profile=profile,
                     source_id=row['source_sha256'],model_id=None if p is None else p['model_sha256'],admission_id=None if p is None else p['admission_sha256'],
                     value=shown,reason=row['reason'],raw=raw,local=local))
-    return dict(schema='earthship-selected-weather-model-lineage/v1',issue_id=body['issue_sha256'],provider_id=body['provider_snapshot_sha256'],
+    result=dict(schema='earthship-selected-weather-model-lineage/v1',issue_id=body['issue_sha256'],provider_id=body['provider_snapshot_sha256'],
         inputs_available_at=inputs_available_at,contexts=contexts,models=sorted(models.values(),key=lambda m:m['model_id']),points=points,
         selected_row_count=sum(r['prediction'] is not None for r in body['rows']),total_row_count=len(body['rows']),
         issued=False,local_coverage_qualified=False,probability_claim=False,automatic_actuation=False)
+    return compact_production_lineage(result) if compact else result
 
 
 def production_parents(value):
@@ -88,6 +129,7 @@ def production_parents(value):
 
 
 def validate_production_lineage(value,*,detail,origin,known_at,valid_until):
+    original=value;value=expand_production_lineage(value)
     if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!='earthship-selected-weather-model-lineage/v1' or
             any(value[k] is not False for k in ('issued','local_coverage_qualified','probability_claim','automatic_actuation'))):
         raise ValueError('closed unissued production weather lineage required')
@@ -156,4 +198,4 @@ def validate_production_lineage(value,*,detail,origin,known_at,valid_until):
             displayed=local['point_estimate']*9/5+32 if point['kind']=='temperature_point' else local['point_estimate']*(3600/1609.344)
             if displayed!=point['value']:raise ValueError('displayed weather estimate differs')
             if point['kind']=='wind_hour_mean' and clock(point['at'])-timedelta(hours=1)<origin:raise ValueError('partial wind mean interval claimed')
-    return value
+    return original

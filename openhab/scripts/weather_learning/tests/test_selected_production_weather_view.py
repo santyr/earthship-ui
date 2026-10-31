@@ -87,3 +87,34 @@ def test_production_projection_requires_original_context_cutoff(selected):
         build_weather_view(provider=provider,native_forecast=native,production=product,input_snapshot_id='a'*64,
             computed_at=(NOW+timedelta(seconds=1)).isoformat(),available_at=(NOW+timedelta(seconds=2)).isoformat(),
             valid_until=(NOW+timedelta(minutes=15)).isoformat())
+
+
+def test_compact_lineage_is_lossless_and_keeps_original_detail_models_ranges_and_clocks(selected):
+    from household.weather_production_view import compact_production_lineage,expand_production_lineage
+    view,provider,product,native=selected
+    compact=build_weather_view(provider=provider,native_forecast=native,production=product,production_available_by=NOW.isoformat(),
+        input_snapshot_id=view['input_snapshot_id'],computed_at=view['computed_at'],available_at=view['available_at'],
+        valid_until=view['valid_until'],compact_lineage=True)
+    assert compact['production']['schema']=='earthship-selected-weather-model-lineage/v2'
+    assert expand_production_lineage(compact['production'])==view['production']
+    assert compact_production_lineage(view['production'])==compact['production']
+    assert len(canonical(compact))<len(canonical(view))
+    assert {k:v for k,v in compact.items() if k not in ('production','weather_id')}=={k:v for k,v in view.items() if k not in ('production','weather_id')}
+    assert len(compact['production']['references'])<=32
+    assert validate_weather_view(view)==view  # Original expanded replay remains supported.
+
+
+@pytest.mark.parametrize('damage',['unknown_reference','boolean_reference','duplicate_reference','unused_reference','extra_point_field','wrong_source','wrong_model','reversed_raw_ranges'])
+def test_compact_lineage_rejects_broken_references_or_semantics_even_when_reidentified(selected,damage):
+    from household.weather_production_view import compact_production_lineage
+    view=deepcopy(selected[0]);p=compact_production_lineage(view['production']);view['production']=p
+    first=p['points'][0]
+    if damage=='unknown_reference':first['reference']=len(p['references'])
+    elif damage=='boolean_reference':first['reference']=True
+    elif damage=='duplicate_reference':p['references'].append(deepcopy(p['references'][0]))
+    elif damage=='unused_reference':p['references'].insert(0,dict(source_id='0'*64,model_id=None,admission_id=None));[r.update(reference=r['reference']+1) for r in p['points']]
+    elif damage=='extra_point_field':first['source_id']='c'*64
+    elif damage=='wrong_source':p['references'][first['reference']]['source_id']='c'*64
+    elif damage=='wrong_model':p['references'][first['reference']]['model_id']='c'*64
+    elif damage=='reversed_raw_ranges':first['raw'].update(p10=2,p50=1,p90=0)
+    with pytest.raises(ValueError):validate_weather_view(reseal(view))
