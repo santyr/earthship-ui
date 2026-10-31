@@ -1,30 +1,19 @@
 """Shared selected native-component PV into conditional nominal storage."""
-from datetime import timedelta
 from copy import deepcopy
 from household.codec import canonical,loads,identity
 from household.control_contracts import instant
-from household_pv_model import simulate_storage
-from household_profiled_storage import simulate_profiled_storage
 from weather_learning.production_pv_runtime import ComponentOwner
 
 
 def project(owner,*,forecast,positions,storage_inputs,load_forecast):
     if not isinstance(owner,ComponentOwner):raise ValueError('explicit selected component model owner required')
     origin=instant(forecast['origin']);owner.verify()
-    window=owner.project(forecast=forecast,positions=positions,start=origin,end=origin+timedelta(hours=24))
-    raw=window['raw_projection'];pv=window['projection'];initial=deepcopy(storage_inputs);reason=initial['reason']
-    constant=dict(status='unavailable',reason=reason or initial['current_load_reason'])
-    if constant['reason'] is None:
-        constant=dict(simulate_storage(steps=pv['steps'],initial_soc_pct=initial['initial_soc_pct'],
-            nominal_bank_kwh=initial['nominal_bank_kwh'],load_ac_w=initial['current_load_w']),status='conditional_nominal_simulation',reason=None)
-    load_available=isinstance(load_forecast,dict) and load_forecast.get('status')=='projected'
-    load_reason='load_model_unavailable' if load_forecast is None else load_forecast.get('reason') or 'load_model_unavailable'
-    profiled=dict(status='unavailable',reason=reason or (None if load_available else load_reason));unadjusted=None
-    if profiled['reason'] is None:
-        if instant(load_forecast['origin'])!=origin:raise ValueError('same original component and learned-load origin required')
-        args=dict(initial_soc_pct=initial['initial_soc_pct'],nominal_bank_kwh=initial['nominal_bank_kwh'],load_forecast=load_forecast)
-        profiled=dict(simulate_profiled_storage(steps=pv['steps'],**args),status='conditional_nominal_simulation',reason=None)
-        unadjusted=dict(simulate_profiled_storage(steps=raw['steps'],**args),status='conditional_nominal_simulation',reason=None)
+    from household.forecast_compute import evaluate_selected_component
+    products=evaluate_selected_component(owner=owner,forecast=forecast,positions=positions,
+        storage_inputs=storage_inputs,load_forecast=load_forecast)
+    window=products['component_pv'];raw=window['raw_projection'];pv=window['projection']
+    initial=deepcopy(storage_inputs)
+    constant=products['constant_storage'];profiled=products['profiled_storage'];unadjusted=products['raw_profiled_storage']
     applied=pv['calibrated_segments']>0
     body=owner.body
     value=dict(status='projected_provisional_calibrated_potential',reason=None,issued_at=origin.isoformat(),

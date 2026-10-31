@@ -57,3 +57,69 @@ def test_native_gain_does_not_adjust_total_only_fallback_before_storage(owner_fi
  assert out['calibration_mode']=='raw_component_fallback'
  assert out['calibrated_potential_kwh']==out['raw_potential_kwh']
  assert out['profiled_storage']==out['uncalibrated_profiled_storage']
+
+
+def test_selected_graph_reuses_pv_when_only_load_changes(owner_files,monkeypatch):
+ from household_component_energy import project
+ import household_pv_model,household_profiled_storage
+ owner,*_=owner_files
+ calls={'pv':0,'constant':0,'profiled':0}
+ pv=owner.project;constant=household_pv_model.simulate_storage;profiled=household_profiled_storage.simulate_profiled_storage
+ def count_pv(**kwargs):calls['pv']+=1;return pv(**kwargs)
+ def count_constant(**kwargs):calls['constant']+=1;return constant(**kwargs)
+ def count_profiled(**kwargs):calls['profiled']+=1;return profiled(**kwargs)
+ monkeypatch.setattr(owner,'project',count_pv)
+ monkeypatch.setattr(household_pv_model,'simulate_storage',count_constant)
+ monkeypatch.setattr(household_profiled_storage,'simulate_profiled_storage',count_profiled)
+ args=dict(forecast=forecast(hours=24),positions=geometry(count=324),storage_inputs=state(),load_forecast=load())
+ first=project(owner,**args);again=project(owner,**deepcopy(args))
+ assert first==again and calls=={'pv':1,'constant':1,'profiled':2}
+ changed=deepcopy(args);changed['storage_inputs']['current_load_w']=100.
+ out=project(owner,**changed)
+ assert out['profiled_storage']==first['profiled_storage']
+ assert calls=={'pv':1,'constant':2,'profiled':2}
+ # Metadata retained in the receipt is not a consumed storage dependency.
+ changed['storage_inputs']['battery_soc_evidence_sha256']='c'*64
+ project(owner,**changed)
+ assert calls=={'pv':1,'constant':2,'profiled':2}
+ owner.numerical_cache.clear()
+ assert project(owner,**args)==first
+ assert calls=={'pv':2,'constant':3,'profiled':4}
+
+
+def test_owner_checks_remain_active_on_cache_hits(owner_files):
+ from household_component_energy import project
+ owner,profile,*_=owner_files
+ args=dict(forecast=forecast(hours=24),positions=geometry(count=324),storage_inputs=state(),load_forecast=load())
+ project(owner,**args)
+ owner.clock=lambda:ORIGIN+timedelta(seconds=86)
+ with pytest.raises(ValueError):project(owner,**args)
+
+
+def test_graph_sources_are_inside_exact_owner_runtime(owner_files):
+ from weather_learning.production_pv_runtime import runtime_manifest
+ manifest=runtime_manifest()
+ assert 'openhab/scripts/household/forecast_compute.py' in manifest
+ assert 'openhab/scripts/household/forecast_graph.py' in manifest
+
+
+
+def test_bank_and_behavior_updates_invalidate_only_storage_nodes(owner_files,monkeypatch):
+ from household_component_energy import project
+ owner,*_=owner_files;calls=[];original=owner.project
+ def count(**kwargs):calls.append('pv');return original(**kwargs)
+ monkeypatch.setattr(owner,'project',count)
+ args=dict(forecast=forecast(hours=24),positions=geometry(count=324),storage_inputs=state(),load_forecast=load())
+ base=project(owner,**args)
+ changed=deepcopy(args);changed['storage_inputs']['nominal_bank_kwh']=120.
+ bank=project(owner,**changed)
+ assert len(calls)==1 and bank['calibrated_potential_kwh']==base['calibrated_potential_kwh']
+ assert bank['profiled_storage']['nominal_bank_kwh']==120.
+ changed=deepcopy(args)
+ for row in changed['load_forecast']['trajectory']:
+  row['mean_ac_w']=600.;row['ac_kwh']=.6
+ changed['load_forecast']['total_ac_kwh']=14.4
+ changed['load_forecast']['forecast_sha256']=identity({k:v for k,v in changed['load_forecast'].items() if k!='forecast_sha256'})
+ behavior=project(owner,**changed)
+ assert len(calls)==1 and behavior['constant_load_storage']==base['constant_load_storage']
+ assert behavior['profiled_storage']!=base['profiled_storage']
