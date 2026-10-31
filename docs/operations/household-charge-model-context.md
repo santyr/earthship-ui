@@ -69,3 +69,51 @@ component source activation, natural phase-bearing forecast/state/history
 readback, normal scoring and retraining-source continuity must be verified
 separately. Original model artifacts, fit clocks and numerical runtime remain
 the activation baseline; retain all prior producer and score-dispatch entries.
+
+## Source rollout, 2026-10-31
+
+The native family selected source `97aac95b1ba103eca6ecc5c5240360db576cc6c9`
+through the existing reservation, qualification and handoff transaction. The
+deployment pin is
+`cece31a79f4a332378087c93565be690c54f89f43cd4262fcb297706fa4a5f90`.
+The package has 480 sources under its existing 480-source bound. It retains
+the exact fitted model, numerical runtime, original verification receipt and
+forecast configuration bytes, and preserves all 31 previous score stages.
+
+The component/shared-state owner selected source
+`bc6a09a64de4c19d83d624f048601cd36329bbf0`. Its component profile changes only
+the executing runtime identity; the selected PV model and all existing
+resource arguments remain unchanged. All 24 previous calibrated replay
+authorities remain registered, alongside this new authority. The existing
+Home UI release `d89a60c` remains selected.
+
+Normal daily retraining now imports the focused charger source authority. Its
+configuration, cadence, command arguments and resource properties are unchanged;
+this rollout did not invoke training or activate a new numerical fit. All three
+original native forecast/geometry/scoring timers remain active. The natural
+23:22:56 UTC native score and 23:23:05 geometry run succeeded after activation.
+
+The first shared-worker publication was verified at 23:21:01 UTC against its
+original selected receipt: nine forecast products, exact SoC trajectory, matching
+history references, registered replay source and HTTP 200 from the served state
+API. This origin predates native source activation and does not by itself prove
+phase-bearing publication. The subsequent natural forecast check is recorded
+separately below when available. Private immutable deployment and readback
+artifacts are under `artifacts/shared-charge-context-20261031.local/`.
+
+The first natural phase-bearing origin was **23:25:15 UTC**, checked at
+23:25:43 UTC. Its Float source update was 23:25:01.853 UTC, actual interpretation
+availability 23:25:08.376260 UTC and original expiry 23:27:01.853 UTC. Raw nominal
+storage, native learned-load storage and all three selected component storage
+hypotheses contained the identical source-bound context. The shared typed
+derived field, immutable history fact and served HTTP 200 API agreed. Native
+forecast and component publication both completed successfully. The proof is
+`PHASE_LIVE_VERIFICATION.json` in the private rollout directory. Completion
+remains unknown, ETA null, and acceptance-model qualification false.
+
+Following that publication, normal calibrated scoring ran at 23:25:58–23:26:14
+UTC and native scoring at 23:26:00–23:26:08 UTC; both exited zero with service
+result success. `NATURAL_SERVICES_READBACK.txt` retains these observations.
+No equipment action or new training invocation was performed. This completes
+the phase-source rollout, not the S14 acceptance/taper experiment or the full
+shared-state plan.

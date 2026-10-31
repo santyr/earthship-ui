@@ -184,16 +184,16 @@ normalization, rollback and weather producer retirement remain open.
 
 - [x] Deploy isolated Home UI d89a60c: one feels-like/RH/H/L row and actual OpenHAB ChargerStatus label; verify six live pages and both tablet sizes, preserving native-weather compatibility.
 - [x] Confirm live native code 773 / Float, current source-update timestamp and actual managed mapping/freshness owner; confirm historical PV proxy training already uses Bulk-mode censoring.
-- [ ] Bind charger stage and its original source-update/availability/epoch evidence through the existing acquisition owner into actual selected energy-model inputs and retained history.
+- [x] Bind charger stage and its original source-update/availability/epoch evidence through the existing acquisition owner into actual selected energy-model inputs and retained history; verify natural 23:25:15 UTC Float context across all five storage paths and HTTP/history projections.
 - [ ] Evaluate charge-aware acceptance/finishing behavior against existing outcomes, preserving nominal capacity, BMS SoC, original replay and explicit scientific/activation gates.
-- [ ] Verify natural model/publication use of the charging-state Item before claiming the modeling request complete.
+- [x] Verify natural model/publication use of the charging-state Item; acceptance/taper numerical qualification remains separately open.
 
 Details and live UI evidence: `docs/operations/home-charger-stage-2026-10-31.md`.
 
 - [x] Add versioned charger-source acquisition under the existing collector deadline, preserving original v1 replay and independent power/PV availability.
 - [x] Carry a typed derived stage context with original expiry/availability through native persistence, nominal/profiled storage and selected-component input/graph source paths; retain stage-specific acceptance qualification without inventing taper, capacity or completion.
 - [x] Verify 94 focused and 92 downstream integration checks, plus 93 focused native-authority checks; retain actual Float acquisition/replay under the original ten-second budget.
-- [ ] Activate the verified source authorities and observe phase-bearing natural forecasts, shared derived history, normal scoring and retraining continuity.
+- [x] Activate native 97aac95 and shared worker bc6a09a; observe natural 23:25:15 UTC phase-bearing forecasts, matching shared derived history/API, successful 23:26 native/calibrated scoring and unchanged normal retraining configuration/cadence.
 
 Source implementation and evidence are described in
 `docs/operations/household-charge-model-context.md`. S04/S14 and the complete
