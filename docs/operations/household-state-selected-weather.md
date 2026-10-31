@@ -2,7 +2,7 @@
 
 This is source implementation for S07/S09, not an installed weather migration.
 The live UI still reads its existing native hourly/daily weather publication.
-Do not remove those consumers until a versioned shared weather contract, the
+Do not remove those consumers until the versioned shared weather contract, the
 selected publication owner, browser readers and rollback are deployed together.
 
 `weather_learning.selected_publication.load_selected_publication_forecast`
@@ -53,10 +53,42 @@ This is retained-source reconstruction, not an as-served shared weather issue.
 
 ## Remaining acceptance
 
-Add and validate the versioned condition-rich weather product in the shared
-bundle; retain its originals through the existing acquisition/publication owner;
+Retain originals through the existing acquisition/publication owner;
 migrate Home, Weather and modal readers atomically; verify source identity,
 near-interval alignment, all ten days, symbols, expiry and unavailable states.
 Then rehearse rollback and retire the redundant weather publication after its
 remaining consumers migrate. Common numerical ownership, multiday energy and
 the other S00–S22 acceptance criteria remain open.
+
+## Versioned bundle contract
+
+`earthship-forecast-bundle/v2` adds an identified
+`earthship-selected-weather-view/v1` under `weather`; legacy v1 bundles retain
+their exact closed shape and default construction. The weather view binds the
+shared input snapshot, scenario, original numerical forecast and source hashes,
+acquisition cutoff, computation, availability and expiry. Its detail payload is
+limited to 64 KiB inside the existing 512 KiB public root. Neither original
+capsules nor private source coordinates/paths enter the projection.
+
+The validator closes source/profile/day/hour fields, checks independent source
+availability and identity, rejects switched near parents and mislabeled near
+hours, enforces contiguous native hours including DST, and preserves nullable
+codes, probabilities, PV and unqualified daylight. Expiry cannot exceed the
+existing issue plus 15 minutes. `bundle_from_energy` additionally binds the view
+to the original forecast capsule inside the plan's retained weather context;
+matching origin strings alone are insufficient.
+
+The final affected backend run passed 50 tests and 14 subtests under unchanged
+admission. A separate actual-parent reconstruction at 22:23:07 UTC produced a
+183,587-byte root with nine numerical products and ten weather days. A validly
+re-identified view carrying another numerical forecast ID was refused by the
+plan binding. Final source hashes and the unpublished state are retained in
+`artifacts/shared-selected-weather-20261031.local/9819b22552fea583c8ad30b36cf356adfeac258f982ff5e9f9274ff176607266.bundle.json`.
+
+This initial view explicitly describes raw weather (`UNTRAINED`, no release
+grant), distinct from the existing selected local weather correction models.
+The live Weather UI can consume `production_payloads` version 3. Before its
+migration, extend the shared view to carry that selected fitted/raw-fallback
+contract and original model/context evidence; do not silently replace corrected
+weather with this raw projection. No frontend reader, service selection or
+operational pointer was changed by this contract implementation.
