@@ -206,15 +206,20 @@ class HistoryStore:
         if not isinstance(keys,list) or not 1<=len(keys)<=256:raise ValueError('bounded history keys required')
         limit=(policy or {}).get('limit',512)
         if type(limit) is not int or not 1<=limit<=4096:raise ValueError('bounded history read required')
+        event_from=(policy or {}).get('event_from')
+        lower=clock(event_from) if event_from is not None else None
+        if lower is not None and lower>clock(as_of):raise ValueError('history window starts after cutoff')
         result=[]
         with self._lock(exclusive=False),self._connection() as db:
             db.execute('BEGIN');self._verify_index(db)
-            rows=db.execute('SELECT id,key,event_at,available_at,kind FROM facts WHERE key IN ('+','.join('?' for _ in keys)+') AND event_at<=? AND available_at<=? ORDER BY event_at,available_at,id LIMIT ?',(*keys,clock(as_of).isoformat(),clock(known_at).isoformat(),limit+1)).fetchall()
+            clause=' AND event_at>=?' if lower is not None else ''
+            bounds=(lower.isoformat(),) if lower is not None else ()
+            rows=db.execute('SELECT id,key,event_at,available_at,kind FROM facts WHERE key IN ('+','.join('?' for _ in keys)+') AND event_at<=? AND available_at<=?'+clause+' ORDER BY event_at,available_at,id LIMIT ?',(*keys,clock(as_of).isoformat(),clock(known_at).isoformat(),*bounds,limit+1)).fetchall()
             if len(rows)>limit:raise ValueError('history coverage exceeds requested bound')
             for identifier,key,event,available,kind in rows:
                 value,original_key,original_kind=self._read_original(identifier)
                 if (key,event,available,kind)!=(original_key,clock(value['event_at']).isoformat(),clock(value['available_at']).isoformat(),original_kind):raise ValueError('history index metadata differs from original')
-                if key not in keys or clock(value['event_at'])>clock(as_of) or clock(value['available_at'])>clock(known_at):raise ValueError('original history is outside information cutoff')
+                if key not in keys or clock(value['event_at'])>clock(as_of) or clock(value['available_at'])>clock(known_at) or (lower is not None and clock(value['event_at'])<lower):raise ValueError('original history is outside information cutoff')
                 result.append(value)
         return result
     def count(self):

@@ -6,6 +6,9 @@ from .state_fields import clock
 SPEC_KEYS={'feature_id','version','key','unit','window_seconds','transform_id','permitted_use','epoch_policy'}
 
 def build_features(*,snapshot,history_reader,feature_specs,origin,known_at):
+    if isinstance(feature_specs,list) and any(s.get('version')=='v2' for s in feature_specs):
+        from .feature_windows import build_window_features
+        return build_window_features(snapshot=snapshot,history_reader=history_reader,feature_specs=feature_specs,origin=origin,known_at=known_at)
     if not isinstance(feature_specs,list) or len(feature_specs)>64:raise ValueError('bounded explicit feature set required')
     t,k=clock(origin),clock(known_at);values={};refs=set()
     for spec in feature_specs:
@@ -46,6 +49,17 @@ def build_training_dataset(*,feature_specs,episode_index,origins,cutoff,policy):
         if e.get('label_kind')!='measurement' or e.get('censored'):
             excluded.append({'origin':origin,'reason':'label_not_observed_or_censored'});continue
         f=build_features(snapshot=e['snapshot'],history_reader=e['history_reader'],feature_specs=feature_specs,origin=origin,known_at=origin)
+        if policy['classification']=='as_served':
+            retained=e.get('serving_features')
+            if retained is None:
+                excluded.append({'origin':origin,'reason':'serving_vector_missing'});continue
+            retained_body={key:value for key,value in retained.items() if key!='feature_set_id'}
+            if retained.get('feature_set_id')!=identity(retained_body):
+                excluded.append({'origin':origin,'reason':'serving_vector_identity_invalid'});continue
+            if canonical(retained)!=canonical(f):
+                excluded.append({'origin':origin,'reason':'serving_reconstruction_disagreement',
+                                 'serving_feature_set_id':retained['feature_set_id'],
+                                 'reconstructed_feature_set_id':f['feature_set_id']});continue
         rows.append({'row_id':identity({'origin':origin,'episode_id':e['episode_id'],'feature_set_id':f['feature_set_id'],'target_end':e['target_end']}),'origin':origin,'episode_id':e['episode_id'],'target_end':e['target_end'],'label_available_at':e['label_available_at'],
           'target':e['target'],'features':f,'regime':e.get('regime','unknown')})
     body=dict(schema='earthship-household-dataset/v1',classification=policy['classification'],cutoff=cutoff,feature_registry_id=identity({'specs':feature_specs}),rows=rows,excluded=excluded)

@@ -71,3 +71,13 @@ Home's native daily weather publication and detail reader remain compatibility c
 These are concrete S03/S08/S10 subtasks. They do not close the main task boxes or replace the remaining source inventory, action imports, common graph, experiments, scenarios, migrations, monitoring and retirement work.
 
 Next acceptance work remains the full S00–S22 scope. Specific gaps confirmed during this pass include complete installed writer/consumer/entity inventory; distinct native receiver-acquisition versus sensor measurement clocks; actual action/outcome imports; feature queries bounded before SQLite row limits; historical window coverage/expiry semantics and exact serving vectors; common numerical producers and condition-rich weather migration; H01–H05 experiments; coupled scenarios/advice; longer horizons; projection/monitoring/retention and retirement.
+
+
+## Bounded historical features and serving evidence
+
+- [x] Apply explicit event-window bounds in the history query before the row limit, while retaining original/index validation and both knowledge cutoffs.
+- [x] Add a versioned v2 sample-window transform with explicit units, single-epoch policy, minimum sample count and maximum coverage gap; preserve v1 replay behavior.
+- [x] Require retained, identity-verified serving vectors and exact reconstruction equality before classifying a dataset as as-served; retain disagreement exclusions.
+- [x] Verify 33 focused history, ingestion, learning and feature checks under the existing resource admission limits; strict OpenSpec validation passes.
+
+This is source implementation only. It is not installed in the numerical worker and no existing model is claimed to have served v2 features. S10 remains open: target/episode builders, full registry metadata, interval-weighted transforms and actual model serving-vector retention/integration are still required. Window sample means do not imply continuous coverage or time-weighted means.
