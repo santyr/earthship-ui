@@ -128,3 +128,13 @@ Native producer deployment and complete cross-domain/extended daily computation 
 
 - [x] Verify an additional 22 downstream profile reader/scorer/outcome/component-file checks (55 affected checks total across the two bounded runs).
 - [x] Run the reusable parity CLI on the retained 21:00:15 UTC issue; retain exact five-output comparison and tested source runtime manifests in immutable private evidence.
+
+## Thermal/weather graph and validated context reuse
+
+- [x] Route actual planner thermal rollout and frozen weather view through independent shared graph nodes; preserve original source/model binding, applicability, output and strict native publication behavior.
+- [x] Key thermal numerics on consumed model/forcing/state/geometry/action inputs, rebind wrapper lineage after lookup and forward the native coordinator guard.
+- [x] Reuse constructor-validated immutable weather/prepared contexts in weather, configured-energy and measured-weather snapshots; retain fresh-context audits and detached returned documents.
+- [x] Verify 40 graph/snapshot/native-cycle checks plus 52 configured-source/planner/replay checks under unchanged resource admission.
+- [x] Reproduce exact seven-output parity from retained 21:10:15 UTC production inputs with the reusable v2 CLI and immutable tested-runtime evidence.
+
+Native activation, common cycle/cache ownership across receipt boundaries, extended daily/72-hour computation, remaining consumer migrations, monitoring and retirement remain open. Source verification is not production activation or full S07 acceptance.

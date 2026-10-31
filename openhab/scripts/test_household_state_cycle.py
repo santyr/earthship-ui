@@ -84,3 +84,17 @@ def test_raw_graph_ignores_room_updates_and_rebinds_current_lineage(tmp_path,mon
     assert first['power_flows']['value']['snapshot_id']==sid
     assert second['power_flows']['value']['snapshot_id']=='c'*64
     assert first['power_flows']['numerical_key']==second['power_flows']['numerical_key']
+
+
+def test_snapshot_keeps_constructor_validated_weather_context(tmp_path,monkeypatch,originals):
+    from household.model_snapshot import restore_snapshot
+    import household.weather_context as module
+    api,args,plan=fixture(tmp_path,monkeypatch,originals)
+    calls=[];project=module.project_thermal
+    def count(value):calls.append('audit');return project(value)
+    monkeypatch.setattr(module,'project_thermal',count)
+    snapshot=restore_snapshot(plan['inputs']['snapshot'],plan['inputs']['source_contexts'])
+    constructor_calls=len(calls);assert constructor_calls>0
+    first=snapshot.weather
+    assert snapshot.weather is first and first.prepared is first.prepared
+    assert len(calls)==constructor_calls

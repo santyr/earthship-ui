@@ -177,7 +177,9 @@ def test_one_snapshot_reuses_immutable_weather_validation_during_planning(tmp_pa
     assert project_weather(snap.weather)==expected
     detached=snap.weather.original_capture;detached['inputs']['forecast']['rows'][0]['windMph']+=1
     assert project_weather(snap.weather)==expected
-    assert validated==[context.to_dict()['weather_sha256']]
+    # The snapshot constructor already validated this immutable context before
+    # the planning counter was installed. Planning must not validate it again.
+    assert validated==[]
 
 
 def test_reused_weather_context_does_not_cache_source_freshness(tmp_path,monkeypatch):

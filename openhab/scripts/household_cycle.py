@@ -148,7 +148,7 @@ class ObservingBackend:
         return inputs
 
 
-def derive_cycle(*,originals,capture,receipts,thermal,weather,parameter_record,runtime_manifest,code_revision,now):
+def derive_cycle(*,originals,capture,receipts,thermal,weather,parameter_record,runtime_manifest,code_revision,now,guard=lambda:None):
     """One same-issue snapshot and pure plan; no live reads or transport."""
     from household.control_contracts import instant
     from household.thermal_model import PreparedProjection
@@ -266,7 +266,7 @@ def derive_cycle(*,originals,capture,receipts,thermal,weather,parameter_record,r
             raise ValueError('energy metric source arrived after frozen collection')
         persistence['energy_persistence_source']=source
     record=seal_pipeline(snapshot=snapshot,registry=registry,energy_inputs=energy,thermal_inputs=thermal,
-        thermal_runtime=thermal.to_dict()['executing_runtime'],coordination=coordination,config=preferences,now=now,runtime_manifest=runtime_manifest,**persistence)
+        thermal_runtime=thermal.to_dict()['executing_runtime'],coordination=coordination,config=preferences,now=now,runtime_manifest=runtime_manifest,guard=guard,**persistence)
     if record['output']['projections']['thermal']['output']!=capture['output']:
         raise ValueError('original thermal output changed')
     if replay_pipeline(record,runtime_manifest=runtime_manifest,thermal_runtime=thermal.to_dict()['executing_runtime'])!=record:
@@ -410,7 +410,7 @@ def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,co
         thermal,weather=prepare_cycle_contexts(capture,code_revision=code_revision)
     record=derive_cycle(originals=collection['originals'],capture=capture,receipts=receipts,
         thermal=thermal,weather=weather,parameter_record=parameter_record,runtime_manifest=runtime_manifest,
-        code_revision=code_revision,now=clock())
+        code_revision=code_revision,now=clock(),guard=guard)
     verify_source_closure(record,runtime_manifest);guard()
     unchanged=archived['verify_unchanged']
     unchanged()
