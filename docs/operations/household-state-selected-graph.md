@@ -64,3 +64,38 @@ retained in `artifacts/shared-selected-graph-20261031.local/`. The first live
 verifier looked for PV status at the state rather than forecast-bundle level;
 the corrected read-only verifier checked the already-completed publication.
 The worker was not restarted to repair that verifier.
+
+## Native energy and learned-load source integration
+
+The next source revision routes the actual native cycle's raw PV/current-flow/
+constant-storage receipt and its admitted hourly-load/profiled-storage receipt
+through `forecast_compute`. It moves the existing load calculation where it is
+already performed; the selected component worker still consumes that frozen
+load product. It does not add another load forecast calculation there.
+
+The raw graph keys flow and storage nodes on consumed energy fields and policy,
+and PV on numerical weather/geometry inputs. Current snapshot/weather lineage is
+rebound after cache lookup and rehashed, so cached numbers do not retain an old
+wrapper identity. Eligibility clocks are still checked before cache access.
+An unrelated thermal-room view change reuses PV, flow and storage kernels; a
+bank change reuses the learned load and changes dependent storage. Cold replay
+uses an independent cache, and native coordinator resource guards are forwarded
+to the graph. The exact profile runtime includes both shared graph modules.
+
+Source verification passed 33 native graph/cycle/energy/load/replay checks. A
+bounded read-only rehearsal of the 20:55:15 UTC retained production issue matched
+all five original outputs exactly: raw PV, current flows, constant storage,
+learned load and profiled storage. `scripts/rehearse-household-native-graph.py`
+reproduces this comparison and retains tested runtime manifests with immutable
+private evidence. This integration is not yet selected in the native producer;
+the installed component graph remains source `4f6595e`. Weather/thermal,
+extended daily PV, cross-receipt production cache ownership, consumer migrations
+and retirement remain separate full-plan work.
+
+Final source verification also passed 22 downstream profiled-reader, scorer,
+outcome and component-file tests, for 55 affected checks across the two bounded
+runs. The reusable parity CLI repeated the five exact comparisons against the
+21:00:15 UTC issue in 0.624 seconds. Its immutable private evidence ID is
+`e2749f82d22a1834fc971d4fc821db9fd307ebfbdeb79d05c0135676f4213382`,
+retained at `reports/shared-state-learning/native-graph-final-parity.json`.
+No native producer activation is claimed by these checks.

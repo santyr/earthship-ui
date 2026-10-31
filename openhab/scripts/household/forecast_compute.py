@@ -10,19 +10,53 @@ def evaluate_cycle_baseline(*,snapshot,system_source,horizon_source,topology_sou
     from household_pv_model import project_pv
     from .power_flows import project_power_flows
     from household_energy_forecast import _storage,forecast_runtime_manifest
+    from .weather_context import project_weather
+    from .state_fields import clock
     context=snapshot.to_dict();runtime=identity(forecast_runtime_manifest())
-    selected={'weather':snapshot.weather.to_dict(),'system':system_source,'horizon':horizon_source,
-      'snapshot':context,'topology':topology_source,'metric':metric_source,'assessment':now.isoformat()}
-    # Keep only consumed semantic dependencies in each node's cache key. Physical
-    # weather/PV does not depend on unrelated room sensors or the state wrapper ID.
-    def pv(d):return project_pv(weather=snapshot.weather,system_source=d['system'],horizon_source=d['horizon'],now=now)
-    def flows(d):return project_power_flows(snapshot=snapshot,topology_source=d['topology'],now=now,metric_source=d['metric'])
-    def storage(d):return _storage(snapshot,d['array_pv'],d['power_flows'],d['topology'],now)
+    weather=project_weather(snapshot.weather)
+    if now<clock(snapshot.weather.prepared.to_dict()['snapshot']['created_at']):
+        raise ValueError('PV model precedes original context availability')
+    if now<clock(context['created_at']):
+        raise ValueError('flow projection precedes original snapshot availability')
+    energy=context['domains']['energy'];policy=context['temporal_policy']
+    flow_roles=('battery_power_w','pv_output_power_w','inverter_output_w','estimated_load_w')
+    selected=dict(weather={key:weather.get(key) for key in
+        ('origin','horizon_hours','hourly_forecast','solar_geometry')},
+        system=system_source,horizon=horizon_source,topology=topology_source,
+        metric=metric_source,assessment=now.isoformat(),
+        flow_inputs=dict(as_of=context['as_of'],
+            fields={role:energy[role] for role in flow_roles},
+            max_age_seconds={role:policy['max_age_seconds'].get(role) for role in flow_roles}),
+        storage_inputs=dict(as_of=context['as_of'],
+            fields={role:energy[role] for role in ('battery_soc','estimated_load_w')},
+            battery_soc_max_age=policy['max_age_seconds'].get('battery_soc'),
+            max_skew_seconds=policy['max_skew_seconds'],
+            configuration=snapshot.energy_configuration.to_dict(),
+            configuration_sha256=context['energy_configuration_sha256']))
+    pv_metadata={key:weather[key] for key in
+                 ('weather_context_sha256','original_capture_sha256','weather_rows_sha256')}
+    def pv(d):
+        out=project_pv(weather=snapshot.weather,system_source=d['system'],horizon_source=d['horizon'],now=now)
+        return {key:value for key,value in out.items() if key not in {*pv_metadata,'projection_sha256'}}
+    def flows(d):
+        out=project_power_flows(snapshot=snapshot,topology_source=d['topology'],now=now,metric_source=d['metric'])
+        return {key:value for key,value in out.items() if key not in
+                ('snapshot_id','energy_configuration_sha256','projection_sha256')}
+    def storage(d):return _storage(snapshot,d['array_pv'],d['storage_load'],d['topology'],now)
     models={
-      'array_pv':dict(model_id='existing_raw_array_potential/v1',runtime_id=runtime,dependencies=['weather','system','horizon','assessment'],evaluate=pv),
-      'power_flows':dict(model_id='existing_power_flows/v1',runtime_id=runtime,dependencies=['snapshot','topology','metric','assessment'],evaluate=flows),
-      'nominal_storage':dict(model_id='existing_constant_load_nominal_storage/v1',runtime_id=runtime,dependencies=['snapshot','array_pv','power_flows','topology','assessment'],evaluate=storage)}
-    return evaluate_forecast_products(selected_inputs=selected,initial_state={},scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models=models,cache=cache,guard=guard)['baseline']
+      'array_pv':dict(model_id='existing_raw_array_potential/v2',runtime_id=runtime,dependencies=['weather','system','horizon','assessment'],evaluate=pv),
+      'power_flows':dict(model_id='existing_power_flows/v2',runtime_id=runtime,dependencies=['flow_inputs','topology','metric','assessment'],evaluate=flows),
+      'storage_load':dict(model_id='existing_storage_load_slice/v1',runtime_id=runtime,dependencies=['power_flows'],evaluate=lambda d:{'household_load_w':d['power_flows']['household_load_w']}),
+      'nominal_storage':dict(model_id='existing_constant_load_nominal_storage/v2',runtime_id=runtime,dependencies=['storage_inputs','array_pv','storage_load','topology','assessment'],evaluate=storage)}
+    result=evaluate_forecast_products(selected_inputs=selected,initial_state={},scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models=models,cache=cache,guard=guard)['baseline']
+    # Rebind lineage outside the numerical cache. A new snapshot ID or weather
+    # envelope does not rerun identical physics, and never acquires old lineage.
+    for name,metadata in (('array_pv',pv_metadata),('power_flows',
+            dict(snapshot_id=snapshot.snapshot_id,energy_configuration_sha256=context['energy_configuration_sha256']))):
+        if result[name]['status']=='available':
+            value={**result[name]['value'],**metadata}
+            value['projection_sha256']=identity(value);result[name]['value']=value
+    return result
 
 
 def evaluate_selected_component(*, owner, forecast, positions, storage_inputs, load_forecast):
@@ -94,4 +128,42 @@ def evaluate_selected_component(*, owner, forecast, positions, storage_inputs, l
     if any(row['status']!='available' for row in result.values()):
         raise ValueError('selected component numerical graph unavailable')
     owner.verify()
+    return {name:row['value'] for name,row in result.items()}
+
+
+def evaluate_profiled_cycle(*, profile, pv_steps, original_storage, origin, now,
+                            runtime_id, cache, guard):
+    """The native cycle's existing learned-load and raw-PV storage kernels."""
+    from household_ac_load_model import project_load
+    from household_profiled_storage import simulate_profiled_storage
+    selected = dict(load_profile=profile, pv_steps=pv_steps,
+        storage_initial={key:original_storage.get(key) for key in
+                         ('status','initial_soc_pct','nominal_bank_kwh')},
+        origin=origin.isoformat(),assessment=now.isoformat())
+    def load(dependencies):
+        return None if dependencies['load_profile'] is None else project_load(
+            dependencies['load_profile'],origin=origin,now=now)
+    def storage(dependencies):
+        load = dependencies['load_forecast']
+        reason = 'load_model_unavailable' if load is None else load['reason']
+        initial = dependencies['storage_initial']
+        value = None
+        if reason is None:
+            if initial['status'] != 'conditional_nominal_simulation':
+                reason = 'original_storage_inputs_unavailable'
+            else:
+                value = simulate_profiled_storage(steps=dependencies['pv_steps'],
+                    initial_soc_pct=initial['initial_soc_pct'],nominal_bank_kwh=initial['nominal_bank_kwh'],
+                    load_forecast=load)
+        return dict(storage=value,reason=reason)
+    models = dict(
+        load_forecast=dict(model_id='existing_hourly_ac_profile/v1',runtime_id=runtime_id,
+            dependencies=['load_profile','origin','assessment'],evaluate=load),
+        profiled_storage=dict(model_id='existing_native_profiled_storage/v1',runtime_id=runtime_id,
+            dependencies=['load_forecast','pv_steps','storage_initial'],evaluate=storage))
+    result = evaluate_forecast_products(selected_inputs=selected,initial_state={},
+        scenarios=[dict(scenario_id='baseline',inputs={})],configuration={},models=models,
+        cache=cache,guard=guard)['baseline']
+    if any(row['status']!='available' for row in result.values()):
+        raise ValueError('native profiled numerical graph unavailable')
     return {name:row['value'] for name,row in result.items()}

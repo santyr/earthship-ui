@@ -53,3 +53,34 @@ def test_history_failure_does_not_erase_valid_weather_pv_or_thermal(tmp_path,mon
     state=assemble_cycle_state(record=plan,energy=energy,history_directory=tmp_path/'shared-history',now=energy['inputs']['assessed_at'])
     assert state['component_status']['history']=={'available':False,'reason':'history_ingestion_unavailable'}
     assert {'potential_pv','air_temperature'}<={p['target'] for p in state['forecast']['products']}
+
+
+def test_raw_graph_ignores_room_updates_and_rebinds_current_lineage(tmp_path,monkeypatch,originals):
+    from copy import deepcopy
+    from household.model_snapshot import restore_snapshot
+    from household.forecast_compute import evaluate_cycle_baseline
+    import household_pv_model,household.power_flows,household_energy_forecast
+    api,args,plan=fixture(tmp_path,monkeypatch,originals)
+    snapshot=restore_snapshot(plan['inputs']['snapshot'],plan['inputs']['source_contexts'])
+    doc=snapshot.to_dict();sid=snapshot.snapshot_id
+    calls=[]
+    for module,name,label in ((household_pv_model,'project_pv','pv'),
+        (household.power_flows,'project_power_flows','flows'),(household_energy_forecast,'_storage','storage')):
+        original=getattr(module,name)
+        def wrap(*a,_original=original,_label=label,**kw):calls.append(_label);return _original(*a,**kw)
+        monkeypatch.setattr(module,name,wrap)
+    kw=dict(snapshot=snapshot,system_source=args['system_source'],horizon_source=args['horizon_source'],
+        topology_source=args['topology_source'],metric_source=plan['inputs'].get('energy_persistence_source'),
+        now=args['now'],cache={},guard=lambda:None)
+    first=evaluate_cycle_baseline(**kw)
+    # A synthetic view change tests dependency selection, not sensor qualification.
+    changed=deepcopy(doc);changed['domains']['thermal']['air_temperature']['value']=999
+    monkeypatch.setattr(type(snapshot),'to_dict',lambda self:deepcopy(changed))
+    monkeypatch.setattr(type(snapshot),'snapshot_id',property(lambda self:'c'*64))
+    second=evaluate_cycle_baseline(**kw)
+    assert calls==['pv','flows','storage']
+    assert first['array_pv']==second['array_pv']
+    assert first['nominal_storage']==second['nominal_storage']
+    assert first['power_flows']['value']['snapshot_id']==sid
+    assert second['power_flows']['value']['snapshot_id']=='c'*64
+    assert first['power_flows']['numerical_key']==second['power_flows']['numerical_key']
