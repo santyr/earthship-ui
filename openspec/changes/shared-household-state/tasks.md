@@ -91,3 +91,13 @@ This is source implementation only. It is not installed in the numerical worker 
 - [x] Verify 43 affected episode/feature/learning/history/ingestion checks through existing resource admission.
 
 These target builders are source-only and do not acquire telemetry, alter devices, or claim actual action support. Production archive adapters, retained outcome ingestion, charge-cycle/storm/recovery builders, model experiment integration and exact operational serving vectors remain outstanding; S10 and the full plan remain open.
+
+## Retained selected-baseline demand comparison
+
+- [x] Bind observed demand targets to existing complete calibrated scores and original qualified AC interval accounting; preserve exact selected baseline/model identity and native stream epoch.
+- [x] Add chronological training-only AC-anomaly residual candidate and global-residual ablation without treating weather or anomalies as confirmed household behavior.
+- [x] Run the bounded real-data diagnostic: 92 rows, 57 matched held-out targets across four days; candidate MAE 0.03792665 kWh versus selected baseline 0.02826465 kWh. Retain baseline.
+- [x] Freeze original index bytes and verify immutable dataset/experiment replay identities through the reusable CLI.
+- [x] Verify all 46 affected demand/episode/feature/learning/calibrated-outcome/AC-accounting checks against stable source files; strict OpenSpec validation passes.
+
+This is an H01 diagnostic result, not full S12 completion. See `docs/operations/household-state-demand-experiment.md` for source, evidence, qualification and remaining scope. No production model was changed.
