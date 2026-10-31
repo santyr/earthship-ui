@@ -102,4 +102,9 @@ def project_persistence(*,snapshot,metric_source,horizon_hours,now):
             maximum_nominal_soc_pct=max(row['nominal_soc_pct'] for row in trajectory),
             source_evidence_sha256={name:rows[name]['evidence']['digest'] for name in ('battery_soc','battery_power_w')})
     out['reason']=reason;out['projection_sha256']=identity(out)
+    if 'charger_phase' in rows:
+        from .power_snapshot import charge_regime_context
+        out.pop('projection_sha256')
+        out['charge_context']=charge_regime_context(rows,as_of=at,now=now)
+        out['projection_sha256']=identity(out)
     return loads(canonical(out))

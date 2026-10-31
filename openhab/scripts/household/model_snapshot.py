@@ -80,7 +80,7 @@ def _render(source_receipt,context,code_revision):
     rows={role:row for domain in body['domains'].values() for role,row in domain.items()}
     for role,row in rows.items():
         ref=row['evidence']
-        if ref is None or ref['quality']!='qualified' or row['reason'] is not None:continue
+        if ref is None or ref['quality'] not in ('qualified','derived_context') or row['reason'] is not None:continue
         observed=instant(ref['observed_at'] or ref['received_at']);reason=None
         if instant(ref['available_at'])>as_of or instant(ref['assessed_at'])>as_of:reason='future_source'
         elif as_of>=instant(ref['valid_until']):reason='expired_source'

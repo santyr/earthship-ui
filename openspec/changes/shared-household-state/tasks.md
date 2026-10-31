@@ -189,3 +189,13 @@ normalization, rollback and weather producer retirement remain open.
 - [ ] Verify natural model/publication use of the charging-state Item before claiming the modeling request complete.
 
 Details and live UI evidence: `docs/operations/home-charger-stage-2026-10-31.md`.
+
+- [x] Add versioned charger-source acquisition under the existing collector deadline, preserving original v1 replay and independent power/PV availability.
+- [x] Carry a typed derived stage context with original expiry/availability through native persistence, nominal/profiled storage and selected-component input/graph source paths; retain stage-specific acceptance qualification without inventing taper, capacity or completion.
+- [x] Verify 94 focused and 92 downstream integration checks, plus 93 focused native-authority checks; retain actual Float acquisition/replay under the original ten-second budget.
+- [ ] Activate the verified source authorities and observe phase-bearing natural forecasts, shared derived history, normal scoring and retraining continuity.
+
+Source implementation and evidence are described in
+`docs/operations/household-charge-model-context.md`. S04/S14 and the complete
+plan remain open; stage-conditioned numerical acceptance calibration is not
+established by the source context or by a successful deployment.

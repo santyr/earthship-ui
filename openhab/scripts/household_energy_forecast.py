@@ -33,6 +33,9 @@ def _storage(snapshot,pv,flows,topology_source,now):
     out=dict(status='unavailable',reason=None,trajectory=[],origin=pv['origin'],assessed_at=now.isoformat(),
         confidence='conditional_uncalibrated',household_load_rule='hold_original_current_AC_load_constant',
         physical_calibration_qualified=False,action_effects_qualified=False,balance_closed=False,automatic_actuation=False)
+    if 'charger_phase' in doc['domains']['energy']:
+        from household.power_snapshot import charge_regime_context
+        out['charge_context']=charge_regime_context(doc['domains']['energy'],as_of=at,now=now)
     if pv['status']!='projected_provisional_array_potential':reason='array_potential_unavailable'
     elif flows['household_load_w'] is None:reason='household_AC_load_unavailable'
     soc=doc['domains']['energy']['battery_soc'];load=doc['domains']['energy']['estimated_load_w']

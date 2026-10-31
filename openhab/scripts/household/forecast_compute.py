@@ -28,7 +28,7 @@ def evaluate_cycle_baseline(*,snapshot,system_source,horizon_source,topology_sou
             fields={role:energy[role] for role in flow_roles},
             max_age_seconds={role:policy['max_age_seconds'].get(role) for role in flow_roles}),
         storage_inputs=dict(as_of=context['as_of'],
-            fields={role:energy[role] for role in ('battery_soc','estimated_load_w')},
+            fields={role:energy[role] for role in ('battery_soc','estimated_load_w','charger_phase') if role in energy},
             battery_soc_max_age=policy['max_age_seconds'].get('battery_soc'),
             max_skew_seconds=policy['max_skew_seconds'],
             configuration=snapshot.energy_configuration.to_dict(),
@@ -79,6 +79,11 @@ def evaluate_selected_component(*, owner, forecast, positions, storage_inputs, l
                           'initial_soc_pct','nominal_bank_kwh','current_load_w')},
         profiled_initial={k:initial[k] for k in ('reason','initial_soc_pct','nominal_bank_kwh')},
         load_forecast=load_forecast)
+    if 'charge_context' in initial:
+        selected['constant_initial']['charge_context']=initial['charge_context']
+        selected['profiled_initial']['charge_context']=initial['charge_context']
+    def charging(value,initial):
+        return dict(value,charge_context=initial['charge_context']) if 'charge_context' in initial else value
     def pv(dependencies):
         return owner.project(forecast=dependencies['native_forecast'],
             positions=dependencies['solar_positions'],start=origin,end=origin+timedelta(hours=24))
@@ -87,9 +92,9 @@ def evaluate_selected_component(*, owner, forecast, positions, storage_inputs, l
         reason = initial['reason'] or initial['current_load_reason']
         if reason is not None:
             return dict(status='unavailable',reason=reason)
-        return dict(simulate_storage(steps=dependencies['calibrated_steps'],
+        return charging(dict(simulate_storage(steps=dependencies['calibrated_steps'],
             initial_soc_pct=initial['initial_soc_pct'],nominal_bank_kwh=initial['nominal_bank_kwh'],
-            load_ac_w=initial['current_load_w']),status='conditional_nominal_simulation',reason=None)
+            load_ac_w=initial['current_load_w']),status='conditional_nominal_simulation',reason=None),initial)
     def profiled(dependencies, steps_key, raw=False):
         initial, load = dependencies['profiled_initial'], dependencies['load_forecast']
         available = isinstance(load,dict) and load.get('status')=='projected'
@@ -99,9 +104,9 @@ def evaluate_selected_component(*, owner, forecast, positions, storage_inputs, l
             return None if raw else dict(status='unavailable',reason=reason)
         if instant(load['origin']) != origin:
             raise ValueError('same original component and learned-load origin required')
-        return dict(simulate_profiled_storage(steps=dependencies[steps_key],
+        return charging(dict(simulate_profiled_storage(steps=dependencies[steps_key],
             initial_soc_pct=initial['initial_soc_pct'],nominal_bank_kwh=initial['nominal_bank_kwh'],
-            load_forecast=load),status='conditional_nominal_simulation',reason=None)
+            load_forecast=load),status='conditional_nominal_simulation',reason=None),initial)
     def node(name, dependencies, evaluate):
         return dict(model_id=name+'/v1',runtime_id=runtime,dependencies=dependencies,evaluate=evaluate)
     models = dict(
@@ -140,6 +145,7 @@ def evaluate_profiled_cycle(*, profile, pv_steps, original_storage, origin, now,
         storage_initial={key:original_storage.get(key) for key in
                          ('status','initial_soc_pct','nominal_bank_kwh')},
         origin=origin.isoformat(),assessment=now.isoformat())
+    if 'charge_context' in original_storage:selected['storage_initial']['charge_context']=original_storage['charge_context']
     def load(dependencies):
         return None if dependencies['load_profile'] is None else project_load(
             dependencies['load_profile'],origin=origin,now=now)
@@ -155,6 +161,7 @@ def evaluate_profiled_cycle(*, profile, pv_steps, original_storage, origin, now,
                 value = simulate_profiled_storage(steps=dependencies['pv_steps'],
                     initial_soc_pct=initial['initial_soc_pct'],nominal_bank_kwh=initial['nominal_bank_kwh'],
                     load_forecast=load)
+                if 'charge_context' in initial:value['charge_context']=initial['charge_context']
         return dict(storage=value,reason=reason)
     models = dict(
         load_forecast=dict(model_id='existing_hourly_ac_profile/v1',runtime_id=runtime_id,

@@ -28,7 +28,7 @@ def normalize_observation(raw_receipt, *, field_spec, available_at):
     for name in ('source_epoch','hardware_epoch','mapping_epoch'):
         if name not in s:raise ValueError('explicit or unknown epoch required')
         if s.get(name) is not None and (not isinstance(s[name],str) or not 1<=len(s[name])<=128):raise ValueError('explicit or unknown epoch required')
-    if s.get('value_type') not in UNITS or s['unit'] not in UNITS[s['value_type']] or s['transform_version'] not in ('identity/v1','legacy_receipt/v1'):raise ValueError('unsupported unit or transform')
+    if s.get('value_type') not in UNITS or s['unit'] not in UNITS[s['value_type']] or s['transform_version'] not in ('identity/v1','legacy_receipt/v1','charger_stage_context/v1'):raise ValueError('unsupported unit or transform')
     if s['value_type'] not in ('number','boolean','enum') or s['temporal_kind'] not in ('point','interval_mean','interval_total','enum_state'):raise ValueError('unsupported field type')
     for name in ('minimum','maximum'):
         if name in s and (type(s[name]) not in (int,float) or not isfinite(s[name])):raise ValueError('finite numeric range policy required')

@@ -47,3 +47,17 @@ def test_graph_cache_never_bypasses_resource_guard():
     evaluate_profiled_cycle(**args)
     def stop():raise TimeoutError('resource admission withdrawn')
     with pytest.raises(TimeoutError):evaluate_profiled_cycle(**{**args,'guard':stop})
+
+
+def test_native_profiled_storage_uses_charge_context_without_relearning_demand(monkeypatch):
+    import household_ac_load_model
+    api,profile=learn();origin=END+timedelta(hours=3);calls=[];real=api.project_load
+    def counted(*a,**kw):calls.append('load');return real(*a,**kw)
+    monkeypatch.setattr(household_ac_load_model,'project_load',counted)
+    steps=[dict(start=(origin+timedelta(hours=i)).isoformat(),end=(origin+timedelta(hours=i+1)).isoformat(),potential_pv_kwh=.5) for i in range(24)]
+    initial=dict(status='conditional_nominal_simulation',initial_soc_pct=50.,nominal_bank_kwh=20.48,charge_context={'phase':'float'})
+    kw=dict(profile=profile,pv_steps=steps,original_storage=initial,origin=origin,now=origin,runtime_id='a'*64,cache={},guard=lambda:None)
+    first=evaluate_profiled_cycle(**kw);second=evaluate_profiled_cycle(**{**kw,'original_storage':dict(initial,charge_context={'phase':'bulk'})})
+    assert calls==['load']
+    assert first['profiled_storage']['storage']['charge_context']['phase']=='float'
+    assert second['profiled_storage']['storage']['charge_context']['phase']=='bulk'

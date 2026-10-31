@@ -30,6 +30,20 @@ def snapshot_from_legacy(snapshot,*,known_at,code_revision=None):
             raw=dict(value=row['value'] if observed is not None else None,reason=row['reason'] if observed is not None else 'native_observation_clock_unavailable',observed_at=observed,received_at=ref['received_at'],available_at=available,
               valid_until=ref['valid_until'],source_ref=source_ref,source_id=source_id,evidence_class='native_observation')
             fields.append(normalize_observation(raw,field_spec=spec,available_at=available))
+    phase=snapshot['domains'].get('energy',{}).get('charger_phase')
+    if phase is not None:
+        from .power_snapshot import CHARGER_MAPPING,CHARGER_STAGES
+        ref=phase.get('evidence');source='ChargerStatus:validated_native_code_context'
+        available=None if ref is None else ref['available_at']
+        reason=phase['reason']
+        if reason is None and (ref is None or ref['quality']!='derived_context' or ref['source_identity']!=source):reason='charger_context_unqualified'
+        spec=dict(key='energy/charge_controller/phase/source_update_context',kind='derived_estimate',value_type='enum',unit='enum',
+            enum_values=[v[1] for v in CHARGER_STAGES.values()],source_id=source,source_epoch=CHARGER_MAPPING,hardware_epoch=None,
+            mapping_epoch=CHARGER_MAPPING,transform_version='charger_stage_context/v1',temporal_kind='enum_state',max_age_seconds=120)
+        raw=dict(value=phase['value'] if reason is None else None,reason=reason,source_id=source,source_ref=None if ref is None else ref['digest'],
+            observed_at=None if ref is None else ref['observed_at'],received_at=None if ref is None else ref['received_at'],
+            valid_until=None if ref is None else ref['valid_until'],dependencies=[CHARGER_MAPPING,*([] if ref is None else [ref['digest']])])
+        fields.append(normalize_observation(raw,field_spec=spec,available_at=available))
     energy=snapshot['domains'].get('energy',{});bank=energy.get('physical_bank_epoch',{});capacity=energy.get('nominal_bank_kwh',{})
     bank_context={'status':'unavailable','reason':'declared_bank_context_missing'}
     if bank.get('value') is not None and capacity.get('value') is not None and bank.get('reason') is None and capacity.get('reason') is None:
