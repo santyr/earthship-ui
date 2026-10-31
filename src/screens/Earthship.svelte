@@ -1,5 +1,6 @@
 <script>
-  import {SHARED_STATE_ENABLED} from '../lib/household/stateMode.js';
+  import {SHARED_STATE_ENABLED,operationalHouseholdState,householdStateClock} from '../lib/household/stateMode.js';
+  import {sharedThermalForecast} from '../lib/household/stateViews.js';
   import SharedForecastPanel from '../lib/ui/SharedForecastPanel.svelte';
   // Task 6.1 — Earthship console: the passive-thermal loop and greywater
   // circulation. North Mass (WH31E ch-193, the
@@ -133,16 +134,17 @@
   // ---- Thermal Advisory ------------------------------------------------------
   const outdoorForecast = $derived(parseForecast10Day($items.Forecast_10Day_JSON, { nowMs: wallClock }));
   const tomorrowForecast = $derived(forecastDaysFromToday(outdoorForecast, { nowMs: wallClock }).find(day => day.label === 'Tomorrow'));
-  const tomorrowHiLo = $derived(SHARED_STATE_ENABLED ? 'Shared forecast below' : tomorrowForecast
+  const tomorrowHiLo = $derived(tomorrowForecast
     ? `Tomorrow H ${fmt(tomorrowForecast.summary.highF, '°')} / L ${fmt(tomorrowForecast.summary.lowF, '°')}`
     : 'Outdoor forecast unavailable');
   const advisoryActive = $derived(!SHARED_STATE_ENABLED && thermalModelResult.state === 'ready' && thermalModelResult.actionConfidence === 'confirmed');
-  const advisoryText = $derived(SHARED_STATE_ENABLED ? 'Shared household forecast' : thermalModelResult.state === 'ready'
+  const advisoryText = $derived(SHARED_STATE_ENABLED ? displayThermalModelResult.state === 'ready' ? 'Thermal forecast available · conditional' : 'Thermal forecast unavailable' : thermalModelResult.state === 'ready'
     ? `Thermal forecast available · ${thermalModelResult.badge.toLowerCase()}`
     : thermalModelResult.state === 'stale' ? 'Thermal forecast stale' : 'Thermal forecast unavailable');
   const thermalModelResult = $derived(
     parseThermalModelResult($items.Thermal_Model_JSON, wallClock)
   );
+  const displayThermalModelResult = $derived(SHARED_STATE_ENABLED ? sharedThermalForecast($operationalHouseholdState,$householdStateClock) : thermalModelResult);
 
   // ---- Greywater — South and East planters in service; West planned -----------
   // Shared with Home: ON -> Running, OFF -> Idle, NULL/UNDEF/missing ->
@@ -217,7 +219,7 @@
   </div>
 
   <div class="cell thermal-model-cell">
-    {#if SHARED_STATE_ENABLED}<SharedForecastPanel domain="thermal"/>{:else}<ThermalModelCard result={thermalModelResult} nowMs={wallClock} />{/if}
+    <ThermalModelCard result={displayThermalModelResult} nowMs={SHARED_STATE_ENABLED ? $householdStateClock : wallClock} />
   </div>
 
   <div class="cell loop-cell">

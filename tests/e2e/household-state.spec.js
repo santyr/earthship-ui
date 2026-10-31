@@ -9,11 +9,12 @@ for(const size of [{width:1340,height:800},{width:1280,height:720}])test(`shared
  await page.setViewportSize(size);await page.clock.install({time:new Date('2026-10-31T12:01:00Z')});
  await page.addInitScript(()=>{window.EventSource=class{constructor(){setTimeout(()=>this.onopen?.({}),0);}close(){}};});
  const requests=[];page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))requests.push(new URL(r.url()).pathname);});
- const raw=await readFile(new URL('../fixtures/shared-state-forecast.json',import.meta.url),'utf8');
+ const raw=await readFile(new URL('../fixtures/shared-state-full-forecast.json',import.meta.url),'utf8');
  await page.route('**/api/household-state',r=>r.fulfill({contentType:'application/json',body:raw}));
  await page.route('**/config.json',r=>r.fulfill({json:{openhabUrl:'/fixture-openhab',apiToken:'fixture-only',staleBannerSeconds:90}}));
  await page.route('**/fixture-openhab/rest/items?*',r=>r.fulfill({json:[{name:'BMS_SOC',state:'85',type:'Number'},
-  {name:'Forecast_Daily_JSON',type:'String',state:JSON.stringify([{d:'Today',hi:80,lo:50,p:0,w:1,pv:99},{d:'Tomorrow',hi:70,lo:45,p:0,w:3,pv:99}])}]}));
+  {name:'Forecast_Daily_JSON',type:'String',state:JSON.stringify([{d:'Today',hi:80,lo:50,p:0,w:1,pv:99},{d:'Tomorrow',hi:70,lo:45,p:0,w:3,pv:99}])},
+  {name:'Forecast_Hourly_JSON',type:'String',state:JSON.stringify(Array.from({length:14},(_,i)=>({h:String(i),t:65,p:0,r:100,w:1})))}]}));
  await page.route('**/fixture-openhab/rest/things',r=>r.fulfill({json:[]}));
  await page.route('**/fixture-openhab/rest/persistence/items/**',r=>r.fulfill({json:{data:[]}}));
  await page.goto(baseURL+'#/energy');
@@ -29,7 +30,21 @@ for(const size of [{width:1340,height:800},{width:1280,height:720}])test(`shared
  await expect(page.locator('.daily-forecast')).not.toContainText('PV ');
  expect(requests.filter(p=>p==='/api/household-state')).toHaveLength(1);
  await page.screenshot({path:test.info().outputPath(`shared-state-${size.width}.png`)});
- for(const route of ['weather','earthship','shades']){await page.evaluate(r=>{location.hash='#/'+r;},route);await expect(page.locator(route==='weather'?'.weather-grid':route==='earthship'?'.earthship-page':'.shades-page')).toBeVisible();}
+ for(const route of ['weather','earthship','shades']){
+  await page.evaluate(r=>{location.hash='#/'+r;},route);await expect(page.locator(route==='weather'?'.weather-grid':route==='earthship'?'.earthship-page':'.shades-page')).toBeVisible();
+  if(route==='weather'){
+   await expect(page.locator('.daily-forecast .day-icon svg')).toHaveCount(2);
+   await expect(page.locator('.hs-icon-col svg')).toHaveCount(14);
+  }
+  if(route==='earthship'){
+   await expect(page.locator('.thermal-model-card')).toHaveAttribute('data-state','ready');
+   await page.locator('.thermal-model-card summary').click();
+   await expect(page.locator('.thermal-model-plot [data-series="forecast-hallway"]')).toBeVisible();
+   await expect(page.locator('.thermal-model-plot [data-series="forecast-mass"]')).toBeVisible();
+   await expect(page.locator('.thermal-model-plot [data-series="forecast-interval"]')).toHaveCount(0);
+   await page.locator('.thermal-model-card summary').click();
+  }
+ }
  expect(requests.filter(p=>p==='/api/household-state')).toHaveLength(1);
  const retired=['/api/household-observation','/api/household-energy-observation','/api/household-calibrated-energy-observation','/api/household-profiled-energy-observation','/api/daily-pv-potential','/api/weather-production','/api/weather-sensitivity','/api/household-advice'];
  expect(requests.filter(p=>retired.includes(p))).toEqual([]);

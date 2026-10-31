@@ -1,4 +1,5 @@
 <script>
+  import { SHARED_STATE_ENABLED } from '../household/stateMode.js';
   import { onDestroy, tick } from 'svelte';
   import { currentRoute } from '../../routes.js';
   import { getEcharts } from '../charts/loadEcharts.js';
@@ -104,7 +105,7 @@
       : `precipitation ${rainAmountText(selectedDay.summary.precipSumIn) ?? (selectedDay.summary.precipSumIn === 0 ? '0 inches' : 'unavailable')}`,
     ...(selectedDay.summary.precipitationScope === 'remaining' ? ['precipitation covers remaining complete hours'] : []),
     ...(selectedDay.summary.temperatureScope === 'remaining' ? ['temperature range covers remaining hours'] : []),
-    ...(selectedDay.summary.pvKwh === null ? [] : [`modeled PV ${metric(selectedDay.summary.pvKwh, ' kilowatt-hours')}`]),
+    ...(SHARED_STATE_ENABLED || selectedDay.summary.pvKwh === null ? [] : [`modeled PV ${metric(selectedDay.summary.pvKwh, ' kilowatt-hours')}`]),
   ].join(', ') : 'Hourly detail unavailable');
   const description = $derived(
     `${$weatherDetailStore.label || 'Selected day'} forecast. ${summaryText}. `
@@ -285,7 +286,7 @@
                 {:else if selectedDay.summary.precipPct === null}<span>{selectedDay.summary.precipSumIn === 0 ? '0.00″ precipitation' : 'Precipitation unavailable'}</span>{/if}
                 {#if selectedDay.summary.precipitationScope === 'remaining'}<span title={`From ${selectedDay.summary.precipitationFromAt} through ${selectedDay.summary.precipitationThroughAt}`}> · remaining full hours</span>{/if}
               </span>
-              {#if selectedDay.summary.pvKwh !== null}<span>PV {metric(selectedDay.summary.pvKwh, ' kWh')}</span>{/if}
+              {#if !SHARED_STATE_ENABLED && selectedDay.summary.pvKwh !== null}<span>PV {metric(selectedDay.summary.pvKwh, ' kWh')}</span>{/if}
             </p>
           {/if}
         </div>
