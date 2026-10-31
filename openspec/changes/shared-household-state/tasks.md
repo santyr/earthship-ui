@@ -199,3 +199,16 @@ Source implementation and evidence are described in
 `docs/operations/household-charge-model-context.md`. S04/S14 and the complete
 plan remain open; stage-conditioned numerical acceptance calibration is not
 established by the source context or by a successful deployment.
+
+## Retained charger-phase endpoint diagnostic
+
+- [x] Freeze the existing 94-origin outcome index and acquire eight bounded read-only OpenHAB stage-history windows; retain 313 original events with retrospective availability classification.
+- [x] Add original-score/sample/endpoint custody checks, phase-event bracketing and per-bank/BMS/horizon cohorts; retain original selected baseline/model identities without claiming as-served historical stage freshness.
+- [x] Compare training-only initial-phase residuals and a phase-free residual ablation at 1/6/12/24 hours, with whole-day chronological splits, embargo, target/label maturity checks, matched coverage and upper/low-SoC slices.
+- [x] Run and replay all four real-data diagnostics with identical immutable IDs; retain the operational model because results are mixed and depletion/charge-cycle qualification is absent.
+- [x] Verify 47 affected accounting, source-context, learning and actual-model-input checks under unchanged resource admission.
+
+This is H04 diagnostic evidence, not complete S14 acceptance or model promotion.
+Details, metrics, limitations and remaining charge-cycle/terminal-boundary work
+are in `docs/operations/household-state-charge-experiment.md`. All original
+S00–S22 requirements remain normative.

@@ -1,0 +1,97 @@
+# Retained charger-phase diagnostic, 2026-10-31
+
+The H04 endpoint diagnostic retains the selected operational storage baseline.
+It does not qualify a taper/acceptance model, infer capacity from saturated SoC,
+or complete S14 or the shared-state plan.
+
+## Originals and interpretation
+
+At cutoff `2026-10-31T23:28:06.198587+00:00`, the existing calibrated-outcome
+index contained 94 origins. Its original bytes were frozen with SHA-256
+`40072946c62f4f3f2145c579a0a70b2e146eb5d087bf665895210f9f23341f94`.
+Eight read-only, one-second-paced OpenHAB persistence requests captured 313
+`MPPT60_Native_ChargerStatusCode` events from October 24 through October 31
+23:00 UTC. Original responses, acquisition clocks and hashes are retained.
+No persistence write or new sensor collector was introduced.
+
+`household/charge_learning.py` verifies original samples, complete scores,
+endpoint source pins, forecast identities and original score arithmetic. Each
+row keeps its actual selected calibrated-PV/profiled-storage baseline, raw-PV
+comparison, initial SoC, physical bank and BMS source epochs. The data has one
+bank/BMS cohort with 20.48 kWh nominal capacity. Missing or immature measured
+endpoints are excluded, never filled from a prediction or with zero.
+
+Phase is associated only inside a bounded pair of original persisted events;
+unsupported codes, invalid barriers, unbracketed endpoints and brackets longer
+than 24 hours remain unknown. These are **retrospective event brackets**, not
+native acquisition times, confirmed physical phase-transition times or proof
+that a stage was fresh/available at a historical forecast origin. The documented
+current enum mapping does not establish a historical hardware/mapping epoch.
+No row is relabeled as an as-served charger feature. Actual current serving
+context has a separate source/expiry contract and rollout evidence in
+`household-charge-model-context.md`.
+
+## Candidate and evaluation
+
+The diagnostic fits a median endpoint residual for each initial phase, requiring
+at least three training rows for a phase. Unsupported/unseen test phases have
+no candidate prediction. A training-only global median residual is the feature
+ablation. Both corrections stay within 0–100% SoC and leave nominal capacity
+unchanged. The initial phase is not repeated as a future phase schedule, and
+this residual correction is not an identified physical acceptance curve.
+
+Whole America/Denver days are held out. Training uses the last two eligible
+complete days, a one-day embargo, purged overlapping target windows and actual
+label-maturity cutoffs. Physical bank/BMS epochs and horizons are separate
+cohorts; each row retains its original selected baseline/model identity. The
+reported phase-support count is observational row support, not independent
+charge-cycle support. Phase and time of day may be confounded. No fixed promotion
+policy, prospective qualification or as-served phase reconstruction is claimed.
+
+| Horizon | Qualified rows | Phase supported | Matched held-out targets | Matched coverage | Selected MAE | Phase MAE | Global ablation MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 hour | 93 | 88 | 47 | 68.12% | 0.61144 | 0.62504 | 0.62447 |
+| 6 hours | 88 | 88 | 47 | 73.44% | 1.07710 | 0.84443 | 0.84667 |
+| 12 hours | 82 | 82 | 42 | 72.41% | 0.99578 | 1.04131 | 1.11161 |
+| 24 hours | 70 | 70 | 31 | 67.39% | 0.76540 | 0.93200 | 0.76625 |
+
+MAE is in SoC percentage points on identical matched measured endpoints. The
+candidate worsens overall MAE at three of four horizons. Its six-hour gain is
+almost matched by the phase-free global residual. Upper-initial-SoC (>=95%)
+slices have only 8/8/8/5 matched targets, with 26.67/32/33.33/25% coverage; the
+24-hour upper-SoC MAE worsens from 0.26709 to 1.08139. There are no matched cases
+with initial SoC <=30% or target SoC <=20%. Consequently there is no depletion,
+storm-trough or full charge/discharge-cycle qualification. Coverage, phase,
+upper-SoC and low-SoC slices, overprediction tails and fold parameters remain in
+the machine-readable reports, including empty slices.
+
+## Reproduction and verification
+
+`scripts/run-household-charge-experiment.py` reads the frozen acquisition/index
+and original scores. Invoke through the existing `household_job_run.py` launcher
+and supported Python interpreter with `PYTHONPATH=openhab/scripts` plus the
+Solar_PV analytics sources. Required arguments are `--state`, `--acquisition`,
+`--output` and `--horizon-hours` (1, 6, 12 or 24). This CLI performs no network
+acquisition, model selection, publication or equipment command.
+
+Private originals and results are in
+`artifacts/shared-charge-experiment-20261031.local/`. Each `h1`, `h6`, `h12` and
+`h24` directory contains immutable index, acquisition, dataset and experiment
+artifacts. All four CLI replays yielded identical dataset/experiment IDs; an
+existing artifact with different bytes is rejected. The acquisition used the
+existing 75-second read budget, eight-request cap and five-second request limit;
+experiments and tests used 256–768 MiB, 24 tasks and a 90-second admission.
+
+The final 47 affected checks cover the six S14 accounting/conditional-baseline
+invariants, source expiry, original-score mismatch rejection, bounded inventory,
+phase bracketing, unseen phase censorship, training/test isolation, separate
+physical cohorts and the previously deployed phase-bearing model paths. The
+first test run found two fixtures passing strings to the aware-datetime API;
+the fixtures were corrected without changing that API or weakening assertions.
+
+The numerical model and services were unchanged by this experiment. S14 remains
+open for synchronized terminal/controller/AC boundary reconciliation, continuous
+post-100% terminal-energy targets, independent charge/discharge/storm episodes,
+identifiable acceptance candidates and full common-feature/serving integration.
+Completion ETA stays unknown. Neither Float nor terminal charge energy becomes
+extra recoverable capacity or an automatic battery reset.
