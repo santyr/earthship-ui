@@ -51,10 +51,10 @@ Stage D policy/action qualification, model refinement and complete S00–S22 clo
 - [x] Append the immutable source/interpreter to the existing replay registry, preserving all 21 prior entries; verify existing outcome scoring succeeds.
 - [x] Rehearse previous UI/worker rollback and shared restoration; retain exact state bytes/clocks and the replay registry.
 - [x] Restore Home's native daily weather icon strip and suppress its independent PV estimates in shared mode; verify 18 focused unit checks and 82 legacy / 2 shared layout checks.
-- [ ] Select and visually verify the Home icon repair in the live UI.
+- [x] Select and visually verify Home icons in the live UI: ten day icons at both supported sizes.
 
 Home's native daily weather publication and detail reader remain compatibility consumers pending a condition-rich shared weather product. The shared 24-hour numeric panel does not replace that icon UI.
 
 - [x] Review the remaining pages; restore native Weather hourly/daily visualizations and the shared-data Earthship thermal card/plot; retain unknown evidence as unknown.
 - [x] Verify affected frontend suites (35 page/card/view and 19 weather-detail checks), legacy layouts (82), and enhanced shared-mode fixtures (2).
-- [ ] Complete final live six-page, weather-modal and thermal-details verification after selecting the repaired UI package.
+- [x] Complete final live six-page, weather-modal, both shade tabs and thermal-details verification at 1340×800 and 1280×720; no browser errors, horizontal overflow, legacy forecast reads or mutation attempts.
