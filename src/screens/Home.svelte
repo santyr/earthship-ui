@@ -1,6 +1,5 @@
 <script>
   import {SHARED_STATE_ENABLED,operationalHouseholdState} from '../lib/household/stateMode.js';
-  import SharedForecastPanel from '../lib/ui/SharedForecastPanel.svelte';
   import {sharedStorageForecast,sharedEnergyForecast} from '../lib/household/stateViews.js';
   import { energyForecastRaw, energyForecastClock } from '../lib/energy/forecastState.js';
   import { energyForecastPresentation } from '../lib/energy/forecastPresentation.js';
@@ -877,7 +876,7 @@
 
   <div class="cell forecast-cell">
     <Tile label="Forecast" accent={colors.forecast} hideLabel fill clip centerBody padding="var(--home-forecast-padding, 0.55rem 0.65rem)">
-      {#if SHARED_STATE_ENABLED}<SharedForecastPanel domain="weather"/>{:else}<DailyForecast days={forecastDays} variant="home" onselect={selectForecastDay} />{/if}
+      <DailyForecast days={forecastDays} variant="home" showPv={!SHARED_STATE_ENABLED} onselect={selectForecastDay} />
     </Tile>
   </div>
 </div>
