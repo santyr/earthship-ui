@@ -157,7 +157,15 @@ The installed native package is a focused source authority; the complete integra
 - [x] Select the extended original at the numerical acquisition cutoff and retain independent profile lineage, original clocks and explicit missing coverage.
 - [x] Reconstruct the actual 22:15:15 UTC issue read-only: 14 hourly rows, seven compact daily rows, ten detail days and bounded payload; retain full originals and explicit floating-point parity limits.
 
-This is source-only S07/S09 progress. The versioned shared weather contract,
-publication-owner integration, browser migration, live verification, rollback
+This is source-only S07/S09 progress. Publication-owner integration, browser migration, live verification, rollback
 and redundant weather-writer retirement remain open. See
 `docs/operations/household-state-selected-weather.md`.
+
+- [x] Add closed, identified raw condition detail in versioned forecast bundle v2 while preserving default v1 construction and validation.
+- [x] Bind the optional weather view to the plan's exact retained numerical forecast, shared input/scenario and original clocks; reject mismatched numerical parents.
+- [x] Verify 50 affected backend tests plus 14 subtests, strict OpenSpec validation and an unpublished actual-parent bundle with all nine products and ten weather days within 512 KiB.
+
+The initial weather view explicitly carries raw values. Existing selected local
+weather correction models, production detail v3 and their original context must
+also migrate before switching Home/Weather/modal readers. These source checks
+do not imply producer retirement, browser support for v2, or live deployment.

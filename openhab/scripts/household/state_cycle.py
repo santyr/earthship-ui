@@ -13,7 +13,7 @@ from .state_publication import assemble_household_state,publish_household_state,
 def _receipt(value):
     if identity({k:v for k,v in value.items() if k!='receipt_sha256'})!=value.get('receipt_sha256'):raise ValueError('original receipt integrity differs')
 
-def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,available_at=None,component_required=False):
+def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,available_at=None,component_required=False,weather_view=None):
     _receipt(plan);_receipt(energy)
     if energy['inputs']['plan_receipt_sha256']!=plan['receipt_sha256'] or energy['inputs']['plan_document_sha256']!=identity(plan):raise ValueError('energy parent differs')
     pv=energy['output']['array_pv'];storage=energy['output']['nominal_storage'];origin=pv['origin'];model_id='current_load_raw_pv';steps=pv.get('steps',[])
@@ -92,13 +92,29 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
             product(target,entity,'model_state','degF','point',rows,'conditional',None,body['artifact_sha256'],initial_value=initial,computed_at=plan['inputs']['now'])
         statuses['thermal']={'available':True,'reason':None}
     else:statuses['thermal']={'available':False,'reason':'thermal_unavailable'}
+    if weather_view is not None:
+        # Bind to the original weather inside this plan's selected snapshot,
+        # not merely a caller-provided view carrying the same origin string.
+        from .weather_context import _decode_original,_context_limit
+        from .weather_view import validate_weather_view
+        validate_weather_view(weather_view)
+        original_snapshot=plan['inputs']['snapshot']
+        context=plan['inputs']['source_contexts'][original_snapshot['snapshot_id']]['weather_inputs']
+        if (identity({k:v for k,v in context.items() if k!='weather_sha256'})!=context['weather_sha256'] or
+                context['weather_sha256']!=original_snapshot['weather_context_sha256']):raise ValueError('selected weather context differs')
+        original=_decode_original(context['original_capture'],maximum=_context_limit(context))['inputs']['forecast']
+        if (weather_view['native_forecast_id']!=original['forecast_sha256'] or weather_view['native_source_id']!=original['snapshot_sha256'] or
+                clock(weather_view['known_at'])!=clock(original['available_by'])):raise ValueError('weather view differs from numerical original')
+        computed=max(clock(computed),clock(weather_view['computed_at'])).isoformat()
+        selection_id=identity({'numerical_selection_id':selection_id,'selected_weather_id':weather_view['weather_id']})
     return seal_bundle(dict(input_snapshot_id=sid,selection_id=selection_id,scenario_id='baseline',origin=origin,
-      computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses))
+      computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses,
+      **({} if weather_view is None else {'weather':weather_view})))
 
-def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,now):
+def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,weather_view=None,now):
     snap=snapshot_from_legacy(record['inputs']['snapshot'],known_at=record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
     current_snap=snap if current_record is None else snapshot_from_legacy(current_record['inputs']['snapshot'],known_at=current_record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
-    bundle=None if energy is None else bundle_from_energy(snapshot=snap,energy=energy,plan=record,component=component,profiled=profiled,available_at=available_at,component_required=component_required)
+    bundle=None if energy is None else bundle_from_energy(snapshot=snap,energy=energy,plan=record,component=component,profiled=profiled,available_at=available_at,component_required=component_required,weather_view=weather_view)
     history_failed=False
     if history_directory is not None:
         if history_references is not None:raise ValueError('one history reference owner required')
