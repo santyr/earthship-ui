@@ -109,6 +109,11 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     producer.update(schema=PRODUCER_V2,python_path=interpreter['path'],python_sha256=interpreter['sha256'])
   producer=producer_reference(producer)
   if producer['stage']!=str(stage) or producer['deployment_sha256']!=selected['deployment_sha256']:raise ValueError('current original household producer required')
+  advisory_policy={'approved':False};policy_guard=lambda:None
+  if shared_state_store is not None:
+   from household.state_policy import read_shared_policy
+   try:advisory_policy,policy_guard=read_shared_policy(Path(shared_state_store).parent/'shared-state-policy.json',now=clock().isoformat())
+   except (OSError,ValueError):advisory_policy={'approved':False,'reason':'policy_unavailable'}
   context=prepare_component_inputs(energy=energy,plan=current['plan'],profiled=current['profiled'],producer=producer,guard=check)
   if shared_state_store is not None and publish:
    try:
@@ -118,9 +123,9 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     from household.state_publication import read_current,publish_household_state
     previous=read_current(shared_state_store)
     def partial_guard():
-     unchanged_current(current);check()
+     unchanged_current(current);policy_guard();check()
      if effective_selection()!=selected:raise ValueError('selected household owner changed')
-    partial=assemble_cycle_state(record=current['plan'],energy=energy,profiled=current['profiled'],previous_state=previous,available_at=clock().isoformat(),component_required=True,producer_revision=shared_state_revision,now=clock().isoformat())
+    partial=assemble_cycle_state(record=current['plan'],energy=energy,profiled=current['profiled'],previous_state=previous,available_at=clock().isoformat(),component_required=True,producer_revision=shared_state_revision,advisory_policy=advisory_policy,now=clock().isoformat())
     publish_household_state(partial,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=partial_guard)
    except (OSError,ValueError,TimeoutError):
     pass  # Optional state failure cannot relabel or suppress the legacy emission.
@@ -171,9 +176,9 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     from household.state_publication import read_current,publish_household_state
     previous=read_current(shared_state_store)
     def shared_guard():
-     unchanged_current(current);owner.verify();check()
+     unchanged_current(current);policy_guard();owner.verify();check()
      if effective_selection()!=selected:raise ValueError('selected household owner changed')
-    shared=assemble_cycle_state(record=current['plan'],energy=energy,component=receipt,profiled=current['profiled'],previous_state=previous,producer_revision=shared_state_revision,available_at=emission['published_at'],now=clock().isoformat())
+    shared=assemble_cycle_state(record=current['plan'],energy=energy,component=receipt,profiled=current['profiled'],previous_state=previous,producer_revision=shared_state_revision,advisory_policy=advisory_policy,available_at=emission['published_at'],now=clock().isoformat())
     publish_household_state(shared,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=shared_guard)
     shared_status={'status':'published','state_id':shared['state_id']}
    except (OSError,ValueError,TimeoutError):

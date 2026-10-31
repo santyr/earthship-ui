@@ -16,7 +16,7 @@ def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,is
     if minimum is not None:
         if crossing is not None:status='cutoff_risk';reason='projected_cutoff'
         elif type(policy.get('reserve_soc_pct')) in (int,float) and 10<policy['reserve_soc_pct']<=100:
-            status='conserve' if minimum['soc_pct']<policy['reserve_soc_pct'] else 'on_track';reason='reserve_narrow' if status=='conserve' else 'reserve_supported'
+            status='conserve' if minimum['soc_pct']<policy['reserve_soc_pct'] else 'plan_ahead' if type(policy.get('plan_ahead_soc_pct')) in (int,float) and minimum['soc_pct']<=policy['plan_ahead_soc_pct'] else 'on_track';reason='reserve_narrow' if status in ('conserve','plan_ahead') else 'reserve_supported'
     if measured_soc and measured_soc.get('fresh') is True and type(measured_soc.get('value')) in (float,int) and 0<=measured_soc['value']<=12:
         status='actual_critical';reason='fresh_measured_critical'
     if previous and previous['status']=='unavailable' and previous.get('last_valid_status'):
@@ -57,9 +57,12 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     field=snapshot.get('fields',{}).get('energy/battery_bank/reported_soc/bms_aggregate')
     measured=None if field is None else {'value':field['value'],'fresh':field['status']=='available' and clock(field['available_at'])<=clock(now)<clock(field['valid_until']) and (clock(now)-clock(field['observed_at'])).total_seconds()<=field['max_age_seconds']}
     advice_until=forecast_bundle['valid_until'] if storage is None else min(clock(forecast_bundle['valid_until']),clock(storage['valid_until'])).isoformat()
+    if policy.get('approved') and policy.get('valid_until'):advice_until=min(clock(advice_until),clock(policy['valid_until'])).isoformat()
     if measured and measured['fresh'] and measured['value'] is not None and measured['value']<=12:advice_until=min(clock(advice_until),clock(field['valid_until'])).isoformat()
-    outlook=energy_outlook([] if storage is None else ([{'at':storage['origin'],'soc_pct':storage['initial_value']}] if storage['initial_value'] is not None else [])+[{'at':r['end'],'soc_pct':r['value']} for r in storage['intervals']],measured_soc=measured,policy=policy.get('energy',{}),now=now,valid_until=advice_until,previous=None if previous_report is None else previous_report.get('outlook'),issue_id=identity({'origin':forecast_bundle['origin'],'input_snapshot_id':forecast_bundle['input_snapshot_id']}))
-    body=dict(schema='earthship-household-advisory/v1',evaluated_at=now,policy_id=identity(policy),bundle_id=forecast_bundle['bundle_id'],input_snapshot_id=forecast_bundle['input_snapshot_id'],
+    outlook=energy_outlook([] if storage is None else ([{'at':storage['origin'],'soc_pct':storage['initial_value']}] if storage['initial_value'] is not None else [])+[{'at':r['end'],'soc_pct':r['value']} for r in storage['intervals']],measured_soc=measured,policy=policy.get('energy',{}) if policy.get('approved') else {},now=now,valid_until=advice_until,previous=None if previous_report is None else previous_report.get('outlook'),issue_id=identity({'origin':forecast_bundle['origin'],'input_snapshot_id':forecast_bundle['input_snapshot_id']}))
+    if policy.get('approved') and not suggestions and outlook['status'] in ('cutoff_risk','conserve','plan_ahead'):
+        suggestions=[{'text':'Plan discretionary electricity use around the predicted battery low.','domains':['energy']}]
+    body=dict(schema='earthship-household-advisory/v1',evaluated_at=now,policy_id=policy.get('policy_id',identity(policy)),bundle_id=forecast_bundle['bundle_id'],input_snapshot_id=forecast_bundle['input_snapshot_id'],
       scenario_id=None if selected is None else selected['scenario_id'],outlook=outlook,suggestions=suggestions,reasons=reasons,
       valid_until=advice_until,automatic_actuation=False)
     return {**body,'advisory_id':identity(body)}

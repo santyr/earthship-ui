@@ -52,6 +52,18 @@ Do not restart OpenHAB for a UI change. Do not write snapshot values to measured
 Items. The committed source alone changes no installed service, timer, model,
 projection Item, motor permission or electrical setting.
 
+## Advisory policy
+
+A private `shared-state-policy.json` beside the shared-state store can provide
+reviewed reserve/plan-ahead preferences, comfort bounds and scenario ordering.
+The closed policy includes original approval/expiry clocks and a retained review
+reference. Absence, invalidity or expiry withholds policy-dependent advice; it
+does not invent a green reserve threshold. It grants no equipment authority.
+The state writer guards the policy bytes through publication. Actions still need
+qualified scenario outputs, real capability evidence and all hard constraints.
+Generic forecast-led discretionary-use advice never identifies an invented load
+or claims a quantified action benefit.
+
 ## Evidence and qualification
 
 Private reports are under `reports/shared-household-state/` and
