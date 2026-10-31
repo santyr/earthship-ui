@@ -165,8 +165,8 @@ class CycleSourceCollector:
 
     def _owner_transport(self,item,*,remaining):
         from household.capture import RECEIPT_ITEMS
-        from household.power_snapshot import SOURCES
-        if item not in {*RECEIPT_ITEMS.values(),*[row[0] for row in SOURCES.values()]}:
+        from household.power_snapshot import SOURCES,CHARGER_ITEMS
+        if item not in {*RECEIPT_ITEMS.values(),*[row[0] for row in SOURCES.values()],*CHARGER_ITEMS}:
             raise ValueError('fixed owner item required')
         raw=self._get_original('/items/'+item,maximum=8192,remaining=remaining)
         value=loads(raw)
@@ -253,7 +253,8 @@ class CycleSourceCollector:
         bundle=collect_power_inputs(base_epochs=base_epochs,base_policy=base_policy,power_epochs=power_epochs,power_policy=power_policy,
             receipt_reader=lambda role,start,end,inner:fetch_receipt(lambda:self.energy(remaining=lambda:min(check(),inner())),role=role,start=start,end=end,remaining=lambda:min(check(),inner())),
             native_reader=lambda **request:fetch_temperature_source(lambda:self.native(remaining=lambda:min(check(),request['remaining_timeout']())),**{**request,'remaining_timeout':lambda:min(check(),request['remaining_timeout']())}),
-            power_reader=lambda kind,start,end,inner:fetch_power_receipt(self.energy,kind=kind,start=start,end=end,remaining=lambda:min(check(),inner())),clock=self.clock)
+            power_reader=lambda kind,start,end,inner:fetch_power_receipt(self.energy,kind=kind,start=start,end=end,remaining=lambda:min(check(),inner())),
+            charger_reader=lambda item,remaining:self.owner_reader(item,remaining=lambda:min(check(),remaining())),clock=self.clock)
         if owners(after)!=expected:raise ValueError('original owner epoch changed')
         self.verify_unchanged(check)
         receipt=compile_power_inputs(bundle,managed=loads(self.registry['managed']),ownership=loads(self.registry['ownership']),

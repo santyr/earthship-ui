@@ -64,6 +64,7 @@ def collector_fixture(tmp_path,monkeypatch,*,metric_raw=None,load_topology_raw=N
     raw={'BMS_SOC_Evidence_JSON':evidence(),
          'MPPT60_PV_Day_Evidence_JSON':json.dumps(receipt(NOW-timedelta(seconds=2),1)),
          'Power_Evidence_JSON':source()['raw'],'Inverter_AC_Evidence_JSON':source('inverter_ac')['raw']}
+    raw.update(ChargerStatus='Float',MPPT60_Native_ChargerStatusCode='773',Schneider_ChargerStatus_LastUpdate=NOW.isoformat())
     connections=[]
     class EnergyConnection(Connection):
         def execute(self,query,params=None):
@@ -100,7 +101,8 @@ def test_real_collector_compiles_exact_sources_with_unknown_native_fields(tmp_pa
     assert receipt['snapshot']['domains']['energy']['inverter_output_w']['value']==1000
     assert receipt['snapshot']['domains']['thermal']['air_temperature']['value'] is None
     assert result['owner_bindings']['before']['Inverter_AC_Evidence_JSON']['raw']==raw['Inverter_AC_Evidence_JSON']
-    assert len(calls)==8 and all(c.closed for c in connections)
+    assert len(calls)==12 and all(c.closed for c in connections)
+    assert receipt['snapshot']['domains']['energy']['charger_phase']['value']=='float'
     assert all(c.session=={'readonly':True,'autocommit':False,'isolation_level':'REPEATABLE READ'} for c in connections)
     assert result['automatic_actuation'] is False
 

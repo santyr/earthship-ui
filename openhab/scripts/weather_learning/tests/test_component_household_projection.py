@@ -123,3 +123,22 @@ def test_bank_and_behavior_updates_invalidate_only_storage_nodes(owner_files,mon
  behavior=project(owner,**changed)
  assert len(calls)==1 and behavior['constant_load_storage']==base['constant_load_storage']
  assert behavior['profiled_storage']!=base['profiled_storage']
+
+
+def test_selected_component_carries_original_charge_regime_through_all_storage_hypotheses(owner_files,monkeypatch):
+ from household_component_energy import project
+ owner,*_=owner_files;calls=[];real=owner.project
+ def counted(**kw):calls.append('pv');return real(**kw)
+ monkeypatch.setattr(owner,'project',counted)
+ initial=state();initial['charge_context']=dict(phase='float',acceptance_regime='regulated_acceptance_unqualified',
+  completion='unknown',completion_eta_minutes=None,acceptance_model_qualified=False)
+ args=dict(forecast=forecast(hours=24),positions=geometry(count=324),storage_inputs=initial,load_forecast=load())
+ first=project(owner,**args)
+ for name in ('constant_load_storage','profiled_storage','uncalibrated_profiled_storage'):
+  assert first[name]['charge_context']==initial['charge_context']
+ changed=deepcopy(args);changed['storage_inputs']['charge_context']['phase']='bulk'
+ changed['storage_inputs']['charge_context']['acceptance_regime']='bulk_acceptance_unqualified'
+ second=project(owner,**changed)
+ assert calls==['pv'] and second['profiled_storage']['charge_context']['phase']=='bulk'
+ assert second['profiled_storage']['nominal_bank_kwh']==first['profiled_storage']['nominal_bank_kwh']
+ assert second['profiled_storage']['trajectory']==first['profiled_storage']['trajectory']
