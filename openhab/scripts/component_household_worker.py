@@ -84,10 +84,11 @@ def _already_published(store,*,origin,profile_sha256,guard):
     return value
  return None
 
-def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
+def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
  from household_cycle_pressure import PublicationHeadroom
  if type(publish) is not bool:raise ValueError('explicit component publication mode required')
  if shared_state_store is not None and (not isinstance(shared_state_revision,str) or re.fullmatch('[0-9a-f]{40}',shared_state_revision) is None):raise ValueError('explicit immutable shared-state source revision required')
+ if type(shared_state_max_bytes) is not int or not 1<=shared_state_max_bytes<=2*1024**3:raise ValueError('bounded shared-state retention budget required')
  state=directory(state);store=directory(state/'forecasts');started=time.monotonic();pressure=PublicationHeadroom()
  def check():
   guard();pressure.check()
@@ -126,7 +127,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      unchanged_current(current);policy_guard();check()
      if effective_selection()!=selected:raise ValueError('selected household owner changed')
     partial=assemble_cycle_state(record=current['plan'],energy=energy,profiled=current['profiled'],previous_state=previous,available_at=clock().isoformat(),component_required=True,producer_revision=shared_state_revision,advisory_policy=advisory_policy,now=clock().isoformat())
-    publish_household_state(partial,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=partial_guard)
+    publish_household_state(partial,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=partial_guard,maximum_store_bytes=shared_state_max_bytes)
    except (OSError,ValueError,TimeoutError):
     pass  # Optional state failure cannot relabel or suppress the legacy emission.
   if owner is None:owner=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock,guard=check)
@@ -179,7 +180,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      unchanged_current(current);policy_guard();owner.verify();check()
      if effective_selection()!=selected:raise ValueError('selected household owner changed')
     shared=assemble_cycle_state(record=current['plan'],energy=energy,component=receipt,profiled=current['profiled'],previous_state=previous,producer_revision=shared_state_revision,advisory_policy=advisory_policy,available_at=emission['published_at'],now=clock().isoformat())
-    publish_household_state(shared,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=shared_guard)
+    publish_household_state(shared,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=shared_guard,maximum_store_bytes=shared_state_max_bytes)
     shared_status={'status':'published','state_id':shared['state_id']}
    except (OSError,ValueError,TimeoutError):
     shared_status={'status':'unavailable','reason':'shared_state_publication_refused'}
@@ -194,10 +195,10 @@ def main(argv=None):
  p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-observation.json')
  p.add_argument('--observation',type=Path,default=Path.home()/'.local/state/household-intel/observation.json')
  p.add_argument('--profile',type=Path,required=True);p.add_argument('--profile-sha256',required=True);p.add_argument('--producer-reference',type=Path)
- p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');a=p.parse_args(argv);os.umask(0o077)
+ p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);a=p.parse_args(argv);os.umask(0o077)
  try:
   producer=None if a.producer_reference is None else loads(_private_file(a.producer_reference,32768)[0])
-  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision)
+  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes)
   try:save(a.state/'last-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()))
   except Exception as error:
    result=dict(result,status='PUBLISHED' if result.get('production_states_written') is True else result['status'],

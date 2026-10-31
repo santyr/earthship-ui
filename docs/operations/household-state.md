@@ -90,8 +90,8 @@ capacity remain separate.
 
 ## Outstanding release work
 
-No production rollout is authorized by this implementation request alone: the
-plan explicitly requires attended installation/policy/model gates. Complete the
+The user authorized continued rollout on 2026-10-31. Installation still follows
+the plan's staged evidence, display, policy and model gates. Complete the
 consumer/owner inventory, approved retention and phase evidence binding, full
 coupled scenario/advice qualification, longer-horizon support, rule projection
 migration and retirement/rollback rehearsal before claiming closure. In particular,
@@ -99,7 +99,14 @@ the 72-hour storage extension and H01–H05 comparative experiments are not deli
 by the initial shared-state slice. Their absence is recorded as remaining work,
 not as a passing test or a hardware prerequisite for all development.
 
-The temporary state/journal retention cap is 16 MiB and 16,384 objects per store, with no automatic
-pruning. It refuses optional writes rather than deleting originals. Production
-retention must be sized against measured cadence and required replay windows
-before activation; a shadow default is not an approved indefinite archive policy.
+State retention defaults to 16 MiB and 16,384 objects per store, with no automatic
+pruning. The existing worker accepts `--shared-state-max-bytes` up to 2 GiB;
+both partial and complete issues use the same budget. Publication also preserves
+32 MiB of free disk plus space for the immutable object and current pointer.
+It refuses optional writes rather than deleting originals or disturbing legacy
+publication. At roughly two states per five-minute issue, 16,384 objects cover
+about 28 days; actual byte cadence must be measured before display activation.
+This is a finite evidence budget, not indefinite retention. Original model,
+forecast, scoring and rollback artifacts remain in their existing owner stores.
+Capacity and missing fresh shared publication require operator attention; the
+display expires the previous issue and never refreshes its clocks on refusal.

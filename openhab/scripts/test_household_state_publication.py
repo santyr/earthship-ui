@@ -27,6 +27,18 @@ class Publication(unittest.TestCase):
             a=self.state();publish_household_state(a,store=d,expected_current_id=None,guard=lambda:None)
             with self.assertRaises(ValueError):publish_household_state(self.state(a),store=d,expected_current_id=a['state_id'],guard=lambda:None,maximum_store_bytes=1)
             self.assertEqual(read_current(d),a)
+    def test_disk_reserve_refuses_without_replacing_current(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as d:
+            a=self.state();publish_household_state(a,store=d,expected_current_id=None,guard=lambda:None)
+            with patch('household.state_publication.shutil.disk_usage',return_value=SimpleNamespace(free=32*1024**2)):
+                with self.assertRaisesRegex(ValueError,'disk reserve'):publish_household_state(self.state(a),store=d,expected_current_id=a['state_id'],guard=lambda:None)
+            self.assertEqual(read_current(d),a)
+    def test_unbounded_or_noninteger_budget_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            for budget in (0,True,1.5,2*1024**3+1):
+                with self.assertRaisesRegex(ValueError,'retention budget'):publish_household_state(self.state(),store=d,expected_current_id=None,guard=lambda:None,maximum_store_bytes=budget)
     def test_bank_change_withdraws_storage_without_erasing_independent_pv(self):
         from pathlib import Path
         from household.codec import loads

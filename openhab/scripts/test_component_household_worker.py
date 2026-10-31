@@ -204,10 +204,16 @@ def test_selected_worker_can_commit_one_shared_state_after_confirmed_emission(cy
   calls.append(kw)
   return assemble_household_state(snapshot=snap,forecast=None,advisories=None,history={'event_count':0},applicability={},previous_state=kw['previous_state'],now=at)
  monkeypatch.setattr(shared,'assemble_cycle_state',assemble)
- target=tmp_path/'shared';result=worker.run(**args,publish=True,shared_state_store=target,shared_state_revision='a'*40)
+ import household.state_publication as publication
+ publish=publication.publish_household_state;budgets=[]
+ def observed_publish(*a,**kw):
+  budgets.append(kw['maximum_store_bytes']);return publish(*a,**kw)
+ monkeypatch.setattr(publication,'publish_household_state',observed_publish)
+ target=tmp_path/'shared';result=worker.run(**args,publish=True,shared_state_store=target,shared_state_revision='a'*40,shared_state_max_bytes=2*1024**3)
  assert result['shared_state']['status']=='published'
  assert len(calls)==2 and read_current(target)['generation_sequence']==2
  assert read_current(target)['state_id']==result['shared_state']['state_id']
+ assert budgets==[2*1024**3,2*1024**3]
 
 def test_optional_shared_failure_does_not_relabel_confirmed_component_emission(cycle,monkeypatch,tmp_path):
  worker,args,_=cycle
