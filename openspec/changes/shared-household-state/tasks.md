@@ -138,3 +138,15 @@ Native producer deployment and complete cross-domain/extended daily computation 
 - [x] Reproduce exact seven-output parity from retained 21:10:15 UTC production inputs with the reusable v2 CLI and immutable tested-runtime evidence.
 
 Native activation, common cycle/cache ownership across receipt boundaries, extended daily/72-hour computation, remaining consumer migrations, monitoring and retirement remain open. Source verification is not production activation or full S07 acceptance.
+
+## Native graph rollout and future source continuity
+
+- [x] Reconcile the deployable native source from its exact live 0ac41b8 authority, preserving all protected model/runtime hashes and the original package bound.
+- [x] Add a strict same-model source-only adapter over the existing lock/reservation/qualifier/geometry/family transaction, leaving training-coverage advancement unchanged; verify its invariant and reservation tests.
+- [x] Activate 480-source native package b255d5a through its trusted learner-state run; verify effective definitions, original preparer enablement and restored external reservation.
+- [x] Verify the natural 22:00:15 UTC native-to-component-to-shared publication: nine products, confirmed SoC/PV parity, 48-event history and identical HTTP state.
+- [x] Observe normal native/calibrated scoring success and all original serving/retraining timers active.
+- [x] Select frozen b255d5a source for the normal retraining service while preserving configuration/cadence/resource arguments and all service caps; do not launch a training run or reset its counters.
+- [x] Preserve the refused staging attempt and verified operator timer reconciliation; verify original dirty checkout HEAD/status/index unchanged.
+
+The installed native package is a focused source authority; the complete integration source and full S00–S22 checklist remain here. Native reverse-rollout rehearsal, complete common-cycle ownership, multiday/daily-PV/consumer migration, remaining experiments, monitoring and retirement remain open.
