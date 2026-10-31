@@ -150,3 +150,14 @@ Native activation, common cycle/cache ownership across receipt boundaries, exten
 - [x] Preserve the refused staging attempt and verified operator timer reconciliation; verify original dirty checkout HEAD/status/index unchanged.
 
 The installed native package is a focused source authority; the complete integration source and full S00–S22 checklist remain here. Native reverse-rollout rehearsal, complete common-cycle ownership, multiday/daily-PV/consumer migration, remaining experiments, monitoring and retirement remain open.
+
+## Condition-rich weather source selection
+
+- [x] Prepare condition-rich near weather from the exact retained numerical native capsule, with no independent short-source reselection.
+- [x] Select the extended original at the numerical acquisition cutoff and retain independent profile lineage, original clocks and explicit missing coverage.
+- [x] Reconstruct the actual 22:15:15 UTC issue read-only: 14 hourly rows, seven compact daily rows, ten detail days and bounded payload; retain full originals and explicit floating-point parity limits.
+
+This is source-only S07/S09 progress. The versioned shared weather contract,
+publication-owner integration, browser migration, live verification, rollback
+and redundant weather-writer retirement remain open. See
+`docs/operations/household-state-selected-weather.md`.
