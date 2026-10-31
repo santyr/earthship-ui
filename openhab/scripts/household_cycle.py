@@ -429,7 +429,7 @@ def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,co
         unchanged()
         energy=seal_energy_forecast(plan_receipt=record,system_source=collection['originals']['pv_system_source'],
             horizon_source=collection['originals']['solar_horizon_source'],topology_source=collection['originals']['load_topology_source'],
-            now=clock(),runtime_manifest=forecast_runtime_manifest())
+            now=clock(),runtime_manifest=forecast_runtime_manifest(),guard=guard)
         unchanged()
         _retain_original(evidence_directory,energy,'.household-energy-forecast-v1.json',ENERGY_BYTES)
     profiled_status=None
@@ -440,7 +440,7 @@ def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,co
             source=collection['originals']['ac_load_source']
             profiled=seal_profiled_forecast(energy_receipt=energy,plan_receipt=record,load_source=source,now=clock(),
                 runtime_manifest=profiled_runtime_manifest(),energy_runtime_manifest=forecast_runtime_manifest(),
-                load_runtime_manifest={} if source is None else load_runtime())
+                load_runtime_manifest={} if source is None else load_runtime(),guard=guard)
             unchanged()
             _retain_original(evidence_directory,profiled,'.household-profiled-energy-v1.json',262144)
             profiled_status='retained'

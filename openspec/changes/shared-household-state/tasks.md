@@ -115,3 +115,16 @@ This advances actual S07 computation, not just a projection wrapper. Weather/the
 - [x] Verify the 20:50:15 UTC natural nine-product publication, confirmed SoC/PV parity, 20-event history and identical HTTP state; normal downstream scoring succeeds at 20:51 UTC. UI/model/resource/equipment settings remain unchanged.
 
 S07 remains open for common weather/thermal/load and extended daily-PV migration; no old producer is retired by this rollout.
+
+## Native raw-energy and learned-load graph integration
+
+- [x] Route actual native energy and admitted learned-load/profiled-storage sealing through the common graph, retaining existing source admission, receipt semantics and independent replay.
+- [x] Forward the coordinator's existing resource guard to graph nodes; include graph/adapter files in the exact profiled runtime.
+- [x] Replace whole-snapshot raw-node cache dependencies with consumed energy/weather slices; rebind current snapshot/weather lineage outside cached numerics.
+- [x] Verify 33 native graph/cycle/energy/load/replay checks, including room-update reuse, bank-only load reuse, cold audit isolation and guard enforcement.
+- [x] Compare retained 20:55:15 UTC production inputs: exact raw PV, flows, constant storage, learned load and profiled storage parity.
+
+Native producer deployment and complete cross-domain/extended daily computation remain open. These source changes do not alter the installed `4f6595e` component worker or the UI.
+
+- [x] Verify an additional 22 downstream profile reader/scorer/outcome/component-file checks (55 affected checks total across the two bounded runs).
+- [x] Run the reusable parity CLI on the retained 21:00:15 UTC issue; retain exact five-output comparison and tested source runtime manifests in immutable private evidence.
