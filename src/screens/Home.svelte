@@ -1,7 +1,10 @@
 <script>
+  import {SHARED_STATE_ENABLED,operationalHouseholdState} from '../lib/household/stateMode.js';
+  import SharedForecastPanel from '../lib/ui/SharedForecastPanel.svelte';
+  import {sharedStorageForecast,sharedEnergyForecast} from '../lib/household/stateViews.js';
   import { energyForecastRaw, energyForecastClock } from '../lib/energy/forecastState.js';
   import { energyForecastPresentation } from '../lib/energy/forecastPresentation.js';
-  const liveEnergyForecast = $derived(energyForecastPresentation($energyForecastRaw, { nowMs: $energyForecastClock }));
+  const liveEnergyForecast = $derived(SHARED_STATE_ENABLED ? sharedEnergyForecast($operationalHouseholdState,$energyForecastClock) : energyForecastPresentation($energyForecastRaw, { nowMs: $energyForecastClock }));
   import { itemUpdateEvidence, thingStatuses } from '../lib/openhab/store.js';
   import {parseTerrainDaylight,terrainDaylightText} from '../lib/weather/terrainDaylight.js';
   import {terrainDaylightRaw,terrainDaylightClock} from '../lib/weather/terrainDaylightState.js';
@@ -464,7 +467,7 @@
   });
 
   const forecastDetail = $derived(parseForecast10Day($items.Forecast_10Day_JSON, { nowMs: wallClock }));
-  const solarTodayForecast = $derived(todayPvForecastKwh(forecastDetail, { nowMs: wallClock }));
+  const solarTodayForecast = $derived(SHARED_STATE_ENABLED ? null : todayPvForecastKwh(forecastDetail, { nowMs: wallClock }));
   const legacyForecast = $derived(parseLegacyDailyForecast($items.Forecast_Daily_JSON));
   const forecastDays = $derived(
     forecastDetail.status === 'stale' || (forecastDetail.status !== 'ready' && !forecastDetail.legacyFallbackAllowed) ? []
@@ -576,7 +579,7 @@
   }
 </script>
 
-<div class="home-grid">
+<div data-bundle-id={SHARED_STATE_ENABLED ? $operationalHouseholdState?.forecast?.bundle_id : undefined} class="home-grid">
   <div class="cell powerflow-cell">
       <Tile label="Power Flow" accent={colors.solar} hideLabel fill clip centerBody padding="0.55rem 0.65rem">
         <div class="powerflow-body">
@@ -846,7 +849,7 @@
           <span class="solar-icon" style="color: {solarColor}"><OhIcon icon="iconify:mdi:solar-power-variant" size="1.25rem" /></span>
           <div class="solar-main">{fmt($items.MPPT60_EnergyFromPV_Today, '', 1)}<span class="unit"> kWh</span></div>
         </div>
-        <div class="solar-sub">{liveEnergyForecast ? `${liveEnergyForecast.potentialRemainingTodayKwh.toFixed(1)} kWh potential left` : solarTodayForecast === null ? 'PV forecast unavailable' : `of ${fmt(solarTodayForecast, '', 1)} predicted`}</div>
+        <div class="solar-sub">{liveEnergyForecast?.potentialRemainingTodayKwh != null ? `${liveEnergyForecast.potentialRemainingTodayKwh.toFixed(1)} kWh potential left` : solarTodayForecast === null ? 'PV forecast unavailable' : `of ${fmt(solarTodayForecast, '', 1)} predicted`}</div>
         <div class="solar-current" style="color: {solarColor}">{fmt($items.MPPT60_PV_Power, ' W', 0)} now</div>
         <div class="curtail-lamp" style="color: {curtailColor}" title="Predicted curtailment · next 24 hours · current-load estimate, uncalibrated">
           <span class="lamp-dot" class:active={curtailActive}></span>
@@ -874,7 +877,7 @@
 
   <div class="cell forecast-cell">
     <Tile label="Forecast" accent={colors.forecast} hideLabel fill clip centerBody padding="var(--home-forecast-padding, 0.55rem 0.65rem)">
-      <DailyForecast days={forecastDays} variant="home" onselect={selectForecastDay} />
+      {#if SHARED_STATE_ENABLED}<SharedForecastPanel domain="weather"/>{:else}<DailyForecast days={forecastDays} variant="home" onselect={selectForecastDay} />{/if}
     </Tile>
   </div>
 </div>

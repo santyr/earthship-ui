@@ -1,12 +1,17 @@
 <script>
+  import {SHARED_STATE_ENABLED,operationalHouseholdState} from '../lib/household/stateMode.js';
+  import {sharedStorageForecast,sharedEnergyForecast} from '../lib/household/stateViews.js';
   import { energyForecastRaw, energyForecastClock } from '../lib/energy/forecastState.js';
   import { calibratedForecastRaw } from '../lib/energy/calibratedForecastState.js';
   import { storageForecastPresentation, predictedLowSoc } from '../lib/energy/storageForecast.js';
-  const socForecast = $derived(storageForecastPresentation($calibratedForecastRaw, { fallbackRaw: $energyForecastRaw, nowMs: $energyForecastClock }));
+  const socForecast = $derived(SHARED_STATE_ENABLED ? sharedStorageForecast($operationalHouseholdState,$energyForecastClock) : storageForecastPresentation($calibratedForecastRaw, { fallbackRaw: $energyForecastRaw, nowMs: $energyForecastClock }));
   const socTarget = $derived(predictedLowSoc(socForecast, $energyForecastClock));
   const socTargetLabel = $derived(socTarget ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(socTarget[0]) : '');
   import { energyForecastPresentation } from '../lib/energy/forecastPresentation.js';
-  const liveEnergyForecast = $derived(energyForecastPresentation($energyForecastRaw, { nowMs: $energyForecastClock }));
+  const liveEnergyForecast = $derived(SHARED_STATE_ENABLED ? sharedEnergyForecast($operationalHouseholdState,$energyForecastClock) : energyForecastPresentation($energyForecastRaw, { nowMs: $energyForecastClock }));
+  import EnergyOutlook from '../lib/ui/EnergyOutlook.svelte';
+  import {selectHouseholdAdvice} from '../lib/household/state.js';
+  const sharedAdvice = $derived(SHARED_STATE_ENABLED ? selectHouseholdAdvice($operationalHouseholdState,{nowMs:$energyForecastClock}) : null);
   import { onMount } from 'svelte';
   // Task 4.1 — Energy console: battery + solar + forecast story with
   // history charts. Reuses Home's dark instrument-panel aesthetic (Tile /
@@ -50,8 +55,8 @@
   // ---- PV production --------------------------------------------------------
   const pvToday = $derived(num($items.MPPT60_EnergyFromPV_Today));
   const forecastDetail = $derived(parseForecast10Day($items.Forecast_10Day_JSON, { nowMs: analyticsNowMs }));
-  const pvPredictionText = $derived(liveEnergyForecast ? `${liveEnergyForecast.potentialRemainingTodayKwh.toFixed(1)} kWh potential remaining today` : 'PV forecast unavailable');
-  const pvAccuracyBadge = $derived(liveEnergyForecast ? 'Potential estimate · uncalibrated' : 'Potential estimate unavailable');
+  const pvPredictionText = $derived(liveEnergyForecast?.potentialRemainingTodayKwh != null ? `${liveEnergyForecast.potentialRemainingTodayKwh.toFixed(1)} kWh potential remaining today` : 'PV forecast unavailable');
+  const pvAccuracyBadge = $derived(liveEnergyForecast ? SHARED_STATE_ENABLED ? 'Selected potential · conditional' : 'Potential estimate · uncalibrated' : 'Potential estimate unavailable');
 
   // ---- Curtailment ------------------------------------------------------
   const curtailKwh = $derived(liveEnergyForecast?.curtailment24hKwh ?? null);
@@ -61,6 +66,7 @@
   // ---- 7-day PV outlook -------------------------------------------------
   const pvOutlook = $derived.by(() => {
     if (liveEnergyForecast) return liveEnergyForecast.periods;
+    if (SHARED_STATE_ENABLED) return [];
     const days = pvForecastDaysFromToday(forecastDetail, { nowMs: analyticsNowMs })
       .map((day, index) => ({ label: index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : day.label, pv: day.summary.pvKwh }));
     if (!days.some(d => d.pv !== null)) return [];
@@ -85,7 +91,7 @@
   );
 </script>
 
-<div class="energy-grid">
+<div class="energy-grid" data-bundle-id={SHARED_STATE_ENABLED ? $operationalHouseholdState?.forecast?.bundle_id : undefined}>
   <div class="cell hero-cell">
     <Tile label="Battery history" accent={socColor} padding="0.65rem 0.9rem">
       <div class="hero-body">
@@ -98,6 +104,7 @@
             <span class="hero-trough">Predicted low SoC unavailable</span>
           {/if}
         </div>
+        {#if SHARED_STATE_ENABLED}<EnergyOutlook report={sharedAdvice}/>{/if}
         <RecommendationPreview group="loads" />
       </div>
     </Tile>
@@ -138,7 +145,7 @@
     <Tile label="Predicted Curtailment · Next 24 Hours" accent={colors.advisory}>
       <div class="curtail-body">
         <div class="curtail-value">{curtailText}</div>
-        <div class="curtail-note">Current-load estimate · uncalibrated</div>
+        <div class="curtail-note">{SHARED_STATE_ENABLED ? "Selected scenario · conditional" : "Current-load estimate · uncalibrated"}</div>
         <div class="curtail-bar-track">
           <div class="curtail-bar-fill" style="width: {curtailPct}%; background: {colors.advisory}"></div>
         </div>
@@ -164,7 +171,7 @@
           {/each}
         {/if}
       </div>
-      {#if liveEnergyForecast}<div class="outlook-note">3-hour potential energy · kWh · uncalibrated{liveEnergyForecast.captured24hKwh === null ? ' · capture estimate unavailable' : ` · ${liveEnergyForecast.captured24hKwh.toFixed(1)} kWh modeled capture`}</div>{/if}
+      {#if liveEnergyForecast}<div class="outlook-note">3-hour potential energy · kWh · {SHARED_STATE_ENABLED ? "conditional" : "uncalibrated"}{liveEnergyForecast.captured24hKwh === null ? ' · capture estimate unavailable' : ` · ${liveEnergyForecast.captured24hKwh.toFixed(1)} kWh modeled capture`}</div>{/if}
       </div>
     </Tile>
   </div>
