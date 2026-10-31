@@ -1,3 +1,4 @@
+import {sha256Fallback} from './stateSha256.js';
 /** Preserve original Python canonical number/string encoding when checking IDs.
  * Offsets refer to original wire text. JSON.parse/duplicate-key validation runs
  * separately; this scanner only locates bounded object/array values.
@@ -32,6 +33,8 @@ export async function verifyWireIdentity(raw,node,key,expected){
  let left=entry.keyStart,right=entry.end;
  if(raw[right]===',')right++;else if(raw[left-1]===',')left--;else return false;
  const body=raw.slice(node.start,left)+raw.slice(right,node.end);
- const bytes=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+ const encoded=new TextEncoder().encode(body);
+ if(!globalThis.crypto?.subtle)return sha256Fallback(encoded)===expected;
+ const bytes=await globalThis.crypto.subtle.digest('SHA-256',encoded);
  return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('')===expected;
 }

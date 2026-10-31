@@ -37,3 +37,22 @@ class History(unittest.TestCase):
             self.assertEqual(a,b);self.assertEqual(s.count(),1)
             row=s.read_as_known(keys=['human_advice'],as_of=r['at'],known_at=r['at'])[0]
             self.assertEqual(row['event_kind'],'operator_reported');self.assertIsNone(row['confirmed_value'])
+    def test_restart_recovers_interrupted_links_without_changing_original_bytes(self):
+        import os
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            s=HistoryStore(d);f=fact();s.append_fact(f);original=Path(d)/'originals'/(f['fact_id']+'.json');raw=original.read_bytes()
+            os.link(original,original.parent/('.pending-'+'a'*32));(Path(d)/'index.sqlite').unlink()
+            restarted=HistoryStore(d)
+            self.assertEqual(restarted.count(),1);self.assertEqual(original.read_bytes(),raw);self.assertEqual(original.stat().st_nlink,1)
+    def test_partial_interrupted_bytes_are_retained_without_becoming_facts(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            s=HistoryStore(d);p=Path(d)/'originals'/('.pending-'+'b'*32);p.write_bytes(b'{partial');p.chmod(0o600)
+            restarted=HistoryStore(d);self.assertEqual(restarted.count(),0)
+            self.assertEqual(p.with_name('.interrupted-'+'b'*32).read_bytes(),b'{partial')
+    def test_restart_rebuilds_a_complete_fact_missing_its_index_commit(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=HistoryStore(d);s.append_fact(fact())
+            with s._connection() as db:db.execute('DELETE FROM facts')
+            self.assertEqual(HistoryStore(d).count(),1)

@@ -1,9 +1,10 @@
 """App-owned immutable originals and a disposable SQLite index. Never sensor DB writes."""
-import os, sqlite3,secrets
+import os, sqlite3,secrets,re
 from contextlib import contextmanager
 from pathlib import Path
 from .codec import canonical, loads, identity
 from .state_fields import clock, DIGEST
+from .state_storage import recover_pending_links,entries
 from household_observation import _directory, _private_file
 
 MAX_FACT=32768
@@ -21,7 +22,9 @@ class HistoryStore:
         if missing_index:
             fd=os.open(self.index,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600);os.close(fd)
         self._connect().close()
-        if missing_index and any(self.originals.glob('*.json')):self.rebuild_index()
+        originals={p.stem for p in entries(self.originals) if re.fullmatch(r'[a-f0-9]{64}\.json',p.name)}
+        with self._connection() as db:indexed={r[0] for r in db.execute('SELECT id FROM facts')}
+        if originals!=indexed or any(self.originals.glob('.pending-*')):self.rebuild_index()
     def _connect(self):
         _private_file(self.index,self.max_bytes)
         db=sqlite3.connect(self.index,timeout=1)
@@ -44,6 +47,7 @@ class HistoryStore:
         with self._connection() as db:
             # Serialize quota and insertion, retaining originals before the rebuildable index.
             db.execute('BEGIN IMMEDIATE')
+            recover_pending_links(self.originals,maximum=MAX_FACT)
             guard()
             source_key=None
             if kind=='action':
@@ -53,7 +57,7 @@ class HistoryStore:
             if path.exists():
                 if _private_file(path,MAX_FACT)[0]!=encoded:raise ValueError('immutable history differs')
             else:
-                if sum(p.stat().st_size for p in self.originals.iterdir())+len(encoded)>self.max_bytes:raise ValueError('history budget exhausted; retain originals')
+                if sum(p.stat().st_size for p in entries(self.originals,reserve=1))+len(encoded)>self.max_bytes:raise ValueError('history budget exhausted; retain originals')
                 temporary=self.originals/('.pending-'+secrets.token_hex(16))
                 try:
                     fd=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
@@ -94,6 +98,8 @@ class HistoryStore:
         with self._connection() as db:return db.execute('SELECT COUNT(*) FROM facts').fetchone()[0]
     def rebuild_index(self):
         with self._connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            recover_pending_links(self.originals,maximum=MAX_FACT)
             db.execute('DELETE FROM facts')
             db.execute('DELETE FROM source_keys')
         for path in sorted(self.originals.glob('*.json')):
