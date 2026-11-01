@@ -285,3 +285,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Identify current Home/Energy runtime and sanity-check consumers, preserving their diagnostic role pending actual zero-sentinel producer review.
 - [x] Correct stale retirement metadata to identify the selected shared writer and active independent weather compatibility publisher; keep native raw-energy dependencies and every retirement gate explicit.
 - [ ] Resolve helper/receiver dependencies, runtime estimator variants, installed widgets and remaining consumers before changing semantic Items or disabling any producer.
+
+
+## Charge episode semantic repairs
+
+- [x] Reproduce and fix loss of six valid native stages in the separate charge-history helper; preserve terminal direction and unknown completion/ETA independently.
+- [x] Reproduce and fix false milestone transitions across known unqualified, invalid or changed-epoch intermediate rows.
+- [x] Verify 30 affected checks plus nine subtests with supported acquisition/model-input dependencies under the existing resource wrapper.
+- [ ] Finish actual runtime producer/sentinel review, qualified time-gap policy and retained episode diagnostics; source fixes do not close S04/S14 or change deployed numerical models.
