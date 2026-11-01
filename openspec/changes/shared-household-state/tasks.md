@@ -1047,3 +1047,6 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 
 - [x] Add bounded complete calibrated-owner filesystem byte/signature inventory, including protected controls/unknown diagnostics; pass five tests. Qualify the actual 6,255 files/1,190,116,157 bytes through existing partitioned retention and owner classification, with all retained and zero collection candidates.
 - [ ] Reconcile retained model-operation diagnostics and exceptional-path cleanup without discarding required failure evidence; close semantic dependencies, live consumers/leases and evidence lifetimes before any collection qualification. Continue the full S00–S22 scope and genuine mature outcomes.
+
+- [x] Move scorer operation interpreter/pressure/deadline and original owner-quota admission before request allocation; clean only newly staged pre-child scratch on guard/deadline refusal. Preserve genuine numerical-failure requests and historical diagnostics. Pass 14 admission/dispatcher tests and complete a genuine-input private full scorer run with clean success scratch and unchanged production configuration.
+- [ ] Qualify explicit timeout/invalid-result/failure-evidence lifecycle, existing report-write admission and release/recovery of the changed dispatcher; continue mature production outcomes and all normative plan gates.

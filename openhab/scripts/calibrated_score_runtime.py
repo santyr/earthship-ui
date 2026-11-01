@@ -168,11 +168,25 @@ def model_operation(*,producer_root,mode,inputs,state,deadline,guard):
     state=directory(state);nonce=uuid4().hex;request=state/('.model-request-'+nonce+'.json');result=state/('.model-result-'+nonce+'.json')
     body=dict(inputs)
     if 'assessed_at' in body:body['assessed_at']=body['assessed_at'].isoformat()
-    if len(json.dumps(body,allow_nan=False).encode())>16*1024**2:raise ValueError('bounded model operation request required')
-    save(request,body);guard();left=deadline-time.monotonic()-5
-    if left<1:raise TimeoutError('retained model operation deadline elapsed')
+    request_bytes=len(json.dumps(body,allow_nan=False).encode())
+    if request_bytes>16*1024**2:raise ValueError('bounded model operation request required')
+    guard()
     interpreter=producer_interpreter(producer_root)
     if inputs['forecast'].get('schema')=='earthship-household-calibrated-energy-receipt/v2' and interpreter=='/usr/bin/python3':raise ValueError('supported explicitly pinned component producer environment required')
+    from component_household_worker import capacity
+    # Admit request, bounded result plus atomic staging/diagnostic headroom
+    # against the existing owner quota before allocating operation scratch.
+    capacity(state.parent,request_bytes+10*1024**2+65536,guard=guard)
+    guard();left=deadline-time.monotonic()-5
+    if left<1:raise TimeoutError('retained model operation deadline elapsed')
+    save(request,body)
+    try:
+        guard();left=deadline-time.monotonic()-5
+        if left<1:raise TimeoutError('retained model operation deadline elapsed')
+    except BaseException:
+        # No child has started; only this operation's new request is scratch.
+        request.unlink(missing_ok=True)
+        raise
     args=[interpreter,str(Path(__file__).resolve()),'--child','--producer-root',str(producer_root),'--outcomes',str(Path(__file__).with_name('household_calibrated_outcomes.py')),'--mode',mode,'--request',str(request),'--result',str(result)]
     completed=subprocess.run(args,env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'},capture_output=True,timeout=left)
     if len(completed.stdout)+len(completed.stderr)>32768:raise ValueError('bounded model operation diagnostics required')
