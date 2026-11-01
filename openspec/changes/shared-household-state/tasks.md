@@ -571,3 +571,12 @@ rule, timer, Item or equipment state was changed.
 - [x] Detect nested identity still invalid because the outer monitor truncates the aggregate and drops completion time; retain exact failing report in the private outcome rollout evidence, without rewriting it or claiming successful report acceptance.
 - [x] Fix outer compaction to preserve completion and source aggregate identity while sealing the compact summary's own identity; pass 37 checks plus 20 subtests under unchanged outcome limits on isolated source 8c1e5ff.
 - [ ] Select/observe the outer-summary fix; complete remaining scoring, lifecycle, consumer migration and full-plan gates separately.
+
+## Projection package and actual observational qualification
+
+- [x] Package immutable e98b5e0; verify only component-worker runtime pin changes, selected fitted model/configuration and weather runtime unchanged.
+- [x] Pass 89 packaged-source checks plus 12 subtests under unchanged backend admission, including policy, custody, publication, cycle, projection transport/delivery and worker integration.
+- [x] Qualify one actual committed-state projection under the existing writer lock at 04:56:18 UTC: exact fixed-Item readback in 3.148 seconds, no numerical inference/source selection/equipment commands.
+- [x] Prepare two-stage publisher selection preserving all prior 31 replay roots, adding one within unchanged bound 32, retaining baseline advice and initial projection-off behavior.
+- [x] Select isolated outer compact-report fix at 04:55:20 UTC with existing owner idle/locked and timer/limits preserved; natural-report acceptance remains pending.
+- [ ] Complete the running fresh-issue private worker qualification, numerical parity/original-custody checks, guarded publisher selection and natural off/on delivery verification before claiming continuous deployment.
