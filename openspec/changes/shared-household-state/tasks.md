@@ -246,3 +246,17 @@ implementation; full S00–S22 scope remains open.
 
 The publication integration is source-only. Existing retention bounds and
 deployed source selections are unchanged.
+
+- [x] Verify five retained real packets and 69.009% aggregate private-custody savings; preserve exact originals/projections.
+- [x] Verify immutable-release shadow publication, repeated blob reuse at the exact quota and unchanged selected component profile.
+- [x] Select storage source 372f8ae in the idle existing worker; preserve all 26 prior replay roots, model/configuration/resource limits and UI selection.
+- [x] Verify natural 01:10:15 operational v2 capsule, exact original reconstruction/projection and actual issued receipt/root-byte equality.
+- [ ] Verify subsequent scoring/replay source dispatch, source reversal and sustained retention monitoring; implement dependency-aware lifecycle before S20/S22 closure.
+
+
+## Archive health observations
+
+- [x] Add bounded read-only common-archive headroom reporting with every custody bucket, remaining object/byte quota and physical disk reserve; distinguish writer contention from a valid sample.
+- [x] Verify no-write, busy-writer and missing-lock behavior plus existing state-health checks (four total); retain actual operational headroom sample.
+- [x] Observe successful scheduled calibrated scoring at 01:10:50–01:11:13 after storage selection, without claiming new issue maturity.
+- [ ] Integrate archive health with the existing monitoring owner and finish the remaining lineage, feature mismatch, coverage/drift and lifecycle requirements of S20.
