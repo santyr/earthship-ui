@@ -23,7 +23,7 @@ from weather_learning.selected_publication import load_selected_publication_fore
 
 def cycle_weather_runtime():
     root=Path(__file__).resolve().parent.parent
-    names=('household/cycle_weather.py','household/weather_originals.py','household/weather_blob_storage.py','household/weather_production_view.py','household/weather_view.py',
+    names=('household/cycle_weather.py','household/weather_originals.py','household/weather_blob_storage.py','household/weather_score_targets.py','household/weather_production_view.py','household/weather_view.py',
         'household/state_cycle.py','household/state_publication.py','household/state_storage.py','household/state_fields.py',
         'household/state_sources.py','household/codec.py','component_household_worker.py')
     return {**runtime_manifest(),**{'openhab/scripts/'+n:sha256((root/n).read_bytes()).hexdigest() for n in names}}

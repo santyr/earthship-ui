@@ -1,0 +1,44 @@
+# Confirmed shared-weather outcome scoring
+
+This is source implementation, not installed scoring or mature production
+qualification. The complete shared-state plan remains open.
+
+New shared weather confirmations use emission v2. A fixed policy declares the
+existing lead offsets and actual committed hourly temperature / local hourly-mean
+wind targets before outcomes are observed. Every included point must match the
+retained production row. Native instantaneous wind is not an hourly-mean label.
+Only future eligible targets enter the bounded scoring population; no provider,
+model search, observation read or inference occurs during declaration.
+
+The shared emission reader verifies the original canonical state bytes, retained
+weather originals, bundle/product/evidence identities, original publication and
+confirmation clocks, issued status and exact declaration. It reads archived
+objects rather than requiring an old issue to remain the current pointer. Old
+v1 receipts remain readable and unchanged; they cannot acquire retrospectively
+predeclared score targets.
+
+`score_shared_weather` consumes an identified acquired observation only after its
+target and acquisition are mature. It scores the retained original prediction
+with the existing production metric functions. Matching target/input/source and
+measurement cohort are required. A changed sensor cohort yields an explicit
+mismatch with null metrics; it is not pooled with the original model's skill.
+The result identifies the shared-state emission, state, evidence, fixed policy,
+original forecast/model, observation, assessment and scoring source/runtime.
+It does not manufacture an OpenHAB emission, refit a model, run forecasting,
+renew expiry or grant coverage/probability/equipment authority.
+
+The affected custody/codec/weather-owner run passed 18 checks in 34.82 seconds
+under the existing 256–768 MiB, 24-task, 90-second wrapper. The final expanded
+scoring refusal test separately passed in 4.68 seconds, covering future actual
+availability, unpublished target, changed measurement cohort, no-inference and
+legacy undeclared-emission refusal. An earlier 17-check run passed the original
+reader/declaration contracts before scoring was added. The original installed
+v1 receipt also passed read-only byte/projection validation, recorded privately
+in `artifacts/shared-weather-scoring-20261101.local/LEGACY_READER.json`.
+
+Remaining work includes the existing-owner queue/observation-reader integration,
+immutable score retention and quotas, original-version dispatch, runtime/source
+selection, natural v2 confirmations, mature real outcomes, source reversal and
+whole-population monitoring. No historical v1 outcome is claimed as an as-issued
+predeclared shared score. The independent OpenHAB publisher/scorer remains active
+until all actual consumers and retirement gates are satisfied.

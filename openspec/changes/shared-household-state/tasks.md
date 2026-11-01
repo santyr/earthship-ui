@@ -334,3 +334,12 @@ rule, timer, Item or equipment state was changed.
 - [x] Produce a censored diagnostic with 899.949/900 supported seconds and 0.0664646567 kWh discharge; preserve the 0.051-second gap and unknown capacity/completion.
 - [x] Reconstruct identical report bytes/identity from retained originals without database access.
 - [ ] Extend retained diagnostics to actual charge/absorption/saturation milestones and incomplete cycles; this discharging window does not close the full S04/S14 scope.
+
+
+## Confirmed shared-weather scoring source
+
+- [x] Declare a bounded fixed-offset population in shared emission v2 using only actual committed hourly temperature and local hourly-mean wind points; preserve v1 receipts without retrospective declarations.
+- [x] Add original state-byte, weather custody, lineage, clock and exact declaration validation for archived shared emissions.
+- [x] Score retained original predictions against mature acquired observations through existing metric functions, preserving cohort mismatch and explicit shared-state identity without forecast inference or fake OpenHAB emissions.
+- [x] Verify 18 affected checks and the final expanded refusal case; validate an actual installed v1 receipt read-only. See `docs/operations/household-state-weather-scoring.md`.
+- [ ] Integrate the existing outcome owner/queue, bounded score retention and version dispatch; deploy and verify natural v2 confirmation and mature actual outcomes before consumer retirement.
