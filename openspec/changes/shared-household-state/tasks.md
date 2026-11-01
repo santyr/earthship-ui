@@ -645,3 +645,13 @@ rule, timer, Item or equipment state was changed.
 - [x] Preserve the normal App bytes exactly in OperationalApp and separate mode lifecycles; embedded startup owns one shared store and boots no telemetry/alert/control transport. Keep normal six-page navigation unchanged.
 - [x] Pass 21 view/route/startup/component checks under existing frontend limits, including held-input expiry without another source update, cleanup and mode transitions; production build passes in 2.90 seconds. Strict OpenSpec and whitespace checks pass.
 - [ ] Isolate/package the UI change, qualify browser rendering/offline expiry and all normal pages, select it, then embed/migrate identified MainUI consumers. Do not claim completed migration from source/component tests alone.
+
+## Isolated summary UI rollout and natural outcome acceptance
+
+- [x] Isolate UI-only summary changes on selected 805b89a; pass 21 isolated checks and immutable build, preserve normal application/config bytes and retain source/build identities.
+- [x] Pass private and live all-six-page/two-tablet audits and summary at 1280/650/380, with requested wording/icons/metadata/plots preserved and no overflow/errors/mutations/legacy forecast reads. Inspect screenshots.
+- [x] Prove browser held-response expiry: preserve original state ID, advance existing client clock and withhold all values/advice; summary requests only the existing shared-state GET through one store owner.
+- [x] Select immutable UI edf582e at 05:53:34 UTC through existing service lifecycle, preserve proxy/config/limits and exact reversal, then independently pass live checks. MainUI embedding remains separate.
+- [x] Observe natural outcome run PID 3582835 terminal success 05:52:21–05:53:29 UTC; both compact and outer report identities validate and assessment/completion clocks are separate. Retain literal original-score byte equality.
+- [x] Record 45 total/five shared attempts, three new/seven total shared scores, 32 unknown receipts recovered/validated, unchanged scope and limits; no skill/promotion/sustainable-backlog claim.
+- [ ] Embed/migrate identified MainUI consumers; finish complete inventory/algorithm migration, real coupled scenarios, learning/retention/retirement and every remaining full-plan gate.

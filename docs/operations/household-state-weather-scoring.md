@@ -241,3 +241,9 @@ loss, but bounded discovery is not yet proven sustainable as the archive grows.
 Complete unknown-record recovery, report identity/timing and unused allowance
 accounting under the existing DB/attempt/resource bounds before closing S20 or
 retiring independent consumers.
+
+## Natural compact report verification, 05:52 UTC
+
+The naturally scheduled outcome run on isolated `8c1e5ff8cd40ed5ea6adddab60fec5cf99ec740f` started at 05:52:21 and exited successfully at 05:53:29 UTC. The compact summary and outer report identities both validate; source aggregate identity is retained separately. Original aggregate assessment/completion are 05:53:06.282698/05:53:12.096475 UTC, with no renewed assessment clock. The original first score's literal SQLite body bytes match the retained original exactly.
+
+The run used 45 observation attempts under the existing 48 cap, including five shared attempts. It added three shared scores, for seven total; two outcomes were missing. Recovery inspected 32 unknown receipts, with 21 declared and eleven undeclared legacy records, zero invalid. Scope remained c678059b5ea3947fac8db20b439f3aed8c9b9e5c747e58ea8865c073253142d7. The pending count of 143 includes future work and does not alone establish an overdue backlog or sustainable service rate. No calibration, skill, coverage or promotion claim follows from these seven scores. Dependency-aware retention and sustained queue behavior remain open. Exact report and verification are private in `artifacts/shared-weather-recovery-20261101.local/compact-report-rollout/`.
