@@ -677,5 +677,12 @@
     "other_measured_diagnostics_and_controls_preserved": true,
     "equipment_commands_sent": false,
     "weather_page_migrated": false
+  },
+  "read_only_weather_ui_rollout": {
+    "source_revision": "743809c1326e3c0af56845885414adca91eee1d3",
+    "selected_at": "2026-11-01T06:27:27.007896+00:00",
+    "evidence": "artifacts/shared-weather-summary-ui-20261101.local/UI_ACTIVATION.json",
+    "live_browser_evidence": "artifacts/shared-weather-summary-ui-20261101.local/LIVE_WEATHER_BROWSER.json",
+    "legacy_weather_mainui_migrated": false
   }
 }
