@@ -270,6 +270,23 @@ def runtime_checks(st, now, snapshot, problems, unresolved):
         unresolved.add("algo:basis")
 
 
+def shared_forecast_problem(raw, now):
+    """Observe the committed projection; never infer freshness from a scalar.
+
+    The normal bulk Item read supplies the original bytes. Validation cannot
+    acquire weather, run a forecast or renew its publication/expiry clocks.
+    """
+    from household.state_projection_reader import read_openhab_projection
+    try:
+        result = read_openhab_projection(
+            raw, now=datetime.fromtimestamp(now, timezone.utc).isoformat())
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return "Household shared forecast projection missing or invalid"
+    if not result['available']:
+        return "Household shared forecast projection expired or unavailable"
+    return None
+
+
 def main():
     st = load_state()
     now = time.time()
@@ -360,12 +377,10 @@ def main():
     # RF at this placement is lossy (gaps to ~25 min observed) — alert only on
     # prolonged dropout, which blinds hex_frost_watch
     # (WH31E shade-sensor logic removed entirely 2026-07-17 per Sat)
-    # forecast pipeline freshness (Open Meteo binding refreshes hourly; the
-    # prediction items are re-posted daily at 06:40 by forecast-intel.timer)
-    fa = age_min("Forecast_Daily_High") if False else None  # daily items lack timestamps via state; check hourly item value instead
-    fv = num(items.get("Forecast_Temp"))
-    if fv is None:
-        problems["fresh:forecast"] = "Forecast_Temp has no value — Open Meteo feed down?"
+    forecast_problem = shared_forecast_problem(
+        items.get("Household_State_Projection_JSON"), now)
+    if forecast_problem:
+        problems["fresh:forecast"] = forecast_problem
 
 
     finish(st, now, problems, unresolved)

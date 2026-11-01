@@ -922,3 +922,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Review all eight supported argument mutation exposures against exact mapping/configuration/owner guards across four sources; record zero supported receiver exposures without asserting complete flow or retiring protected owners.
 - [x] Pass nine redacted non-executing fixtures, including full nested-expression ranges, fresh parsed-object identity and injected namespace mutation. Preserve the corrected tool's original diagnostic versions and source/parser/verifier/fixture hashes under unchanged resource limits.
 - [ ] Finish remaining value/alias/interprocedural and native/runtime/artifact/API/service consumer coverage, operational migration/retirement and all other full-plan requirements.
+
+## Effective service consumers and sanity checker migration
+
+- [x] Capture all 103 installed/loaded non-template user service/timer/path units; close relevant declarations over triggers to 34 services, 27 timers and one path. Retain 175 exact definition/environment files and all 53 declared source candidates, with private credentials and original clocks preserved.
+- [x] Record selected shared writer/UI/scorers separately from retained upstreams, compatibility analytics, disabled schedules, lifecycle instances and observational owners. Verify source/definition hashes and identify analytics acquisition's independent weather/PV/energy reads as an unresolved same-state migration boundary.
+- [x] Replace the sanity checker's numeric `Forecast_Temp` health test in source with the existing bounded shared-projection reader, preserving all runtime/BMS/owner/range checks and notification rate/recovery policy. Pass 22 tests on each of service Python and supported Python 3.12, plus read-only validation of the live original projection without checker main or notifier execution.
+- [ ] Qualify installation and natural operation of the monitor migration; migrate remaining analytics/API/system/transitive consumers, preserve originals and named compatibility gates, and complete full S00/S19/S20/S21 and every other full-plan requirement.

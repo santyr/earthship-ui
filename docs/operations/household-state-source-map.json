@@ -1175,5 +1175,35 @@
     "equipment_commands_sent": false,
     "production_modified": false,
     "evidence": "artifacts/shared-consumer-flow-20261101.local/"
+  },
+  "effective_user_service_consumers_20261101": {
+    "checked_at": "2026-11-01T18:52:01.222662+00:00",
+    "capture_sha256": "d64df3d3e29f9d952d50c630d00afc2a3ff4ed1f6270d437565b784029a6f398",
+    "capture_tool_sha256": "eed6fe840ba4c13bfba412057d8e7c21a9e648d2cb9823611b24d9557448d56a",
+    "unit_count": 103,
+    "relevant_units": 62,
+    "services": 34,
+    "timers": 27,
+    "paths": 1,
+    "definition_and_environment_files": 175,
+    "source_candidates": 53,
+    "complete_consumer_inventory": false,
+    "evidence": "artifacts/shared-service-consumers-20261101.local/REVIEW.json",
+    "review": "docs/operations/household-state-service-consumers-20261101.md",
+    "compatibility_readers": [
+      "energy-current-forecast-snapshot.service",
+      "energy-ui-publish.service"
+    ],
+    "monitor_source_migration": "original shared projection replaces legacy numeric Forecast_Temp health check",
+    "monitor_source_sha256": "8db3f7c5dafa00c6d4d31d16983101c5655af9d3d70a1ee13f9eab0ffcc0699f",
+    "monitor_tests_per_interpreter": 22,
+    "monitor_installation_verified": false,
+    "remaining": [
+      "Complete transitive/system/API consumer inventory",
+      "Migrate analytics forecast acquisition and attachments to same-state projections",
+      "Preserve named compatibility producers until readers and retention gates pass",
+      "Qualify monitor installation and natural operation",
+      "Complete all other full-plan requirements"
+    ]
   }
 }
