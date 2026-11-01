@@ -887,3 +887,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Qualify 221 source files / 10,136,677 bytes and merged 2,917-file / 586,966,510-byte graph in 1.147 seconds under unchanged bounds. Preserve zero collection candidates and thirty remaining native/environment/copy frontier claims.
 - [x] Pass 85 source/runtime/lineage/catalog/retention checks, including wrong/disconnected source metadata, exact consumer correspondence and expired-node transitive protection. Preserve the refused dirty-companion scan; use exact existing read-only release bytes without editing the working checkout.
 - [ ] Complete remaining native/environment/copy roots and original path uncertainty, other domain/consumer roots, approved lifecycle and collection/recovery, and every remaining full-plan acceptance gate.
+
+## Historical native runtime files and gaps
+
+- [x] Extend runtime inventory to explicitly retained native copies without upgrading their original path authority; version output to v2 and distinguish declared-file custody from missing interpreter bindings. Correct source-helper/private-receipt role handling while preserving original permissions and guards.
+- [x] Qualify all thirty remaining declared frontier claims: twenty-nine native stages plus one numerical environment, 13,215 physical files / 279,859,119 bytes / 439 groups in 10.946 seconds under unchanged limits. Retain eight v2-family interpreter-binding gaps explicitly; no replacement binary inference.
+- [x] Pass 89 covering checks and verify actual union sizing: 17,588 physical/virtual nodes exceeds the existing 16,384-node planner bound. Preserve all original identities and refuse oversized composition rather than changing the limit.
+- [ ] Implement bounded cross-store ownership/composition, investigate historical interpreter/path provenance, complete other roots/lifecycle/collection/recovery and all remaining full-plan requirements.

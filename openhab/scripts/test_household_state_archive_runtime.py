@@ -114,3 +114,31 @@ def test_repeated_alias_capture_cannot_replace_original_identity(runtime):
     reader=api.RuntimeFiles(lambda:None);reader.add(alias,pin(runtime['binary']),role='interpreter',maximum=api.BINARY_LIMIT)
     alias.unlink();alias.symlink_to(str(runtime['binary']))
     with pytest.raises(ValueError,match='alias changed after capture'):reader.add(alias,pin(runtime['binary']),role='interpreter',maximum=api.BINARY_LIMIT)
+
+
+def test_legacy_copy_keeps_declared_files_without_inventing_interpreter(runtime):
+    c=deepcopy(runtime['custody']);old=c['source_frontier'][0]['reference']
+    c['source_frontier'][0]=dict(kind='retained_native_copy',reference={k:old[k] for k in ('stage','deployment_sha256')},original_producer_path_qualified=False)
+    family=json.loads((runtime['family_path']/'family.json').read_bytes())
+    family.pop('interpreter');family['schema']='earthship-native-thermal-service-family/v2';write(runtime['family_path']/'family.json',family)
+    c.pop('custody_id');c['custody_id']=identity(c)
+    r=api.resolve_runtime_roots(c)
+    assert r['declared_files_custody_resolved'] and not r['declared_runtime_frontier_resolved']
+    assert r['unresolved_runtime_dependencies'][0]['kind']=='historical_interpreter_binding_unrecorded'
+    assert not r['stages'][0]['original_producer_path_qualified'] and not r['stages'][0]['interpreter_declared']
+    assert any(g['kind']=='retained_native_copy' for g in r['groups'])
+    c['source_frontier'][0]['original_producer_path_qualified']=True;c.pop('custody_id');c['custody_id']=identity(c)
+    with pytest.raises(ValueError,match='cannot assert'):api.resolve_runtime_roots(c)
+
+
+def test_producer_cannot_infer_missing_interpreter_from_numerical_environment(runtime):
+    family=json.loads((runtime['family_path']/'family.json').read_bytes());family.pop('interpreter');write(runtime['family_path']/'family.json',family)
+    with pytest.raises(ValueError,match='interpreter binding required'):api.resolve_runtime_roots(runtime['custody'])
+
+
+@pytest.mark.parametrize('role',['helper','receipt'])
+def test_verification_source_and_private_receipt_keep_distinct_modes(runtime,role):
+    record=json.loads((runtime['stage']/'deployment.json').read_bytes());path=Path(record['model_verification'][role]['path']);path.chmod(0o644)
+    if role=='helper':assert api.resolve_runtime_roots(runtime['custody'])['declared_runtime_frontier_resolved']
+    else:
+        with pytest.raises(ValueError):api.resolve_runtime_roots(runtime['custody'])
