@@ -529,3 +529,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Extract 129 configured/literal/local-constant reference candidates and 35 dynamic getItem calls, explicitly preserving lexical-method limitations and non-comparability with earlier broader callsite totals.
 - [x] Review actual runtime estimator receiver writes, source receipt/elevation/persistence reads and zero time-to-full sentinel; identify current Home/Energy diagnostic consumers in the compatibility inventory.
 - [ ] Resolve remaining helpers/aliases/imported scripts and all Item/artifact consumers before producer retirement. This scoped review does not complete S00/S19/S21.
+
+## Versioned OpenHAB same-state advice projection
+
+- [x] Preserve the original v1 projection and add explicit v2 dispatch carrying original state/bundle/product/advisory identities, original publication/expiry clocks, detached as-issued advice and a deterministic projection identity.
+- [x] Include the initial SoC when computing the v2 horizon minimum; later recovery cannot erase an initially low state. Expired advice is withheld independently and its original identity/expiry remain available.
+- [x] Verify 24 projection/state/advice checks, including initial 9% minimum, exact same-bundle report copy, no model evaluation, expiry, immutable input, unchanged v1 and invalid-version refusal; whitespace check passes.
+- [ ] Qualify a bounded existing Item/JSON publication path and migrate identified consumers before claiming S19 deployment or retiring producers. This read-only library grants no Item-write or equipment authority.
