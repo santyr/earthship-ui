@@ -470,3 +470,10 @@ rule, timer, Item or equipment state was changed.
 - [ ] Qualify complete immutable source/profile and original-version dispatch, implement/prove storage-aware rollback, select sources and observe natural coordinated advice/custody before claiming deployment.
 - [ ] Complete dependency-aware lifecycle, real coupled alternatives, mature scores and every remaining S00–S22/Q01–Q34 gate.
 - [x] Final custody/publication/worker/advice/monitoring run: 105 checks plus eight subtests in 11.37 seconds under unchanged limits; strict OpenSpec and whitespace validation pass.
+
+## Storage-aware baseline-advice reversal
+
+- [x] Add an explicit default-off worker flag; retain its exact selection in capsule v2 and preserve the existing policy/critical-alarm gates.
+- [x] Verify on/off/on publication over one archive preserves every original byte, numerical product, expiry and quota accounting; pass 108 affected checks/eight subtests under unchanged limits.
+- [x] Reopen the original v1 qualification through frozen b7d3710 source without renewing its original expiry or substituting current code.
+- [ ] Qualify cross-source writer handoff and the complete immutable publisher/profile package, then select guarded sources and observe natural advice/custody.

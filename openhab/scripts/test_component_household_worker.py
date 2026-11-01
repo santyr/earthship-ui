@@ -333,3 +333,11 @@ def test_worker_reports_actual_advice_confirmation_separately(cycle,monkeypatch,
  assert result['shared_state']['status']=='published'
  assert read_current(target)['state_id']==result['shared_state']['state_id']
  assert result['shared_state']['advice_retention_status']==('FAILED_AFTER_PUBLICATION' if confirmation_fails else 'CONFIRMED')
+
+
+def test_baseline_advice_flag_requires_explicit_boolean_and_common_owner(cycle):
+ worker,args,_=cycle
+ for value in ('yes',True):
+  with pytest.raises(ValueError,match='common-owner'):
+   worker.run(**args,publish=True,shared_baseline_advice=value)
+ assert not args['view'].exists()

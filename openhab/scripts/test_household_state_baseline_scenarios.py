@@ -141,3 +141,14 @@ def test_pending_shared_comfort_does_not_fall_back_to_old_preferences():
     args=arguments();args['policy'].update(approved=False,policy_id='b'*64,comfort_f={'low':60,'high':65},valid_until='2026-10-31T12:10:00Z')
     result=retained_thermal_baseline(**args)
     assert result['status']=='unavailable' and result['reason']=='shared_thermal_policy_pending'
+
+
+def test_view_withdrawal_is_explicit_and_does_not_clear_critical_charge():
+    from household.advisories import coordinate_advice
+    args=arguments();args['snapshot']['fields']['energy/battery_bank/reported_soc/bms_aggregate']=dict(
+        value=12,status='available',available_at=NOW,observed_at=NOW,valid_until='2026-10-31T12:02:00Z',max_age_seconds=120)
+    result=coordinate_advice(**args,candidate_scenarios=[],capability_registry={},previous_report=None,baseline_thermal_enabled=False)
+    assert result['outlook']['status']=='actual_critical'
+    assert len(result['suggestions'])==1 and result['suggestions'][0]['domains']==['energy']
+    with pytest.raises(ValueError,match='selection'):
+        coordinate_advice(**arguments(),candidate_scenarios=[],capability_registry={},previous_report=None,baseline_thermal_enabled='yes')

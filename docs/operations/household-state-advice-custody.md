@@ -77,3 +77,20 @@ The final affected run passed 105 checks plus eight subtests in 11.37 seconds
 under the original 256–768 MiB / 24-task / 90-second wrapper. OpenSpec strict
 validation and whitespace checks passed. This verifies source/private behavior,
 not operational selection or the full shared-state completion audit.
+
+## Reversible baseline-advice selection
+
+The component worker defaults this new thermal projection off. Explicit
+`--shared-baseline-advice` enables it through the common owner; the existing
+thermal opt-in and all policy/effect gates still apply. Removing the argument
+withdraws only this baseline comparison while the same storage-aware writer
+continues counting/retaining every archive bucket and preserving critical alarms.
+The selected execution flag is retained and replayed in private capsule v2.
+The public state/advisory contracts are unchanged. Capsule v1 remains immutable
+and replays through its frozen b7d3710 source, rather than being upgraded silently.
+
+The on/off/on transaction fixture preserves original archive bytes, forecasts,
+expiry and confirmations. Explicit-boolean/common-owner checks and fresh critical
+charge precedence pass. All 108 affected checks plus eight subtests passed in
+11.50 seconds under the unchanged wrapper. Actual cross-source handoff and the
+complete immutable publisher/profile qualification remain separate gates.

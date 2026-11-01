@@ -145,10 +145,29 @@ def test_policy_change_after_capsule_write_prevents_pointer_advance(tmp_path,mon
     real=archive.retain_under_lock
     def changed(destination,raw):
         result=real(destination,raw)
-        if json.loads(raw).get('schema')=='earthship-household-advice-original/v1':path.write_bytes(b'{}')
+        if json.loads(raw).get('schema')=='earthship-household-advice-original/v2':path.write_bytes(b'{}')
         return result
     monkeypatch.setattr(archive,'retain_under_lock',changed)
     with pytest.raises(ValueError,match='policy source changed'):
         publish_household_state(state,store=store,expected_current_id=None,guard=guard,advice_context=context)
     assert not (store/'current.json').exists()
     assert (store/'advice-originals'/(state['state_id']+'.json')).exists()
+
+
+def test_storage_aware_baseline_withdrawal_and_reenable_preserve_originals(tmp_path):
+    from household.state_advice_originals import read_confirmed_advice
+    from household.weather_originals import archive_inventory
+    state,context,guard,path=made(tmp_path);store=tmp_path/'store'
+    publish_household_state(state,store=store,expected_current_id=None,guard=guard,advice_context=context)
+    original={str(p.relative_to(store)):p.read_bytes() for p,size in archive_inventory(store)}
+    previous=state
+    for enabled,now in [(False,'2026-10-31T12:01:01Z'),(True,'2026-10-31T12:01:02Z')]:
+        advice=coordinate_advice(snapshot=state['snapshot'],forecast_bundle=state['forecast'],policy=context['policy'],
+            candidate_scenarios=[],capability_registry={},previous_report=previous['advisories'],now=now,baseline_thermal_enabled=enabled)
+        current=assemble_household_state(snapshot=state['snapshot'],forecast=state['forecast'],advisories=advice,history={},applicability={},previous_state=previous,now=now)
+        publish_household_state(current,store=store,expected_current_id=previous['state_id'],guard=guard,advice_context=context,advice_baseline_enabled=enabled)
+        assert bool(advice['suggestions']) is enabled
+        assert current['forecast']==state['forecast'] and read_confirmed_advice(store,current['state_id'])[1]==advice
+        previous=current
+    assert all((store/p).read_bytes()==raw for p,raw in original.items())
+    assert len(archive_inventory(store))==9
