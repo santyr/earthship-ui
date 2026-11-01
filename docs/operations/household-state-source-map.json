@@ -733,5 +733,18 @@
     "legacy_fallback_in_shared_mode": false,
     "daily_writer_retired": false,
     "post_training_native_continuity_verified": false
+  },
+  "native_utc_receipt_rollout": {
+    "checked_at": "2026-11-01T07:42:47.546533+00:00",
+    "source_revision": "c4636ad3e33e8ec2a213f1c74ede61f985e054fb",
+    "issue": "2026-11-01T07:40:15+00:00",
+    "state_id": "2d3d15091e78278ededb040fce1af30f30989c318c8a5274deabd8365d48ec18",
+    "bundle_id": "aeeb873dce16fabf037c7931613b4109574a9f7dbdddae796baa9cd793dbce74",
+    "first_fold_runtime_verified": true,
+    "second_fold_runtime_verified": false,
+    "model_changed_by_repair": false,
+    "evidence": "artifacts/shared-native-post-training-20261101.local/NATURAL_RECOVERY_VERIFICATION.json",
+    "source_only_repair": true,
+    "sustained_continuity_verified": false
   }
 }
