@@ -41,13 +41,15 @@ def _write(path,encoded):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
-def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None):
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None):
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
     from .weather_originals import validate_weather_original,read_weather_original,archive_inventory,retain_under_lock,MAX_ORIGINAL
     from .weather_blob_storage import encode as encode_weather_storage
     weather=None if v['forecast'] is None else v['forecast'].get('weather')
     if weather_evidence is not None and weather is None:raise ValueError('weather original requires the selected weather view')
+    if advice_context is None and v['advisories'] is not None and 'retained_baseline_comfort_comparison' in v['advisories']['reasons']:
+        raise ValueError('original advice context required for retained baseline')
     weather_raw=None;weather_blobs={}
     if weather_evidence is not None:
         validate_weather_original(weather_evidence,weather)
@@ -59,15 +61,29 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     try:
         fcntl.flock(lockfd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         recover_pending_links(objects,maximum=MAX_STATE_BYTES)
-        for name in ('weather-originals','weather-emissions','weather-blobs'):
+        for name in ('weather-originals','weather-emissions','weather-blobs','advice-originals'):
             if (root/name).exists():recover_pending_links(root/name,maximum=MAX_ORIGINAL)
         previous=read_current(root)
         if (None if previous is None else previous['state_id'])!=expected_current_id or v['previous_state_id']!=expected_current_id:raise ValueError('state predecessor changed')
         if v['generation_sequence']!=(1 if previous is None else previous['generation_sequence']+1) or previous and clock(v['published_at'])<clock(previous['published_at']):raise ValueError('late job refused')
         if previous and clock(v['snapshot']['as_of'])<clock(previous['snapshot']['as_of']):raise ValueError('older input snapshot refused')
         if previous and previous['forecast'] and v['forecast'] and clock(v['forecast']['origin'])<clock(previous['forecast']['origin']):raise ValueError('older forecast issue refused')
+        advice_raw=None;advice_path=None;prior_advice=None;confirmation_raw=None;confirmation_path=None;prior_confirmation=None
+        if advice_context is not None:
+            from .state_advice_originals import prepare_advice_original,advice_confirmation
+            advice_original=prepare_advice_original(v,policy_context=advice_context,previous_state=previous,
+                candidate_scenarios=advice_scenarios,capability_registry=advice_capabilities)
+            advice_raw=canonical(advice_original);advice_path=root/'advice-originals'/(v['state_id']+'.json')
+            try:prior_advice=_private_file(advice_path,128*1024)[0]
+            except FileNotFoundError:pass
+            if prior_advice is not None and prior_advice!=advice_raw:raise ValueError('immutable original advice differs')
+            confirmation_raw=canonical(advice_confirmation(advice_original,state=v))
+            confirmation_path=root/'advice-originals'/(loads(confirmation_raw)['confirmation_id']+'.json')
+            try:prior_confirmation=_private_file(confirmation_path,4096)[0]
+            except FileNotFoundError:pass
+            if prior_confirmation is not None and prior_confirmation!=confirmation_raw:raise ValueError('immutable advice confirmation differs')
         guard()
-        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+32*1024**2:raise ValueError('state publication disk reserve exhausted')
+        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+32*1024**2:raise ValueError('state publication disk reserve exhausted')
         target=objects/(v['state_id']+'.json')
         try:old=_private_file(target,MAX_STATE_BYTES)[0]
         except FileNotFoundError:old=None
@@ -88,14 +104,16 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             except FileNotFoundError:prior_blob=None
             if prior_blob is not None and prior_blob!=blob_raw:raise ValueError('immutable weather blob differs')
             if prior_blob is None:pending_blobs.append((path,blob_raw))
-        reserve=int(old is None)+int(weather_raw is not None and prior_weather is None)+len(pending_blobs)
+        reserve=int(old is None)+int(weather_raw is not None and prior_weather is None)+len(pending_blobs)+int(advice_raw is not None and prior_advice is None)+int(confirmation_raw is not None and prior_confirmation is None)
         needed=(len(encoded) if old is None else 0)+(len(weather_raw) if weather_raw is not None and prior_weather is None else 0)
-        needed+=sum(len(raw) for _,raw in pending_blobs)
+        needed+=sum(len(raw) for _,raw in pending_blobs)+(len(advice_raw) if advice_raw is not None and prior_advice is None else 0)+(len(confirmation_raw) if confirmation_raw is not None and prior_confirmation is None else 0)
         if sum(size for _,size in archive_inventory(root,reserve=reserve))+needed>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
         for path,raw in pending_blobs:
             guard();retain_under_lock(path,raw)
         if weather_raw is not None:
             retain_under_lock(weather_path,weather_raw);guard()
+        if advice_raw is not None:
+            retain_under_lock(advice_path,advice_raw);guard()
         if old is None:
             object_temp=objects/('.pending-'+secrets.token_hex(16))
             try:
@@ -104,11 +122,20 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
                 try:os.fsync(fd)
                 finally:os.close(fd)
             finally:object_temp.unlink(missing_ok=True)
-        _write(temp,encoded);guard();os.replace(temp,root/'current.json')
+        _write(temp,encoded);guard()
+        if advice_raw is not None:
+            from .state_advice_originals import replay_advice_original
+            replay_advice_original(loads(advice_raw),state=v)
+        os.replace(temp,root/'current.json')
         fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
         try:os.fsync(fd)
         finally:os.close(fd)
         if read_current(root)!=v:raise ValueError('state readback differs')
+        if confirmation_raw is not None:
+            # This pointer is already published. Missing confirmation must not
+            # relabel it as never published; the owner reports retention separately.
+            try:guard();retain_under_lock(confirmation_path,confirmation_raw)
+            except (OSError,ValueError,TimeoutError):pass
         return v
     finally:
         temp.unlink(missing_ok=True);os.close(lockfd)

@@ -7,14 +7,14 @@ class ArchiveMonitoring(unittest.TestCase):
     def test_every_custody_bucket_counts_and_monitor_does_not_write(self):
         with tempfile.TemporaryDirectory() as name:
             root=Path(name);lock=root/'publication.lock';lock.touch(mode=0o600)
-            for bucket in ('objects','weather-originals','weather-emissions','weather-blobs'):
+            for bucket in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals'):
                 folder=root/bucket;folder.mkdir(mode=0o700);p=folder/'original.json';p.write_bytes(b'{}');p.chmod(0o600)
             before={str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}
-            result=audit_state_archive(root,maximum_store_bytes=10,now=NOW)
-            self.assertEqual(result['used_bytes'],8);self.assertEqual(result['remaining_bytes'],2)
-            self.assertEqual(result['used_objects'],4);self.assertEqual(len(result['buckets']),4)
+            result=audit_state_archive(root,maximum_store_bytes=12,now=NOW)
+            self.assertEqual(result['used_bytes'],10);self.assertEqual(result['remaining_bytes'],2)
+            self.assertEqual(result['used_objects'],5);self.assertEqual(len(result['buckets']),5)
             self.assertEqual(before,{str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()})
-            self.assertEqual(audit_state_archive(root,maximum_store_bytes=8,now=NOW)['status'],'quota_exhausted')
+            self.assertEqual(audit_state_archive(root,maximum_store_bytes=10,now=NOW)['status'],'quota_exhausted')
 
     def test_busy_writer_is_not_reported_as_healthy_empty_archive(self):
         with tempfile.TemporaryDirectory() as name:

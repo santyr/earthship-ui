@@ -112,10 +112,10 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     producer.update(schema=PRODUCER_V2,python_path=interpreter['path'],python_sha256=interpreter['sha256'])
   producer=producer_reference(producer)
   if producer['stage']!=str(stage) or producer['deployment_sha256']!=selected['deployment_sha256']:raise ValueError('current original household producer required')
-  advisory_policy={'approved':False};policy_guard=lambda:None
+  advisory_policy={'approved':False};advisory_context=None;policy_guard=lambda:None
   if shared_state_store is not None:
-   from household.state_policy import read_effective_advice_policy
-   try:advisory_policy,policy_guard=read_effective_advice_policy(Path(shared_state_store).parent/'shared-state-policy.json',thermal_preferences_path=Path(shared_state_store).parent/'advice-provisional-preferences.json',now=clock().isoformat())
+   from household.state_policy import read_effective_advice_policy_context
+   try:advisory_policy,advisory_context,policy_guard=read_effective_advice_policy_context(Path(shared_state_store).parent/'shared-state-policy.json',thermal_preferences_path=Path(shared_state_store).parent/'advice-provisional-preferences.json',now=clock().isoformat())
    except (OSError,ValueError):advisory_policy={'approved':False,'reason':'policy_unavailable'}
   context=prepare_component_inputs(energy=energy,plan=current['plan'],profiled=current['profiled'],producer=producer,guard=check)
   weather_owner=None;weather_arguments={};custody_arguments={}
@@ -149,7 +149,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      if weather_owner is not None:weather_owner.verify()
      if effective_selection()!=selected:raise ValueError('selected household owner changed')
     partial=assemble_cycle_state(record=current['plan'],energy=energy,profiled=current['profiled'],previous_state=previous,available_at=clock().isoformat(),component_required=True,producer_revision=shared_state_revision,history_directory=shared_history_store,history_guard=partial_guard,advisory_policy=advisory_policy,now=clock().isoformat(),**weather_arguments)
-    publish_household_state(partial,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=partial_guard,maximum_store_bytes=shared_state_max_bytes,**custody_arguments)
+    publish_household_state(partial,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=partial_guard,maximum_store_bytes=shared_state_max_bytes,advice_context=advisory_context if partial['advisories'] is not None else None,**custody_arguments)
     if weather_owner is not None:
      from household.weather_originals import confirm_weather_publication
      confirm_weather_publication(partial,store=shared_state_store,now=clock().isoformat(),guard=partial_guard,maximum_store_bytes=shared_state_max_bytes)
@@ -206,8 +206,14 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      if weather_owner is not None:weather_owner.verify()
      if effective_selection()!=selected:raise ValueError('selected household owner changed')
     shared=assemble_cycle_state(record=current['plan'],energy=energy,component=receipt,profiled=current['profiled'],previous_state=previous,producer_revision=shared_state_revision,history_directory=shared_history_store,history_guard=shared_guard,advisory_policy=advisory_policy,available_at=emission['published_at'],now=clock().isoformat(),**weather_arguments)
-    publish_household_state(shared,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=shared_guard,maximum_store_bytes=shared_state_max_bytes,**custody_arguments)
+    publish_household_state(shared,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=shared_guard,maximum_store_bytes=shared_state_max_bytes,advice_context=advisory_context if shared['advisories'] is not None else None,**custody_arguments)
     shared_status={'status':'published','state_id':shared['state_id']}
+    if advisory_context is not None and shared['advisories'] is not None:
+     try:
+      from household.state_advice_originals import read_confirmed_advice
+      marker,_=read_confirmed_advice(shared_state_store,shared['state_id'])
+      shared_status.update(advice_retention_status='CONFIRMED',advice_confirmation_id=marker['confirmation_id'])
+     except (OSError,ValueError,TimeoutError):shared_status.update(advice_retention_status='FAILED_AFTER_PUBLICATION')
     if weather_owner is not None:
      try:
       from household.weather_originals import confirm_weather_publication

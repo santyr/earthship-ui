@@ -1,0 +1,154 @@
+"""Original policy bytes and human advice survive configuration changes."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import pytest
+from household.codec import canonical,identity
+from household.state_policy import read_effective_advice_policy_context,replay_effective_advice_policy
+from household.state_advice_originals import prepare_advice_original,read_advice_original
+from household.state_publication import assemble_household_state,publish_household_state
+from household.advisories import coordinate_advice
+from test_household_state_baseline_scenarios import arguments,NOW
+
+
+def made(tmp_path):
+    path=tmp_path/'preferences.json'
+    raw=b'{ "schema": "earthship-provisional-advice-preferences/v1", "enabled": true, "comfort_min_f": 70, "comfort_max_f": 76, "timezone": "America/Denver" }\n'
+    path.write_bytes(raw);path.chmod(0o600)
+    policy,context,guard=read_effective_advice_policy_context(tmp_path/'missing.json',thermal_preferences_path=path,now=NOW)
+    args=arguments();args['policy']=policy
+    advice=coordinate_advice(**args,candidate_scenarios=[],capability_registry={},previous_report=None)
+    state=assemble_household_state(snapshot=args['snapshot'],forecast=args['forecast_bundle'],advisories=advice,history={},applicability={},previous_state=None,now=NOW)
+    return state,context,guard,path
+
+
+def test_exact_context_replays_without_rereading_changed_preferences(tmp_path):
+    state,context,guard,path=made(tmp_path);expected=deepcopy(context['policy'])
+    original=prepare_advice_original(state,policy_context=context,previous_state=None)
+    path.write_bytes(b'{}')
+    assert replay_effective_advice_policy(context)==expected
+    with pytest.raises(ValueError):guard()
+    from household.state_advice_originals import replay_advice_original
+    assert replay_advice_original(original,state=state)==state['advisories']
+
+
+def test_changed_effective_policy_cannot_override_retained_bytes(tmp_path):
+    state,context,guard,path=made(tmp_path);context['policy']['existing_thermal_preferences']['comfort_f']['low']=50
+    context['context_id']=identity({k:v for k,v in context.items() if k!='context_id'})
+    with pytest.raises(ValueError,match='original bytes'):replay_effective_advice_policy(context)
+
+
+def test_publication_retains_context_before_pointer_and_counts_same_quota(tmp_path):
+    state,context,guard,path=made(tmp_path);store=tmp_path/'store';seen=[]
+    def check():
+        guard()
+        if (store/'current.json').exists():seen.append('published')
+    publish_household_state(state,store=store,expected_current_id=None,guard=check,advice_context=context)
+    capsule,report=read_advice_original(store,state['state_id'])
+    assert report==state['advisories'] and capsule['inputs']['policy_context']==context
+    from household.weather_originals import archive_inventory
+    inventory=archive_inventory(store)
+    assert {p.parent.name for p,size in inventory}=={'objects','advice-originals'}
+    assert len(inventory)==3
+    from household.state_advice_originals import read_confirmed_advice
+    marker,issued=read_confirmed_advice(store,state['state_id'])
+    assert marker['issued'] is True and issued==state['advisories']
+    assert capsule['issued'] is False
+
+
+def test_quota_failure_retains_no_pointer_or_partial_original(tmp_path):
+    state,context,guard,path=made(tmp_path);store=tmp_path/'store'
+    with pytest.raises(ValueError,match='budget'):
+        publish_household_state(state,store=store,expected_current_id=None,guard=guard,advice_context=context,maximum_store_bytes=len(canonical(state))+1)
+    assert not (store/'current.json').exists()
+    assert not list((store/'objects').glob('*.json'))
+    assert not (store/'advice-originals').exists()
+
+
+def test_new_baseline_without_original_context_cannot_be_published(tmp_path):
+    state,context,guard,path=made(tmp_path)
+    with pytest.raises(ValueError,match='original advice'):
+        publish_household_state(state,store=tmp_path/'store',expected_current_id=None,guard=guard)
+
+
+def test_failure_after_original_retention_keeps_old_pointer_unadvanced(tmp_path,monkeypatch):
+    state,context,guard,path=made(tmp_path);store=tmp_path/'store'
+    from household import state_publication as publication
+    original=publication._write
+    def fail(path,raw):
+        if path.name.startswith('.state-'):raise OSError('injected pointer preparation failure')
+        return original(path,raw)
+    monkeypatch.setattr(publication,'_write',fail)
+    with pytest.raises(OSError):publish_household_state(state,store=store,expected_current_id=None,guard=guard,advice_context=context)
+    assert not (store/'current.json').exists()
+    assert (store/'advice-originals'/(state['state_id']+'.json')).exists()
+    assert read_advice_original(store,state['state_id'])[1]==state['advisories']
+    from household.state_advice_originals import read_confirmed_advice
+    with pytest.raises(FileNotFoundError):read_confirmed_advice(store,state['state_id'])
+
+
+def test_confirmation_failure_does_not_relabel_actual_publication(tmp_path,monkeypatch):
+    state,context,guard,path=made(tmp_path);store=tmp_path/'store'
+    from household import weather_originals as archive
+    real=archive.retain_under_lock
+    def fail(path,raw):
+        if json.loads(raw).get('schema')=='earthship-confirmed-shared-advice/v1':raise OSError('injected marker write failure')
+        return real(path,raw)
+    monkeypatch.setattr(archive,'retain_under_lock',fail)
+    result=publish_household_state(state,store=store,expected_current_id=None,guard=guard,advice_context=context)
+    assert result==state and json.loads((store/'current.json').read_bytes())==state
+    assert (store/'advice-originals'/(state['state_id']+'.json')).exists()
+    from household.state_advice_originals import read_confirmed_advice
+    with pytest.raises(FileNotFoundError):read_confirmed_advice(store,state['state_id'])
+
+
+def test_interrupted_confirmation_link_uses_existing_recovery_without_rewriting(tmp_path):
+    import os
+    from household.state_advice_originals import read_confirmed_advice
+    state,context,guard,path=made(tmp_path);store=tmp_path/'store'
+    publish_household_state(state,store=store,expected_current_id=None,guard=guard,advice_context=context)
+    marker,_=read_confirmed_advice(store,state['state_id'])
+    committed=store/'advice-originals'/(marker['confirmation_id']+'.json');before=committed.read_bytes()
+    pending=committed.parent/('.pending-'+'a'*32);os.link(committed,pending)
+    now='2026-10-31T12:01:01Z'
+    advice=coordinate_advice(snapshot=state['snapshot'],forecast_bundle=state['forecast'],policy=context['policy'],now=now,candidate_scenarios=[],capability_registry={},previous_report=state['advisories'])
+    next_state=assemble_household_state(snapshot=state['snapshot'],forecast=state['forecast'],advisories=advice,history={},applicability={},previous_state=state,now=now)
+    publish_household_state(next_state,store=store,expected_current_id=state['state_id'],guard=guard,advice_context=context)
+    assert not pending.exists() and committed.read_bytes()==before
+    assert read_confirmed_advice(store,next_state['state_id'])[1]==next_state['advisories']
+
+
+def test_runtime_or_original_policy_cannot_be_reidentified_into_different_history(tmp_path):
+    from household.state_advice_originals import replay_advice_original
+    state,context,guard,path=made(tmp_path)
+    value=prepare_advice_original(state,policy_context=context,previous_state=None)
+    value['runtime_manifest']['advisories.py']='a'*64
+    value['evidence_id']=identity({k:v for k,v in value.items() if k!='evidence_id'})
+    with pytest.raises(ValueError,match='runtime'):replay_advice_original(value,state=state)
+
+
+def test_invalid_utf8_original_and_unavailable_source_remain_distinct(tmp_path):
+    path=tmp_path/'preferences.json';path.write_bytes(b'\xff');path.chmod(0o600)
+    policy,context,guard=read_effective_advice_policy_context(tmp_path/'missing.json',thermal_preferences_path=path,now=NOW)
+    assert policy['thermal_preference_status']=='invalid' and context['thermal_original'] is not None
+    assert replay_effective_advice_policy(context)==policy
+    path.chmod(0o644)
+    policy,context,guard=read_effective_advice_policy_context(tmp_path/'missing.json',thermal_preferences_path=path,now=NOW)
+    assert policy['thermal_preference_status']=='unavailable' and context['thermal_original'] is None
+    path.chmod(0o600);path.write_bytes(b'{}')
+    assert replay_effective_advice_policy(context)==policy
+
+
+def test_policy_change_after_capsule_write_prevents_pointer_advance(tmp_path,monkeypatch):
+    state,context,guard,path=made(tmp_path);store=tmp_path/'store'
+    from household import weather_originals as archive
+    real=archive.retain_under_lock
+    def changed(destination,raw):
+        result=real(destination,raw)
+        if json.loads(raw).get('schema')=='earthship-household-advice-original/v1':path.write_bytes(b'{}')
+        return result
+    monkeypatch.setattr(archive,'retain_under_lock',changed)
+    with pytest.raises(ValueError,match='policy source changed'):
+        publish_household_state(state,store=store,expected_current_id=None,guard=guard,advice_context=context)
+    assert not (store/'current.json').exists()
+    assert (store/'advice-originals'/(state['state_id']+'.json')).exists()
