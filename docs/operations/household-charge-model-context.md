@@ -164,3 +164,45 @@ not acquire sensors, publish state, ingest retrospective facts or renew expiry.
 Evidence: `artifacts/shared-terminal-power-20261101.local/CURRENT_ADAPTER.json`.
 Immutable source selection and natural history readback remain pending; charge
 episode reconstruction still needs a qualified gap/interval/epoch policy.
+
+
+## Combined terminal-power/result-owner source selection
+
+Immutable 2f0aed9b463f9f2ce8ac9c84eb674173a2f0a950 passed the combined 84-check
+plus nine-subtest run in 1.30 seconds under the original resource wrapper.
+Its runtime-only component profile preserves the fitted model and physical
+configuration. A private shadow publication from the natural 01:20:15 issue
+matched all nine numerical products against the same-origin operational state;
+terminal-power history and original weather custody passed, and the existing
+result file included measured archive headroom. An initial expired-opportunity
+command correctly returned awaiting_fresh_origin; it is not counted as a passing
+publication. The subsequent single admitted shadow run completed normally.
+
+At 01:21:43 UTC the idle existing worker selected this source. All 27 previous
+replay roots remain registered, and the path watcher is active. The original
+resource limits, models, UI and weather selection are preserved. Evidence is
+in `artifacts/shared-power-health-20261101.local/`: PROFILE_VERIFICATION.json,
+SHADOW_RUN.json, SHADOW_VERIFICATION.json and WORKER_ACTIVATION.json. Natural
+operational terminal-power/history/result readback remains pending; source
+selection is not proof of the next scheduled publication or mature outcomes.
+
+
+## Explicit charge-window accounting (source only)
+
+`reconcile_charge_window` adds a separate versioned accounting path while
+preserving the original interval-accounting API. It requires a mature requested
+window, known-at cutoff, terminal stream epoch, bounded interval length and
+original source identities. Only explicitly qualified terminal interval means
+contribute. Point samples, unknown/changed epochs, late availability and
+out-of-window intervals are excluded with reasons; leading/trailing gaps are
+retained. Empty supported evidence produces null energy, not a zero-use claim.
+Partial sums are explicitly scoped to supported intervals, not the full censored
+window. Overlapping or invalid finite intervals are refused.
+
+Milestones remain original references, not proof of charge completion or
+recoverable capacity. Ten focused window/context checks pass, including signed
+energy conservation, missing data, qualification/epoch/cutoff exclusions,
+leading/trailing gaps and overlap refusal. This function has no collector or
+operational caller yet. An interval-mean evidence adapter and actual diagnostic
+report remain required; the newly retained terminal point samples alone do not
+establish measured interval means or capacity qualification.

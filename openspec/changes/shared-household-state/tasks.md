@@ -301,3 +301,19 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify the field enters existing immutable history without a new collector; 58 affected checks plus nine subtests pass.
 - [x] Verify exact original -236 W value/provenance against an actual completed native cycle, without acquisition, publication or retrospective ingestion.
 - [ ] Deploy the adapter with the pending result-owner changes and verify natural history; finish qualified episode interval/gap semantics and diagnostics before S04/S14 acceptance.
+
+
+## Combined terminal-power / result-owner rollout
+
+- [x] Verify 84 combined checks plus nine subtests; stage immutable 2f0aed9 and a runtime-only component profile with unchanged numerical models/configuration.
+- [x] Verify the natural 01:20:15 private shadow: all nine numerical products match live, terminal power enters history, weather originals validate and the existing result includes archive health.
+- [x] Select the idle existing worker at 01:21:43, preserving all 27 prior replay roots, resources and UI/weather selections.
+- [ ] Observe a subsequent operational issue with terminal-power field/history and existing-result archive health; complete source reversal and downstream scoring verification.
+
+
+## Explicit terminal-window accounting
+
+- [x] Add separate versioned mature-window accounting with original interval source/epoch/cutoff qualification, complete head/tail coverage and bounded interval length; preserve the original API.
+- [x] Censor missing/unqualified/late/changed-epoch intervals, keep partial sums explicitly scoped, and return null energy when no supported intervals exist.
+- [x] Verify ten focused accounting/context checks, including conservation, gaps and overlap refusal.
+- [ ] Bind a real qualified interval-mean source and publish actual charge-window diagnostics; point samples must not be relabelled as measured interval energy or recoverable capacity.
