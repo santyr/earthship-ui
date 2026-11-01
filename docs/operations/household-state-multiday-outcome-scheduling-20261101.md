@@ -183,3 +183,31 @@ This advances the candidate marker inventory only. The rest of the owner
 namespace, original state/model parents, all consumers, live reader leases,
 retention lifetimes and collection/recovery qualification remain open. The
 new census is source-only; it is not installed as a production collector.
+
+## Composition with existing retention and ownership
+
+The schedule binding now groups more than 64 dependencies through explicit
+zero-byte virtual nodes. This fixes a real compatibility gap: the scheduler
+admits up to 512 origins, while the established custody composition accepts at
+most 64 outgoing dependencies per node. Grouping preserves physical original
+identities, complete reachability, source bytes, unknown lifetimes and all
+existing limits. Groups receive deterministic semantic identities and do not
+pretend to be physical archive files. Existing proof rebuilding still rejects
+omitted or changed dependencies.
+
+Thirty-four schedule/census/partition checks pass in 16.99 seconds, including
+64/65/512-origin composition boundaries. Actual read-only qualification at
+23:54:32 UTC composed all 17 candidate markers with the one sampled schedule:
+36 unique objects, 9,469,714 physical bytes, 35 recognized immutable archive
+originals and one protected owner control. Shared files were counted once.
+Partitioned reachability retained all originals, with zero collection candidates.
+Both source proofs were rebuilt after composition and ownership classification
+and matched exactly. Evidence is `candidate-composition-20261101T2354Z/`.
+
+This is actual integration of the candidate graphs with existing partitioned
+retention and filesystem-owner classification, not a global consumer inventory
+or permission to collect. Source remains uninstalled in the production scorer;
+no model, service, timer, archive original or device setting changed. Full owner,
+parent, database, runtime/consumer and lease coverage and lifecycle/recovery
+qualification remain outstanding, as do mature/chronological outcomes and the
+other normative S00–S22 gates.

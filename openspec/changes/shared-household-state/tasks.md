@@ -1041,3 +1041,6 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 
 - [x] Add a bounded read-only census of all retained v1/v2 candidate markers, including unsampled captures, with original-byte/directory revalidation and protected pending roots. Pass 14 schedule/census checks; qualify all 17 actual markers/35 dependency originals/9,469,181 bytes across multiple batches with zero collection candidates.
 - [ ] Complete remaining owner/parent/runtime/database/consumer inventory, reader leases and lifecycle/collection recovery; preserve the separate pending mature production comparisons and full S00–S22 scope.
+
+- [x] Fix the candidate schedule's 512-origin versus existing 64-edge composition mismatch through deterministic zero-byte dependency groups, without raising limits. Pass 34 schedule/census/partition checks, including 64/65/512 boundaries.
+- [x] Compose the actual complete candidate-marker snapshot and sampled schedule with existing partitioned retention and owner classification: 36 unique objects/9,469,714 physical bytes, 35 recognized immutable originals and one protected control; zero collection candidates and exact source-proof rebuilds after traversal. No global consumer/lease/lifecycle or collection qualification follows.
