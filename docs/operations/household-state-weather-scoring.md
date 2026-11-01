@@ -1,7 +1,8 @@
 # Confirmed shared-weather outcome scoring
 
-This is source implementation, not installed scoring or mature production
-qualification. The complete shared-state plan remains open.
+The shared publisher and existing outcome owner are selected. Actual v2
+confirmations and the first eligible target declaration are verified; mature
+production scores and sustained lifecycle qualification remain open.
 
 New shared weather confirmations use emission v2. A fixed policy declares the
 existing lead offsets and actual committed hourly temperature / local hourly-mean
@@ -174,3 +175,16 @@ Publisher d863b83, native models, profile/admission files, UI and all replay roo
 were unchanged. Evidence: `artifacts/shared-weather-fairness-20261101.local/ACTIVATION.json`.
 Natural eligible-target allocation, actual mature shared scores, sustained backlog
 and source reversal remain pending; installation is not proof of those effects.
+
+
+## First eligible operational declaration
+
+At 02:33:55 UTC, both original partial/final confirmations of issue
+2026-11-01T02:30:15 UTC passed immutable state, weather custody, original-clock
+and exact target-policy validation. Each retained 439 actual published points
+and the same 37 predeclared targets. These confirmations are not independent
+forecast samples; the queue deduplicates their original issue/row/policy.
+Evidence: `artifacts/shared-weather-outcomes-20261101.local/ELIGIBLE_DECLARATION.json`.
+This proves actual eligible declaration, not mature labels or scores. The existing
+minute-52 outcome owner must naturally demonstrate due-target allocation and
+actual mature scoring; backlog, retention and reversal gates remain open.

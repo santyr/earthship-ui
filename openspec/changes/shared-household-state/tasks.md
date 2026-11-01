@@ -421,3 +421,12 @@ rule, timer, Item or equipment state was changed.
 - [x] Refuse malformed cached advice, invalid parent clocks and exact-boundary expiry; apply matching backend numerical/outlook checks and show actual scenario identity in details.
 - [x] Preserve the original legacy advice suite; verify 47 frontend checks plus 41 backend checks/eight subtests, successful shared build and both readers against actual 02:20:15 operational state.
 - [ ] Package/select the UI/backend sources independently as needed and verify actual rendered/geometry behavior; finish real scenario/advice source integration before claiming S16/S17 complete.
+
+
+## Native baseline-trace rollout
+
+- [x] Isolate signed native source 7bb9abc; pass 211 affected tests and stage the unchanged newer normal-fit model within the original 480-source bound, preserving exact configuration and 33 historical stages.
+- [x] Activate through the existing guarded lifecycle at 02:33:02 UTC; preserve timers and select the same source for idle normal training without starting a fit or changing limits.
+- [x] Verify natural 02:35:15 forecast and original 02:35:38 advice retain identical 288-state trace/projection identity and exact hourly trajectory; preserve original expiry and record the publication-observation race.
+- [x] Verify actual 02:30:15 eligible shared-weather emission has 439 published points and 37 predeclared targets with original state/custody validation; retain both partial/final confirmations without counting them as independent targets.
+- [ ] Complete same-bundle scenario/advice integration, full numerical-owner consolidation, actual mature shared scores, sustained backlog/lifecycle and source reversal gates.
