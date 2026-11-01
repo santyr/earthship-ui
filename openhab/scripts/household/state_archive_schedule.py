@@ -39,10 +39,11 @@ def bind_candidate_schedule(*,owner_store,index_sha256,now,guard=lambda:None):
             else:rows[row['id']]=row;total+=row['bytes']
         if total>MAX_TOTAL or len(rows)>MAX_OBJECTS:raise ValueError('schedule root budget exhausted')
         resolved[key]=dict(candidate_id=marker['candidate_id'],report_id=None if previous is None else previous['report_id'])
-    node['dependencies']=sorted(set(children));files.verify()
+    _bounded_dependencies(rows,node,children);files.verify()
     # Recheck every original after the full traversal, including the mutable
     # schedule control, so concurrent replacement invalidates the entire proof.
     for row in rows.values():
+        if 'path' not in row:continue
         files.add(row['path'],row['bytes_sha256'],role=row['roles'][0],maximum=row['bytes'],private=True)
         if files.rows[row['path']]['signature']!=row['signature']:raise ValueError('schedule dependency changed during binding')
     files.verify()
@@ -121,3 +122,19 @@ def protected_candidate_namespace_plan(binding,*,now,guard=lambda:None):
     result=plan_retention(rows,roots=repeated['roots'],now=now)
     result.update(binding_id=binding['binding_id'],execution_authorized=False,lifecycle_qualified=False,live_consumer_inventory_qualified=False)
     result.pop('plan_id');result['plan_id']=identity(result);return result
+
+
+def _bounded_dependencies(rows,node,children):
+    """Keep the existing 64-edge bound for controls covering many origins."""
+    children=sorted(set(children));level=0
+    while len(children)>64:
+        parents=[]
+        for start in range(0,len(children),64):
+            deps=children[start:start+64]
+            label=dict(kind='candidate_schedule_dependencies',control_id=node['id'],level=level,dependencies=deps)
+            group=dict(id=identity(label),bytes=0,dependencies=deps,retain_until=None,kind='candidate_schedule_dependencies')
+            if group['id'] in rows and canonical(rows[group['id']])!=canonical(group):raise ValueError('schedule dependency group differs')
+            rows[group['id']]=group;parents.append(group['id'])
+        children=parents;level+=1
+    node['dependencies']=children
+    if len(rows)>MAX_OBJECTS:raise ValueError('schedule root object budget exhausted')

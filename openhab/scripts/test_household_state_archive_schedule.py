@@ -69,3 +69,21 @@ def test_index_replacement_during_dependency_walk_invalidates_capture(scheduled,
         return value
     monkeypatch.setattr(roots,'_original',replace)
     with pytest.raises(ValueError,match='changed'):bind(args,data)
+
+
+@pytest.mark.parametrize('count',[64,65,512])
+def test_many_origins_keep_existing_composition_edge_bound(count):
+    from household.codec import identity
+    from household.state_archive_schedule import _bounded_dependencies
+    from household.state_retention_partitions import compose_custody_partitions,plan_partitioned_retention
+    rows={}
+    for i in range(count):
+        key=identity(dict(child=i));rows[key]=dict(id=key,bytes=1,dependencies=[],retain_until=None)
+    control=dict(id=identity(dict(control=True)),bytes=1,dependencies=[],retain_until=None)
+    children=list(rows);rows[control['id']]=control;_bounded_dependencies(rows,control,children)
+    assert all(len(row['dependencies'])<=64 for row in rows.values())
+    artifact=dict(objects=list(rows.values()),roots={'pending_outcome':[control['id']]})
+    composition=compose_custody_partitions([dict(authority='schedule',artifact=artifact,artifact_sha256=identity(artifact))])
+    plan=plan_partitioned_retention(composition,now='2026-11-01T23:00:00Z')
+    assert len(plan['retained'])==len(rows) and plan['collection_candidates']==[]
+    assert composition['physical_bytes']==count+1
