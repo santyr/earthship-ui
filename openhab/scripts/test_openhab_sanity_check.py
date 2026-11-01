@@ -11,6 +11,23 @@ SCRIPT = Path(__file__).with_name("openhab_sanity_check.py")
 T = 2_000_000_000.0
 
 
+def projection(at=T, **changes):
+    from household.codec import identity
+    stamp = lambda seconds: datetime.fromtimestamp(seconds, timezone.utc).isoformat()
+    value = dict(schema='earthship-household-state-projection/v2',
+                 state_id='a'*64, snapshot_id='b'*64, bundle_id='c'*64,
+                 scenario_id='baseline', issued_at=stamp(at-60),
+                 valid_until=stamp(at+900), status='available',
+                 storage_available=False, minimum_soc_pct=None, minimum_at=None,
+                 automatic_actuation=False, product_id=None,
+                 published_at=stamp(at-30), evaluated_at=stamp(at-10),
+                 advice_available=False, advisory_id=None,
+                 advice_valid_until=None, advice=None)
+    value.update(changes)
+    value['projection_id'] = identity(value)
+    return json.dumps(value)
+
+
 def load_checker():
     spec = importlib.util.spec_from_file_location("checker_under_test", SCRIPT)
     module = importlib.util.module_from_spec(spec)
@@ -77,6 +94,9 @@ class CheckerTests(unittest.TestCase):
 
     def tick(self, now=T, snapshot=None, fail=None):
         rows = self.snapshot() if snapshot is None else snapshot
+        if not any(row['name'] == 'Household_State_Projection_JSON' for row in rows):
+            rows = [*rows, dict(name='Household_State_Projection_JSON',
+                                state=projection(now))]
         if not any(row['name'] == 'BMS_SOC_Evidence_JSON' for row in rows):
             rows = [*rows, dict(name='BMS_SOC_Evidence_JSON',
                                 state=self.evidence(now),
@@ -301,7 +321,7 @@ class CheckerTests(unittest.TestCase):
         self.assertFalse(self.active(st, "fresh:bms"))
         self.assertFalse(self.active(st, "fresh:schneider"))
         st = self.tick(T + 600, self.snapshot(DCData_Current="0", BMS_SOC="101",
-                       BMS_Temperature="80", Forecast_Temp="NULL",
+                       BMS_Temperature="80", Household_State_Projection_JSON="NULL",
                        BMS_SOC_LastUpdate=stamp(13 * 60),
                        Schneider_DCData_LastUpdate=stamp(6 * 60)))[1]
         self.assertFalse(self.active(st, "fresh:bms"))
@@ -337,6 +357,39 @@ class CheckerTests(unittest.TestCase):
         st = self.tick(T+60, rows)[1]
         self.assertFalse(self.active(st, 'fresh:bms'))
         self.assertIn('✅ openHAB sanity: recovered [fresh:bms]', self.messages[count:])
+
+    def test_shared_forecast_replaces_scalar_health_check(self):
+        for scalar in ('NULL', None, '999'):
+            self.assertIsNone(self.c.shared_forecast_problem(projection(), T))
+            st = self.tick(T, self.snapshot(DCData_Current='0', Forecast_Temp=scalar))[1]
+            self.assertFalse(self.active(st, 'fresh:forecast'))
+
+    def test_missing_invalid_expired_projection_cannot_use_numeric_scalar(self):
+        expired = projection(valid_until=datetime.fromtimestamp(T, timezone.utc).isoformat())
+        invalid = json.loads(projection()); invalid['bundle_id'] = 'd'*64
+        for raw in (None, 'NULL', '{}', '[]', 'x'*16385, expired,
+                    json.dumps(invalid), projection(automatic_actuation=True),
+                    projection(published_at=datetime.fromtimestamp(T+1, timezone.utc).isoformat())):
+            with self.subTest(raw=str(raw)[:30]):
+                self.assertIsNotNone(self.c.shared_forecast_problem(raw, T))
+                rows = self.snapshot(DCData_Current='0', Forecast_Temp='50',
+                                     Household_State_Projection_JSON=raw)
+                self.assertTrue(self.active(self.tick(T, rows)[1], 'fresh:forecast'))
+
+    def test_same_projection_expires_without_clock_renewal(self):
+        raw = projection()
+        self.assertIsNone(self.c.shared_forecast_problem(raw, T+899))
+        self.assertIsNotNone(self.c.shared_forecast_problem(raw, T+900))
+        self.assertEqual(json.loads(raw)['valid_until'],
+                         datetime.fromtimestamp(T+900, timezone.utc).isoformat())
+
+    def test_projection_freshness_uses_instants_through_fall_back(self):
+        before = datetime.fromisoformat('2026-11-01T01:55:00-06:00').timestamp()
+        after = datetime.fromisoformat('2026-11-01T01:05:00-07:00').timestamp()
+        raw = projection(before)
+        self.assertEqual(after-before, 600)
+        self.assertIsNone(self.c.shared_forecast_problem(raw, after))
+        self.assertIsNotNone(self.c.shared_forecast_problem(raw, before+900))
 
 
 if __name__ == "__main__":
