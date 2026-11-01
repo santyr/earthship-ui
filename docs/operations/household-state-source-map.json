@@ -156,5 +156,37 @@
     "Source epochs, physical feedback and action evidence",
     "Measured invocation/resource baseline"
   ],
-  "complete": false
+  "complete": false,
+  "rule_callsite_observation": {
+    "rules": 44,
+    "literal_operations": 86,
+    "unresolved_calls": 116,
+    "classification": "static source call sites only; helper and receiver resolution pending",
+    "evidence": "artifacts/shared-state-inventory-20261101.local/RULE_CALLSITES.json",
+    "extraction_correction": "receiver command arguments excluded from Item-name positions"
+  },
+  "runtime_consumer_candidates": [
+    {
+      "path": "src/screens/Home.svelte",
+      "items": [
+        "BMS_TimeToDischarge_Smoothed",
+        "BMS_TimeToFull_Smoothed"
+      ],
+      "role": "instantaneous diagnostic display; producer sentinel semantics require review"
+    },
+    {
+      "path": "src/screens/Energy.svelte",
+      "items": [
+        "BMS_TimeToDischarge_Smoothed"
+      ],
+      "role": "instantaneous runtime diagnostic"
+    },
+    {
+      "path": "openhab/scripts/openhab_sanity_check.py",
+      "items": [
+        "BMS_TimeToDischarge_Smoothed"
+      ],
+      "role": "diagnostic consistency checks; preserve separate telemetry authority"
+    }
+  ]
 }

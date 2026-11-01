@@ -276,3 +276,12 @@ Evidence is under `artifacts/shared-state-inventory-20261101.local/`. S00 remain
 open. The initial UI proxy rule request was denied; direct configured-reader
 access succeeded after correcting the duplicated REST path. No permission,
 rule, timer, Item or equipment state was changed.
+
+
+## Actual rule call sites and retirement boundaries
+
+- [x] Inspect all 44 installed rule sources for literal module/read/update/command dependencies without executing them; retain 86 literal operations and 116 explicitly unresolved helper/receiver call sites.
+- [x] Correct an extractor error that interpreted receiver command values as Item arguments; retain the preliminary result separately and use the corrected evidence only.
+- [x] Identify current Home/Energy runtime and sanity-check consumers, preserving their diagnostic role pending actual zero-sentinel producer review.
+- [x] Correct stale retirement metadata to identify the selected shared writer and active independent weather compatibility publisher; keep native raw-energy dependencies and every retirement gate explicit.
+- [ ] Resolve helper/receiver dependencies, runtime estimator variants, installed widgets and remaining consumers before changing semantic Items or disabling any producer.

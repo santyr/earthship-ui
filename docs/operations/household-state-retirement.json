@@ -1,14 +1,54 @@
 {
   "schema": "earthship-household-state-retirement/v1",
-  "installed_changes": false,
-  "shared_state_writer": "household-calibrated-energy.service (explicit opt-in only)",
+  "installed_changes": true,
+  "shared_state_writer": "household-calibrated-energy.service (selected operational owner; immutable source 372f8ae)",
   "entries": [
-    {"surface":"raw energy observation","role":"legacy/diagnostic","replacement":"selected shared products","gate":"all consumers migrated; attended rollout","disabled":false},
-    {"surface":"calibrated energy observation","role":"compatibility view of selected component receipt","replacement":"HouseholdState selected bundle","gate":"legacy UI rollback no longer needs view","disabled":false},
-    {"surface":"daily-pv-potential.service","role":"legacy extended forecast","replacement":"supported selected interval summaries","gate":"all Item/rule consumers inventoried and migrated; extended coverage qualified","disabled":false},
-    {"surface":"Thermal_Model_JSON","role":"existing native specialist and compatibility publication","replacement":"same-issue thermal products","gate":"all legacy readers migrated; native specialist retained","disabled":false},
-    {"surface":"native cycle shared hook","role":"isolated shadow only","replacement":"selected component state publisher","gate":"never assign both owners to the operational pointer","disabled":true}
+    {
+      "surface": "raw energy observation",
+      "role": "native numerical input and diagnostic; not independently retireable before graph migration",
+      "replacement": "selected shared products",
+      "gate": "trace selected native/component input dependencies and migrate actual computations before retiring publication",
+      "disabled": false
+    },
+    {
+      "surface": "calibrated energy observation",
+      "role": "compatibility view of selected component receipt",
+      "replacement": "HouseholdState selected bundle",
+      "gate": "legacy UI rollback no longer needs view",
+      "disabled": false
+    },
+    {
+      "surface": "daily-pv-potential.service",
+      "role": "legacy extended forecast",
+      "replacement": "supported selected interval summaries",
+      "gate": "all Item/rule consumers inventoried and migrated; extended coverage qualified",
+      "disabled": false
+    },
+    {
+      "surface": "Thermal_Model_JSON",
+      "role": "existing native specialist and compatibility publication",
+      "replacement": "same-issue thermal products",
+      "gate": "all legacy readers migrated; native specialist retained",
+      "disabled": false
+    },
+    {
+      "surface": "native cycle shared hook",
+      "role": "unselected shadow-capable hook; operational pointer belongs to selected component worker",
+      "replacement": "selected component state publisher",
+      "gate": "never assign both owners to the operational pointer",
+      "disabled": true
+    },
+    {
+      "surface": "weathernext-publish.service",
+      "role": "active hourly OpenHAB compatibility publisher with independent inference",
+      "replacement": "same-state weather projection and confirmed shared-emission scoring",
+      "gate": "migrate every Item/widget/diagnostic consumer and scoring owner; verify parity, expiry and source reversal before disabling inference",
+      "disabled": false
+    }
   ],
   "historical_replay_retained": true,
-  "automatic_actuation": false
+  "automatic_actuation": false,
+  "retirement_actions_performed": false,
+  "inventory_evidence": "artifacts/shared-state-inventory-20261101.local/RULE_CALLSITES.json",
+  "inventory_complete": false
 }
