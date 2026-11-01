@@ -55,6 +55,15 @@ def test_history_failure_does_not_erase_valid_weather_pv_or_thermal(tmp_path,mon
     assert {'potential_pv','air_temperature'}<={p['target'] for p in state['forecast']['products']}
 
 
+def test_missing_selected_weather_detail_does_not_erase_numeric_weather_or_energy(tmp_path,monkeypatch,originals):
+    api,args,plan=fixture(tmp_path,monkeypatch,originals);energy=api.seal_energy_forecast(**args)
+    status={'available':False,'reason':'selected_weather_preparation_unavailable'}
+    state=assemble_cycle_state(record=plan,energy=energy,weather_status=status,now=energy['inputs']['assessed_at'])
+    assert state['forecast']['component_status']['weather_detail']==status
+    assert state['forecast']['component_status']['pv']['available']
+    assert state['forecast']['component_status']['weather']['available']
+
+
 def test_raw_graph_ignores_room_updates_and_rebinds_current_lineage(tmp_path,monkeypatch,originals):
     from copy import deepcopy
     from household.model_snapshot import restore_snapshot

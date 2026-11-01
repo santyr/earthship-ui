@@ -13,7 +13,7 @@ from .state_publication import assemble_household_state,publish_household_state,
 def _receipt(value):
     if identity({k:v for k,v in value.items() if k!='receipt_sha256'})!=value.get('receipt_sha256'):raise ValueError('original receipt integrity differs')
 
-def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,available_at=None,component_required=False,weather_view=None):
+def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,available_at=None,component_required=False,weather_view=None,weather_status=None):
     _receipt(plan);_receipt(energy)
     if energy['inputs']['plan_receipt_sha256']!=plan['receipt_sha256'] or energy['inputs']['plan_document_sha256']!=identity(plan):raise ValueError('energy parent differs')
     pv=energy['output']['array_pv'];storage=energy['output']['nominal_storage'];origin=pv['origin'];model_id='current_load_raw_pv';steps=pv.get('steps',[])
@@ -82,6 +82,12 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
             product(target,'outdoor','selected_thermal_forcing',unit,'point',rows,'conditional',None,weather['weather_context_sha256'],computed_at=plan['inputs']['now'])
         statuses['weather']={'available':True,'reason':None}
     else:statuses['weather']={'available':False,'reason':'weather_unavailable'}
+    if weather_status is not None:
+        if (not isinstance(weather_status,dict) or set(weather_status)!={'available','reason'} or
+                type(weather_status['available']) is not bool or weather_status['available']!=(weather_view is not None) or
+                weather_status['available']!=(weather_status['reason'] is None)):
+            raise ValueError('explicit selected weather detail status required')
+        statuses['weather_detail']=weather_status
     thermal=plan['output']['projections'].get('thermal')
     if thermal is not None:
         body=thermal['output']
@@ -111,10 +117,10 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
       computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses,
       **({} if weather_view is None else {'weather':weather_view})))
 
-def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,weather_view=None,now):
+def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,weather_view=None,weather_status=None,now):
     snap=snapshot_from_legacy(record['inputs']['snapshot'],known_at=record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
     current_snap=snap if current_record is None else snapshot_from_legacy(current_record['inputs']['snapshot'],known_at=current_record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
-    bundle=None if energy is None else bundle_from_energy(snapshot=snap,energy=energy,plan=record,component=component,profiled=profiled,available_at=available_at,component_required=component_required,weather_view=weather_view)
+    bundle=None if energy is None else bundle_from_energy(snapshot=snap,energy=energy,plan=record,component=component,profiled=profiled,available_at=available_at,component_required=component_required,weather_view=weather_view,weather_status=weather_status)
     history_failed=False
     if history_directory is not None:
         if history_references is not None:raise ValueError('one history reference owner required')

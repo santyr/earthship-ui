@@ -41,9 +41,13 @@ def _write(path,encoded):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
-def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024):
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None):
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
+    from .weather_originals import encode_weather_original,archive_inventory,retain_under_lock,MAX_ORIGINAL
+    weather=None if v['forecast'] is None else v['forecast'].get('weather')
+    if weather_evidence is not None and weather is None:raise ValueError('weather original requires the selected weather view')
+    weather_raw=None if weather_evidence is None else encode_weather_original(weather_evidence,weather)
     root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
     objects=root/'objects';objects.mkdir(mode=0o700,exist_ok=True);_directory(objects)
     lockfd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
@@ -51,19 +55,31 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     try:
         fcntl.flock(lockfd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         recover_pending_links(objects,maximum=MAX_STATE_BYTES)
+        for name in ('weather-originals','weather-emissions'):
+            if (root/name).exists():recover_pending_links(root/name,maximum=MAX_ORIGINAL)
         previous=read_current(root)
         if (None if previous is None else previous['state_id'])!=expected_current_id or v['previous_state_id']!=expected_current_id:raise ValueError('state predecessor changed')
         if v['generation_sequence']!=(1 if previous is None else previous['generation_sequence']+1) or previous and clock(v['published_at'])<clock(previous['published_at']):raise ValueError('late job refused')
         if previous and clock(v['snapshot']['as_of'])<clock(previous['snapshot']['as_of']):raise ValueError('older input snapshot refused')
         if previous and previous['forecast'] and v['forecast'] and clock(v['forecast']['origin'])<clock(previous['forecast']['origin']):raise ValueError('older forecast issue refused')
         guard()
-        if shutil.disk_usage(root).free<2*len(encoded)+32*1024**2:raise ValueError('state publication disk reserve exhausted')
+        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+32*1024**2:raise ValueError('state publication disk reserve exhausted')
         target=objects/(v['state_id']+'.json')
         try:old=_private_file(target,MAX_STATE_BYTES)[0]
         except FileNotFoundError:old=None
         if old is not None and old!=encoded:raise ValueError('immutable state differs')
+        weather_path=None if weather_raw is None else root/'weather-originals'/(weather['weather_id']+'.json')
+        prior_weather=None
+        if weather_path is not None:
+            try:prior_weather=_private_file(weather_path,MAX_ORIGINAL)[0]
+            except FileNotFoundError:pass
+            if prior_weather is not None and prior_weather!=weather_raw:raise ValueError('immutable weather custody already differs')
+        reserve=int(old is None)+int(weather_raw is not None and prior_weather is None)
+        needed=(len(encoded) if old is None else 0)+(len(weather_raw) if weather_raw is not None and prior_weather is None else 0)
+        if sum(size for _,size in archive_inventory(root,reserve=reserve))+needed>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
+        if weather_raw is not None:
+            retain_under_lock(weather_path,weather_raw);guard()
         if old is None:
-            if sum(p.stat().st_size for p in entries(objects,reserve=1))+len(encoded)>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
             object_temp=objects/('.pending-'+secrets.token_hex(16))
             try:
                 _write(object_temp,encoded);os.link(object_temp,target)

@@ -225,3 +225,51 @@ def test_optional_shared_failure_does_not_relabel_confirmed_component_emission(c
  result=worker.run(**args,publish=True,shared_state_store=tmp_path/'shared',shared_state_revision='a'*40)
  assert result['production_retention_status']=='CONFIRMED'
  assert result['shared_state']['status']=='unavailable'
+
+
+@pytest.mark.parametrize('mode',['success','prepare_failure','preparation_timeout','confirmation_failure'])
+def test_shared_weather_is_prepared_once_and_failures_preserve_publication_truth(cycle,monkeypatch,tmp_path,mode):
+ worker,args,_=cycle
+ import household.cycle_weather as weather
+ import household.weather_originals as originals
+ import household.state_cycle as shared
+ import household.state_publication as publication
+ from household.state_fields import build_household_snapshot
+ elapsed=[0.]
+ if mode=='preparation_timeout':
+  monkeypatch.setattr(worker,'time',SimpleNamespace(monotonic=lambda:elapsed[0]))
+  args=dict(args,clock=lambda:ISSUE+timedelta(seconds=30+elapsed[0]))
+ unavailable=mode in ('prepare_failure','preparation_timeout')
+ at=args['clock']().isoformat();calls=[];assemblies=[]
+ snap=build_household_snapshot(observations=[],estimates=[],entity_registry={'epoch':'synthetic'},operating_context={},as_of=at,
+  known_at=at,temporal_policy={'groups':{}},code_revision='a'*40,config_revision='b'*64)
+ class Weather:
+  def __init__(self,*a,**kw):self.guard=kw['guard']
+  def verify(self):pass
+  def prepare(self,record,*,producer_revision):
+   calls.append(producer_revision)
+   if mode=='prepare_failure':raise ValueError('synthetic weather-only failure')
+   if mode=='preparation_timeout':elapsed[0]=46.;self.guard()
+   return {'weather_id':'c'*64},{'original_evidence':'synthetic_interface_fixture'}
+ monkeypatch.setattr(weather,'CycleWeather',Weather)
+ def assemble(**kw):
+  assemblies.append(kw)
+  return publication.assemble_household_state(snapshot=snap,forecast=None,advisories=None,history={},applicability={},previous_state=kw['previous_state'],now=kw['now'])
+ monkeypatch.setattr(shared,'assemble_cycle_state',assemble)
+ publish=publication.publish_household_state
+ def publish_interface(*a,**kw):
+  # Numerical custody itself is covered by the fitted-original transaction tests.
+  assert ('weather_evidence' in kw)==(not unavailable);kw.pop('weather_evidence',None);return publish(*a,**kw)
+ monkeypatch.setattr(publication,'publish_household_state',publish_interface)
+ def confirm(*a,**kw):
+  if mode=='confirmation_failure':raise OSError('synthetic post-publication retention failure')
+  return {'emission_id':'d'*64}
+ monkeypatch.setattr(originals,'confirm_weather_publication',confirm)
+ result=worker.run(**args,publish=True,shared_state_store=tmp_path/'shared',shared_state_revision='a'*40,shared_weather_config=tmp_path/'weather-config')
+ assert calls==['a'*40] and len(assemblies)==2
+ assert args['view'].exists() and result['production_retention_status']=='CONFIRMED'
+ assert result['shared_state']['status']=='published'
+ assert assemblies[0]['weather_status']['available']==(not unavailable)
+ if mode=='preparation_timeout':assert result['seconds']==46. and elapsed[0]<80
+ if mode=='success':assert result['shared_state']['weather_retention_status']=='CONFIRMED'
+ if mode=='confirmation_failure':assert result['shared_state']['weather_retention_status']=='FAILED_AFTER_PUBLICATION'
