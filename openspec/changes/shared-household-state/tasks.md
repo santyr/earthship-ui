@@ -697,3 +697,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify actual 419-origin retained inventory at 100,204 KiB peak RSS and original replay under existing 768 MiB cap; isolate source 2190989 on exact selected scorer, qualify full private report publication and select while idle/locked. Preserve prior scores/replay roots, models, clocks, limits and exact reversal; retain corrected private setup failures.
 - [x] Observe natural repaired scorer run 06:40:52–06:41:10 UTC terminal success; verify actual report identity, all 1,666 original immutable outcome byte digests, selected root and unchanged registry. No horizon due in that run; no new-score/skill claim.
 - [ ] Complete sustained memory/resource and matured-score verification, full dependency inventory/producer retirement and remaining full-plan gates.
+
+## Daily PV dependency and retirement gates
+
+- [x] Verify actual selected daily publisher/scorer/UI roots, retain thirteen source files and the original ten-day view with original expiry; distinguish source, scheduled consumer and browser-read evidence.
+- [x] Resolve the explicit UI daylight source/horizon override; retain its actual bytes and classify the read-only geometry-cache dependency separately from PV inference.
+- [x] Update retirement registry with confirmed daily scoring, geometry API, configured HTTP/performance and conditional UI consumers. Preserve source/history/model identity and distinct extended/calendar coverage gates; retire no owner prematurely.
+- [ ] Implement and qualify same-bundle extended/calendar PV and daily scorer handoff, explicit retained geometry ownership, external HTTP/dynamic/artifact inventory and reversal before disabling independent daily inference. Full S00/S18/S19/S21 remain open.
