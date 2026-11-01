@@ -1,0 +1,154 @@
+"""Read-only, optimistic inventory of the actual bounded shared-state archive.
+
+Physical objects have path-and-byte identities; semantic IDs can occur in more
+than one custody bucket. No expiry policy, consumer completeness or permission
+to collect is inferred from a successful filesystem scan.
+"""
+from pathlib import Path
+from hashlib import sha256
+import os,re,stat
+from .codec import canonical,loads,identity
+from .state_storage import MAX_OBJECTS,entries
+from .state_retention import plan_retention
+from household_observation import _directory,_private_file
+
+BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals')
+MAX_FILE=16*1024**2
+MAX_TOTAL=2*1024**3
+NAME=re.compile(r'[a-f0-9]{64}\.json')
+SCHEMA='earthship-shared-archive-catalog/v1'
+
+
+def signature(path):
+    s=path.lstat()
+    return [s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_nlink,s.st_size,s.st_mtime_ns,s.st_ctime_ns]
+
+
+def _identified(v,key):
+    if not isinstance(v,dict) or v.get(key)!=identity({k:x for k,x in v.items() if k!=key}):
+        raise ValueError('original archive document identity differs')
+
+
+def _summary(bucket,v,stem):
+    """Registered custody edges; domain semantics retain their own validators."""
+    schema=v.get('schema');deps=[];external=[]
+    def dep(bucket,pin):
+        if not isinstance(pin,str) or not re.fullmatch('[a-f0-9]{64}',pin):raise ValueError('original archive reference required')
+        deps.append(bucket+'/'+pin+'.json')
+    if bucket in ('objects','pointer'):
+        from .state_contracts import validate_household_state
+        validate_household_state(v,now=v['published_at'])
+        if bucket=='pointer':dep('objects',v['state_id'])
+        elif stem!=v['state_id']:raise ValueError('original state filename differs')
+        if v['previous_state_id'] is not None:dep('objects',v['previous_state_id'])
+        f=v['forecast']
+        if f:
+            if f.get('weather'):dep('weather-originals',f['weather']['weather_id'])
+            embedded={p['product_id'] for p in f['products']}
+            for p in f['products']:
+                external.extend(('forecast_parent',pin) for pin in p['parent_ids'] if pin not in embedded)
+        a=v['advisories']
+        if a and 'retained_baseline_comfort_comparison' in a['reasons']:dep('advice-originals',v['state_id'])
+        external.append(('producer_revision',v['producer_revision']))
+    elif bucket=='weather-originals':
+        if schema not in ('earthship-cycle-weather-capsule/v1','earthship-cycle-weather-capsule/v2'):raise ValueError('unsupported weather custody schema')
+        _identified(v,'capsule_id')
+        if v['weather_id']!=stem:raise ValueError('original weather filename differs')
+        refs=v.get('references',[])
+        if not isinstance(refs,list) or len(refs)>64:raise ValueError('bounded weather references required')
+        for ref in refs:dep('weather-blobs',ref['bytes_sha256'])
+        external.append(('weather_evidence',v['evidence_id']))
+    elif bucket=='weather-blobs':
+        from .weather_blob_storage import _unpack
+        if schema!='earthship-weather-original-blob/v1' or set(v)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()):raise ValueError('closed weather blob required')
+        raw=_unpack(v['gzip_base64'])
+        if type(v['uncompressed_bytes']) is not int or len(raw)!=v['uncompressed_bytes'] or sha256(raw).hexdigest()!=stem or v['bytes_sha256']!=stem:raise ValueError('original weather blob bytes differ')
+    elif bucket=='weather-emissions':
+        if schema not in ('earthship-confirmed-shared-weather-emission/v1','earthship-confirmed-shared-weather-emission/v2'):raise ValueError('unsupported weather emission schema')
+        _identified(v,'emission_id')
+        if stem!=v['emission_id']:raise ValueError('weather emission filename differs')
+        dep('objects',v['state_id']);dep('weather-originals',v['weather_id'])
+        external.append(('weather_evidence',v['evidence_id']))
+    elif bucket=='advice-originals':
+        if schema in ('earthship-household-advice-original/v1','earthship-household-advice-original/v2'):
+            _identified(v,'evidence_id')
+            if stem!=v['state_id']:raise ValueError('advice original filename differs')
+            external.append(('producer_revision',v['producer_revision']))
+        elif schema=='earthship-confirmed-shared-advice/v1':
+            _identified(v,'confirmation_id')
+            if stem!=v['confirmation_id']:raise ValueError('advice confirmation filename differs')
+            dep('advice-originals',v['state_id'])
+        else:raise ValueError('unsupported advice custody schema')
+        dep('objects',v['state_id'])
+    return sorted(set(deps)),sorted(set(external))
+
+
+def capture(store,*,guard=lambda:None):
+    root=Path(store)
+    if not root.is_absolute() or root.resolve()!=root:raise ValueError('resolved original store required')
+    _directory(root);directories={'.':signature(root)};rows=[];total=0
+    def read(path,bucket):
+        nonlocal total
+        guard();before=signature(path);raw,metadata=_private_file(path,MAX_FILE)
+        opened=(before[0],before[1],before[2],before[5],before[6],before[7])
+        if metadata!=opened or before!=signature(path) or len(raw)!=before[5]:raise ValueError('archive original changed during read')
+        total+=len(raw)
+        if len(rows)>=MAX_OBJECTS or total>MAX_TOTAL:raise ValueError('archive catalog budget exhausted')
+        relative=str(path.relative_to(root));pin=sha256(raw).hexdigest();deps=[];external=[];schema=None;state_pin=None
+        if bucket=='pointer' or bucket in BUCKETS and NAME.fullmatch(path.name):
+            v=loads(raw)
+            if not isinstance(v,dict) or canonical(v)!=raw:raise ValueError('canonical archive original required')
+            deps,external=_summary(bucket,v,path.stem);schema=v['schema'];state_pin=v.get('state_bytes_sha256')
+        elif bucket=='root' and path.name=='publication.lock':pass
+        elif not re.fullmatch(r'\.(?:pending|interrupted|state)-[a-f0-9]{32}',path.name):raise ValueError('unclassified archive entry refused')
+        row=dict(id=identity(dict(path=relative,bytes_sha256=pin)),path=relative,bytes=len(raw),bytes_sha256=pin,
+            signature=before,schema=schema,required_paths=deps,external_references=[dict(kind=k,id=v) for k,v in external],
+            state_bytes_sha256=state_pin,retain_until=None)
+        rows.append(row)
+    for path in sorted(entries(root)):
+        guard()
+        if path.name in BUCKETS:
+            _directory(path);directories[path.name]=signature(path)
+            for child in sorted(entries(path)):read(child,path.name)
+        elif path.is_file() or path.is_symlink():read(path,'pointer' if path.name=='current.json' else 'root')
+        else:raise ValueError('unexpected archive directory refused')
+    by_path={r['path']:r for r in rows}
+    if 'current.json' not in by_path:raise ValueError('actual current pointer required')
+    for row in rows:
+        missing=set(row['required_paths'])-by_path.keys()
+        if missing:raise ValueError('missing internal archive dependency: '+sorted(missing)[0])
+        row['dependencies']=[by_path[p]['id'] for p in row['required_paths']]
+        # Confirmation/original records must retain the exact state bytes, not
+        # merely an existing filename with the same claimed semantic identity.
+        if row['state_bytes_sha256'] is not None:
+            states=[by_path[p] for p in row['required_paths'] if p.startswith('objects/')]
+            if len(states)!=1 or states[0]['bytes_sha256']!=row['state_bytes_sha256']:raise ValueError('archive state-byte custody differs')
+    result=dict(schema=SCHEMA,store=str(root),directories=directories,objects=rows,total_bytes=total,
+        current_id=by_path['current.json']['id'],file_inventory_complete=True,internal_paths_closed=True,
+        domain_original_replay_qualified=False,external_consumer_inventory_qualified=False,execution_authorized=False,automatic_actuation=False)
+    result['catalog_id']=identity(result);revalidate(result,guard=guard);return result
+
+
+def revalidate(catalog,*,guard=lambda:None):
+    if catalog['schema']!=SCHEMA or catalog['catalog_id']!=identity({k:v for k,v in catalog.items() if k!='catalog_id'}):raise ValueError('original archive catalog differs')
+    root=Path(catalog['store'])
+    for name,sig in catalog['directories'].items():
+        guard()
+        if signature(root/name)!=sig:raise ValueError('archive directory changed during inventory')
+    for row in catalog['objects']:
+        guard()
+        if signature(root/row['path'])!=row['signature']:raise ValueError('archive original changed after inventory')
+    for name,sig in catalog['directories'].items():
+        guard()
+        if signature(root/name)!=sig:raise ValueError('archive directory changed during final inventory check')
+    return True
+
+
+def protected_plan(catalog,*,now,consumer_roots=None):
+    revalidate(catalog)
+    # No publication expiry is silently promoted into an evidence-retention TTL.
+    rows=[dict(id=r['id'],bytes=r['bytes'],dependencies=r['dependencies'],retain_until=None) for r in catalog['objects']]
+    roots={} if consumer_roots is None else dict(consumer_roots)
+    roots['current_state']=list(dict.fromkeys([catalog['current_id'],*roots.get('current_state',[])]))
+    result=plan_retention(rows,roots=roots,now=now);result.update(catalog_id=catalog['catalog_id'],external_consumer_inventory_qualified=False)
+    result.pop('plan_id');result['plan_id']=identity(result);return result
