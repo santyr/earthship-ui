@@ -12,7 +12,7 @@ export function parseHash(hash) {
     .trim()
     .replace(/^#\/?/, '');
   if (name === 'household' || name === 'ventilation') return 'earthship';
-  if (name === READ_ONLY_SUMMARY_ROUTE) return name;
+  if (name === READ_ONLY_SUMMARY_ROUTE || name === 'shared-weather') return name;
   return ROUTES.includes(name) ? name : DEFAULT_ROUTE;
 }
 
