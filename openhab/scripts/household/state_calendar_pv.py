@@ -41,7 +41,7 @@ def calendar_pv_projection(state,*,now,days=10,timezone='America/Denver',distrib
                 status='available' if complete else 'unavailable',reason=None if complete else 'selected_product_unavailable_or_expired' if selected is None else 'incomplete_selected_interval_coverage',
                 potential_kwh=supported if complete else None,covered_kwh=supported,covered_intervals=slices))
     result=dict(schema='earthship-selected-calendar-pv/v1',state_id=s['state_id'],snapshot_id=s['snapshot']['snapshot_id'],
-        bundle_id=None if b is None else b['bundle_id'],scenario_id=None if b is None else b['scenario_id'],
+        input_snapshot_id=None if b is None else b['input_snapshot_id'],bundle_id=None if b is None else b['bundle_id'],scenario_id=None if b is None else b['scenario_id'],
         product_id=None if p is None else p['product_id'],issued_at=None if b is None else b['origin'],
         valid_until=None if p is None else min((b['valid_until'],p['valid_until']),key=clock),evaluated_at=now,
         timezone=timezone,energy_domain='array_dc_potential',unit='kWh',distribution=distribution,

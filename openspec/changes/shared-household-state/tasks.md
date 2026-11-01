@@ -711,3 +711,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Preserve remaining/full-day scope, clipped native energy and separate covered-only energy; withhold daily totals without full coverage. Withdraw all numeric coverage on expiry or applicability loss without rebasing clocks.
 - [x] Pass 31 affected checks plus four semantic-refusal cases; verify actual 06:45:15 state conserves 3.328031657725502 kWh and correctly withholds a whole remaining-day result on the 25-hour Denver day. Publish no operational projection or forecast.
 - [ ] Integrate the identified operational calendar reader and qualified extended intervals, confirmed daily publication/scoring handoff and geometry ownership before daily producer retirement/full S18/S19/S21 acceptance.
+
+## Existing daily API shared-state reader migration
+
+- [x] Project the existing daily-PV endpoint from committed selected intervals in shared mode, preserving legacy fixed-cache behavior in explicit rollback mode. Fail closed on unavailable/expired/corrupt shared state without independent daily fallback.
+- [x] Add bounded v5 reader with state/current snapshot/original forecast input snapshot/bundle/scenario/product lineage, original issue/expiry/horizon and explicit partial coverage. Preserve existing parser versions and distinguish selected-interval tooltip semantics.
+- [x] Pass 32 affected new/legacy daily/API/root-reader checks plus exact 23-/25-hour midnight case; all ten dates agree with backend projection on retained actual original state without reissuing clocks.
+- [ ] Isolate/package UI-only reader changes on selected 743809c, build and privately qualify daily API/ordinary pages, select and verify live behavior. Preserve independent daily scorer/geometry dependencies until their separate migration and full retirement gates pass.

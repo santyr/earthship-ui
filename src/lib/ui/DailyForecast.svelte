@@ -14,6 +14,7 @@
   );
 
   function pvTitle(pv) {
+    if (dailyPv?.schema === 'earthship-daily-pv-potential/v5') return `Selected interval array DC potential before battery acceptance and demand limits; ${pv.scope === 'remaining' ? 'remaining day' : 'full day'}, ${pv.fromAt} through ${pv.throughAt}. Bundle ${dailyPv.bundleId}.`;
     if (dailyPv?.schema === 'earthship-daily-pv-potential/v4') {
       const adjusted = ['native_components_only', 'mixed_native_and_raw_fallback'].includes(pv.calibrationScope);
       return 'Experimental native solar components; ' + (adjusted ? 'electrical adjustment on native segments only; raw fallback segments unchanged. ' : 'raw component or total-only fallback. ')
