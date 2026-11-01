@@ -1,18 +1,48 @@
 #!/usr/bin/env python3
-"""Bounded read-only source inspection and isolated shadow rehearsal. No live writes."""
+"""Read-only retention inspection or isolated shadow rehearsal. No live writes."""
 import argparse,json,os
 from pathlib import Path
 from datetime import datetime,timezone
 from household.codec import canonical,loads,identity
-from household.state_cycle import assemble_cycle_state
-from household.state_publication import publish_household_state,read_current
 from household_observation import _private_file
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--plan',type=Path);p.add_argument('--energy',type=Path);p.add_argument('--component',type=Path)
-    p.add_argument('--producer-revision',required=True);p.add_argument('--current-selected',action='store_true');p.add_argument('--shadow-store',type=Path,required=True)
+    p.add_argument('--producer-revision');p.add_argument('--current-selected',action='store_true');p.add_argument('--shadow-store',type=Path)
+    p.add_argument('--retention-store',type=Path)
+    p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
+    p.add_argument('--analytics-row-id',type=int,action='append')
+    p.add_argument('--retention-report-dir',type=Path)
     a=p.parse_args(argv);os.umask(0o077)
+    if a.retention_store:
+        if any([a.producer_revision,a.current_selected,a.plan,a.energy,a.component,a.shadow_store]):p.error('retention inspection and shadow assembly are separate modes')
+        if bool(a.analytics_snapshot)!=bool(a.analytics_snapshot_sha256) or a.analytics_row_id is not None and a.analytics_snapshot is None:p.error('explicit snapshot and byte pin required for analytics roots')
+        if a.analytics_snapshot_sha256 is not None and (len(a.analytics_snapshot_sha256)!=64 or any(c not in '0123456789abcdef' for c in a.analytics_snapshot_sha256)):
+            p.error('analytics snapshot byte pin must be a lowercase SHA-256 digest')
+        from household.state_archive_catalog import capture,protected_plan
+        from household.state_archive_analytics import bind_analytics_consumers,protected_analytics_plan
+        catalog=capture(a.retention_store);binding=None
+        if a.analytics_snapshot is not None:
+            binding=bind_analytics_consumers(catalog,snapshot_path=a.analytics_snapshot,snapshot_sha256=a.analytics_snapshot_sha256,row_ids=a.analytics_row_id)
+        now=datetime.now(timezone.utc).isoformat()
+        plan=protected_plan(catalog,now=now) if binding is None else protected_analytics_plan(catalog,binding,now=now)
+        if a.retention_report_dir:
+            report=a.retention_report_dir.absolute();store=a.retention_store.absolute();live=Path.home()/'.local/state/household-intel'
+            if (report.resolve()!=report or report==store or store in report.parents or report in store.parents
+                    or report==live or live in report.parents):raise ValueError('isolated new audit report namespace required')
+            report.mkdir(mode=0o700)
+            for name,value in [('CATALOG.json',catalog),('PLAN.json',plan),*([('ANALYTICS_BINDING.json',binding)] if binding is not None else [])]:
+                with (report/name).open('xb') as stream:stream.write(canonical(value))
+        print(json.dumps(dict(schema='earthship-state-retention-audit/v1',assessed_at=now,catalog_id=catalog['catalog_id'],objects=len(catalog['objects']),bytes=catalog['total_bytes'],
+            plan_id=plan['plan_id'],analytics_binding_id=None if binding is None else binding['binding_id'],analytics_snapshot_at=None if binding is None else binding['snapshot_at'],
+            analytics_rows=0 if binding is None else len(binding['selected_rows']),analytics_snapshot_claims_complete=False if binding is None else binding['snapshot_claims_complete'],
+            collection_candidates=len(plan['collection_candidates']),execution_authorized=False,live_database_inventory_qualified=False,production_changed=False,automatic_actuation=False)))
+        return 0
+    if any([a.analytics_snapshot,a.analytics_snapshot_sha256,a.analytics_row_id,a.retention_report_dir]):p.error('retention options require an explicit retention store')
+    if not a.producer_revision or not a.shadow_store:p.error('shadow rehearsal requires producer revision and isolated shadow store')
+    from household.state_cycle import assemble_cycle_state
+    from household.state_publication import publish_household_state,read_current
     target=a.shadow_store.absolute()
     # Shadow rehearsal cannot overwrite the operational household-intel namespace.
     live=Path.home()/'.local/state/household-intel'

@@ -947,3 +947,11 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Verify backend automatic rollback and subsequent forward activation after correcting child-scope output readback; preserve every attempt and original row. Observe later successful ordinary acquisition/publisher invocations and unchanged selected source bytes, separately from explicit starts.
 - [x] Retain the complete two-row shared-publication database snapshot at its observed clock with matching original state files, exact hashes/copies and parent identities, through a bounded read-only repeatable-read transaction without lifecycle inference or collection.
 - [ ] Observe the hourly quality timer, qualify full paired UI/backend rollback and forward recovery, integrate continuing database roots into retention tracking, and complete full consumer/retirement/remaining S00–S22 acceptance.
+
+## Analytics paired recovery and retained database roots
+
+- [x] Exercise actual prior UI/v5 rollback and reader-first selected UI/v6 recovery; verify real Item schemas, selected configuration byte restoration and unchanged limits/timers, retaining original database rows. Pass forward live browser identity checks at both target sizes.
+- [x] Observe the original hourly quality timer's 20:20:06 UTC invocation: exit 0/Routine, shared committed-state basis and all four components healthy; retain child-scope output separately from parent service metadata.
+- [x] Bind the exact six-row frozen database snapshot into the existing catalog/planner through explicit analytics publication roots. Reproduce projection/original/copy/custody identities and reject detached proofs without inference or collection.
+- [x] Qualify the existing audit CLI against 2,046 live archive files / 298,098,714 bytes, retaining every node and zero collection candidates. Pass 114 covering checks; retain the malformed-pin refusal and concurrent-publication scan refusal before corrected retries.
+- [ ] Complete continuing bounded database consumer discovery, other domain roots, approved lifecycle and race-safe collection/recovery; finish the remaining consumer migrations, retirement and every full-plan requirement.
