@@ -223,3 +223,15 @@ S00–S22 requirements remain normative.
 Publication/acquisition-owner integration, original emission custody, live
 condition-rich selection, diagnostic consumers, rollback and redundant weather
 producer retirement remain open. See `docs/operations/household-state-selected-weather.md`.
+
+## Common publisher weather ownership and original custody
+
+- [x] Add an opt-in existing-config weather owner that reuses native near-weather/outdoor acquisition, checks the same reviewed site and model profile, and selects extended originals at the native cutoff without another acquisition or model registry.
+- [x] Prepare once for partial/final shared publication; bind the public producer revision and preserve energy when selected weather is unavailable or its optional preparation budget expires.
+- [x] Retain bounded lossless originals before the public pointer, sharing the existing writer lock and total byte/object quota; add separately identified actual shared-root readback receipts without fabricating OpenHAB emissions or renewing clocks.
+- [x] Add exact-runtime cold numerical replay and verify fitted originals, failed-commit/confirmation paths, combined quota enforcement, source/site/refusal and no-acquisition contracts through the retained test runs.
+- [ ] Reconcile the actual selected weather runtime/profile as one source authority, stage parser-compatible UI and shadow worker, then observe real phase-bearing enriched publication/custody, live strict weather readers, scoring and reverse rollout.
+
+Source contract and explicit activation/scoring/retention boundaries are in
+`docs/operations/household-state-weather-owner.md`. This advances S07/S08 source
+implementation; full S00–S22 scope remains open.
