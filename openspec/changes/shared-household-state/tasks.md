@@ -551,3 +551,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Reuse existing bounded loopback transport primitives; preflight file ownership/type/tag and channel absence, limit state size to 16 KiB and expose only the fixed Item state update/readback path.
 - [x] Pass 24 transport/delivery/projection checks, including preflight refusal, arbitrary Item refusal, channel refusal, size bounds, exact endpoint method and source-state continuity.
 - [ ] Install/verify Item parser/provider and connect the existing publisher under unchanged budgets; verify natural publication and migrate consumers before S19 completion.
+
+- [x] Install only the new absent observational Item at 04:50:19 UTC, preserving all existing Items/state. Correct installation umask from 0600 to standard 0644 after OpenHAB reports unreadable CREATE; retain exact source bytes and fix installer mode handling.
+- [x] Verify actual parsed file-owned String/tag and no channel link at 04:50:52 UTC through the new transport's two-request/ten-second read-only preflight. No Item state update or publisher connection yet.
+- [ ] Wire projection transport to the existing publisher under explicit opt-in, qualify source/profile/original replay and natural publication; preserve all current limits and remaining consumer migrations.
