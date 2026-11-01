@@ -56,3 +56,45 @@ The separate held-input/client-clock expiry proof applies to the identical
 selected summary route. This migration adds no new numerical or control owner.
 Earthship/weather MainUI consumers, complete dynamic/import/API inventory,
 algorithm migration, retirement and all remaining full-plan gates stay open.
+
+## Earthship consumer publication
+
+The original Earthship and Weather page definitions were captured at
+06:21:14 UTC with exact bytes/hashes. Source 303c83f adds the fixed Earthship
+transformation, preserving every component except the isolated legacy thermal
+advisory and the reactive Free Cooling card configuration. The old advisory
+column is replaced by a separate full-width shared summary row. The former
+Open vents instruction becomes a signed measured indoor-minus-outdoor
+Fahrenheit difference, with ventilation effects explicitly unqualified.
+Malformed/missing/Celsius values are unavailable, not zero; signed values,
+real zero and decimal Fahrenheit values remain supported. No control or
+analyzer for other measurements is modified.
+
+The existing UI endpoint published this page at 06:23:06–06:23:08 UTC after
+comparing its complete current definition against the retained original. Full
+GET readback matched the prepared component. Both the private preview and
+actual live page passed at 1340×800 and 1280×720: one real wrapper/frame, same
+served bundle identity, no legacy thermal/weather forecast subscriptions, no
+JavaScript errors, no overflow, no HTTP/console errors, no Item/device mutations.
+Existing read-only event subscription POSTs remain allowed; cleanup aborts are
+retained as diagnostics. The measured-difference text was present and the old
+Open vents instruction absent. Preview and live screenshots were inspected.
+
+Evidence is under `artifacts/shared-mainui-home-weather-20261101.local/`:
+CAPTURE.json, earthship-original.json, PREPARED_COMPONENT.json, REVIEW.json,
+PREVIEW_BROWSER.json, PUBLICATION.json, published-page.json, LIVE_BROWSER.json
+and live-*.png. Initial preview artifacts are retained separately before
+strengthening the temperature-value parser. Rollback uses earthship-original
+through the fixed endpoint with a guard against changes since published-page;
+never overwrite later user edits. No service restart or numerical/model change
+was required.
+
+Weather page page_69e95753c4 remains unmigrated: its Today/Tomorrow/7-Day
+cards reference legacy temperature/high/low/precipitation/UV Items. Its measured
+weather, solar geometry, feed health and analyzer functions must be preserved.
+The existing validated selectSharedWeather reader already offers same-bundle
+weather with independent use-time expiry; a weather-specific read-only view
+should reuse it before replacing these cards. Substituting the current
+energy/thermal-only summary would lose weather functionality and is not an
+acceptable completion of that migration. Full consumer inventory, algorithm
+migration and remaining plan gates remain open.

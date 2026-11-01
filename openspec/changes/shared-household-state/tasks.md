@@ -670,4 +670,5 @@ rule, timer, Item or equipment state was changed.
 - [x] Capture both remaining page definitions through bounded read-only API requests; preserve original bytes/hashes.
 - [x] Prepare fixed Earthship transformation removing the independent legacy thermal advisory, adding the selected shared summary and replacing reactive vent instructions with a measured temperature difference. Preserve all other content and control authority exactly.
 - [x] Pass immutable-input/layout/control refusal and signed/zero/decimal/missing/malformed/unit expression cases. Pass private real-MainUI preview at both tablet sizes, exact served bundle and no legacy advisory subscriptions; inspect screenshot.
-- [ ] Guard publication against concurrent edits, verify complete readback, and qualify actual live Earthship tablet rendering; Weather page forecast migration remains separate.
+- [x] Guard publication against concurrent edits, verify complete readback, and qualify actual live Earthship tablet rendering at both sizes with measured difference and same served bundle; no legacy advice subscriptions or mutations.
+- [ ] Reuse validated selectSharedWeather in an expiry-safe read-only weather view, preserving Today/Tomorrow/outlook capabilities before guarded Weather page migration. Continue remaining full-plan gates.
