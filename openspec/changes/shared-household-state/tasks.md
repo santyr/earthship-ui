@@ -995,3 +995,5 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Pass 84 affected source checks; qualify a genuine 21:55:15 UTC issue and cold-replay exact receipt bytes/clocks from its retained 59-entry source/runtime package, with every loaded project module from that package.
 - [x] Retain the earlier candidate's mature one-hour BMS diagnostic and immutable scorer replay, explicitly preserving its missing historical companion binding and prospective first-hour load exclusion.
 - [ ] Qualify worker source selection, replay dispatch and retention roots; observe ordinary candidate capture, integrate actual outcome dispatch and chronological comparisons, then pass promotion/rollback and all remaining full-plan gates.
+
+- [x] Observe the fully retained 20:55:15 candidate's mature one-hour endpoint with all 166 original runtime pins and companion custody verified; retain actual BMS/configuration/scorer inputs and exact replay. Nominal error -1.7528 pp is worse than hold-initial -1.0 pp; no promotion or multiday accuracy claim follows from this single endpoint.
