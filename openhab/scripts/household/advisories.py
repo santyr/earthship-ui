@@ -70,7 +70,17 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     if selected is not None:advice_until=min(clock(advice_until),clock(selected['valid_until'])).isoformat()
     if policy_active and policy.get('valid_until'):advice_until=min(clock(advice_until),clock(policy['valid_until'])).isoformat()
     if measured and measured['fresh'] and measured['value'] is not None and measured['value']<=12:advice_until=min(clock(advice_until),clock(field['valid_until'])).isoformat()
-    outlook=energy_outlook([] if storage is None else ([{'at':storage['origin'],'soc_pct':storage['initial_value']}] if storage['initial_value'] is not None else [])+[{'at':r['end'],'soc_pct':r['value']} for r in storage['intervals']],measured_soc=measured,policy=policy.get('energy',{}) if policy_active else {},now=now,valid_until=advice_until,previous=None if previous_report is None else previous_report.get('outlook'),issue_id=identity({'origin':forecast_bundle['origin'],'input_snapshot_id':forecast_bundle['input_snapshot_id']}))
+    # A delivery's timestamp spelling must not create an independent issue.
+    # Version history conservatively: old opaque IDs cannot prove distinct UTC
+    # issues under this rule, so retain severity but restart pending improvement.
+    issue_prefix='forecast_issue_utc_v1:'
+    issue_id=issue_prefix+identity({'origin':clock(forecast_bundle['origin']).isoformat(),'input_snapshot_id':forecast_bundle['input_snapshot_id']})
+    previous_outlook=None if previous_report is None else previous_report.get('outlook')
+    if previous_outlook is not None:
+        prior_issues=previous_outlook.get('improvement_issues',[])
+        if any(not isinstance(v,str) or not v.startswith(issue_prefix) for v in prior_issues) or previous_outlook.get('improvement_started_at') and not prior_issues:
+            previous_outlook={**previous_outlook,'improvement_started_at':None,'improvement_issues':[]}
+    outlook=energy_outlook([] if storage is None else ([{'at':storage['origin'],'soc_pct':storage['initial_value']}] if storage['initial_value'] is not None else [])+[{'at':r['end'],'soc_pct':r['value']} for r in storage['intervals']],measured_soc=measured,policy=policy.get('energy',{}) if policy_active else {},now=now,valid_until=advice_until,previous=previous_outlook,issue_id=issue_id)
     if outlook['status']=='actual_critical':
         selected=None;suggestions=[];reasons.append('fresh_measured_critical_precedes_scenarios')
         if clock(now)<clock(advice_until):suggestions=[{'text':'Battery charge is critically low; preserve essential loads and defer discretionary use.','domains':['energy']}]
