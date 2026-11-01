@@ -9,7 +9,7 @@ from household.codec import canonical,identity
 from household.cycle_weather import cycle_weather_runtime
 from household.weather_blob_storage import encode as encode_storage
 from household.weather_originals import encode_weather_original,read_weather_original,replay_weather_original,confirm_weather_publication
-from household.state_fields import build_household_snapshot
+from household.state_fields import build_household_snapshot,clock
 from household.state_publication import assemble_household_state,publish_household_state,read_current
 from household.forecast_contracts import seal_bundle
 from weather_learning.production_worker import runtime_manifest
@@ -124,3 +124,61 @@ def test_missing_blob_withholds_custody_without_erasing_published_state(tmp_path
     with pytest.raises(FileNotFoundError):
         confirm_weather_publication(state,store=tmp_path,now=state['published_at'],guard=lambda:None,maximum_store_bytes=16*1024**2)
     assert not list((tmp_path/'weather-emissions').glob('*.json'))
+
+
+
+def test_shared_emission_predeclares_only_actual_future_hourly_targets(tmp_path,custody):
+    from household.weather_score_targets import declare_shared_weather_targets,POLICY_ID
+    state,evidence=custody;weather=state['forecast']['weather']
+    publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None,weather_evidence=evidence)
+    receipt=confirm_weather_publication(state,store=tmp_path,now=state['published_at'],guard=lambda:None,maximum_store_bytes=16*1024**2)
+    assert receipt['schema']=='earthship-confirmed-shared-weather-emission/v2'
+    assert receipt['score_policy_id']==POLICY_ID and 0<len(receipt['score_rows'])<=48
+    assert len(receipt['published_rows'])>=len(receipt['score_rows'])
+    assert {r['row_sha256'] for r in receipt['score_rows']}<={r['row_sha256'] for r in receipt['published_rows']}
+    for ref in receipt['score_rows']:
+        assert clock(ref['at'])>clock(receipt['confirmed_at'])
+    changed=deepcopy(weather);changed['detail']['days'][0]['hours'][0]['tempF']+=1
+    with pytest.raises(ValueError,match='differs'):declare_shared_weather_targets(evidence,changed,confirmed_at=state['published_at'])
+
+
+
+def test_shared_emission_reader_checks_original_state_and_declared_membership(tmp_path,custody):
+    from household.shared_weather_emissions import read_shared_weather_emission
+    state,evidence=custody
+    publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None,weather_evidence=evidence)
+    receipt=confirm_weather_publication(state,store=tmp_path,now=state['published_at'],guard=lambda:None,maximum_store_bytes=16*1024**2)
+    assert read_shared_weather_emission(tmp_path,receipt['emission_id'])==(receipt,state,evidence)
+    bad=deepcopy(receipt);bad['score_rows']=[];bad['emission_id']=identity({k:v for k,v in bad.items() if k!='emission_id'})
+    p=tmp_path/'weather-emissions'/(bad['emission_id']+'.json');p.write_bytes(canonical(bad));p.chmod(0o600)
+    with pytest.raises(ValueError,match='declaration'):read_shared_weather_emission(tmp_path,bad['emission_id'])
+
+
+
+def test_shared_scoring_uses_predeclared_original_and_mature_observation(tmp_path,custody,monkeypatch):
+    from household.shared_weather_scoring import score_shared_weather
+    from weather_learning.marginal_outcomes import temperature_observation
+    from learning_fixtures import receipt as temperature_receipt,EPOCH
+    state,evidence=custody
+    publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None,weather_evidence=evidence)
+    emission=confirm_weather_publication(state,store=tmp_path,now=state['published_at'],guard=lambda:None,maximum_store_bytes=16*1024**2)
+    target=next(r for r in emission['score_rows'] if r['kind']=='temperature');at=clock(target['at'])
+    observation=temperature_observation(temperature_receipt(at,celsius=12),target=at,acquired_at=at+timedelta(minutes=3),sensor_epoch=EPOCH,observation_policy_sha256='c'*64)
+    args=dict(emission_id=emission['emission_id'],row_sha256=target['row_sha256'],observation=observation)
+    def inference_forbidden(*a,**k):raise AssertionError('scoring must not run forecast inference')
+    monkeypatch.setattr('weather_learning.production_forecast.prepare_production_forecast',inference_forbidden)
+    scored=score_shared_weather(tmp_path,**args,assessed_at=(at+timedelta(minutes=3)).isoformat())
+    assert scored['status']=='scored' and scored['publication_target']=='household_shared_state'
+    assert scored['raw']['absolute_error']==2 and scored['local'] is not None
+    assert not scored['model_retrained'] and scored['issued_prediction_used']
+    with pytest.raises(ValueError,match='mature'):score_shared_weather(tmp_path,**args,assessed_at=(at+timedelta(minutes=2)).isoformat())
+    with pytest.raises(ValueError,match='predeclared'):score_shared_weather(tmp_path,**{**args,'row_sha256':'f'*64},assessed_at=(at+timedelta(minutes=3)).isoformat())
+
+    changed_epoch='00000000-0000-4000-8000-000000000009'
+    changed_observation=temperature_observation(temperature_receipt(at,celsius=12,epoch=changed_epoch),target=at,acquired_at=at+timedelta(minutes=3),sensor_epoch=changed_epoch,observation_policy_sha256='c'*64)
+    changed=score_shared_weather(tmp_path,**{**args,'observation':changed_observation},assessed_at=(at+timedelta(minutes=3)).isoformat())
+    assert changed['status']=='observation_cohort_mismatch' and changed['raw'] is None and changed['local'] is None
+    legacy={k:v for k,v in emission.items() if k not in ('score_policy_id','evaluation_population','published_rows','score_rows','emission_id')}
+    legacy['schema']='earthship-confirmed-shared-weather-emission/v1';legacy['emission_id']=identity(legacy)
+    path=tmp_path/'weather-emissions'/(legacy['emission_id']+'.json');path.write_bytes(canonical(legacy));path.chmod(0o600)
+    with pytest.raises(ValueError,match='not predeclared'):score_shared_weather(tmp_path,**{**args,'emission_id':legacy['emission_id']},assessed_at=(at+timedelta(minutes=3)).isoformat())

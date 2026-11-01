@@ -171,10 +171,12 @@ def confirm_weather_publication(state,*,store,now,guard,maximum_store_bytes):
         if current!=state:raise ValueError('actual current state readback required for weather emission')
         if not clock(state['published_at'])<=clock(now)<clock(weather['valid_until']):raise ValueError('actual weather confirmation clock required')
         original=read_weather_original(root,weather);raw=canonical(state)
-        receipt=dict(schema='earthship-confirmed-shared-weather-emission/v1',state_id=state['state_id'],bundle_id=state['forecast']['bundle_id'],
+        receipt=dict(schema='earthship-confirmed-shared-weather-emission/v2',state_id=state['state_id'],bundle_id=state['forecast']['bundle_id'],
             weather_id=weather['weather_id'],production_issue_id=weather['production']['issue_id'],evidence_id=original['evidence_id'],
             state_bytes_sha256=sha256(raw).hexdigest(),root_published_at=state['published_at'],confirmed_at=now,
             issued=True,publication_target='household_shared_state',local_coverage_qualified=False,probability_claim=False,automatic_actuation=False)
+        from .weather_score_targets import declare_shared_weather_targets
+        receipt.update(declare_shared_weather_targets(original,weather,confirmed_at=now))
         receipt['emission_id']=identity(receipt);encoded=canonical(receipt);path=root/'weather-emissions'/(receipt['emission_id']+'.json')
         if path.parent.exists():recover_pending_links(path.parent,maximum=MAX_ORIGINAL)
         try:existing=_private_file(path,MAX_ORIGINAL)[0]
