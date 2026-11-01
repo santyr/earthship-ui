@@ -177,9 +177,11 @@
                   <div><dt>PV {day.date} ({day.scope === 'remaining' ? 'remaining' : 'full day'})</dt><dd>{metric(day.potential_kwh, ' kWh')}</dd></div>
                 {/each}
                 {#if shared.storage}
+                  {#if Number.isFinite(shared.storage.horizon_hours)}<div><dt>Storage forecast horizon</dt><dd>{shared.storage.horizon_hours} hours</dd></div>{/if}
                   <div><dt>Predicted low SoC</dt><dd>{metric(shared.storage.minimum, '%')}</dd></div>
                 {/if}
                 {#if shared.thermal}
+                  {#if Number.isFinite(shared.thermal.horizon_hours)}<div><dt>Thermal forecast horizon</dt><dd>{shared.thermal.horizon_hours} hours</dd></div>{/if}
                   <div><dt>{shared.thermal.entity_id === 'hallway' ? 'Hallway' : 'Home'} forecast range</dt><dd>{metric(shared.thermal.minimum, '°F')} – {metric(shared.thermal.maximum, '°F')}</dd></div>
                 {/if}
               </dl>

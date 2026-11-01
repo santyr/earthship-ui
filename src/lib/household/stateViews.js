@@ -20,25 +20,43 @@ export function sharedThermalForecast(state,nowMs){
 }
 export function sharedStorageForecast(state,nowMs){
  const p=selectForecastProduct(state,{product:'reported_soc',nowMs});
- if(!p||p.initial_value===null)return null;
- return {source:'shared_selected_baseline',basis:'Shared selected forecast · conditional nominal storage',issuedAtMs:Date.parse(p.origin),validUntilMs:Date.parse(p.valid_until),
-  points:[[Date.parse(p.origin),p.initial_value],...p.intervals.map(r=>[Date.parse(r.end),r.value])]};
+ if(!p||p.entity_id!=='battery_bank'||p.physical_scope!=='nominal_storage'||p.unit!=='percent'||p.temporal_kind!=='point'
+  ||!Number.isFinite(p.initial_value)||p.initial_value<0||p.initial_value>100||Date.parse(p.available_at)>nowMs)return null;
+ const origin=Date.parse(p.origin),end=Date.parse(p.horizon_end),hours=(end-origin)/3600000;
+ if(![24,72].includes(hours)||p.intervals.length!==hours||p.intervals.some((r,i)=>Date.parse(r.start)!==origin+i*3600000
+  ||Date.parse(r.end)!==origin+(i+1)*3600000||!Number.isFinite(r.value)||r.value<0||r.value>100))return null;
+ const view={source:'shared_selected_baseline',basis:'Shared selected forecast · conditional nominal storage',issuedAtMs:origin,validUntilMs:Date.parse(p.valid_until),
+  points:[[origin,p.initial_value],...p.intervals.map(r=>[Date.parse(r.end),r.value])]};
+ return hours===24?view:{...view,schema:'earthship-shared-storage-display/v2',horizonHours:72,horizonEndMs:end,
+  stateId:state.state_id,bundleId:state.forecast.bundle_id,productId:p.product_id};
+}
+
+function rollingEnergy(product,origin,end){
+ if(!product||product.temporal_kind!=='interval_total'||product.unit!=='kWh'||Date.parse(product.origin)!==origin)return null;
+ let cursor=origin,total=0;const rows=[];
+ for(const r of product.intervals){
+  const start=Date.parse(r.start),stop=Date.parse(r.end);
+  if(start!==cursor||!Number.isFinite(stop)||stop<=start||!Number.isFinite(r.value)||r.value<0)return null;
+  const through=Math.min(stop,end),value=through===stop?r.value:r.value*(through-start)/(stop-start);
+  rows.push({start,value});total+=value;cursor=stop;
+  if(stop>=end)return {total,rows};
+ }
+ return null;
 }
 export function sharedEnergyForecast(state,nowMs){
  const pv=selectForecastProduct(state,{product:'potential_pv',nowMs});
- if(!pv)return null;
+ if(!pv||pv.entity_id!=='pv_array'||pv.physical_scope!=='array_dc')return null;
  const captured=selectForecastProduct(state,{product:'captured_pv',nowMs});
  const formatter=new Intl.DateTimeFormat('en-US',{timeZone:HOUSEHOLD_TIMEZONE,hour:'numeric',minute:'2-digit'});
  const remainingProduct=selectForecastProduct(state,{product:'remaining_day_potential_pv',nowMs});
  const remaining=remainingProduct?remainingProduct.intervals.reduce((sum,r)=>sum+r.value,0):null;
- const origin=Date.parse(pv.origin),end=origin+24*3600000,buckets=new Map();let total=0;
- for(const r of pv.intervals){
-  const t=Date.parse(r.start),through=Math.min(Date.parse(r.end),end);
-  if(t>=end||through<=t)continue;
-  const value=r.value*(through-t)/(Date.parse(r.end)-t);total+=value;
-  const index=Math.floor((t-origin)/(3*3600000));buckets.set(index,(buckets.get(index)??0)+value);
+ const origin=Date.parse(pv.origin),end=origin+24*3600000,buckets=new Map(),window=rollingEnergy(pv,origin,end);
+ if(!window)return null;
+ const total=window.total;
+ for(const {start,value} of window.rows){
+  const index=Math.floor((start-origin)/(3*3600000));buckets.set(index,(buckets.get(index)??0)+value);
  }
- const cap=captured?captured.intervals.reduce((sum,r)=>sum+r.value,0):null;
+ const cap=captured?.entity_id==='pv_array'&&captured.physical_scope==='modeled_capture'?rollingEnergy(captured,origin,end)?.total??null:null;
  const max=Math.max(1,...buckets.values());
  return {issuedAt:pv.origin,potentialRemainingTodayKwh:remaining,potential24hKwh:total,captured24hKwh:cap,
   curtailment24hKwh:cap===null?null:Math.max(0,total-cap),curtailmentPct:cap===null?null:total>0?Math.max(0,total-cap)/total*100:0,

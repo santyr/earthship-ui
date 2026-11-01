@@ -101,11 +101,11 @@ export function selectHouseholdDomain(state,{domain,nowMs=Date.now()}={}){
 export function selectForecastProduct(state,{product,scenarioId,start,end,nowMs=Date.now()}={}){
  const b=state?.forecast;
  if(state?.applicability?.products?.[product]?.available===false)return null;
- if(!b||Date.parse(b.valid_until)<=nowMs||scenarioId!==undefined&&scenarioId!==b.scenario_id)return null;
+ if(!Number.isFinite(nowMs)||!b||Date.parse(b.available_at)>nowMs||Date.parse(b.valid_until)<=nowMs||scenarioId!==undefined&&scenarioId!==b.scenario_id)return null;
  const matches=b.products.filter(p=>p.target===product);
  if(matches.length!==1)return null;
  const p=matches[0];
- if(p.quality==='unavailable'||Date.parse(p.valid_until)<=nowMs)return null;
+ if(p.quality==='unavailable'||Date.parse(p.available_at)>nowMs||Date.parse(p.valid_until)<=nowMs)return null;
  if(p.temporal_kind!=='point'&&((start&&!p.intervals.some(r=>Date.parse(r.start)===Date.parse(start)))||(end&&!p.intervals.some(r=>Date.parse(r.end)===Date.parse(end)))))return null;
  if(start&&Date.parse(start)<Date.parse(p.origin)||end&&Date.parse(end)>Date.parse(p.horizon_end))return null;
  return {...p,intervals:p.intervals.filter(r=>(!start||Date.parse(r.start)>=Date.parse(start))&&(!end||Date.parse(r.end)<=Date.parse(end)))};
