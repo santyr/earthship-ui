@@ -297,6 +297,100 @@
       "whole_rule_and_import_inventory_complete": false,
       "physical_feedback_qualified": false,
       "equipment_commands_sent": false
+    },
+    {
+      "uid": "mppt60_native_status_mapper",
+      "rule_sha256": "3cb73f2e9cc6f635ddb41adebeb1297afcfd56f1028f025958d50cef4aa60436",
+      "source_acquired_at": "2026-11-01T04:45:35.475497+00:00",
+      "review_scope": "complete captured DSL mapper",
+      "classification": "observational_native_enum_mapper_retained",
+      "reads": [
+        "MPPT60_Native_ChargerStatusCode"
+      ],
+      "writes": [
+        {
+          "item": "ChargerStatus",
+          "operation": "postUpdate"
+        }
+      ],
+      "commands": [],
+      "native_codes": [
+        768,
+        769,
+        770,
+        771,
+        772,
+        773,
+        774,
+        775,
+        776,
+        777,
+        778,
+        779,
+        780,
+        781,
+        782,
+        783,
+        784,
+        785,
+        786,
+        787,
+        788
+      ],
+      "model_context_supported_codes": [
+        768,
+        769,
+        770,
+        771,
+        772,
+        773,
+        774,
+        775,
+        776
+      ],
+      "other_codes": "retained in original input; explicit unsupported context, no inferred acceptance/completion",
+      "shared_projection_consumed": false,
+      "forecast_item_consumed": false,
+      "equipment_commands_sent": false
+    },
+    {
+      "uid": "hex_night_load_override",
+      "rule_sha256": "c8ebfeef3bb2a6cf8f229d313be5bfd9892888bdeb616a2ecf1805f4bc2f0d99",
+      "source_acquired_at": "2026-11-01T04:45:35.475497+00:00",
+      "review_scope": "four residual getItem arguments and device-selection guards",
+      "classification": "protected_control_owner_retained",
+      "resolved_dynamic_calls": [
+        {
+          "line": 194,
+          "resolution": "state helper reads fixed override/provider Items and validated DEVICE_ITEMS values"
+        },
+        {
+          "line": 592,
+          "resolution": "ON_MATRIX fixed dishwasher OFF and Shureflo OFF"
+        },
+        {
+          "line": 596,
+          "resolution": "OFF_MATRIX fixed Shureflo ON"
+        },
+        {
+          "line": 856,
+          "resolution": "DEVICE_ITEMS lookup after parseDeviceRequest own-key membership validation"
+        }
+      ],
+      "command_targets": [
+        "Dish_Washer_Power",
+        "ShurefloPump_Power",
+        "Goat_Plugs_Outlet1_Switch"
+      ],
+      "external_request_selects_arbitrary_item": false,
+      "device_membership_guard_line": 279,
+      "shared_projection_consumed": false,
+      "forecast_item_consumed": false,
+      "migration_decision": "retain request/result/ledger and override owner; shared advice does not acquire this authority",
+      "remaining_dynamic_getItem_sites": 0,
+      "whole_rule_and_import_inventory_complete": false,
+      "physical_feedback_qualified": false,
+      "equipment_commands_sent": false
     }
   ],
   "rule_ast_candidate_observation": {
@@ -304,10 +398,10 @@
     "original_bytes_sha256": "4d12a4576a4d04d90a1e2e42f14e0b720a2f2cf5d36e42bb18f1198edad5e0ba",
     "parser_version": "8.17.0",
     "installed_rules": 44,
-    "getItem_calls": 70,
-    "candidate_resolved_calls": 67,
-    "unresolved_calls": 3,
-    "unsupported_modules": 2,
+    "getItem_calls": 85,
+    "candidate_resolved_calls": 78,
+    "unresolved_calls": 7,
+    "unsupported_modules": 1,
     "complete": false,
     "limitations": [
       "Bounded context-insensitive candidate analysis; source review remains required.",
@@ -317,8 +411,37 @@
     "scripts_executed": false,
     "equipment_commands_sent": false,
     "evidence": "artifacts/shared-rule-resolution-20261101.local/ast-review/AST_RESOLUTION.json",
-    "extractor_sha256": "66adbc061ea3b50d99ae417293139852a1cc3123a4eae22572041c8cbb0a69d0",
-    "manual_runtime_crosscheck": "all ten manually reviewed Item identities agree",
-    "classification": "candidate analysis only; does not establish all writer/consumer coverage"
-  }
+    "extractor_sha256": "b5b2a25579dda7dc622a92acf6bb52ad91a62d05bbb64a98f43f00f86121036e",
+    "manual_runtime_crosscheck": "all ten reviewed Item identities agree",
+    "residual_call_manual_reviews": [
+      "hex_southoutlet_cycle",
+      "hex_night_load_override"
+    ],
+    "non_js_manual_review": "mppt60_native_status_mapper",
+    "classification": "supported-subset candidates plus scoped manual reviews; full consumer inventory remains incomplete"
+  },
+  "historical_rule_ast_observations": [
+    {
+      "schema": "earthship-rule-getitem-ast-inventory/v1",
+      "original_bytes_sha256": "4d12a4576a4d04d90a1e2e42f14e0b720a2f2cf5d36e42bb18f1198edad5e0ba",
+      "parser_version": "8.17.0",
+      "installed_rules": 44,
+      "getItem_calls": 70,
+      "candidate_resolved_calls": 67,
+      "unresolved_calls": 3,
+      "unsupported_modules": 2,
+      "complete": false,
+      "limitations": [
+        "Bounded context-insensitive candidate analysis; source review remains required.",
+        "Assignments, closures, imports, event writes, reflective calls and computed method names are not fully analyzed.",
+        "Captured rules are not the complete Item/artifact consumer inventory."
+      ],
+      "scripts_executed": false,
+      "equipment_commands_sent": false,
+      "evidence": "artifacts/shared-rule-resolution-20261101.local/ast-review/AST_RESOLUTION.json",
+      "extractor_sha256": "66adbc061ea3b50d99ae417293139852a1cc3123a4eae22572041c8cbb0a69d0",
+      "manual_runtime_crosscheck": "all ten manually reviewed Item identities agree",
+      "classification": "candidate analysis only; does not establish all writer/consumer coverage"
+    }
+  ]
 }

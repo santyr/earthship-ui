@@ -605,3 +605,8 @@ rule, timer, Item or equipment state was changed.
 - [x] Manually resolve the three remaining SouthOutlet getItem arguments against its captured installed source and exact hash: fixed CFG/helper pump list, two explicit beginCycle callers and captured timer pump. External request content does not choose arbitrary actuator Items.
 - [x] Classify SouthOutlet as a retained protected control owner using existing observation/safety gates, not a redundant forecast producer or a target for replacing physical gates with advice. Preserve physical-feedback uncertainty and make no equipment change.
 - [ ] Finish DSL/nested-scope modules and remaining operation/import/consumer coverage before inventory or retirement completion.
+
+- [x] Review the complete captured native DSL enum mapper: one native code read, 21 distinct status labels, one ChargerStatus postUpdate, no command. Preserve the energy context's explicit nine-code support limit and original unsupported raw evidence.
+- [x] Refine private parser function-scope identities; include NightLoad source without execution. Record 85 getItem calls, 78 supported-subset candidate resolutions and seven residual calls, all now covered by scoped SouthOutlet/NightLoad argument reviews.
+- [x] Review NightLoad own-key device validation, fixed override matrices and helper/provider lookups; retain the protected owner and existing authority without changing a rule or sending a command.
+- [ ] Complete remaining operation/mutation/import and file-script/widget/API/producer consumer inventory, then migrate actual forecast consumers and qualify retirement. These source reviews do not complete the full inventory.
