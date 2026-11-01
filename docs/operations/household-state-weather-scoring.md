@@ -156,3 +156,21 @@ The final affected queue/callback/full-monitor/legacy run passed 62 checks plus
 due versus not-due shared targets, zero/tiny allowances, one recovery pass and
 preview behavior are covered. This does not yet establish installed fairness,
 long-running backlog stability, mature real scores or complete retention.
+
+
+## Isolated outcome-only fairness selection
+
+The fairness patch was isolated from deployed d863b83 in its own worktree. Only
+shared_weather_queue.py and monitor_worker.py differ at runtime; native model,
+thermal trace, policy and publisher sources were excluded. All 14 focused worker
+checks passed in 4.94 seconds. Initial inherited group-writable source modes
+failed the unchanged immutable-source guard; correcting isolated checkout modes
+restored the full workload. The installed weather runtime remained identical.
+
+At 02:02:57 UTC the existing idle outcome owner selected immutable
+f69918bfdd937193f98f6cd5f2c62d88e279ce84. Original resource arguments, effective
+budget properties, hourly timer definition and active timer were verified.
+Publisher d863b83, native models, profile/admission files, UI and all replay roots
+were unchanged. Evidence: `artifacts/shared-weather-fairness-20261101.local/ACTIVATION.json`.
+Natural eligible-target allocation, actual mature shared scores, sustained backlog
+and source reversal remain pending; installation is not proof of those effects.

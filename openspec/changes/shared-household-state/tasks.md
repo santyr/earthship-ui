@@ -391,3 +391,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify 62 affected checks plus 20 subtests, including saturated legacy, due/not-due shared work, tiny/zero budgets and preview behavior.
 - [x] Measure recovery of 30 real originals into an isolated queue in 12.392 seconds under the outcome owner's unchanged limits, with no observations or operational writes.
 - [ ] Select an isolated outcome-only source so pending native trace/policy work is not activated; verify natural allocation, sustained backlog and mature actual scores before closing these gates.
+
+- [x] Isolate fairness from deployed d863b83, verify only two runtime files changed and pass all 14 focused worker checks with immutable-source guards intact.
+- [x] Select outcome-only f69918b at 02:02:57 UTC with verified original timer/budget and no publisher/native/UI/model/profile/replay changes.
+- [ ] Observe natural due-target fair allocation and mature real shared scores; keep sustained backlog, reversal and full-plan qualification gates open.
