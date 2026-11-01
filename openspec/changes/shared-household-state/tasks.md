@@ -688,3 +688,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Review literal openhab/Java imports, NightLoad own-key reflection, Astro timezone service and prepared shade file boundary. Retain persistence diagnostics separately from forecast producers.
 - [x] Resolve both watchdog Exec sites to fixed notification chain and six protection Items; retain independent alerts, private environment boundary and oversized binary exclusion. Invoke no notification or control.
 - [ ] Complete assignment-sensitive receiver/argument flow, runtime import, API/artifact/system-service inventory and loaded-byte confirmation before producer retirement/full S00/S19/S21 acceptance.
+
+## Calibrated scoring inventory memory repair
+
+- [x] Capture 40 actual matching service definitions/selections privately; detect recurring calibrated-score worker memory-limit failures and preserve the original error receipt. Current numerical producer is already first in the retained registry.
+- [x] Replace full-receipt inventory retention with compact identity/sampling descriptors and streaming confirmed receipts. Reopen required originals with exact identity checks; preserve confirmation, origin ordering, sampling cohorts and all existing bounds/guards.
+- [x] Pass 52 confirmation/scoring/runtime/regression checks under existing backend limits, including bounded live payload retention and changed-original refusal.
+- [ ] Verify actual retained inventory and original replay under the existing 768 MiB scorer cap, isolate immutable scorer source, qualify a private outcome run, then select through existing lifecycle and observe natural success. Preserve all prior scores/replay roots, models, source clocks and resource limits.
