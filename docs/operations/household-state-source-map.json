@@ -1197,13 +1197,19 @@
     "monitor_source_migration": "original shared projection replaces legacy numeric Forecast_Temp health check",
     "monitor_source_sha256": "8db3f7c5dafa00c6d4d31d16983101c5655af9d3d70a1ee13f9eab0ffcc0699f",
     "monitor_tests_per_interpreter": 22,
-    "monitor_installation_verified": false,
+    "monitor_installation_verified": true,
     "remaining": [
       "Complete transitive/system/API consumer inventory",
       "Migrate analytics forecast acquisition and attachments to same-state projections",
       "Preserve named compatibility producers until readers and retention gates pass",
-      "Qualify monitor installation and natural operation",
       "Complete all other full-plan requirements"
-    ]
+    ],
+    "monitor_installation_at": "2026-11-01T18:53:25.293418+00:00",
+    "monitor_revision": "d8f6457d481f27f09b2aae45e6fdf8e81baaa2f7",
+    "monitor_installation_evidence": "artifacts/shared-service-consumers-20261101.local/MONITOR_INSTALLATION.json",
+    "monitor_natural_operation_verified": true,
+    "monitor_natural_invocation_id": "63133516ca8c4317a91a5762e8b5c7b6",
+    "monitor_natural_exit_at": "Sun 2026-11-01 11:54:45 MST",
+    "monitor_natural_evidence": "artifacts/shared-service-consumers-20261101.local/MONITOR_NATURAL_VERIFICATION.json"
   }
 }

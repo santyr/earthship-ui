@@ -75,5 +75,17 @@ elapsed instants correctly. Tests mock all REST and notifier calls.
 A separate read-only live projection check passed using the new pure validator.
 It retained state/bundle identity, original expiry and source hash evidence in
 `MONITOR_READBACK_*.json`. Neither checker main nor the notifier was executed.
-Installation and natural operation are tracked separately from these source and
-live-input checks.
+Installation at 18:53 UTC selects the staged `d8f6457d481f` checker through one
+new service drop-in, preserving the existing interpreter, working directory,
+environment, resource settings and timer. The release retains nine pinned source
+and test files; its isolated 22-test run passed. The original checker and unit
+files remain unchanged. Installation called daemon-reload and did not start the
+checker. `MONITOR_INSTALLATION.json` pins the source manifest, drop-in and property
+comparison; removing only that drop-in and reloading restores the prior selection.
+The unchanged timer naturally invoked the new release at 18:54:45 UTC. The
+recorded command identifies the staged checker, invocation
+`63133516ca8c4317a91a5762e8b5c7b6` exited 0, and its output was
+`2026-11-01T11:54:45 OK (all checks passed)`. Exact journal/property readback and
+`MONITOR_NATURAL_VERIFICATION.json` retain this separately from source tests and
+installation. No manual checker start, provider request, model selection,
+equipment command or change to the notification policy was introduced.
