@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shared weather forecast</title></head>
+<body>
+<p role="status">Opening shared weather forecast…</p>
+<noscript>JavaScript is required to display the shared forecast.</noscript>
+<script>
+// Follow the hostname used to reach OpenHAB, including LAN/VPN aliases.
+// No supplied query, path, credentials or hash can choose another destination.
+const target = new URL(window.location.href);
+target.username = ''; target.password = ''; target.port = '5190';
+target.pathname = '/'; target.search = ''; target.hash = '/shared-weather';
+window.location.replace(target.href);
+</script>
+</body>
+</html>

@@ -98,3 +98,35 @@ should reuse it before replacing these cards. Substituting the current
 energy/thermal-only summary would lose weather functionality and is not an
 acceptable completion of that migration. Full consumer inventory, algorithm
 migration and remaining plan gates remain open.
+
+## Read-only weather route selection
+
+Immutable UI 743809c1326e3c0af56845885414adca91eee1d3 selected at
+06:27:27 UTC, retaining the prior edf582e package/override for exact reversal.
+Normal OperationalApp bytes, relative public OpenHAB configuration, numerical
+producers, equipment permissions and service resource limits are unchanged.
+The explicit shared-weather route reuses selectSharedWeather, the original
+weather/bundle/state identity and existing store/client clock. It displays ten
+forecast dates where supported, daily temperature scope, precipitation amounts,
+explicitly unavailable probability/UV and expandable hourly temperature/rain/wind.
+No legacy scalar fallback or acquisition/model/control transport is added.
+
+The affected source run passed 31 checks plus the rendered weather expiry case;
+the immutable build passed in 5.91 seconds. Private and independent live browser
+audits passed all six ordinary pages at both tablet sizes, both embedded routes
+at 1280/650/380, and held-response expiry with unchanged state identity. Only the
+existing shared-state GET is used by either embedded route. Requested ordinary
+Home wording/metadata/status/icons, Energy low footer and thermal plots remain
+qualified. Weather screenshots were inspected at desktop and narrow width.
+Evidence/package/build/assets/selection/reversal and browser reports are in
+artifacts/shared-weather-summary-ui-20261101.local/. The initial weather harness
+used a clock before root publication and then a multi-card strict locator; both
+terminal harness failures were corrected without changing production evidence
+or validation. Existing Home accessibility/chunk-size warnings remain.
+
+The fixed Weather MainUI builder and same-host wrapper are source-tested,
+preserving all measured/control/solar-geometry/feed-health blocks and replacing
+only the isolated forecast block. Installation, private embedded preview,
+guarded page publication and actual embedded rendering remain pending. The
+standalone route rollout does not prove that consumer migration or full-plan
+completion.

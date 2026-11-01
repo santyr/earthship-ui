@@ -677,4 +677,6 @@ rule, timer, Item or equipment state was changed.
 - [x] Add explicit shared-weather route reusing only the validated shared weather selector, original identity/clocks and existing state store/client clock. Preserve ordinary navigation and application source.
 - [x] Display available daily high/low, partial-day scope, precipitation amount/probability and hourly temperature/rain/wind. Explicitly withhold unsupported probability/UV instead of substituting old Items or zero.
 - [x] Pass 31 affected weather/summary/router/startup tests plus rendered held-state weather expiry test. Preserve exact state identity while removing expired cards; no acquisition/control transports.
-- [ ] Package/build and privately qualify the immutable UI, including route/normal pages/held-state browser expiry, before source selection and guarded Weather MainUI migration. Full plan remains incomplete.
+- [x] Package/build immutable UI 743809c; qualify all normal pages and both read-only routes privately/live, including held-state identity/expiry and visual inspection. Select through existing lifecycle preserving configuration/resources and exact reversal.
+- [x] Source-test fixed Weather forecast-block transformation and same-host wrapper; preserve measured/control blocks and refuse unknown/mixed layouts.
+- [ ] Install wrapper, privately qualify embedded Weather preview, guard full page publication/readback and verify actual tablet rendering. Full plan remains incomplete.
