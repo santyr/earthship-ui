@@ -206,3 +206,24 @@ leading/trailing gaps and overlap refusal. This function has no collector or
 operational caller yet. An interval-mean evidence adapter and actual diagnostic
 report remain required; the newly retained terminal point samples alone do not
 establish measured interval means or capacity qualification.
+
+
+## Existing held-power authority adapter (source only)
+
+`reconcile_charge_receipts` reuses Solar_PV's actual `parse_power_evidence`,
+`build_power_intervals` and `account_power_intervals`. These intervals are
+qualified evidence-bounded held readings, explicitly not measured interval means.
+Original expiry, sequence/invalid-row barriers and activation cutoff stay with
+the existing authority. The adapter applies a known-at cutoff, refuses pooling
+relevant terminal epochs, retains original receipt hashes and identifies its
+three source runtime files. Missing support returns null energy; partial totals
+are scoped to supported intervals and cannot qualify recoverable capacity.
+
+The final stable-source run passed 32 checks plus nine subtests in 0.39 seconds
+under the original resource wrapper. Initial fixture cutover was later than its
+own original publication; the existing authority correctly withheld that source.
+The fixture was corrected to place its synthetic activation before publication,
+without changing the authority or weakening cutoff behavior. This adapter is
+source-only and performs no database/sensor reads, publication or numerical model
+activation. Actual retained receipt-window acquisition with proven activation
+and epoch remains required for a physical diagnostic.

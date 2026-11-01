@@ -317,3 +317,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Censor missing/unqualified/late/changed-epoch intervals, keep partial sums explicitly scoped, and return null energy when no supported intervals exist.
 - [x] Verify ten focused accounting/context checks, including conservation, gaps and overlap refusal.
 - [ ] Bind a real qualified interval-mean source and publish actual charge-window diagnostics; point samples must not be relabelled as measured interval energy or recoverable capacity.
+
+
+## Existing held-power authority reuse
+
+- [x] Reuse established Solar_PV receipt parsing, evidence-bounded interval construction and signed accounting; retain original expiry, invalidation, sequence and activation-cutoff behavior.
+- [x] Add bounded known-at/epoch qualification, source receipt/runtime identities, null missing energy and explicit held-reading scope without capacity/completion claims.
+- [x] Verify 32 affected checks plus nine subtests under unchanged limits; correct the synthetic activation fixture rather than bypass the existing authority.
+- [ ] Acquire a real bounded original receipt window with proven source activation/epoch and retain the actual charge diagnostic; do not substitute inferred interval means or fabricated historical cutover.
