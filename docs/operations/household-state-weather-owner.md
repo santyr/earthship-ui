@@ -194,3 +194,43 @@ reduced total private custody from 11,074,009 to 3,431,940 bytes (69.009%);
 No operational files were modified. The sample measures repeated originals over
 a short period; it does not establish provider-refresh or seasonal retention
 rates. Evidence: `artifacts/shared-weather-storage-20261101.local/MEASUREMENT.json`.
+
+
+## Storage source selection, 2026-11-01 UTC
+
+Immutable `372f8aeb7dd12d180859ecf19f79f6de6bc75d37` passed isolated
+publication with the retained 01:05:15 operational issue. Exact originals and
+forecast clocks survived reconstruction; nineteen blobs were reused for a
+second publication at the exact aggregate byte quota. The original live root
+was unchanged during this check. `SHADOW_CUSTODY.json` retains the evidence.
+
+At 01:09:46 the existing idle component worker selected this source. Its
+component profile, models, weather configuration, resource limits and UI
+selection were unchanged; all 26 previous replay roots remain registered.
+The same path watcher returned active. `WORKER_ACTIVATION.json` records source
+selection only; natural v2-capsule publication and subsequent scoring remain
+to be verified before claiming installed operation.
+
+
+The normal 01:10:15 issue completed successfully at 01:11:11. At 01:11:30,
+the operational root selected source 372f8ae and capsule v2. Exact original
+packet reconstruction, model/admission custody and public projection passed;
+the actual issued shared-weather receipt matched the exact root bytes, while
+the original prepared product remained unissued. The common archive contained
+192 objects / 32,294,889 bytes under its unchanged 2 GiB limit. Evidence:
+`artifacts/shared-weather-storage-20261101.local/LIVE_VERIFICATION.json`.
+This establishes natural storage publication, not mature forecast outcomes,
+long-term retention, a purge lifecycle or completion of S20/S22.
+
+
+The normal calibrated score service ran at 01:10:50–01:11:13 with Result=success.
+This is downstream service evidence, not mature scoring of the 01:10 issue.
+A read-only archive-health sample at 01:12:24 measured 32,294,889 bytes in 192
+objects, including every public/capsule/emission/blob bucket; 2,115,188,759 quota
+bytes remained. Disk reserve was available. `ARCHIVE_HEALTH.json` retains the
+sample. The new observer holds a nonblocking shared publication lock and reports
+an active writer as an unavailable sample; it never creates locks, recovers,
+purges or invokes models. Four monitoring checks passed, including all-bucket
+accounting, exact quota exhaustion, writer contention and missing-lock refusal.
+This observer is source-only, without a new timer or service. Dependency-aware
+retention lifecycle and full S20 monitoring remain incomplete.
