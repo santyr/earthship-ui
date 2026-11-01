@@ -563,3 +563,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Report projection timeout/refusal separately as FAILED_AFTER_STATE_PUBLICATION without relabeling confirmed component/state publication; no separate daemon or device-command endpoint.
 - [x] Pass 53 worker/transport/delivery/projection checks under unchanged 256–768 MiB/24-task/90-second admission; verify disabled, successful, uncertain transport and explicit common-owner gating.
 - [ ] Qualify immutable publisher/profile packaging, original replay dispatch and real delivery within deadline, then select/observe natural same-state publication before completing S19 migration.
+
+## Natural outcome verification and outer summary repair
+
+- [x] Observe the same naturally started PID 3552961 through authoritative terminal success, 04:52:06–04:53:14 UTC; no retrigger or resource change.
+- [x] Inspect actual report: recovery inspected 32 unknown originals, recovered 27 declared/five legacy, zero invalid; 37 total observation attempts, three shared, four total shared scores, unchanged original shared scope. Outer report identity passes.
+- [x] Detect nested identity still invalid because the outer monitor truncates the aggregate and drops completion time; retain exact failing report in the private outcome rollout evidence, without rewriting it or claiming successful report acceptance.
+- [x] Fix outer compaction to preserve completion and source aggregate identity while sealing the compact summary's own identity; pass 37 checks plus 20 subtests under unchanged outcome limits on isolated source 8c1e5ff.
+- [ ] Select/observe the outer-summary fix; complete remaining scoring, lifecycle, consumer migration and full-plan gates separately.
