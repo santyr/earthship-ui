@@ -752,3 +752,24 @@ rule, timer, Item or equipment state was changed.
 - [x] Select final scorer 57c7b88 at 08:27:35 UTC under the existing idle worker lock, preserving the original 09:00 UTC prospective declaration, resources, models, timer cadence and original scores. Refuse literal original-byte changes even when JSON values are unchanged.
 - [x] Reproduce installed local-calendar repeated-hour skip from the actual last trigger; pass a real systemd fall/spring calendar test. Select additive UTC timer override at 08:31:28 UTC, preserving phase/jitter/persistence/base bytes/last trigger and service execution/resources. Verify next scheduled 08:55:12 UTC without manually starting the service.
 - [ ] Verify the next natural pre-boundary legacy run and first selected outcome run (09:00–10:00 hour, normal 10:55 opportunity), original replay/performance/API and eligible-observation coverage. Complete publication custody, geometry/extended products, paired rollback and remaining full-plan gates before retirement.
+
+## Native calendar geometry ownership
+
+- [x] Extend the existing native geometry preparer with bounded optional ten-date cache preparation, preserving the issue geometry's priority, fitted/runtime/config bytes and original limits. Reuse verified original daily packets; bound cold preparation and archive growth.
+- [x] Add a read-only selected-native calendar-cache reader with original model/source/deployment/configuration/packet custody, exact local-day/DST coverage and no native acquisition, inference or mutable pointer substitution.
+- [ ] Qualify cold/warm/adopted/failure/deadline paths and actual originals, stage/select through the native source-only lifecycle, migrate the HTTP geometry consumer and verify natural cache ownership before removing the daily writer dependency.
+
+## Native scoring receipt UTC continuity
+
+- [x] Trace the independent operational scorer's first-fold receipt refusal; preserve original receipt windows and route to the already qualified bounded UTC adapter with exact operational source pins.
+- [x] Pass all 76 affected checks with original guards; prove both real old REST refusals and exact UTC receipts under the original shared lock.
+- [x] Stage/select source 995ae53 through the guarded source-only lifecycle at 09:18:12 UTC, preserving model/runtime/config, 480-source bound, 36 historical stages, permissions, limits and timers; carry the repair into normal retraining source.
+- [x] Verify natural 09:21 matured original 07:40:15 forecast score and full immutable source replay at 09:32:02; retain unavailable recent-cycle baseline, no promotion or action-effect/skill assertion.
+- [ ] Complete sustained continuity, qualified multi-episode/model comparisons and all remaining full-plan acceptance gates.
+
+- [x] Qualify ten actual original adopted packets and an independent genuine native cold/warm packet under original geometry limits; pass 104 native and 45 frontend checks. Stage/select e721b12 at 09:49:09 UTC, preserving exact fitted model/runtime/configuration and all 37 prior score stages.
+- [x] Replay the actual 08:55 pre-boundary daily scorer output with original forecast/power and fourteen retained runtime sources; verify parent and managed-child journals, unchanged index population and zero eligible pairs. First selected run remains due at normal 10:55 opportunity.
+
+- [x] Select UI e2f4d01 at 09:51:54 UTC with explicit native owner/reader root after private checks; verify original live HTTP fields, six pages/two tablets, exact browser asset parity and visual Home screenshot.
+- [x] Verify natural 09:53:05–09:53:10 native preparer completes issue geometry first and reuses all ten calendar originals; replay all packets/selected-reader/live HTTP under exact model/site/native-runtime/source pins. Pass 18 combined integration checks and strict OpenSpec.
+- [ ] Migrate the independent daily worker's own cache path and qualify cache reuse across model changes, extended same-bundle PV, full external inventory and paired reversal before producer retirement.
