@@ -915,3 +915,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Revalidate actual current rule/application captures: all 44 rule objects and eleven JavaScript files unchanged. Link the two bundled Item API Proxy exports and record the five native runtime imports, preserving exact source/parser/extractor evidence.
 - [x] Review supported Proxy shorthand/alias/destructuring access in 38 parsed sources (39 total): zero shorthand candidates and 122 possible getItem API calls. Pass 124 Python checks and non-executing Node self-checks; retain incomplete-flow/loaded-object/retirement qualifications explicitly.
 - [ ] Close assignment-sensitive and interprocedural receiver flow, native runtime bridges and actual loaded-object/artifact/API/service consumers; complete full consumer/migration/retirement acceptance and every remaining full-plan requirement.
+
+## Supported Item binding mutation review
+
+- [x] Index lexical/function binding dependencies separately from mutable aliases across the retained 39-source corpus. Match the independent 334 assignment/update and 123 getItem counts; preserve unknown/native/reflective/control-flow limitations and captured-source clocks.
+- [x] Review all eight supported argument mutation exposures against exact mapping/configuration/owner guards across four sources; record zero supported receiver exposures without asserting complete flow or retiring protected owners.
+- [x] Pass nine redacted non-executing fixtures, including full nested-expression ranges, fresh parsed-object identity and injected namespace mutation. Preserve the corrected tool's original diagnostic versions and source/parser/verifier/fixture hashes under unchanged resource limits.
+- [ ] Finish remaining value/alias/interprocedural and native/runtime/artifact/API/service consumer coverage, operational migration/retirement and all other full-plan requirements.

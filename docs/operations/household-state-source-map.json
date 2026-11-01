@@ -1154,5 +1154,26 @@
     "source_execution": false,
     "equipment_commands_sent": false,
     "evidence": "artifacts/shared-consumer-module-boundary-20261101.local/"
+  },
+  "consumer_binding_mutation_review": {
+    "reviewed_at": "2026-11-01T18:35:47.140358+00:00",
+    "source_observed_at": "2026-11-01T17:54:18.273083+00:00",
+    "source_count": 39,
+    "parsed_sources": 38,
+    "assignment_update_sites": 334,
+    "possible_write_sites": 368,
+    "getitem_expression_sites": 123,
+    "independent_operation_index_counts_match": true,
+    "argument_mutation_exposure_sites": 8,
+    "receiver_mutation_exposure_sites": 0,
+    "domain_reviewed_exposure_sites": 8,
+    "reviewed_source_domains": 4,
+    "synthetic_fixture_cases_passed": 9,
+    "scope": "Lexical binding/mutation footprints and specific literal/guard source assertions; not complete value, alias, control-flow or runtime qualification.",
+    "complete_consumer_inventory": false,
+    "source_execution": false,
+    "equipment_commands_sent": false,
+    "production_modified": false,
+    "evidence": "artifacts/shared-consumer-flow-20261101.local/"
   }
 }
