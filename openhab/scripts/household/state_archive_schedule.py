@@ -63,3 +63,61 @@ def protected_schedule_plan(binding,*,now,guard=lambda:None):
     result=plan_retention(rows,roots=repeated['roots'],now=now)
     result.update(binding_id=binding['binding_id'],execution_authorized=False,lifecycle_qualified=False,live_consumer_inventory_qualified=False)
     result.pop('plan_id');result['plan_id']=identity(result);return result
+
+
+def bind_candidate_namespace(*,owner_store,guard=lambda:None):
+    """Inventory all current candidate markers, including unsampled originals.
+
+    An optimistic directory signature closes this particular namespace snapshot;
+    it does not cover other owner files, consumers, leases or parent archives.
+    """
+    import os,re
+    from .state_archive_catalog import signature
+    from household_observation import _directory
+    owner=Path(owner_store);folder=owner/'forecasts'
+    if not owner.is_absolute() or owner.resolve()!=owner:raise ValueError('resolved original candidate owner required')
+    _directory(owner);_directory(folder);before=signature(folder);names=[]
+    with os.scandir(folder) as entries:
+        for n,entry in enumerate(entries):
+            guard()
+            if n>=MAX_OBJECTS:raise ValueError('candidate namespace entry budget exhausted')
+            if '.multiday-retention-' in entry.name:
+                if not re.fullmatch(r'[a-f0-9]{64}\.multiday-retention-v[12]\.json',entry.name):raise ValueError('unrecognized candidate marker namespace')
+                names.append(entry.name)
+    names.sort();rows={};roots=[];resolved={};total=0
+    for start in range(0,len(names),16):
+        refs=[]
+        for name in names[start:start+16]:
+            guard();path=folder/name;raw=_private_file(path,32768)[0]
+            refs.append(dict(path=str(path),bytes_sha256=sha256(raw).hexdigest()))
+        proof=bind_multiday_candidates(owner_store=owner,markers=refs,guard=guard)
+        roots.extend(proof['roots']['pending_outcome']);resolved.update(proof['resolved'])
+        for row in proof['objects']:
+            if row['id'] in rows:
+                if canonical(rows[row['id']])!=canonical(row):raise ValueError('shared namespace dependency differs')
+            else:rows[row['id']]=row;total+=row['bytes']
+        if len(rows)>MAX_OBJECTS or total>MAX_TOTAL:raise ValueError('candidate namespace graph budget exhausted')
+    files=RuntimeFiles(guard)
+    for row in rows.values():
+        files.add(row['path'],row['bytes_sha256'],role=row['roles'][0],maximum=row['bytes'],private=True)
+        if files.rows[row['path']]['signature']!=row['signature']:raise ValueError('candidate original changed during inventory')
+    files.verify();guard()
+    if signature(folder)!=before:raise ValueError('candidate namespace changed during inventory')
+    result=dict(schema='earthship-candidate-namespace-root-binding/v1',owner_store=str(owner),directory_signature=before,
+        marker_names=names,objects=list(rows.values()),roots={'pending_outcome':sorted(set(roots))},resolved=resolved,total_bytes=total,
+        candidate_marker_namespace_inventory_complete=True,owner_namespace_inventory_complete=False,
+        live_consumer_inventory_qualified=False,original_parent_archive_inventory_qualified=False,
+        numerical_replay_executed=False,lifecycle_qualified=False,execution_authorized=False,automatic_actuation=False)
+    result['binding_id']=identity(result)
+    if len(canonical(result))>16*1024**2:raise ValueError('bounded candidate namespace proof required')
+    return loads(canonical(result))
+
+
+def protected_candidate_namespace_plan(binding,*,now,guard=lambda:None):
+    if binding.get('binding_id')!=identity({k:v for k,v in binding.items() if k!='binding_id'}):raise ValueError('original candidate namespace proof required')
+    repeated=bind_candidate_namespace(owner_store=binding['owner_store'],guard=guard)
+    if canonical(repeated)!=canonical(binding):raise ValueError('original candidate namespace proof differs')
+    rows=[dict(id=n['id'],bytes=n['bytes'],dependencies=n['dependencies'],retain_until=None) for n in repeated['objects']]
+    result=plan_retention(rows,roots=repeated['roots'],now=now)
+    result.update(binding_id=binding['binding_id'],execution_authorized=False,lifecycle_qualified=False,live_consumer_inventory_qualified=False)
+    result.pop('plan_id');result['plan_id']=identity(result);return result

@@ -157,3 +157,29 @@ Final readback verified exact selected drop-in restoration, every packaged sourc
 hash, protected configuration and initial candidate byte/metadata preservation.
 First one-hour production maturity remains 00:05:15 UTC on November 2; no
 retrospective availability or early acquisition is manufactured.
+
+## Unsampled candidate namespace census
+
+`bind_candidate_namespace` now inventories every v1/v2 candidate-retention marker
+in the bounded forecast namespace, independently of the hourly schedule sample.
+It binds candidate originals in batches of at most sixteen, deduplicates shared
+source files, enforces the existing entry/object/byte/proof limits, and rechecks
+all original files plus the directory signature after traversal. Unknown marker
+versions, missing sources and concurrent publication invalidate the census.
+`protected_candidate_namespace_plan` rebuilds the original proof before deriving
+reachability; resealing a detached root set does not authorize omission.
+
+Fourteen dedicated namespace/schedule checks pass in 16.27 seconds, covering
+unsampled pending roots, empty namespaces, unknown versions, missing originals,
+concurrent publication/index replacement, budget overflow and detached proofs.
+At 23:53:07 UTC the actual production census bound all 17 markers (exercising
+multiple batches), 17 pending-outcome roots and 35 distinct physical originals,
+9,469,181 bytes. Every original remained retained, with zero collection
+candidates. Private evidence is `candidate-namespace-20261101T2353Z/`, including
+source qualification, root/retention proofs and the exact qualification command.
+No acquisition, inference, production source selection or collection occurred.
+
+This advances the candidate marker inventory only. The rest of the owner
+namespace, original state/model parents, all consumers, live reader leases,
+retention lifetimes and collection/recovery qualification remain open. The
+new census is source-only; it is not installed as a production collector.
