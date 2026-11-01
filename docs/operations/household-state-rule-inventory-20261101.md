@@ -92,3 +92,13 @@ The earlier MainUI configuration paragraph is an original observation: those
 three page consumers have since migrated and passed live rendering, as recorded
 in household-state-mainui-migration.md. The runtime widget remains a separately
 retained diagnostic with its Completion unknown repair.
+
+## Imported JavaScript package follow-up
+
+The installed 5.2.3 JavaScript add-on and its matching framework-cache copy are
+now byte-captured, with a current readback matching all 44 rule objects and eleven
+application files. The imported Item API's Proxy property fallback was identified
+and reviewed against the supported application subset. Details, bounds, exact
+evidence and remaining loaded-object/dataflow limitations are in
+`household-state-consumer-modules-20261101.md`. The five native runtime imports
+and complete consumer/retirement qualification remain open.

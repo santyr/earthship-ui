@@ -1124,5 +1124,35 @@
       "ui/live-ui-before-publisher/home-1280.png",
       "ui/built-preview-extended/energy-1280.png"
     ]
+  },
+  "bundled_javascript_import_observation": {
+    "observed_at": "2026-11-01T17:54:18.273083+00:00",
+    "bundle_symbolic_name": "org.openhab.automation.jsscripting",
+    "bundle_version": "5.2.3",
+    "bundle_sha256": "1d66db03198d55b0a0998eb7a22b847a9c264cdf4bd1c209e2b62ef53d5370c1",
+    "archive_bytes": 224295,
+    "expanded_bytes": 829876,
+    "javascript_modules": 3,
+    "class_constant_pool_captures": 28,
+    "identical_framework_cache_copies": 1,
+    "addon_reports_installed": true,
+    "configured_service": "org.openhab.jsscripting",
+    "service_configuration_empty": true,
+    "default_user_node_modules_empty": true,
+    "current_rules_match_original_capture": 44,
+    "current_application_javascript_files_match_original_capture": 11,
+    "proxy_item_lookup_boundary_identified": true,
+    "proxy_export_definitions_linked": 2,
+    "supported_application_sources": 38,
+    "source_count": 39,
+    "supported_proxy_shorthand_lookup_candidates": 0,
+    "possible_item_api_call_sites": 122,
+    "scope": "Non-executing byte custody and supported static analysis; source-name union does not qualify shadowing, returned aliases, arbitrary reflection or complete interprocedural flow.",
+    "loaded_bundle_qualified": false,
+    "module_resolution_qualified": false,
+    "complete_consumer_inventory": false,
+    "source_execution": false,
+    "equipment_commands_sent": false,
+    "evidence": "artifacts/shared-consumer-module-boundary-20261101.local/"
   }
 }
