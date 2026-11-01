@@ -34,3 +34,17 @@ it('preserves component fitting procedure, measured cohort and local dates witho
     expect(parsePvPerformance(bad,{nowMs:PV_REPORT_NOW})).toBeNull();
   }
 });
+
+it('accepts selected interval scores separately, with unavailable raw baseline',async()=>{
+  const {componentPvPerformance}=await import('./fixtures/daily-pv-performance.js');
+  const v=componentPvPerformance();v.schema='earthship-pv-potential-performance/v3';
+  Object.assign(v.cohorts[0],{metric_population:'selected_array_dc_original_five_minute_power',
+    calibration_policy_sha256:null,solar_grid_sha256:null,baseline_rule:null,baseline_mae_w:null,adjusted_bins:0});
+  expect(parsePvPerformance(v,{nowMs:PV_REPORT_NOW})?.cohorts).toEqual(v.cohorts);
+  for(const change of [{baseline_mae_w:0},{adjusted_bins:1},{procedure_sha256:null},{measurement_cohort_sha256:null},{target_timezone:'UTC'}]){
+    const bad=structuredClone(v);Object.assign(bad.cohorts[0],change);
+    expect(parsePvPerformance(bad,{nowMs:PV_REPORT_NOW})).toBeNull();
+  }
+  const old=structuredClone(v);old.schema='earthship-pv-potential-performance/v2';
+  expect(parsePvPerformance(old,{nowMs:PV_REPORT_NOW})).toBeNull();
+});
