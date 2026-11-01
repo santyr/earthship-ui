@@ -679,4 +679,5 @@ rule, timer, Item or equipment state was changed.
 - [x] Pass 31 affected weather/summary/router/startup tests plus rendered held-state weather expiry test. Preserve exact state identity while removing expired cards; no acquisition/control transports.
 - [x] Package/build immutable UI 743809c; qualify all normal pages and both read-only routes privately/live, including held-state identity/expiry and visual inspection. Select through existing lifecycle preserving configuration/resources and exact reversal.
 - [x] Source-test fixed Weather forecast-block transformation and same-host wrapper; preserve measured/control blocks and refuse unknown/mixed layouts.
-- [ ] Install wrapper, privately qualify embedded Weather preview, guard full page publication/readback and verify actual tablet rendering. Full plan remains incomplete.
+- [x] Install exact additive wrapper, privately qualify embedded Weather preview, guard full page publication/readback and verify actual tablet rendering with ten dates and identical weather/bundle IDs.
+- [ ] Complete remaining consumer/algorithm inventory and migration, producer retirement and all remaining full-plan gates; three MainUI page migrations do not close S19/S21.

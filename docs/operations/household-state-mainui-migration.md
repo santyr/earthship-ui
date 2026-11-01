@@ -130,3 +130,39 @@ only the isolated forecast block. Installation, private embedded preview,
 guarded page publication and actual embedded rendering remain pending. The
 standalone route rollout does not prove that consumer migration or full-plan
 completion.
+
+## Weather MainUI publication and embedded qualification
+
+The additive fixed-host Weather wrapper was installed at 06:28:51 UTC with
+mode 0644 and exact source digest 7df501ba6f774da5bc0fe5a7492ed0c9d9fbe0cdb8275df5b9dbfe8a65f6c5fb.
+The fixed page page_69e95753c4 published at 06:30:11–06:30:13 UTC after full
+current-source comparison against the retained original. Complete GET readback
+matched the prepared definition. Only the isolated forecast block changed;
+measured weather, geometry, feed health, controls and all other component
+content remain structurally exact. No Item mutation, equipment command,
+service restart, numerical inference or producer selection was involved.
+
+Private preview and actual live embedded browser checks passed at both tablet
+sizes. Each loaded the real static wrapper, ten day cards, one served state/
+bundle/weather identity, and only the existing shared-state GET in the child.
+There were no JavaScript errors or horizontal overflows. Parent subscriptions
+no longer included any of the eight removed legacy weather forecast Items.
+The expandable hourly view remains available. The identical selected route's
+held-state expiry was qualified separately before consumer publication.
+Screenshots were inspected. A pre-existing icon/- 404 and subscription/test
+interception cleanup aborts are retained, not counted as new forecast errors.
+The first private harness used the prior card title and ended in a lookup
+timeout; the corrected title passed without production changes.
+
+Evidence is artifacts/shared-mainui-weather-migration-20261101.local/: original
+component, prepared component, complete preservation review, wrapper receipt,
+PREVIEW_BROWSER.json, PUBLICATION.json, published-page.json, LIVE_BROWSER.json
+and live screenshots. Reversal restores ORIGINAL_COMPONENT through the fixed
+UI endpoint only after checking against published-page, preserving subsequent
+user edits; the unused additive wrapper can remain installed.
+
+All three identified legacy MainUI forecast pages now use selected shared
+readers. This establishes those configured/rendered consumers only. Complete
+operation/import/dynamic/API/artifact inventory, algorithm migration, producer
+retirement, coupled scenarios, learning qualification and all remaining
+full-plan gates remain open. MainUI success alone does not close S19/S21.
