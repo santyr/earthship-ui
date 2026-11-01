@@ -308,7 +308,8 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify 84 combined checks plus nine subtests; stage immutable 2f0aed9 and a runtime-only component profile with unchanged numerical models/configuration.
 - [x] Verify the natural 01:20:15 private shadow: all nine numerical products match live, terminal power enters history, weather originals validate and the existing result includes archive health.
 - [x] Select the idle existing worker at 01:21:43, preserving all 27 prior replay roots, resources and UI/weather selections.
-- [ ] Observe a subsequent operational issue with terminal-power field/history and existing-result archive health; complete source reversal and downstream scoring verification.
+- [x] Observe natural 01:25:15 terminal-power field/history and existing-result archive health with confirmed weather retention; worker completed successfully at 01:26:10.
+- [ ] Complete source reversal and downstream scoring verification for this selection.
 
 
 ## Explicit terminal-window accounting
@@ -325,3 +326,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Add bounded known-at/epoch qualification, source receipt/runtime identities, null missing energy and explicit held-reading scope without capacity/completion claims.
 - [x] Verify 32 affected checks plus nine subtests under unchanged limits; correct the synthetic activation fixture rather than bypass the existing authority.
 - [ ] Acquire a real bounded original receipt window with proven source activation/epoch and retain the actual charge diagnostic; do not substitute inferred interval means or fabricated historical cutover.
+
+
+## Actual terminal receipt-window evidence
+
+- [x] Resolve the actual configured power-stream activation and acquire a bounded completed 15-minute window with the existing read-only account/REPEATABLE READ transaction; retain 557 originals and actual acquisition availability.
+- [x] Produce a censored diagnostic with 899.949/900 supported seconds and 0.0664646567 kWh discharge; preserve the 0.051-second gap and unknown capacity/completion.
+- [x] Reconstruct identical report bytes/identity from retained originals without database access.
+- [ ] Extend retained diagnostics to actual charge/absorption/saturation milestones and incomplete cycles; this discharging window does not close the full S04/S14 scope.

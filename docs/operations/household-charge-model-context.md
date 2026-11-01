@@ -227,3 +227,37 @@ without changing the authority or weakening cutoff behavior. This adapter is
 source-only and performs no database/sensor reads, publication or numerical model
 activation. Actual retained receipt-window acquisition with proven activation
 and epoch remains required for a physical diagnostic.
+
+
+The selected 2f0aed9 worker completed its natural 01:25:15 issue at 01:26:10 UTC
+with service Result=success. Actual shared state, immutable history and the
+existing last-result report agreed: terminal power -171 W remained a measurement
+with unknown hardware epoch, its matching original history fact was retained,
+archive health reported within quota, and weather retention was CONFIRMED.
+`artifacts/shared-power-health-20261101.local/LIVE_VERIFICATION.json` binds the
+state/source/emission IDs and original field clocks. This closes the pending
+natural adapter/result-owner readback, not scientific charge qualification,
+source reversal or the full shared-state plan.
+
+
+## Actual retained terminal-window diagnostic
+
+Using the configured read-only power account and one REPEATABLE READ snapshot,
+the completed 2026-11-01 01:00–01:15 UTC window retained 557 original receipts
+(including bounded boundary context). The actual configured activation cutoff
+is 2026-09-20T15:18:58.261099Z, also recorded in the existing EFC operations
+record. The single relevant source epoch came from parsed original receipts,
+not an assumed bank identity. Acquisition used the unchanged bounded wrapper,
+read-only transaction, five-second statement timeout and closed connection.
+
+The existing interval authority supported 899.949 of 900 seconds. Terminal
+charge was 0 kWh and discharge 0.0664646567 kWh over supported intervals. The
+remaining 0.051-second gap is retained as censorship; it was not rounded into
+complete coverage or filled with zero power. This is retrospective acquisition
+with actual known-at, not proof the new shared fields existed at the old issue.
+A second no-database calculation reproduced exact report bytes and identity
+f7a0952f4b9b8fd884f455ebe543e845a3899d4b085e985120dafb7f5aa58a52.
+Private ORIGINALS.json, DIAGNOSTIC.json and REPLAY.json are under
+`artifacts/shared-charge-window-20261101.local/`. This single discharging window
+is not a full charge cycle, saturation/absorption/completion diagnostic,
+recoverable-capacity measurement or S04/S14 acceptance.
