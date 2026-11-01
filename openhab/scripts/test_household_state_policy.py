@@ -57,3 +57,13 @@ class Policy(unittest.TestCase):
             p,g=read_effective_advice_policy(shared,thermal_preferences_path=thermal,now='2026-10-31T12:00:00Z')
             self.assertTrue(p['approved']);self.assertEqual(p['energy']['reserve_soc_pct'],20)
             self.assertEqual(p['thermal_preference_status'],'unavailable');self.assertIsNone(p['existing_thermal_preferences']);g()
+
+    def test_malformed_shared_values_use_declared_policy_refusal(self):
+        from household.state_policy import _shared_from_raw
+        for field,values in [('comfort_f',[42,True,'warm',[],{'low':70},{'low':True,'high':76},{'low':70,'high':'76'}]),('approval_ref',[None,42,True,[],{}])]:
+            for value in values:
+                with self.subTest(field=field,value=value):
+                    policy=dict(schema='earthship-shared-household-advice-policy/v1',approved_at='2026-10-31T10:00:00Z',valid_until='2026-10-31T13:00:00Z',approval_ref='a'*64,reserve_soc_pct=20,plan_ahead_soc_pct=30,comfort_f=None,scenario_preference=['baseline'])
+                    policy[field]=value;policy['policy_id']=identity(policy)
+                    with self.assertRaises(ValueError):
+                        _shared_from_raw(canonical(policy),now='2026-10-31T12:00:00Z')
