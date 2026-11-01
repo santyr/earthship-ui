@@ -1,0 +1,69 @@
+# Multiday cycle receipt and outcome qualification
+
+This S18 step adds original-input custody to the existing common-cycle candidate.
+It does not select a 72-hour operational forecast, train a model or add an owner.
+The selected production worker remains unchanged until its source/profile,
+retention-root, replay-dispatch and ordinary-runtime gates are qualified.
+
+`household.multiday_receipt` binds the complete original shared state, the existing
+load profile/projection/configuration, candidate output, numerical source/runtime
+manifest and original computation clocks. Replay recomputes the existing common
+energy graph with an independent cache at those original clocks. Resealing a
+changed candidate, input, runtime or authority does not establish replay. Missing
+future support stays unavailable. Receipt size remains bounded to 2 MiB; source
+collection retains the existing 128-file bound, with explicit called custody
+helpers and companion validators. Interpreter, Denver tzdata and Python version
+are also pinned.
+
+Immutable retention saves a deduplicated source package and receipt, checks exact
+readback and runtime, then records actual candidate availability. It admits bytes
+through the caller's existing archive budget before writes. Late retention keeps
+its real clock and cannot claim freshness. A retained candidate is not an issued
+or operationally selected forecast. No receipt or marker grants promotion or
+actuation. Interrupted originals are preserved rather than rewritten.
+
+The existing component worker has an explicit, default-off
+`--shared-multiday-candidates` option. It requires publication and common extended
+PV, and prepares from the exact plan/profile already used by the committed shared
+state. Both original parent receipt identities must match that state's demand
+product. It runs after confirmed common-state publication, uses the existing
+archive capacity and resource guard, and reports candidate failure separately
+without relabeling a confirmed component/shared publication. The operational
+forecast, OpenHAB projection and advice retain their selected 24-hour products.
+
+## Verification
+
+The final focused suite passes 84 tests covering original-cycle parent binding,
+source/receipt retention, replay and resealed changes, archive admission refusal,
+late availability, optional worker publication isolation, existing numerical
+horizons and outcome arithmetic. Evidence is
+`artifacts/shared-multiday-consumers-20261101.local/MULTIDAY_CYCLE_TESTS_QUALIFIED.log`.
+Earlier successful narrower runs are retained separately.
+
+A genuine 21:55:15 UTC shared issue was qualified read-only using its original
+component/plan/profile/configuration, without querying a provider or replacing
+current inputs. The final receipt was retained at 21:58:35.853450 UTC while fresh.
+It binds 59 source/runtime entries, including the called custody helpers. An
+isolated Python replay at 21:58:59 reproduced complete canonical receipt bytes and
+original clocks from its saved source package; all 27 loaded project/companion
+modules came from that package. No production state, model or configuration was
+changed. Evidence is `cycle-receipt-20261101T215834Z/` in the same private base,
+including the exact retained receipt/source/marker, `VERIFICATION.json`, qualifier
+and `COLD_REPLAY.json`/tool. The earlier 21:57 receipt with a narrower 36-entry
+manifest remains a separate original, not retroactively upgraded custody.
+
+The earlier 20:40:15 candidate's one-hour BMS target is now mature. The bounded
+read-only endpoint source gives 99.0% against 98.01525312779336% predicted
+(error -0.9847468722066424 percentage points); hold-initial-SoC error is -1.0.
+Its first full load hour is correctly availability-excluded because candidate
+availability followed window start. The scorer replay matches. This earlier
+capsule lacks historical companion-source binding; that limitation remains in the
+outcome verification. It is a diagnostic pair, not complete historical runtime
+custody or predictive qualification. No future targets are treated as mature.
+
+Remaining: qualify the worker release and original replay dispatch/retention
+roots before enabling ordinary candidate capture; integrate retained candidate
+availability with actual outcome dispatch; collect qualified chronological
+storm/charge and horizon-specific comparisons; pass the applicable promotion and
+rollback gates before selecting 72-hour capabilities. Full S00–S22 acceptance,
+consumer migration, lifecycle/retirement and handover remain open.

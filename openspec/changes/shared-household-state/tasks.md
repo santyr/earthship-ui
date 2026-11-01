@@ -987,3 +987,11 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 
 - [x] Cold-package the six horizon-aware UI runtime changes; preserve backend/private/dependency/geometry sources, build with the selected shared-state flag, and pass six-page checks at both tablet sizes. Retain the missing-flag and click-timeout attempts separately.
 - [x] Select reader source de74296, verify live same-state Energy/detail and v6 analytics at both sizes, and rehearse actual previous-UI rollback/forward recovery with exact configuration restoration and unchanged environment/resource/model/backend/control settings. Selected numerical horizons remain 24 hours pending producer/promotion gates.
+
+## S18 original-cycle multiday candidate custody
+
+- [x] Bind complete same-state/load/configuration inputs, candidate numerics, source/runtime and original clocks in a bounded replayable receipt; retain immutable source/receipt bytes before recording actual availability through existing archive admission.
+- [x] Add a default-off candidate-retention option to the existing common worker after confirmed state publication; require original plan/profile parents and preserve selected products, publication truth and resource/archive guards on optional failure.
+- [x] Pass 84 affected source checks; qualify a genuine 21:55:15 UTC issue and cold-replay exact receipt bytes/clocks from its retained 59-entry source/runtime package, with every loaded project module from that package.
+- [x] Retain the earlier candidate's mature one-hour BMS diagnostic and immutable scorer replay, explicitly preserving its missing historical companion binding and prospective first-hour load exclusion.
+- [ ] Qualify worker source selection, replay dispatch and retention roots; observe ordinary candidate capture, integrate actual outcome dispatch and chronological comparisons, then pass promotion/rollback and all remaining full-plan gates.

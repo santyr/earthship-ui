@@ -1,0 +1,100 @@
+"""Original cycle candidate custody without pretending retention or selection."""
+from copy import deepcopy
+from datetime import timedelta
+import pytest
+from household.codec import identity
+from household.multiday_receipt import prepare,replay,runtime_manifest
+from household.state_fields import clock
+from test_household_state_horizons import case
+
+
+def receipt(hours=72):
+    state,source=case(hours=hours);at=clock(state['published_at'])
+    times=iter([at,at+timedelta(seconds=1)])
+    return prepare(state=state,load_source=source,clock=lambda:next(times),cutoff_soc_pct=10.)
+
+
+def test_same_state_receipt_preserves_full_originals_and_old_clocks():
+    value=receipt();before=deepcopy(value)
+    assert replay(value)==before
+    assert value['candidate']['state_id']==value['inputs']['state']['state_id']
+    assert value['candidate']['runtime_id']==identity(value['runtime_manifest'])
+    assert value['candidate']['near_term_parity_verified']
+    assert len(value['candidate']['storage']['trajectory'])==72
+    assert value['prospective_available_at'] is None and value['issued'] is False
+    assert not value['promotion_allowed'] and not value['automatic_actuation']
+    assert 'openhab/scripts/household/multiday_receipt.py' in runtime_manifest()
+
+
+@pytest.mark.parametrize('damage',['candidate','load','state','runtime','completion','issued','availability'])
+def test_resealed_changes_cannot_change_original_computation_or_authority(damage):
+    value=receipt()
+    if damage=='candidate':value['candidate']['storage']['trajectory'][-1]['nominal_soc_pct']=99.
+    elif damage=='load':value['inputs']['load_source']['forecast']['total_ac_kwh']=0.
+    elif damage=='state':value['inputs']['state']['state_id']='f'*64
+    elif damage=='runtime':value['runtime_manifest']['runtime/python-version']='f'*64
+    elif damage=='completion':value['inputs']['completed_at']=(clock(value['inputs']['evaluated_at'])+timedelta(seconds=86)).isoformat()
+    elif damage=='issued':value['issued']=True
+    else:value['prospective_available_at']=value['inputs']['completed_at']
+    value['receipt_id']=identity({k:v for k,v in value.items() if k!='receipt_id'})
+    with pytest.raises((ValueError,KeyError)):replay(value)
+
+
+def test_missing_future_support_is_retained_without_fabricated_trajectory():
+    value=receipt(24)
+    assert value['candidate']['status']=='unavailable'
+    assert value['candidate']['reason']=='selected_pv_horizon_incomplete'
+    assert value['candidate']['storage'] is None
+    assert replay(value)==value
+
+
+def test_retention_binds_source_bytes_before_actual_availability(tmp_path):
+    from pathlib import Path
+    from hashlib import sha256
+    from household.codec import loads
+    from household.multiday_receipt import retain
+    value=receipt();when=clock(value['inputs']['completed_at'])+timedelta(seconds=2);reservations=[]
+    marker=retain(value,store=tmp_path/'retained',clock=lambda:when,reserve=reservations.append)
+    assert marker['available_at']==when.isoformat() and marker['available_while_fresh']
+    assert not marker['operationally_selected'] and not marker['automatic_actuation']
+    raw=Path(marker['receipt_path']).read_bytes();assert sha256(raw).hexdigest()==marker['receipt_bytes_sha256']
+    assert loads(raw)==value
+    package=loads(Path(marker['runtime_source_path']).read_bytes())
+    for name,text in package['sources'].items():assert sha256(text.encode()).hexdigest()==value['runtime_manifest'][name]
+    assert len(reservations)==2 and all(n>16384 for n in reservations)
+
+
+def test_archive_admission_refusal_precedes_any_retention(tmp_path):
+    from household.multiday_receipt import retain
+    value=receipt();store=tmp_path/'refused'
+    def refuse(_):raise ValueError('archive budget exhausted')
+    with pytest.raises(ValueError,match='archive budget'):
+        retain(value,store=store,clock=lambda:clock(value['inputs']['completed_at']),reserve=refuse)
+    assert not store.exists()
+
+
+def test_late_retention_preserves_actual_clock_without_claiming_freshness(tmp_path):
+    from household.multiday_receipt import retain
+    value=receipt();when=clock(value['candidate']['valid_until'])+timedelta(seconds=1)
+    marker=retain(value,store=tmp_path/'late',clock=lambda:when,reserve=lambda _:None)
+    assert marker['available_at']==when.isoformat() and not marker['available_while_fresh']
+    assert not marker['operationally_selected']
+
+
+def test_cycle_adapter_uses_exact_original_plan_profile_and_shared_parents():
+    from household.multiday_receipt import prepare_from_cycle
+    from household.forecast_contracts import seal_product,seal_bundle
+    state,source=case();legacy='a'*64
+    plan=dict(inputs=dict(snapshot=dict(snapshot_id=legacy),source_contexts={legacy:dict(energy_configuration=source['configuration'])}))
+    plan['receipt_sha256']=identity(plan)
+    profile=dict(inputs=dict(plan_receipt_sha256=plan['receipt_sha256'],load_source=dict(artifact=dict(profile=source['profile']))),output=dict(load_forecast=source['forecast']))
+    profile['receipt_sha256']=identity(profile)
+    state['forecast']['products']=[seal_product({**{k:v for k,v in p.items() if k not in ('schema','product_id')},'parent_ids':[plan['receipt_sha256'],profile['receipt_sha256']]}) for p in state['forecast']['products']]
+    state['forecast']=seal_bundle({k:v for k,v in state['forecast'].items() if k not in ('schema','bundle_id')})
+    state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
+    at=clock(state['published_at']);value=prepare_from_cycle(state=state,plan=plan,profiled=profile,clock=lambda:at)
+    assert value['inputs']['load_source']==source and value['candidate']['near_term_parity_verified']
+    changed=deepcopy(profile);changed['inputs']['load_source']['artifact']['profile']['model_sha256']='f'*64
+    changed['receipt_sha256']=identity({k:v for k,v in changed.items() if k!='receipt_sha256'})
+    with pytest.raises(ValueError,match='shared cycle parents'):
+        prepare_from_cycle(state=state,plan=plan,profiled=changed,clock=lambda:at)

@@ -380,3 +380,39 @@ def test_missing_extended_weather_keeps_prepared_near_term_receipt(cycle,tmp_pat
  assert extended['receipt_sha256']==base['receipt_sha256']
  assert extended['extended_pv']==dict(available=False,reason='selected_extended_pv_unavailable')
  assert extended['production_states_written'] is False
+
+
+def test_multiday_candidate_opt_in_requires_published_common_extended_pv(cycle,tmp_path):
+ worker,args,_=cycle
+ for value in (True,'true',1):
+  with pytest.raises(ValueError,match='multiday candidates require'):
+   worker.run(**args,shared_multiday_candidates=value)
+ assert not args['view'].exists()
+
+
+@pytest.mark.parametrize('failure',[False,True])
+def test_optional_multiday_retention_follows_committed_state_without_selection(cycle,monkeypatch,tmp_path,failure):
+ worker,args,_=cycle
+ from household.state_fields import build_household_snapshot
+ from household.state_publication import assemble_household_state,read_current
+ import household.state_cycle as shared
+ import household.multiday_receipt as multiday
+ at=args['clock']().isoformat()
+ snap=build_household_snapshot(observations=[],estimates=[],entity_registry={'epoch':'synthetic'},operating_context={},as_of=at,known_at=at,temporal_policy={'groups':{}},code_revision='a'*40,config_revision='b'*64)
+ def assemble(**kw):
+  return assemble_household_state(snapshot=snap,forecast=None,advisories=None,history={},applicability={},previous_state=kw['previous_state'],now=at)
+ monkeypatch.setattr(shared,'assemble_cycle_state',assemble)
+ target=tmp_path/'shared';calls=[]
+ def prepare(**kw):
+  kw['guard']();assert read_current(target)['state_id']==kw['state']['state_id'];calls.append(kw)
+  if failure:raise ValueError('synthetic candidate unavailable')
+  return {'fixture':True}
+ def retain(value,**kw):
+  assert value=={'fixture':True};kw['guard']();kw['reserve'](1024)
+  return dict(candidate_id='c'*64,retention_id='d'*64,available_at=at,available_while_fresh=True)
+ monkeypatch.setattr(multiday,'prepare_from_cycle',prepare);monkeypatch.setattr(multiday,'retain',retain)
+ result=worker.run(**args,publish=True,shared_state_store=target,shared_state_revision='a'*40,shared_extended_pv=True,shared_multiday_candidates=True)
+ assert result['production_retention_status']=='CONFIRMED' and result['shared_state']['status']=='published'
+ assert result['shared_state']['multiday_candidate']['status']==('unavailable' if failure else 'retained')
+ assert result['shared_state']['multiday_candidate']['operationally_selected'] is False
+ assert len(calls)==1 and read_current(target)['state_id']==result['shared_state']['state_id']
