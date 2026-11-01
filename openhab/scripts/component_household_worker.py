@@ -171,14 +171,14 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
    extension_arguments={'extended_pv_status':{'available':False,'reason':'selected_extended_pv_unavailable'}}
    try:
     if weather_owner is None:raise ValueError('selected composite weather unavailable')
-    from household.extended_pv import prepare as prepare_extended,SUFFIX as EXTENDED_SUFFIX,verify_originals as verify_extended_originals
+    from household.extended_pv_backbone import prepare as prepare_extended,SUFFIX as EXTENDED_SUFFIX,verify_originals as verify_extended_originals,encode as encode_extended
     from site_daylight import read_selected_calendar_window
     from zoneinfo import ZoneInfo
     day=origin.astimezone(ZoneInfo(receipt['native_forecast']['site']['timezone'])).date()
     dates=[(day+timedelta(days=i)).isoformat() for i in range(10)]
     calendar=read_selected_calendar_window(dates,clock(),expected_site={**{k:receipt['native_forecast']['site'][k] for k in ('latitude','longitude')},'altitude_m':None})
-    extension=prepare_extended(receipt,component_path=target,owner=owner,calendar=calendar,weather_evidence=evidence,weather_view=weather_view,now=clock().isoformat())
-    extended_raw=canonical(extension);capacity(state,len(extended_raw)+16384,guard=check)
+    extension=prepare_extended(receipt,component_path=target,owner=owner,calendar=calendar,weather_evidence=evidence,weather_view=weather_view,now=clock().isoformat(),store=store,reserve=lambda size:capacity(state,size+16384,guard=check),guard=check)
+    extended_raw=encode_extended(extension);capacity(state,len(extended_raw)+16384,guard=check)
     _immutable(store/(sha256(extended_raw).hexdigest()+EXTENDED_SUFFIX),extended_raw)
     extension_arguments=dict(extended_pv=extension,extended_pv_status={'available':True,'reason':None})
     extended_guard=lambda:verify_extended_originals(extension)
@@ -186,7 +186,9 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     owner.verify();check()  # Local missing support must not hide owner/resource refusal.
   result=dict(status='component_household_prepared',receipt_sha256=receipt['receipt_sha256'],production_states_written=False,
    calibration_sha256=owner.body['calibration_sha256'],automatic_actuation=False)
-  if shared_extended_pv:result['extended_pv']=extension_arguments['extended_pv_status']
+  if shared_extended_pv:
+   result['extended_pv']=extension_arguments['extended_pv_status']
+   if 'extended_pv' in extension_arguments:result['extended_pv_backbone']={k:extension['inputs'][k] for k in ('physics_key','backbone_reused')}
   if not publish:return result
   output=Path(view)
   if not output.is_absolute() or output.resolve()!=output:raise ValueError('resolved component household cache required')

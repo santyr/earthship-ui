@@ -128,7 +128,7 @@ def _project(owner, *, forecast, positions, start, end):
     return result['value']
 
 
-def _prepare(component, *, component_path, owner, calendar, selection, snapshot, now):
+def prepare_context(component, *, owner, calendar, selection, snapshot, now):
     """Prepare one original suffix from the near-term receipt's exact raw packet."""
     from component_household_receipt import validate as validate_component, file_reference
     validate_component(component);owner.verify();now=instant(now)
@@ -173,6 +173,15 @@ def _prepare(component, *, component_path, owner, calendar, selection, snapshot,
         if start<end<=last and end<=origin+timedelta(hours=336):ends.append(end)
     if not ends:raise ValueError('complete extended local day unavailable')
     end=max(ends);forecast=_forecast(snapshot,original,end)
+    return dict(now=now,source=source,forecast=forecast,positions=positions,origin=origin,start=start,end=end,
+        native_runtime=capture['geometry']['native_runtime'])
+
+
+def _prepare(component, *, component_path, owner, calendar, selection, snapshot, now):
+    from component_household_receipt import file_reference
+    context=prepare_context(component,owner=owner,calendar=calendar,selection=selection,snapshot=snapshot,now=now)
+    now,source,forecast,positions,origin,start,end=(context[k] for k in ('now','source','forecast','positions','origin','start','end'))
+    out=component['output'];original=component['native_forecast']
     window=_project(owner,forecast=forecast,positions=positions,start=start,end=end)
     suffix=hourly_suffix(window['projection']['steps'],start=start.isoformat(),end=end.isoformat())
     if len(out['steps'])+len(suffix)>576:raise ValueError('extended public PV grid exhausted')
