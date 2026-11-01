@@ -263,3 +263,16 @@ deployed source selections are unchanged.
 
 - [x] Connect archive observations to the existing worker result owner, preserving default/no-shared behavior and confirmed publication truth on busy/unreadable monitoring; verify all 27 affected checks.
 - [ ] Rebind the runtime-only component profile and verify natural existing-result-file health reporting before claiming this monitoring integration deployed.
+
+
+## Installed baseline refresh
+
+- [x] Observe 40 matching installed user units through effective systemd properties/definitions; retain source directories, schedule/resource properties and command/definition identities without credentials.
+- [x] Read all 44 installed OpenHAB rules with existing reader credentials; identify nine rules referencing candidate energy/forecast Items, retaining hashes and module types without private rule bodies.
+- [x] Add the missing operations source-map artifact and append the current observation to the original report map without erasing its baseline.
+- [ ] Classify actual writers/readers from source and execution paths, reconcile dynamic native selection and cover widgets/scripts/HTTP consumers; lexical matches and inactive oneshot services do not establish retirement eligibility.
+
+Evidence is under `artifacts/shared-state-inventory-20261101.local/`. S00 remains
+open. The initial UI proxy rule request was denied; direct configured-reader
+access succeeded after correcting the duplicated REST path. No permission,
+rule, timer, Item or equipment state was changed.
