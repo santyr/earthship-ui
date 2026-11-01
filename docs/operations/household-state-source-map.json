@@ -724,5 +724,14 @@
     "unit_count": 40,
     "scope": "matching installed user units; not complete device/artifact/consumer inventory",
     "services_changed_by_capture": false
+  },
+  "shared_daily_api_rollout": {
+    "source_revision": "a5c1a53b8b394a78a5064f2458d600a3db7cff63",
+    "selected_at": "2026-11-01T07:03:10.604530+00:00",
+    "evidence": "artifacts/shared-daily-api-20261101.local/LIVE_API_VERIFICATION.json",
+    "live_api_same_committed_state": true,
+    "legacy_fallback_in_shared_mode": false,
+    "daily_writer_retired": false,
+    "post_training_native_continuity_verified": false
   }
 }

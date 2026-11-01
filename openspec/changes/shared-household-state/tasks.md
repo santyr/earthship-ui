@@ -717,7 +717,8 @@ rule, timer, Item or equipment state was changed.
 - [x] Project the existing daily-PV endpoint from committed selected intervals in shared mode, preserving legacy fixed-cache behavior in explicit rollback mode. Fail closed on unavailable/expired/corrupt shared state without independent daily fallback.
 - [x] Add bounded v5 reader with state/current snapshot/original forecast input snapshot/bundle/scenario/product lineage, original issue/expiry/horizon and explicit partial coverage. Preserve existing parser versions and distinguish selected-interval tooltip semantics.
 - [x] Pass 32 affected new/legacy daily/API/root-reader checks plus exact 23-/25-hour midnight case; all ten dates agree with backend projection on retained actual original state without reissuing clocks.
-- [ ] Isolate/package UI-only reader changes on selected 743809c, build and privately qualify daily API/ordinary pages, select and verify live behavior. Preserve independent daily scorer/geometry dependencies until their separate migration and full retirement gates pass.
+- [x] Isolate/package source a5c1a53 on selected 743809c, build after normal reservation owners terminate, privately qualify actual daily middleware/ordinary pages, select at 07:03:10 UTC and verify independent live behavior/expiry/lineage. Preserve exact reversal and limits.
+- [ ] Complete independent daily scorer/geometry migration, external client inventory and retirement gates. Verify native post-training forecast continuity separately; first new-stage natural forecast failed.
 
 ## Dependency-aware retention planning
 
