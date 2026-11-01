@@ -105,3 +105,21 @@ def test_production_callback_uses_native_temperature_reader_and_original_acquisi
  value=callback(now=now,limit=1,apply=True,guard=lambda:None)
  assert value['scored']==value['observations_attempted']==1
  assert calls==[([NOW.replace(minute=0)+timedelta(hours=1)],now)]
+
+
+@pytest.mark.parametrize('apply',[True,False])
+def test_shared_callback_borrows_only_remaining_existing_allowance(monkeypatch,tmp_path,apply):
+ from types import SimpleNamespace
+ import weather_learning.production_queue as legacy
+ import household.shared_weather_queue as shared
+ calls=[]
+ monkeypatch.setattr(legacy,'monitor_production',lambda *a,**k:dict(observations_attempted=5,status='assessed'))
+ monkeypatch.setattr(shared,'SharedWeatherQueue',lambda *a:object())
+ def assess(queue,**kw):
+  calls.append(kw['limit']);return dict(observations_attempted=3,status='assessed')
+ monkeypatch.setattr(shared,'monitor_shared_weather',assess)
+ callback=monitor_worker.production_monitor_callback(SimpleNamespace(root=tmp_path),observation_policy_sha256='c'*64,sensor_epoch=EPOCH,
+    read_temperature=lambda *a:pytest.fail('unexpected raw query'),read_wind=lambda *a:pytest.fail('unexpected wind query'),clock=lambda:T,shared_store=tmp_path/'shared')
+ result=callback(now=T,limit=8,apply=apply,guard=lambda:None)
+ assert result['observations_attempted']==(8 if apply else 5)
+ assert calls==([3] if apply else [])

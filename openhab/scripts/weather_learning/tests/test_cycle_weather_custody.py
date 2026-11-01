@@ -182,3 +182,17 @@ def test_shared_scoring_uses_predeclared_original_and_mature_observation(tmp_pat
     legacy['schema']='earthship-confirmed-shared-weather-emission/v1';legacy['emission_id']=identity(legacy)
     path=tmp_path/'weather-emissions'/(legacy['emission_id']+'.json');path.write_bytes(canonical(legacy));path.chmod(0o600)
     with pytest.raises(ValueError,match='not predeclared'):score_shared_weather(tmp_path,**{**args,'emission_id':legacy['emission_id']},assessed_at=(at+timedelta(minutes=3)).isoformat())
+
+
+
+def test_shared_score_population_is_fixed_to_one_issue_per_hour(custody):
+    from household.weather_score_targets import declare_shared_weather_targets,POLICY
+    state,evidence=custody
+    assert POLICY['issue_origin_utc_minute']==30
+    original=declare_shared_weather_targets(evidence,state['forecast']['weather'],confirmed_at=state['published_at'])
+    assert original['score_rows']
+    shifted=deepcopy(evidence)
+    shifted['production']['decision_at']=(NOW+timedelta(minutes=5)).isoformat()
+    # Pure policy-unit check; original identity validation belongs to custody.
+    other=declare_shared_weather_targets(shifted,state['forecast']['weather'],confirmed_at=(NOW+timedelta(minutes=5,seconds=3)).isoformat())
+    assert other['score_rows']==[] and other['published_rows']==original['published_rows']

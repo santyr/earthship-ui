@@ -11,7 +11,7 @@ from weather_learning.production_emissions import SCORE_OFFSETS
 from weather_learning.production_forecast import MPH
 
 POLICY=dict(schema='earthship-shared-weather-score-policy/v1',offset_hours=list(SCORE_OFFSETS),
-            kinds=['temperature','wind'],maturity_minutes=2,
+            kinds=['temperature','wind'],maturity_minutes=2,issue_origin_utc_minute=30,
             population='actual_shared_hourly_points_at_predeclared_offsets',
             wind_target='hour_mean_only_not_native_instantaneous')
 POLICY_ID=identity(POLICY)
@@ -50,7 +50,7 @@ def declare_shared_weather_targets(original,weather,*,confirmed_at):
                 if ref['row_sha256'] in seen:raise ValueError('unique shared published point required')
                 seen.add(ref['row_sha256']);published.append(ref)
                 offset=1+int((at-first).total_seconds()/3600)
-                if (offset in SCORE_OFFSETS and frame is not None and emitted<at and
+                if (decision.minute==POLICY['issue_origin_utc_minute'] and offset in SCORE_OFFSETS and frame is not None and emitted<at and
                     (kind=='temperature' or clock(frame['target_start'])>=emitted)):
                     scored.append(ref)
     if len(published)>1344 or len(scored)>48:raise ValueError('bounded predeclared shared score population required')

@@ -42,3 +42,39 @@ selection, natural v2 confirmations, mature real outcomes, source reversal and
 whole-population monitoring. No historical v1 outcome is claimed as an as-issued
 predeclared shared score. The independent OpenHAB publisher/scorer remains active
 until all actual consumers and retirement gates are satisfied.
+
+
+## Existing outcome-owner queue integration (source only)
+
+Before operational activation, the fixed policy now selects the issue whose UTC
+origin minute is 30, once per hour. Other five-minute shared issues retain their
+published-point membership but have no score targets. This explicit prospective
+population avoids expanding the hourly owner's fixed observation workload; it
+is not a retrospective choice based on observed errors. Repeated partial/final
+confirmations of the same original issue/row/policy deduplicate to one target.
+
+`SharedWeatherQueue` adds shared-specific tables to the existing
+`production-scores.sqlite3`; the same 256 MiB database page limit and connection
+headroom checks cover both populations. It reuses already-captured original
+observations under the existing weather-outcomes quota. Original score rows are
+insert-only and identified by source/policy/runtime scope. Recovery, target reads,
+label attempts, maturity, retry and seven-day arrival handling are bounded.
+Expired versus pending work is explicit. No new permanent queue database,
+service, timer, provider access or equipment permission is added.
+
+The existing production callback accepts optional `--shared-weather-store`.
+Legacy work runs first; shared work receives only the unused part of the same
+allowance, and the combined count is validated. Preview performs no shared work.
+Existing overall monitor reporting retains the shared subreport and combined
+attempt count. The opt-in is not selected in production yet. Old confirmations
+without predeclared targets remain unscored by this contract. Backlog, sustained
+throughput, retention lifecycle, original-version dispatch and natural operation
+still require verification; the presence of a queue does not qualify model skill.
+
+The initial 13 queue/callback checks passed in 15.75 seconds. The expanded stable
+run passed all 24 queue/callback/custody/scoring checks in 51.81 seconds under the
+unchanged 256–768 MiB / 24-task / 90-second wrapper, including duplicate
+confirmation, existing DB cap, idempotent repeated-target scoring, zero allowance,
+preview/no-raw-query behavior, hourly selection, original metrics and refusals.
+The unchanged legacy queue and full-monitor run passed 45 checks plus 20
+subtests in 25.79 seconds. No limit or test workload was reduced to obtain these results.
