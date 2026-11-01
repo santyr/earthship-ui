@@ -580,3 +580,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Prepare two-stage publisher selection preserving all prior 31 replay roots, adding one within unchanged bound 32, retaining baseline advice and initial projection-off behavior.
 - [x] Select isolated outer compact-report fix at 04:55:20 UTC with existing owner idle/locked and timer/limits preserved; natural-report acceptance remains pending.
 - [ ] Complete the running fresh-issue private worker qualification, numerical parity/original-custody checks, guarded publisher selection and natural off/on delivery verification before claiming continuous deployment.
+
+- [x] Complete private immutable publisher worker on original 05:00:15 issue in 40.581 seconds under unchanged limits. Verify all nine numerical products exactly match the contemporaneous operational state; original advice replay/confirmation and weather original custody/confirmations pass.
+- [x] Select immutable publisher e98b5e0 at 05:01:55 UTC through idle-owner/path/lock guards, preserving baseline advice and keeping projection delivery off. Preserve every prior replay root; configured count is 32 under unchanged bound. No service start/restart, fit/model promotion, equipment command or timer/resource change.
+- [ ] Verify the next natural selected-source cycle and original-version dispatch before enabling projection delivery; then verify actual natural Item/state identity and migrate identified consumers.
