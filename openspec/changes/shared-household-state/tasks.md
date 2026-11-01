@@ -797,3 +797,18 @@ rule, timer, Item or equipment state was changed.
 
 - [x] Replay first natural selected daily score for 09:00–10:00 UTC with all 32 runtime originals, unchanged bytes, selected-only index and separate live API cohort. Twelve low-generation bins / zero eligible pairs establish custody and operation only; scientific qualification remains open.
 - [x] Pass final 38 registry/runtime/inventory/outcome integration checks in 48.65 seconds; retain failure/recovery evidence and exact registry-only reversal separately from full paired rollback.
+
+## Extended PV from the shared selected weather composite
+
+- [x] Correct the draft full-packet assumption using actual 48-hour near-term originals and FULL_PLAN section 7. Reuse the existing CycleWeather extended source and original availability cutoff, preserving both segment identities without a new archive selector.
+- [x] Implement an optional extension in the existing component worker and shared assembly, literal first-24-hour preservation, independent storage/load/thermal horizons, exact native-energy hourly aggregation and external bounded original custody under existing archive limits.
+- [x] Privately verify actual ten-date coverage, 312 literal near intervals plus 212 extended intervals, 442,151-byte state, unchanged selected model/non-PV products, independent original replay and one numerical suffix node reused across identical preparation.
+- [x] Finish final source/consumer/scorer and full private-worker checks: 114 backend and 24 frontend checks, actual original browser/day parity, full private publication/replay under original limits and strict OpenSpec.
+- [ ] Qualify cold focused source packaging and the UI 24-hour adapter release before any operational source selection.
+- [ ] Stage/select immutable UI and shared publisher with compatible v3 registry registration, verify natural ten-date same-bundle API/UI/scoring and exercise paired reversal. Do not retire the independent daily producer until the full inventory and ownership/rollback gates pass.
+
+- [x] Verify final original astronomy-runtime binding, actual ten-day independent replay, exact near-term score constituents and refusal of hourly suffix bins in the native five-minute cohort.
+- [x] Publish and replay the final source privately under original 256–768 MiB/24-task/90-second limits: confirmed shared state/weather/advice, ten dates, unchanged production state/model/registry bytes, no OpenHAB projection. Retain the earlier refused attempt separately.
+- [x] Pass 24 frontend consumer checks and validate the actual private extended state through the browser reader: all ten Python day totals, exactly eight 24-hour periods, unchanged storage horizon and original expiry.
+
+- [x] Verify final original-byte publication guards, derived-product clock order and exact frozen original-observation custody; retain the genuine next-native-issue postcheck failure rather than weakening production continuity checks.

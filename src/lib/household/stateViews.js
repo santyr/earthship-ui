@@ -31,10 +31,12 @@ export function sharedEnergyForecast(state,nowMs){
  const formatter=new Intl.DateTimeFormat('en-US',{timeZone:HOUSEHOLD_TIMEZONE,hour:'numeric',minute:'2-digit'});
  const remainingProduct=selectForecastProduct(state,{product:'remaining_day_potential_pv',nowMs});
  const remaining=remainingProduct?remainingProduct.intervals.reduce((sum,r)=>sum+r.value,0):null;
- const origin=Date.parse(pv.origin),buckets=new Map();let total=0;
+ const origin=Date.parse(pv.origin),end=origin+24*3600000,buckets=new Map();let total=0;
  for(const r of pv.intervals){
-  const t=Date.parse(r.start);total+=r.value;
-  const index=Math.floor((t-origin)/(3*3600000));buckets.set(index,(buckets.get(index)??0)+r.value);
+  const t=Date.parse(r.start),through=Math.min(Date.parse(r.end),end);
+  if(t>=end||through<=t)continue;
+  const value=r.value*(through-t)/(Date.parse(r.end)-t);total+=value;
+  const index=Math.floor((t-origin)/(3*3600000));buckets.set(index,(buckets.get(index)??0)+value);
  }
  const cap=captured?captured.intervals.reduce((sum,r)=>sum+r.value,0):null;
  const max=Math.max(1,...buckets.values());
