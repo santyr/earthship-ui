@@ -629,5 +629,32 @@
     "classification": "current JSONDB configuration; rendered/selected use not proven",
     "rendered_use_proven": false,
     "migration_complete": false
+  },
+  "mainui_completion_presentation_rollout": {
+    "evidence": "artifacts/shared-mainui-consumers-20261101.local/PUBLICATION.json",
+    "render_evidence": "artifacts/shared-mainui-consumers-20261101.local/RENDER_CHECK_WITH_SUBSCRIPTION.json",
+    "components": [
+      {
+        "uid": "page_a7cb064d99",
+        "path": "/ui/components/ui:page/page_a7cb064d99",
+        "status": "confirmed",
+        "started_at": "2026-11-01T05:27:47.875417+00:00",
+        "checked_at": "2026-11-01T05:27:49.878886+00:00",
+        "readback_sha256": "e59d39114eb9f49bfa170df2e942198c8cdaf019d95f8790ff36874b56af3c19"
+      },
+      {
+        "uid": "battery-metrics-vertical",
+        "path": "/ui/components/ui:widget/battery-metrics-vertical",
+        "status": "confirmed",
+        "started_at": "2026-11-01T05:27:50.877676+00:00",
+        "checked_at": "2026-11-01T05:27:52.878645+00:00",
+        "readback_sha256": "886783854f8ad200750bbaba6a2e92148999d2eb3616944ba23f90aa0b351497"
+      }
+    ],
+    "solar_tablet_render_verified": true,
+    "positive_estimates_preserved": true,
+    "only_completion_label_and_color_changed": true,
+    "forecast_consumer_migration_complete": false,
+    "equipment_commands_sent": false
   }
 }

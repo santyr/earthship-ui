@@ -625,3 +625,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Implement a bounded pure transformation for only those two consumers: preserve positive estimates, replace sentinel fallback with Completion unknown and neutralize the completion color cue. Preserve Item bindings, analyzer/control actions and all other component fields.
 - [x] Pass transformation regressions and 70 synthetic expression cases against captured live definitions; verify exactly two presentation-field changes per consumer.
 - [ ] Publish through fixed UI-component endpoints with exact-source guards and original backups; verify actual readback/rendering. This repairs completion semantics, not forecast migration or full S19 acceptance.
+
+- [x] Publish only the two qualified completion display fixes through fixed component endpoints after exact-source comparison; confirm full API readback at 05:27:49/05:27:52 UTC. Preserve original definitions, Item bindings/actions and all rule/service/equipment state.
+- [x] Verify and visually inspect live Solar rendering at 1280×720 with real loaded telemetry, Completion unknown, no standalone false Full or page errors. Distinguish blocked-subscription diagnostic from the accepted read-only subscription pass. Widget readback/expression checks pass; rendered widget selection remains unproven.
+- [ ] Migrate the identified legacy forecast/thermal/weather values to same-state projections or establish explicit compatibility status; this completion-label fix does not satisfy full consumer migration.

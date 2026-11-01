@@ -1,0 +1,11 @@
+# Legacy MainUI completion presentation repair
+
+Live API reads confirmed the configured Solar page `page_a7cb064d99` and widget `battery-metrics-vertical`. Both treated reported SoC >=99% plus zero/unavailable time-to-full as `Full` and used a green completion cue. The installed runtime owner defines zero as an ambiguous sentinel; reported SoC and absorption do not prove charge completion.
+
+The bounded pure transformation in `scripts/mainui-charge-completion.mjs` changes only the fallback label and color for these two consumers. Positive estimates keep their original formatting. Unknown/sentinel values display `Completion unknown` with a neutral cue. Item bindings, analyzer/control actions, other component fields, rules and services are unchanged. The modern Earthship application was already rendering zero runtime as unavailable and was not modified.
+
+Transformation regressions and 70 synthetic cases against captured live expressions passed. Exact-source guarded publication and full API readback confirmed the Solar page at 05:27:49 UTC and widget at 05:27:52 UTC. Original definitions, prepared payloads, field-diff review and readback hashes are retained in `artifacts/shared-mainui-consumers-20261101.local/`. Reversal must compare the current component against the recorded repaired component before restoring its original; never overwrite an intervening user edit or edit live JSONDB files directly.
+
+The 1280×720 live Solar render shows `Completion unknown`, real loaded telemetry and no standalone false `Full` label or page errors. The first diagnostic browser pass blocked read-only state-subscription POSTs, so its unloaded telemetry was not accepted as live-state verification. The subsequent pass allowed only validated Item-name filters on the read-only event-state subscription endpoint, with all Item/control mutations still blocked. Its screenshot was visually inspected. Widget API/readback and expression behavior passed; a selected rendered use of that widget remains unproven.
+
+These are presentation semantics, not completion-model qualification or full forecast migration. The legacy PV/trough/error/weather/thermal consumers still require same-state migration or explicit compatibility status. Full shared-state acceptance remains incomplete.
