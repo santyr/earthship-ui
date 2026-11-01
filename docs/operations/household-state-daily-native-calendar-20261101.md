@@ -55,9 +55,14 @@ held. The new profile SHA is
 All 564 original daily receipt/emission/geometry files retained their byte hashes.
 The timer source, phase/jitter/persistence and last trigger, original resource
 arguments and service properties, registry and original model/profile bytes
-were preserved. No production service was manually started. The minute-46
-scheduled opportunity is the next natural verification; source selection and
-private publication do not substitute for it.
+were preserved. No production service was manually started. The first normal native-cache publication ran at 10:46:03–10:46:14 UTC.
+All ten days were available, with confirmed original receipt/emission and exact
+public readback. Verification at 10:51:02 replayed all ten original native
+packets and the installed old numerical code: all ten windows and literal
+public-view bytes matched. All 564 prior files remained byte-identical.
+Original geometry clocks were preserved. NATURAL_VERIFICATION.json, the exact
+NATURAL_RECEIPT.json/EMISSION.json/VIEW.json and original journals retain this
+separate natural proof. No manual production run was substituted.
 
 Evidence is artifacts/shared-daily-native-calendar-20261101.local/:
 PACKAGE.json, ORIGINAL_PARITY.json, PRIVATE_WORKER_VERIFICATION.json,
@@ -73,7 +78,7 @@ all original/new receipts, packet references, profiles and immutable releases.
 Do not rewind output clocks or delete native caches. Complete paired operational
 rollback remains a separate gate.
 
-Remaining work includes the first normal native-cache-mode publication, cache
+Remaining work includes sustained native-cache-mode operation, cache
 reuse across model changes, extended same-bundle products, consumer inventory,
 paired reversal and daily producer retirement. Weather support does not extend
 storage or thermal horizons. Equipment actuation remains disabled; full-plan

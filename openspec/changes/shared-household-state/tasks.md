@@ -785,3 +785,15 @@ rule, timer, Item or equipment state was changed.
 - [ ] Verify natural minute-46 publication/input custody and continued UI/shared-model/scorer operation. Complete cache reuse across model changes, extended same-bundle PV and full consumer/rollback/retirement gates.
 
 - [x] Pass 66 final current-integration calendar/production-runtime/shared compact-receipt/worker regressions in 4.51 seconds after the source pin additions. Preserve the first natural runtime and full extended/retirement requirements as open.
+
+## Replay registry equivalence lifecycle
+
+- [x] Inventory all 32 source closures and pinned interpreters without changing the registry. Prove full-file equality, including non-Python configuration, for groups [20,29,30,31] and [24,25,26]; retain original manifests and bytes.
+- [x] Add a versioned registry representation for bounded canonical authorities and exact equivalent-root interpreter aliases, preserving every old path/interpreter and the 32 canonical-authority/32-KiB registry bounds. Reject source/configuration drift and duplicate or non-equivalent aliases.
+- [x] Audit actual current/historical registry readers, qualify equivalent source/model replay and old/default behavior, and deploy compatible readers under the original registry before any registry change. Retain all directories/stages/files; do not treat consolidation as full retention/GC qualification.
+- [x] Qualify guarded registry consolidation, natural scorer/native continuity, exact reversal and source/consumer references before using a freed authority slot for the extended shared product.
+
+- [x] Verify actual first normal native-cache daily publication at 10:46:03–10:46:14 UTC: ten dates, confirmed original emission/cache, full native packet and old numerical replay, literal public-view equality and all 564 old file hashes preserved. Sustained/extended/retirement gates remain open.
+
+- [x] Replay first natural selected daily score for 09:00–10:00 UTC with all 32 runtime originals, unchanged bytes, selected-only index and separate live API cohort. Twelve low-generation bins / zero eligible pairs establish custody and operation only; scientific qualification remains open.
+- [x] Pass final 38 registry/runtime/inventory/outcome integration checks in 48.65 seconds; retain failure/recovery evidence and exact registry-only reversal separately from full paired rollback.
