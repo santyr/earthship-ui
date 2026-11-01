@@ -1,9 +1,10 @@
 from copy import deepcopy
 from datetime import datetime, timedelta
+from hashlib import sha256
 import pytest
-from household.codec import identity
+from household.codec import identity, canonical
 from household.forecast_contracts import seal_product, seal_bundle
-from household.state_pv_scoring import selected_pv_scoring_inputs
+from household.state_pv_scoring import selected_pv_scoring_inputs, read_confirmed_pv_scoring_inputs
 from test_household_state_calendar_pv import state_at
 
 
@@ -71,3 +72,53 @@ def test_original_applicability_expiry_integrity_and_domain_are_required(mutatio
 def test_incomplete_horizon_is_unavailable_instead_of_zero():
     with pytest.raises(ValueError, match='five-minute'):
         selected_pv_scoring_inputs(original(),start='2026-11-02T07:00:00+00:00',end='2026-11-02T08:00:00+00:00')
+
+
+def custody(tmp_path, mutation=None):
+    s=original();b=s['forecast']
+    marker=dict(schema='earthship-confirmed-shared-weather-emission/v2',state_id=s['state_id'],
+        bundle_id=b['bundle_id'],weather_id='a'*64,production_issue_id='b'*64,evidence_id='c'*64,
+        state_bytes_sha256=sha256(canonical(s)).hexdigest(),root_published_at=s['published_at'],
+        confirmed_at='2026-11-01T06:00:03+00:00',issued=True,publication_target='household_shared_state',
+        local_coverage_qualified=False,probability_claim=False,automatic_actuation=False,
+        score_policy_id='d'*64,evaluation_population='weather',published_rows=[],score_rows=[])
+    if mutation=='late':marker['confirmed_at']='2026-11-01T07:00:01+00:00'
+    elif mutation=='expired':marker['confirmed_at']=b['valid_until']
+    elif mutation=='state_bytes':marker['state_bytes_sha256']='e'*64
+    elif mutation=='unissued':marker['issued']=False
+    marker['emission_id']=identity(marker)
+    for directory in ('objects','weather-emissions'):(tmp_path/directory).mkdir(mode=0o700)
+    paths=[tmp_path/'objects'/(s['state_id']+'.json'),tmp_path/'weather-emissions'/(marker['emission_id']+'.json')]
+    for p,v in zip(paths,(s,marker)):p.write_bytes(canonical(v));p.chmod(0o600)
+    return s,marker,paths
+
+
+def confirmed(tmp_path,s,m,guard=lambda:None):
+    return read_confirmed_pv_scoring_inputs(tmp_path,state_id=s['state_id'],emission_id=m['emission_id'],
+        start='2026-11-01T07:00:00+00:00',end='2026-11-01T08:00:00+00:00',guard=guard)
+
+
+def test_exact_retained_full_root_confirmation_admits_only_original_pv(tmp_path):
+    s,m,_=custody(tmp_path);out=confirmed(tmp_path,s,m)
+    assert out['publication_emission_id']==m['emission_id']
+    assert out['inputs_id']==identity({k:v for k,v in out.items() if k!='inputs_id'})
+
+
+@pytest.mark.parametrize('mutation',['late','expired','state_bytes','unissued'])
+def test_unconfirmed_or_ineligible_original_publications_are_refused(tmp_path,mutation):
+    s,m,_=custody(tmp_path,mutation)
+    with pytest.raises(ValueError):confirmed(tmp_path,s,m)
+
+
+def test_missing_confirmation_is_not_reconstructed_from_prepared_object(tmp_path):
+    s,m,paths=custody(tmp_path);paths[1].unlink()
+    with pytest.raises(FileNotFoundError):confirmed(tmp_path,s,m)
+
+
+def test_custody_change_during_read_is_refused(tmp_path):
+    s,m,paths=custody(tmp_path);calls=0
+    def guard():
+        nonlocal calls
+        calls+=1
+        if calls==2:paths[1].write_bytes(paths[1].read_bytes()+b' ')
+    with pytest.raises(ValueError,match='custody changed'):confirmed(tmp_path,s,m,guard)

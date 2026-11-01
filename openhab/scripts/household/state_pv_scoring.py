@@ -7,9 +7,12 @@ population must not be merged into legacy published-daily-total scores.
 """
 from datetime import timedelta
 from math import fsum
+from hashlib import sha256
+from pathlib import Path
+from .codec import canonical, loads
 from .codec import identity
-from .state_fields import clock
-from .state_contracts import validate_household_state
+from .state_fields import clock, DIGEST
+from .state_contracts import validate_household_state, MAX_STATE_BYTES
 from .forecast_views import select_state_product
 from .state_calendar_pv import calendar_pv_projection
 
@@ -78,3 +81,52 @@ def selected_pv_scoring_inputs(state, *, start, end):
         baseline_available=False, physical_calibration_qualified=False,
         automatic_actuation=False)
     return {**result, 'inputs_id': identity(result)}
+
+
+def read_confirmed_pv_scoring_inputs(store, *, state_id, emission_id, start, end, guard):
+    """Reuse existing actual root-readback custody; create no new publisher.
+
+    The weather emission pins the entire committed state, including PV. This
+    admission covers only roots with that existing confirmation; weather-less
+    roots are not retroactively declared published. The weather score population
+    itself is untouched and does not become a PV scoring policy.
+    """
+    from household_observation import _private_file, _directory
+    if any(not isinstance(v, str) or not DIGEST.fullmatch(v) for v in (state_id, emission_id)):
+        raise ValueError('fixed original state and emission identities required')
+    root=Path(store)
+    guard(); directories={p:_directory(p) for p in (root, root/'objects', root/'weather-emissions')}
+    state_path=root/'objects'/(state_id+'.json')
+    marker_path=root/'weather-emissions'/(emission_id+'.json')
+    original=_private_file(state_path, MAX_STATE_BYTES)
+    marker_original=_private_file(marker_path, 524288)
+    state=loads(original[0]); marker=loads(marker_original[0])
+    expected={'schema','state_id','bundle_id','weather_id','production_issue_id','evidence_id',
+        'state_bytes_sha256','root_published_at','confirmed_at','issued','publication_target',
+        'local_coverage_qualified','probability_claim','automatic_actuation','score_policy_id',
+        'evaluation_population','published_rows','score_rows','emission_id'}
+    if (not isinstance(marker,dict) or set(marker)!=expected or
+        marker['schema']!='earthship-confirmed-shared-weather-emission/v2' or
+        marker['emission_id']!=emission_id or
+        identity({k:v for k,v in marker.items() if k!='emission_id'})!=emission_id or
+        marker['issued'] is not True or marker['automatic_actuation'] is not False or
+        marker['publication_target']!='household_shared_state' or
+        marker['state_id']!=state_id or state.get('state_id')!=state_id or
+        marker['state_bytes_sha256']!=sha256(canonical(state)).hexdigest() or
+        marker['root_published_at']!=state['published_at']):
+        raise ValueError('actual original root readback confirmation required')
+    result=selected_pv_scoring_inputs(state,start=start,end=end)
+    if (marker['bundle_id']!=result['bundle_id'] or
+        not clock(result['published_at'])<=clock(marker['confirmed_at'])<=clock(start) or
+        clock(marker['confirmed_at'])>=clock(result['original_valid_until'])):
+        raise ValueError('PV root confirmation must precede outcome and expiry')
+    guard()
+    if (_private_file(state_path,MAX_STATE_BYTES)!=original or
+        _private_file(marker_path,524288)!=marker_original or
+        any(_directory(p)!=value for p,value in directories.items())):
+        raise ValueError('original PV publication custody changed')
+    result.pop('inputs_id')
+    result.update(publication_emission_id=emission_id,
+        publication_confirmed_at=marker['confirmed_at'],
+        publication_custody='existing_full_state_readback_weather_emission')
+    return {**result,'inputs_id':identity(result)}
