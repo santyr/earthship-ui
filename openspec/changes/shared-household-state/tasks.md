@@ -379,3 +379,15 @@ rule, timer, Item or equipment state was changed.
 - [x] Pass the trace through existing advice publication and validate identity/model/forcing/state bindings before baseline reuse; preserve old no-trace replay and separate alternative-schedule calculations.
 - [x] Verify all 211 affected graph/model/native/pipeline/advice checks and exact original 01:50:15 native projection/hourly parity (288 trace points).
 - [ ] Qualify/select native source closure and observe actual forecast/advice trace use; finish same-bundle scenario/arbitration integration without claiming unsupported action effects or complete numerical consolidation.
+
+- [x] Verify the normal 01:52 existing outcome-owner run completed successfully at 01:53:16: actual shared subreport recovered one v2 original, refused retrospective declarations for seven v1 receipts, and stayed within the 48-attempt aggregate allowance.
+- [ ] Verify fair allocation when eligible shared work arrives; legacy consumed the full allowance in this observed run, and zero shared scores are not mature scoring evidence.
+
+
+## Prevent outcome scoring starvation
+
+- [x] Reproduce the full legacy-allocation risk from actual 01:52 reporting; reserve up to eight existing attempts only when shared mature targets are due, lend unused legacy capacity and validate the aggregate.
+- [x] Recover once per callback; raise bounded receipt discovery to 32 per hourly run to cover the existing maximum 24 partial/final confirmations without changing service/resource limits or original validation.
+- [x] Verify 62 affected checks plus 20 subtests, including saturated legacy, due/not-due shared work, tiny/zero budgets and preview behavior.
+- [x] Measure recovery of 30 real originals into an isolated queue in 12.392 seconds under the outcome owner's unchanged limits, with no observations or operational writes.
+- [ ] Select an isolated outcome-only source so pending native trace/policy work is not activated; verify natural allocation, sustained backlog and mature actual scores before closing these gates.
