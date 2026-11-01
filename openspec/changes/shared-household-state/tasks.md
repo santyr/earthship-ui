@@ -370,3 +370,12 @@ rule, timer, Item or equipment state was changed.
 - [x] Add worker source integration and verify 34 policy/worker/advice checks, including stable identity and independent energy availability; retain actual no-write readback.
 - [ ] Bind actual same-bundle thermal/scenario evaluations and migrate coordinated advice before activating this source; do not substitute generic unqualified action text for modeled scenarios.
 - [x] Verify operational 01:45:15 shared-weather v2 declaration with exact original custody and the correct empty score population for an unsampled issue.
+
+
+## Reuse the computed thermal baseline
+
+- [x] Add an explicit private five-minute rollout trace from the same calculation as the unchanged original hourly thermal projection; retain default APIs.
+- [x] Cache projection/trace together and rebind prepared/projection lineage after reuse; retain the trace privately in the existing pipeline.
+- [x] Pass the trace through existing advice publication and validate identity/model/forcing/state bindings before baseline reuse; preserve old no-trace replay and separate alternative-schedule calculations.
+- [x] Verify all 211 affected graph/model/native/pipeline/advice checks and exact original 01:50:15 native projection/hourly parity (288 trace points).
+- [ ] Qualify/select native source closure and observe actual forecast/advice trace use; finish same-bundle scenario/arbitration integration without claiming unsupported action effects or complete numerical consolidation.

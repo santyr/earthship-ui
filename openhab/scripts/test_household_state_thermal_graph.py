@@ -83,3 +83,49 @@ def test_validated_context_reuses_prepared_object_but_new_context_audits(tmp_pat
     assert calls==['audit','audit'] and again is not restored
     assert again.prepared is not restored.prepared
     assert again.to_dict()==restored.to_dict()
+
+
+def test_private_trace_shares_one_rollout_and_preserves_original_hourly_output(tmp_path,monkeypatch):
+    import household.thermal_model as module
+    prepared,_=prepared_thermal(tmp_path,monkeypatch)
+    expected=module.project(prepared);calls=[];project=module.project
+    def count(value,**kwargs):calls.append(kwargs);return project(value,**kwargs)
+    monkeypatch.setattr(module,'project',count)
+    args=dict(prepared=prepared,weather_context=None,runtime_id='a'*64,cache={},guard=lambda:None,include_rollout_trace=True)
+    first=evaluate_thermal_weather(**args);second=evaluate_thermal_weather(**args)
+    assert first==second and calls==[{'include_rollout_trace':True}]
+    assert canonical(first['thermal']['value'])==canonical(expected)
+    trace=first['thermal_trace']['value']
+    assert trace['prepared_sha256']==prepared.to_dict()['prepared_sha256']
+    assert trace['projection_sha256']==expected['projection_sha256']
+    assert len(trace['states'])==len(trace['forcing_times'])
+    assert identity({k:v for k,v in trace.items() if k!='trace_id'})==trace['trace_id']
+    hourly=[dict(at=at,air_f=state[0],mass_f=state[1]) for i,(at,state) in enumerate(zip(trace['forcing_times'],trace['states']),1) if i%12==0]
+    assert hourly==expected['output']['trajectory']
+
+    body=prepared.to_dict();body['snapshot']['unrelated_view']='changed';body['snapshot']['snapshot_id']='c'*64
+    body['prepared_sha256']=identity({k:v for k,v in body.items() if k!='prepared_sha256'})
+    rebound=evaluate_thermal_weather(**{**args,'prepared':PreparedProjection(canonical(body))})
+    assert calls==[{'include_rollout_trace':True}]
+    assert rebound['thermal_trace']['value']['prepared_sha256']==body['prepared_sha256']
+    assert rebound['thermal_trace']['value']['states']==trace['states']
+    assert rebound['thermal_trace']['value']['projection_sha256']==rebound['thermal']['value']['projection_sha256']
+
+
+def test_advice_baseline_trace_refuses_corruption_or_other_prepared_context(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    from datetime import datetime
+    from household.advice.anticipatory import _retained_baseline
+    import household.thermal_model as module
+    prepared,_=prepared_thermal(tmp_path,monkeypatch);value=prepared.to_dict()
+    projected=module.project(prepared,include_rollout_trace=True);trace=projected['trace']
+    forcing=[SimpleNamespace(at=datetime.fromisoformat(at)) for at in trace['forcing_times']]
+    args=dict(baseline_projection_sha256=projected['projection']['projection_sha256'])
+    assert _retained_baseline({**args,'baseline_trace':trace},value,forcing)==tuple(tuple(row) for row in trace['states'])
+    for damage in ('states','prepared','clock'):
+        bad=deepcopy(trace)
+        if damage=='states':bad['states'][0][0]+=1
+        elif damage=='prepared':bad['prepared_sha256']='f'*64
+        else:bad['forcing_times'][0]=bad['forcing_times'][-1]
+        if damage!='states':bad['trace_id']=identity({k:v for k,v in bad.items() if k!='trace_id'})
+        with pytest.raises(ValueError):_retained_baseline({**args,'baseline_trace':bad},value,forcing)

@@ -176,7 +176,7 @@ def evaluate_profiled_cycle(*, profile, pv_steps, original_storage, origin, now,
     return {name:row['value'] for name,row in result.items()}
 
 
-def evaluate_thermal_weather(*, prepared, weather_context, runtime_id, cache, guard):
+def evaluate_thermal_weather(*, prepared, weather_context, runtime_id, cache, guard, include_rollout_trace=False):
     """Existing frozen thermal rollout and its weather view, without acquisition.
 
     Sensor/model binding and decision-time applicability remain caller gates.
@@ -202,10 +202,13 @@ def evaluate_thermal_weather(*, prepared, weather_context, runtime_id, cache, gu
         selected['thermal_inputs'] = {key:item for key,item in value.items() if key not in
             ('snapshot','prepared_sha256','original_capture_sha256','executing_runtime')}
         def thermal(dependencies):
-            out = project(prepared)
-            return {key:item for key,item in out.items() if key not in
-                    {*thermal_metadata,'projection_sha256'}}
-        models['thermal'] = dict(model_id='existing_frozen_thermal_rollout/v1',
+            projected=project(prepared,include_rollout_trace=True) if include_rollout_trace else project(prepared)
+            out=projected['projection'] if include_rollout_trace else projected
+            numerical={key:item for key,item in out.items() if key not in {*thermal_metadata,'projection_sha256'}}
+            if include_rollout_trace:
+                return dict(projection=numerical,trace={k:v for k,v in projected['trace'].items() if k not in ('trace_id','prepared_sha256','projection_sha256')})
+            return numerical
+        models['thermal'] = dict(model_id='existing_frozen_thermal_rollout_with_trace/v2' if include_rollout_trace else 'existing_frozen_thermal_rollout/v1',
             runtime_id=runtime_id,dependencies=['thermal_inputs'],evaluate=thermal)
     if weather_context is not None:
         selected['weather_context'] = weather_context.to_dict()
@@ -218,7 +221,12 @@ def evaluate_thermal_weather(*, prepared, weather_context, runtime_id, cache, gu
         scenarios=[dict(scenario_id='baseline',inputs={})],configuration={},models=models,
         cache=cache,guard=guard)['baseline']
     if thermal_metadata is not None and result['thermal']['status']=='available':
-        value = {**result['thermal']['value'],**thermal_metadata}
+        cached=result['thermal']['value']
+        value = {**(cached['projection'] if include_rollout_trace else cached),**thermal_metadata}
         value['projection_sha256'] = identity(value)
         result['thermal']['value'] = value
+        if include_rollout_trace:
+            trace={**cached['trace'],'prepared_sha256':thermal_metadata['prepared_sha256'],'projection_sha256':value['projection_sha256']}
+            trace['trace_id']=identity(trace)
+            result['thermal_trace']={'status':'available','value':trace}
     return result
