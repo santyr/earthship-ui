@@ -1,6 +1,8 @@
 import {uniqueObjectKeys} from '../household/observation.js';
 import {wireTree} from '../household/stateIntegrity.js';
 import {sha256Fallback} from '../household/stateSha256.js';
+import {selectForecastProduct} from '../household/state.js';
+import {selectedDailyPv} from './selectedDailyPv.js';
 
 const check=v=>{if(!v)throw Error('shared_analytics_forecast_invalid');};
 const exact=(v,keys)=>check(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)));
@@ -72,4 +74,31 @@ export function currentSharedAnalyticsForecast(value,{nowMs,parentStale=false}){
  if(shared.pv)shared.pv.days=shared.pv.days.filter(day=>day.date>=localDate(nowMs));
  return {...value,status:p.bundle_id===null?'unavailable':parentStale||!available?'stale':value.status,
   reason:p.bundle_id===null?value.reason:parentStale?'analytics_payload_stale':!available?'shared_bundle_expired':value.reason,shared};
+}
+
+/** The operational detail uses the same already validated state as Energy.
+ * Stored analytics publications retain their separate as-of provenance; their
+ * polling phase must not introduce a second operational forecast selection.
+ */
+export function sharedAnalyticsForecast(state,nowMs){
+ const base={schema:'earthship-shared-analytics-forecast/v1',status:'unavailable',reason:'shared_state_missing',projection:null,shared:null};
+ if(!Number.isFinite(nowMs)||!state||Date.parse(state.published_at)>nowMs)return base;
+ const b=state.forecast,valid=b&&nowMs<Date.parse(b.valid_until);
+ function point(target,name){
+  const p=selectForecastProduct(state,{product:target,nowMs});if(!p||p.temporal_kind!=='point')return null;
+  const scoped=name==='storage'?p.entity_id==='battery_bank'&&p.physical_scope==='nominal_storage'&&p.unit==='percent':
+   p.unit==='degF'&&(p.entity_id==='hallway'&&p.physical_scope==='model_state'||p.entity_id==='home'&&p.physical_scope==='thermal_model');
+  if(!scoped)return null;
+  const rows=[...(p.initial_value===null?[]:[{value:p.initial_value,at:p.origin}]),...p.intervals.map(r=>({value:r.value,at:r.end}))];
+  if(!rows.length)return null;
+  const low=rows.reduce((a,r)=>r.value<a.value?r:a),high=rows.reduce((a,r)=>r.value>a.value?r:a);
+  return {product_id:p.product_id,entity_id:p.entity_id,physical_scope:p.physical_scope,unit:p.unit,quality:p.quality,
+   valid_until:p.valid_until,minimum:low.value,minimum_at:low.at,maximum:high.value,maximum_at:high.at};
+ }
+ const pv=valid?selectedDailyPv(state,{nowMs}):null;
+ const shared={state_id:state.state_id,snapshot_id:state.snapshot.snapshot_id,bundle_id:b?.bundle_id??null,scenario_id:b?.scenario_id??null,
+  published_at:state.published_at,issued_at:b?.origin??null,valid_until:b?.valid_until??null,
+  storage:valid?point('reported_soc','storage'):null,thermal:valid?point('air_temperature','thermal'):null,
+  pv:pv?{product_id:pv.productId,days:pv.days.filter(day=>day.date>=localDate(nowMs)).slice(0,2).map(day=>({date:day.date,scope:day.scope,potential_kwh:day.potentialKwh}))}:null};
+ return {...base,status:valid?'current':b?'stale':'unavailable',reason:valid?null:b?'shared_bundle_expired':'shared_bundle_unavailable',shared};
 }

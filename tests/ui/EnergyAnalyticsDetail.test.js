@@ -9,6 +9,8 @@ vi.mock('svelte', async () => import(
 import EnergyAnalyticsDetail from '../../src/lib/ui/EnergyAnalyticsDetail.svelte';
 import { parseEnergyAnalyticsResult } from '../../src/lib/energy/analyticsResult.js';
 import sharedProjectionFixture from '../fixtures/shared-analytics-projection.json';
+import sharedStateFixture from '../fixtures/shared-state-full-forecast.json';
+import {sharedAnalyticsForecast} from '../../src/lib/energy/sharedAnalyticsForecast.js';
 import {
   GENERATED_AT_MS,
   energyAnalyticsFixture,
@@ -220,4 +222,21 @@ it('shows the identified shared v6 forecast and withholds expired estimates', as
   expect(screen.queryByText('Predicted low SoC')).toBeNull();
   expect(screen.queryByText('Home forecast range')).toBeNull();
   expect(screen.getByText(original.state_id)).toBeTruthy();
+});
+
+it('current shared forecast replaces older stored publications without changing measured analytics', async()=>{
+  const parsed=result(energyAnalyticsV4Fixture());
+  const current=sharedAnalyticsForecast(sharedStateFixture,Date.parse(sharedStateFixture.published_at));
+  const view=render(EnergyAnalyticsDetail,{result:parsed,sharedForecast:current});
+  await fireEvent.click(screen.getByRole('button',{name:'Open energy analytics details'}));
+  expect(screen.getByText(sharedStateFixture.state_id)).toBeTruthy();
+  expect(screen.getByText('Predicted low SoC')).toBeTruthy();
+  expect(view.container.querySelector('[data-shared-bundle-id]').dataset.sharedBundleId).toBe(sharedStateFixture.forecast.bundle_id);
+  expect(screen.getByText('12.5 kWh')).toBeTruthy();
+  view.unmount();
+  render(EnergyAnalyticsDetail,{result:parsed,sharedForecast:sharedAnalyticsForecast(null,Date.now())});
+  await fireEvent.click(screen.getByRole('button',{name:'Open energy analytics details'}));
+  expect(screen.queryByText('Predicted low SoC')).toBeNull();
+  expect(screen.queryByText("Today's PV forecast")).toBeNull();
+  expect(screen.getByText('12.5 kWh')).toBeTruthy();
 });

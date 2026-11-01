@@ -2,7 +2,8 @@
   import { onDestroy, tick } from 'svelte';
   import { priorEfcEstimateFor } from '../energy/priorEfcEstimate.js';
 
-  let { result } = $props();
+  let { result, sharedForecast = undefined } = $props();
+  const forecastView = $derived(sharedForecast === undefined ? result?.forecast : sharedForecast);
   let open = $state(false);
   let opener = $state();
   let closeEl = $state();
@@ -163,12 +164,12 @@
             {#if result.lifecycle.stateOfHealthPct !== null}<div><dt>State of health</dt><dd>{metric(result.lifecycle.stateOfHealthPct, '%')}</dd></div>{/if}
           </dl>
         </section>
-        <section>
+        <section data-shared-state-id={forecastView?.shared?.state_id} data-shared-bundle-id={forecastView?.shared?.bundle_id}>
           <h3>Forecast</h3>
-          {#if result.forecast?.schema === 'earthship-shared-analytics-forecast/v1'}
-            <p class="section-pending">{result.forecast.status} · {result.forecast.reason ?? 'Selected household forecast'}</p>
-            {#if result.forecast.shared}
-              {@const shared = result.forecast.shared}
+          {#if forecastView?.schema === 'earthship-shared-analytics-forecast/v1'}
+            <p class="section-pending">{forecastView.status} · {forecastView.reason ?? 'Selected household forecast'}</p>
+            {#if forecastView.shared}
+              {@const shared = forecastView.shared}
               <p class="analytics-note">Conditional forecast; physical calibration remains unqualified.</p>
               <dl>
                 <div><dt>Issued / expires</dt><dd>{shared.issued_at ?? 'Unavailable'} / {shared.valid_until ?? 'Unavailable'}</dd></div>
@@ -191,43 +192,43 @@
                 </dl>
               </details>
             {/if}
-          {:else if result.forecast?.weather}
-            <p class="section-pending">Forecast set: {result.forecast.status} · {result.forecast.reason ?? 'Current issued products'}</p>
+          {:else if forecastView?.weather}
+            <p class="section-pending">Forecast set: {forecastView.status} · {forecastView.reason ?? 'Current issued products'}</p>
             <dl>
-              <div><dt>Weather provider</dt><dd>{result.forecast.weather.provider ?? 'Unavailable'} · {result.forecast.weather.status}</dd></div>
-              <div><dt>Weather issued / expires</dt><dd>{result.forecast.weather.issuedAt ?? 'Unavailable'} / {result.forecast.weather.validUntil ?? 'Unavailable'}</dd></div>
-              <div><dt>Selected weather support</dt><dd>{result.forecast.weather.productionStatus ?? 'Unavailable'}</dd></div>
+              <div><dt>Weather provider</dt><dd>{forecastView.weather.provider ?? 'Unavailable'} · {forecastView.weather.status}</dd></div>
+              <div><dt>Weather issued / expires</dt><dd>{forecastView.weather.issuedAt ?? 'Unavailable'} / {forecastView.weather.validUntil ?? 'Unavailable'}</dd></div>
+              <div><dt>Selected weather support</dt><dd>{forecastView.weather.productionStatus ?? 'Unavailable'}</dd></div>
             </dl>
             <p class="analytics-note">Experimental component estimate — physical calibration unqualified</p>
             <dl>
-              <div><dt>Daily PV provider</dt><dd>{result.forecast.dailyPv.provider ?? 'Unavailable'} · {result.forecast.dailyPv.status}</dd></div>
-              <div><dt>Daily PV issued / expires</dt><dd>{result.forecast.dailyPv.issuedAt ?? 'Unavailable'} / {result.forecast.dailyPv.validUntil ?? 'Unavailable'}</dd></div>
-              <div><dt>Component support</dt><dd>{result.forecast.dailyPv.calibrationMode ?? 'Unavailable'} · {result.forecast.dailyPv.reason ?? result.forecast.dailyPv.confidence ?? 'Unavailable'}</dd></div>
-              {#if result.forecast.dailyPv.status === 'current'}
-                <div><dt>PV potential remaining today</dt><dd>{metric(result.forecast.dailyPv.today?.potentialKwh, ' kWh')}</dd></div>
-                <div><dt>PV potential tomorrow (full day)</dt><dd>{metric(result.forecast.dailyPv.tomorrow?.potentialKwh, ' kWh')}</dd></div>
+              <div><dt>Daily PV provider</dt><dd>{forecastView.dailyPv.provider ?? 'Unavailable'} · {forecastView.dailyPv.status}</dd></div>
+              <div><dt>Daily PV issued / expires</dt><dd>{forecastView.dailyPv.issuedAt ?? 'Unavailable'} / {forecastView.dailyPv.validUntil ?? 'Unavailable'}</dd></div>
+              <div><dt>Component support</dt><dd>{forecastView.dailyPv.calibrationMode ?? 'Unavailable'} · {forecastView.dailyPv.reason ?? forecastView.dailyPv.confidence ?? 'Unavailable'}</dd></div>
+              {#if forecastView.dailyPv.status === 'current'}
+                <div><dt>PV potential remaining today</dt><dd>{metric(forecastView.dailyPv.today?.potentialKwh, ' kWh')}</dd></div>
+                <div><dt>PV potential tomorrow (full day)</dt><dd>{metric(forecastView.dailyPv.tomorrow?.potentialKwh, ' kWh')}</dd></div>
               {/if}
             </dl>
             <p class="analytics-note">Potential estimate — uncalibrated</p>
             <dl>
-              <div><dt>Household potential</dt><dd>{result.forecast.householdEnergy.status} · {result.forecast.householdEnergy.reason ?? result.forecast.householdEnergy.confidence ?? 'Unavailable'}</dd></div>
-              <div><dt>Household issued / expires</dt><dd>{result.forecast.householdEnergy.issuedAt ?? 'Unavailable'} / {result.forecast.householdEnergy.validUntil ?? 'Unavailable'}</dd></div>
-              {#if result.forecast.householdEnergy.status === 'current'}
-                <div><dt>PV potential next 24 hours</dt><dd>{metric(result.forecast.householdEnergy.potentialNext24hKwh, ' kWh')}</dd></div>
-                {#if result.forecast.householdEnergy.storageStatus === 'conditional' && result.forecast.householdEnergy.capturedNext24hKwh !== null}
-                  <div><dt>Modeled captured PV next 24 hours</dt><dd>{metric(result.forecast.householdEnergy.capturedNext24hKwh, ' kWh')}</dd></div>
+              <div><dt>Household potential</dt><dd>{forecastView.householdEnergy.status} · {forecastView.householdEnergy.reason ?? forecastView.householdEnergy.confidence ?? 'Unavailable'}</dd></div>
+              <div><dt>Household issued / expires</dt><dd>{forecastView.householdEnergy.issuedAt ?? 'Unavailable'} / {forecastView.householdEnergy.validUntil ?? 'Unavailable'}</dd></div>
+              {#if forecastView.householdEnergy.status === 'current'}
+                <div><dt>PV potential next 24 hours</dt><dd>{metric(forecastView.householdEnergy.potentialNext24hKwh, ' kWh')}</dd></div>
+                {#if forecastView.householdEnergy.storageStatus === 'conditional' && forecastView.householdEnergy.capturedNext24hKwh !== null}
+                  <div><dt>Modeled captured PV next 24 hours</dt><dd>{metric(forecastView.householdEnergy.capturedNext24hKwh, ' kWh')}</dd></div>
                 {/if}
               {/if}
             </dl>
           {:else}
-            <p class="section-pending">{result.forecast?.status ?? 'unavailable'} · {result.forecast?.reason ?? 'No current forecast'}</p>
-            <p class="analytics-note">Issued {result.forecast?.issuedAt ?? 'unavailable'}</p>
-            {#if result.forecast?.status === 'current'}
+            <p class="section-pending">{forecastView?.status ?? 'unavailable'} · {forecastView?.reason ?? 'No current forecast'}</p>
+            <p class="analytics-note">Issued {forecastView?.issuedAt ?? 'unavailable'}</p>
+            {#if forecastView?.status === 'current'}
               <dl>
-                <div><dt>Today's PV forecast</dt><dd>{metric(result.forecast.pv24hKwh, ' kWh')}</dd></div>
-                {#if result.forecast.nextMorningSocPct !== null}<div><dt>Next morning SoC</dt><dd>{metric(result.forecast.nextMorningSocPct, '%')}</dd></div>{/if}
-                {#if result.forecast.fullToday !== null}<div><dt>Full today</dt><dd>{yesNo(result.forecast.fullToday)}</dd></div>{/if}
-                {#if result.forecast.fullTomorrow !== null}<div><dt>Full tomorrow</dt><dd>{yesNo(result.forecast.fullTomorrow)}</dd></div>{/if}
+                <div><dt>Today's PV forecast</dt><dd>{metric(forecastView.pv24hKwh, ' kWh')}</dd></div>
+                {#if forecastView.nextMorningSocPct !== null}<div><dt>Next morning SoC</dt><dd>{metric(forecastView.nextMorningSocPct, '%')}</dd></div>{/if}
+                {#if forecastView.fullToday !== null}<div><dt>Full today</dt><dd>{yesNo(forecastView.fullToday)}</dd></div>{/if}
+                {#if forecastView.fullTomorrow !== null}<div><dt>Full tomorrow</dt><dd>{yesNo(forecastView.fullTomorrow)}</dd></div>{/if}
               </dl>
             {/if}
           {/if}

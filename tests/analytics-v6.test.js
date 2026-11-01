@@ -3,10 +3,12 @@ import {createHash} from 'node:crypto';
 import {expect,it} from 'vitest';
 import {energyAnalyticsV4Fixture} from './fixtures/energyAnalytics.js';
 import {parseEnergyAnalyticsResult} from '../src/lib/energy/analyticsResult.js';
-import {validateSharedAnalyticsForecast,currentSharedAnalyticsForecast} from '../src/lib/energy/sharedAnalyticsForecast.js';
+import {validateSharedAnalyticsForecast,currentSharedAnalyticsForecast,sharedAnalyticsForecast} from '../src/lib/energy/sharedAnalyticsForecast.js';
+import {selectedDailyPv} from '../src/lib/energy/selectedDailyPv.js';
 
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/shared-analytics-projection.json',import.meta.url),'utf8'));
 const original=JSON.parse(fixture.projection),now=Date.parse(original.published_at);
+const sharedState=JSON.parse(readFileSync(new URL('./fixtures/shared-state-full-forecast.json',import.meta.url),'utf8'));
 const wrapper=()=>({schema:'earthship-shared-analytics-forecast/v1',status:'current',reason:null,projection:fixture.projection});
 function payload(){const v=energyAnalyticsV4Fixture();v.schema='earthship-energy-ui/v6';v.generatedAt=original.published_at;v.forecast=wrapper();return v;}
 const parse=(v,at=now)=>parseEnergyAnalyticsResult(JSON.stringify(v),at);
@@ -54,4 +56,23 @@ it('preserves the Python wire identity across JSON transport',()=>{
  const v=JSON.parse(JSON.stringify(wrapper()));expect(()=>validateSharedAnalyticsForecast(v,now)).not.toThrow();
  v.projection=v.projection.replace('"state_id":','"state_id":"duplicate","state_id":');
  expect(()=>validateSharedAnalyticsForecast(v,now)).toThrow();
+});
+
+it('operational detail selects the current common state rather than a stored analytics issue',()=>{
+ const state=structuredClone(sharedState),view=sharedAnalyticsForecast(state,now),daily=selectedDailyPv(state,{nowMs:now});
+ expect(view.shared.state_id).toBe(state.state_id);expect(view.shared.bundle_id).toBe(state.forecast.bundle_id);
+ expect(view.shared.pv.product_id).toBe(daily.productId);
+ expect(view.shared.pv.days.map(d=>d.potential_kwh)).toEqual(daily.days.slice(0,2).map(d=>d.potentialKwh));
+ expect(view.shared.storage.minimum).toBe(original.storage.minimum);
+ expect(view.shared.thermal.entity_id).toBe(original.thermal.entity_id);
+ state.state_id='f'.repeat(64);state.forecast.bundle_id='e'.repeat(64);
+ const updated=sharedAnalyticsForecast(state,now);
+ expect(updated.shared.state_id).toBe(state.state_id);expect(updated.shared.bundle_id).toBe(state.forecast.bundle_id);
+ expect(view.shared.state_id).not.toBe(updated.shared.state_id);
+});
+it('missing or expired operational state cannot fall back to the database publication',()=>{
+ expect(sharedAnalyticsForecast(null,now).shared).toBeNull();
+ const view=sharedAnalyticsForecast(sharedState,Date.parse(sharedState.forecast.valid_until));
+ expect(view.status).toBe('stale');expect(view.shared.pv).toBeNull();expect(view.shared.storage).toBeNull();
+ expect(sharedAnalyticsForecast(sharedState,now-1).shared).toBeNull();
 });
