@@ -15,13 +15,16 @@ CUMULATIVE=('cumulative_potential_pv_kwh','cumulative_modeled_captured_pv_kwh','
 
 
 def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast):
-    if (not isinstance(load_forecast,dict) or load_forecast.get('schema')!='earthship-ac-load-forecast/v1' or
+    version=load_forecast.get('schema') if isinstance(load_forecast,dict) else None
+    hours=24 if version=='earthship-ac-load-forecast/v1' else 72 if version=='earthship-ac-load-forecast/v2' else None
+    if (hours is None or type(load_forecast.get('horizon_hours')) is not int or load_forecast.get('horizon_hours')!=hours or
+        hours==72 and load_forecast.get('horizon_qualification')!='conditional_unvalidated_multiday_profile' or
         load_forecast.get('model_rule')!=RULE or load_forecast.get('status')!='projected' or
         identity({k:v for k,v in load_forecast.items() if k!='forecast_sha256'})!=load_forecast.get('forecast_sha256') or
-        not isinstance(load_forecast.get('trajectory'),list) or len(load_forecast['trajectory'])!=24):
+        not isinstance(load_forecast.get('trajectory'),list) or len(load_forecast['trajectory'])!=hours):
         raise ValueError('original projected AC load required')
     if not isinstance(steps,list) or not 1<=len(steps)<=576:raise ValueError('bounded original PV steps required')
-    origin=instant(load_forecast['origin']);groups=[[] for _ in range(24)];last=origin;loads_w=[]
+    origin=instant(load_forecast['origin']);groups=[[] for _ in range(hours)];last=origin;loads_w=[]
     for hour,row in enumerate(load_forecast['trajectory']):
         if not isinstance(row,dict) or instant(row.get('at'))!=origin+timedelta(hours=hour+1):raise ValueError('matched original load targets required')
         watts=row.get('mean_ac_w');energy=row.get('ac_kwh')
@@ -33,9 +36,9 @@ def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_fore
     for row in steps:
         if not isinstance(row,dict) or set(row)!={'start','end','potential_pv_kwh'}:raise ValueError('closed original PV step required')
         start,end=instant(row['start']),instant(row['end']);hour=int((start-origin).total_seconds()//3600)
-        if start!=last or not 0<=hour<24 or not start<end<=origin+timedelta(hours=hour+1):raise ValueError('complete matching elapsed-hour PV grid required')
+        if start!=last or not 0<=hour<hours or not start<end<=origin+timedelta(hours=hour+1):raise ValueError('complete matching elapsed-hour PV grid required')
         groups[hour].append(row);last=end
-    if last!=origin+timedelta(hours=24) or any(not rows for rows in groups):raise ValueError('complete original 24-hour PV horizon required')
+    if last!=origin+timedelta(hours=hours) or any(not rows for rows in groups):raise ValueError('complete original elapsed-hour PV horizon required')
     total={key:0. for key in TOTALS};trajectory=[];soc=initial_soc_pct;first=None
     for hour,rows in enumerate(groups):
         part=simulate_storage(steps=rows,initial_soc_pct=soc,nominal_bank_kwh=nominal_bank_kwh,load_ac_w=loads_w[hour])
@@ -45,7 +48,8 @@ def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_fore
         for field,key in zip(CUMULATIVE,TOTALS):total[key]+=part[key];point[field]=total[key]
         trajectory.append(point)
     result={key:value for key,value in first.items() if key not in {'trajectory',*TOTALS,'household_ac_load_w_assumption'}}
-    result.update(model_rule='array_potential_profiled_AC_load_nominal_storage_v1',load_assumption='profiled_mean_held_within_each_elapsed_hour',
+    result.update(model_rule='array_potential_profiled_AC_load_nominal_storage_v1' if hours==24 else 'array_potential_profiled_AC_load_nominal_storage_v2',load_assumption='profiled_mean_held_within_each_elapsed_hour',
         load_forecast_sha256=load_forecast['forecast_sha256'],load_model_sha256=load_forecast['model_sha256'],
         household_ac_load_w_assumptions=loads_w,trajectory=trajectory,**total)
+    if hours==72:result['horizon_hours']=72
     return loads(canonical(result))

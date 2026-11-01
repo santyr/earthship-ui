@@ -75,21 +75,23 @@ def replay_profile(value):
     return result
 
 
-def project_load(model,*,origin,now):
+def project_load(model,*,origin,now,horizon_hours=24):
+    if type(horizon_hours) is not int or horizon_hours not in (24,72):raise ValueError('supported explicit elapsed-hour load horizon required')
     model=replay_profile(model);origin,now=utc(origin),utc(now);inputs=model['inputs'];zone=_zone(inputs['timezone'])
     if not origin<=now<=origin+timedelta(seconds=120):raise ValueError('original bounded load issue clock required')
     reason=None
     if origin<instant(inputs['trained_at']):reason='load_model_not_available_at_issue'
     elif model['status']!='profiled':reason='load_model_support_unavailable'
     elif origin>=instant(model['valid_until']):reason='load_model_expired'
-    out=dict(schema='earthship-ac-load-forecast/v1',model_rule=RULE,status='unavailable',reason=reason,
+    out=dict(schema='earthship-ac-load-forecast/v1' if horizon_hours==24 else 'earthship-ac-load-forecast/v2',model_rule=RULE,status='unavailable',reason=reason,
         origin=origin.isoformat(),assessed_at=now.isoformat(),model_sha256=model['model_sha256'],trained_through=model['latest_qualified_hour_end'],training_cutoff=inputs['training_end'],
-        model_valid_until=model['valid_until'],horizon_hours=24,trajectory=[],total_ac_kwh=None,
+        model_valid_until=model['valid_until'],horizon_hours=horizon_hours,trajectory=[],total_ac_kwh=None,
         target='inverter_AC_output_energy',load_assumption='hourly_mean_held_within_each_elapsed_forecast_hour',
         prediction_intervals=None,physical_calibration_qualified=False,automatic_actuation=False)
+    if horizon_hours==72:out['horizon_qualification']='conditional_unvalidated_multiday_profile'
     if reason is None:
         points=[]
-        for hour in range(24):
+        for hour in range(horizon_hours):
             start=origin+timedelta(hours=hour);stop=start+timedelta(hours=1);at=start;energy=0.;days=[];low=high=0.
             while at<stop:
                 boundary=min(stop,at.replace(minute=0,second=0,microsecond=0)+timedelta(hours=1));bucket=model['hours'][str(at.astimezone(zone).hour)]
