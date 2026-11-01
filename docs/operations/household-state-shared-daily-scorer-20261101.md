@@ -124,7 +124,19 @@ override and restoring the retained calendar; doing so restores the known local
 fold behavior. No archive or numerical registry removal is part of rollback.
 The complete paired operational rollback gate remains unexercised.
 
-Natural pre-boundary and selected runs, eligible/matured score observations,
+The natural 08:55:13–08:55:20 UTC pre-boundary run succeeded for the original
+07:00–08:00 hour. Full original forecast/power replay at 09:49:25 matched the
+retained score 8544fc01725d8c4050367437b36260aa32ca864012df80630a6135160020ace3
+and all fourteen original runtime sources. Its twelve bins were four censored
+and eight low-generation, with no eligible pair and both metrics null. No
+selected-hours table existed yet, as expected before the first selected run.
+The retained parent service and managed child journals establish natural
+execution; the initial verifier assumptions about an existing selected table
+and child output under the parent journal were corrected without changing
+production. Evidence: PRE_BOUNDARY_NATURAL_VERIFICATION.json plus exact score,
+power packet and journals in the rollout directory.
+
+Natural selected runs, eligible/matured score observations,
 complete publication custody, geometry-cache ownership, extended selected PV,
 external consumer inventory and producer retirement remain open. The independent
 daily publisher is still needed and has not been disabled. This rollout does not

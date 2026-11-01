@@ -7,10 +7,16 @@ import {parseTerrainDaylight} from './terrainDaylight.js';
 import {localDateAt} from './forecastDetail.js';
 import {HOUSEHOLD_TIMEZONE} from '../site.js';
 const execute=promisify(execFile);
+function geometrySelection(){
+ const owner=process.env.EARTHSHIP_UI_GEOMETRY_OWNER||'legacy_daily';
+ if(owner==='native_preparer')return ['--native-owner'];
+ if(owner==='legacy_daily')return ['--geometry-root',resolve(homedir(),'.local/state/earthship-weather/daily-pv/geometry')];
+ throw new Error('Unavailable geometry owner');
+}
 /** Fixed, bounded, original-cache projection. No native acquisition or mutations. */
 async function project(){
  const root=resolve(process.env.EARTHSHIP_UI_SOLAR_ROOT||fileURLToPath(new URL('../../../',import.meta.url)));
- const {stdout}=await execute('/usr/bin/python3',[resolve(root,'scripts/run-household-job.py'),'--production','--minimum-mib','256','--preferred-mib','512','--tasks','24','--seconds','15','--','/usr/bin/python3',resolve(root,'openhab/scripts/site_daylight.py'),'--geometry-root',resolve(homedir(),'.local/state/earthship-weather/daily-pv/geometry'),'--horizon',resolve(root,'openhab/household-solar-horizon.json')],{cwd:root,timeout:18000,maxBuffer:16384,encoding:'utf8',env:{...process.env,PYTHONPATH:resolve(root,'openhab/scripts'),PYTHONDONTWRITEBYTECODE:'1',OPENBLAS_NUM_THREADS:'1',OMP_NUM_THREADS:'1',MKL_NUM_THREADS:'1'}});
+ const {stdout}=await execute('/usr/bin/python3',[resolve(root,'scripts/run-household-job.py'),'--production','--minimum-mib','256','--preferred-mib','512','--tasks','24','--seconds','15','--','/usr/bin/python3',resolve(root,'openhab/scripts/site_daylight.py'),...geometrySelection(),'--horizon',resolve(root,'openhab/household-solar-horizon.json')],{cwd:root,timeout:18000,maxBuffer:16384,encoding:'utf8',env:{...process.env,PYTHONPATH:resolve(root,'openhab/scripts'),PYTHONDONTWRITEBYTECODE:'1',OPENBLAS_NUM_THREADS:'1',OMP_NUM_THREADS:'1',MKL_NUM_THREADS:'1'}});
  return stdout;
 }
 export function terrainDaylightPlugin({load=project,now=Date.now}={}){
