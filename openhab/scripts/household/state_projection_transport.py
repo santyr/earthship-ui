@@ -25,3 +25,17 @@ class ProjectionTransport(ProductionTransport):
     def read_state(self,item,*,before_request):
         if item!=ITEM or item not in self.checked:raise ValueError('fixed preflighted projection required')
         return self._request('/items/'+ITEM+'/state',before_request=before_request).decode()
+
+
+def publish_committed_projection(store,*,guard,clock_now):
+    """Use the existing OpenHAB identity and this owner's remaining deadline."""
+    from openhab_runtime_io import ReadBudget
+    from weather_learning.openhab import BASE,token
+    from .state_projection_delivery import deliver_openhab_projection
+    transport=ProjectionTransport(base=BASE,token_reader=token,
+        budget=ReadBudget(10,max_requests=4,guard=guard))
+    transport.preflight(before_request=guard)
+    return deliver_openhab_projection(store,
+        update_state=lambda item,raw:transport.put(item,raw,before_request=guard),
+        read_state=lambda item:transport.read_state(item,before_request=guard),
+        clock_now=clock_now,guard=guard)
