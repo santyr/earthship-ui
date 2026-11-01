@@ -211,3 +211,36 @@ no model, service, timer, archive original or device setting changed. Full owner
 parent, database, runtime/consumer and lease coverage and lifecycle/recovery
 qualification remain outstanding, as do mature/chronological outcomes and the
 other normative S00–S22 gates.
+
+## Complete calibrated-owner filesystem inventory
+
+`state_archive_owner_inventory.capture_calibrated_owner` inventories every file
+in the existing calibrated owner and its four registered one-level buckets.
+It preserves the 10,000-entry, 16 MiB file/proof and 2 GiB aggregate bounds;
+checks private single-link originals and literal paths; hashes and verifies
+all bytes; and invalidates the census on file or directory changes during
+traversal. Unrecognized/control files remain protected rather than omitted or
+inferred to be obsolete. Source remains read-only and uninstalled.
+
+Five tests pass for complete coverage, protected interrupted diagnostics,
+symlink/nested/public-file refusal and concurrent publication. Actual bounded
+qualification at 23:56:45 UTC covered 6,255 files / 1,190,116,157 bytes: 6,102
+recognized immutable originals / 978,243,881 bytes and 153 protected control or
+unknown files / 211,872,276 bytes. The same original graph passed existing
+partitioned retention and owner classification: every original retained, zero
+collection candidates. Evidence is `owner-inventory-20261101T2357Z/`, including
+all byte pins/signatures, composition, retention and ownership proofs.
+
+The owner includes about 212 MB of `.model-request`/`.model-result` diagnostics.
+The existing dispatcher deliberately retains requests on numerical refusal and
+also lacks cleanup on some exceptional paths. These historical originals were
+not deleted or classified as safe-to-remove scratch. Their provenance, current
+references and explicit lifecycle/recovery handling still need reconciliation;
+future failure-path cleanup requires a separate tested change preserving required
+failure evidence. Initial test invocation ended at resource admission (exit 75);
+the corrected supported-interpreter invocation passed under unchanged limits.
+
+Filesystem coverage is a particular optimistic snapshot. It does not establish
+semantic reference closure, live consumer/lease coverage, evidence lifetimes,
+continuous census or collection authority. Those and all other normative plan
+gates remain open.

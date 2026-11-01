@@ -1044,3 +1044,6 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 
 - [x] Fix the candidate schedule's 512-origin versus existing 64-edge composition mismatch through deterministic zero-byte dependency groups, without raising limits. Pass 34 schedule/census/partition checks, including 64/65/512 boundaries.
 - [x] Compose the actual complete candidate-marker snapshot and sampled schedule with existing partitioned retention and owner classification: 36 unique objects/9,469,714 physical bytes, 35 recognized immutable originals and one protected control; zero collection candidates and exact source-proof rebuilds after traversal. No global consumer/lease/lifecycle or collection qualification follows.
+
+- [x] Add bounded complete calibrated-owner filesystem byte/signature inventory, including protected controls/unknown diagnostics; pass five tests. Qualify the actual 6,255 files/1,190,116,157 bytes through existing partitioned retention and owner classification, with all retained and zero collection candidates.
+- [ ] Reconcile retained model-operation diagnostics and exceptional-path cleanup without discarding required failure evidence; close semantic dependencies, live consumers/leases and evidence lifetimes before any collection qualification. Continue the full S00–S22 scope and genuine mature outcomes.
