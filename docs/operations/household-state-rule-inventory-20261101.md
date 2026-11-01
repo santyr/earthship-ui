@@ -13,3 +13,9 @@ The installed rule describes time-to-full zero as a sentinel for full **or** not
 Current integration source displays the smoothed discharge diagnostic on Home and Energy and the smoothed full diagnostic on Home. These are consumers to retain explicitly in the compatibility table until their diagnostic semantics and display tests have passed; migrating the common forecast does not establish that these Items are unused. This review did not modify the rule, Item state, persistence, controls or source selection.
 
 Complete S00 consumer coverage and S19/S21 migration/retirement remain open. The raw acquisition can support further source review without additional OpenHAB requests.
+
+## Parsed helper candidate analysis
+
+A subsequent non-executing Acorn 8.17.0 pass over the same original captured source records 70 actual `getItem` AST calls. Bounded literal/object/array/helper/callback propagation resolves argument candidates for 67 calls in the supported subset. Three SouthOutlet calls remain dynamic; the native DSL mapper and a nested-scope owner module require separate analysis. The runtime diagnostic's extracted union exactly matches all ten manually reviewed read identities.
+
+These counts are candidates, not a complete semantic proof: assignment/mutation, closures, imports, reflective methods and non-getItem event operations need independent review. This pass does not close the entire Item/artifact consumer inventory or authorize retirement. The private `ast-review/` directory retains the extractor, parser version, exact original hash, full candidate report and manual crosscheck; the redacted source map records its extractor SHA-256. No rule script was executed and no operational state changed.

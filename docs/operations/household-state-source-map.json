@@ -258,5 +258,27 @@
       "remaining_rule_helpers": 0,
       "physical_completion_qualified": false
     }
-  ]
+  ],
+  "rule_ast_candidate_observation": {
+    "schema": "earthship-rule-getitem-ast-inventory/v1",
+    "original_bytes_sha256": "4d12a4576a4d04d90a1e2e42f14e0b720a2f2cf5d36e42bb18f1198edad5e0ba",
+    "parser_version": "8.17.0",
+    "installed_rules": 44,
+    "getItem_calls": 70,
+    "candidate_resolved_calls": 67,
+    "unresolved_calls": 3,
+    "unsupported_modules": 2,
+    "complete": false,
+    "limitations": [
+      "Bounded context-insensitive candidate analysis; source review remains required.",
+      "Assignments, closures, imports, event writes, reflective calls and computed method names are not fully analyzed.",
+      "Captured rules are not the complete Item/artifact consumer inventory."
+    ],
+    "scripts_executed": false,
+    "equipment_commands_sent": false,
+    "evidence": "artifacts/shared-rule-resolution-20261101.local/ast-review/AST_RESOLUTION.json",
+    "extractor_sha256": "66adbc061ea3b50d99ae417293139852a1cc3123a4eae22572041c8cbb0a69d0",
+    "manual_runtime_crosscheck": "all ten manually reviewed Item identities agree",
+    "classification": "candidate analysis only; does not establish all writer/consumer coverage"
+  }
 }

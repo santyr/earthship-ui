@@ -594,3 +594,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify natural 05:10:15 enabled issue and terminal success 05:11:15 UTC: actual fixed OpenHAB Item exactly replays from committed state, same state/bundle/advisory IDs as served API, original confirmed advice and original expiry retained.
 - [x] Refresh required mutable owner/status/report/reversal deliverables using actual effective units and verified proof, preserving original reports and all remaining full-plan statuses.
 - [ ] Complete consumer migration, full inventory and producer retirement; verify next natural corrected outcome summary and all remaining S00–S22/Q01–Q34 requirements. Continuous projection acceptance is scoped evidence, not full-plan completion.
+
+## Parsed installed-rule dependency candidates
+
+- [x] Parse captured JavaScript rules without execution using available Acorn 8.17.0; retain source/extractor identities and bounded helper/object/array/callback candidate propagation.
+- [x] Record 70 AST getItem calls: 67 argument candidates resolved in the supported subset, three SouthOutlet calls dynamic, two modules requiring DSL/scope review. Preserve assignment/import/reflective/event-analysis limitations explicitly.
+- [x] Crosscheck runtime diagnostic extraction against its complete manual review: exact agreement on all ten Item read identities; publish only redacted inventory metadata.
+- [ ] Finish manual dynamic-owner/module and non-getItem operation review plus file-rule/script/widget/API/producer consumers before S00/S19/S21 acceptance. Candidate resolution does not close these requirements.
