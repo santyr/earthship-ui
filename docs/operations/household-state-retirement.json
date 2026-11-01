@@ -1,7 +1,7 @@
 {
   "schema": "earthship-household-state-retirement/v1",
   "installed_changes": true,
-  "shared_state_writer": "household-calibrated-energy.service (selected operational owner; immutable source 372f8ae)",
+  "shared_state_writer": "household-calibrated-energy.service (selected operational owner; immutable source e98b5e088a3e)",
   "entries": [
     {
       "surface": "raw energy observation",
@@ -19,10 +19,49 @@
     },
     {
       "surface": "daily-pv-potential.service",
-      "role": "legacy extended forecast",
-      "replacement": "supported selected interval summaries",
+      "role": "active extended component daily PV publisher, confirmed-receipt scoring origin and geometry-cache writer",
+      "replacement": "same-bundle selected PV intervals with explicit supported calendar coverage; extended coverage and cache ownership remain unmigrated",
       "gate": "all Item/rule consumers inventoried and migrated; extended coverage qualified",
-      "disabled": false
+      "disabled": false,
+      "consumer_inventory_complete": false,
+      "consumers": [
+        {
+          "consumer": "daily-pv-score.service",
+          "kind": "confirmed historical forecast receipts and emissions",
+          "selection": "active scheduled scorer; separate source preserved",
+          "migration_gate": "score new same-bundle daily publications using original constituent intervals; preserve historical daily score replay and actual publication confirmation"
+        },
+        {
+          "consumer": "GET /api/terrain-daylight",
+          "kind": "read-only retained geometry cache",
+          "selection": "UI explicit EARTHSHIP_UI_SOLAR_ROOT, not packaged reader",
+          "migration_gate": "establish and verify retained native full-local-day geometry writer/reader ownership including DST; retain original geometry/horizon/runtime pins"
+        },
+        {
+          "consumer": "GET /api/daily-pv-potential",
+          "kind": "existing legacy JSON view route",
+          "selection": "route remains configured; selected shared UI browser audits do not request it",
+          "migration_gate": "inventory external callers and migrate or explicitly retire route without serving a differently selected fallback"
+        },
+        {
+          "consumer": "GET /api/daily-pv-performance",
+          "kind": "independent historical prospective performance report",
+          "selection": "configured route and retained scores",
+          "migration_gate": "preserve separately labeled original cohort/source; current selected state is not a substitute for old scores"
+        },
+        {
+          "consumer": "dailyPvState / DailyForecast / PvPotentialAccuracy",
+          "kind": "legacy conditional or unmounted UI source",
+          "selection": "selected Home/Weather shared mode withholds independent PV and uses shared weather; source existence is not mounted-use proof",
+          "migration_gate": "preserve rollback qualification or remove conditional legacy readers only after agreed source reversal and coverage gates"
+        }
+      ],
+      "retirement_blockers": [
+        "Shared remaining-day potential is not the confirmed ten-day component receipt population.",
+        "Extended daily selected interval coverage and daily scorer handoff remain unqualified.",
+        "Terrain daylight cache remains a concrete read dependency.",
+        "External HTTP clients and complete dynamic/artifact consumers remain unverified."
+      ]
     },
     {
       "surface": "Thermal_Model_JSON",
@@ -50,5 +89,6 @@
   "automatic_actuation": false,
   "retirement_actions_performed": false,
   "inventory_evidence": "artifacts/shared-state-inventory-20261101.local/RULE_CALLSITES.json",
-  "inventory_complete": false
+  "inventory_complete": false,
+  "daily_pv_consumer_trace": "artifacts/shared-daily-pv-consumers-20261101.local/RESOLVED_TRACE.json"
 }
