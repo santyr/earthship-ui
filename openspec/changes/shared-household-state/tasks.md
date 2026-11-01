@@ -522,3 +522,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Validate these field types explicitly before dictionary/regex operations; preserve valid policy identities and original replay behavior.
 - [x] Pass 45 policy/custody/worker checks plus 12 malformed-input subtests under unchanged backend admission; whitespace check passes.
 - [ ] Include the repair in the next qualified publisher release with original-version dispatch preserved. Current selected publisher remains bba96d6; do not modify its immutable source in place.
+
+## Installed rule consumer refinement
+
+- [x] Retain a fresh bounded read-only snapshot of all 44 installed rules with exact original hash and acquisition clock; no commands or persistence writes.
+- [x] Extract 129 configured/literal/local-constant reference candidates and 35 dynamic getItem calls, explicitly preserving lexical-method limitations and non-comparability with earlier broader callsite totals.
+- [x] Review actual runtime estimator receiver writes, source receipt/elevation/persistence reads and zero time-to-full sentinel; identify current Home/Energy diagnostic consumers in the compatibility inventory.
+- [ ] Resolve remaining helpers/aliases/imported scripts and all Item/artifact consumers before producer retirement. This scoped review does not complete S00/S19/S21.
