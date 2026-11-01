@@ -362,3 +362,21 @@ def test_projection_opt_in_requires_explicit_common_owner(cycle):
  for value in (True,'true',1):
   with pytest.raises(ValueError,match='projection selection'):
    worker.run(**args,shared_openhab_projection=value)
+
+
+def test_extended_pv_opt_in_requires_explicit_common_owner(cycle):
+ worker,args,_=cycle
+ for value in (True,'true',1):
+  with pytest.raises(ValueError,match='extended PV requires'):
+   worker.run(**args,shared_extended_pv=value)
+ assert not args['view'].exists()
+
+
+def test_missing_extended_weather_keeps_prepared_near_term_receipt(cycle,tmp_path):
+ worker,args,_=cycle
+ base=worker.run(**args)
+ extended=worker.run(**args,shared_state_store=tmp_path/'shared',shared_state_revision='a'*40,shared_extended_pv=True)
+ assert extended['status']=='component_household_prepared'
+ assert extended['receipt_sha256']==base['receipt_sha256']
+ assert extended['extended_pv']==dict(available=False,reason='selected_extended_pv_unavailable')
+ assert extended['production_states_written'] is False

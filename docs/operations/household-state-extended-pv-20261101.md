@@ -1,0 +1,163 @@
+# Extended PV from the existing selected shared graph
+
+Source implementation and private qualification are complete for this candidate. The extended publisher and UI
+adapter have not been selected operationally. The independent daily producer
+remains active until complete consumer inventory, ownership and rollback gates
+pass. This work does not complete the shared-state plan.
+
+## Selection and numerical contract
+
+FULL_PLAN section 7 permits a newer short weather run and an older extended run
+under one central composite. Actual retained near-term source packets contain
+48 hours. The first draft's assumption that this packet contained the complete
+ten-day outlook was incorrect: it cannot support a complete next calendar day
+beyond the rolling 24-hour prefix. No archived source was substituted to hide
+that missing support.
+
+The existing CycleWeather already prepares the composite at the original native
+acquisition cutoff and retains both source originals. The new component-worker
+option `--shared-extended-pv` consumes that already selected extended original;
+it performs no additional archive/provider selection. The same ComponentOwner,
+physical configuration, original issue and calibrated model are used. The
+original native 24-hour PV intervals are preserved literally. Only the suffix
+uses the native calendar endpoint grid. The exact join and two source identities
+are retained; differences between grids/runs are not claimed as numerical parity.
+All storage, load and thermal products keep their original horizons and values.
+
+Native suffix energy is summed at explicit UTC-hour boundaries. Local midnights
+are hour boundaries in America/Denver, including DST. No five-minute future
+power values are invented from these hourly sums. The established native
+five-minute scoring population must refuse hourly suffix intervals.
+
+## Original custody and bounds
+
+`household/extended_pv.py` retains a separately identified receipt referencing the
+literal near-term component receipt, all original native calendar packets and
+source/model/profile/runtime identities. It includes the selected composite
+provider identity and the extended original native forcing capsule, projection
+window, exact energy aggregation and original acquisition cutoff. The public
+PV product references this receipt; it does not inline the original window.
+Independent replay reopens the original calendar and component files and uses a
+new ComponentOwner/cache at the frozen original assessment time. It does not
+consult current selection to replace historical geometry or weather.
+
+The worker uses its existing calibrated-energy archive and 2-GiB/10,000-entry
+capacity checks. Each extended receipt is bounded at 8 MiB. Existing native
+calendar originals remain under their existing owner; no additional cache owner,
+native calculation, timer, acquisition or training is introduced. Missing,
+changed, late or mixed support withholds only the extension and preserves the
+near-term selected product. Full dependency-aware retention and GC remain open;
+this source change grants no deletion authority.
+
+The existing public 576-interval product, 512-KiB state, owner-local 1,024-entry
+numerical cache and original service resource limits remain unchanged. Identical
+suffix preparation reuses one graph node within the existing selected owner.
+
+## Private evidence
+
+The original 11:40:15 UTC issue was re-prepared through its retained native
+producer, using the unchanged selected component fit. All near-term numerical
+outputs matched the actual selected original literally. A ten-date extension
+contained 312 unchanged near intervals plus 212 hourly suffix intervals. The
+resulting public state was 442,151 bytes; the external receipt was 2,079,529
+bytes. All non-PV products were literal matches. Independent original replay and
+same-owner numerical reuse passed. Ten dates were available; November 1 retained
+its actual 90,000-second local day.
+
+These are private frozen-original checks, not natural production publication or
+physical accuracy claims. Evidence is under
+`artifacts/shared-extended-pv-20261101.local/`, particularly
+`PRIVATE_QUALIFICATION.json`, the private receipts/state, and qualification
+scripts. The final 11:55:15 original input proof also verifies identical native
+five-minute score constituents and refuses hourly future bins in that population.
+The original astronomy runtime is reopened from the retained near-term capture
+and must match every calendar packet; model/site binding alone is insufficient.
+The browser reader validates the actual private state integrity, all ten Python
+calendar totals, original expiry and eight rolling-24-hour chart periods.
+Final full-worker and operational rollout evidence are recorded separately.
+
+The first full private worker retained a confirmed near-term component emission
+and a valid extension but refused the final shared-state publication. That
+refusal remains under `worker-20261101T114515Z/`; its exact exception was not
+captured. File clocks place it across the next native issue, but this does not
+alone establish the cause. No continuity guard was removed. The next instrumented
+full private run published all ten days with confirmed advice and weather
+originals and independent extension replay in 45.372 seconds. It verified live
+state, model and registry bytes were unchanged and performed no OpenHAB
+projection. This is private frozen-time qualification, not natural production
+execution. See INITIAL_WORKER_REFUSAL.json and
+worker-20261101T115015Z-115149/VERIFICATION.json. Final native-runtime binding
+qualification is recorded separately; operational source selection remains open.
+
+## Consumer and rollout requirements
+
+`sharedEnergyForecast` must clip its explicitly rolling-24-hour total and chart
+periods at origin plus 24 hours. Otherwise a longer PV horizon incorrectly
+inflates Home/Energy's 24-hour potential and curtailment. Daily selected-PV
+projections continue to aggregate the complete shared interval product. The UI
+adapter must be qualified and selected before the extended publisher, retaining
+an exact compatible reversal.
+
+Next gates: complete source/worker/browser/scorer checks, immutable focused
+packaging, v3 replay registration without dropping aliases or originals,
+paired UI/producer reversal, natural ten-date same-bundle API/UI/readback and
+scorer continuity. Daily producer retirement requires the full external
+consumer inventory and ownership gates, not merely this new option.
+
+## Final source-candidate observations
+
+The final native-runtime-bound worker run used the original 11:55:15 issue and
+frozen 11:55:35 clock. It published a 441,853-byte private state, confirmed both
+advice and weather custody, and independently replayed the extension in 45.257
+seconds total. Production state/model/registry bytes were unchanged. Evidence:
+worker-20261101T115515Z-115825/VERIFICATION.json. Its source runtime is
+82a5aca0bec5d2a409145c73bb7db752f216ecf79c5c4a41f524013f4a7c2fee.
+
+The separate final input proof, input-proof-20261101T115738Z/, retained literal
+near-term and non-PV parity, identical native score constituents, ten original
+calendar packets and independent replay. Its state was 441,772 bytes, with a
+2,077,578-byte external receipt. Browser parsing verified its complete state
+integrity and all ten Python calendar totals. Rolling-24-hour PV remained
+3.400120241736705 kWh rather than the full 129.13906455675397-kWh outlook; the
+chart retained eight periods, storage ended at 24 hours, and original expiry
+withdrew both views. See FRONTEND_ORIGINAL_PARITY.json.
+
+The five frontend suites passed 24 checks in 1.21 seconds. The first new test
+attempt tried to extend the parser's intentionally frozen interval array; its
+synthetic fixture now clones that result. Parser immutability remains intact.
+Backend fixture failures (missing analytics import, normalized snapshot hash
+shape and local-midnight construction) and the original full-packet assumption
+were corrected without weakening source/clock guards. Final backend results and
+source packaging are recorded separately; no operational source selection is
+claimed by any of these private checks.
+
+## Final guarded candidate, 12:08 UTC
+
+The final source passed **114 backend checks in 25.62 seconds**, including late
+calendar/component-byte mutation and child/parent computation-clock ordering.
+The final shared worker verified original bytes again before publication and
+inside the existing shared publication guard. The remaining-day derivative
+cannot predate its extended-PV parent. Twenty-four frontend checks and strict
+OpenSpec validation passed.
+
+Final original input proof input-proof-20261101T120244Z/ used 312 native prefix
+intervals plus 211 hourly suffix intervals: 523 intervals, 440,406 public state
+bytes and a 2,076,312-byte external receipt. All ten dates, literal prefix/non-PV
+parity, independent replay and the native scoring-population boundary passed.
+The final browser proof validates that state and ten Python day totals.
+
+The final complete worker proof is
+worker-20261101T120515Z-120723/VERIFICATION.json: ten dates, confirmed state,
+weather and advice originals, independent extension replay, unchanged production
+state/model/registry bytes and 45.627 seconds total under original limits. The
+source runtime is
+65385c8d34eda2724a595ee55ac3cacc21b4aeb24d4ab9a47b4c8bf2178f0dce.
+
+An intervening private attempt successfully published and cold-replayed but
+failed its later mutable-live-observation postcheck when the next native issue
+arrived. The qualification now uses a literal copy of the actual original
+observation, preserving all clocks and original references, throughout its
+frozen-time replay. Production continuity guards are unchanged. Both attempts
+and POST_REPLAY_POINTER_ADVANCE.json remain retained. No operational source,
+timer, model or control was changed. Focused immutable packaging, compatible UI
+selection, paired reversal and natural runtime qualification remain open.

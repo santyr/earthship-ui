@@ -13,7 +13,7 @@ from .state_publication import assemble_household_state,publish_household_state,
 def _receipt(value):
     if identity({k:v for k,v in value.items() if k!='receipt_sha256'})!=value.get('receipt_sha256'):raise ValueError('original receipt integrity differs')
 
-def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,available_at=None,component_required=False,weather_view=None,weather_status=None):
+def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,available_at=None,component_required=False,weather_view=None,weather_status=None,extended_pv=None,extended_pv_status=None):
     _receipt(plan);_receipt(energy)
     if energy['inputs']['plan_receipt_sha256']!=plan['receipt_sha256'] or energy['inputs']['plan_document_sha256']!=identity(plan):raise ValueError('energy parent differs')
     pv=energy['output']['array_pv'];storage=energy['output']['nominal_storage'];origin=pv['origin'];model_id='current_load_raw_pv';steps=pv.get('steps',[])
@@ -48,11 +48,22 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
           scenario_id='baseline',parent_ids=parent if product_parents is None else product_parents,model_id=model,feature_set_id=identity({'legacy_input_snapshot':plan['inputs']['snapshot']['snapshot_id']}),
           configuration_id=snapshot['config_revision'],initial_value=initial_value,quality=quality,reason=reason,intervals=intervals,uncertainty={'qualification':'provisional','assumptions':({'nominal_bank_kwh':storage.get('nominal_bank_kwh'),'charge_completion_modeled':False,'bank_epoch_id':snapshot['operating_context'].get('bank_configuration',{}).get('epoch_id')} if target in ('reported_soc','captured_pv') else {})})))
     if steps:
-        product('potential_pv','pv_array','array_dc','kWh','interval_total',[{'start':r['start'],'end':r['end'],'value':r['potential_pv_kwh']} for r in steps],'conditional',None,model_id)
+        pv_intervals=[{'start':r['start'],'end':r['end'],'value':r['potential_pv_kwh']} for r in steps]
+        pv_parents=parent;pv_computed=computed
+        if extended_pv is not None:
+            if component is None:raise ValueError('selected component required for extended PV')
+            if weather_view is not None and extended_pv['inputs']['weather_selection']['weather_id']!=weather_view['weather_id']:raise ValueError('extended PV belongs to another weather selection')
+            from .extended_pv import validate as validate_extended
+            validate_extended(extended_pv,component=component,now=available_at or computed)
+            pv_intervals+=extended_pv['output']['intervals']
+            pv_parents=[*parent,extended_pv['receipt_sha256']]
+            pv_computed=max(clock(computed),clock(extended_pv['inputs']['assessed_at'])).isoformat()
+            selection_id=identity({'near_term_selection_id':selection_id,'extended_pv_receipt':extended_pv['receipt_sha256']})
+        product('potential_pv','pv_array','array_dc','kWh','interval_total',pv_intervals,'conditional',None,model_id,product_parents=pv_parents,computed_at=pv_computed)
         from .forecast_views import remaining_local_day_intervals
         pv_product_id=products[-1]['product_id']
         remaining=remaining_local_day_intervals(products[-1]['intervals'],origin=origin,timezone='America/Denver',distribution='uniform_within_native_step')
-        if remaining is not None:product('remaining_day_potential_pv','pv_array','array_dc','kWh','interval_total',remaining,'conditional',None,model_id,product_parents=[pv_product_id])
+        if remaining is not None:product('remaining_day_potential_pv','pv_array','array_dc','kWh','interval_total',remaining,'conditional',None,model_id,product_parents=[pv_product_id],computed_at=pv_computed)
         statuses['pv']={'available':True,'reason':None}
     else:statuses['pv']={'available':False,'reason':'array_potential_unavailable'}
     if storage.get('status')=='conditional_nominal_simulation':
@@ -82,6 +93,14 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
             product(target,'outdoor','selected_thermal_forcing',unit,'point',rows,'conditional',None,weather['weather_context_sha256'],computed_at=plan['inputs']['now'])
         statuses['weather']={'available':True,'reason':None}
     else:statuses['weather']={'available':False,'reason':'weather_unavailable'}
+    if extended_pv_status is not None:
+        if (not isinstance(extended_pv_status,dict) or set(extended_pv_status)!={'available','reason'}
+                or type(extended_pv_status['available']) is not bool
+                or extended_pv_status['available']!=(extended_pv is not None)
+                or extended_pv_status['available']!=(extended_pv_status['reason'] is None)):
+            raise ValueError('explicit extended PV status required')
+        statuses['extended_pv']=extended_pv_status
+    if extended_pv is not None:computed=max(clock(computed),clock(extended_pv['inputs']['assessed_at'])).isoformat()
     if weather_status is not None:
         if (not isinstance(weather_status,dict) or set(weather_status)!={'available','reason'} or
                 type(weather_status['available']) is not bool or weather_status['available']!=(weather_view is not None) or
@@ -117,10 +136,10 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
       computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses,
       **({} if weather_view is None else {'weather':weather_view})))
 
-def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,baseline_thermal_enabled=True,weather_view=None,weather_status=None,now):
+def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,baseline_thermal_enabled=True,weather_view=None,weather_status=None,extended_pv=None,extended_pv_status=None,now):
     snap=snapshot_from_legacy(record['inputs']['snapshot'],known_at=record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
     current_snap=snap if current_record is None else snapshot_from_legacy(current_record['inputs']['snapshot'],known_at=current_record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
-    bundle=None if energy is None else bundle_from_energy(snapshot=snap,energy=energy,plan=record,component=component,profiled=profiled,available_at=available_at,component_required=component_required,weather_view=weather_view,weather_status=weather_status)
+    bundle=None if energy is None else bundle_from_energy(snapshot=snap,energy=energy,plan=record,component=component,profiled=profiled,available_at=available_at,component_required=component_required,weather_view=weather_view,weather_status=weather_status,extended_pv=extended_pv,extended_pv_status=extended_pv_status)
     history_failed=False
     if history_directory is not None:
         if history_references is not None:raise ValueError('one history reference owner required')

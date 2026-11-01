@@ -27,3 +27,16 @@ it('exposes the issued risk separately from the later recovery and withdraws adv
  const nowMs=Date.parse('2026-10-31T12:01:00Z');const state=await parseHouseholdState(readFileSync(new URL('./fixtures/shared-state-forecast.json',import.meta.url),'utf8'),{nowMs});
  expect(selectHouseholdAdvice(state,{nowMs}).outlook.status).toBe('cutoff_risk');expect(selectHouseholdAdvice(state,{nowMs:Date.parse('2026-10-31T12:15:00Z')})).toBeNull();
 });
+
+it('keeps rolling 24-hour energy and eight periods unchanged when the selected PV horizon extends',async()=>{
+ const now=Date.parse('2026-10-31T12:01:00Z');
+ const state=structuredClone(await parseHouseholdState(readFileSync(new URL('./fixtures/shared-state-forecast.json',import.meta.url),'utf8'),{nowMs:now}));
+ const before=sharedEnergyForecast(state,now),storage=sharedStorageForecast(state,now);
+ const p=state.forecast.products.find(p=>p.target==='potential_pv');
+ const start=Date.parse(p.intervals.at(-1).end);
+ for(let i=0;i<200;i++)p.intervals.push({start:new Date(start+i*3600000).toISOString(),end:new Date(start+(i+1)*3600000).toISOString(),value:5});
+ p.horizon_end=p.intervals.at(-1).end;
+ expect(sharedEnergyForecast(state,now)).toEqual(before);
+ expect(sharedStorageForecast(state,now)).toEqual(storage);
+ expect(sharedEnergyForecast(state,now).periods).toHaveLength(8);
+});

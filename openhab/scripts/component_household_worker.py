@@ -84,9 +84,10 @@ def _already_published(store,*,origin,profile_sha256,guard):
     return value
  return None
 
-def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
+def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
  from household_cycle_pressure import PublicationHeadroom
  if type(shared_baseline_advice) is not bool or shared_baseline_advice and shared_state_store is None:raise ValueError('explicit common-owner baseline advice selection required')
+ if type(shared_extended_pv) is not bool or shared_extended_pv and shared_state_store is None:raise ValueError('extended PV requires the common state owner')
  if type(publish) is not bool:raise ValueError('explicit component publication mode required')
  if type(shared_openhab_projection) is not bool or shared_openhab_projection and shared_state_store is None:raise ValueError('explicit common-owner projection selection required')
  if shared_state_store is not None and (not isinstance(shared_state_revision,str) or re.fullmatch('[0-9a-f]{40}',shared_state_revision) is None):raise ValueError('explicit immutable shared-state source revision required')
@@ -165,8 +166,27 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   unchanged_current(current)
   if effective_selection()!=selected:raise ValueError('original household selector changed')
   owner.verify();check();capacity(state,len(encoded)+16384,guard=check);_immutable(target,encoded)
+  extension_arguments={};extended_guard=lambda:None
+  if shared_extended_pv:
+   extension_arguments={'extended_pv_status':{'available':False,'reason':'selected_extended_pv_unavailable'}}
+   try:
+    if weather_owner is None:raise ValueError('selected composite weather unavailable')
+    from household.extended_pv import prepare as prepare_extended,SUFFIX as EXTENDED_SUFFIX,verify_originals as verify_extended_originals
+    from site_daylight import read_selected_calendar_window
+    from zoneinfo import ZoneInfo
+    day=origin.astimezone(ZoneInfo(receipt['native_forecast']['site']['timezone'])).date()
+    dates=[(day+timedelta(days=i)).isoformat() for i in range(10)]
+    calendar=read_selected_calendar_window(dates,clock(),expected_site={**{k:receipt['native_forecast']['site'][k] for k in ('latitude','longitude')},'altitude_m':None})
+    extension=prepare_extended(receipt,component_path=target,owner=owner,calendar=calendar,weather_evidence=evidence,weather_view=weather_view,now=clock().isoformat())
+    extended_raw=canonical(extension);capacity(state,len(extended_raw)+16384,guard=check)
+    _immutable(store/(sha256(extended_raw).hexdigest()+EXTENDED_SUFFIX),extended_raw)
+    extension_arguments=dict(extended_pv=extension,extended_pv_status={'available':True,'reason':None})
+    extended_guard=lambda:verify_extended_originals(extension)
+   except (OSError,ValueError,KeyError,TypeError):
+    owner.verify();check()  # Local missing support must not hide owner/resource refusal.
   result=dict(status='component_household_prepared',receipt_sha256=receipt['receipt_sha256'],production_states_written=False,
    calibration_sha256=owner.body['calibration_sha256'],automatic_actuation=False)
+  if shared_extended_pv:result['extended_pv']=extension_arguments['extended_pv_status']
   if not publish:return result
   output=Path(view)
   if not output.is_absolute() or output.resolve()!=output:raise ValueError('resolved component household cache required')
@@ -175,7 +195,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   except FileNotFoundError:old=None
   if old is not None and old.get('schema') not in tuple('earthship-household-calibrated-energy-observation/v'+str(i) for i in range(1,5)):
    raise ValueError('household cache belongs to another producer')
-  generated=clock()
+  extended_guard();generated=clock()
   if not origin<=generated<=origin+timedelta(seconds=85):raise ValueError('original component household publication expired')
   payload=curated(receipt,context.to_dict()['prepared'],generated=generated);raw=canonical(payload)
   unchanged_current(current)
@@ -188,7 +208,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
    if completed>origin+timedelta(seconds=85):raise ValueError('original component publication expired during cache write')
    unchanged_current(current)
    if effective_selection()!=selected:raise ValueError('original household selector changed during publication')
-   owner.verify();check()
+   owner.verify();extended_guard();check()
    emission=dict(schema='earthship-confirmed-component-household-emission/v1',issued=True,issued_at=origin.isoformat(),published_at=completed.isoformat(),
     receipt_sha256=receipt['receipt_sha256'],receipt_file_sha256=sha256(encoded).hexdigest(),owner_profile_sha256=profile_sha256,
     view_bytes_sha256=sha256(raw).hexdigest(),view=payload,automatic_actuation=False)
@@ -204,10 +224,10 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     from household.state_publication import read_current,publish_household_state
     previous=read_current(shared_state_store)
     def shared_guard():
-     unchanged_current(current);policy_guard();owner.verify();check()
+     unchanged_current(current);policy_guard();owner.verify();extended_guard();check()
      if weather_owner is not None:weather_owner.verify()
      if effective_selection()!=selected:raise ValueError('selected household owner changed')
-    shared=assemble_cycle_state(record=current['plan'],energy=energy,component=receipt,profiled=current['profiled'],previous_state=previous,producer_revision=shared_state_revision,history_directory=shared_history_store,history_guard=shared_guard,advisory_policy=advisory_policy,baseline_thermal_enabled=shared_baseline_advice,available_at=emission['published_at'],now=clock().isoformat(),**weather_arguments)
+    shared=assemble_cycle_state(record=current['plan'],energy=energy,component=receipt,profiled=current['profiled'],previous_state=previous,producer_revision=shared_state_revision,history_directory=shared_history_store,history_guard=shared_guard,advisory_policy=advisory_policy,baseline_thermal_enabled=shared_baseline_advice,available_at=emission['published_at'],now=clock().isoformat(),**weather_arguments,**extension_arguments)
     publish_household_state(shared,store=shared_state_store,expected_current_id=None if previous is None else previous['state_id'],guard=shared_guard,maximum_store_bytes=shared_state_max_bytes,advice_context=advisory_context if shared['advisories'] is not None else None,advice_baseline_enabled=shared_baseline_advice,**custody_arguments)
     shared_status={'status':'published','state_id':shared['state_id']}
     if advisory_context is not None and shared['advisories'] is not None:
@@ -242,10 +262,10 @@ def main(argv=None):
  p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-observation.json')
  p.add_argument('--observation',type=Path,default=Path.home()/'.local/state/household-intel/observation.json')
  p.add_argument('--profile',type=Path,required=True);p.add_argument('--profile-sha256',required=True);p.add_argument('--producer-reference',type=Path)
- p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);p.add_argument('--shared-history-store',type=Path);p.add_argument('--shared-weather-config',type=Path);p.add_argument('--shared-baseline-advice',action='store_true');p.add_argument('--shared-openhab-projection',action='store_true');a=p.parse_args(argv);os.umask(0o077)
+ p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);p.add_argument('--shared-history-store',type=Path);p.add_argument('--shared-weather-config',type=Path);p.add_argument('--shared-baseline-advice',action='store_true');p.add_argument('--shared-openhab-projection',action='store_true');p.add_argument('--shared-extended-pv',action='store_true');a=p.parse_args(argv);os.umask(0o077)
  try:
   producer=None if a.producer_reference is None else loads(_private_file(a.producer_reference,32768)[0])
-  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection)
+  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv)
   # Add bounded observations to the existing result file, after publication.
   # Monitoring failure cannot erase or relabel a confirmed emission.
   if a.shared_state_store is not None:
