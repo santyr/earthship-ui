@@ -1038,3 +1038,6 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 
 - [x] Complete ordinary prior/forward scorer recovery (23:45:50–23:46:09 and 23:50:58–23:51:18 UTC, both exit zero). Admit the genuine 23:00:15 hourly candidate while immature with zero acquisitions; verify all four actual schedule dependency originals/1,085,047 bytes and zero collection, exact forward configuration and preserved registry/protected/original bytes.
 - [ ] Observe mature production candidate outcomes after their real targets; complete continuing namespace/consumer/lease lifecycle, chronological comparisons and all remaining S00–S22 requirements.
+
+- [x] Add a bounded read-only census of all retained v1/v2 candidate markers, including unsampled captures, with original-byte/directory revalidation and protected pending roots. Pass 14 schedule/census checks; qualify all 17 actual markers/35 dependency originals/9,469,181 bytes across multiple batches with zero collection candidates.
+- [ ] Complete remaining owner/parent/runtime/database/consumer inventory, reader leases and lifecycle/collection recovery; preserve the separate pending mature production comparisons and full S00–S22 scope.
