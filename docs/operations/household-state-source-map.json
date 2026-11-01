@@ -706,5 +706,23 @@
     "counts_are_unique_runtime_owners": false,
     "watchdog_external_notification_boundary_retained": true,
     "full_consumer_inventory_complete": false
+  },
+  "calibrated_scorer_inventory_repair": {
+    "source_revision": "2190989af9535e84b0e72134cead8d1c43d6e2e7",
+    "selected_at": "2026-11-01T06:40:28.753740+00:00",
+    "service": "household-calibrated-score.service",
+    "source_delta": "two runtime files plus regression test on exact prior e6085e9 scorer",
+    "evidence": "artifacts/shared-calibrated-inventory-repair-20261101.local/NATURAL_VERIFICATION.json",
+    "natural_terminal_success": true,
+    "numerical_registry_unchanged": true,
+    "resource_limits_unchanged": true,
+    "models_changed": false,
+    "sustained_resource_qualification": false
+  },
+  "matching_user_service_refresh": {
+    "evidence": "artifacts/shared-producer-consumers-20261101.local/SERVICES.json",
+    "unit_count": 40,
+    "scope": "matching installed user units; not complete device/artifact/consumer inventory",
+    "services_changed_by_capture": false
   }
 }
