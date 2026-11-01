@@ -851,3 +851,13 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [ ] Complete cross-store source/fit/score/pending-outcome/experiment/explanation/rollback/feature root resolution and approved lifecycle binding; implement collection/commit/recovery qualification before operational retention acceptance.
 - [x] Observe actual changed consumed weather forcing at the 14:45 issue creating a new production PV backbone, followed by normal 14:50 reuse; model, geometry, runtime, physical context, window and old original remain unchanged. Retain NATURAL_FORCING_CHANGE.json; day/model regime and mature-outcome gates remain separate.
 - [x] Answer the time-change audit from genuine first-/second-fold delivery originals, current local/UTC clocks and live UI; verify browser-only 1:59 AM to 1:00 AM transition preserves November 1 and produces no mutations. Retain the earlier repaired receipt/scorer failure history rather than claiming a seamless transition.
+
+
+## Cross-store retention custody
+
+- [x] Implement exact forecast-parent resolution through the existing calibrated owner, literal native references, source packages, selected profile/model/physical configuration, encoded extensions/backbones and calendar originals. Preserve original byte/metadata guards and unknown lifecycles.
+- [x] Trace three initially unresolved native parents to the original 2026-10-31 18:40:15 component-pending issue; bind explicit original native score-registry stages instead of substituting a newer component.
+- [x] Verify fresh actual closure: all 963 forecast-parent claims, 998 physical originals / 569,535,591 bytes / 1,867 edges, in 45.021 seconds; retain twelve runtime/binary frontier claims as unqualified.
+- [x] Resolve all 168 actual weather evidence claims with lossless originals and original public-view validation; preserve the 85.712-second full scan and qualify exact equivalent bounded batches with maximum 13.916-second child time under unchanged limits.
+- [x] Pass 74 final archive/custody regressions, including subset scope, changed/missing originals, native-only history, unrelated newer publication and detached proof metadata. Verify twelve declared publisher commit objects and existing retaining refs without changing refs.
+- [ ] Bind complete runtime/binary, score/pending-outcome, experiment/explanation/rollback and feature-store roots, approved lifecycle and race-safe collection/recovery; retain full consumer/replay/retirement gates.
