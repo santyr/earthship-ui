@@ -536,3 +536,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Include the initial SoC when computing the v2 horizon minimum; later recovery cannot erase an initially low state. Expired advice is withheld independently and its original identity/expiry remain available.
 - [x] Verify 24 projection/state/advice checks, including initial 9% minimum, exact same-bundle report copy, no model evaluation, expiry, immutable input, unchanged v1 and invalid-version refusal; whitespace check passes.
 - [ ] Qualify a bounded existing Item/JSON publication path and migrate identified consumers before claiming S19 deployment or retiring producers. This read-only library grants no Item-write or equipment authority.
+
+## Fixed observational projection delivery
+
+- [x] Implement delivery from the committed state only to fixed `Household_State_Projection_JSON`, using owner-supplied state-update/readback callbacks without arbitrary Item selection or command transport.
+- [x] Require exact readback and distinguish superseded/expired-after-delivery from confirmed; transport uncertainty propagates rather than manufacturing confirmation.
+- [x] Pass 19 projection/delivery checks, including pointer handoff, transport failure, readback mismatch and expiry during delivery; whitespace check passes.
+- [x] Read OpenHAB at 04:48:42 UTC: the proposed projection Item returns 404 and is not currently installed. Retain this evidence privately; no Item or equipment mutation performed.
+- [ ] Add reviewed app-owned observational Item configuration and qualify the existing owner's bounded transport/install path; then migrate identified consumers and observe natural publication. Helper implementation alone does not complete S19.
