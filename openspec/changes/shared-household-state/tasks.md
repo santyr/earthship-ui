@@ -865,3 +865,11 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Resolve the retained catalog's twelve declared runtime frontier claims through authoritative original deployment/family validators: eleven native stages plus one numerical environment, 4,951 physical files / 101,414,190 bytes / 162 groups in 4.458 seconds, under unchanged resource limits. Preserve exact source/proof bytes and all original clocks; no production or selection changes.
 - [x] Pass 68 runtime/lineage/catalog/retention checks, including changed source/data/binary/library/interpreter, closed-directory drift, detached metadata, repeated alias identity and stricter cached private/owner requirements.
 - [ ] Complete other domain/consumer roots and fit provenance closure, approved lifecycle and race-safe collection/recovery; declared runtime custody alone does not establish full archive retention, numerical replay or retirement acceptance.
+
+## Indexed score and pending-outcome roots
+
+- [x] Bind explicit original calibrated index snapshots to forecasts, native parents, compressed complete scores and derived samples, retaining pending outcomes and transitive parent dependencies without inference, source reacquisition, clock rewriting or deletion.
+- [x] Resolve all 94 actual sampled origins (24 pending, 93 score/sample pairs) through twelve bounded read-only children: 588 physical files / 248,614,128 bytes, maximum child 1.421 seconds, original resource bounds; retain exact snapshot/source/proof bytes and 111 unresolved runtime-frontier claims.
+- [x] Pass 77 final score/runtime/lineage/catalog/retention checks in 40.45 seconds, including cross-issue identities, missing/changed originals, pair completeness, pending origins and forecast-to-native-parent graph edges.
+- [x] Verify genuine 15:00:15 UTC issue scoring continuity: exact component-bearing shared publication under selected writer 9b22ba2, all 48 declared writer-runtime source pins and measured one-hour SoC/load score; retain separate earlier publication phases and immature longer horizons, without claiming skill or action-effect acceptance.
+- [ ] Complete historical calibrated revisions outside the active index, other score domains and runtime-frontier closure, plus experiment/explanation/rollback/feature roots, approved lifecycle, collection/recovery and every remaining full-plan gate.
