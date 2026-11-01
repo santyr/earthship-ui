@@ -694,5 +694,17 @@
     "all_measured_control_and_geometry_blocks_preserved": true,
     "equipment_commands_sent": false,
     "full_consumer_inventory_complete": false
+  },
+  "consumer_operation_index": {
+    "evidence": "artifacts/shared-consumer-operations-20261101.local/OPERATION_INDEX.json",
+    "review": "artifacts/shared-consumer-operations-20261101.local/BOUNDARY_REVIEW.json",
+    "review_sha256": "dc476d15dc0810f6fa43de398182235270b62345273c91bbaa2f58d1c2ef30ad",
+    "sources": 39,
+    "parsed_sources": 38,
+    "call_new_sites": 2796,
+    "assignment_update_sites": 334,
+    "counts_are_unique_runtime_owners": false,
+    "watchdog_external_notification_boundary_retained": true,
+    "full_consumer_inventory_complete": false
   }
 }

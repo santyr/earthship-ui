@@ -43,3 +43,52 @@ The installed planter-fan source retains its existing qualified-SoC/daylight/tel
 Current JSONDB UI configuration adds concrete compatibility consumers outside the Earthship application: page `earthship` references weather high/low and `Thermal_Advisory`; page `page_69e95753c4` references weather temperature/high/low/precipitation/UV Items; page `page_a7cb064d99` references predicted daily PV, predicted trough, legacy error metrics and runtime diagnostics; widget `battery-metrics-vertical` references discharge/full runtime diagnostics. Three current JSONDB files contain 16 configured components. Raw configured sources, hashes and acquisition clocks are private in `artifacts/shared-installed-files-20261101.local/`.
 
 These are configured consumers, not proof of selected/rendered use or current numerical validity. No page/widget was changed. Resolve their selection, Item semantics/freshness and migration or explicit compatibility status before retiring writers or claiming complete consumer consolidation. UI dynamic expressions, external webviews, imports and runtime artifacts still require review.
+
+## Whole-operation index and external boundary review
+
+The retained original rule and file captures now have a separate syntactic
+operation index, not just getItem extraction. It includes 28 rule script modules
+and eleven installed application-JavaScript files: 39 sources, 38 parsed, with
+the previously reviewed native DSL mapper explicitly unparsed. Acorn 8.17.0
+records 2,796 call/new expressions and 334 assignment/update sites. There are
+123 getItem, 67 postUpdate and thirteen sendCommand syntax sites across this
+combined capture. Rule/file representations can describe the same installed
+logic; these are source sites, not unique executing owners or event counts.
+All calls and argument-node digests are retained for further receiver, mutation
+and dependency review. Zero computed call sites in these parsed sources does
+not prove absence of alias/reflection/import dependencies.
+
+The 37 require calls all name openhab literally; 66 Java.type calls have literal
+class names. The single .call site is NightLoad's already reviewed own-key guard.
+Java file APIs occur in the prepared shade-provider-history mapping reader;
+they do not establish a commissioned mapping. Astro's OSGi service lookup
+obtains the configured timezone. Persistence surfaces include the already
+reviewed runtime-demand average plus Bitcoin historical state and measured
+temperature extrema. Those diagnostics are distinct from a common forecast
+producer and cannot be retired based on forecast UI migration.
+
+Two executeCommandLine sites belong to the captured BMS communications
+watchdog. Both use the fixed nostr_notify.sh path with an existing 45-second
+timeout and message argument. The watchdog reads BMS_Comms_Status,
+SchneiderTelemetry_Status, BMS_DevicePresent, BMS_SOC, BMS_SOC_190 and
+BMS_Temperature. It consumes neither forecast Items nor the shared projection.
+The retained 1,391-byte shell source has SHA-256
+fcf7e8bd02fcddbc9b8a3638bcde7b9271482644faaa11c32f276bb635ecdfc6
+and routes notifications through its private environment and fixed nak utility.
+No notification was invoked and no private environment was read during this
+review. The 39,678,680-byte binary remains excluded by the original 16 MiB
+hash bound; neither its semantics nor external delivery is qualified here.
+Preserve this independent protection/alert chain through forecast migration.
+
+Reproducible extractor, original input digests, full private operation index and
+scoped boundary review are in artifacts/shared-consumer-operations-20261101.local/.
+BOUNDARY_REVIEW.json pins the index and extractor bytes. No captured source
+was executed and no operational state changed. Assignment-sensitive receiver
+flow, imported runtime packages, artifact/API/system-service consumers and
+loaded-byte confirmation remain open. This index narrows the next review work
+and does not close full S00/S19/S21 inventory or authorize producer retirement.
+
+The earlier MainUI configuration paragraph is an original observation: those
+three page consumers have since migrated and passed live rendering, as recorded
+in household-state-mainui-migration.md. The runtime widget remains a separately
+retained diagnostic with its Completion unknown repair.
