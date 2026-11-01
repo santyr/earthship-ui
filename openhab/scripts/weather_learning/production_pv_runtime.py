@@ -17,6 +17,7 @@ FIELDS={'schema','model_path','model_file_sha256','calibration_sha256','measurem
 def runtime_manifest():
     return source_manifest()|{n:sha256(_read(ROOT/n,262144,source=True)).hexdigest() for n in (
         'openhab/scripts/weather_learning/production_pv_runtime.py','openhab/scripts/daily_pv_worker.py',
+        'openhab/scripts/site_daylight.py','openhab/scripts/astro_geometry_series.py','openhab/scripts/household_native_geometry_prepare.py',
         'openhab/scripts/household_component_energy.py','openhab/scripts/component_household_files.py',
         'openhab/scripts/household/forecast_compute.py','openhab/scripts/household/forecast_graph.py',
         'openhab/scripts/component_household_receipt.py','openhab/scripts/component_household_worker.py',

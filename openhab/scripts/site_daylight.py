@@ -78,7 +78,7 @@ def validate_calendar(value, *, day, artifact_sha256, runtime_sha256, producer_s
     return series
 
 
-def read_selected_day(horizon_path, now, *, selection_reader=None):
+def _read_selected_calendar(days, now, *, selection_reader=None, expected_site=None, expected_native_runtime=None, project=None):
     """Resolve actual selected configuration without model verification/inference.
 
     Only fixed service selection and its pinned deployment/cycle/configuration
@@ -87,6 +87,10 @@ def read_selected_day(horizon_path, now, *, selection_reader=None):
     import subprocess,re
     from hashlib import sha256
     now=_utc(now);deadline=timing.monotonic()+8
+    today=now.astimezone(ZoneInfo(ZONE)).date()
+    supported={(today+timedelta(days=i)).isoformat() for i in range(10)}
+    if (not isinstance(days,list) or not 1<=len(days)<=10 or any(not isinstance(day,str) or day not in supported for day in days) or days!=sorted(set(days))):
+        raise ValueError('bounded ordered current native calendar dates required')
     def guard():
         if timing.monotonic()>=deadline:raise TimeoutError('selected daylight replay deadline exceeded')
     def actual_selection():
@@ -120,12 +124,24 @@ def read_selected_day(horizon_path, now, *, selection_reader=None):
         if any(config[k]!=deployment[k] for k in ('artifact_sha256','runtime_sha256')):
             raise ValueError('selected calendar model differs')
         producer={name:deployment['source_manifest'][name] for name in CALENDAR_SOURCES}
-        day=now.astimezone(ZoneInfo(ZONE)).date().isoformat()
-        name=calendar_name(day,artifact_sha256=config['artifact_sha256'],runtime_sha256=config['runtime_sha256'],producer_sources=producer)
-        value=loads(read(Path(config['geometry_directory'])/name,MAX_BYTES))
-        validate_calendar(value,day=day,artifact_sha256=config['artifact_sha256'],runtime_sha256=config['runtime_sha256'],producer_sources=producer,now=now)
-        horizon_raw=read(horizon_path,16384,False)
-        report=project_day(canonical(value['geometry']),horizon_raw,now)
+        series=[];references=[]
+        for day in days:
+            name=calendar_name(day,artifact_sha256=config['artifact_sha256'],runtime_sha256=config['runtime_sha256'],producer_sources=producer)
+            path=Path(config['geometry_directory'])/name;raw=read(path,MAX_BYTES);value=loads(raw)
+            item=validate_calendar(value,day=day,artifact_sha256=config['artifact_sha256'],runtime_sha256=config['runtime_sha256'],
+                producer_sources=producer,now=now,expected_site=expected_site,expected_native_runtime=expected_native_runtime)
+            series.append(item)
+            references.append(dict(day=day,path=str(path),original_file_sha256=sha256(raw).hexdigest(),
+                preparation_sha256=value['preparation_sha256'],geometry_sha256=value['geometry_sha256'],
+                geometry_bytes_sha256=value['geometry_bytes_sha256'],requested_at=value['geometry']['request']['requested_at'],
+                available_at=item.descriptor()['available_at'],prepared_at=value['prepared_at']))
+        body=dict(schema='earthship-selected-native-calendar-input/v1',requested_at=now.isoformat(),
+            selection=dict(stage=str(stage),deployment_sha256=pin),cycle_sha256=deployment['cycle_sha256'],
+            config_path=cycle['forecast_config'],config_sha256=sha256(config_raw).hexdigest(),
+            artifact_sha256=config['artifact_sha256'],runtime_sha256=config['runtime_sha256'],
+            producer_sources=producer,packets=references,automatic_actuation=False)
+        window=dict(series=tuple(series),source={**body,'source_id':identity(body)})
+        report=window if project is None else project(window,read)
         guard()
         for fd,name,signature in originals:_unchanged(fd,name,signature)
         for parent,fd,signature in opened:
@@ -135,6 +151,24 @@ def read_selected_day(horizon_path, now, *, selection_reader=None):
         guard();return report
     finally:
         for _,fd,_ in opened:os.close(fd)
+
+
+def read_selected_calendar_window(days, now, *, selection_reader=None, expected_site=None, expected_native_runtime=None):
+    """Freeze up to ten original calendar packets; no acquisition or fallback.
+
+    requested_at is the selection cutoff, not renewed packet availability.
+    The consuming acquisition owner records actual receipt time independently.
+    """
+    return _read_selected_calendar(days,now,selection_reader=selection_reader,
+        expected_site=expected_site,expected_native_runtime=expected_native_runtime)
+
+
+def read_selected_day(horizon_path, now, *, selection_reader=None):
+    """Project one day while rechecking the same selection and all input bytes."""
+    day=_utc(now).astimezone(ZoneInfo(ZONE)).date().isoformat()
+    def project(window,read):
+        return project_day(canonical(window['series'][0].to_dict()),read(horizon_path,16384,False),now)
+    return _read_selected_calendar([day],now,selection_reader=selection_reader,project=project)
 
 
 def _utc(now):
