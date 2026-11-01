@@ -66,3 +66,55 @@ def reconcile_charge_window(*,ordered_power_intervals,charge_milestones,coverage
                 coverage='complete_qualified_intervals' if not gaps else 'censored',gaps=gaps,excluded=excluded,
                 supported_intervals=len(valid),source_refs=sources,milestone_refs=list(charge_milestones),
                 terminal_epoch=epoch,recoverable_storage_kwh=None,capacity_qualified=False,completion='unknown',automatic_actuation=False)
+
+
+def reconcile_charge_receipts(*,observations,start,end,known_at,cutover,terminal_epoch):
+    """Reuse the existing qualified held-power interval authority, without I/O.
+
+    These are evidence-bounded held readings, not measured interval means.
+    Their expiry, invalidation and sequence-gap rules belong to Solar_PV.
+    """
+    from hashlib import sha256
+    from earthship_energy.power_evidence import parse_power_evidence,build_power_intervals
+    from earthship_energy.power_intervals import account_power_intervals
+    from household.codec import identity
+    a,b,known,floor=map(clock,(start,end,known_at,cutover))
+    if a>=b or b>known or not isinstance(terminal_epoch,str) or not terminal_epoch:
+        raise ValueError('mature window and original terminal stream epoch required')
+    if not isinstance(observations,list) or len(observations)>4096:
+        raise ValueError('bounded original receipt window required')
+    rows=[];refs=[];epochs=set();late=0
+    for row in observations:
+        if not isinstance(row,dict) or set(row)!={'persisted_at','raw'} or not isinstance(row['raw'],str) or len(row['raw'].encode())>4096:
+            raise ValueError('original bounded power receipts required')
+        persisted=clock(row['persisted_at'])
+        if persisted>known:late+=1;continue
+        record=parse_power_evidence(row['raw'],persisted)
+        reading=None if record is None else record.fields['battery.dc_power_w']
+        if reading is not None and min(reading.valid_until,b)>max(a,persisted,floor):epochs.add(record.stream_epoch)
+        rows.append((persisted,row['raw']));refs.append(sha256(row['raw'].encode()).hexdigest())
+    # Do not pool separate stream epochs or silently reinterpret their sign.
+    mismatch=bool(epochs-{terminal_epoch})
+    intervals=build_power_intervals(rows,'battery.dc_power_w',a,b,cutover=floor)
+    accounting=account_power_intervals(intervals,window_start=a,window_end=b)
+    supported=accounting.covered_seconds>0 and not mismatch
+    result=dict(schema='earthship-terminal-receipt-accounting/v1',start=start,end=end,known_at=known_at,cutover=cutover,
+                terminal_epoch=terminal_epoch,receipt_window_id=identity(observations),source_refs=refs,
+                available_receipts=len(rows),late_receipts_excluded=late,
+                interval_semantics='qualified_evidence_bounded_held_power_not_measured_interval_mean',
+                terminal_sign_convention='positive_charge_negative_discharge',
+                coverage='censored_epoch_mismatch' if mismatch else 'complete' if accounting.coverage==1 else 'censored',
+                terminal_charge_kwh=accounting.positive_kwh if supported else None,
+                terminal_discharge_kwh=accounting.negative_kwh if supported else None,
+                covered_seconds=accounting.covered_seconds if not mismatch else 0,
+                missing_seconds=accounting.missing_seconds if not mismatch else accounting.window_seconds,
+                energy_scope='supported_intervals_only_not_full_window_when_censored',
+                recoverable_storage_kwh=None,capacity_qualified=False,completion='unknown',automatic_actuation=False)
+
+    from pathlib import Path
+    import earthship_energy.power_evidence as evidence_runtime
+    import earthship_energy.power_intervals as interval_runtime
+    result['source_runtime_manifest']={name:sha256(Path(path).read_bytes()).hexdigest() for name,path in
+        [('household_charge_accounting.py',__file__),('power_evidence.py',evidence_runtime.__file__),('power_intervals.py',interval_runtime.__file__)]}
+    result['report_id']=identity(result)
+    return result
