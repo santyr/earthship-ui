@@ -773,3 +773,15 @@ rule, timer, Item or equipment state was changed.
 - [x] Select UI e2f4d01 at 09:51:54 UTC with explicit native owner/reader root after private checks; verify original live HTTP fields, six pages/two tablets, exact browser asset parity and visual Home screenshot.
 - [x] Verify natural 09:53:05–09:53:10 native preparer completes issue geometry first and reuses all ten calendar originals; replay all packets/selected-reader/live HTTP under exact model/site/native-runtime/source pins. Pass 18 combined integration checks and strict OpenSpec.
 - [ ] Migrate the independent daily worker's own cache path and qualify cache reuse across model changes, extended same-bundle PV, full external inventory and paired reversal before producer retirement.
+
+## Daily producer consumes native calendar originals
+
+- [x] Generalize the existing selected-calendar reader to a bounded ten-date input window with exact selection/config/source/model/site/runtime and literal packet references; preserve the one-day HTTP contract and final race checks.
+- [x] Add explicit native-preparer geometry mode to the existing daily producer: no legacy cache creation/read or native calculation in that mode, no fallback, and original source custody retained in receipts. Preserve legacy mode and numerical/publication contracts for reversal.
+- [ ] Qualify missing/mixed/changed originals, exact numerical parity with retained daily inputs, private worker execution and resources; stage/select only after the original consumer and rollback gates pass. Extended same-bundle products and full daily-producer retirement remain separate required work.
+
+- [x] Isolate on installed db8ab17, pin new reader/series/preparer dependencies explicitly, and pass 101 cold model/runtime/scoring/reader checks. Prove literal parity for ten actual packets/2,892 positions and all ten numerical windows/public-view bytes through original installed code.
+- [x] Qualify actual private end-to-end publication in 9.58 seconds under the installed daily resource command; select f457f1f at 10:09:31 UTC while idle/locked, preserving all 564 daily originals, selected fit, registry and timer without a manual production run.
+- [ ] Verify natural minute-46 publication/input custody and continued UI/shared-model/scorer operation. Complete cache reuse across model changes, extended same-bundle PV and full consumer/rollback/retirement gates.
+
+- [x] Pass 66 final current-integration calendar/production-runtime/shared compact-receipt/worker regressions in 4.51 seconds after the source pin additions. Preserve the first natural runtime and full extended/retirement requirements as open.
