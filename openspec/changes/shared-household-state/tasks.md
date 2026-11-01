@@ -260,3 +260,6 @@ deployed source selections are unchanged.
 - [x] Verify no-write, busy-writer and missing-lock behavior plus existing state-health checks (four total); retain actual operational headroom sample.
 - [x] Observe successful scheduled calibrated scoring at 01:10:50–01:11:13 after storage selection, without claiming new issue maturity.
 - [ ] Integrate archive health with the existing monitoring owner and finish the remaining lineage, feature mismatch, coverage/drift and lifecycle requirements of S20.
+
+- [x] Connect archive observations to the existing worker result owner, preserving default/no-shared behavior and confirmed publication truth on busy/unreadable monitoring; verify all 27 affected checks.
+- [ ] Rebind the runtime-only component profile and verify natural existing-result-file health reporting before claiming this monitoring integration deployed.

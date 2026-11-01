@@ -273,3 +273,29 @@ def test_shared_weather_is_prepared_once_and_failures_preserve_publication_truth
  if mode=='preparation_timeout':assert result['seconds']==46. and elapsed[0]<80
  if mode=='success':assert result['shared_state']['weather_retention_status']=='CONFIRMED'
  if mode=='confirmation_failure':assert result['shared_state']['weather_retention_status']=='FAILED_AFTER_PUBLICATION'
+
+
+@pytest.mark.parametrize('health_mode',['available','busy','failure','disabled'])
+def test_existing_result_owner_observes_archive_without_changing_publication_truth(monkeypatch,tmp_path,capsys,health_mode):
+ import component_household_worker as worker
+ import household.state_monitoring as monitoring
+ calls=[];saved=[]
+ original=dict(status='component_household_published',production_states_written=True,production_retention_status='CONFIRMED')
+ monkeypatch.setattr(worker,'run',lambda **kwargs:dict(original))
+ def inspect(store,**kwargs):
+  calls.append((store,kwargs))
+  if health_mode=='failure':raise OSError('synthetic unreadable archive')
+  return dict(status='writer_active' if health_mode=='busy' else 'within_quota',sample_available=health_mode!='busy')
+ monkeypatch.setattr(monitoring,'audit_state_archive',inspect)
+ monkeypatch.setattr(worker,'save',lambda path,value:saved.append((path,value)))
+ args=['--state',str(tmp_path/'state'),'--profile',str(tmp_path/'profile'),'--profile-sha256','a'*64]
+ if health_mode!='disabled':args+=['--shared-state-store',str(tmp_path/'shared'),'--shared-state-max-bytes','123456']
+ assert worker.main(args)==0
+ result=__import__('json').loads(capsys.readouterr().out)
+ assert all(result[k]==v for k,v in original.items())
+ assert saved[0][0]==tmp_path/'state/last-result.json'
+ if health_mode=='disabled':assert not calls and 'shared_archive_health' not in result
+ else:
+  assert len(calls)==1 and calls[0][1]['maximum_store_bytes']==123456
+  assert saved[0][1]['shared_archive_health']==result['shared_archive_health']
+  assert result['shared_archive_health']['status']==('inspection_unavailable' if health_mode=='failure' else 'writer_active' if health_mode=='busy' else 'within_quota')
