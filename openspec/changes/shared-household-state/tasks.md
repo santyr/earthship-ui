@@ -430,3 +430,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify natural 02:35:15 forecast and original 02:35:38 advice retain identical 288-state trace/projection identity and exact hourly trajectory; preserve original expiry and record the publication-observation race.
 - [x] Verify actual 02:30:15 eligible shared-weather emission has 439 published points and 37 predeclared targets with original state/custody validation; retain both partial/final confirmations without counting them as independent targets.
 - [ ] Complete same-bundle scenario/advice integration, full numerical-owner consolidation, actual mature shared scores, sustained backlog/lifecycle and source reversal gates.
+
+
+## Advice-reader UI selection
+
+- [x] Package immutable 805b89a; verify exactly two frontend changes and identical server/public configuration. Pass the actual five reader/state/store/view suites (37 checks) and shared-state-enabled build within unchanged limits.
+- [x] Diagnose development compiler/browser thread exhaustion and temporary preview proxy closure; complete corrected precompiled six-page/two-tablet audit with clean exit, keeping original failed evidence and caps.
+- [x] Select UI at 02:39:14 UTC and separately pass the live six-page/two-tablet audit: icons, weather details, thermal plots, Home metadata/charger label, Energy footer, no overflow/errors/mutations/retired forecast reads.
+- [ ] Select backend advisory semantics with real same-bundle scenario/capability/override/safety integration; exercise actual qualified scenario selection and complete S16/S17 consumer/retirement gates.
