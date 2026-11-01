@@ -1648,7 +1648,7 @@
       "kind": "item",
       "id": "Household_State_Projection_JSON",
       "provider": "file",
-      "migration": "prepared",
+      "migration": "verified",
       "source": "items/household-state-projection.items",
       "destination": "/etc/openhab/items/household-state-projection.items",
       "state_writer": "household-calibrated-energy.service"

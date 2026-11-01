@@ -586,3 +586,11 @@ rule, timer, Item or equipment state was changed.
 - [ ] Verify the next natural selected-source cycle and original-version dispatch before enabling projection delivery; then verify actual natural Item/state identity and migrate identified consumers.
 
 - [x] Resolve every Item-access helper/receiver in captured `hex_bms_ttd_smooth`: ten read identities, three postUpdate outputs, no command or shared weather forecast input. Record exact installed source hash and retain it as an explicitly distinct current/load diagnostic, not a redundant shared forecast producer. This closes that rule's two unresolved getItem helper sites only; other installed rules remain pending.
+
+## Natural continuous projection acceptance
+
+- [x] Verify selected-source natural 05:05:15 projection-off issue: nine products, exact original advice/policy replay and confirmation, configured original-source dispatch and served API identity; service terminal success 05:06:11 UTC.
+- [x] Enable only --shared-openhab-projection at 05:06:26 UTC through idle-owner/path/lock guards; no manual service start/restart, resource/model/timer/registry change.
+- [x] Verify natural 05:10:15 enabled issue and terminal success 05:11:15 UTC: actual fixed OpenHAB Item exactly replays from committed state, same state/bundle/advisory IDs as served API, original confirmed advice and original expiry retained.
+- [x] Refresh required mutable owner/status/report/reversal deliverables using actual effective units and verified proof, preserving original reports and all remaining full-plan statuses.
+- [ ] Complete consumer migration, full inventory and producer retirement; verify next natural corrected outcome summary and all remaining S00–S22/Q01–Q34 requirements. Continuous projection acceptance is scoped evidence, not full-plan completion.
