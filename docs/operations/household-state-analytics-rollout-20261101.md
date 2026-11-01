@@ -90,3 +90,51 @@ backend rollback/forward sequence, integrate continuing database parents into
 retention/root tracking, finish the complete consumer/domain matrix and retirement
 gates, and complete every other S00–S22/Q01–Q34/G0–G7 requirement. No selected model,
 physical action, source epoch, collection lifetime or equipment authority changed.
+
+## Paired recovery and ordinary hourly quality
+
+A later observation at 19:52 UTC completed actual paired rollback to the prior UI
+and v5 publisher, then reader-first forward recovery to the selected UI and v6.
+`paired-recovery-20261101T195216Z/VERIFICATION.json` records both real Item schemas,
+service commands and invocation IDs, exact restoration of selected drop-ins,
+unchanged resource properties/timers, and preserved database rows. The old UI was
+verified active with its API; this does not claim a separate old-UI browser run.
+The forward UI then passed both supported live browser sizes with matching
+state/bundle IDs and no mutation requests (`paired-forward/VERIFICATION.json`).
+
+The existing hourly quality timer triggered naturally at 20:20:06 UTC. Invocation
+`9b0bae0fabdb4bbdbf6456f081d3d35a` exited 0, reporting Routine and all four selected
+forecast components available with `shared_committed_state_v1` basis.
+`quality-natural-20261101T202006Z/` retains the unit, timer, child-scope structured
+report and verification. These later observations supersede the pending gates in
+the earlier dated readback without rewriting its original evidence.
+
+## Retention consumer binding
+
+The existing audit entrypoint now supports explicit read-only retention mode.
+A pinned repeatable-read database capsule binds one to sixteen explicit row keys
+to existing catalog nodes. Projection reproduction checks original state bytes,
+parent IDs, database/publication clocks, retained copies and physical signatures.
+`analytics_publication` is an explicit root type in the existing planner. Detached
+bindings are refused by reproducing the exact original binding before planning.
+No database connection, inference, lifecycle inference or collection is added to
+the planner. Optional reports require a new isolated directory. Invalid pins and
+mixed audit/shadow flags fail before the archive scan.
+
+The frozen 20:05:48.722346 UTC snapshot contains six publications. Its first
+catalog scan refused a concurrent publication's not-yet-present predecessor; a
+later metadata inspection found no missing predecessors. The original failed scan
+remains, and the retry reused unchanged frozen database bytes. A successful
+21.52-second scan bound all six originals across 2,028 catalog files. The actual
+CLI subsequently repeated the binding against 2,046 files / 298,098,714 bytes; it
+retained every object with zero collection candidates. The first CLI attempt used
+a malformed manually supplied pin and correctly refused it; the actual SHA-256
+was then measured and used. No guard was weakened.
+
+Evidence: `root-binding-20261101T200548Z/database/ROOTS.json`,
+`ROOT_BINDING_LATEST.json`, `retention-audit-cli-20261101T202600Z/` and
+`RETENTION_SOURCE_TESTS_20261101T202800Z.log` under the parent analytics directory.
+All 114 catalog/binding/retention/partition/ownership/CLI checks pass.
+The audit is finite and snapshot-scoped: automatic continuing database discovery,
+other consumer roots, approved lifetimes and collection/recovery remain open.
+No full-plan, physical or action-effect acceptance follows from these checks.
