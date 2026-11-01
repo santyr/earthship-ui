@@ -1211,5 +1211,35 @@
     "monitor_natural_invocation_id": "63133516ca8c4317a91a5762e8b5c7b6",
     "monitor_natural_exit_at": "Sun 2026-11-01 11:54:45 MST",
     "monitor_natural_evidence": "artifacts/shared-service-consumers-20261101.local/MONITOR_NATURAL_VERIFICATION.json"
+  },
+  "analytics_atomic_projection_source_20261101": {
+    "qualified_at": "2026-11-01T19:18:30.403758+00:00",
+    "evidence": "artifacts/shared-analytics-20261101.local/SOURCE_QUALIFICATION.json",
+    "qualification_sha256": "308ab863847ab327487aea5eff6bac4ea9e7047d661e23456a8981eab1281c7b",
+    "review": "docs/operations/household-state-analytics-migration-20261101.md",
+    "solar_revision": "bcdb010950e089f26439c8bab064e11c3c37e0fd",
+    "common_projection": "household/state_analytics.py",
+    "analytics_adapter": "earthship_energy/shared_forecasts.py",
+    "source_services": [
+      "energy-current-forecast-snapshot.service",
+      "energy-ui-publish.service",
+      "energy-data-quality.service"
+    ],
+    "analytics_tests": 953,
+    "common_tests": 28,
+    "frontend_tests": 120,
+    "browser_geometry_cases": 2,
+    "build_passed": true,
+    "production_selection_modified": false,
+    "deployment_verified": false,
+    "complete": false,
+    "remaining": [
+      "Pin cold runtime dependencies and paired rollback",
+      "Deploy compatible UI before v6 publisher",
+      "Verify actual append/idempotence and downstream publication",
+      "Migrate quality job and verify ordinary timers/current applicability",
+      "Bind analytics publication parents in retained consumer roots",
+      "Complete all remaining full-plan requirements"
+    ]
   }
 }

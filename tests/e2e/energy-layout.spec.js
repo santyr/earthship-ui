@@ -1,9 +1,10 @@
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { expect, test } from './fixture-test.js';
 import { energyForecastFixture } from '../fixtures/energyForecast.js';
 import { createServer } from './fixture-server.js';
 
-import { energyAnalyticsFixture, energyAnalyticsV2Fixture, energyAnalyticsCurrentV3Fixture } from '../fixtures/energyAnalytics.js';
+import { energyAnalyticsFixture, energyAnalyticsV2Fixture, energyAnalyticsCurrentV3Fixture, energyAnalyticsV4Fixture } from '../fixtures/energyAnalytics.js';
 
 const TARGETS = [
   { name: 'm9-1340x800', width: 1340, height: 800 },
@@ -405,4 +406,27 @@ test('analytics retained Item does not relabel prior-day PV after Denver midnigh
   await expect(tomorrow).toHaveText('Unavailable');
   await expect(panel.getByText('PV potential next 24 hours',{exact:true}).locator('..').locator('dd')).toHaveText('15.0 kWh');
   await expect(panel.getByText('12.5 kWh',{exact:true})).toBeVisible();
+});
+
+for (const target of TARGETS) test(`shared analytics v6 geometry and expiry ${target.name}`, async ({page},testInfo)=>{
+  const fixture=JSON.parse(readFileSync(new URL('../fixtures/shared-analytics-projection.json',import.meta.url),'utf8'));
+  const original=JSON.parse(fixture.projection),analytics=energyAnalyticsV4Fixture();
+  analytics.schema='earthship-energy-ui/v6';analytics.generatedAt=original.published_at;
+  analytics.forecast={schema:'earthship-shared-analytics-forecast/v1',status:'current',reason:null,projection:fixture.projection};
+  await page.clock.install({time:new Date(original.published_at)});
+  await openEnergyFixture(page,target,analytics);
+  await page.getByRole('button',{name:'Open energy analytics details'}).click();
+  const panel=page.getByRole('dialog',{name:'Energy analytics details'});
+  await expect(panel.getByText('Predicted low SoC',{exact:true})).toBeVisible();
+  await panel.getByText('Forecast references',{exact:true}).click();
+  await expect(panel.getByText(original.state_id,{exact:true})).toBeVisible();
+  const geometry=await panel.evaluate(el=>({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,width:el.clientWidth,contentWidth:el.scrollWidth}));
+  expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewport+1);
+  expect(geometry.contentWidth).toBeLessThanOrEqual(geometry.width+1);
+  await page.screenshot({path:testInfo.outputPath(`shared-analytics-${target.name}.png`)});
+  await page.clock.fastForward(16*60000);
+  await expect(panel.getByText('Predicted low SoC',{exact:true})).toHaveCount(0);
+  await expect(panel.getByText(original.state_id,{exact:true})).toBeVisible();
+  await expect(panel.getByText('12.5 kWh',{exact:true})).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath(`shared-analytics-${target.name}-expired.png`)});
 });

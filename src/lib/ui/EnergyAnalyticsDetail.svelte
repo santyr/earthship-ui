@@ -165,7 +165,33 @@
         </section>
         <section>
           <h3>Forecast</h3>
-          {#if result.forecast?.weather}
+          {#if result.forecast?.schema === 'earthship-shared-analytics-forecast/v1'}
+            <p class="section-pending">{result.forecast.status} · {result.forecast.reason ?? 'Selected household forecast'}</p>
+            {#if result.forecast.shared}
+              {@const shared = result.forecast.shared}
+              <p class="analytics-note">Conditional forecast; physical calibration remains unqualified.</p>
+              <dl>
+                <div><dt>Issued / expires</dt><dd>{shared.issued_at ?? 'Unavailable'} / {shared.valid_until ?? 'Unavailable'}</dd></div>
+                {#each shared.pv?.days ?? [] as day}
+                  <div><dt>PV {day.date} ({day.scope === 'remaining' ? 'remaining' : 'full day'})</dt><dd>{metric(day.potential_kwh, ' kWh')}</dd></div>
+                {/each}
+                {#if shared.storage}
+                  <div><dt>Predicted low SoC</dt><dd>{metric(shared.storage.minimum, '%')}</dd></div>
+                {/if}
+                {#if shared.thermal}
+                  <div><dt>{shared.thermal.entity_id === 'hallway' ? 'Hallway' : 'Home'} forecast range</dt><dd>{metric(shared.thermal.minimum, '°F')} – {metric(shared.thermal.maximum, '°F')}</dd></div>
+                {/if}
+              </dl>
+              <details class="forecast-references">
+                <summary>Forecast references</summary>
+                <dl>
+                  <div><dt>State</dt><dd>{shared.state_id}</dd></div>
+                  <div><dt>Snapshot</dt><dd>{shared.snapshot_id}</dd></div>
+                  <div><dt>Bundle / scenario</dt><dd>{shared.bundle_id ?? 'Unavailable'} / {shared.scenario_id ?? 'Unavailable'}</dd></div>
+                </dl>
+              </details>
+            {/if}
+          {:else if result.forecast?.weather}
             <p class="section-pending">Forecast set: {result.forecast.status} · {result.forecast.reason ?? 'Current issued products'}</p>
             <dl>
               <div><dt>Weather provider</dt><dd>{result.forecast.weather.provider ?? 'Unavailable'} · {result.forecast.weather.status}</dd></div>
@@ -261,7 +287,8 @@
   dl { margin: 0; display: grid; gap: .3rem; }
   dl div { display: flex; justify-content: space-between; gap: .6rem; border-bottom: 1px solid #1c2230; padding-bottom: .2rem; }
   dt { color: #8b93a1; font-size: .7rem; }
-  dd { margin: 0; font-size: .72rem; font-weight: 600; text-transform: capitalize; text-align: right; }
+  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: .72rem; font-weight: 600; text-transform: capitalize; text-align: right; }
+  .forecast-references dd { text-transform: none; }
   dd.metric-value { text-transform: none; }
   .analytics-note { margin: .75rem 0 0; color: #8b93a1; font-size: .68rem; }
   .section-pending { margin: 0; color: #8b93a1; font-size: .72rem; line-height: 1.4; }
