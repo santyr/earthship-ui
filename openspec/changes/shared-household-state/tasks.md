@@ -733,3 +733,9 @@ rule, timer, Item or equipment state was changed.
 - [x] Pass 87 affected tests with complete relocated-source fixtures and production guards enabled; retain initial fixture failures. Verify exact original first-fold row through existing restricted reader; grant only SELECT(time,value) on two publication tables, no writes or new credentials. Do not fabricate historical delivery receipts.
 - [x] Isolate/stage source c4636ad and qualify guarded source-only handoff preserving selected fitted model/config/verification and all historical stages. Verify natural 07:40:15 first-fold delivery, both actual persisted thermal receipts, nine-product shared state/HTTP/daily API identity, and successful native/component/scoring execution.
 - [ ] Verify second-fold and sustained native continuity, matured scoring and remaining full-plan gates; one recovered run does not establish long-term acceptance.
+
+## Original selected-PV scorer handoff
+
+- [x] Add source-only original-state input adapter for the existing daily scorer, preserving publication-before-outcome, original applicability/expiry, selected calendar/interval/model/parent identities and a separate score population without inventing a raw-model baseline.
+- [x] Verify exact clipped native energy at actual second-15 issue offsets, both repeated UTC hours, gaps/coarse-step/domain/future-publication refusals and unchanged originals: 21 handoff/calendar checks plus three retained actual-state hour projections. These are inputs, not measured scores.
+- [ ] Bind actual committed publication custody and as-issued sampling in the existing scorer, preserve distinct legacy/new performance populations, qualify original observation/replay and normal deployed scoring before retirement. Resolve geometry and extended daily ownership as separate required dependencies.
