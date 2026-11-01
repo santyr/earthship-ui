@@ -117,3 +117,28 @@ result success. `NATURAL_SERVICES_READBACK.txt` retains these observations.
 No equipment action or new training invocation was performed. This completes
 the phase-source rollout, not the S14 acceptance/taper experiment or the full
 shared-state plan.
+
+
+## Charge-history semantic repair (source only)
+
+The separate episode-context helper previously discarded six native stages
+(not charging, overcharge, equalize, no float, constant VI and disabled), even
+though the operational acquisition/model-context path already retained them.
+It now preserves all nine native stages plus its original idle/fault generic
+contexts. Terminal power still determines direction independently; no stage
+establishes completion, capacity or ETA.
+
+The helper also skipped unqualified, invalid or changed-epoch intermediate
+history rows while keeping a previous valid state. That could incorrectly infer
+a first-100% transition across an evidence discontinuity. Such rows now break
+the corresponding transition chain. The new regression cases failed before the
+fix. The supported bounded run passed 30 checks plus nine subtests in 4.47
+seconds, covering existing acquisition and actual model inputs as well as the
+history repair. Initial direct test commands used the unsupported system Python
+and omitted Solar_PV imports; the complete supported run passed without changing
+limits or removing cases. This does not qualify unseen history gaps or charge
+completion, and it does not change installed native/model sources.
+
+Home/Energy's current runtime formatter already renders nonpositive values as
+an unavailable dash. The installed runtime producer's full zero-sentinel and
+finishing-stage policy still requires source review before changing those Items.
