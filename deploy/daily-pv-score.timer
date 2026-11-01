@@ -2,7 +2,7 @@
 Description=Score original PV forecasts against newly completed controller input
 
 [Timer]
-OnCalendar=*-*-* *:55:00
+OnCalendar=*-*-* *:55:00 UTC
 RandomizedDelaySec=15
 Persistent=true
 Unit=daily-pv-score.service

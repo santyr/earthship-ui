@@ -164,9 +164,16 @@ def main(argv=None):
         elif a.shared_state_store is not None:
             from daily_pv_shared_score import run as run_shared
             from household_cycle_pressure import PublicationHeadroom
-            pressure=PublicationHeadroom()
-            result=run_shared(shared_state_store=a.shared_state_store,state_root=a.state,score_from=a.shared_score_from,
-                performance_output=a.performance_output,guard=pressure.check)
+            boundary=instant(a.shared_score_from)
+            if boundary.minute or boundary.second or boundary.microsecond:raise ValueError('fixed UTC handoff hour required')
+            target=(datetime.now(timezone.utc)-timedelta(minutes=5)).replace(minute=0,second=0,microsecond=0)-timedelta(hours=1)
+            if target<boundary:
+                result=run(forecast_root=a.forecasts,state_root=a.state,performance_output=a.performance_output)
+                result.update(shared_score_from=a.shared_score_from,handoff_status='legacy_population_before_boundary')
+            else:
+                pressure=PublicationHeadroom()
+                result=run_shared(shared_state_store=a.shared_state_store,state_root=a.state,score_from=a.shared_score_from,
+                    performance_output=a.performance_output,guard=pressure.check)
         else:result=run(forecast_root=a.forecasts,state_root=a.state,performance_output=a.performance_output)
         print(json.dumps(result),flush=True);return 0
     except Exception as error:

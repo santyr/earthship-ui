@@ -19,7 +19,7 @@
     },
     {
       "surface": "daily-pv-potential.service",
-      "role": "active extended component daily PV publisher, confirmed-receipt scoring origin and geometry-cache writer",
+      "role": "active extended component daily PV and geometry writer; historical daily-score replay root and pre-boundary scorer source",
       "replacement": "same-bundle selected PV intervals with explicit supported calendar coverage; extended coverage and cache ownership remain unmigrated",
       "gate": "all Item/rule consumers inventoried and migrated; extended coverage qualified",
       "disabled": false,
@@ -28,8 +28,8 @@
         {
           "consumer": "daily-pv-score.service",
           "kind": "confirmed historical forecast receipts and emissions",
-          "selection": "active scheduled scorer; separate source preserved",
-          "migration_gate": "score new same-bundle daily publications using original constituent intervals; preserve historical daily score replay and actual publication confirmation"
+          "selection": "selected 57c7b88: legacy population before 2026-11-01T09:00:00Z; confirmed shared-state inputs from that outcome-hour boundary; natural handoff verification pending",
+          "migration_gate": "verify natural selected scoring and original replay/eligible observations; preserve distinct legacy/new cohorts and complete publication-custody coverage"
         },
         {
           "consumer": "GET /api/terrain-daylight",
@@ -46,7 +46,7 @@
         {
           "consumer": "GET /api/daily-pv-performance",
           "kind": "independent historical prospective performance report",
-          "selection": "configured route and retained scores",
+          "selection": "UI 37f7122 reads legacy v1/v2 and separate selected v3 cohorts; live legacy report preserved exactly before handoff",
           "migration_gate": "preserve separately labeled original cohort/source; current selected state is not a substitute for old scores"
         },
         {
@@ -57,10 +57,10 @@
         }
       ],
       "retirement_blockers": [
-        "Shared remaining-day potential is not the confirmed ten-day component receipt population.",
-        "Extended daily selected interval coverage and daily scorer handoff remain unqualified.",
-        "Terrain daylight cache remains a concrete read dependency.",
-        "External HTTP clients and complete dynamic/artifact consumers remain unverified."
+        "Extended selected interval coverage remains unqualified.",
+        "Installed scorer handoff needs natural prospective and eligible-outcome verification; only roots with existing full-root v2 readback markers are admitted.",
+        "Terrain daylight cache still requires its current writer.",
+        "External HTTP, dynamic/artifact consumers and full paired rollback remain unqualified."
       ]
     },
     {
@@ -91,5 +91,30 @@
   "inventory_evidence": "artifacts/shared-state-inventory-20261101.local/RULE_CALLSITES.json",
   "inventory_complete": false,
   "daily_pv_consumer_trace": "artifacts/shared-daily-pv-consumers-20261101.local/RESOLVED_TRACE.json",
-  "daily_api_migration_evidence": "artifacts/shared-daily-api-20261101.local/LIVE_API_VERIFICATION.json"
+  "daily_api_migration_evidence": "artifacts/shared-daily-api-20261101.local/LIVE_API_VERIFICATION.json",
+  "daily_scorer_handoff": {
+    "checked_at": "2026-11-01T08:34:54.146938+00:00",
+    "scorer_source_revision": "57c7b88d6d60e13a58a2f69b84a304fccf79e9d0",
+    "scorer_selected_at": "2026-11-01T08:27:35.782152+00:00",
+    "score_from": "2026-11-01T09:00:00+00:00",
+    "legacy_before_boundary": true,
+    "natural_scorer_run_verified": false,
+    "prospective_score_verified": false,
+    "ui_source_revision": "37f7122a0037f5d20bb32ab722a7c035ecd888aa",
+    "ui_selected_at": "2026-11-01T08:19:48.606744+00:00",
+    "live_ui_qualified": true,
+    "timer_source_revision": "abebe78c9532635e066c0f56dd11f3407c97c36f",
+    "timer_calendar": "*-*-* *:55:00 UTC",
+    "next_timer_utc": "2026-11-01T08:55:12+00:00",
+    "original_scores_preserved": true,
+    "models_changed": false,
+    "registry_unchanged": true,
+    "evidence": "artifacts/shared-daily-score-rollout-20261101.local/literal-custody/ACTIVATION.json",
+    "private_original_replay": "artifacts/shared-daily-score-rollout-20261101.local/literal-custody/PRIVATE_WORKER_VERIFICATION.json",
+    "live_browser": "artifacts/shared-daily-score-rollout-20261101.local/ui-final/live-qualified/browser.json",
+    "timer_evidence": "artifacts/shared-daily-score-rollout-20261101.local/timer-utc/ACTIVATION.json",
+    "full_publication_custody_coverage": false,
+    "daily_producer_retired": false,
+    "full_plan_complete": false
+  }
 }

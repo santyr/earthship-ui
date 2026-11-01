@@ -112,7 +112,8 @@ def read_confirmed_pv_scoring_inputs(store, *, state_id, emission_id, start, end
         marker['issued'] is not True or marker['automatic_actuation'] is not False or
         marker['publication_target']!='household_shared_state' or
         marker['state_id']!=state_id or state.get('state_id')!=state_id or
-        marker['state_bytes_sha256']!=sha256(canonical(state)).hexdigest() or
+        marker_original[0]!=canonical(marker) or
+        marker['state_bytes_sha256']!=sha256(original[0]).hexdigest() or
         marker['root_published_at']!=state['published_at']):
         raise ValueError('actual original root readback confirmation required')
     result=selected_pv_scoring_inputs(state,start=start,end=end)
