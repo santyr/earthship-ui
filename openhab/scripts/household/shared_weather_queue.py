@@ -35,8 +35,8 @@ class SharedWeatherQueue(ProductionQueue):
                 db.execute('INSERT OR IGNORE INTO shared_weather_targets VALUES(?,?,?,?,?,?)',(key,pin,ref['row_sha256'],frame['target_end'],frame['target_start'],frame['kind']))
         return True
 
-    def recover_shared(self,*,guard,limit=8):
-        if type(limit) is not int or not 1<=limit<=16:raise ValueError('bounded shared recovery required')
+    def recover_shared(self,*,guard,limit=32):
+        if type(limit) is not int or not 1<=limit<=32:raise ValueError('bounded shared recovery required')
         root=self.shared_store/'weather-emissions'
         paths=sorted(p for p in entries(root) if p.suffix=='.json' and DIGEST.fullmatch(p.stem)) if root.exists() else []
         with self.connect() as db:row=db.execute('SELECT after_name FROM shared_weather_recovery WHERE id=1').fetchone()
@@ -61,16 +61,14 @@ class SharedWeatherQueue(ProductionQueue):
         with self.connect() as db:db.execute('INSERT OR REPLACE INTO shared_weather_attempts VALUES(?,?,?,?)',(scope,key,(now+timedelta(hours=1)).isoformat(),reason))
 
 
-def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observation,limit,clock_now,guard):
+def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observation,limit,clock_now,guard,prepared_recovery=None):
     from weather_learning.evidence import utc
     now=clock(now) if isinstance(now,str) else utc(now)
     if type(limit) is not int or not 0<=limit<=48:raise ValueError('existing shared observation allowance required')
     if not isinstance(observation_policy_sha256,str) or not DIGEST.fullmatch(observation_policy_sha256):raise ValueError('original observation policy required')
-    from hashlib import sha256
-    from weather_learning.production_queue import _producer
-    scope=identity(dict(observation_policy=observation_policy_sha256,score_policy=POLICY_ID,metric_producer=_producer(),
-        shared_sources={name:sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in ('shared_weather_scoring.py','shared_weather_emissions.py','weather_score_targets.py')}))
-    recovery=queue.recover_shared(guard=guard);attempted=completed=0;withheld={}
+    scope=shared_weather_scope(observation_policy_sha256)
+    recovery=queue.recover_shared(guard=guard) if prepared_recovery is None else prepared_recovery
+    attempted=completed=0;withheld={}
     def defer(key,reason):
         withheld[reason]=withheld.get(reason,0)+1;queue.defer_shared(scope,key,now,reason)
     for key,pin,row,target,start,kind in queue.due_shared(scope,now,limit):
@@ -104,3 +102,11 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
         pending=db.execute("SELECT COUNT(*) FROM shared_weather_targets t LEFT JOIN shared_weather_scores s ON s.scope=? AND s.id=t.id LEFT JOIN shared_weather_attempts a ON a.scope=? AND a.id=t.id WHERE s.id IS NULL AND (a.reason IS NULL OR a.reason!='expired')",(scope,scope)).fetchone()[0]
         expired=db.execute("SELECT COUNT(*) FROM shared_weather_attempts WHERE scope=? AND reason='expired'",(scope,)).fetchone()[0]
     return dict(status='assessed',scope_id=scope,observations_attempted=attempted,completed_scores=total,new_scores=completed,pending=pending,expired=expired,recovery=recovery,withheld=withheld,automatic_actuation=False)
+
+
+def shared_weather_scope(observation_policy_sha256):
+    if not isinstance(observation_policy_sha256,str) or not DIGEST.fullmatch(observation_policy_sha256):raise ValueError('original observation policy required')
+    from hashlib import sha256
+    from weather_learning.production_queue import _producer
+    return identity(dict(observation_policy=observation_policy_sha256,score_policy=POLICY_ID,metric_producer=_producer(),
+        shared_sources={name:sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in ('shared_weather_scoring.py','shared_weather_emissions.py','weather_score_targets.py')}))

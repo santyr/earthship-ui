@@ -115,3 +115,44 @@ binding 441 published points and zero score targets for this unsampled
 minute-45 issue. `LIVE_DECLARATION.json` retains the source/state/emission IDs.
 This establishes operational declaration, not eligible-sample scoring or natural
 outcome-owner execution, which remain pending.
+
+
+The first normal existing-owner run after selection started at 01:52:21 and
+completed at 01:53:16 with Result=success. Its actual report includes the shared
+subreport: eight emissions inspected, seven legacy undeclared receipts withheld
+from new scoring, one v2 emission recovered, zero invalid originals and zero
+shared targets/scores (no eligible minute-30 issue has yet been published).
+Legacy work used all 48 observation attempts. The aggregate allowance stayed
+unchanged. `NATURAL_MONITOR.json` retains the actual report identity and counts.
+This verifies natural queue integration, not mature shared outcome scoring.
+The observed full legacy allowance also makes fair allocation/backlog behavior
+an explicit remaining requirement before sustained shared scoring is claimed.
+
+
+## Fair allocation and discovery correction (source only)
+
+The first natural run used all 48 legacy attempts. The callback now recovers
+shared work once, detects mature due targets under the exact scoring scope, and
+reserves up to eight attempts for them. Legacy receives the remainder; shared
+can borrow unused legacy capacity afterward. Without due shared work, legacy
+retains the full allowance. Tiny/zero allowances and preview remain bounded.
+The combined reported attempt count is still validated against the original
+allowance. No score population, observation cutoff, model, timer or resource
+limit was changed by this correction.
+
+Recovery's default bounded pass is 32 receipts, because the existing publisher
+can create up to 24 partial/final confirmations per hourly monitor interval.
+The previous eight-receipt discovery rate could fall behind even though only
+one issue per hour is sampled. Original state/weather validation is preserved
+for every recovered receipt; no source-validation shortcut was introduced.
+An isolated-queue run over all 30 actual retained receipts completed in 12.392
+seconds under the original outcome-worker 256–512 MiB / 24-task / 120-second
+wrapper: six v2 recovered, 24 legacy undeclared, zero invalid, no observation
+reads and no operational-store change. RECOVERY_CHECK.json is retained under
+`artifacts/shared-weather-fairness-20261101.local/`.
+
+The final affected queue/callback/full-monitor/legacy run passed 62 checks plus
+20 subtests in 40.85 seconds under unchanged test limits. Saturated legacy work,
+due versus not-due shared targets, zero/tiny allowances, one recovery pass and
+preview behavior are covered. This does not yet establish installed fairness,
+long-running backlog stability, mature real scores or complete retention.

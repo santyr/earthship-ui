@@ -114,7 +114,7 @@ def test_shared_callback_borrows_only_remaining_existing_allowance(monkeypatch,t
  import household.shared_weather_queue as shared
  calls=[]
  monkeypatch.setattr(legacy,'monitor_production',lambda *a,**k:dict(observations_attempted=5,status='assessed'))
- monkeypatch.setattr(shared,'SharedWeatherQueue',lambda *a:object())
+ monkeypatch.setattr(shared,'SharedWeatherQueue',lambda *a:SimpleNamespace(recover_shared=lambda **k:{'inspected':0},due_shared=lambda *a:[]))
  def assess(queue,**kw):
   calls.append(kw['limit']);return dict(observations_attempted=3,status='assessed')
  monkeypatch.setattr(shared,'monitor_shared_weather',assess)
@@ -123,3 +123,25 @@ def test_shared_callback_borrows_only_remaining_existing_allowance(monkeypatch,t
  result=callback(now=T,limit=8,apply=apply,guard=lambda:None)
  assert result['observations_attempted']==(8 if apply else 5)
  assert calls==([3] if apply else [])
+
+
+@pytest.mark.parametrize('due,limit',[(True,48),(True,3),(False,48),(False,0)])
+def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_path,due,limit):
+ from types import SimpleNamespace
+ import weather_learning.production_queue as legacy
+ import household.shared_weather_queue as shared
+ calls=[];recovery_calls=[]
+ queue=SimpleNamespace(recover_shared=lambda **k:recovery_calls.append(True) or {'inspected':1},due_shared=lambda *a:[('target',)] if due else [])
+ monkeypatch.setattr(shared,'SharedWeatherQueue',lambda *a:queue)
+ def legacy_run(*a,**kw):calls.append(('legacy',kw['limit']));return dict(observations_attempted=kw['limit'],status='assessed')
+ def shared_run(q,**kw):
+  assert q is queue and kw['prepared_recovery']=={'inspected':1}
+  calls.append(('shared',kw['limit']));return dict(observations_attempted=kw['limit'],status='assessed')
+ monkeypatch.setattr(legacy,'monitor_production',legacy_run);monkeypatch.setattr(shared,'monitor_shared_weather',shared_run)
+ callback=monitor_worker.production_monitor_callback(SimpleNamespace(root=tmp_path),observation_policy_sha256='c'*64,sensor_epoch=EPOCH,
+    read_temperature=lambda *a:pytest.fail('unrequested temperature read'),read_wind=lambda *a:pytest.fail('unrequested wind read'),clock=lambda:T,shared_store=tmp_path/'shared')
+ r=callback(now=T,limit=limit,apply=True,guard=lambda:None)
+ reserve=min(8,limit) if due else 0
+ assert calls==[('legacy',limit-reserve),('shared',reserve)]
+ assert recovery_calls==[True] and r['observations_attempted']==limit
+ assert r['shared_weather']['reserved_attempts']==reserve
