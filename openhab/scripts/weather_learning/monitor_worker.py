@@ -32,9 +32,9 @@ def marginal_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,rea
         return monitor_marginals(state,now=now,policy=policy,observation_policy_sha256=observation_policy_sha256,read_observation=observation,limit=limit,apply=apply,guard=guard,clock=clock)
     return monitor
 
-def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,read_temperature,read_wind,clock):
+def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,read_temperature,read_wind,clock,shared_store=None):
     from .production_queue import DATABASE,monitor_production
-    if not (state.root/DATABASE).exists() and not (state.root/'production-emissions').is_dir():return None
+    if shared_store is None and not (state.root/DATABASE).exists() and not (state.root/'production-emissions').is_dir():return None
     from .marginal_outcomes import temperature_observation,wind_observation
     def monitor(*,now,limit,apply,guard):
         def observation(work,assessed):
@@ -45,7 +45,18 @@ def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,r
             if work['kind']!='wind':raise ValueError('registered production measured target required')
             value=read_wind(work,assessed)
             return None if value is None else wind_observation(value,acquired_at=clock(),observation_policy_sha256=observation_policy_sha256)
-        return monitor_production(state,now=now,observation_policy_sha256=observation_policy_sha256,read_observation=observation,limit=limit,apply=apply,clock=clock,guard=guard)
+        result=monitor_production(state,now=now,observation_policy_sha256=observation_policy_sha256,read_observation=observation,limit=limit,apply=apply,clock=clock,guard=guard)
+        if shared_store is None:return result
+        used=result['observations_attempted']
+        if type(used) is not int or not 0<=used<=limit:raise ValueError('bounded existing production observation accounting required')
+        if not apply:return {**result,'shared_weather':{'status':'preview_not_applied','observations_attempted':0}}
+        from household.shared_weather_queue import SharedWeatherQueue,monitor_shared_weather
+        shared=monitor_shared_weather(SharedWeatherQueue(state,shared_store),now=now,
+            observation_policy_sha256=observation_policy_sha256,read_observation=observation,
+            limit=limit-used,clock_now=clock,guard=guard)
+        shared_used=shared['observations_attempted']
+        if type(shared_used) is not int or not 0<=shared_used<=limit-used:raise ValueError('bounded shared observation accounting required')
+        return {**result,'observations_attempted':used+shared_used,'shared_weather':shared}
     return monitor
 
 
@@ -94,6 +105,7 @@ def main(argv=None):
     parser.add_argument('--observation-cutover',required=True)
     parser.add_argument('--rain-resolution-source',type=Path)
     parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--shared-weather-store',type=Path)
     args=parser.parse_args(argv)
     try:
         from hourly_temperature_runtime import read_db_config
@@ -179,7 +191,7 @@ def main(argv=None):
         marginal_reader=marginal_monitor_callback(state,observation_policy_sha256=policy_sha256,sensor_epoch=epoch,
             read_temperature=temperatures,read_wind=wind,read_solar=solar,clock=lambda:datetime.now(timezone.utc))
         production_reader=production_monitor_callback(state,observation_policy_sha256=policy_sha256,sensor_epoch=epoch,
-            read_temperature=temperatures,read_wind=wind,clock=lambda:datetime.now(timezone.utc))
+            read_temperature=temperatures,read_wind=wind,clock=lambda:datetime.now(timezone.utc),shared_store=args.shared_weather_store)
         rain_interval_reader=None
         from .rain_queue import DATABASE as RAIN_DATABASE
         if (state.root/RAIN_DATABASE).exists():

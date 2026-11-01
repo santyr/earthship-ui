@@ -343,3 +343,13 @@ rule, timer, Item or equipment state was changed.
 - [x] Score retained original predictions against mature acquired observations through existing metric functions, preserving cohort mismatch and explicit shared-state identity without forecast inference or fake OpenHAB emissions.
 - [x] Verify 18 affected checks and the final expanded refusal case; validate an actual installed v1 receipt read-only. See `docs/operations/household-state-weather-scoring.md`.
 - [ ] Integrate the existing outcome owner/queue, bounded score retention and version dispatch; deploy and verify natural v2 confirmation and mature actual outcomes before consumer retirement.
+
+
+## Existing outcome queue integration
+
+- [x] Fix the prospective shared population to one deterministic minute-30 issue per hour before activation, retaining all other published points without retrospective score declarations.
+- [x] Add shared queue/score tables inside the existing 256 MiB production database; reuse original observation retention, deduplicate repeated confirmations and expose pending/expired work.
+- [x] Integrate the optional shared store into the existing callback/report, lending only unused legacy allowance and validating the combined total; preserve default and preview behavior.
+- [x] Verify 24 combined queue/callback/custody/scoring checks under unchanged limits, including original-once scoring and zero allowance.
+- [x] Verify all 45 legacy queue/full-monitor checks plus 20 subtests without changing their workload or limits.
+- [ ] Verify original-version/recovery lifecycle and sustained backlog; package/select publisher and outcome-owner sources together, then verify actual v2 confirmation and mature real scores.
