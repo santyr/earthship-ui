@@ -617,3 +617,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Classify eleven application-JavaScript files, crossmatch ten registration IDs, and preserve loaded-byte uncertainty. Retain planter-fan control and shade-policy/provider boundaries without inferring physical commissioning.
 - [x] Capture three current UI JSONDB sources/16 configured components; identify three legacy forecast/runtime pages and one runtime widget as additional compatibility consumers. Preserve configured versus selected/rendered distinctions.
 - [ ] Verify MainUI selection/rendered use and referenced Item freshness/semantics; migrate or explicitly qualify compatibility before retirement. Complete remaining imports, dynamic expressions, API/artifact and producer coverage.
+
+## Legacy MainUI completion semantics
+
+- [x] Confirm identified legacy Items and MainUI page/widget through twelve bounded live API reads; retain original definitions and responses privately.
+- [x] Reproduce false Full/green presentation at reported SoC >=99% with ambiguous zero time-to-full in Solar page and battery widget.
+- [x] Implement a bounded pure transformation for only those two consumers: preserve positive estimates, replace sentinel fallback with Completion unknown and neutralize the completion color cue. Preserve Item bindings, analyzer/control actions and all other component fields.
+- [x] Pass transformation regressions and 70 synthetic expression cases against captured live definitions; verify exactly two presentation-field changes per consumer.
+- [ ] Publish through fixed UI-component endpoints with exact-source guards and original backups; verify actual readback/rendering. This repairs completion semantics, not forecast migration or full S19 acceptance.
