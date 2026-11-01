@@ -1,3 +1,4 @@
+import {selectedDailyPv} from '../energy/selectedDailyPv.js';
 import {parseHouseholdState,HOUSEHOLD_STATE_MAX_BYTES} from './state.js';
 import { parseCalibratedEnergy, parseCalibratedPerformance } from './calibratedEnergy.js';
 import { parsePvPerformance } from '../energy/pvPerformance.js';
@@ -76,6 +77,7 @@ export function householdObservationPlugin({
   weatherRainPath = resolve(homedir(), '.local/state/earthship-weather/shadow/google-local-v2/rain-candidates.json'),
   weatherMarginalsPath = resolve(homedir(), '.local/state/earthship-weather/shadow/google-local-v2/marginal-candidates.json'),
   weatherCapabilitiesPath = resolve(homedir(), '.local/state/earthship-weather/shadow/google-local-v2/weather-capabilities.json'),
+  sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true',
   now = Date.now,
 } = {}) {
   const attach = server => { server.middlewares.use(async (req, res, next) => {
@@ -109,6 +111,11 @@ export function householdObservationPlugin({
     if (url.search) { res.writeHead(400).end('{"status":"unavailable"}'); return; }
     try {
       const at=now();let cacheBytesSha256=null;
+      if(url.pathname==='/api/daily-pv-potential'&&sharedStateEnabled){
+        let state;await readObservation(householdStatePath,at,async(raw,options)=>{state=await parseHouseholdState(raw,options);return state;},HOUSEHOLD_STATE_MAX_BYTES);
+        const view=selectedDailyPv(state,{nowMs:at});if(!view)throw Error('unavailable');
+        res.writeHead(200).end(JSON.stringify(view));return;
+      }
       const raw = await readObservation(route[0], at, route[1], route[2],['/api/weather-marginals','/api/weather-rain-shadow','/api/weather-production','/api/weather-sensitivity'].includes(url.pathname)?bytes=>{cacheBytesSha256=createHash('sha256').update(bytes).digest('hex')}:null);
       if(url.pathname==='/api/weather-rain-shadow'){
         const view=parseRainShadow(raw,{nowMs:at});
