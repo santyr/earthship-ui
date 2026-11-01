@@ -733,6 +733,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Pass 87 affected tests with complete relocated-source fixtures and production guards enabled; retain initial fixture failures. Verify exact original first-fold row through existing restricted reader; grant only SELECT(time,value) on two publication tables, no writes or new credentials. Do not fabricate historical delivery receipts.
 - [x] Isolate/stage source c4636ad and qualify guarded source-only handoff preserving selected fitted model/config/verification and all historical stages. Verify natural 07:40:15 first-fold delivery, both actual persisted thermal receipts, nine-product shared state/HTTP/daily API identity, and successful native/component/scoring execution.
 - [ ] Verify second-fold and sustained native continuity, matured scoring and remaining full-plan gates; one recovered run does not establish long-term acceptance.
+- [x] Verify actual natural 08:00:15 second-fold delivery, both exact persisted receipts and nine-product state/HTTP/daily reader, plus successful native/component/scorer terminal runs. Both folds are verified; sustained/matured qualification remains open.
 
 ## Original selected-PV scorer handoff
 
@@ -740,3 +741,9 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify exact clipped native energy at actual second-15 issue offsets, both repeated UTC hours, gaps/coarse-step/domain/future-publication refusals and unchanged originals: 21 handoff/calendar checks plus three retained actual-state hour projections. These are inputs, not measured scores.
 - [x] Bind fixed retained state and existing full-root readback emission without a new publisher; reject absent, late, expired, unissued, mismatched or changed custody. Pass 28 checks and validate actual 07:41:10 original confirmation for the future 08:00 hour. This scopes eligible originals; it does not establish an outcome score or operational selection.
 - [ ] Bind actual committed publication custody and as-issued sampling in the existing scorer, preserve distinct legacy/new performance populations, qualify original observation/replay and normal deployed scoring before retirement. Resolve geometry and extended daily ownership as separate required dependencies.
+
+## Selected-state daily scorer integration
+
+- [x] Implement prospective, outcome-independent latest-confirmed fresh-root selection in the existing scorer, with fixed future handoff hour, no historical backfill/legacy overwrite, distinct selected index and original inputs/power/source replay.
+- [x] Preserve legacy performance cohorts while adding v5 selected scores/v3 public performance with explicit unavailable raw-model baseline; add matching bounded frontend reader and table wording. Initial 49 backend and 12 frontend checks passed; final isolated/runtime qualification remains required.
+- [ ] Isolate/package on actual selected scorer/UI authorities, qualify genuine original replay/private worker/report/API/consumer behavior under unchanged limits, select with exact reversal and verify normal prospective operation. Do not retire the daily producer until geometry, extended products and remaining consumer gates are resolved.

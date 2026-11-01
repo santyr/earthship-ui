@@ -64,8 +64,20 @@ and delivery, including actual database timestamps. The calibrated energy run
 finished at 07:41:15 and native scoring at 07:41:25, both successfully. The
 committed nine-product shared state, served state and daily API agree on bundle
 and state identity. One calendar date has complete declared coverage. This is
-first-fold runtime evidence; second-fold and sustained continuity remain open.
+first-fold runtime evidence; sustained continuity remained open at that check.
 A successful score service does not establish a newly matured score or skill.
+
+The natural 08:00:15 UTC issue subsequently passed in the second 1 AM hour
+(MST), with native service exit 08:00:42, shared publisher exit 08:01:15 and
+native scorer exit 08:01:25. Both actual persisted thermal Items again match the
+original capture/delivery. The nine-product state, served API and daily reader
+agree on bundle and root identity. Both DST folds now have actual runtime proof;
+longer-term continuity and matured scientific score qualification remain open.
+The first second-fold verifier launch used the focused native worktree, which
+deliberately lacks shared-state source modules; it failed import before checking.
+Running with the actual integration verifier dependencies succeeded, with no
+service restart or new forecast. The original failed launch is not a runtime
+forecast failure.
 
 Automatic review initially rejected the managed handoff's resource envelope.
 Installed evidence established that normal native maintenance already uses
@@ -82,5 +94,6 @@ UTC_READER_PERMISSION.json, INSTALLED_RESOURCE_PROFILES.json,
 source-only-staging/STAGING_REPORT.json, SOURCE_ACTIVATION_READBACK.json,
 MODEL_PRESERVATION.json and NATURAL_RECOVERY_VERIFICATION.json, with retained
 NATURAL_DELIVERY.json, NATURAL_SHARED_STATE.json and NATURAL_DAILY_VIEW.json.
+The separate second-fold originals and verification have SECOND_FOLD_ prefixes.
 Full-plan inventory, extended products, action effects, learning and retirement
 acceptance remain open.

@@ -111,6 +111,9 @@ def run(*,forecast_root,state_root,performance_output=None,clock=lambda:datetime
         with sqlite3.connect(database,timeout=2) as connection:
             connection.execute('CREATE TABLE IF NOT EXISTS hours (start TEXT PRIMARY KEY,score_sha256 TEXT NOT NULL,model_sha256 TEXT NOT NULL)')
             os.chmod(database,0o600);previous=connection.execute('SELECT score_sha256 FROM hours WHERE start=?',(start.isoformat(),)).fetchone()
+            tables={r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if previous is None and 'selected_hours' in tables:
+                previous=connection.execute('SELECT score_sha256 FROM selected_hours WHERE start=?',(start.isoformat(),)).fetchone()
         if previous is not None:
             score=json.loads(_read(state/(digest(previous[0])+'.score.json'),262144))
             if score['score_sha256']!=previous[0] or score['score_sha256']!=identity({k:v for k,v in score.items() if k!='score_sha256'}):raise ValueError('retained prospective score differs')
@@ -151,11 +154,19 @@ def run(*,forecast_root,state_root,performance_output=None,clock=lambda:datetime
 
 
 def main(argv=None):
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--forecasts',required=True,type=Path);p.add_argument('--state',required=True,type=Path);p.add_argument('--performance-output',type=Path,default=Path.home()/'.local/state/household-intel/daily-pv-performance.json');p.add_argument('--report-only',action='store_true');a=p.parse_args(argv);os.umask(0o077)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--forecasts',required=True,type=Path);p.add_argument('--state',required=True,type=Path);p.add_argument('--performance-output',type=Path,default=Path.home()/'.local/state/household-intel/daily-pv-performance.json');p.add_argument('--report-only',action='store_true')
+    p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-score-from');a=p.parse_args(argv);os.umask(0o077)
+    if (a.shared_state_store is None)!=(a.shared_score_from is None):p.error('shared scoring requires both original store and prospective handoff hour')
     try:
         if a.report_only:
             from daily_pv_performance import publish
             result=publish(a.state,a.performance_output)
+        elif a.shared_state_store is not None:
+            from daily_pv_shared_score import run as run_shared
+            from household_cycle_pressure import PublicationHeadroom
+            pressure=PublicationHeadroom()
+            result=run_shared(shared_state_store=a.shared_state_store,state_root=a.state,score_from=a.shared_score_from,
+                performance_output=a.performance_output,guard=pressure.check)
         else:result=run(forecast_root=a.forecasts,state_root=a.state,performance_output=a.performance_output)
         print(json.dumps(result),flush=True);return 0
     except Exception as error:
