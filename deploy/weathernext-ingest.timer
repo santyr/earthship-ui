@@ -2,7 +2,7 @@
 Description=Earthship WeatherNext Google full-range and hourly interim capture
 
 [Timer]
-OnCalendar=*-*-* *:41:00
+OnCalendar=*-*-* *:41:00 UTC
 RandomizedDelaySec=30
 Persistent=true
 Unit=weathernext-ingest.service
