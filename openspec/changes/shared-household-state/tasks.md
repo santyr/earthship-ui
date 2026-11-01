@@ -842,3 +842,12 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Exercise complete paired reversal in the required order: prior writer natural 14:30 publication, prior UI audit, new UI baseline audit, forward writer natural 14:35 publication and final live audit; retain all replay authorities and independent daily production.
 - [x] Independently reproduce both actual production extension originals in 9.57 seconds, with the same retained backbone and unchanged 14:26:11.367887 compute/availability clocks after reversal. Refresh current owner/requirements/rollout/reversal reports while retaining prior bytes.
 - [ ] Verify mature new-issue native/shared scores and continued ordinary extended reuse across changed forcing/model/day regimes; finish full retention/root and external-consumer inventory, daily retirement and all remaining plan requirements.
+
+
+## Actual archive inventory binding
+
+- [x] Bind bounded read-only shared-store inventory to literal file/path identities and original metadata; resolve state/predecessor/weather/blob/advice/confirmation custody, retain interrupted bytes and reject changed/missing originals without a publication lock or deletion.
+- [x] Pass 52 catalog/retention/publication checks, including reproduced same-size opened-descriptor/path-restore race, and final actual 1,486-file / 221,697,292-byte / 5,386-edge scan in 14.21 seconds. Retain exact source/catalog/plan identities; preserve unknown lifecycles, zero collection candidates and explicit unresolved global consumer/domain replay qualification.
+- [ ] Complete cross-store source/fit/score/pending-outcome/experiment/explanation/rollback/feature root resolution and approved lifecycle binding; implement collection/commit/recovery qualification before operational retention acceptance.
+- [x] Observe actual changed consumed weather forcing at the 14:45 issue creating a new production PV backbone, followed by normal 14:50 reuse; model, geometry, runtime, physical context, window and old original remain unchanged. Retain NATURAL_FORCING_CHANGE.json; day/model regime and mature-outcome gates remain separate.
+- [x] Answer the time-change audit from genuine first-/second-fold delivery originals, current local/UTC clocks and live UI; verify browser-only 1:59 AM to 1:00 AM transition preserves November 1 and produces no mutations. Retain the earlier repaired receipt/scorer failure history rather than claiming a seamless transition.

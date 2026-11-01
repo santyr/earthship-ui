@@ -97,3 +97,19 @@ NATURAL_DELIVERY.json, NATURAL_SHARED_STATE.json and NATURAL_DAILY_VIEW.json.
 The separate second-fold originals and verification have SECOND_FOLD_ prefixes.
 Full-plan inventory, extended products, action effects, learning and retirement
 acceptance remain open.
+
+
+## Follow-up user time-change check, 14:57 UTC
+
+The host is still America/Denver with NTP synchronized and the correct -07:00
+MST offset. Current live shared/daily API timestamps and the next local-midnight
+boundary agree (November 2 at 07:00 UTC). The live UI's displayed 7:57 AM matched
+the browser's Denver clock. A separate read-only browser clock fixture on the
+actual selected UI moved 07:59:59.602 UTC / 1:59 AM MDT to 08:00:01.614 UTC /
+1:00 AM MST while preserving Sun, Nov 1. No server time, forecast issue or Item
+was changed; zero mutating HTTP requests occurred. Evidence is
+artifacts/shared-dst-ui-check-20261101.local/BROWSER.json. This is a browser
+fixture plus current readback, distinct from the genuine historical fold receipts
+above and the separate all-six-page/two-tablet live audits. The transition was
+not seamless originally: the documented receipt and scorer query defects were
+repaired before those accepted historical runtime proofs.

@@ -1,0 +1,110 @@
+"""Actual publication-format inventory and optimistic race/custody refusals."""
+from pathlib import Path
+from copy import deepcopy
+from hashlib import sha256
+import os
+import pytest
+from household.codec import canonical,identity
+from household.state_publication import publish_household_state
+from household.state_archive_catalog import capture,revalidate,protected_plan
+from test_household_state_publication import Publication
+
+
+def write(path,raw):
+    path.write_bytes(raw);path.chmod(0o600)
+
+
+@pytest.fixture
+def store(tmp_path):
+    tmp_path.chmod(0o700);p=Publication();a=p.state();b=p.state(a)
+    publish_household_state(a,store=tmp_path,expected_current_id=None,guard=lambda:None)
+    publish_household_state(b,store=tmp_path,expected_current_id=a['state_id'],guard=lambda:None)
+    return tmp_path,a,b
+
+
+def test_actual_publications_have_closed_literal_physical_dependencies(store):
+    root,a,b=store;before={str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    catalog=capture(root);rows={r['path']:r for r in catalog['objects']}
+    assert len(rows)==4 and rows['current.json']['bytes_sha256']==rows['objects/'+b['state_id']+'.json']['bytes_sha256']
+    assert rows['current.json']['id']!=rows['objects/'+b['state_id']+'.json']['id']
+    assert rows['objects/'+b['state_id']+'.json']['required_paths']==['objects/'+a['state_id']+'.json']
+    assert revalidate(catalog)
+    plan=protected_plan(catalog,now=b['published_at'])
+    assert plan['collection_candidates']==[] and plan['retained_bytes']==sum(map(len,before.values()))
+    assert not plan['execution_authorized'] and not plan['live_root_inventory_qualified']
+    assert not catalog['domain_original_replay_qualified'] and not catalog['external_consumer_inventory_qualified']
+    assert before=={str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+
+
+@pytest.mark.parametrize('change',['append','same_length_rewrite','replace_inode','remove','new_entry'])
+def test_post_scan_change_invalidates_original_catalog(store,change):
+    root,a,b=store;catalog=capture(root);p=root/'objects'/(a['state_id']+'.json');raw=p.read_bytes()
+    if change=='append':write(p,raw+b' ')
+    elif change=='same_length_rewrite':write(p,raw.replace(b'none',b'xxxx',1))
+    elif change=='replace_inode':p.unlink();write(p,raw)
+    elif change=='remove':p.unlink()
+    else:write(root/'objects'/('.interrupted-'+'a'*32),b'partial')
+    with pytest.raises((ValueError,FileNotFoundError)):revalidate(catalog)
+
+
+@pytest.mark.parametrize('damage',['missing_predecessor','bad_pointer','noncanonical','unclassified','symlink','hardlink','public_mode','nested_directory','bad_document_identity'])
+def test_incomplete_or_unqualified_real_namespace_is_refused(store,damage):
+    root,a,b=store;p=root/'objects'/(a['state_id']+'.json')
+    if damage=='missing_predecessor':p.unlink()
+    elif damage=='bad_pointer':write(root/'current.json',canonical(a));p.unlink()
+    elif damage=='noncanonical':write(p,p.read_bytes()+b'\n')
+    elif damage=='unclassified':write(root/'objects'/'unknown.json',b'{}')
+    elif damage=='symlink':p.unlink();p.symlink_to(root/'current.json')
+    elif damage=='hardlink':p.unlink();os.link(root/'current.json',p)
+    elif damage=='public_mode':p.chmod(0o644)
+    elif damage=='nested_directory':(root/'objects'/'nested').mkdir(mode=0o700)
+    else:
+        v=__import__('json').loads(p.read_bytes());v['generation_sequence']=99;write(p,canonical(v))
+    with pytest.raises((ValueError,FileNotFoundError)):capture(root)
+
+
+def test_interrupted_evidence_is_counted_and_never_given_expiry(store):
+    root,a,b=store;p=root/'objects'/('.interrupted-'+'b'*32);write(p,b'partial original bytes')
+    catalog=capture(root);row=next(r for r in catalog['objects'] if r['path']==str(p.relative_to(root)))
+    assert row['schema'] is None and row['retain_until'] is None
+    assert row['id'] in protected_plan(catalog,now=b['published_at'])['retained']
+
+
+def test_read_race_or_guard_cannot_yield_a_catalog(store):
+    root,a,b=store;checks=[]
+    def guard():
+        checks.append(1)
+        if len(checks)==4:write(root/'objects'/('.interrupted-'+'c'*32),b'concurrent writer')
+    with pytest.raises(ValueError,match='changed'):capture(root,guard=guard)
+    def timeout():raise TimeoutError('original resource deadline')
+    with pytest.raises(TimeoutError):capture(root,guard=timeout)
+
+
+def test_embedded_product_parent_stays_inside_its_original_file(tmp_path):
+    from test_household_state_calendar_pv import state_at
+    from household.forecast_contracts import seal_product,seal_bundle
+    from household.forecast_views import remaining_local_day_intervals
+    state=state_at('2026-11-02T07:00:00+00:00',24);bundle=state['forecast'];parent=bundle['products'][0]
+    remaining=remaining_local_day_intervals(parent['intervals'],origin=parent['origin'],timezone='America/Denver',distribution='uniform_within_native_step')
+    child=seal_product({**{k:v for k,v in parent.items() if k not in ('schema','product_id')},
+        'target':'remaining_day_potential_pv','parent_ids':[parent['product_id']],'intervals':remaining,'horizon_end':remaining[-1]['end']})
+    state['forecast']=seal_bundle({**{k:v for k,v in bundle.items() if k not in ('schema','bundle_id')},'products':[parent,child]})
+    state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
+    tmp_path.chmod(0o700);publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None)
+    row=next(r for r in capture(tmp_path)['objects'] if r['path'].startswith('objects/'))
+    assert dict(kind='forecast_parent',id=parent['product_id']) not in row['external_references']
+    assert all(dict(kind='forecast_parent',id=pin) in row['external_references'] for pin in parent['parent_ids'])
+
+
+def test_opened_descriptor_must_match_path_snapshot_even_if_path_was_restored(store,monkeypatch):
+    import household.state_archive_catalog as api
+    root,a,b=store;original=api._private_file;c=Publication().state(b)
+    other=root/'objects'/(c['state_id']+'.json');write(other,canonical(c))
+    assert len(canonical(c))==len((root/'current.json').read_bytes())
+    def replaced_then_restored(path,maximum):
+        # Model an ABA replacement: the name has its initial metadata again,
+        # but the descriptor actually read a different immutable object.
+        if path.name=='current.json':return original(other,maximum)
+        return original(path,maximum)
+    monkeypatch.setattr(api,'_private_file',replaced_then_restored)
+    with pytest.raises(ValueError,match='changed'):api.capture(root)
