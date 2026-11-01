@@ -3,7 +3,7 @@ from .state_fields import clock,DIGEST
 from .codec import identity
 from .state_storage import MAX_OBJECTS
 
-ROOT_KINDS={'current_state','rollback','score','experiment','fit','explanation','pending_outcome','feature_store'}
+ROOT_KINDS={'current_state','rollback','score','experiment','fit','explanation','pending_outcome','feature_store','cross_store_dependency'}
 
 
 def plan_retention(objects,*,roots,now):

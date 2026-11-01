@@ -894,3 +894,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Qualify all thirty remaining declared frontier claims: twenty-nine native stages plus one numerical environment, 13,215 physical files / 279,859,119 bytes / 439 groups in 10.946 seconds under unchanged limits. Retain eight v2-family interpreter-binding gaps explicitly; no replacement binary inference.
 - [x] Pass 89 covering checks and verify actual union sizing: 17,588 physical/virtual nodes exceeds the existing 16,384-node planner bound. Preserve all original identities and refuse oversized composition rather than changing the limit.
 - [ ] Implement bounded cross-store ownership/composition, investigate historical interpreter/path provenance, complete other roots/lifecycle/collection/recovery and all remaining full-plan requirements.
+
+## Bounded custody partition composition
+
+- [x] Preserve pinned original graph metadata and shared-node provenance across explicit custody partitions; propagate exact root/lifecycle protection through cross-partition imports and cycles, without assigning filesystem collection authority.
+- [x] Qualify the actual 17,588-node / 22,842-edge / 858,359,936-byte recorded graph through two local plans, maximum 13,654 nodes and nine imports, within unchanged planner/metadata/resource bounds; retain all nodes and zero collection candidates in 1.081 seconds.
+- [x] Pass 107 covering checks, including original-planner parity, an 18,000-node cycle, oversized-import refusal, expiry/unknown lifecycle, conflicting proofs, deterministic provenance and detached planning inputs. Verify successful ordinary publisher/scorer continuation without restart.
+- [ ] Qualify actual filesystem collection ownership and complete live consumer/domain roots, investigate historical runtime/path gaps, bind approved lifecycle and commit/recovery behavior, and finish all remaining full-plan requirements.

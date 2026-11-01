@@ -9,7 +9,7 @@ def test_retained_score_fit_and_explanation_protect_original_transitive_inputs()
  before=deepcopy(rows);v=plan_retention(rows,roots={'score':[rows[2]['id']]},now=NOW)
  assert v['collection_candidates']==[rows[3]['id']] and v['retained_bytes']==30 and rows==before
  assert v['execution_authorized'] is False and v['live_root_inventory_qualified'] is False
-@pytest.mark.parametrize('kind',['current_state','rollback','score','experiment','fit','explanation','pending_outcome','feature_store'])
+@pytest.mark.parametrize('kind',['current_state','rollback','score','experiment','fit','explanation','pending_outcome','feature_store','cross_store_dependency'])
 def test_each_named_consumer_root_preserves_expired_parents(kind):
  rows=[node(1),node(2,[1])];assert plan_retention(rows,roots={kind:[rows[1]['id']]},now=NOW)['collection_candidates']==[]
 def test_unexpired_or_unknown_lifecycle_protects_expired_inputs():
