@@ -880,3 +880,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Qualify the complete actual snapshot: 873 pairs / 228 forecasts (533 component, 340 legacy), 2,696 physical files / 576,829,833 bytes and 873 score groups, with 39 explicit retained native stages. Preserve exact source/catalog/proof bytes, original clocks and production selections.
 - [x] Qualify 55 final children within the original resource bounds, maximum child 2.272 seconds; pass all 86 combined historical/indexed/runtime/lineage/catalog/retention checks. Read back successful ordinary publisher/scorer runs without restart.
 - [ ] Close 903 declared runtime-frontier claims, other score domains, 147 unclassified evidence files and original legacy-stage path uncertainty; complete fit/experiment/explanation/rollback/feature roots, approved lifecycle and collection/recovery, plus all other full-plan requirements.
+
+## Declared score runtime sources
+
+- [x] Resolve all 31 distinct declared runtime manifests behind 873 retained scores to exact protected source, companion, Python and timezone copies; bind every score to its transitive source graph without claiming original execution paths or numerical/OS replay qualification.
+- [x] Qualify 221 source files / 10,136,677 bytes and merged 2,917-file / 586,966,510-byte graph in 1.147 seconds under unchanged bounds. Preserve zero collection candidates and thirty remaining native/environment/copy frontier claims.
+- [x] Pass 85 source/runtime/lineage/catalog/retention checks, including wrong/disconnected source metadata, exact consumer correspondence and expired-node transitive protection. Preserve the refused dirty-companion scan; use exact existing read-only release bytes without editing the working checkout.
+- [ ] Complete remaining native/environment/copy roots and original path uncertainty, other domain/consumer roots, approved lifecycle and collection/recovery, and every remaining full-plan acceptance gate.
