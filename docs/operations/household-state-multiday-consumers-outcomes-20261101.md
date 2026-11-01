@@ -76,8 +76,39 @@ The two remaining UTC refresh jobs also ran naturally: sensitivity at 14:18 MST
 and energy quality at 14:20 MST both exited 0. Those observations are independent
 of this candidate/scorer and do not establish a future DST runtime test.
 
-Remaining: complete reader-first cold release/live verification, source-bound
+Remaining: complete source-bound
 cycle/receipt/registry integration, actual matured outcome qualification and
 chronological comparisons. Preserve separate prospective/retrospective populations
 and the existing 24-hour selection until supported multiday promotion/rollback
 gates pass. The complete shared-state plan remains active.
+
+## Reader-first operational release
+
+UI source `de742965229b57022afcf29a0f9fa210173bdb4e` was selected at
+21:49:58 UTC. The package copies the previous pinned UI source and overlays only
+the six committed frontend runtime files. Existing backend helper sources,
+private connection/configuration bytes, dependency link and separate native
+geometry source are preserved. All packaged source files and built assets have
+retained hashes. The first build omitted the shared-state build flag; its cold
+check caught legacy reads before selection. That attempt is retained separately.
+The corrected build uses `VITE_HOUSEHOLD_SHARED_STATE=true`.
+
+Read-only cold checks passed all six routes at both tablet sizes with same-state
+Energy/detail identities, original advice, weather icons, thermal curves, no
+overflow, no page errors, no retired forecast reads and no mutating requests.
+A first 1280 check timed out clicking the Home advice popover; the unchanged
+check passed on retry, and the failed observation remains retained.
+
+After activation, both live tablet views matched the current shared root/bundle
+and the published v6 analytics Item. Actual previous-UI rollback and forward
+recovery preserved state/bundle identities and restored exact selected drop-in
+bytes. Resource settings and the complete environment matched before/after.
+Numerical producers, model selection, analytics backend and equipment authority
+were unchanged. Actual selected storage and thermal horizons remain 24 hours;
+72-hour rendering is source/fixture qualified pending the numerical release gates.
+
+Evidence: `artifacts/shared-multiday-consumers-20261101.local/` under
+`rollout-20261101T214722Z/`, including `PACKAGE.json`, `ui-SOURCE_FILES.json`,
+`BUILD_FILES.json`, both `cold-preview-*/browser.json` reports/screenshots,
+`UI_ACTIVATION.json`, `UI_RECOVERY.json` and live verification reports. This
+closes this reader release slice, not S18 or the complete shared-state plan.
