@@ -681,3 +681,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Source-test fixed Weather forecast-block transformation and same-host wrapper; preserve measured/control blocks and refuse unknown/mixed layouts.
 - [x] Install exact additive wrapper, privately qualify embedded Weather preview, guard full page publication/readback and verify actual tablet rendering with ten dates and identical weather/bundle IDs.
 - [ ] Complete remaining consumer/algorithm inventory and migration, producer retirement and all remaining full-plan gates; three MainUI page migrations do not close S19/S21.
+
+## Whole-operation and imported-boundary inventory
+
+- [x] Index all call/new and assignment/update sites across retained 28 rule modules and eleven application JS files without source execution; pin input/extractor/output identities and retain unparsed DSL explicitly.
+- [x] Review literal openhab/Java imports, NightLoad own-key reflection, Astro timezone service and prepared shade file boundary. Retain persistence diagnostics separately from forecast producers.
+- [x] Resolve both watchdog Exec sites to fixed notification chain and six protection Items; retain independent alerts, private environment boundary and oversized binary exclusion. Invoke no notification or control.
+- [ ] Complete assignment-sensitive receiver/argument flow, runtime import, API/artifact/system-service inventory and loaded-byte confirmation before producer retirement/full S00/S19/S21 acceptance.
