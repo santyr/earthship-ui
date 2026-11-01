@@ -155,9 +155,11 @@ def _monitor_once(archive,state,*,queue,now,site,sensor_epoch,code_revision,obse
             used=production['observations_attempted']
             if type(used) is not int or not 0<=used<=production_reserve:raise ValueError('bounded production observation accounting required')
             production_attempts=used
-            production_report={k:production[k] for k in ('schema','status','generated_at','valid_until','scope_sha256','completed_scores','pending','expired','prepared_not_confirmed','withheld','report_sha256') if k in production}
+            production_report={k:production[k] for k in ('schema','status','generated_at','completed_at','valid_until','scope_sha256','completed_scores','pending','expired','prepared_not_confirmed','withheld') if k in production}
             production_report['observations_attempted']=used
             if 'shared_weather' in production:production_report['shared_weather']=production['shared_weather']
+            if 'report_sha256' in production:production_report['source_report_sha256']=production['report_sha256']
+            production_report['report_sha256']=identity(production_report)
         except (TimeoutError,AdmissionDeferred,MemoryError):raise
         except Exception as error:
             guard();withheld.append(dict(kind='production_models',reason=type(error).__name__))

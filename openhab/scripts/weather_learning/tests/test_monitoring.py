@@ -339,3 +339,16 @@ class MonitoringTests(unittest.TestCase):
         for error in (TimeoutError('deadline'),MemoryError('memory')):
             with self.subTest(error=type(error).__name__),self.assertRaises(type(error)):
                 self.run_monitor(read_production=Mock(side_effect=error))
+
+    def test_compact_production_report_has_own_identity_and_preserves_completion(self):
+        from weather_learning.contracts import identity
+        source=dict(schema='earthship-production-weather-performance/v1',status='applied',generated_at=T.isoformat(),completed_at=(T+timedelta(seconds=30)).isoformat(),observations_attempted=0,details={'not_in_compact_report':True},shared_weather={'observations_attempted':0})
+        source['report_sha256']=identity(source)
+        report=self.run_monitor(read_production=lambda **kw:source)
+        compact=report['production_models']
+        self.assertEqual(compact['completed_at'],source['completed_at'])
+        self.assertEqual(compact['generated_at'],source['generated_at'])
+        self.assertEqual(compact['source_report_sha256'],source['report_sha256'])
+        self.assertNotIn('details',compact)
+        self.assertEqual(compact['report_sha256'],identity({k:v for k,v in compact.items() if k!='report_sha256'}))
+        self.assertNotEqual(compact['report_sha256'],source['report_sha256'])
