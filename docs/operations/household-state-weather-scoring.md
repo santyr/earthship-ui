@@ -188,3 +188,16 @@ Evidence: `artifacts/shared-weather-outcomes-20261101.local/ELIGIBLE_DECLARATION
 This proves actual eligible declaration, not mature labels or scores. The existing
 minute-52 outcome owner must naturally demonstrate due-target allocation and
 actual mature scoring; backlog, retention and reversal gates remain open.
+
+## First natural fairness-source run
+
+The selected f69918b outcome owner ran normally at 02:52:16–02:53:21 UTC and
+exited successfully. Its actual report inspected 32 original confirmations,
+recovered 16 v2 records and recognized 16 undeclared legacy records. Deduplication
+left 37 shared targets pending. No shared target was mature during the run, so
+reserved/shared attempts and new scores were zero; the legacy owner used all 48
+existing attempts. This verifies natural recovery and correct no-due allocation,
+not fair reservation under load or mature shared scoring. Original report bytes
+and the bounded summary are retained in
+`artifacts/shared-weather-fairness-20261101.local/NATURAL_REPORT.json` and
+`NATURAL_MONITOR.json`. The next due-target, backlog and retention gates remain open.

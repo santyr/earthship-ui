@@ -70,6 +70,16 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     if selected is not None:advice_until=min(clock(advice_until),clock(selected['valid_until'])).isoformat()
     if policy_active and policy.get('valid_until'):advice_until=min(clock(advice_until),clock(policy['valid_until'])).isoformat()
     if measured and measured['fresh'] and measured['value'] is not None and measured['value']<=12:advice_until=min(clock(advice_until),clock(field['valid_until'])).isoformat()
+    thermal_comparison=None
+    actual_critical=measured is not None and measured['fresh'] and type(measured['value']) in (int,float) and measured['value']<=12
+    if selected is None and not actual_critical and isinstance(policy.get('existing_thermal_preferences'),dict):
+        from .state_scenarios import retained_thermal_baseline
+        comparison=retained_thermal_baseline(snapshot=snapshot,forecast_bundle=forecast_bundle,policy=policy,now=now)
+        if comparison['status']=='available':
+            thermal_comparison=comparison
+            advice_until=min(clock(advice_until),clock(comparison['valid_until'])).isoformat()
+            reasons=['pending_energy_policy' if r=='pending_policy' else r for r in reasons]
+            reasons.extend(['retained_baseline_comfort_comparison','thermal_action_effects_unqualified'])
     # A delivery's timestamp spelling must not create an independent issue.
     # Version history conservatively: old opaque IDs cannot prove distinct UTC
     # issues under this rule, so retain severity but restart pending improvement.
@@ -86,7 +96,9 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
         if clock(now)<clock(advice_until):suggestions=[{'text':'Battery charge is critically low; preserve essential loads and defer discretionary use.','domains':['energy']}]
     if policy_active and not suggestions and outlook['status'] in ('cutoff_risk','conserve','plan_ahead'):
         suggestions=[{'text':'Plan discretionary electricity use around the predicted battery low.','domains':['energy']}]
+    if thermal_comparison is not None and outlook['status']!='actual_critical':
+        suggestions.extend(thermal_comparison['suggestions'])
     body=dict(schema='earthship-household-advisory/v1',evaluated_at=now,policy_id=policy.get('policy_id',identity(policy)),bundle_id=forecast_bundle['bundle_id'],input_snapshot_id=forecast_bundle['input_snapshot_id'],
-      scenario_id=None if selected is None else selected['scenario_id'],outlook=outlook,suggestions=suggestions,reasons=reasons,
+      scenario_id=(selected['scenario_id'] if selected is not None else 'baseline' if thermal_comparison is not None and outlook['status']!='actual_critical' else None),outlook=outlook,suggestions=suggestions,reasons=reasons,
       valid_until=advice_until,automatic_actuation=False)
     return {**body,'advisory_id':identity(body)}

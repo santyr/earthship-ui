@@ -28,3 +28,21 @@ observational history, monitoring or retirement.
   authoritative execution evidence matching its scope
 - **AND** the implementation is a working common computation and learning
   architecture rather than permanently independent producers behind a wrapper.
+
+### Requirement: Retained baseline thermal comparison
+Coordinated advice SHALL consume the selected baseline thermal product and original
+human preferences for a baseline comfort comparison without invoking another
+forecast. This comparison SHALL NOT qualify a physical action effect, approve an
+energy reserve/task, renew expiry or override a fresh measured critical alarm.
+
+#### Scenario: Thermal opt-in without energy approval
+- **WHEN** the existing thermal comparison is enabled and the selected baseline has a complete available hallway trajectory
+- **THEN** advice may describe that original forecast's comfort crossings with explicit scope and timezone while energy approval remains unchanged.
+
+#### Scenario: Unknown intervention effect
+- **WHEN** no qualified shade or ventilation action effect is available
+- **THEN** the retained baseline has an empty action schedule and no claimed intervention benefit; coupled alternatives remain unavailable until their own evidence and constraints pass.
+
+#### Scenario: Inactive shared comfort policy
+- **WHEN** a configured shared comfort policy is pending or expired
+- **THEN** this adapter does not silently restore superseded provisional comfort limits.
