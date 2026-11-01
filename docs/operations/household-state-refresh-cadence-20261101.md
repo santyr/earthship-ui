@@ -70,3 +70,11 @@ structured acquisition report is `earthship-shared-forecast-acquisition/v1` with
 status `ok`; no legacy acquisition or manual start was used. Selected evidence
 `NATURAL_ANALYTICS.json` and its original observer are in the same successful
 activation directory. The remaining hourly jobs have not yet run after selection.
+
+## Natural hourly observations after selection
+
+`NATURAL_HOURLY.json` records successful natural runs of ingestion (13:41 MST),
+daily PV (13:46), publication (13:47), capabilities (13:50) and evaluation (13:52).
+All five exited 0 with their UTC calendars selected; no service was manually
+started. Weather sensitivity and the next quality invocation remain separate
+future observations. This does not substitute for a future DST runtime test.
