@@ -33,3 +33,11 @@ it('mounts normal startup when navigating away and cleans it up when returning',
  expect(view.container.textContent).toContain('Shared forecast unavailable or expired');
  expect(view.container.querySelector('nav,button,input,form')).toBeNull();
 });
+
+it('weather embedding owns one read-only store and no operational transports',async()=>{
+ currentRoute.set('shared-weather');const view=render(App);await tick();
+ expect(view.container.textContent).toContain('Shared weather unavailable or expired');
+ expect(view.container.querySelector('nav,button,input,form')).toBeNull();
+ expect(calls.config).not.toHaveBeenCalled();expect(calls.init).not.toHaveBeenCalled();expect(calls.alerts).not.toHaveBeenCalled();
+ expect(calls.start).toHaveBeenCalledOnce();view.unmount();expect(calls.stop).toHaveBeenCalledOnce();
+});

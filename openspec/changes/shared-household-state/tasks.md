@@ -672,3 +672,9 @@ rule, timer, Item or equipment state was changed.
 - [x] Pass immutable-input/layout/control refusal and signed/zero/decimal/missing/malformed/unit expression cases. Pass private real-MainUI preview at both tablet sizes, exact served bundle and no legacy advisory subscriptions; inspect screenshot.
 - [x] Guard publication against concurrent edits, verify complete readback, and qualify actual live Earthship tablet rendering at both sizes with measured difference and same served bundle; no legacy advice subscriptions or mutations.
 - [ ] Reuse validated selectSharedWeather in an expiry-safe read-only weather view, preserving Today/Tomorrow/outlook capabilities before guarded Weather page migration. Continue remaining full-plan gates.
+## Read-only same-bundle Weather embedding
+
+- [x] Add explicit shared-weather route reusing only the validated shared weather selector, original identity/clocks and existing state store/client clock. Preserve ordinary navigation and application source.
+- [x] Display available daily high/low, partial-day scope, precipitation amount/probability and hourly temperature/rain/wind. Explicitly withhold unsupported probability/UV instead of substituting old Items or zero.
+- [x] Pass 31 affected weather/summary/router/startup tests plus rendered held-state weather expiry test. Preserve exact state identity while removing expired cards; no acquisition/control transports.
+- [ ] Package/build and privately qualify the immutable UI, including route/normal pages/held-state browser expiry, before source selection and guarded Weather MainUI migration. Full plan remains incomplete.

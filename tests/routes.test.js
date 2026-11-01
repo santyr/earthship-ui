@@ -55,3 +55,8 @@ describe('navigate + currentRoute', () => {
 it('parses the household inspection deep link', () => { expect(parseHash('#/household')).toBe('earthship'); });
 
 it('redirects retired sensor page links to Earthship', () => { expect(parseHash('#/ventilation')).toBe('earthship'); });
+
+it('recognizes read-only weather embedding without adding an ordinary navigation page',()=>{
+ expect(parseHash('#/shared-weather')).toBe('shared-weather');
+ expect(ROUTES).not.toContain('shared-weather');
+});
