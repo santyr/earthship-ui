@@ -637,3 +637,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Validate actual published Item through existing ownership/channel/state transport in three read-only requests at 05:36:51 UTC; preserve original expiry and all live state.
 - [x] Check official MainUI expression support and bounded names/types for 467 installed Items. Preserve stalled-input automatic expiry as a separate UI acceptance gate; simple JSON/date expressions alone do not prove it.
 - [ ] Complete expiry-safe MainUI preview/migration and actual algorithm consumer wiring before S19 acceptance; the standalone validated reader is not a deployment or full migration claim.
+
+## MainUI held-state expiry and shared frontend reuse
+
+- [x] Complete a private collection-response preview after diagnosing the individual-endpoint mismatch; render a synthetic fresh deadline, stop browser updates, and verify it still displays fresh after expiry. Retain exact negative-case evidence without production mutation.
+- [x] Add explicit read-only shared-summary route using existing verified state selectors/store/client clock; expose same-bundle PV/storage/thermal/advice with original issue/expiry and no legacy fallback or controls.
+- [x] Preserve the normal App bytes exactly in OperationalApp and separate mode lifecycles; embedded startup owns one shared store and boots no telemetry/alert/control transport. Keep normal six-page navigation unchanged.
+- [x] Pass 21 view/route/startup/component checks under existing frontend limits, including held-input expiry without another source update, cleanup and mode transitions; production build passes in 2.90 seconds. Strict OpenSpec and whitespace checks pass.
+- [ ] Isolate/package the UI change, qualify browser rendering/offline expiry and all normal pages, select it, then embed/migrate identified MainUI consumers. Do not claim completed migration from source/component tests alone.
