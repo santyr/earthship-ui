@@ -1,6 +1,8 @@
 <script>
   import {SHARED_STATE_ENABLED,operationalHouseholdState} from '../lib/household/stateMode.js';
   import {sharedStorageForecast,sharedEnergyForecast} from '../lib/household/stateViews.js';
+  import {sharedAnalyticsForecast} from '../lib/energy/sharedAnalyticsForecast.js';
+  const analyticsForecast = $derived(SHARED_STATE_ENABLED ? sharedAnalyticsForecast($operationalHouseholdState,$energyForecastClock) : undefined);
   import { energyForecastRaw, energyForecastClock } from '../lib/energy/forecastState.js';
   import { calibratedForecastRaw } from '../lib/energy/calibratedForecastState.js';
   import { storageForecastPresentation, predictedLowSoc } from '../lib/energy/storageForecast.js';
@@ -198,7 +200,7 @@
             {bmsHealth.label}
           </div>
         </div>
-        <div class="analytics-slot"><EnergyAnalyticsDetail result={analytics} /></div>
+        <div class="analytics-slot"><EnergyAnalyticsDetail result={analytics} sharedForecast={analyticsForecast} /></div>
       </div>
     </Tile>
   </div>

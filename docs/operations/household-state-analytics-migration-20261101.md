@@ -6,6 +6,25 @@ selected scheduled module also found the hourly `energy-data-quality` reader,
 including both qualified and unqualified quality paths. These three service
 entrypoints must migrate together before the legacy acquisition is retired.
 
+## Operational applicability across polling phases
+
+Database acquisition and UI publication have different schedules from the common
+household writer. The operational Energy detail therefore selects its forecast
+from the existing `operationalHouseholdState`, exactly like Energy's chart,
+outlook and other forecast tiles. It does not select a five-minute-old database
+publication while the page displays a newer bundle. Missing/expired common state
+withholds the forecast rather than falling back to the analytics Item; measured
+analytics remain independently available. Stored v6 publications retain their
+original as-of provenance for database history and quality monitoring.
+
+The additional source check passes 132 frontend tests, including same-state
+selection, clock expiry, missing-state no-fallback and measured-detail isolation.
+Cold staging preserves the previously selected geometry source root because the
+integration checkout's daylight helper differs. The initial cold build exhausted
+a 768-MiB development leaf; the established 256–1024-MiB cold-UI profile with bounded
+compiler pools passed without changing production/system limits. All partial
+stages and browser diagnostics remain distinct from accepted release evidence.
+
 ## One shared publication
 
 `household/state_analytics.py` projects one validated committed state into a
