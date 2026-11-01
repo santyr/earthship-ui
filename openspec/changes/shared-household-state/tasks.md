@@ -459,3 +459,14 @@ rule, timer, Item or equipment state was changed.
 
 - [x] Observe normal 02:52:16–02:53:21 outcome run on selected fairness source: success, 32 originals inspected, 16 recovered/16 undeclared legacy, 37 shared targets pending, no mature shared scores, and all 48 attempts available to legacy because no shared target was due.
 - [ ] Observe natural due-target reservation, actual mature shared scoring, sustained backlog/lifecycle and source reversal; this not-yet-due run does not prove those gates.
+
+## Original policy/advice custody
+
+- [x] Capture exact bounded shared/thermal policy bytes and read guards; replay their effective policy without current-file reads, preserving invalid/unavailable/absent distinctions and original authority.
+- [x] Bind state/advisory/bundle/input identities, original predecessor/scenario/capability context and source hashes in a private unissued capsule; require exact runtime/report replay.
+- [x] Retain originals before the pointer and separate actual readback confirmation; share existing quota/lock/disk admission and hard-link recovery, with no new service/database or raised limit.
+- [x] Preserve no-advice worker paths and report post-publication confirmation failures truthfully; verify source mutation, quota/runtime refusal, interrupted writes and confirmation recovery without rewriting originals.
+- [x] Qualify a private transaction over actual 03:10:15 inputs: exact numerical/advice replay, 23 objects / 2,630,485 bytes, 3,865 advice bytes, 1.513 seconds under unchanged limits; no operational publication or inference.
+- [ ] Qualify complete immutable source/profile and original-version dispatch, implement/prove storage-aware rollback, select sources and observe natural coordinated advice/custody before claiming deployment.
+- [ ] Complete dependency-aware lifecycle, real coupled alternatives, mature scores and every remaining S00–S22/Q01–Q34 gate.
+- [x] Final custody/publication/worker/advice/monitoring run: 105 checks plus eight subtests in 11.37 seconds under unchanged limits; strict OpenSpec and whitespace validation pass.

@@ -4,6 +4,7 @@ from pathlib import Path
 from hashlib import sha256
 from types import SimpleNamespace
 import pytest
+import json
 from household.codec import canonical,identity
 from household_native_training import directory
 
@@ -53,7 +54,7 @@ def test_default_worker_is_private_and_retains_original_before_any_cache(cycle):
 def test_confirmed_worker_publication_records_actual_cache_bytes_and_does_not_reissue(cycle):
  worker,args,receipt=cycle;result=worker.run(**args,publish=True)
  assert result['status']=='component_household_published' and result['production_retention_status']=='CONFIRMED'
- raw=args['view'].read_bytes();view=__import__('json').loads(raw)
+ raw=args['view'].read_bytes();view=json.loads(raw)
  assert view['schema']=='earthship-household-calibrated-energy-observation/v4'
  assert view['procedure_sha256']=='d'*64 and view['confidence']=='experimental_native_component_model'
  emissions=list((args['state']/'forecasts').glob('*.component-emission-v1.json'));assert len(emissions)==1
@@ -299,3 +300,36 @@ def test_existing_result_owner_observes_archive_without_changing_publication_tru
   assert len(calls)==1 and calls[0][1]['maximum_store_bytes']==123456
   assert saved[0][1]['shared_archive_health']==result['shared_archive_health']
   assert result['shared_archive_health']['status']==('inspection_unavailable' if health_mode=='failure' else 'writer_active' if health_mode=='busy' else 'within_quota')
+
+
+@pytest.mark.parametrize('confirmation_fails',[False,True])
+def test_worker_reports_actual_advice_confirmation_separately(cycle,monkeypatch,tmp_path,confirmation_fails):
+ worker,args,_=cycle
+ from household.state_fields import build_household_snapshot
+ from household.forecast_contracts import seal_bundle
+ from household.state_publication import assemble_household_state,read_current
+ from household.advisories import coordinate_advice
+ import household.state_cycle as shared
+ import household.weather_originals as archive
+ at=args['clock']().isoformat()
+ snap=build_household_snapshot(observations=[],estimates=[],entity_registry={'epoch':'synthetic'},operating_context={},as_of=at,known_at=at,
+  temporal_policy={'groups':{}},code_revision='a'*40,config_revision='b'*64).to_dict()
+ bundle=seal_bundle(dict(input_snapshot_id=snap['snapshot_id'],selection_id='b'*64,scenario_id='baseline',origin=ISSUE.isoformat(),
+  computed_at=at,available_at=at,valid_until=(ISSUE+timedelta(minutes=15)).isoformat(),products=[],component_status={}))
+ def assemble(**kw):
+  previous=kw['previous_state']
+  advice=coordinate_advice(snapshot=snap,forecast_bundle=bundle,policy=kw['advisory_policy'],candidate_scenarios=[],capability_registry={},
+   previous_report=None if previous is None else previous['advisories'],now=kw['now'])
+  return assemble_household_state(snapshot=snap,forecast=bundle,advisories=advice,history={},applicability={},previous_state=previous,now=kw['now'])
+ monkeypatch.setattr(shared,'assemble_cycle_state',assemble)
+ real=archive.retain_under_lock
+ def retain(path,raw):
+  if confirmation_fails and json.loads(raw).get('schema')=='earthship-confirmed-shared-advice/v1':raise OSError('synthetic post-publication marker failure')
+  return real(path,raw)
+ monkeypatch.setattr(archive,'retain_under_lock',retain)
+ target=tmp_path/'shared'
+ result=worker.run(**args,publish=True,shared_state_store=target,shared_state_revision='a'*40)
+ assert result['production_retention_status']=='CONFIRMED' and args['view'].exists()
+ assert result['shared_state']['status']=='published'
+ assert read_current(target)['state_id']==result['shared_state']['state_id']
+ assert result['shared_state']['advice_retention_status']==('FAILED_AFTER_PUBLICATION' if confirmation_fails else 'CONFIRMED')

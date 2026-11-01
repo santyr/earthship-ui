@@ -127,7 +127,7 @@ def read_weather_original(root,weather):
 def archive_inventory(root,*,reserve=0):
     """One existing total object/byte budget, including weather custody."""
     result=[]
-    for name in ('objects','weather-originals','weather-emissions','weather-blobs'):
+    for name in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals'):
         directory=Path(root)/name
         if not directory.exists():continue
         _directory(directory)

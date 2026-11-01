@@ -46,3 +46,21 @@ energy reserve/task, renew expiry or override a fresh measured critical alarm.
 #### Scenario: Inactive shared comfort policy
 - **WHEN** a configured shared comfort policy is pending or expired
 - **THEN** this adapter does not silently restore superseded provisional comfort limits.
+
+### Requirement: Original coordinated-advice custody
+New retained-baseline advice SHALL have exact bounded private policy/input custody
+before the shared pointer is exposed, under the existing archive lock and quota.
+Prepared evidence SHALL NOT prove delivery; actual readback SHALL have a separate
+confirmation. Replay SHALL use original bytes, runtime and evaluation time.
+
+#### Scenario: Configuration changes after publication
+- **WHEN** current preferences differ from the original source
+- **THEN** original advice replays from its retained bytes without consuming the changed preferences or renewing expiry.
+
+#### Scenario: Crash before readback confirmation
+- **WHEN** a prepared capsule exists but the pointer or confirmation was not completed
+- **THEN** it remains unissued; post-publication confirmation loss is reported separately from actual publication.
+
+#### Scenario: Archive admission fails
+- **WHEN** combined state, weather and advice custody exceeds the existing budget
+- **THEN** publication refuses before advancing the pointer and does not discard originals or increase the quota.
