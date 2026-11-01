@@ -16,4 +16,43 @@ The isolated authority is based on selected UI 805b89a, with only the summary ro
 
 Private browser qualification covered every ordinary page at 1340×800 and 1280×720, plus summary widths 1280/650/380. It preserved the requested Home metadata/status/advice, weather icons, Energy low footer and thermal plots. No mutations, page errors, overflow or retired forecast reads were observed. Summary startup reads only the existing shared-state endpoint. In the held-response test, the original state ID remained while the client clock crossed expiry and all numeric/advice values disappeared. One initial GET and the scheduled held refresh belong to the same store owner; this is not a claim of zero polling. Screenshots were visually inspected.
 
-The existing UI service selected this release at 05:53:34 UTC, preserving proxy/configuration/resource limits and the exact prior override for reversal. The forecast publisher/model/owner selections did not change. Independent live six-page/two-tablet and summary expiry/network checks passed. Private package, build identities, source delta, prior/selected override and browser evidence are in `artifacts/shared-summary-ui-20261101.local/`. MainUI consumers still use their original forecast bindings pending the separate embedding/migration step. Full S19 and the full plan remain incomplete.
+The existing UI service selected this release at 05:53:34 UTC, preserving proxy/configuration/resource limits and the exact prior override for reversal. The forecast publisher/model/owner selections did not change. Independent live six-page/two-tablet and summary expiry/network checks passed. Private package, build identities, source delta, prior/selected override and browser evidence are in `artifacts/shared-summary-ui-20261101.local/`. The Solar consumer has since migrated as recorded below; other identified MainUI consumers retain original bindings pending their separate migration. Full S19 and the full plan remain incomplete.
+
+## Solar consumer publication and embedded qualification
+
+At 06:19:31–06:19:33 UTC on November 1, the fixed Solar page
+`page_a7cb064d99` migrated its two legacy PV/trough forecast columns to one
+read-only shared summary frame. The transformation preserves remaining capacity,
+cycle count, measured diagnostics, actions and every other component. The
+previous Completion unknown repair is retained. The additive static wrapper
+follows the reached OpenHAB host and selects the existing UI port/summary route;
+it forwards no URL credentials or query. No fixed historical LAN address is
+introduced. The wrapper was installed with exact source bytes and mode 0644;
+no service restart, Item mutation or equipment command was performed.
+
+The publisher compared the current complete component against its retained
+original immediately before PUT and confirmed the complete prepared definition
+on GET readback. Exact originals, prepared/readback definitions and publication
+clocks remain in `artifacts/shared-mainui-solar-migration-20261101.local/`.
+Rollback restores the retained ORIGINAL_COMPONENT through the same endpoint,
+only after guarding against changes since published-page.json; do not overwrite
+subsequent user edits or restore the earlier false-Full version. The unused
+wrapper may remain harmlessly installed after reversal.
+
+Actual live MainUI browser checks at 1340×800 and 1280×720 loaded one real
+wrapper/frame, one served bundle, and only the existing shared-state API in the
+child. Both documents had no horizontal overflow or JavaScript errors. The
+parent no longer subscribed to the four removed PV/trough/error Items. No
+commands or mutations occurred (the existing read-only event subscription POST
+was allowed). The authoritative visual run is RASTER_LIVE_BROWSER.json and
+raster-live-*.png, inspected after enabling Chromium software rasterization in
+the test harness. Disabling both GPU and software rasterization had produced
+stale overlapping screenshot glyphs; waiting for fonts/paint did not resolve
+that harness artifact. Production source and resource limits were unchanged.
+A pre-existing `/icon/-` 404 and subscription/interception cleanup aborts remain
+recorded; this is not a claim of zero network diagnostics.
+
+The separate held-input/client-clock expiry proof applies to the identical
+selected summary route. This migration adds no new numerical or control owner.
+Earthship/weather MainUI consumers, complete dynamic/import/API inventory,
+algorithm migration, retirement and all remaining full-plan gates stay open.

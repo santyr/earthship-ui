@@ -656,5 +656,15 @@
     "only_completion_label_and_color_changed": true,
     "forecast_consumer_migration_complete": false,
     "equipment_commands_sent": false
+  },
+  "mainui_solar_shared_forecast_rollout": {
+    "checked_at": "2026-11-01T06:19:33.476635+00:00",
+    "uid": "page_a7cb064d99",
+    "publication_evidence": "artifacts/shared-mainui-solar-migration-20261101.local/PUBLICATION.json",
+    "render_evidence": "artifacts/shared-mainui-solar-migration-20261101.local/RASTER_LIVE_BROWSER.json",
+    "legacy_forecast_subscriptions": [],
+    "measured_diagnostics_and_controls_preserved": true,
+    "equipment_commands_sent": false,
+    "other_mainui_consumers_migrated": false
   }
 }
