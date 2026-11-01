@@ -446,3 +446,16 @@ rule, timer, Item or equipment state was changed.
 - [x] Canonicalize origin through the existing UTC clock; version bounded issue references and conservatively restart legacy opaque improvement counters without clearing severity or mutating old reports.
 - [x] Verify 39 affected checks/eight subtests, distinct later issue, repeated delivery, renewed risk, conservative migration and synthetic backend/browser wire acceptance under unchanged limits.
 - [ ] Integrate and select complete real scenario/advice source, preserve original runtime replay, and observe natural policy/issue progression before completing S16.
+
+## Retained baseline scenario and coordinated thermal comparison
+
+- [x] Implement the baseline adapter over actual selected hallway/model-state products with original identities, full remaining native-grid coverage, same snapshot and original expiry; no acquisition, inference or action effect.
+- [x] Connect the common coordinator's existing thermal opt-in to forecast comfort crossings independently of energy approval, preserving critical-charge precedence and approved shared-comfort priority/expiry.
+- [x] Pass 81 affected checks plus eight subtests in 10.87 seconds under unchanged backend limits, including inactive shared policy, no-reserve/no-green, unsupported scope, changed bytes and head/tail gaps.
+- [x] Verify actual retained 02:50:15 bundle/preference bytes, exact numerical equality, independent original-policy/comparison/shadow replay and strict browser acceptance without operational writes.
+- [x] Pass the isolated six-page/two-tablet rendered shadow with exact Home text and limitations, original bundle/weather IDs, icons/charts and no errors/overflow/mutations/retired forecast reads; inspect the 1280-pixel screenshot.
+- [ ] Bind continuous original policy/comparison custody to the existing bounded operational archive, qualify/select sources and observe natural coordinated advice before claiming deployment.
+- [ ] Finish real coupled nonbaseline adapters, capability/override/safety/effect evidence and complete S15/S16 scenario/policy integration. The empty-action baseline does not satisfy those separate requirements.
+
+- [x] Observe normal 02:52:16–02:53:21 outcome run on selected fairness source: success, 32 originals inspected, 16 recovered/16 undeclared legacy, 37 shared targets pending, no mature shared scores, and all 48 attempts available to legacy because no shared target was due.
+- [ ] Observe natural due-target reservation, actual mature shared scoring, sustained backlog/lifecycle and source reversal; this not-yet-due run does not prove those gates.
