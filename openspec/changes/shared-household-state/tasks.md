@@ -629,3 +629,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Publish only the two qualified completion display fixes through fixed component endpoints after exact-source comparison; confirm full API readback at 05:27:49/05:27:52 UTC. Preserve original definitions, Item bindings/actions and all rule/service/equipment state.
 - [x] Verify and visually inspect live Solar rendering at 1280×720 with real loaded telemetry, Completion unknown, no standalone false Full or page errors. Distinguish blocked-subscription diagnostic from the accepted read-only subscription pass. Widget readback/expression checks pass; rendered widget selection remains unproven.
 - [ ] Migrate the identified legacy forecast/thermal/weather values to same-state projections or establish explicit compatibility status; this completion-label fix does not satisfy full consumer migration.
+
+## Validated projection consumption
+
+- [x] Implement a bounded v2 use-time reader preserving the as-issued body while independently withholding expired forecast/storage/advice availability. Validate source/content identities, advice binding, original clocks and no-actuation flags without acquisition or inference.
+- [x] Pass sixteen reader/projection checks, including unavailable-not-zero, expiry without a source update, independent advice expiry, future data and independently resealed mixed/renewed advice.
+- [x] Validate actual published Item through existing ownership/channel/state transport in three read-only requests at 05:36:51 UTC; preserve original expiry and all live state.
+- [x] Check official MainUI expression support and bounded names/types for 467 installed Items. Preserve stalled-input automatic expiry as a separate UI acceptance gate; simple JSON/date expressions alone do not prove it.
+- [ ] Complete expiry-safe MainUI preview/migration and actual algorithm consumer wiring before S19 acceptance; the standalone validated reader is not a deployment or full migration claim.
