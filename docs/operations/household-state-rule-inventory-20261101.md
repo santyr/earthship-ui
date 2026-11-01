@@ -102,3 +102,11 @@ and reviewed against the supported application subset. Details, bounds, exact
 evidence and remaining loaded-object/dataflow limitations are in
 `household-state-consumer-modules-20261101.md`. The five native runtime imports
 and complete consumer/retirement qualification remain open.
+
+A separate lexical binding/mutation review now agrees with all 334 assignment/
+update and 123 getItem syntax sites in this index. Eight argument exposures were
+reviewed against fixed mapping/configuration/guard domains; no supported receiver
+exposure was found. Exact scope, nine synthetic fixtures, retained initial-tool
+diagnostics and remaining unsupported-flow limitations are documented in
+`household-state-consumer-mutation-review-20261101.md`. This does not upgrade the
+whole consumer inventory or physical/retirement qualification.
