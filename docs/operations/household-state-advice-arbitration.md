@@ -40,3 +40,31 @@ Remaining work includes real typed capability/override/safety bindings, qualifie
 same-bundle scenario adapters, energy/thermal trade-offs, original source custody,
 UI integration and natural deployment/readback. No uncommissioned shade becomes
 actionable, and missing real action support is not closed by these tests.
+
+
+## Distinct UTC issue history
+
+A regression reproduced premature de-escalation when an original issue was
+delivered with equivalent offset timestamp spelling: `12:00Z` versus
+`07:00-05:00`. The former key hashed raw origin text and original snapshot ID.
+The current source already avoided counting different bundle IDs as independent
+issues; this correction addresses clock normalization, not bundle-ID reuse.
+
+The coordinator normalizes the original origin through the existing UTC parser
+before identity construction. Its bounded issue references now carry
+`forecast_issue_utc_v1:`. Old opaque pending-improvement references cannot prove
+distinct UTC issues under this policy: severity is retained while the pending
+improvement clock/count restart conservatively. Caller history remains unchanged.
+A later original issue can still clear after two distinct valid issues and ten
+minutes; identical delivery does not count, and a renewed cutoff forecast resets
+progress. No source clock, numerical product, physical alarm or original expiry
+is changed.
+
+The initial regression failed before correction (one failed, two passed). The
+final affected run passed 39 checks plus eight subtests in 10.41 seconds under
+the unchanged 256–768 MiB / 24-task / 90-second wrapper. A separately reidentified
+synthetic wire fixture passed both backend and browser readers with versioned
+issue history; no operational object was changed. Evidence is retained under
+`artifacts/shared-advice-issue-20261101.local/`. This source is not selected in
+the component publisher; real scenario/capability/safety integration, deployment
+and natural outcome readback remain open.

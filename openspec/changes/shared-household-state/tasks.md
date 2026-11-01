@@ -438,3 +438,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Diagnose development compiler/browser thread exhaustion and temporary preview proxy closure; complete corrected precompiled six-page/two-tablet audit with clean exit, keeping original failed evidence and caps.
 - [x] Select UI at 02:39:14 UTC and separately pass the live six-page/two-tablet audit: icons, weather details, thermal plots, Home metadata/charger label, Energy footer, no overflow/errors/mutations/retired forecast reads.
 - [ ] Select backend advisory semantics with real same-bundle scenario/capability/override/safety integration; exercise actual qualified scenario selection and complete S16/S17 consumer/retirement gates.
+
+
+## Distinct UTC forecast issues for advice hysteresis
+
+- [x] Reproduce duplicate healthy-issue counting for equivalent timestamp offsets while confirming different bundle IDs already do not count as distinct original issues.
+- [x] Canonicalize origin through the existing UTC clock; version bounded issue references and conservatively restart legacy opaque improvement counters without clearing severity or mutating old reports.
+- [x] Verify 39 affected checks/eight subtests, distinct later issue, repeated delivery, renewed risk, conservative migration and synthetic backend/browser wire acceptance under unchanged limits.
+- [ ] Integrate and select complete real scenario/advice source, preserve original runtime replay, and observe natural policy/issue progression before completing S16.
