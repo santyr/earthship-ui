@@ -8,13 +8,13 @@ FIELDS={'schema','policy_id','approved_at','valid_until','approval_ref','reserve
 def _shared_from_raw(raw,*,now):
     if raw is None:return {'approved':False}
     v=loads(raw)
-    if set(v)!=FIELDS or v['schema']!='earthship-shared-household-advice-policy/v1' or identity({k:x for k,x in v.items() if k!='policy_id'})!=v['policy_id'] or not DIGEST.fullmatch(v['approval_ref']):raise ValueError('closed approved human-advice policy required')
+    if set(v)!=FIELDS or v['schema']!='earthship-shared-household-advice-policy/v1' or identity({k:x for k,x in v.items() if k!='policy_id'})!=v['policy_id'] or not isinstance(v['approval_ref'],str) or not DIGEST.fullmatch(v['approval_ref']):raise ValueError('closed approved human-advice policy required')
     if not clock(v['approved_at'])<clock(v['valid_until']):raise ValueError('bounded policy clock required')
     reserve=v['reserve_soc_pct'];ahead=v['plan_ahead_soc_pct']
     if reserve is not None and (type(reserve) not in (int,float) or not 10<reserve<=100):raise ValueError('explicit advisory reserve preference required')
     if ahead is not None and (type(ahead) not in (int,float) or reserve is None or not reserve<ahead<=100):raise ValueError('ordered advisory margin required')
     comfort=v['comfort_f']
-    if comfort is not None and (set(comfort)!={'low','high'} or any(type(comfort[k]) not in (int,float) for k in comfort) or not -40<=comfort['low']<comfort['high']<=140):raise ValueError('explicit comfort preference required')
+    if comfort is not None and (not isinstance(comfort,dict) or set(comfort)!={'low','high'} or any(type(comfort[k]) not in (int,float) for k in comfort) or not -40<=comfort['low']<comfort['high']<=140):raise ValueError('explicit comfort preference required')
     if not isinstance(v['scenario_preference'],list) or len(v['scenario_preference'])>8 or any(not isinstance(x,str) or not 1<=len(x)<=64 for x in v['scenario_preference']):raise ValueError('bounded scenario preference required')
     effective=dict(approved=clock(v['approved_at'])<=clock(now)<clock(v['valid_until']),policy_id=v['policy_id'],valid_until=v['valid_until'],
       energy={} if reserve is None else {'reserve_soc_pct':reserve,'plan_ahead_soc_pct':ahead},comfort_f=comfort,scenario_preference=v['scenario_preference'])

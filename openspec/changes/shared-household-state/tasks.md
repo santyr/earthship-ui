@@ -515,3 +515,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Qualify two private production-snapshot recovery passes: 64 unknown receipts, 44 declared/20 undeclared, zero invalid, 27.94 seconds; original stored score and exact original-score replay/scope preserved, no observation requests or operational database writes.
 - [x] Sign outcome source bfd59b95dd2bd21cd4a9db25fd91f056217d9765 and select immutable outcome-only release at 04:43:27 UTC using stopped timer, idle MainPID and original monitor lock. Restore original timer; preserve scoring sources, model/profile selections and existing resource/cadence arguments.
 - [ ] Verify next natural outcome run's aggregate identity, completion clocks, recovery and immutable scoring continuity; source selection is not natural-run proof.
+
+## Malformed shared policy refusal
+
+- [x] Confirm malformed comfort scalar/array and non-string approval references can escape the worker's declared ValueError fallback as TypeError.
+- [x] Validate these field types explicitly before dictionary/regex operations; preserve valid policy identities and original replay behavior.
+- [x] Pass 45 policy/custody/worker checks plus 12 malformed-input subtests under unchanged backend admission; whitespace check passes.
+- [ ] Include the repair in the next qualified publisher release with original-version dispatch preserved. Current selected publisher remains bba96d6; do not modify its immutable source in place.
