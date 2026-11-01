@@ -718,3 +718,9 @@ rule, timer, Item or equipment state was changed.
 - [x] Add bounded v5 reader with state/current snapshot/original forecast input snapshot/bundle/scenario/product lineage, original issue/expiry/horizon and explicit partial coverage. Preserve existing parser versions and distinguish selected-interval tooltip semantics.
 - [x] Pass 32 affected new/legacy daily/API/root-reader checks plus exact 23-/25-hour midnight case; all ten dates agree with backend projection on retained actual original state without reissuing clocks.
 - [ ] Isolate/package UI-only reader changes on selected 743809c, build and privately qualify daily API/ordinary pages, select and verify live behavior. Preserve independent daily scorer/geometry dependencies until their separate migration and full retirement gates pass.
+
+## Dependency-aware retention planning
+
+- [x] Implement bounded pure graph planner preserving current/rollback/score/fit/experiment/explanation/pending-outcome/feature-store roots and their transitive original inputs, including unknown or unexpired lifecycles.
+- [x] Refuse missing dependencies, unresolved consumer roots, malformed/duplicate objects and invalid byte accounting; distinguish exact-expiry unreferenced candidates from protected objects. Pass fifteen focused checks without file access or deletion.
+- [ ] Bind complete live root/object inventories, race-safe original identities, ownership and collection execution/recovery before operational retention qualification. Planner source is not permission to remove archives or proof of a sustainable lifecycle.
