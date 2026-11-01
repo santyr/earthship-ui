@@ -812,3 +812,16 @@ rule, timer, Item or equipment state was changed.
 - [x] Pass 24 frontend consumer checks and validate the actual private extended state through the browser reader: all ten Python day totals, exactly eight 24-hour periods, unchanged storage horizon and original expiry.
 
 - [x] Verify final original-byte publication guards, derived-product clock order and exact frozen original-observation custody; retain the genuine next-native-issue postcheck failure rather than weakening production continuity checks.
+
+## Focused release qualification and future PV custody
+
+- [x] Isolate writer 21ea26b on the actual selected e98b5e source with explicit shared/native calendar and registry-reader dependencies; pass 146 cold checks without weakening source modes or resource limits. Retain mode/admission failures separately.
+- [x] Isolate UI 8b8bf26 on selected e2f4d01; pass 24 cold checks and shared-mode immutable build with exact public configuration. Pass built baseline and actual extended-data six-page/two-tablet audits, native geometry and same-bundle daily API checks.
+- [x] Select UI 8b8bf26 at 12:32:53 UTC and pass the live six-page/two-tablet audit, preserving configuration, source-owned geometry, resource properties and device permissions.
+- [x] Execute the packaged publisher privately with actual original inputs and wall clocks: original 12:35:15 issue published at 12:36:13.358590, confirmed state/weather/advice, ten-date browser qualification. Keep the corrected decision-versus-issue postcheck failure explicit; no live publisher was selected.
+- [x] Inspect actual archive headroom and quantify repeated full-window custody growth. Prove a future backbone reproduces every native/hourly suffix literally and compresses losslessly; keep the constructed second-origin probe separate from as-served evidence.
+- [ ] Implement dependency-keyed future numerical/backbone custody within existing budgets; qualify cache, lineage, source/model regime changes, codecs, missing parents, capacity, replay and real-clock resource/browser behavior before enabling the extended publisher.
+- [ ] Select the final immutable publisher with compatible v3 registration and verify natural ten-date same-bundle publication/scoring plus paired UI/producer reversal. Preserve independent daily production until full inventory/ownership/retirement gates pass.
+
+Design and evidence scope: `extended-pv-backbone-design.md` and
+`docs/operations/household-state-extended-pv-20261101.md`.

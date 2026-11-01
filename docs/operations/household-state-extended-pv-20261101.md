@@ -1,8 +1,9 @@
 # Extended PV from the existing selected shared graph
 
-Source implementation and private qualification are complete for this candidate. The extended publisher and UI
-adapter have not been selected operationally. The independent daily producer
-remains active until complete consumer inventory, ownership and rollback gates
+Source implementation and private qualification are complete for this candidate.
+UI adapter 8b8bf26 is selected and live-qualified. The extended publisher remains
+unselected pending shared future custody within the existing archive. The
+independent daily producer remains active until complete consumer inventory, ownership and rollback gates
 pass. This work does not complete the shared-state plan.
 
 ## Selection and numerical contract
@@ -161,3 +162,69 @@ frozen-time replay. Production continuity guards are unchanged. Both attempts
 and POST_REPLAY_POINTER_ADVANCE.json remain retained. No operational source,
 timer, model or control was changed. Focused immutable packaging, compatible UI
 selection, paired reversal and natural runtime qualification remain open.
+
+## Focused packages and UI selection, 13:00 UTC
+
+The isolated writer authority is 21ea26bf6ce5f42a7f6d29211b74d291b6b8f8df,
+based on the actual e98b5e publisher. Its explicit calendar and registry-reader
+dependencies passed 146 cold checks in 27.52 seconds. Newly checked-out sources
+initially inherited group-write modes; only disposable worktree modes were
+corrected, with no source guard change. Original resource deferrals remain
+recorded. Its immutable package exactly matches the integration numerical
+runtime 65385c8d34eda2724a595ee55ac3cacc21b4aeb24d4ab9a47b4c8bf2178f0dce.
+The selected fit and physical configuration are unchanged; candidate profile
+2d872f5b168c4ab925f06ec8983fcfae51f200937b5bfcfacee130f34c1c0e1d changes
+only runtime identity. This publisher has not been selected or registered.
+
+UI authority 8b8bf26cd816e668b4c4226f94a23c9a3525bfa3 is based on selected
+e2f4d01 and changes only the energy-view source plus its regression fixture.
+It passed 24 cold checks, a 6.08-second immutable shared-mode build and built
+six-page/two-tablet audit. The initial build omitted the shared-mode build flag;
+its unqualified output was preserved separately and the flag corrected. Later
+resource-deferred attempts also remain separate. The successful build preserved
+all source/configuration bytes and normal resource/pressure checks. Existing
+Home accessibility and chunk warnings remain visible.
+
+UI 8b8bf26 was selected at **12:32:53.381883 UTC**, preserving the exact public
+configuration, shared-state flag, native geometry owner, service resource
+properties and equipment permissions. The live six-page/two-tablet audit passed:
+icons, thermal curves, original advice/details, next-low-SoC footer, single-line
+weather metadata, actual charger label, no overflow/errors/commands/retired
+forecast reads. The 1280-pixel Home and extended-data Energy screenshots were
+visually inspected. Exact old drop-in bytes and immutable release remain for
+reversal; no numerical publisher/model selection changed.
+
+The packaged writer separately published a **private actual-clock** 12:35:15
+issue at 12:36:13.358590 (58.358590 seconds), with confirmed weather/advice
+custody. Its final controller check incorrectly equated observation decision
+time 12:35:24.889406 with forecast issue time. Those original clocks remain
+distinct; ACTUAL_WORKER_CLOCK_VERIFICATION.json verifies the real publication
+from retained bytes and the controller comparison is corrected. The original
+controller is not reported as wholly passed. The actual private extended state
+then passed the built six-page/two-tablet browser audit and same-bundle ten-date
+daily API readback before its original expiry. No OpenHAB projection was enabled.
+
+## Capacity gate before publisher activation
+
+The live calibrated archive has an existing 2-GiB/10,000-entry envelope. A stable
+metadata scan and current headroom are recorded in writer/ARCHIVE_CAPACITY_GATE.json.
+The actual private receipt uses 2,071,723 bytes, of which 1,760,892 are repeated
+future-window details. At the declared five-minute cadence, extension receipts
+alone project about 596.7 MB per 24 UTC hours. This is a capacity estimate, not
+an observed daily growth rate. It warrants shared custody before activation;
+limits were not raised and historical originals were not deleted.
+
+The private backbone experiment reproduced every native suffix step and hourly
+public interval literally while preserving the near prefix. The complete
+2,005,392-byte original compresses losslessly to 245,954 bytes. A constructed
+five-minute-later duplicate-dependency probe produced identical full-window
+numbers; it is not a naturally served second forecast. This proves the proposed
+reuse arithmetic/storage path, not an installed cache or a completed retention
+lifecycle. See writer/BACKBONE_NUMERICAL_QUALIFICATION.json and the retained
+original; implementation/qualification is specified in
+openspec/changes/shared-household-state/extended-pv-backbone-design.md.
+
+Final operational status: UI selected; old publisher/model/registry and daily
+producer retained. Backbone implementation, final publisher selection, natural
+ten-date publication/scoring, paired reversal, complete consumer inventory and
+full retirement/acceptance gates remain required. Full-plan completion is false.

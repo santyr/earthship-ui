@@ -985,8 +985,8 @@
     "operations_document": "docs/operations/household-state-registry-equivalence-20261101.md"
   },
   "extended_pv_source_candidate": {
-    "checked_at": "2026-11-01T12:08:09.148500+00:00",
-    "source_status": "implemented and privately qualified; not operationally selected",
+    "checked_at": "2026-11-01T13:02:47.153947+00:00",
+    "source_status": "publisher privately qualified; activation pending shared future custody; UI selected separately",
     "runtime_sha256": "65385c8d34eda2724a595ee55ac3cacc21b4aeb24d4ab9a47b4c8bf2178f0dce",
     "actual_issue": "2026-11-01T12:00:15+00:00",
     "available_calendar_days": 10,
@@ -1007,7 +1007,7 @@
     "ten_date_python_browser_parity": true,
     "rolling_24h_view_preserved": true,
     "models_and_resource_limits_unchanged": true,
-    "operational_ui_selected": false,
+    "operational_ui_selected": true,
     "operational_publisher_selected": false,
     "paired_reversal_verified": false,
     "natural_runtime_verified": false,
@@ -1023,6 +1023,106 @@
     "backend_checks": 114,
     "backend_elapsed_seconds": 25.62,
     "frontend_checks": 24,
-    "strict_openspec_valid": true
+    "strict_openspec_valid": true,
+    "operational_ui_source_revision": "8b8bf26cd816e668b4c4226f94a23c9a3525bfa3",
+    "private_candidate_checked_at": "2026-11-01T12:08:09.148500+00:00"
+  },
+  "extended_pv_focused_rollout": {
+    "checked_at": "2026-11-01T13:02:47.153947+00:00",
+    "ui_selected": true,
+    "ui_source_revision": "8b8bf26cd816e668b4c4226f94a23c9a3525bfa3",
+    "ui_release": "/home/sat/earthship-ui/artifacts/shared-extended-pv-20261101.local/ui/release-8b8bf26cd816",
+    "ui_selected_at": "2026-11-01T12:32:53.381883+00:00",
+    "ui_cold_checks": 24,
+    "ui_build_shared_flag": true,
+    "built_baseline_browser": true,
+    "live_ui_two_tablet_six_page_browser": true,
+    "built_actual_extended_browser": true,
+    "private_daily_api_ten_available_dates": true,
+    "publisher_source_revision": "21ea26bf6ce5f42a7f6d29211b74d291b6b8f8df",
+    "publisher_cold_checks": 146,
+    "publisher_packaged": true,
+    "publisher_selected": false,
+    "actual_private_worker_issue": "2026-11-01T12:35:15+00:00",
+    "actual_private_publication_age_seconds": 58.35859,
+    "actual_worker_weather_and_advice_confirmed": true,
+    "controller_postcheck_passed": false,
+    "controller_postcheck_scope": "corrected observation decision versus forecast issue confusion; original clocks retained",
+    "backbone_numerical_prototype": {
+      "automatic_actuation": false,
+      "checked_at": "2026-11-01T12:52:48.320899+00:00",
+      "constructed_probe_is_as_served": false,
+      "constructed_same_dependency_numeric_parity": true,
+      "constructed_second_origin": "2026-11-01T12:40:15+00:00",
+      "files_deleted": false,
+      "hourly_public_suffix_literal_parity": true,
+      "lossless_zlib_bytes": 245954,
+      "native_suffix_literal_parity": true,
+      "old_inline_window_bytes": 1760892,
+      "old_per_issue_receipt_bytes": 2071723,
+      "operational_model_or_source_changed": false,
+      "original_body_bytes": 2005392,
+      "original_body_sha256": "ab244a3390af0f161b4a6c10009b82622dd3b75d5480837e0d09f18b7cc3664b",
+      "original_extension_receipt": "dbc0952c1f9611a85e7e706084c5fe38bcbfbc4dbd811d87d274348692d155be",
+      "original_issue": "2026-11-01T12:35:15+00:00",
+      "original_prefix_unchanged": true,
+      "scope": "private frozen-original numerical and lossless-storage prototype; no operational cache",
+      "window_end": "2026-11-11T07:00:00+00:00",
+      "window_start": "2026-11-02T07:00:00+00:00"
+    },
+    "archive_gate": {
+      "checked_at": "2026-11-01T13:02:47.153947+00:00",
+      "files": 5753,
+      "bytes": 1104210469,
+      "byte_limit": 2147483648,
+      "file_limit": 10000,
+      "remaining_bytes": 1043273179,
+      "old_per_issue_extension_bytes": 2071723,
+      "origins_per_24_utc_hours_at_five_minute_cadence": 288,
+      "extension_only_projected_bytes_per_24_utc_hours": 596656224,
+      "projection_is_capacity_estimate_not_observed_daily_growth": true,
+      "source_budget_unchanged": true,
+      "files_deleted": false,
+      "extended_publisher_activation_pending": true,
+      "reason": "repeated full future windows need shared numerical and lossless custody before activation",
+      "scan_started_at": "2026-11-01T13:02:47.127671+00:00",
+      "remaining_files": 4247,
+      "groups": {
+        "root": {
+          "files": 5,
+          "bytes": 6463
+        },
+        "packages": {
+          "files": 17,
+          "bytes": 33786650
+        },
+        "forecasts": {
+          "files": 3860,
+          "bytes": 800689731
+        },
+        "owners": {
+          "files": 10,
+          "bytes": 10920
+        },
+        "outcomes": {
+          "files": 1861,
+          "bytes": 269716705
+        }
+      },
+      "directory_clocks_stable_during_scan": true
+    },
+    "backbone_custody_implemented": false,
+    "registry_v3_unchanged": true,
+    "registry_canonical_roots": 27,
+    "paired_operational_ui_producer_reversal_verified": false,
+    "daily_producer_retired": false,
+    "full_plan_complete": false,
+    "automatic_actuation": false,
+    "evidence": "artifacts/shared-extended-pv-20261101.local/",
+    "next_required_design": "openspec/changes/shared-household-state/extended-pv-backbone-design.md",
+    "screenshots_visually_reviewed": [
+      "ui/live-ui-before-publisher/home-1280.png",
+      "ui/built-preview-extended/energy-1280.png"
+    ]
   }
 }
