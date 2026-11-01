@@ -413,3 +413,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Detach selected suggestions and give fresh measured critical charge precedence without inventing task approval, reserve or equipment authority.
 - [x] Verify 46 affected arbitration/advice/scenario/state/contract/policy checks under unchanged limits; retain positive selection and original-expiry behavior.
 - [ ] Bind actual capability/override/safety evidence, qualified same-bundle scenarios and UI consumers; deploy/read back without treating synthetic checks as physical or full S16 qualification.
+
+
+## Shared advice publication/display contract
+
+- [x] Validate browser advisory schema, original parent snapshot/scenario/clocks, bounded suggestions/domains/reasons and typed outlook semantics while preserving Python wire identities.
+- [x] Refuse malformed cached advice, invalid parent clocks and exact-boundary expiry; apply matching backend numerical/outlook checks and show actual scenario identity in details.
+- [x] Preserve the original legacy advice suite; verify 47 frontend checks plus 41 backend checks/eight subtests, successful shared build and both readers against actual 02:20:15 operational state.
+- [ ] Package/select the UI/backend sources independently as needed and verify actual rendered/geometry behavior; finish real scenario/advice source integration before claiming S16/S17 complete.

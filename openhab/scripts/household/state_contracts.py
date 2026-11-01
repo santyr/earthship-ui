@@ -2,6 +2,7 @@
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
 import re
+from math import isfinite
 from .state_fields import restore_shared_snapshot
 MAX_STATE_BYTES=512*1024
 SCHEMA='earthship-household-state/v1'
@@ -50,6 +51,15 @@ def validate_household_state(value,*,now):
         outlook=a['outlook']
         if set(outlook)!={'status','reason','minimum_soc_pct','minimum_at','first_cutoff_at','valid_until','improvement_started_at','improvement_issues','last_valid_status','last_valid_issue_id'}:raise ValueError('closed outlook required')
         if outlook['status'] not in ('unavailable','on_track','plan_ahead','conserve','cutoff_risk','actual_critical'):raise ValueError('outlook status required')
+        if not isinstance(outlook['reason'],str) or not re.fullmatch('[a-z][a-z0-9_]{0,95}',outlook['reason']):raise ValueError('stable outlook reason required')
+        minimum=outlook['minimum_soc_pct']
+        if minimum is not None and (type(minimum) not in (int,float) or not isfinite(minimum) or not 0<=minimum<=100):raise ValueError('bounded numerical outlook minimum required')
+        for key in ('minimum_at','first_cutoff_at','improvement_started_at'):
+            if outlook[key] is not None:clock(outlook[key])
+        issues=outlook['improvement_issues']
+        if not isinstance(issues,list) or len(issues)>2 or any(not isinstance(ref,str) or not 1<=len(ref)<=128 for ref in issues):raise ValueError('bounded original outlook issue references required')
+        if outlook['last_valid_status'] is not None and outlook['last_valid_status'] not in ('unavailable','on_track','plan_ahead','conserve','cutoff_risk','actual_critical'):raise ValueError('original outlook status required')
+        if outlook['last_valid_issue_id'] is not None and (not isinstance(outlook['last_valid_issue_id'],str) or not 1<=len(outlook['last_valid_issue_id'])<=128):raise ValueError('original outlook issue required')
         if clock(a['valid_until'])>clock(v['forecast']['valid_until']) or outlook['valid_until']!=a['valid_until']:raise ValueError('advice cannot renew original expiry')
         if a.get('automatic_actuation') is not False or v['forecast'] is None or a.get('bundle_id')!=v['forecast']['bundle_id'] or identity({k:x for k,x in a.items() if k!='advisory_id'})!=a.get('advisory_id'):raise ValueError('advice must bind selected bundle')
     if set(v['history'])-{'event_count','outcome_count','event_watermark','outcome_watermark'}:raise ValueError('bounded public history summary required')

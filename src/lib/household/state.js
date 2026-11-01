@@ -11,6 +11,26 @@ const productKeys='schema product_id target entity_id physical_scope unit tempor
 const subset=(v,names)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>names.includes(k));
 const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
 const time=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&parseSourceTimestamp(v,Number.MAX_SAFE_INTEGER)!==null;
+const adviceKeys='schema advisory_id bundle_id input_snapshot_id scenario_id outlook evaluated_at policy_id suggestions reasons valid_until automatic_actuation'.split(' ');
+const outlookKeys='status reason minimum_soc_pct minimum_at first_cutoff_at valid_until improvement_started_at improvement_issues last_valid_status last_valid_issue_id'.split(' ');
+const outlookStatuses=['unavailable','on_track','plan_ahead','conserve','cutoff_risk','actual_critical'];
+const reasonCode=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{0,95}$/.test(v);
+const reference=v=>typeof v==='string'&&v.length>0&&v.length<=128;
+function validAdvisory(a,b,publishedAt){
+ if(!shape(a,adviceKeys)||a.schema!=='earthship-household-advisory/v1'||a.automatic_actuation!==false||!b
+  ||!digest(a.advisory_id)||!digest(a.policy_id)||!digest(a.bundle_id)||!digest(a.input_snapshot_id)||!time(b.valid_until)||a.bundle_id!==b.bundle_id||a.input_snapshot_id!==b.input_snapshot_id
+  ||a.scenario_id!==null&&a.scenario_id!==b.scenario_id||!time(a.evaluated_at)||!time(a.valid_until)
+  ||!time(publishedAt)||Date.parse(a.evaluated_at)>Date.parse(publishedAt)||Date.parse(a.valid_until)>Date.parse(b.valid_until))return false;
+ if(!Array.isArray(a.suggestions)||a.suggestions.length>8||a.suggestions.some(s=>!shape(s,['text','domains'])
+  ||typeof s.text!=='string'||s.text.length>512||!Array.isArray(s.domains)||s.domains.some(d=>!['energy','thermal','ventilation','shades'].includes(d)))
+  ||!Array.isArray(a.reasons)||a.reasons.length>32||a.reasons.some(r=>!reasonCode(r)))return false;
+ const o=a.outlook;
+ return shape(o,outlookKeys)&&outlookStatuses.includes(o.status)&&reasonCode(o.reason)&&o.valid_until===a.valid_until
+  &&(o.minimum_soc_pct===null||typeof o.minimum_soc_pct==='number'&&Number.isFinite(o.minimum_soc_pct)&&o.minimum_soc_pct>=0&&o.minimum_soc_pct<=100)
+  &&['minimum_at','first_cutoff_at','improvement_started_at'].every(k=>o[k]===null||time(o[k]))
+  &&Array.isArray(o.improvement_issues)&&o.improvement_issues.length<=2&&o.improvement_issues.every(reference)
+  &&(o.last_valid_status===null||outlookStatuses.includes(o.last_valid_status))&&(o.last_valid_issue_id===null||reference(o.last_valid_issue_id));
+}
 /** Validate the original canonical wire bytes, including Python numeric encoding.
  * Re-serializing JSON in JS would change 1.0 to 1 and break original identities.
  */
@@ -68,7 +88,7 @@ export async function parseHouseholdState(raw,{nowMs=Date.now()}={}){
   const remaining=b?.products.find(p=>p.target==='remaining_day_potential_pv');
   const pv=b?.products.find(p=>p.target==='potential_pv');
   if(remaining&&(!pv||remaining.parent_ids.length!==1||remaining.parent_ids[0]!==pv.product_id))return null;
-  if(v.advisories!==null&&(!shape(v.advisories,'schema advisory_id bundle_id input_snapshot_id scenario_id outlook evaluated_at policy_id suggestions reasons valid_until automatic_actuation'.split(' '))||v.advisories.automatic_actuation!==false||!b||v.advisories.bundle_id!==b.bundle_id))return null;
+  if(v.advisories!==null&&!validAdvisory(v.advisories,b,v.published_at))return null;
   if(v.advisories!==null&&!await verifyWireIdentity(raw,wire.fields.get('advisories'),'advisory_id',v.advisories.advisory_id))return null;
   return freeze(v);
  }catch{return null;}
@@ -93,6 +113,7 @@ export function selectForecastProduct(state,{product,scenarioId,start,end,nowMs=
 export function selectHouseholdAdvice(state,{domain,nowMs=Date.now()}={}){
  const a=state?.advisories;
  if(state?.applicability?.products?.advisories?.available===false)return null;
- if(!a||Date.parse(a.valid_until)<=nowMs)return null;
+ if(!Number.isFinite(nowMs)||!a||!validAdvisory(a,state?.forecast,state?.published_at)||Date.parse(a.valid_until)<=nowMs
+  ||Date.parse(state.forecast.valid_until)<=nowMs||Date.parse(a.evaluated_at)>nowMs)return null;
  return {...a,suggestions:a.suggestions.filter(s=>!domain||s.domains?.includes(domain))};
 }
