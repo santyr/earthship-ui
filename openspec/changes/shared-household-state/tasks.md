@@ -939,3 +939,11 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [ ] Complete final cold-release/dependency qualification, reader-first coordinated analytics/UI/quality deployment, actual database append and downstream publication, current-state applicability/ordinary timer readback, retention-root bindings and paired rollback; complete remaining consumer migrations and every other full-plan requirement.
 
 - [x] Close the analytics polling-phase applicability gap in source: Energy detail uses the existing operational shared-state store, preserves current state/bundle/product IDs and withholds missing/expired common forecasts without falling back to stored publications. Pass 132 frontend selector/parser/modal/calendar checks; measured analytics remain separate.
+
+## Shared analytics operational selection
+
+- [x] Pin and cold-qualify both releases; preserve the prior UI geometry source after detecting helper drift. Pass acquisition/UI read-only dry runs, actual JSONB canonical-string transport, both six-page viewport batches and live same-state Energy/detail checks. Preserve initial OOM/partial browser evidence and the original accepted resource profiles.
+- [x] Select the compatible UI before the three backend flags; verify real append, same-state zero-row retry, exact v6 Item/database-as-of equality and Routine quality result. Preserve original private configuration, locks, interpreter, resource wrappers/limits, role, working directories, timers and device/model authorities.
+- [x] Verify backend automatic rollback and subsequent forward activation after correcting child-scope output readback; preserve every attempt and original row. Observe later successful ordinary acquisition/publisher invocations and unchanged selected source bytes, separately from explicit starts.
+- [x] Retain the complete two-row shared-publication database snapshot at its observed clock with matching original state files, exact hashes/copies and parent identities, through a bounded read-only repeatable-read transaction without lifecycle inference or collection.
+- [ ] Observe the hourly quality timer, qualify full paired UI/backend rollback and forward recovery, integrate continuing database roots into retention tracking, and complete full consumer/retirement/remaining S00–S22 acceptance.

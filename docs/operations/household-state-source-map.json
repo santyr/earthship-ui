@@ -1241,5 +1241,36 @@
       "Bind analytics publication parents in retained consumer roots",
       "Complete all remaining full-plan requirements"
     ]
+  },
+  "analytics_operational_rollout_20261101": {
+    "observed_at": "2026-11-01T19:46:14.439070+00:00",
+    "evidence": "artifacts/shared-analytics-20261101.local/rollout-20261101T193121Z",
+    "review": "docs/operations/household-state-analytics-rollout-20261101.md",
+    "ui_revision": "d5a09a1cae52a6a056a80616211b5829394e6b48",
+    "analytics_revision": "bcdb010950e089f26439c8bab064e11c3c37e0fd",
+    "ui_release": "/home/sat/earthship-ui/artifacts/shared-analytics-20261101.local/rollout-20261101T193121Z/ui-d5a09a1cae52",
+    "analytics_release": "/home/sat/earthship-ui/artifacts/shared-analytics-20261101.local/rollout-20261101T193121Z/analytics-bcdb010950e0",
+    "geometry_source_root_preserved": "/home/sat/earthship-ui/artifacts/shared-extended-pv-20261101.local/ui/release-8b8bf26cd816",
+    "services": [
+      "energy-current-forecast-snapshot.service",
+      "energy-ui-publish.service",
+      "energy-data-quality.service"
+    ],
+    "actual_item_schema": "earthship-energy-ui/v6",
+    "same_state_retry_inserted_zero": true,
+    "database_asof_projection_matches_item": true,
+    "operational_forecast_source": "existing_operationalHouseholdState_not_database_polling_phase",
+    "cold_browser_pages": 12,
+    "live_browser_viewports": 2,
+    "frontend_applicability_tests": 132,
+    "ordinary_acquisition_and_publisher_observed": true,
+    "quality_explicit_run_severity": "Routine",
+    "quality_natural_pending": true,
+    "paired_backend_recovery_exercised": true,
+    "paired_ui_recovery_exercised": false,
+    "database_root_snapshot_rows": 2,
+    "database_root_snapshot_sha256": "71146934fcc936460153b44a72a5fa9598ab9304d922e1255cde3a47f7996a8c",
+    "ongoing_retention_integration_complete": false,
+    "complete_shared_state_plan": false
   }
 }
