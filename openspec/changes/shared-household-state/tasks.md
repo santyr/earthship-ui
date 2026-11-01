@@ -908,3 +908,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Qualify all 16,123 physical signatures in the supplied 17,588-node composition: 2,000 recognized immutable archive paths, 14,123 protected external files and 1,465 virtual nodes, in 2.227 seconds under unchanged resource limits. Retain effective unit readback and exact source/scope proofs; production unchanged.
 - [x] Pass 116 covering checks for immutable/control distinction, lock/file identity, private modes, aliases/hardlinks, overlapping roots and ordinary unrelated publication without inventing complete inventory or archive lifetimes.
 - [ ] Complete actual collection authority and live consumer/domain roots, reader lease/commit semantics, approved lifecycle and collection/recovery; investigate remaining historical provenance and unclassified evidence, and finish every other full-plan requirement.
+
+## Installed JavaScript module boundary
+
+- [x] Capture the installed scripting add-on, three bundled JavaScript modules and 28 class constant pools within existing source bounds, with an identical framework-cache copy and read-only add-on/service configuration evidence; do not load target code or infer selected in-memory objects.
+- [x] Revalidate actual current rule/application captures: all 44 rule objects and eleven JavaScript files unchanged. Link the two bundled Item API Proxy exports and record the five native runtime imports, preserving exact source/parser/extractor evidence.
+- [x] Review supported Proxy shorthand/alias/destructuring access in 38 parsed sources (39 total): zero shorthand candidates and 122 possible getItem API calls. Pass 124 Python checks and non-executing Node self-checks; retain incomplete-flow/loaded-object/retirement qualifications explicitly.
+- [ ] Close assignment-sensitive and interprocedural receiver flow, native runtime bridges and actual loaded-object/artifact/API/service consumers; complete full consumer/migration/retirement acceptance and every remaining full-plan requirement.
