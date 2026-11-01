@@ -292,3 +292,57 @@ class CycleSourceCollector:
             owner_bindings=dict(before=before,after=after),automatic_actuation=False)
         if len(canonical(result))>1048576:raise ValueError('bounded cycle source originals required')
         check();return result
+
+
+def read_utc_thermal_receipt(transport,settings,item,state,*,since,until,guard,connection_factory=None):
+    """Original fixed-table UTC receipt; no inference or publication authority.
+
+    This cycle adapter leaves the fitted model's immutable I/O runtime intact.
+    JDBC REST's offset-free local bounds cannot distinguish the early DST fold.
+    All original window, row, byte, request and retry limits remain unchanged.
+    """
+    from datetime import datetime,timedelta,timezone
+    from thermal_model.installed_shade_live_inputs import TelemetryTransport,MAX_RESPONSE_BYTES,MAX_TOTAL_BYTES
+    from thermal_model.forcing_capture import _canonical
+    from thermal_model.graduation_policy import _utc
+    from thermal_model.replay_budget import remaining_budget,check_shared_budget
+    from hourly_temperature_runtime import read_db_config
+    tables={'Thermal_OriginalForecast_JSON':('item0665',665),'Thermal_Model_JSON':('item0610',610)}
+    if not isinstance(transport,TelemetryTransport) or item not in tables or not isinstance(state,str) or len(state.encode())>=16384:
+        raise ValueError('fixed bounded thermal receipt required')
+    since,until=map(_utc,(since,until));start=since.replace(microsecond=since.microsecond//1000*1000)
+    if not start<=until or until-start>timedelta(minutes=2):raise ValueError('bounded actual publication receipt interval required')
+    guard();timeout=remaining_budget(min(transport.budget.begin(),transport.budget.remaining()));guard()
+    path=Path(settings['native_db_config']);before=_private_file(path,4096)
+    config=read_db_config(str(path))
+    if _private_file(path,4096)!=before:raise ValueError('receipt reader configuration changed')
+    if connection_factory is None:
+        from psycopg2 import connect
+        connection_factory=connect
+    seconds=max(1,min(3,int(timeout)))
+    connection=connection_factory(**config,connect_timeout=seconds,application_name='earthship_native_receipt',
+        options='-c default_transaction_read_only=on -c timezone=UTC -c statement_timeout='+str(seconds*1000))
+    try:
+        connection.set_session(readonly=True,isolation_level='REPEATABLE READ',autocommit=False)
+        table,identifier=tables[item]
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT time,value FROM '+table+' WHERE time >= %s::timestamptz AND time <= %s::timestamptz '
+                'AND EXISTS (SELECT 1 FROM items WHERE itemid='+str(identifier)+' AND itemname=%s) ORDER BY time ASC LIMIT 33',(start,until,item))
+            original=cursor.fetchmany(33)
+        if len(original)>32:raise ValueError('bounded actual persisted rows required')
+        rows=[];epoch=datetime(1970,1,1,tzinfo=timezone.utc)
+        for at,value in original:
+            at=_utc(at)
+            if not start<=at<=until or not isinstance(value,str) or len(value.encode())>=16384:raise ValueError('bounded original UTC publication required')
+            delta=at-epoch;milliseconds=delta.days*86400000+delta.seconds*1000+delta.microseconds//1000
+            rows.append(dict(time=milliseconds,state=value))
+        size=len(_canonical(dict(data=rows)));transport.total+=size
+        if size>MAX_RESPONSE_BYTES or transport.total>MAX_TOTAL_BYTES:raise ValueError('bounded telemetry response required')
+        expected=loads(state);selected=[dict(item=item,**r) for r in rows if _canonical(loads(r['state']))==_canonical(expected)]
+        check_shared_budget();transport.budget.remaining();guard()
+        if _private_file(path,4096)!=before:raise ValueError('receipt reader configuration changed')
+        if len(selected)!=1:raise ValueError('one exact actual persisted publication required')
+        return selected[0]
+    finally:
+        try:connection.rollback()
+        finally:connection.close()
