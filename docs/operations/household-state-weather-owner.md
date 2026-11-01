@@ -234,3 +234,21 @@ purges or invokes models. Four monitoring checks passed, including all-bucket
 accounting, exact quota exhaustion, writer contention and missing-lock refusal.
 This observer is source-only, without a new timer or service. Dependency-aware
 retention lifecycle and full S20 monitoring remain incomplete.
+
+
+## Existing result-owner integration (source only)
+
+The component worker CLI now appends `shared_archive_health` to its existing
+`last-result.json` after the publication opportunity whenever a shared store is
+configured. It uses that store's actual configured quota. No second timer,
+service, state pointer or numerical calculation is added. Busy/unreadable archive
+inspection remains a separate unavailable health sample and cannot change the
+confirmed component/shared publication status. Without shared-store selection,
+the original result path remains unchanged.
+
+All 27 affected worker/monitoring checks passed in 0.93 seconds through the
+unchanged resource wrapper. The initial run lacked the existing Solar_PV import
+path and failed imports; the corrected complete workload passed without test
+removal or limit changes. These source changes require a new runtime profile and
+immutable worker selection before natural result-file health can be claimed.
+The operational worker remains storage release 372f8ae.
