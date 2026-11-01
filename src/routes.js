@@ -2,6 +2,7 @@
 import { writable } from 'svelte/store';
 
 export const ROUTES = ['home', 'energy', 'weather', 'earthship', 'shades', 'controls'];
+export const READ_ONLY_SUMMARY_ROUTE = 'shared-summary';
 const DEFAULT_ROUTE = 'home';
 
 // Pure: hash string -> route name. Unknown/empty hash falls back to default.
@@ -11,6 +12,7 @@ export function parseHash(hash) {
     .trim()
     .replace(/^#\/?/, '');
   if (name === 'household' || name === 'ventilation') return 'earthship';
+  if (name === READ_ONLY_SUMMARY_ROUTE) return name;
   return ROUTES.includes(name) ? name : DEFAULT_ROUTE;
 }
 
