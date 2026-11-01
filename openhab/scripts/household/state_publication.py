@@ -41,7 +41,7 @@ def _write(path,encoded):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
-def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None):
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True):
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
     from .weather_originals import validate_weather_original,read_weather_original,archive_inventory,retain_under_lock,MAX_ORIGINAL
@@ -72,7 +72,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         if advice_context is not None:
             from .state_advice_originals import prepare_advice_original,advice_confirmation
             advice_original=prepare_advice_original(v,policy_context=advice_context,previous_state=previous,
-                candidate_scenarios=advice_scenarios,capability_registry=advice_capabilities)
+                candidate_scenarios=advice_scenarios,capability_registry=advice_capabilities,baseline_thermal_enabled=advice_baseline_enabled)
             advice_raw=canonical(advice_original);advice_path=root/'advice-originals'/(v['state_id']+'.json')
             try:prior_advice=_private_file(advice_path,128*1024)[0]
             except FileNotFoundError:pass

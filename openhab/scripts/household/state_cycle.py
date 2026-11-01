@@ -117,7 +117,7 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
       computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses,
       **({} if weather_view is None else {'weather':weather_view})))
 
-def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,weather_view=None,weather_status=None,now):
+def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,baseline_thermal_enabled=True,weather_view=None,weather_status=None,now):
     snap=snapshot_from_legacy(record['inputs']['snapshot'],known_at=record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
     current_snap=snap if current_record is None else snapshot_from_legacy(current_record['inputs']['snapshot'],known_at=current_record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
     bundle=None if energy is None else bundle_from_energy(snapshot=snap,energy=energy,plan=record,component=component,profiled=profiled,available_at=available_at,component_required=component_required,weather_view=weather_view,weather_status=weather_status)
@@ -131,7 +131,7 @@ def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_re
             history_references=record_snapshot_facts(current_snap,store=store,available_at=now,guard=history_guard)['references']
         except (OSError,ValueError):history_references={};history_failed=True
     from .advisories import coordinate_advice
-    advice=None if bundle is None else coordinate_advice(snapshot=current_snap,forecast_bundle=bundle,candidate_scenarios=[] if candidate_scenarios is None else candidate_scenarios,capability_registry={} if capability_registry is None else capability_registry,policy={'approved':False} if advisory_policy is None else advisory_policy,previous_report=None if previous_state is None else previous_state.get('advisories'),now=now)
+    advice=None if bundle is None else coordinate_advice(snapshot=current_snap,forecast_bundle=bundle,candidate_scenarios=[] if candidate_scenarios is None else candidate_scenarios,capability_registry={} if capability_registry is None else capability_registry,policy={'approved':False} if advisory_policy is None else advisory_policy,previous_report=None if previous_state is None else previous_state.get('advisories'),now=now,baseline_thermal_enabled=baseline_thermal_enabled)
     state=assemble_household_state(snapshot=current_snap,forecast=bundle,advisories=advice,history={} if history_references is None else history_references,
       applicability={},previous_state=previous_state,now=now)
     if history_failed:
