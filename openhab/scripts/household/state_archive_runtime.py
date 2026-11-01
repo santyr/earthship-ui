@@ -16,7 +16,7 @@ from native_thermal_artifact import LIMITS
 from weather_learning.retained_scenarios import _check_binaries
 from household_observation import _private_file
 
-SCHEMA='earthship-retained-runtime-root-custody/v1'
+SCHEMA='earthship-retained-runtime-root-custody/v2'
 BINARY_LIMIT=128*1024**2
 
 
@@ -100,14 +100,16 @@ def resolve_runtime_roots(custody,*,guard=lambda:None):
     if custody.get('custody_id')!=identity({k:v for k,v in custody.items() if k!='custody_id'}):raise ValueError('original custody identity differs')
     frontier=custody['source_frontier']
     if not isinstance(frontier,list) or len(frontier)>64:raise ValueError('bounded declared runtime frontier required')
-    files=RuntimeFiles(guard);roots=[];stages=[];environments=[]
+    files=RuntimeFiles(guard);roots=[];stages=[];environments=[];unresolved=[]
     for claim in frontier:
         guard()
         if claim['kind']=='numerical_environment':
             env,binaries=claim['environment'],claim['binary_files'];_check_binaries(env,binaries)
             children=[files.add(path,pin,role='original_numerical_binary',maximum=BINARY_LIMIT)['id'] for path,pin in sorted(binaries.items())]
             roots.append(files.group('numerical_environment',identity(claim),children));environments.append(identity(claim));continue
-        if claim['kind']!='native_producer':raise ValueError('unsupported original runtime frontier kind')
+        if claim['kind'] not in ('native_producer','retained_native_copy'):raise ValueError('unsupported original runtime frontier kind')
+        copied=claim['kind']=='retained_native_copy'
+        if copied and (set(claim)!={'kind','reference','original_producer_path_qualified'} or claim['original_producer_path_qualified'] is not False or set(claim['reference'])!={'stage','deployment_sha256'}):raise ValueError('retained copy cannot assert original producer path')
         ref=claim['reference'];stage=Path(ref['stage']);record=verify_stage(stage,expected_deployment_sha256=ref['deployment_sha256'])
         manifest=files.add(stage/'deployment.json',ref['deployment_sha256'],role='native_deployment_manifest',maximum=2*1024**2,private=True)
         if _json(files,stage/'deployment.json')!=record:raise ValueError('verified runtime manifest changed')
@@ -124,7 +126,7 @@ def resolve_runtime_roots(custody,*,guard=lambda:None):
         for name,pin in record['original_bindings'].items():children.append(files.add(name,pin,role='original_deployment_binding',maximum=2*1024**2,private=name!=record['service_file'])['id'])
         for role,reference in record['native_originals'].items():children.append(files.add(reference['path'],reference['sha256'],role='native_'+role,maximum=LIMITS[role],private=True)['id'])
         for name,key in (('cycle.json','cycle_sha256'),('service.conf','dropin_sha256')):children.append(files.add(stage/name,record[key],role='native_stage_contract',maximum=2*1024**2,private=True)['id'])
-        for reference in [*record['model_verification'].values(),record['score_dispatch']]:children.append(files.add(reference['path'],reference['sha256'],role='native_verification_or_dispatch',maximum=2*1024**2,private=True)['id'])
+        for role,reference in [*record['model_verification'].items(),('score_dispatch',record['score_dispatch'])]:children.append(files.add(reference['path'],reference['sha256'],role='native_verification_or_dispatch',maximum=2*1024**2,private=role!='helper')['id'])
         manifest['dependencies']=sorted(set(children))
         if len(manifest['dependencies'])>64:raise ValueError('native manifest graph fanout exceeds bound')
         family_path=stage.parent/'family';family=verify_retained_serving_family(family_path,expected_deployment_sha256=ref['deployment_sha256'],guard=guard)
@@ -143,17 +145,21 @@ def resolve_runtime_roots(custody,*,guard=lambda:None):
             owners=(0,os.getuid());service=_openhab_uid()
             if service is not None and any(Path(path).is_relative_to(root) for root in NATIVE_ROOTS):owners+= (service,)
             children.append(files.add(path,family['native_library_runtime']['libraries'][role],role='native_library_'+role,maximum=16*1024**2,owners=owners)['id'])
-        interpreter=family['interpreter']
-        if 'python_path' in ref and (interpreter['path']!=ref['python_path'] or interpreter['sha256']!=ref['python_sha256']):raise ValueError('original interpreter selection differs')
-        children.append(files.add(interpreter['path'],interpreter['sha256'],role='native_interpreter',maximum=BINARY_LIMIT)['id'])
+        interpreter=family.get('interpreter')
+        if interpreter is None:
+            if not copied or family.get('schema')!='earthship-native-thermal-service-family/v2':raise ValueError('original interpreter binding required')
+            unresolved.append(dict(kind='historical_interpreter_binding_unrecorded',stage=str(stage),deployment_sha256=ref['deployment_sha256'],original_producer_path_qualified=False))
+        else:
+            if 'python_path' in ref and (interpreter['path']!=ref['python_path'] or interpreter['sha256']!=ref['python_sha256']):raise ValueError('original interpreter selection differs')
+            children.append(files.add(interpreter['path'],interpreter['sha256'],role='native_interpreter',maximum=BINARY_LIMIT)['id'])
         family_node['dependencies']=sorted(set(children))
         if len(family_node['dependencies'])>64:raise ValueError('retained family graph fanout exceeds bound')
-        roots.append(files.group('native_producer',identity(ref),[manifest['id'],family_node['id']]))
+        root=files.group(claim['kind'],identity(ref),[manifest['id'],family_node['id']]);roots.append(root)
         if verify_stage(stage,expected_deployment_sha256=ref['deployment_sha256'])!=record:raise ValueError('native runtime changed after capture')
-        stages.append(dict(stage=str(stage),deployment_sha256=ref['deployment_sha256'],artifact_sha256=record['artifact_sha256'],runtime_sha256=record['runtime_sha256'],source_files=len(source_ids)))
+        stages.append(dict(stage=str(stage),deployment_sha256=ref['deployment_sha256'],artifact_sha256=record['artifact_sha256'],runtime_sha256=record['runtime_sha256'],source_files=len(source_ids),root=root,source_kind=claim['kind'],interpreter_declared=interpreter is not None,original_producer_path_qualified=False if copied else None))
     files.verify()
     result=dict(schema=SCHEMA,parent_custody_id=custody['custody_id'],roots=sorted(set(roots)),objects=sorted(files.rows.values(),key=lambda r:r['path']),
         groups=sorted(files.groups.values(),key=lambda r:r['id']),directories=files.directories,interpreter_aliases=sorted(files.aliases.values(),key=lambda r:r['path']),stages=stages,
-        environments=sorted(environments),total_bytes=files.total,declared_runtime_frontier_resolved=True,numerical_original_replay_qualified=False,
+        environments=sorted(environments),total_bytes=files.total,declared_files_custody_resolved=True,declared_runtime_frontier_resolved=not unresolved,unresolved_runtime_dependencies=unresolved,numerical_original_replay_qualified=False,
         global_consumer_roots_qualified=False,execution_authorized=False,automatic_actuation=False)
     result['runtime_custody_id']=identity(result);return loads(canonical(result))
