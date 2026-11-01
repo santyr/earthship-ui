@@ -141,3 +141,20 @@ complete publication custody, geometry-cache ownership, extended selected PV,
 external consumer inventory and producer retirement remain open. The independent
 daily publisher is still needed and has not been disabled. This rollout does not
 complete S00–S22, Q01–Q34, or the full shared-state plan.
+
+## First natural selected-state outcome record
+
+The normal 10:55:04–10:55:07 UTC opportunity retained the first selected-policy
+09:00–10:00 outcome hour. Score
+03b9eda1ea742d36af2354201d57a5f694b0e872479451ee28735918afbec29d
+uses the original 08:55:15 forecast and 08:56:10.110089 confirmed publication,
+state fc66b2c4db58eeb4faa7212ae3f192147ed17ffb6aa9cbeef0ff21cd18f328c2.
+Full original input/power replay and all 32 retained runtime source files passed
+at 11:10:06; original literal bytes were unchanged. Read-only SQLite checks
+confirmed the hour exists only in selected_hours. The live performance API now
+serves v3 with a distinct selected cohort and unavailable raw-model baseline.
+All twelve bins were low-generation exclusions, with zero eligible pairs and
+null metrics. This verifies prospective custody, execution and record replay,
+not eligible accuracy or physical/model-skill qualification. Original inputs,
+score, power and journals plus FIRST_SELECTED_NATURAL_VERIFICATION.json remain
+in the rollout directory. Extended coverage and full retirement gates stay open.

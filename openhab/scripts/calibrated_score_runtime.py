@@ -47,22 +47,85 @@ def require_producer_binding(replay,root,*,component=False):
     if actual!=Path(root)/'openhab/scripts'/('component_household_receipt.py' if component else 'household_calibrated_energy.py'):raise ValueError('numerical replay bound to a different producer')
 
 
-def producer_roots():
+def equivalent_root_identity(root):
+    """Exact bounded full-file closure, including configuration, without imports."""
+    from household.codec import identity
+    root=Path(root);pending=[root];manifest={};directories=[];files=[];entries=0;total=0
+    def signature(info):return (info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+    if not root.is_absolute() or root.resolve()!=root:raise ValueError('resolved original equivalent root required')
+    private_root=stat.S_IMODE(root.lstat().st_mode)&0o077==0
+    while pending:
+        directory=pending.pop();info=directory.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or
+            info.st_mode&0o022 and (directory==root or not private_root)):
+            raise ValueError('owned protected equivalent root required')
+        directories.append((directory,signature(info)))
+        with os.scandir(directory) as stream:
+            for entry in stream:
+                entries+=1
+                if entries>1000:raise ValueError('bounded equivalent source closure required')
+                path=Path(entry.path);before=path.lstat()
+                if stat.S_ISDIR(before.st_mode):pending.append(path);continue
+                if (not stat.S_ISREG(before.st_mode) or before.st_uid!=os.getuid() or before.st_mode&0o022 or
+                    not 0<=before.st_size<=1024**2 or path.resolve()!=path):
+                    raise ValueError('original equivalent source/configuration file required')
+                fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+                try:
+                    opened=os.fstat(fd)
+                    if signature(opened)!=signature(before):raise ValueError('equivalent source changed before read')
+                    with os.fdopen(fd,'rb',closefd=False) as f:raw=f.read(1024**2+1)
+                    if len(raw)!=before.st_size or signature(os.fstat(fd))!=signature(before) or signature(path.lstat())!=signature(before):
+                        raise ValueError('equivalent source changed during read')
+                finally:os.close(fd)
+                total+=len(raw)
+                if total>16*1024**2:raise ValueError('bounded equivalent source bytes required')
+                manifest[str(path.relative_to(root))]=sha256(raw).hexdigest();files.append((path,signature(before)))
+    if not manifest or any(signature(p.lstat())!=sig for p,sig in directories+files):
+        raise ValueError('original equivalent closure changed')
+    return identity(manifest)
+
+
+def _registry_config():return Path.home()/'.config/earthship-weather'
+
+
+def _producer_records():
     from household_observation import _private_file
-    result=[];config=Path.home()/'.config/earthship-weather'
+    result=[];aliases={};config=_registry_config();original=None
     try:
-        value=json.loads(_private_file(config/'calibrated-producers.json',32768)[0])
-        if set(value)!={'schema','roots'} or value['schema'] not in ('earthship-calibrated-producers/v1','earthship-calibrated-producers/v2') or not isinstance(value['roots'],list) or len(value['roots'])>32:raise ValueError('bounded explicit producer registry required')
-        # v1 retains its original fixed interpreter. v2 entries explicitly pin
-        # each producer independently; the shared runtime.env is not changed.
-        if value['schema']=='earthship-calibrated-producers/v1' and any(not isinstance(r,str) for r in value['roots']):raise ValueError('original v1 producer roots required')
-        result.extend(value['roots'])
-    except FileNotFoundError:pass
+        registry=config/'calibrated-producers.json';original=_private_file(registry,32768);value=json.loads(original[0])
+        version=value.get('schema') if isinstance(value,dict) else None
+        if (not isinstance(value,dict) or set(value)!={'schema','roots'} or version not in tuple('earthship-calibrated-producers/v'+str(i) for i in (1,2,3)) or
+            not isinstance(value['roots'],list) or len(value['roots'])>32):raise ValueError('bounded explicit producer registry required')
+        if version=='earthship-calibrated-producers/v1' and any(not isinstance(r,str) for r in value['roots']):raise ValueError('original v1 producer roots required')
+        names=set();alias_rows=[]
+        for row in value['roots']:
+            if version!='earthship-calibrated-producers/v3':result.append(row);continue
+            fields={'root','python_path','python_sha256'}
+            if not isinstance(row,dict) or set(row) not in (fields,fields|{'equivalent_roots','source_identity'}):
+                raise ValueError('closed equivalent producer authority required')
+            ref={k:row[k] for k in fields};name=row['root']
+            if not isinstance(name,str) or name in names:raise ValueError('unique canonical producer root required')
+            names.add(name);result.append(ref)
+            if 'equivalent_roots' in row:
+                extra=row['equivalent_roots'];pin=row['source_identity']
+                if (not isinstance(extra,list) or not 1<=len(extra)<=32 or any(not isinstance(n,str) for n in extra) or
+                    not isinstance(pin,str) or len(pin)!=64 or any(c not in '0123456789abcdef' for c in pin)):
+                    raise ValueError('bounded identified equivalent roots required')
+                alias_rows.append((ref,extra,pin))
+        for ref,extra,pin in alias_rows:
+            if equivalent_root_identity(ref['root'])!=pin:raise ValueError('canonical equivalent source changed')
+            for alias in extra:
+                if alias in names or len(aliases)>=32:raise ValueError('unique bounded interpreter aliases required')
+                if equivalent_root_identity(alias)!=pin:raise ValueError('alias source/configuration differs from canonical authority')
+                names.add(alias);aliases[alias]=ref
+        if _private_file(registry,32768)!=original:raise ValueError('producer registry changed during read')
+    except FileNotFoundError:
+        if original is not None:raise ValueError('registered equivalent source or registry disappeared') from None
     try:
         text=_private_file(config/'calibrated-energy.env',16384)[0].decode()
         for line in text.splitlines():
             key,sep,value=line.partition('=')
-            if key=='EARTHSHIP_CALIBRATED_ENERGY_ROOT':result.append(value.strip().strip('\"\''))
+            if key=='EARTHSHIP_CALIBRATED_ENERGY_ROOT':result.append(value.strip().strip('"\''))
     except FileNotFoundError:pass
     result.append(str(Path(__file__).resolve().parents[2]));paths=[]
     for value in result:
@@ -72,14 +135,22 @@ def producer_roots():
         else:p=Path(value)
         if not p.is_absolute() or p.resolve()!=p:raise ValueError('resolved retained producer root required')
         if not any(p==Path(r['root'] if isinstance(r,dict) else r) for r in paths):paths.append(value)
-    return paths
+    return paths,aliases
 
+
+def producer_roots():
+    """At most 32 canonical registry authorities; aliases add no numerical search."""
+    return _producer_records()[0]
 
 
 def producer_interpreter(root,*,roots=None):
     root=Path(root)
-    for ref in producer_roots() if roots is None else roots:
-        if not isinstance(ref,dict) or Path(ref['root'])!=root:continue
+    if roots is None:records,aliases=_producer_records()
+    else:records,aliases=roots,{}
+    selected=next((ref for ref in records if isinstance(ref,dict) and Path(ref['root'])==root),None)
+    if selected is None:selected=aliases.get(str(root))
+    if selected is not None:
+        ref=selected
         if set(ref)!={'root','python_path','python_sha256'}:raise ValueError('closed original producer interpreter required')
         path=Path(ref['python_path'])
         if not path.is_absolute() or path.parent.resolve()!=path.parent:raise ValueError('resolved original producer interpreter required')
@@ -88,6 +159,7 @@ def producer_interpreter(root,*,roots=None):
             raise ValueError('original producer interpreter bytes differ')
         return str(path)
     return '/usr/bin/python3'
+
 
 
 def model_operation(*,producer_root,mode,inputs,state,deadline,guard):
