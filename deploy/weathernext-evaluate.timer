@@ -2,7 +2,7 @@
 Description=Hourly prospective WeatherNext outcome assessment
 
 [Timer]
-OnCalendar=*-*-* *:52:00
+OnCalendar=*-*-* *:52:00 UTC
 RandomizedDelaySec=30
 Persistent=true
 Unit=weathernext-evaluate.service

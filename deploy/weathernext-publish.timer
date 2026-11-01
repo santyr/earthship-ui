@@ -3,7 +3,7 @@ Description=Earthship reviewed WeatherNext publication cadence
 
 [Timer]
 OnBootSec=5min
-OnCalendar=*-*-* *:47:00
+OnCalendar=*-*-* *:47:00 UTC
 Unit=weathernext-publish.service
 
 [Install]
