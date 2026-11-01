@@ -443,5 +443,191 @@
       "manual_runtime_crosscheck": "all ten manually reviewed Item identities agree",
       "classification": "candidate analysis only; does not establish all writer/consumer coverage"
     }
-  ]
+  ],
+  "installed_file_observation": {
+    "checked_at": "2026-11-01T05:20:58.562814+00:00",
+    "evidence": "artifacts/shared-installed-files-20261101.local/INSTALLED_FILES.json",
+    "files": 30,
+    "retained_sources": 27,
+    "retained_bytes": 98578,
+    "application_js": [
+      {
+        "path": "/etc/openhab/automation/js/astro-forecast-context.js",
+        "sha256": "ddc0ce7a744e181fc88673e7533474f509efdef9ea9519e08f2091381e2445cc",
+        "role": "observational solar geometry context owner",
+        "matching_captured_rule_uids": [
+          "hex_astro_forecast_context"
+        ],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/battery-icon.js",
+        "sha256": "bc6c0954b232902d4b5af444b6381cf5c8ea4af062aa5a12b8195de364729b45",
+        "role": "telemetry presentation owner",
+        "matching_captured_rule_uids": [
+          "UpdateBatteryIcon"
+        ],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/bedroom-temperature.js",
+        "sha256": "a09a9c6f44cecbc3b7b9a02eea9da91a9494908a64f10a82d98b9ba74b91e7e3",
+        "role": "temperature observation owner",
+        "matching_captured_rule_uids": [
+          "hex_bedroom_temperature"
+        ],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/bitcoin-24h-change.js",
+        "sha256": "41893bdbd9eeefb60fab2ffa5bbe12c49ebc1c0f09e91176d285c02d9d719391",
+        "role": "market display owner outside forecast migration",
+        "matching_captured_rule_uids": [
+          "hex_btc_24h_change"
+        ],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/earthship-sensor-supervision.js",
+        "sha256": "a834cc0c16767f3e5d16e6b3bc3baf7e6ed8d723928f710ea203d9e7900a6c0e",
+        "role": "observation health owner",
+        "matching_captured_rule_uids": [
+          "earthship_sensor_supervision"
+        ],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/shade-provider-history.js",
+        "sha256": "9ce4e407a416484b051849f4e003e8f8c5bd1a4c2d109dfd624822b7d2932c76",
+        "role": "empty prepared registration factory; not physical shade feedback",
+        "matching_captured_rule_uids": [],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/shade-recommendation-policy.js",
+        "sha256": "4b275b6ba63e72d52f2a405b20fafdbfc664acecbf42e8bbccdc538a17205d6c",
+        "role": "persisted recommendation preference owner; no motor commands",
+        "matching_captured_rule_uids": [
+          "hex_shade_recommendation_policy"
+        ],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/sky-condition-calculator.js",
+        "sha256": "6921170816d665062ff934c7a3e1b371b6ed565d35c081ec89ff4338859b4320",
+        "role": "current observed-sky classifier",
+        "matching_captured_rule_uids": [
+          "sky-condition-calculator"
+        ],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/south-planter-fan.js",
+        "sha256": "bc269d77427c1fcf197844345992c30a240c7ca9922dbd984f035efa0373dedf",
+        "role": "existing protected SoC/daylight fan control owner retained",
+        "matching_captured_rule_uids": [
+          "hex_south_planter_fan"
+        ],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/temperature-highlow-24h.js",
+        "sha256": "4c6c32a4847c93792f9748028ad8d53ac7116bc837a385544b7523fcd5c62297",
+        "role": "observed temperature history summary owner",
+        "matching_captured_rule_uids": [
+          "temp-highlow-24h"
+        ],
+        "runtime_loaded_bytes_proven": false
+      },
+      {
+        "path": "/etc/openhab/automation/js/update_days_until_season.js",
+        "sha256": "d101eff0c4acf86ad900637e28cc7b30c1cf1185c5b3bcd116bef65e2114ed36",
+        "role": "astronomical calendar display owner",
+        "matching_captured_rule_uids": [
+          "update_days_until_season"
+        ],
+        "runtime_loaded_bytes_proven": false
+      }
+    ],
+    "exclusions": [
+      {
+        "path": "/etc/openhab/scripts/nak",
+        "bytes": 39678680,
+        "reason": "outside_existing_file_hash_budget"
+      }
+    ],
+    "complete": false
+  },
+  "configured_openhab_ui_observation": {
+    "checked_at": "2026-11-01T05:22:28.099023+00:00",
+    "evidence": "artifacts/shared-installed-files-20261101.local/UI_CONFIG_INVENTORY.json",
+    "source_files": [
+      {
+        "path": "/var/lib/openhab/jsondb/uicomponents_ui_page.json",
+        "sha256": "4855bae185da9d995e8cf39fbd0d75d03eabc6c264c607ffd4696271327a6487",
+        "components": 12
+      },
+      {
+        "path": "/var/lib/openhab/jsondb/uicomponents_ui_widget.json",
+        "sha256": "15154734f3746333c86724fbafb3600810b2766c3154056d53c238eabcbb62f4",
+        "components": 4
+      },
+      {
+        "path": "/var/lib/openhab/jsondb/uicomponents_ui_blocks.json",
+        "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "components": 0
+      }
+    ],
+    "referencing_components": [
+      {
+        "source": "uicomponents_ui_page.json",
+        "component": "earthship",
+        "references": [
+          "Forecast_Daily_High",
+          "Forecast_Tomorrow_High",
+          "Forecast_Tomorrow_Low",
+          "Thermal_Advisory"
+        ]
+      },
+      {
+        "source": "uicomponents_ui_page.json",
+        "component": "page_69e95753c4",
+        "references": [
+          "Forecast_Daily_High",
+          "Forecast_Daily_Low",
+          "Forecast_Daily_PrecipProbMax",
+          "Forecast_Daily_UVIndex",
+          "Forecast_Temp",
+          "Forecast_Tomorrow_High",
+          "Forecast_Tomorrow_Low",
+          "Forecast_Tomorrow_PrecipProb"
+        ]
+      },
+      {
+        "source": "uicomponents_ui_page.json",
+        "component": "page_a7cb064d99",
+        "references": [
+          "BMS_TimeToDischarge_Smoothed",
+          "BMS_TimeToFull_Min",
+          "BMS_TimeToFull_Smoothed",
+          "Forecast_PV_Error_7d",
+          "Forecast_Trough_Error_7d",
+          "Predicted_PV_Today_kWh",
+          "Predicted_SoC_Trough_Tomorrow"
+        ]
+      },
+      {
+        "source": "uicomponents_ui_widget.json",
+        "component": "battery-metrics-vertical",
+        "references": [
+          "BMS_TimeToDischarge_Smoothed",
+          "BMS_TimeToFull_Min",
+          "BMS_TimeToFull_Smoothed"
+        ]
+      }
+    ],
+    "classification": "current JSONDB configuration; rendered/selected use not proven",
+    "rendered_use_proven": false,
+    "migration_complete": false
+  }
 }

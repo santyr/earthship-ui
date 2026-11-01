@@ -610,3 +610,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Refine private parser function-scope identities; include NightLoad source without execution. Record 85 getItem calls, 78 supported-subset candidate resolutions and seven residual calls, all now covered by scoped SouthOutlet/NightLoad argument reviews.
 - [x] Review NightLoad own-key device validation, fixed override matrices and helper/provider lookups; retain the protected owner and existing authority without changing a rule or sending a command.
 - [ ] Complete remaining operation/mutation/import and file-script/widget/API/producer consumer inventory, then migrate actual forecast consumers and qualify retirement. These source reviews do not complete the full inventory.
+
+## Installed file and MainUI consumer coverage
+
+- [x] Capture 30 installed file entries and 27 text originals/98,578 bytes under existing bounds; retain protected sources privately via read-only administrative access, without permission/runtime changes. Record oversized utility exclusion explicitly rather than raising bounds.
+- [x] Classify eleven application-JavaScript files, crossmatch ten registration IDs, and preserve loaded-byte uncertainty. Retain planter-fan control and shade-policy/provider boundaries without inferring physical commissioning.
+- [x] Capture three current UI JSONDB sources/16 configured components; identify three legacy forecast/runtime pages and one runtime widget as additional compatibility consumers. Preserve configured versus selected/rendered distinctions.
+- [ ] Verify MainUI selection/rendered use and referenced Item freshness/semantics; migrate or explicitly qualify compatibility before retirement. Complete remaining imports, dynamic expressions, API/artifact and producer coverage.
