@@ -172,11 +172,16 @@ export function buildHistoryOption({
     }
   });
 
+  const multidaySoc = socForecast?.schema === 'earthship-shared-storage-display/v2'
+    && socForecast.source === 'shared_selected_baseline' && socForecast.horizonHours === 72
+    && socForecast.horizonEndMs === socForecast.issuedAtMs + 72 * 3600000
+    && ['stateId', 'bundleId', 'productId'].every(key => /^[a-f0-9]{64}$/.test(socForecast[key] ?? ''));
+  const legacySoc = socForecast && socForecast.schema === undefined && socForecast.horizonHours === undefined;
   const showSocForecast = series.some(source => source.name === 'BMS_SOC')
     && socForecast && Number.isFinite(socForecast.issuedAtMs)
     && socForecast.issuedAtMs <= nowMs && socForecast.validUntilMs > nowMs
-    && socForecast.validUntilMs - socForecast.issuedAtMs === 15 * 60000
-    && Array.isArray(socForecast.points) && socForecast.points.length === 25
+    && socForecast.validUntilMs > socForecast.issuedAtMs && socForecast.validUntilMs - socForecast.issuedAtMs <= 15 * 60000
+    && Array.isArray(socForecast.points) && (multidaySoc && socForecast.points.length === 73 || legacySoc && socForecast.points.length === 25)
     && socForecast.points.every((point, i) => Array.isArray(point) && point.length === 2
       && point[0] === socForecast.issuedAtMs + i * 3600000
       && Number.isFinite(point[1]) && point[1] >= 0 && point[1] <= 100);
@@ -186,6 +191,18 @@ export function buildHistoryOption({
       socForecast.points.map(([time, value]) => [time, value, value]),
       { dashed: true },
     ));
+  }
+
+  const socValues = series.length && series.every(source => source.name === 'BMS_SOC')
+    ? renderedSeries.flatMap(source => source.data.map(point => point[1])).filter(Number.isFinite) : [];
+  let socRange = {};
+  if (socValues.length) {
+    let low = Infinity, high = -Infinity;
+    for (const value of socValues) { low = Math.min(low, value); high = Math.max(high, value); }
+    if (low >= 0 && high <= 100) {
+      const padding = Math.max(1, (high - low) * 0.05);
+      socRange = { min: Math.max(0, low - padding), max: Math.min(100, high + padding) };
+    }
   }
 
   return {
@@ -208,6 +225,7 @@ export function buildHistoryOption({
     yAxis: {
       type: 'value',
       scale: true,
+      ...socRange,
       axisLine: echartsTheme.valueAxis.axisLine,
       axisLabel: echartsTheme.valueAxis.axisLabel,
       splitLine: echartsTheme.valueAxis.splitLine,

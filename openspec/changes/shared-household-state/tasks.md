@@ -974,3 +974,11 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [ ] Complete versioned consumers, original-cycle receipt/registry integration, horizon-specific matured outcome/error reporting and chronological storm/charge comparison; select supported capabilities only after promotion/rollback gates. Keep thermal/taper/action effects unsupported where evidence is absent and complete every remaining full-plan requirement.
 
 - [x] Observe five ordinary hourly jobs after the UTC correction: weather ingestion, daily PV, weather publication, capabilities and evaluation all exit 0 with selected UTC calendars. Retain NATURAL_HOURLY.json; sensitivity/quality post-selection invocations remain separate.
+
+## S18 horizon-aware readers and matched outcome source
+
+- [x] Add explicit versioned 72-hour display support with 73 exact targets and common state/bundle/product IDs. Retain old 24-hour display shape, expiry, dynamic SoC scaling and independent thermal horizon; reject malformed or future products.
+- [x] Fix rolling capture aggregation to require exactly the selected next-24-hour coverage; keep missing capture unavailable and original eight PV periods.
+- [x] Add source-bound 1/6/12/24/48/72-hour outcome arithmetic using existing atomic BMS and qualified AC-hour contracts, matching epochs/configuration and separately identifying prospective/retrospective availability cohorts. Preserve no-promotion/no-actuation authority.
+- [x] Pass 105 affected frontend and 69 backend checks, plus all four old/new horizon tablet browser cases; inspect/retain modal/energy screenshots and one-state-fetch/no-mutation/expiry assertions.
+- [ ] Complete cold reader release/live verification, actual source-bound cycle/registry integration, matured outcome qualification and chronological comparisons, then the remaining promotion/rollback/full-plan gates.

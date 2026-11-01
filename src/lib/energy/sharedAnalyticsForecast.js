@@ -3,6 +3,7 @@ import {wireTree} from '../household/stateIntegrity.js';
 import {sha256Fallback} from '../household/stateSha256.js';
 import {selectForecastProduct} from '../household/state.js';
 import {selectedDailyPv} from './selectedDailyPv.js';
+import {sharedStorageForecast} from '../household/stateViews.js';
 
 const check=v=>{if(!v)throw Error('shared_analytics_forecast_invalid');};
 const exact=(v,keys)=>check(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)));
@@ -88,12 +89,16 @@ export function sharedAnalyticsForecast(state,nowMs){
   const p=selectForecastProduct(state,{product:target,nowMs});if(!p||p.temporal_kind!=='point')return null;
   const scoped=name==='storage'?p.entity_id==='battery_bank'&&p.physical_scope==='nominal_storage'&&p.unit==='percent':
    p.unit==='degF'&&(p.entity_id==='hallway'&&p.physical_scope==='model_state'||p.entity_id==='home'&&p.physical_scope==='thermal_model');
-  if(!scoped)return null;
+  if(!scoped||name==='storage'&&!sharedStorageForecast(state,nowMs))return null;
+  const first=Date.parse(p.origin),end=Date.parse(p.horizon_end);
+  if(!p.intervals.length||Date.parse(p.intervals[0].start)!==first||Date.parse(p.intervals.at(-1).end)!==end
+   ||p.intervals.some((r,i)=>!Number.isFinite(r.value)||i>0&&Date.parse(r.start)!==Date.parse(p.intervals[i-1].end)))return null;
   const rows=[...(p.initial_value===null?[]:[{value:p.initial_value,at:p.origin}]),...p.intervals.map(r=>({value:r.value,at:r.end}))];
   if(!rows.length)return null;
   const low=rows.reduce((a,r)=>r.value<a.value?r:a),high=rows.reduce((a,r)=>r.value>a.value?r:a);
   return {product_id:p.product_id,entity_id:p.entity_id,physical_scope:p.physical_scope,unit:p.unit,quality:p.quality,
-   valid_until:p.valid_until,minimum:low.value,minimum_at:low.at,maximum:high.value,maximum_at:high.at};
+   valid_until:p.valid_until,horizon_end:p.horizon_end,horizon_hours:(Date.parse(p.horizon_end)-Date.parse(p.origin))/3600000,
+   minimum:low.value,minimum_at:low.at,maximum:high.value,maximum_at:high.at};
  }
  const pv=valid?selectedDailyPv(state,{nowMs}):null;
  const shared={state_id:state.state_id,snapshot_id:state.snapshot.snapshot_id,bundle_id:b?.bundle_id??null,scenario_id:b?.scenario_id??null,

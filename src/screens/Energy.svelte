@@ -101,7 +101,7 @@
         <div class="hero-footer">
           <span class="hero-soc" style="color: {socColor}">SoC {soc === null ? '—' : Math.round(soc) + '%'}</span>
           {#if socTarget}
-            <span class="hero-trough" title={`${socForecast.basis}. Lowest upcoming SoC in the next 24-hour forecast. Provisional estimate; dashed line shows the forecast.`}>Predicted low SoC {socTarget[1].toFixed(1)}% · {socTargetLabel} · dashed</span>
+      <span class="hero-trough" title={`${socForecast.basis}. Lowest upcoming SoC in the next ${socForecast.horizonHours ?? 24}-hour forecast. Provisional estimate; dashed line shows the forecast.`}>Predicted low SoC {socTarget[1].toFixed(1)}% · {socTargetLabel} · dashed</span>
           {:else}
             <span class="hero-trough">Predicted low SoC unavailable</span>
           {/if}
