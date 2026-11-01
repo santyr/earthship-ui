@@ -1,0 +1,81 @@
+"""Bounded dispatch to a retained candidate's exact source and interpreter.
+
+No observation/provider acquisition, model selection, registry mutation or archive
+write. The caller supplies an explicit original marker pin and private scratch.
+"""
+from pathlib import Path
+from hashlib import sha256
+import os,stat,subprocess,tempfile
+from .codec import canonical,loads,identity
+from .state_archive_multiday import bind_multiday_candidates
+from household_observation import _private_file,_directory
+from household_snapshot import _read
+
+MAX_SCRATCH=16*1024**2
+CHILD=r'''
+from pathlib import Path
+from hashlib import sha256
+import sys,json,resource
+resource.setrlimit(resource.RLIMIT_FSIZE,(2097152,2097152))
+root=Path(sys.argv[1]);sys.path[:0]=[str(root/'openhab/scripts'),str(root/'companion')]
+from household.codec import loads,canonical,identity
+from household.multiday_receipt import replay
+raw=(root/'RECEIPT.json').read_bytes();receipt=loads(raw);result=replay(receipt)
+if canonical(result)!=raw:raise ValueError('original receipt canonical bytes differ')
+manifest=receipt['runtime_manifest'];loaded=[]
+names={Path(k).parts[2].removesuffix('.py') for k in manifest if k.startswith('openhab/scripts/')}
+names.add('earthship_energy')
+for name,module in list(sys.modules.items()):
+ path=getattr(module,'__file__',None)
+ if path and name.split('.')[0] in names:
+  path=Path(path).resolve()
+  if not path.is_relative_to(root):raise ValueError('project import outside retained source')
+  key=path.relative_to(root).as_posix()
+  if key not in manifest or sha256(path.read_bytes()).hexdigest()!=manifest[key]:raise ValueError('unbound retained project import')
+  loaded.append(key)
+print(canonical(dict(receipt_id=receipt['receipt_id'],candidate_id=receipt['candidate']['candidate_id'],runtime_id=identity(manifest),
+ receipt_bytes_sha256=sha256(raw).hexdigest(),original_clocks_and_bytes_equal=True,loaded_project_modules=sorted(set(loaded)))).decode())
+'''
+
+
+def replay_retained_candidate(*,owner_store,marker_path,marker_sha256,interpreter,scratch,timeout_seconds=15,guard=lambda:None):
+    if type(timeout_seconds) is not int or not 1<=timeout_seconds<=20:raise ValueError('bounded retained replay deadline required')
+    workspace=Path(scratch)
+    if not workspace.is_absolute() or workspace.resolve()!=workspace:raise ValueError('resolved private replay scratch required')
+    _directory(workspace);guard()
+    refs=[dict(path=str(marker_path),bytes_sha256=marker_sha256)]
+    binding=bind_multiday_candidates(owner_store=owner_store,markers=refs,guard=guard)
+    marker=loads(_private_file(Path(marker_path),32768)[0])
+    receipt_raw=_private_file(Path(marker['receipt_path']),2*1024**2)[0]
+    receipt=loads(receipt_raw);package=loads(_private_file(Path(marker['runtime_source_path']),16*1024**2)[0])
+    manifest=package['runtime_manifest'];binary=Path(interpreter)
+    if not binary.is_absolute():raise ValueError('absolute pinned replay interpreter required')
+    binary=binary.resolve();info=binary.stat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_mode&0o022 or not info.st_mode&0o111
+            or sha256(_read(binary,64*1024**2)).hexdigest()!=manifest['runtime/python-executable']):
+        raise ValueError('original replay interpreter differs')
+    if sha256(_read(Path('/usr/share/zoneinfo/America/Denver'),262144)).hexdigest()!=manifest['runtime/America-Denver-zoneinfo']:
+        raise ValueError('original replay timezone runtime differs')
+    total=len(receipt_raw)+sum(len(v.encode()) for v in package['sources'].values())+4*1024**2
+    if total>MAX_SCRATCH:raise ValueError('retained replay scratch budget exhausted')
+    with tempfile.TemporaryDirectory(prefix='.multiday-replay-',dir=workspace) as temporary:
+        root=Path(temporary);(root/'RECEIPT.json').write_bytes(receipt_raw);(root/'RECEIPT.json').chmod(0o600)
+        for name,text in package['sources'].items():
+            path=root/name;path.parent.mkdir(parents=True,exist_ok=True,mode=0o700);path.write_bytes(text.encode());path.chmod(0o600)
+        stdout=root/'STDOUT';stderr=root/'STDERR';guard()
+        with stdout.open('xb') as output,stderr.open('xb') as errors:
+            try:
+                completed=subprocess.run([str(binary),'-I','-B','-c',CHILD,str(root)],stdin=subprocess.DEVNULL,stdout=output,stderr=errors,
+                    cwd=root,env={'PATH':'/usr/bin:/bin','PYTHONDONTWRITEBYTECODE':'1','OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1'},timeout=timeout_seconds,check=False)
+            except subprocess.TimeoutExpired:raise ValueError('retained replay deadline elapsed') from None
+        if completed.returncode!=0:raise ValueError('original retained numerical replay failed')
+        result=loads(_read(stdout,32768))
+        expected=dict(receipt_id=receipt['receipt_id'],candidate_id=receipt['candidate']['candidate_id'],runtime_id=identity(manifest),receipt_bytes_sha256=marker['receipt_bytes_sha256'],original_clocks_and_bytes_equal=True)
+        if set(result)!=set(expected)|{'loaded_project_modules'} or any(result[k]!=v for k,v in expected.items()):raise ValueError('retained replay result binding differs')
+        if not isinstance(result['loaded_project_modules'],list) or not result['loaded_project_modules'] or any(k not in package['sources'] for k in result['loaded_project_modules']):raise ValueError('retained replay import binding differs')
+    guard()
+    repeated=bind_multiday_candidates(owner_store=owner_store,markers=refs,guard=guard)
+    if canonical(repeated)!=canonical(binding):raise ValueError('original replay custody changed')
+    if sha256(_read(binary,64*1024**2)).hexdigest()!=manifest['runtime/python-executable']:raise ValueError('replay interpreter changed')
+    return dict(schema='earthship-retained-multiday-replay/v1',**result,retention_id=marker['retention_id'],binding_id=binding['binding_id'],
+        interpreter=str(binary),scratch_cleaned=True,observation_acquisition=False,operational_selection_changed=False,automatic_actuation=False)

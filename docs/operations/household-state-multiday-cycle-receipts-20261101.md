@@ -131,3 +131,31 @@ The operational worker remains on its prior selected source. Remaining work
 includes retained runtime/interpreter dispatch, coordinated worker source/profile
 release and ordinary capture, integration with the continuing archive inventory
 and outcome dispatcher, chronological comparisons and all other full-plan gates.
+
+## Retained-source replay dispatch
+
+`household.multiday_replay` now dispatches an explicitly pinned original marker
+through its validated receipt/source package and exact interpreter bytes. It
+requires private scratch and a 1–20 second child deadline, bounds temporary/output
+bytes, disables bytecode/user-site imports and starts an isolated interpreter.
+The child imports project modules only from the staged retained package, checks
+each loaded project file pin, replays at original clocks and compares complete
+canonical receipt bytes. Interpreter/tzdata pins and original custody are checked
+before/after; disposable scratch is cleaned on success, timeout or child failure.
+No provider/outcome acquisition, registry change, model selection or archive write
+occurs. A missing original runtime refuses rather than using current numerics.
+
+Forty-two dispatcher/receipt/root/ownership tests pass, including an actual
+historical child replay independent of the current parent module, resealed derived
+prediction refusal, changed pins/interpreter/source/scratch refusal and child
+failure cleanup. Evidence is `MULTIDAY_DISPATCH_TESTS_FINAL.log` in the private
+consumer base; the earlier six-check result remains separate.
+
+The reusable dispatcher also replayed both genuine retained generations (v1
+21:55:15 issue and v2 22:00:15 issue) at 22:09:35–37 UTC. Both reproduced exact
+original bytes/clocks with all project imports from their own retained sources;
+all original bytes/metadata stayed unchanged and scratch was empty afterward.
+`dispatch-20261101T220935Z/VERIFICATION.json` and its qualifier retain source and
+child-entry pins plus both runtime/import results. This closes this explicit
+candidate dispatch slice; integration with ordinary outcome scheduling, continuing
+root discovery and selected worker rollout remains separate.
