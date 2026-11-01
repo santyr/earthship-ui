@@ -108,11 +108,12 @@ def prepare_projection(capture,*,code_revision):
     return prepared
 
 
-def project(prepared):
+def project(prepared, *, include_rollout_trace=False):
     """Pure deterministic math; original qualification happened before freezing."""
     if not isinstance(prepared,PreparedProjection):raise ValueError('frozen original thermal context required')
     value=prepared.to_dict()
-    if value['schema'] in NATIVE_SCHEMAS:return _project_native(value)
+    if type(include_rollout_trace) is not bool:raise ValueError('explicit private trace option required')
+    if value['schema'] in NATIVE_SCHEMAS:return _project_native(value,include_rollout_trace=include_rollout_trace)
     initial=value['initial']
     forcings=tuple(InstalledShadeForcing(**{**row,'at':_at(row['at'])}) for row in value['forcings'])
     model=InstalledShadeDynamics(tuple(value['coefficients']))
@@ -126,7 +127,7 @@ def project(prepared):
         original_capture_sha256=value['original_capture_sha256'],initial_mass_semantics='existing_latent_observer_state',
         output=output,executing_runtime_sha256=identity(value['executing_runtime']),action_effects_qualified=False,automatic_actuation=False)
     result['projection_sha256']=identity(result)
-    return result
+    return _with_rollout_trace(value,result,forcings,rolled) if include_rollout_trace else result
 
 
 def _geometry(value):
@@ -243,7 +244,7 @@ def prepare_serving_native_projection(capture,model,*,code_revision,expected_cap
         check_budget=check_budget,capture_validator=verified)
 
 
-def _project_native(value):
+def _project_native(value,*,include_rollout_trace=False):
     from native_thermal_model import NativeInstalledShadeDynamics
     from native_joint_shade import NativeJointShadeDynamics,RULE as JOINT_RULE
     from astro_geometry import _instant
@@ -264,4 +265,15 @@ def _project_native(value):
     result=dict(schema='earthship-household-thermal-projection/v2',snapshot=value['snapshot'],prepared_sha256=value['prepared_sha256'],
         original_capture_sha256=value['original_capture_sha256'],initial_mass_semantics='existing_latent_observer_state',output=output,
         executing_runtime_sha256=identity(value['executing_runtime']),action_effects_qualified=False,automatic_actuation=False)
-    result['projection_sha256']=identity(result);return result
+    result['projection_sha256']=identity(result)
+    return _with_rollout_trace(value,result,forcings,rolled) if include_rollout_trace else result
+
+
+def _with_rollout_trace(value,projection,forcings,rolled):
+    trace=dict(schema='earthship-frozen-thermal-rollout-trace/v1',issue=value['issue'],
+        prepared_sha256=value['prepared_sha256'],artifact_sha256=value['artifact_sha256'],runtime_sha256=value['runtime_sha256'],
+        projection_sha256=projection['projection_sha256'],forcing_times=[row.at.isoformat() for row in forcings],
+        states=[[float(air),float(mass)] for air,mass in rolled.states],automatic_actuation=False)
+    if not 1<=len(trace['states'])==len(trace['forcing_times'])<=1440:raise ValueError('bounded matching thermal rollout trace required')
+    trace['trace_id']=identity(trace)
+    return dict(projection=projection,trace=trace)

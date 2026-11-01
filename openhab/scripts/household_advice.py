@@ -111,6 +111,9 @@ def publish_cycle_advice(*,record,energy,profiled,directory,now,guard,thermal_ca
             if all(key in receipt for key in ('temperatureF','receivedAt','storedAt','validUntil','snapshotSha256')):
                 endpoints.append(dict(target_at=grid_at,actual_f=receipt['temperatureF'],source_received_at=receipt['receivedAt'],source_stored_at=receipt['storedAt'],valid_until=receipt['validUntil'],source_ref=receipt['snapshotSha256'],known_at=capture['published_at'],basis='original_qualified_native_temperature_grid'))
         projections['thermal_evaluation_context']=dict(prepared=prepared,training_end=fit.get('training_end'),concurrent_changes=changes,temperature_outcomes=endpoints,source_ref=prepared['original_capture_sha256'])
+        computed=record.get('output',{}).get('projections',{})
+        if 'thermal_trace' in computed:
+            projections['thermal_evaluation_context'].update(baseline_trace=computed['thermal_trace'],baseline_projection_sha256=computed['thermal']['projection_sha256'])
     # Existing household profiles do not identify an individual task's embedded
     # contribution. Require an original explicit attribution before shifting it.
     try:

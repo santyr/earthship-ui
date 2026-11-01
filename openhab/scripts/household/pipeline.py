@@ -83,13 +83,15 @@ def _projections(snapshot,energy_inputs,thermal_inputs,thermal_runtime,now,horiz
         from .weather_snapshot import WeatherSnapshot
         weather_context=snapshot.weather if isinstance(snapshot,WeatherSnapshot) else None
         products=evaluate_thermal_weather(prepared=thermal_inputs,weather_context=weather_context,
-            runtime_id=runtime_id,cache={},guard=guard)
+            runtime_id=runtime_id,cache={},guard=guard,include_rollout_trace=True)
         if any(row['status']!='available' for row in products.values()):
             raise ValueError('thermal/weather numerical graph unavailable')
         thermal=products['thermal']['value']
         if 'weather' in products:weather=products['weather']['value']
+        thermal_trace=products['thermal_trace']['value']
     elif thermal_runtime is not None:raise ValueError('unexpected thermal runtime context')
     result=dict(energy=energy,thermal=thermal)
+    if thermal_inputs is not None:result['thermal_trace']=thermal_trace
     if weather is not None:result['weather']=weather
     return result
 
