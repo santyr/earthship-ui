@@ -98,3 +98,13 @@ def test_cycle_adapter_uses_exact_original_plan_profile_and_shared_parents():
     changed['receipt_sha256']=identity({k:v for k,v in changed.items() if k!='receipt_sha256'})
     with pytest.raises(ValueError,match='shared cycle parents'):
         prepare_from_cycle(state=state,plan=plan,profiled=changed,clock=lambda:at)
+
+
+def test_retry_preserves_first_confirmed_availability_and_original_marker(tmp_path):
+    from household.multiday_receipt import retain
+    value=receipt();first=clock(value['inputs']['completed_at'])+timedelta(seconds=1)
+    store=tmp_path/'retry';marker=retain(value,store=store,clock=lambda:first,reserve=lambda _:None)
+    paths={str(p):p.read_bytes() for p in store.rglob('*') if p.is_file()}
+    retried=retain(value,store=store,clock=lambda:first+timedelta(hours=1),reserve=lambda _:pytest.fail('retry requires no new archive bytes'))
+    assert retried==marker and retried['available_at']==first.isoformat()
+    assert paths=={str(p):p.read_bytes() for p in store.rglob('*') if p.is_file()}

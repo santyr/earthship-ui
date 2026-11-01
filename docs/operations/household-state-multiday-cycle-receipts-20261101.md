@@ -87,3 +87,47 @@ endpoint/configuration, score, scorer runtime/source copies and verification.
 Score ID: `80fcf83058911ca13861bbf2ebfb9a1844b7e343a8689a23c8de345d9de5992f`. This proves this endpoint comparison and replay,
 not chronological storm coverage, predictive qualification, charging/taper effects
 or operational selection.
+
+## First availability and explicit archive roots
+
+A retention retry could previously create a second v1 marker with a later clock
+for the same receipt. The v2 marker uses a stable receipt-derived filename,
+validates its literal receipt/source custody on retry and returns the original
+availability. It reserves no additional bytes and does not rewrite originals.
+Historical v1 markers remain supported for read-only archive binding; none were
+rewritten or retroactively converted to v2. Conflicting bytes still refuse.
+
+`state_archive_multiday` binds one to sixteen explicitly pinned marker originals
+under the supplied owner. It checks private original bytes, names, identities,
+source-package completeness/hash bindings, state/runtime lineage and availability
+without executing historical code. Its pending-outcome roots protect the receipt
+and source package through the existing planner and custody partition composer.
+Planning freshly reproduces the exact proof, so changed files, permissions,
+aliases or resealed detached roots/nodes cannot establish a retention plan. The
+existing ownership classifier recognizes these immutable suffixes under the
+same owner locks. Recognition supplies no lifecycle, lease or unlink authority.
+
+Final checks: 84 receipt/worker/root/ownership/partition tests pass. The first
+integration attempts correctly refused an unknown root kind and a proof with
+`nodes` instead of the composer's `objects` contract; the adapter was corrected
+to the existing `pending_outcome`/`objects` contract without expanding it. Logs
+are retained as `MULTIDAY_ROOT_TESTS_INITIAL.log`,
+`MULTIDAY_ROOT_TESTS_QUALIFIED.log` and `MULTIDAY_ROOT_TESTS_FINAL.log`.
+
+Read-only binding of the earlier genuine v1 candidate is retained in
+`candidate-roots-20261101T220435Z/`: three originals, 1,084,030 bytes, all retained
+and zero collection candidates. A fresh 22:00:15 issue was retained with the v2
+marker at 22:05:08.744789 UTC in `cycle-receipt-20261101T220507Z/`. Its 59-entry
+source/runtime package cold-replayed exact canonical receipt bytes and clocks;
+all loaded project modules came from retained sources. A genuine later retry at
+22:06:00 returned the original marker, used no new reservation and preserved all
+three original byte/metadata pairs. The separate v2 root/partition qualification
+in `candidate-roots-20261101T220542Z/` protects all 1,087,090 bytes, with zero
+collection candidates. Qualifiers and original reports accompany each artifact
+in the private consumer evidence base. These are frozen private namespace
+qualifications, not a complete live owner census or an authorized collection.
+
+The operational worker remains on its prior selected source. Remaining work
+includes retained runtime/interpreter dispatch, coordinated worker source/profile
+release and ordinary capture, integration with the continuing archive inventory
+and outcome dispatcher, chronological comparisons and all other full-plan gates.

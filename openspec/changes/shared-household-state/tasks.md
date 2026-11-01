@@ -997,3 +997,11 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [ ] Qualify worker source selection, replay dispatch and retention roots; observe ordinary candidate capture, integrate actual outcome dispatch and chronological comparisons, then pass promotion/rollback and all remaining full-plan gates.
 
 - [x] Observe the fully retained 20:55:15 candidate's mature one-hour endpoint with all 166 original runtime pins and companion custody verified; retain actual BMS/configuration/scorer inputs and exact replay. Nominal error -1.7528 pp is worse than hold-initial -1.0 pp; no promotion or multiday accuracy claim follows from this single endpoint.
+
+## S18 candidate first availability and archive dependencies
+
+- [x] Fix retention retries to preserve the first confirmed availability through a stable v2 marker; validate exact original receipt/source bindings and retain v1 originals unchanged.
+- [x] Bind explicitly pinned candidate/receipt/source originals into existing pending-outcome roots, partition reachability and immutable-owner classification under the existing locks, without inference, lifecycle or collection authority.
+- [x] Pass 84 receipt/worker/root/ownership/partition checks, including changed files, aliases, permissions and resealed detached proof refusals. Preserve the initial root-kind/proof-format refusals separately.
+- [x] Qualify real v1 and fresh v2 candidate root graphs; retain every byte and zero collection candidates. Cold-replay the v2 receipt from its saved 59-entry package; verify a real retry preserves first availability and all original byte/metadata pairs with no new archive reservation.
+- [ ] Complete retained interpreter/runtime dispatch, continuing live inventory/root integration, worker source/profile rollout and ordinary capture/outcome operation, then chronological evaluation, promotion/rollback and every other full-plan requirement.
