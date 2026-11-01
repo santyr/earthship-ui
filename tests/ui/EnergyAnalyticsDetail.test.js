@@ -8,6 +8,7 @@ vi.mock('svelte', async () => import(
 
 import EnergyAnalyticsDetail from '../../src/lib/ui/EnergyAnalyticsDetail.svelte';
 import { parseEnergyAnalyticsResult } from '../../src/lib/energy/analyticsResult.js';
+import sharedProjectionFixture from '../fixtures/shared-analytics-projection.json';
 import {
   GENERATED_AT_MS,
   energyAnalyticsFixture,
@@ -199,4 +200,24 @@ it('withholds old relative PV day numbers when the retained Item crosses midnigh
   }
   expect(screen.getByText('15.0 kWh')).toBeTruthy();
   expect(screen.getByText('12.5 kWh')).toBeTruthy();
+});
+
+it('shows the identified shared v6 forecast and withholds expired estimates', async () => {
+  const original=JSON.parse(sharedProjectionFixture.projection);
+  const payload=energyAnalyticsV4Fixture();payload.schema='earthship-energy-ui/v6';payload.generatedAt=original.published_at;
+  payload.forecast={schema:'earthship-shared-analytics-forecast/v1',status:'current',reason:null,projection:sharedProjectionFixture.projection};
+  const parse=at=>parseEnergyAnalyticsResult(JSON.stringify(payload),Date.parse(at));
+  const view=render(EnergyAnalyticsDetail,{result:parse(original.published_at)});
+  await fireEvent.click(screen.getByRole('button',{name:'Open energy analytics details'}));
+  expect(screen.getByText('Predicted low SoC')).toBeTruthy();
+  expect(screen.getByText('Home forecast range')).toBeTruthy();
+  expect(screen.getByText(original.state_id)).toBeTruthy();
+  expect(view.container.textContent).not.toContain('Potential estimate — uncalibrated');
+  expect(view.container.querySelector('form,input,select,textarea')).toBeNull();
+  view.unmount();
+  render(EnergyAnalyticsDetail,{result:parse(original.valid_until)});
+  await fireEvent.click(screen.getByRole('button',{name:'Open energy analytics details'}));
+  expect(screen.queryByText('Predicted low SoC')).toBeNull();
+  expect(screen.queryByText('Home forecast range')).toBeNull();
+  expect(screen.getByText(original.state_id)).toBeTruthy();
 });
