@@ -544,3 +544,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Pass 19 projection/delivery checks, including pointer handoff, transport failure, readback mismatch and expiry during delivery; whitespace check passes.
 - [x] Read OpenHAB at 04:48:42 UTC: the proposed projection Item returns 404 and is not currently installed. Retain this evidence privately; no Item or equipment mutation performed.
 - [ ] Add reviewed app-owned observational Item configuration and qualify the existing owner's bounded transport/install path; then migrate identified consumers and observe natural publication. Helper implementation alone does not complete S19.
+
+## Projection Item and bounded transport
+
+- [x] Prepare one file-owned String Item with autoupdate disabled, no channel binding and observational ownership assigned to the existing shared-state publisher.
+- [x] Reuse existing bounded loopback transport primitives; preflight file ownership/type/tag and channel absence, limit state size to 16 KiB and expose only the fixed Item state update/readback path.
+- [x] Pass 24 transport/delivery/projection checks, including preflight refusal, arbitrary Item refusal, channel refusal, size bounds, exact endpoint method and source-state continuity.
+- [ ] Install/verify Item parser/provider and connect the existing publisher under unchanged budgets; verify natural publication and migrate consumers before S19 completion.

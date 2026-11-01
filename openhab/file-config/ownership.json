@@ -1643,6 +1643,15 @@
       "destination": "/etc/openhab/items/shade-recommendation-policy.items",
       "state_writer": "hex_shade_recommendation_policy",
       "notes": "Source only. Volatile owner readiness excluded from JDBC; never restore this Item."
+    },
+    {
+      "kind": "item",
+      "id": "Household_State_Projection_JSON",
+      "provider": "file",
+      "migration": "prepared",
+      "source": "items/household-state-projection.items",
+      "destination": "/etc/openhab/items/household-state-projection.items",
+      "state_writer": "household-calibrated-energy.service"
     }
   ]
 }
