@@ -873,3 +873,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Pass 77 final score/runtime/lineage/catalog/retention checks in 40.45 seconds, including cross-issue identities, missing/changed originals, pair completeness, pending origins and forecast-to-native-parent graph edges.
 - [x] Verify genuine 15:00:15 UTC issue scoring continuity: exact component-bearing shared publication under selected writer 9b22ba2, all 48 declared writer-runtime source pins and measured one-hour SoC/load score; retain separate earlier publication phases and immature longer horizons, without claiming skill or action-effect acceptance.
 - [ ] Complete historical calibrated revisions outside the active index, other score domains and runtime-frontier closure, plus experiment/explanation/rollback/feature roots, approved lifecycle, collection/recovery and every remaining full-plan gate.
+
+## Historical calibrated score revisions
+
+- [x] Bind bounded historical score/sample membership independently of the active index; retain every revision, literal score/forecast/native-parent identities, separate unresolved evidence and explicit retained-copy versus original producer-path provenance.
+- [x] Qualify the complete actual snapshot: 873 pairs / 228 forecasts (533 component, 340 legacy), 2,696 physical files / 576,829,833 bytes and 873 score groups, with 39 explicit retained native stages. Preserve exact source/catalog/proof bytes, original clocks and production selections.
+- [x] Qualify 55 final children within the original resource bounds, maximum child 2.272 seconds; pass all 86 combined historical/indexed/runtime/lineage/catalog/retention checks. Read back successful ordinary publisher/scorer runs without restart.
+- [ ] Close 903 declared runtime-frontier claims, other score domains, 147 unclassified evidence files and original legacy-stage path uncertainty; complete fit/experiment/explanation/rollback/feature roots, approved lifecycle and collection/recovery, plus all other full-plan requirements.
