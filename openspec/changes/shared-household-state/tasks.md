@@ -404,3 +404,12 @@ rule, timer, Item or equipment state was changed.
 - [x] Refuse overlapping entity actions and unsupported shade-to-array coupling; verify fan demand/thermal changes, unchanged original charge context and cached PV reuse with synthetic adapters.
 - [x] Verify 33 affected checks plus nine subtests; preserve original unknown-effect assertion as baseline-only evaluation rather than missing baseline.
 - [ ] Integrate real selected scenario models, commissioning/override/safety/effect evidence, already-off equipment and same-bundle advice; these control-flow checks do not close S15/S16 or qualify physical effects.
+
+
+## Advice constraint and critical-alarm corrections
+
+- [x] Reproduce truthy/unknown capability acceptance, removable mandatory constraints, protected-entity bypass, stale scenario selection and optional advice surviving fresh critical SoC.
+- [x] Require explicit capability states and original scenario snapshot/availability/expiry; preserve mandatory constraints independently of policy additions and cap advice by original scenario validity.
+- [x] Detach selected suggestions and give fresh measured critical charge precedence without inventing task approval, reserve or equipment authority.
+- [x] Verify 46 affected arbitration/advice/scenario/state/contract/policy checks under unchanged limits; retain positive selection and original-expiry behavior.
+- [ ] Bind actual capability/override/safety evidence, qualified same-bundle scenarios and UI consumers; deploy/read back without treating synthetic checks as physical or full S16 qualification.

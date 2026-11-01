@@ -1,7 +1,8 @@
 """Human-only arbitration with current-alarm precedence and bounded hysteresis."""
 from math import isfinite
 from .state_fields import clock
-from .codec import identity
+from .codec import identity,canonical,loads
+MANDATORY_CONSTRAINTS={'protected_loads','manual_overrides','commissioning','safety_inputs','policy'}
 SEVERITY={'unavailable':0,'on_track':1,'plan_ahead':2,'conserve':3,'cutoff_risk':4,'actual_critical':5}
 def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,issue_id=None):
     t=clock(now);valid=clock(valid_until)>t
@@ -32,19 +33,25 @@ def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,is
       improvement_started_at=started,improvement_issues=issues,last_valid_status=(previous.get('last_valid_status',previous['status']) if previous else None) if status=='unavailable' else status,last_valid_issue_id=(previous.get('last_valid_issue_id') if previous else None) if status=='unavailable' else issue_id)
 
 def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now):
-    if len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
+    if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
+    policy_active=policy.get('approved') is True and (not policy.get('valid_until') or clock(now)<clock(policy['valid_until']))
+    extra=policy.get('required_constraints',[])
+    if not isinstance(extra,list) or len(extra)>32 or any(not isinstance(k,str) for k in extra):raise ValueError('bounded additional constraints required')
+    required=MANDATORY_CONSTRAINTS|set(extra)
     suggestions=[];reasons=[];selected=None
     if clock(forecast_bundle['valid_until'])<=clock(now):reasons.append('forecast_expired')
-    elif not policy.get('approved'):reasons.append('pending_policy')
+    elif not policy_active:reasons.append('pending_policy')
     else:
         eligible=[]
         for scenario in candidate_scenarios:
             constraints=scenario['constraint_results']
-            required=policy.get('required_constraints',['protected_loads','manual_overrides','commissioning','safety_inputs','policy'])
-            if not required or any(constraints.get(k) is not True for k in required):continue
+            if not isinstance(constraints,dict) or any(constraints.get(k) is not True for k in required):continue
             if any(v is not True for v in constraints.values()):continue
             actions=scenario.get('actions',[])
-            if any(not capability_registry.get(a['entity_id'],{}).get('commissioned') or capability_registry[a['entity_id']].get('manual_override') or a.get('effect_qualified') is not True for a in actions):continue
+            if not isinstance(actions,list) or len(actions)>32:continue
+            if any(not isinstance(capability_registry.get(a['entity_id']),dict) or capability_registry[a['entity_id']].get('commissioned') is not True or capability_registry[a['entity_id']].get('manual_override') is not False or capability_registry[a['entity_id']].get('protected') is not False or a['entity_id'] in policy.get('protected_entities',[]) or a.get('effect_qualified') is not True for a in actions):continue
+            if scenario.get('available_at') is None or scenario.get('valid_until') is None or not clock(scenario['available_at'])<=clock(now)<clock(scenario['valid_until']):continue
+            if scenario.get('input_snapshot_id')!=forecast_bundle['input_snapshot_id']:raise ValueError('scenario original snapshot differs')
             if scenario.get('bundle_id')!=forecast_bundle['bundle_id'] or scenario.get('scenario_id')!=forecast_bundle['scenario_id']:raise ValueError('scenario bundle differs')
             eligible.append(scenario)
         # Only select an explicit preference ordering. Unset priorities abstain.
@@ -52,7 +59,7 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
             selected=next((s for s in eligible if s['scenario_id']==sid),None)
             if selected is not None:break
         if selected is None:reasons.append('no_feasible_or_preferred_scenario')
-        else:suggestions=selected.get('suggestions',[])
+        else:suggestions=loads(canonical({'suggestions':selected.get('suggestions',[])}))['suggestions']
     storage=next((p for p in forecast_bundle['products'] if p['target']=='reported_soc'),None)
     bank=snapshot.get('operating_context',{}).get('bank_configuration',{})
     if storage is not None and bank.get('status')=='declared' and (storage['uncertainty']['assumptions'].get('bank_epoch_id')!=bank['epoch_id'] or storage['uncertainty']['assumptions'].get('nominal_bank_kwh')!=bank['nominal_bank_kwh']):
@@ -60,10 +67,14 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     field=snapshot.get('fields',{}).get('energy/battery_bank/reported_soc/bms_aggregate')
     measured=None if field is None else {'value':field['value'],'fresh':field['status']=='available' and clock(field['available_at'])<=clock(now)<clock(field['valid_until']) and (clock(now)-clock(field['observed_at'])).total_seconds()<=field['max_age_seconds']}
     advice_until=forecast_bundle['valid_until'] if storage is None else min(clock(forecast_bundle['valid_until']),clock(storage['valid_until'])).isoformat()
-    if policy.get('approved') and policy.get('valid_until'):advice_until=min(clock(advice_until),clock(policy['valid_until'])).isoformat()
+    if selected is not None:advice_until=min(clock(advice_until),clock(selected['valid_until'])).isoformat()
+    if policy_active and policy.get('valid_until'):advice_until=min(clock(advice_until),clock(policy['valid_until'])).isoformat()
     if measured and measured['fresh'] and measured['value'] is not None and measured['value']<=12:advice_until=min(clock(advice_until),clock(field['valid_until'])).isoformat()
-    outlook=energy_outlook([] if storage is None else ([{'at':storage['origin'],'soc_pct':storage['initial_value']}] if storage['initial_value'] is not None else [])+[{'at':r['end'],'soc_pct':r['value']} for r in storage['intervals']],measured_soc=measured,policy=policy.get('energy',{}) if policy.get('approved') else {},now=now,valid_until=advice_until,previous=None if previous_report is None else previous_report.get('outlook'),issue_id=identity({'origin':forecast_bundle['origin'],'input_snapshot_id':forecast_bundle['input_snapshot_id']}))
-    if policy.get('approved') and not suggestions and outlook['status'] in ('cutoff_risk','conserve','plan_ahead'):
+    outlook=energy_outlook([] if storage is None else ([{'at':storage['origin'],'soc_pct':storage['initial_value']}] if storage['initial_value'] is not None else [])+[{'at':r['end'],'soc_pct':r['value']} for r in storage['intervals']],measured_soc=measured,policy=policy.get('energy',{}) if policy_active else {},now=now,valid_until=advice_until,previous=None if previous_report is None else previous_report.get('outlook'),issue_id=identity({'origin':forecast_bundle['origin'],'input_snapshot_id':forecast_bundle['input_snapshot_id']}))
+    if outlook['status']=='actual_critical':
+        selected=None;suggestions=[];reasons.append('fresh_measured_critical_precedes_scenarios')
+        if clock(now)<clock(advice_until):suggestions=[{'text':'Battery charge is critically low; preserve essential loads and defer discretionary use.','domains':['energy']}]
+    if policy_active and not suggestions and outlook['status'] in ('cutoff_risk','conserve','plan_ahead'):
         suggestions=[{'text':'Plan discretionary electricity use around the predicted battery low.','domains':['energy']}]
     body=dict(schema='earthship-household-advisory/v1',evaluated_at=now,policy_id=policy.get('policy_id',identity(policy)),bundle_id=forecast_bundle['bundle_id'],input_snapshot_id=forecast_bundle['input_snapshot_id'],
       scenario_id=None if selected is None else selected['scenario_id'],outlook=outlook,suggestions=suggestions,reasons=reasons,

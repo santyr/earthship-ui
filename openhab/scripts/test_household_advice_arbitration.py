@@ -1,0 +1,41 @@
+import copy,unittest
+from household.advisories import coordinate_advice
+NOW='2026-10-31T12:00:00Z'
+CONSTRAINTS={k:True for k in ('protected_loads','manual_overrides','commissioning','safety_inputs','policy')}
+class Arbitration(unittest.TestCase):
+ def args(self):
+  bundle=dict(bundle_id='a'*64,input_snapshot_id='b'*64,scenario_id='baseline',origin=NOW,valid_until='2026-10-31T12:15:00Z',products=[])
+  scenario=dict(bundle_id=bundle['bundle_id'],input_snapshot_id=bundle['input_snapshot_id'],scenario_id='baseline',available_at=NOW,valid_until='2026-10-31T12:10:00Z',constraint_results=copy.deepcopy(CONSTRAINTS),actions=[dict(entity_id='fan1',effect_qualified=True)],suggestions=[dict(text='Run optional equipment.',domains=['energy'])])
+  return dict(snapshot={'fields':{},'operating_context':{}},forecast_bundle=bundle,candidate_scenarios=[scenario],capability_registry={'fan1':{'commissioned':True,'manual_override':False,'protected':False}},policy={'approved':True,'scenario_preference':['baseline']},previous_report=None,now=NOW)
+ def test_unknown_override_or_nonboolean_commissioning_never_passes(self):
+  for key,value in [('manual_override',None),('commissioned','yes'),('protected',None),('protected',True)]:
+   a=self.args();a['capability_registry']['fan1'][key]=value
+   self.assertEqual(coordinate_advice(**a)['suggestions'],[])
+ def test_policy_cannot_remove_mandatory_constraints_or_protected_entities(self):
+  a=self.args();a['policy']['required_constraints']=['policy'];a['candidate_scenarios'][0]['constraint_results']={'policy':True}
+  self.assertEqual(coordinate_advice(**a)['suggestions'],[])
+  a=self.args();a['policy']['protected_entities']=['fan1'];self.assertEqual(coordinate_advice(**a)['suggestions'],[])
+ def test_expired_or_future_scenario_is_not_selected(self):
+  for key,value in [('valid_until',NOW),('available_at','2026-10-31T12:01:00Z')]:
+   a=self.args();a['candidate_scenarios'][0][key]=value
+   self.assertEqual(coordinate_advice(**a)['suggestions'],[])
+ def test_current_critical_soc_precedes_optional_scenario(self):
+  a=self.args();a['snapshot']['fields']['energy/battery_bank/reported_soc/bms_aggregate']=dict(value=12,status='available',available_at=NOW,observed_at=NOW,valid_until='2026-10-31T12:02:00Z',max_age_seconds=120)
+  r=coordinate_advice(**a);self.assertEqual(r['outlook']['status'],'actual_critical');self.assertIsNone(r['scenario_id'])
+  self.assertNotIn('Run optional',r['suggestions'][0]['text']);self.assertIn('essential',r['suggestions'][0]['text'])
+ def test_expired_or_nonboolean_policy_cannot_select_actions(self):
+  for update in ({'approved':'yes'},{'valid_until':NOW}):
+   a=self.args();a['policy'].update(update)
+   self.assertEqual(coordinate_advice(**a)['suggestions'],[])
+ def test_critical_warning_does_not_need_discretionary_policy_approval(self):
+  a=self.args();a['policy']={'approved':False}
+  a['snapshot']['fields']['energy/battery_bank/reported_soc/bms_aggregate']=dict(value=12,status='available',available_at=NOW,observed_at=NOW,valid_until='2026-10-31T12:02:00Z',max_age_seconds=120)
+  r=coordinate_advice(**a);self.assertEqual(r['outlook']['status'],'actual_critical');self.assertEqual(len(r['suggestions']),1)
+  self.assertEqual(r['valid_until'],'2026-10-31T12:02:00+00:00');self.assertFalse(r['automatic_actuation'])
+ def test_supported_suggestion_keeps_original_expiry_and_detaches_input(self):
+  a=self.args();r=coordinate_advice(**a)
+  self.assertEqual(r['suggestions'],a['candidate_scenarios'][0]['suggestions'])
+  self.assertEqual(r['valid_until'],'2026-10-31T12:10:00+00:00')
+  a['candidate_scenarios'][0]['suggestions'][0]['text']='changed'
+  self.assertEqual(r['suggestions'][0]['text'],'Run optional equipment.')
+if __name__=='__main__':unittest.main()
