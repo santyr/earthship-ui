@@ -105,6 +105,11 @@ def encode_weather_original(value,weather):
 
 def read_weather_original(root,weather):
     raw=_private_file(Path(root)/'weather-originals'/(weather['weather_id']+'.json'),MAX_ORIGINAL)[0];v=loads(raw)
+    if isinstance(v,dict) and v.get('schema')=='earthship-cycle-weather-capsule/v2':
+        from .weather_blob_storage import decode
+        if v.get('weather_id')!=weather['weather_id']:raise ValueError('original weather capsule differs')
+        value=decode(v,lambda pin:_private_file(Path(root)/'weather-blobs'/(pin+'.json'),MAX_ORIGINAL)[0])
+        return validate_weather_original(value,weather)
     if (not isinstance(v,dict) or set(v)!=set('schema weather_id evidence_id uncompressed_bytes original_bytes_sha256 gzip_base64 capsule_id'.split()) or
             v['schema']!='earthship-cycle-weather-capsule/v1' or v['weather_id']!=weather['weather_id'] or
             identity({k:x for k,x in v.items() if k!='capsule_id'})!=v['capsule_id'] or
@@ -122,7 +127,7 @@ def read_weather_original(root,weather):
 def archive_inventory(root,*,reserve=0):
     """One existing total object/byte budget, including weather custody."""
     result=[]
-    for name in ('objects','weather-originals','weather-emissions'):
+    for name in ('objects','weather-originals','weather-emissions','weather-blobs'):
         directory=Path(root)/name
         if not directory.exists():continue
         _directory(directory)

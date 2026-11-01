@@ -230,8 +230,19 @@ producer retirement remain open. See `docs/operations/household-state-selected-w
 - [x] Prepare once for partial/final shared publication; bind the public producer revision and preserve energy when selected weather is unavailable or its optional preparation budget expires.
 - [x] Retain bounded lossless originals before the public pointer, sharing the existing writer lock and total byte/object quota; add separately identified actual shared-root readback receipts without fabricating OpenHAB emissions or renewing clocks.
 - [x] Add exact-runtime cold numerical replay and verify fitted originals, failed-commit/confirmation paths, combined quota enforcement, source/site/refusal and no-acquisition contracts through the retained test runs.
-- [ ] Reconcile the actual selected weather runtime/profile as one source authority, stage parser-compatible UI and shadow worker, then observe real phase-bearing enriched publication/custody, live strict weather readers, scoring and reverse rollout.
+- [x] Reconcile selected weather runtime/profile; stage compatible parser and two complete shadow issues; verify natural enriched publication/custody, strict live readers and source-selection reversal.
+- [ ] Integrate shared-weather emission scoring and verify mature new-source outcomes; complete full fault/reversal qualification.
+- [ ] Deduplicate retained weather originals under the existing aggregate quota, preserving v1 replay, original identities and write-before-pointer custody.
 
 Source contract and explicit activation/scoring/retention boundaries are in
 `docs/operations/household-state-weather-owner.md`. This advances S07/S08 source
 implementation; full S00–S22 scope remains open.
+
+## Deduplicated weather storage implementation
+
+- [x] Add lossless content-addressed model/source/admission encoding with exact original-byte reconstruction; verify cross-issue sharing, missing/corrupt blobs, unsafe/duplicate references and original-hash refusal (four focused checks).
+- [x] Integrate v2 capsules into locked publication, aggregate byte/object quotas and pending-link recovery, retaining v1 replay and write-before-pointer custody.
+- [ ] Verify real retained packet parity and measured savings, quota/failure recovery and cold replay before immutable deployment.
+
+The publication integration is source-only. Existing retention bounds and
+deployed source selections are unchanged.

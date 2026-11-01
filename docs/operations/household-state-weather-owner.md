@@ -1,8 +1,8 @@
 # Common-cycle weather publication source
 
-This implements the opt-in common publisher path. It is source-verified and has
-not been activated. The live component worker and UI still use their previous
-source selections. It does not complete S07–S09, S20–S22 or the full plan.
+The common publisher path is installed and its natural publication and browser
+readback are verified. See the rollout record below. It does not complete
+S07–S09, S20–S22 or the full plan.
 
 ## One existing selection and acquisition
 
@@ -103,3 +103,94 @@ whole-cycle numerical ownership and retirement of the independent legacy
 weather publisher are separate remaining requirements. In particular, retaining
 a shared-root receipt does not enqueue it in the existing OpenHAB-emission
 scorer or establish a new physical qualification.
+
+
+## Verified staged activation, 2026-11-01 UTC
+
+Immutable source `ee074b76419c44bb5378398be488571a5079f45f` supplies the
+selected component worker, condition-rich shared UI and compatible weather
+publisher source. The intermediate parser UI `c1a9a3f` remains available for
+rollback. Runtime-only weather and component profile changes preserve all eight
+weather models, their admissions and the selected PV model. Exact retained
+old/new weather outputs and all nine shadow numerical products matched. The
+original resource limits, timers, private configuration and replay roots remain.
+
+Two complete shadow origins (00:25:15 and 00:30:15) preceded selection. The
+first live enriched origin, 00:45:15, retained original evidence before pointer
+publication and a separately confirmed weather receipt after actual readback.
+The 389,810-byte root contained ten weather days, eight models and the original
+charger context; served bytes and SoC/PV matched the selected publication.
+
+The scheduled independent weather publication at 00:47 completed at 00:48:01
+with PUBLISHED status, CONFIRMED retention and all eleven Item readbacks. This
+is publication evidence, not merely a successful service exit. The existing
+legacy publisher is still active and is not yet retired.
+
+The strict shared UI was selected at 00:47:29. All six pages passed live checks
+at 1340×800 and 1280×720, including weather symbols/modal and thermal curves.
+Expanded raw/local model ranges passed at both sizes at 00:52:48, retaining
+original interval/scope wording. No browser errors, overflow, mutations or
+legacy forecast API reads were observed. Earlier resource-cancelled and failed
+private preview attempts remain retained alongside the successful full preview;
+they are not counted as passing checks.
+
+At 01:02:17 the previous compatible parser and worker definitions were selected
+while the worker path was quiesced. HTTP readback succeeded; original state bytes,
+expiry, resource caps and all replay roots were unchanged. Both current source
+selections and the path were restored. Neither producer was invoked during this
+rehearsal. This proves source-selection/parser reversal, not a full fault or
+native-model reversal qualification.
+
+Private evidence is in `artifacts/shared-weather-rollout-20261031.local/`:
+`NATURAL_SHADOW_PARITY.json`, `LIVE_ENRICHED_WEATHER.json`,
+`NATURAL_WEATHER_RESULT.json` and `SELECTION_REVERSAL.json`. Browser evidence
+is in `artifacts/shared-weather-ui-20261031.local/live/browser.json` and
+`expanded-live/result.json`. These references retain exact original timestamps
+and identities; no evidence clocks were refreshed for this record.
+
+Normal native and calibrated scoring succeeded around 00:46. Those runs do not
+prove matured outcomes for the new 00:45 weather issue. The normal native daily
+fit subsequently completed at 00:58:08; its numerical selection must be audited
+separately from this source-only rollout. Shared-emission scoring integration,
+long-running resource qualification and dependency-aware retention remain open.
+The repeated private originals are bounded by the existing 2 GiB aggregate quota,
+but need content deduplication before claiming sustainable five-minute retention.
+
+
+## Deduplicated custody source (not installed)
+
+The new capsule v2 codec retains repeated model, admission and provider-source
+originals as immutable compressed content-addressed blobs. Reconstruction checks
+both each original blob's bytes and the complete original packet hash/length;
+original evidence identity, model clocks and expiry remain unchanged. Capsules
+v1 remain readable and are never rewritten when already retained.
+
+Publication recovers pending links and checks all missing blobs, capsules and
+public objects against the same byte/object budget while holding the original
+writer lock. It retains blobs before capsules and public pointers. A failed
+commit can leave bounded originals, but cannot create a confirmation receipt.
+Missing or corrupt blobs refuse reconstruction and confirmation without erasing
+a previously published state. There is no deletion or quota increase. This is
+storage deduplication, not the dependency-aware retention/purge lifecycle still
+required by S20. Production activation and measured retained-packet savings
+remain separate acceptance steps.
+
+The final unchanged-source regression run passed 24 custody, codec, publication
+and weather-owner checks in 24.65 seconds through the existing 256–768 MiB,
+24-task, 90-second wrapper. It includes actual fitted fixture cold replay,
+aggregate quota refusal, failed-pointer custody, missing-blob confirmation
+refusal and v1 byte preservation. An initial invocation was refused because
+the sandbox could not reach the user service bus; the first admitted command
+then failed collection due to a missing import path. Both setup issues were
+corrected without changing resource limits or dropping tests. OpenSpec strict
+validation and whitespace checks pass. These checks do not establish real-data
+storage savings or installed runtime behavior.
+
+
+Five retained operational v1 packets were independently reconstructed and their
+original public projections validated through the existing reader. Shared blobs
+reduced total private custody from 11,074,009 to 3,431,940 bytes (69.009%);
+19 unique blobs served all five issues, with 1,486,633 bytes of per-issue capsules.
+No operational files were modified. The sample measures repeated originals over
+a short period; it does not establish provider-refresh or seasonal retention
+rates. Evidence: `artifacts/shared-weather-storage-20261101.local/MEASUREMENT.json`.

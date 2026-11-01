@@ -7,6 +7,7 @@ from test_production_forecast import serving,NOW
 from test_selected_production_weather_view import selected
 from household.codec import canonical,identity
 from household.cycle_weather import cycle_weather_runtime
+from household.weather_blob_storage import encode as encode_storage
 from household.weather_originals import encode_weather_original,read_weather_original,replay_weather_original,confirm_weather_publication
 from household.state_fields import build_household_snapshot
 from household.state_publication import assemble_household_state,publish_household_state,read_current
@@ -60,14 +61,15 @@ def test_actual_state_readback_has_separate_issued_receipt_and_original_expiry(t
     assert receipt['evidence_id']==evidence['evidence_id'] and receipt['state_bytes_sha256']==sha256(canonical(state)).hexdigest()
     assert not receipt['local_coverage_qualified'] and not receipt['probability_claim']
     assert read_current(tmp_path)==state and state['forecast']['weather']['valid_until']!=receipt['confirmed_at']
-    used=sum(p.stat().st_size for name in ('objects','weather-originals','weather-emissions') for p in (tmp_path/name).iterdir())
+    used=sum(p.stat().st_size for name in ('objects','weather-originals','weather-emissions','weather-blobs') for p in (tmp_path/name).iterdir())
     assert confirm_weather_publication(state,store=tmp_path,now=receipt['confirmed_at'],guard=lambda:None,maximum_store_bytes=used)==receipt
     with pytest.raises(ValueError,match='clock'):
         confirm_weather_publication(state,store=tmp_path,now=state['forecast']['weather']['valid_until'],guard=lambda:None,maximum_store_bytes=16*1024**2)
 
 
 def test_custody_and_state_share_one_existing_archive_quota(tmp_path,custody):
-    state,evidence=custody;total=len(canonical(state))+len(encode_weather_original(evidence,state['forecast']['weather']))
+    state,evidence=custody;capsule,blobs=encode_storage(evidence)
+    total=len(canonical(state))+len(capsule)+sum(map(len,blobs.values()))
     with pytest.raises(ValueError,match='retention budget'):
         publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None,weather_evidence=evidence,maximum_store_bytes=total-1)
     assert read_current(tmp_path) is None and not list((tmp_path/'weather-originals').glob('*'))
@@ -81,7 +83,7 @@ def test_originals_before_pointer_do_not_become_an_emission_after_failed_commit(
     state,evidence=custody;calls=[]
     def guard():
         calls.append(True)
-        if len(calls)==2:raise OSError('synthetic failure after retaining originals')
+        if list((tmp_path/'weather-originals').glob('*.json')):raise OSError('synthetic failure after retaining originals')
     with pytest.raises(OSError):publish_household_state(state,store=tmp_path,expected_current_id=None,guard=guard,weather_evidence=evidence)
     assert read_current(tmp_path) is None
     assert read_weather_original(tmp_path,state['forecast']['weather'])==evidence
@@ -101,3 +103,24 @@ def test_reidentified_wrong_projection_and_changed_compressed_original_are_refus
     path.write_bytes(path.read_bytes().replace(b'"original_bytes_sha256":"',b'"original_bytes_sha256":"0'))
     with pytest.raises(ValueError):read_weather_original(tmp_path,state['forecast']['weather'])
     assert read_current(tmp_path)==state
+
+
+def test_existing_v1_custody_is_preserved_byte_for_byte(tmp_path,custody):
+    state,evidence=custody;weather=state['forecast']['weather']
+    folder=tmp_path/'weather-originals';folder.mkdir(mode=0o700)
+    path=folder/(weather['weather_id']+'.json');raw=encode_weather_original(evidence,weather)
+    path.write_bytes(raw);path.chmod(0o600)
+    publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None,weather_evidence=evidence)
+    assert path.read_bytes()==raw and read_weather_original(tmp_path,weather)==evidence
+    assert not (tmp_path/'weather-blobs').exists()
+
+
+def test_missing_blob_withholds_custody_without_erasing_published_state(tmp_path,custody):
+    state,evidence=custody
+    publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None,weather_evidence=evidence)
+    blob=next((tmp_path/'weather-blobs').glob('*.json'));blob.unlink()
+    with pytest.raises(FileNotFoundError):read_weather_original(tmp_path,state['forecast']['weather'])
+    assert read_current(tmp_path)==state
+    with pytest.raises(FileNotFoundError):
+        confirm_weather_publication(state,store=tmp_path,now=state['published_at'],guard=lambda:None,maximum_store_bytes=16*1024**2)
+    assert not list((tmp_path/'weather-emissions').glob('*.json'))
