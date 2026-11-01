@@ -145,3 +145,24 @@ def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_
  assert calls==[('legacy',limit-reserve),('shared',reserve)]
  assert recovery_calls==[True] and r['observations_attempted']==limit
  assert r['shared_weather']['reserved_attempts']==reserve
+
+
+@pytest.mark.parametrize('apply',[True,False])
+def test_combined_production_report_seals_added_shared_fields(monkeypatch,tmp_path,apply):
+ from types import SimpleNamespace
+ import weather_learning.production_queue as legacy
+ import household.shared_weather_queue as shared
+ from weather_learning.contracts import identity
+ original=dict(observations_attempted=0,status='assessed',generated_at=T.isoformat())
+ original['report_sha256']=identity(original)
+ monkeypatch.setattr(legacy,'monitor_production',lambda *a,**k:dict(original))
+ monkeypatch.setattr(shared,'SharedWeatherQueue',lambda *a:SimpleNamespace(recover_shared=lambda **k:{'inspected':0},due_shared=lambda *a:[]))
+ monkeypatch.setattr(shared,'monitor_shared_weather',lambda *a,**k:dict(observations_attempted=0,status='assessed'))
+ callback=monitor_worker.production_monitor_callback(SimpleNamespace(root=tmp_path),observation_policy_sha256='c'*64,sensor_epoch=EPOCH,
+    read_temperature=lambda *a:pytest.fail('unexpected query'),read_wind=lambda *a:pytest.fail('unexpected query'),clock=lambda:T,shared_store=tmp_path/'shared')
+ report=callback(now=T,limit=48,apply=apply,guard=lambda:None)
+ body={k:v for k,v in report.items() if k!='report_sha256'}
+ assert report['report_sha256']==identity(body)
+ assert report['report_sha256']!=original['report_sha256']
+ assert report['generated_at']==original['generated_at']
+ if apply:assert report['completed_at']==T.isoformat()
