@@ -40,8 +40,25 @@ These are original forecast inputs, not measured outcomes or accuracy results;
 the hours had not matured at the check time. Evidence and the three exact input
 objects are retained in `artifacts/shared-selected-pv-scoring-20261101.local/`.
 
-Operational handoff remains open: bind committed publication custody and
-as-issued sampling in the existing scorer, retain the separate population in its
+The subsequent `read_confirmed_pv_scoring_inputs` reader binds an exact retained
+state object to the existing full-root weather readback emission. That marker
+pins all original state bytes, including PV; its weather scoring targets are
+not reinterpreted as PV targets. Fixed original digest paths, private file and
+directory metadata, root/bundle/clock/expiry bindings and final unchanged-source
+checks are required. Missing confirmation, confirmation after the outcome or PV
+expiry, unissued markers and input changes refuse admission. No new publication
+or confirmation is manufactured. States without this existing readback evidence
+remain outside this scoped adapter.
+
+All 28 handoff/calendar checks passed in 0.75 seconds, including seven custody
+admission/refusal checks. The actual retained root's original confirmation at
+07:41:10.036810 UTC was read and validated for the 08:00 UTC hour, with twelve
+bins. `CONFIRMED_ORIGINAL_INPUTS.json` and `ACTUAL_CUSTODY_VERIFICATION.json`
+retain that qualification. The outcome hour was still in the future: this is
+not an actual accuracy score, operational handoff or forecast reissuance.
+
+Operational handoff remains open: bind as-issued sampling in the existing scorer,
+retain the separate population in its
 performance reader, qualify eligible controller-input proxy observations and
 replay, package/select through the existing lifecycle, and observe normal scoring.
 The independent daily producer also still owns required geometry and extended
