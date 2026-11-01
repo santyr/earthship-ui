@@ -901,3 +901,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Qualify the actual 17,588-node / 22,842-edge / 858,359,936-byte recorded graph through two local plans, maximum 13,654 nodes and nine imports, within unchanged planner/metadata/resource bounds; retain all nodes and zero collection candidates in 1.081 seconds.
 - [x] Pass 107 covering checks, including original-planner parity, an 18,000-node cycle, oversized-import refusal, expiry/unknown lifecycle, conflicting proofs, deterministic provenance and detached planning inputs. Verify successful ordinary publisher/scorer continuation without restart.
 - [ ] Qualify actual filesystem collection ownership and complete live consumer/domain roots, investigate historical runtime/path gaps, bind approved lifecycle and commit/recovery behavior, and finish all remaining full-plan requirements.
+
+## Immutable archive namespace scope
+
+- [x] Implement read-only ownership-scope recognition for the existing shared/calibrated immutable buckets and writer-required lock identities; preserve controls, unknown/interrupted names and all external runtime/model/configuration paths. Keep namespace recognition separate from collection authority, expiry, reader leases and complete live inventory.
+- [x] Qualify all 16,123 physical signatures in the supplied 17,588-node composition: 2,000 recognized immutable archive paths, 14,123 protected external files and 1,465 virtual nodes, in 2.227 seconds under unchanged resource limits. Retain effective unit readback and exact source/scope proofs; production unchanged.
+- [x] Pass 116 covering checks for immutable/control distinction, lock/file identity, private modes, aliases/hardlinks, overlapping roots and ordinary unrelated publication without inventing complete inventory or archive lifetimes.
+- [ ] Complete actual collection authority and live consumer/domain roots, reader lease/commit semantics, approved lifecycle and collection/recovery; investigate remaining historical provenance and unclassified evidence, and finish every other full-plan requirement.
