@@ -159,3 +159,52 @@ all original bytes/metadata stayed unchanged and scratch was empty afterward.
 child-entry pins plus both runtime/import results. This closes this explicit
 candidate dispatch slice; integration with ordinary outcome scheduling, continuing
 root discovery and selected worker rollout remains separate.
+
+## Focused capture release qualification
+
+Focused source 18450cb53e7853587307f2b262bee6db4a0d451a starts from selected
+writer 9b22ba2f55e4. Its immutable package is
+`capture-release-20261101T221428Z/release-18450cb53e78` in the private evidence
+base. It passes all 109 affected checks directly from the package. Source-mode
+refusals from the fresh checkout and the pre-existing stale test-only weather
+validation count are retained; the constructor/property check now matches the
+unchanged cached immutable context. No original-layer refusal was removed.
+
+A genuine private 22:15:15 issue published at 22:16:15.163373 and retained its
+multiday candidate at 22:16:24.229280, with actual clocks and no overrides. The
+private process completed in 52.136 seconds under the existing 256–768 MiB,
+24-task, 90-second profile. Original service, registry, model and preferences
+stayed unchanged; OpenHAB projection was disabled. All nine same-issue numerical
+products match the actual live originals exactly; selected storage remains 24
+hours. The private candidate independently replays exact original bytes through
+the retained-source dispatcher. See `FRESH_FORWARD_VERIFICATION.json` and
+`NUMERICAL_PARITY_AND_CANDIDATE_REPLAY.json` in the package directory.
+
+The prepared runtime-only profile preserves every other profile field, model
+byte, physical configuration and authorization. The registry candidate preserves
+all 28 canonical roots and five aliases and adds one pinned source/interpreter;
+all aliases revalidate and the private component receipt resolves to this exact
+source. The first selection attempt caught the intended source `PYTHONPATH`
+change in an overstrict environment comparison and automatically restored the
+previous worker at 22:20:24. The additive 29th registry authority remains to
+preserve any concurrent historical emissions; no old row or alias was removed.
+The old worker's natural 22:20:32 invocation is separate from selection. This
+refused attempt is retained under `attempt-1-auto-reversed/`. Forward selection
+and ordinary candidate capture remain pending at this observation.
+
+### Forward worker selection after guarded reversal
+
+After the old worker's natural invocation completed successfully at 22:21:22,
+selection succeeded at 22:21:42.722155 UTC. The effective writer now points to
+focused release 18450cb53e78 and its runtime-only profile with candidate capture
+enabled. The original 256–768 MiB/24-task/90-second wrapper, environment files,
+all other environment values, effective unit limits and triggers are unchanged;
+only the intended source path in the existing environment changed. The additive
+29-root registry preserves every historical row and all five aliases. No timer
+or service was manually started/restarted, and no numerical 72-hour product was
+selected. `ACTIVATION.json`, before/after effective definitions/properties and
+exact source/profile/registry/install artifacts are retained in the package.
+The next naturally triggered capture is an independent runtime observation and
+is pending at this record. Reversal must restore only the retained old writer
+configuration while preserving the additive registry and all new originals, since
+an already emitted forecast may require the new retained producer root.

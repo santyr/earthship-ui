@@ -19,10 +19,11 @@ def test_measured_restore_validates_weather_once_and_preserves_exact_document(tm
     monkeypatch.setattr(PreparedWeatherContext,'__post_init__',checked)
     restored=restore_measured_weather_snapshot(document,context)
     assert restored.to_dict()==document
+    assert len(calls)==1
+    # The constructor validates the immutable prepared context once. Reading
+    # its retained value must preserve the document without another validation.
     assert restored.source_context==context
-    # Access to source_context deliberately revalidates its exposed weather
-    # context, independently of the one validation during restoration.
-    assert len(calls)==2
+    assert len(calls)==1
 
 @pytest.mark.parametrize('damage',['source_receipt','prepared_weather','configuration','measured','snapshot'])
 def test_composed_restore_still_rejects_every_changed_original_layer(damage,tmp_path,monkeypatch):
