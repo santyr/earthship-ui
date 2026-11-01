@@ -237,3 +237,60 @@ new producer/candidate. Subsequent normal origin registration, candidate outcome
 dispatch, paired old/new worker recovery, continuing root inventory/lifecycle and
 chronological multiday qualification remain open. No first-capture result closes
 S18 or the full shared-state plan.
+
+## Paired worker recovery and ordinary producer dispatch
+
+At 22:29:32 UTC, the exact previous writer configuration was restored without a
+service/timer start. Its genuine 22:30:15 issue ran naturally at 22:30:31–22:31:22,
+exit 0, committed the previous-source 24-hour state and confirmed the OpenHAB
+projection. No multiday candidate was claimed for that old-worker issue.
+
+Forward configuration was restored at 22:31:30 UTC, preserving the additive
+registry and original candidate/profile/model byte/signature pairs. Its genuine
+22:35:15 issue ran naturally at 22:35:31–22:36:27, exit 0, committed the focused
+24-hour state, confirmed projection and retained another fresh 72-hour candidate.
+The exact selected writer configuration and all 29 registry rows are restored;
+original first-capture files/signatures remain unchanged. Both live tablet views
+pass same-state identity checks after recovery. Evidence is `paired-recovery/`
+(selection, original state/result, natural invocation and final `VERIFICATION.json`)
+and `live-paired-forward/` in the immutable release's evidence directory. This
+qualifies the old/new writer recovery slice, not global collection or promotion.
+
+Ordinary scorer invocation `845ccc7caca843e393dc4c9b373d86b9` ran at
+22:30:54–22:31:13 and exited 0. Its retained result cohort exactly matches the
+new 22:25:15 component receipt's source-specific cohort, independently recomputed
+from that receipt's immutable original parents. That cohort includes runtime
+`f76a1ec15b68d9203419e8ff9d0ee1d05acbe904c9346ad6f039dba322b19801`;
+it is distinct from the previous writer's source runtime. This establishes the
+normal existing 24-hour producer-dispatch path with the new source. It does not
+claim that the separate private 72-hour candidate was scored. Existing hourly
+origin sampling was preserved. Evidence is `NATURAL_NEW_PRODUCER_SCORER.json`,
+the exact `NATURAL_SCORER_RESULT.json` and original verifier.
+
+## Retained-candidate outcome adapter
+
+`household.multiday_outcome_dispatch` connects the retained marker/receipt/source
+custody and exact-runtime child replay to existing matched BMS/AC outcome
+arithmetic. Original first availability becomes the scoring availability receipt;
+a late-retained candidate cannot become timely through a later replay. Actual
+outcome/configuration packets are explicit inputs, with no acquisition, fitting,
+publication or control in this adapter. Source/clock/epoch/coverage refusals and
+prospective first-load-hour exclusions remain. Derived-score or runtime resealing
+cannot establish replay. Original sources and the dispatch runtime are checked
+before/after; report replay retains its original assessment clock.
+
+Thirty adapter/outcome/replay checks pass. Initial report replay passed the saved
+assessment string directly to a datetime-only contract and was refused; the
+adapter now decodes that original aware timestamp, retaining the strict source
+clock checks. `MULTIDAY_OUTCOME_DISPATCH_INITIAL.log` and
+`MULTIDAY_OUTCOME_DISPATCH_FINAL.log` preserve both results.
+
+The adapter was also qualified against the actual 22:25:15 production candidate,
+with a read-only current configuration capture. All six leads (1/6/12/24/48/72 h)
+remain explicitly not mature; no outcomes were queried or fabricated. Exact
+report replay passes and all 68 dispatch/runtime entries are retained with source
+copies. Evidence is `retained-outcome-dispatch-20261101T223620Z/` in the private
+consumer base. This adapter is source/qualification work, not a new scheduled
+scorer selection. Bounded ordinary candidate-outcome scheduling, mature real
+comparisons, continuing live root/lifecycle integration, chronological storm/
+charge qualification and every remaining full-plan acceptance gate stay open.
