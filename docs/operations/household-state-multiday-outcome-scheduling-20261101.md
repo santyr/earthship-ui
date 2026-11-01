@@ -98,3 +98,62 @@ normal-operation/recovery observations. Continuing discovery/retention lifecycle
 chronological episodes, mature multiday comparisons, promotion and every other
 full-plan S00–S22 requirement remain separate and open. Operational storage and
 thermal products remain at their selected 24-hour horizons.
+
+## Pinned schedule dependency closure
+
+`household.state_archive_schedule` now binds an explicitly byte-pinned scheduler
+index and every referenced candidate or retained outcome report, including their
+original numerical and scoring sources. It validates the declared hourly sample
+and original retention identity, rejects future assessments and cached clock
+fields, deduplicates physical dependency originals, and rechecks all signatures
+and bytes after traversal. Replacing the mutable index invalidates the proof.
+The existing 512-origin, 10,000-object, 2 GiB and 16 MiB proof bounds apply.
+
+This is a complete traversal of the named index, including an empty index. It is
+not a census of the candidate namespace, other consumers or their live leases.
+Every object retains unknown retention lifetime; all roots remain protected and
+no collection or lifecycle authority is granted. Eighteen schedule/root checks
+pass together in 36.67 seconds, including missing originals and resealed detached
+proofs. The two initial failures were fixture contract mistakes (datetime versus
+offset string and the retention result's field name); production guards were
+preserved. The new root binder is source-only and separate from the immutable
+scorer release. Its first actual read-only check at 23:44:51 UTC bound the empty
+production schedule control (167 bytes), with zero collection candidates.
+
+## Scorer source rollout
+
+The exact dc92435 immutable package passed all 70 cold checks and its complete
+private scorer execution. At 2026-11-01T23:40:35.111667+00:00,
+the existing service's final owned source drop-in was changed to the qualified
+package with `--multiday-candidates`. Effective-unit readback preserved the
+installed **768 MiB minimum / 768 MiB preferred**, 24 tasks and 90 seconds; this
+is the authoritative production setting, superseding earlier shorthand that
+quoted the wrapper's 256 MiB source default. Existing deadline and old source
+work priority remain intact. No service or timer was manually started.
+
+The first ordinary invocation, 23:40:58–23:41:19 UTC, exited zero, published its
+existing calibrated report, inspected four markers, admitted no hourly origin
+and performed zero candidate acquisitions. The guarded prior-source rehearsal
+then completed naturally at 23:45:50–23:46:09, exit zero, without the optional
+candidate result. Forward source was restored at 23:46:25, whose next
+ordinary invocation (23:50:58–23:51:18 UTC) also exited zero. It admitted the
+genuine 23:00:15 candidate with zero source queries while immature. The original source drop-in, selected bytes, effective
+settings, protected configuration hashes, initial candidate original metadata,
+and both natural results are retained under
+`score-release-20261101T233245Z/activation/`. The first preflight expected five
+old-root occurrences; the actual four-occurrence drop-in was left unchanged,
+and the path-count assertion was corrected before successful activation.
+
+Seven dedicated root checks also pass, including index replacement during the
+dependency traversal. The 53 existing candidate-custody, owner classification and retention/partition
+compatibility checks also pass. Source and tests for the new schedule-root
+binder remain separate from this installed scorer package. Mature production
+outcomes and multiday/chronological scientific qualification remain outstanding;
+current storage and thermal selections retain 24-hour numerical products.
+
+At 23:51:31 UTC the source-only root binder validated that actual admitted
+schedule: four physical originals, 1,085,047 bytes, zero collection candidates.
+Final readback verified exact selected drop-in restoration, every packaged source
+hash, protected configuration and initial candidate byte/metadata preservation.
+First one-hour production maturity remains 00:05:15 UTC on November 2; no
+retrospective availability or early acquisition is manufactured.
