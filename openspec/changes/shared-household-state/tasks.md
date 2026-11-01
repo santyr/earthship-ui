@@ -655,3 +655,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Observe natural outcome run PID 3582835 terminal success 05:52:21–05:53:29 UTC; both compact and outer report identities validate and assessment/completion clocks are separate. Retain literal original-score byte equality.
 - [x] Record 45 total/five shared attempts, three new/seven total shared scores, 32 unknown receipts recovered/validated, unchanged scope and limits; no skill/promotion/sustainable-backlog claim.
 - [ ] Embed/migrate identified MainUI consumers; finish complete inventory/algorithm migration, real coupled scenarios, learning/retention/retirement and every remaining full-plan gate.
+
+## MainUI Solar forecast migration preparation
+
+- [x] Implement a bounded fixed-page transformation replacing only the legacy PV/trough forecast columns and their error metrics with one shared summary frame; preserve all measured diagnostics, actions and other component content.
+- [x] Verify builder rejection/layout preservation and fixed same-host wrapper URL behavior; privately compare the full prepared live component against the original minus only the two forecast columns plus one frame row.
+- [x] Detect obsolete sitemap origin by bounded failed reachability check; retain it as diagnostic only. Use a fixed local wrapper following the reached OpenHAB host, clearing credentials/query and selecting only the existing UI port/summary route.
+- [x] Diagnose synthetic frame preview failure as ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS from the fulfilled wrapper response. Preserve actual failure evidence; do not weaken browser policy or publish the consumer on that basis.
+- [ ] Install/review the additive static wrapper and qualify the real response in private MainUI preview, then guard publication/readback and actual tablet rendering before migration acceptance.
