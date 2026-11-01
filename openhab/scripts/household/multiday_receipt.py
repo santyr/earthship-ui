@@ -1,0 +1,141 @@
+"""Frozen same-state multiday candidate receipt; no publication or promotion.
+
+The existing cycle supplies its verified shared state and original load/config.
+Retention precedes prospective availability; replay uses the original clocks and
+refuses a different source runtime. Historical dispatch must load that runtime.
+"""
+from datetime import timedelta
+from pathlib import Path
+from hashlib import sha256
+import sys
+from .codec import canonical,loads,identity
+from .state_fields import clock as instant
+from .multiday_energy import evaluate_multiday_energy
+
+SCHEMA='earthship-multiday-energy-receipt/v1'
+MAX_BYTES=2*1024**2
+
+
+def runtime_manifest():
+    from household_snapshot import _household_source_paths,_read
+    import earthship_energy
+    root=Path(__file__).resolve().parents[1]
+    roots=['household/multiday_receipt.py','household_snapshot.py','household_ac_load_model.py',
+           'household_profiled_storage.py','household_pv_model.py','advisory_windows.py',
+           'household_observation.py','household_ac_load_store.py','household_native_training.py']
+    paths={'openhab/scripts/'+str(p.relative_to(root)):p for p in _household_source_paths(roots,scripts=root)}
+    companion=Path(earthship_energy.__file__).resolve().parent
+    paths.update({'companion/earthship_energy/'+name:companion/name for name in
+        ('__init__.py','bms_evidence.py','ac_evidence.py','power_evidence.py','power_intervals.py','trough_assessment.py')})
+    if len(paths)>128:raise ValueError('bounded multiday source closure required')
+    result={name:sha256(_read(path,262144)).hexdigest() for name,path in paths.items()}
+    result['runtime/python-executable']=sha256(_read(Path(sys.executable).resolve(),64*1024**2)).hexdigest()
+    result['runtime/America-Denver-zoneinfo']=sha256(_read(Path('/usr/share/zoneinfo/America/Denver'),262144)).hexdigest()
+    result['runtime/python-version']=identity(dict(version=sys.version))
+    return result
+
+
+def _seal(*,state,load_source,evaluated_at,completed_at,manifest,cutoff_soc_pct,candidate,guard):
+    guard()
+    if manifest!=runtime_manifest():raise ValueError('original multiday receipt runtime required')
+    completed=instant(completed_at);evaluated=instant(evaluated_at)
+    if not evaluated<=completed<=evaluated+timedelta(seconds=85):raise ValueError('bounded multiday computation clocks required')
+    if candidate['valid_until'] is not None and completed>=instant(candidate['valid_until']):raise ValueError('multiday computation expired')
+    result=dict(schema=SCHEMA,inputs=dict(state=state,load_source=load_source,evaluated_at=evaluated_at,
+        completed_at=completed_at,cutoff_soc_pct=cutoff_soc_pct),runtime_manifest=manifest,candidate=candidate,
+        issued=False,prospective_available_at=None,promotion_allowed=False,automatic_actuation=False)
+    result['receipt_id']=identity(result)
+    if len(canonical(result))>MAX_BYTES:raise ValueError('bounded multiday receipt required')
+    guard()
+    if manifest!=runtime_manifest():raise ValueError('multiday receipt runtime changed')
+    return loads(canonical(result))
+
+
+def prepare(*,state,load_source,clock,guard=lambda:None,cutoff_soc_pct=None):
+    """Compute once; the completion clock is taken after the actual kernel."""
+    evaluated=clock().isoformat();manifest=runtime_manifest();guard()
+    candidate=evaluate_multiday_energy(state=state,load_source=load_source,now=evaluated,
+        runtime_id=identity(manifest),cache={},guard=guard,cutoff_soc_pct=cutoff_soc_pct)
+    completed=clock().isoformat()
+    receipt=_seal(state=state,load_source=load_source,evaluated_at=evaluated,completed_at=completed,
+        manifest=manifest,cutoff_soc_pct=cutoff_soc_pct,candidate=candidate,guard=guard)
+    if receipt['candidate']!=candidate:raise ValueError('multiday receipt computation differs')
+    return receipt
+
+
+def replay(receipt,*,guard=lambda:None):
+    if (not isinstance(receipt,dict) or len(canonical(receipt))>MAX_BYTES or receipt.get('schema')!=SCHEMA
+            or receipt.get('receipt_id')!=identity({k:v for k,v in receipt.items() if k!='receipt_id'})):
+        raise ValueError('original identified multiday receipt required')
+    guard()
+    if receipt['runtime_manifest']!=runtime_manifest():raise ValueError('original multiday receipt runtime required')
+    inputs=receipt['inputs']
+    candidate=evaluate_multiday_energy(state=inputs['state'],load_source=inputs['load_source'],now=inputs['evaluated_at'],
+        runtime_id=identity(receipt['runtime_manifest']),cache={},guard=guard,cutoff_soc_pct=inputs['cutoff_soc_pct'])
+    result=_seal(state=inputs['state'],load_source=inputs['load_source'],evaluated_at=inputs['evaluated_at'],
+        completed_at=inputs['completed_at'],manifest=receipt['runtime_manifest'],cutoff_soc_pct=inputs['cutoff_soc_pct'],candidate=candidate,guard=guard)
+    if canonical(result)!=canonical(receipt):raise ValueError('original multiday receipt differs')
+    return result
+
+
+def retain(receipt,*,store,clock,reserve,guard=lambda:None):
+    """Retain original source/receipt bytes, then timestamp actual availability.
+
+    The caller's existing archive budget owns admission. The marker identifies a
+    private prospective candidate, never an operational forecast or model choice.
+    """
+    from household_native_training import directory
+    from household_ac_load_store import _immutable
+    from household_observation import _private_file
+    from household_snapshot import _read
+    import earthship_energy
+    replay(receipt,guard=guard)
+    root=Path(__file__).resolve().parents[1];companion=Path(earthship_energy.__file__).resolve().parent
+    sources={}
+    for name,pin in receipt['runtime_manifest'].items():
+        if name.startswith('runtime/'):continue
+        path=companion/name.split('companion/earthship_energy/',1)[1] if name.startswith('companion/') else root.parent.parent/name
+        raw=_read(path,262144)
+        if sha256(raw).hexdigest()!=pin:raise ValueError('multiday source custody differs')
+        sources[name]=raw.decode('utf-8')
+    package=dict(schema='earthship-multiday-runtime-source/v1',runtime_manifest=receipt['runtime_manifest'],sources=sources)
+    package_raw=canonical(package);raw=canonical(receipt)
+    if len(package_raw)>16*1024**2:raise ValueError('bounded multiday runtime source package required')
+    guard();reserve(len(package_raw)+len(raw)+16384)
+    base=directory(Path(store));packages=directory(base/'packages');forecasts=directory(base/'forecasts')
+    package_path=packages/(sha256(package_raw).hexdigest()+'.multiday-source-v1.json')
+    receipt_path=forecasts/(sha256(raw).hexdigest()+'.multiday-energy-v1.json')
+    _immutable(package_path,package_raw);_immutable(receipt_path,raw)
+    if _private_file(package_path,16*1024**2)[0]!=package_raw or _private_file(receipt_path,MAX_BYTES)[0]!=raw:
+        raise ValueError('retained multiday readback differs')
+    guard()
+    if runtime_manifest()!=receipt['runtime_manifest']:raise ValueError('retained multiday runtime changed')
+    available=clock().isoformat()
+    until=receipt['candidate']['valid_until']
+    fresh=until is not None and instant(available)<instant(until)
+    if instant(available)<instant(receipt['inputs']['completed_at']):raise ValueError('multiday retention clock regressed')
+    marker=dict(schema='earthship-retained-multiday-candidate/v1',receipt_id=receipt['receipt_id'],candidate_id=receipt['candidate']['candidate_id'],
+        receipt_path=str(receipt_path),receipt_bytes_sha256=sha256(raw).hexdigest(),runtime_source_path=str(package_path),runtime_source_bytes_sha256=sha256(package_raw).hexdigest(),
+        available_at=available,available_while_fresh=fresh,population='prospective_candidate',operationally_selected=False,automatic_actuation=False)
+    marker['retention_id']=identity(marker);marker_raw=canonical(marker)
+    guard();reserve(len(marker_raw)+16384)
+    path=forecasts/(sha256(marker_raw).hexdigest()+'.multiday-retention-v1.json');_immutable(path,marker_raw)
+    if _private_file(path,32768)[0]!=marker_raw:raise ValueError('multiday retention marker readback differs')
+    guard();return loads(marker_raw)
+
+
+
+def prepare_from_cycle(*,state,plan,profiled,clock,guard=lambda:None):
+    """Use the existing cycle's exact plan/profile, without reacquiring inputs."""
+    for value in (plan,profiled):
+        if (not isinstance(value,dict) or value.get('receipt_sha256')!=identity({k:v for k,v in value.items() if k!='receipt_sha256'})):
+            raise ValueError('original cycle multiday parents required')
+    if profiled['inputs']['plan_receipt_sha256']!=plan['receipt_sha256']:raise ValueError('multiday cycle plan differs')
+    demand=next((p for p in state['forecast']['products'] if p['target']=='household_demand'),None)
+    if demand is None or not {plan['receipt_sha256'],profiled['receipt_sha256']}<=set(demand['parent_ids']):
+        raise ValueError('multiday shared cycle parents differ')
+    original_id=plan['inputs']['snapshot']['snapshot_id']
+    configuration=plan['inputs']['source_contexts'][original_id]['energy_configuration']
+    source=profiled['inputs']['load_source']
+    load=None if source is None else dict(profile=source['artifact']['profile'],forecast=profiled['output']['load_forecast'],configuration=configuration)
+    return prepare(state=state,load_source=load,clock=clock,guard=guard)
