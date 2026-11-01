@@ -395,3 +395,12 @@ rule, timer, Item or equipment state was changed.
 - [x] Isolate fairness from deployed d863b83, verify only two runtime files changed and pass all 14 focused worker checks with immutable-source guards intact.
 - [x] Select outcome-only f69918b at 02:02:57 UTC with verified original timer/budget and no publisher/native/UI/model/profile/replay changes.
 - [ ] Observe natural due-target fair allocation and mature real shared scores; keep sustained backlog, reversal and full-plan qualification gates open.
+
+
+## Prescribed scenario coupling corrections
+
+- [x] Reproduce acceptance of missing fan demand coupling and ignored shade schedules, plus unavailable empty baseline and rejected transitive consumers.
+- [x] Require explicit baseline schedules, unique IDs, bounded documents/actions and one schedule owner; follow transitive affected-model dependencies and withhold unknown joint effects while retaining baseline.
+- [x] Refuse overlapping entity actions and unsupported shade-to-array coupling; verify fan demand/thermal changes, unchanged original charge context and cached PV reuse with synthetic adapters.
+- [x] Verify 33 affected checks plus nine subtests; preserve original unknown-effect assertion as baseline-only evaluation rather than missing baseline.
+- [ ] Integrate real selected scenario models, commissioning/override/safety/effect evidence, already-off equipment and same-bundle advice; these control-flow checks do not close S15/S16 or qualify physical effects.
