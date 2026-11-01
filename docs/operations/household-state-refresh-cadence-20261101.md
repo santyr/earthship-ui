@@ -78,3 +78,13 @@ daily PV (13:46), publication (13:47), capabilities (13:50) and evaluation (13:5
 All five exited 0 with their UTC calendars selected; no service was manually
 started. Weather sensitivity and the next quality invocation remain separate
 future observations. This does not substitute for a future DST runtime test.
+
+## Final ordinary timer observations
+
+`NATURAL_FINAL_20261101T214859Z.json` retains weather sensitivity's natural
+14:18–14:19 MST run and data quality's 14:20 MST run. Both exited 0 with UTC
+calendars selected. The bounded child-scope quality report is Routine, uses
+`shared_committed_state_v1`, and marks weather/PV/storage/thermal healthy. Together
+with the earlier two observations this establishes ordinary post-selection
+execution of all nine refresh jobs, without manual starts. Future DST runtime
+and the November 1 end-of-day aggregate remain separate acceptance evidence.

@@ -982,3 +982,8 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Add source-bound 1/6/12/24/48/72-hour outcome arithmetic using existing atomic BMS and qualified AC-hour contracts, matching epochs/configuration and separately identifying prospective/retrospective availability cohorts. Preserve no-promotion/no-actuation authority.
 - [x] Pass 105 affected frontend and 69 backend checks, plus all four old/new horizon tablet browser cases; inspect/retain modal/energy screenshots and one-state-fetch/no-mutation/expiry assertions.
 - [ ] Complete cold reader release/live verification, actual source-bound cycle/registry integration, matured outcome qualification and chronological comparisons, then the remaining promotion/rollback/full-plan gates.
+
+- [x] Retain the final ordinary sensitivity and quality runs after UTC selection; both exit 0, with Routine shared-state quality and all four forecast domains healthy. All nine corrected refresh jobs now have natural post-selection execution evidence; future DST and local day-end aggregation remain unproven.
+
+- [x] Cold-package the six horizon-aware UI runtime changes; preserve backend/private/dependency/geometry sources, build with the selected shared-state flag, and pass six-page checks at both tablet sizes. Retain the missing-flag and click-timeout attempts separately.
+- [x] Select reader source de74296, verify live same-state Energy/detail and v6 analytics at both sizes, and rehearse actual previous-UI rollback/forward recovery with exact configuration restoration and unchanged environment/resource/model/backend/control settings. Selected numerical horizons remain 24 hours pending producer/promotion gates.
