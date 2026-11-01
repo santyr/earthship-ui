@@ -142,3 +142,25 @@ completion, and it does not change installed native/model sources.
 Home/Energy's current runtime formatter already renders nonpositive values as
 an unavailable dash. The installed runtime producer's full zero-sentinel and
 finishing-stage policy still requires source review before changing those Items.
+
+
+## Terminal-power shared history binding (source only)
+
+The existing expanded collector already retains `battery_power_w` from qualified
+terminal DC evidence, but the typed legacy adapter omitted it. The adapter now
+maps this original to `energy/battery_bank/dc_power/terminal` in watts as a
+measurement. It preserves signed value, original source digest, event clock,
+availability and expiry. Unknown physical hardware epoch stays unknown; the
+power stream epoch cannot become evidence of bank capacity or configuration.
+The existing snapshot-fact ingestion path retains this field without another
+collector or scheduling owner.
+
+The complete affected adapter/charge/contract/history run passed 58 checks plus
+nine subtests in 0.74 seconds. Its first new history fixture omitted the API's
+required ingestion-availability argument; this was corrected without changing
+production behavior. A read-only adapter check on an actual completed native
+cycle returned the original -236 W measurement and matching provenance. It did
+not acquire sensors, publish state, ingest retrospective facts or renew expiry.
+Evidence: `artifacts/shared-terminal-power-20261101.local/CURRENT_ADAPTER.json`.
+Immutable source selection and natural history readback remain pending; charge
+episode reconstruction still needs a qualified gap/interval/epoch policy.

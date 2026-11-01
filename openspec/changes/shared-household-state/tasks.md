@@ -293,3 +293,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Reproduce and fix false milestone transitions across known unqualified, invalid or changed-epoch intermediate rows.
 - [x] Verify 30 affected checks plus nine subtests with supported acquisition/model-input dependencies under the existing resource wrapper.
 - [ ] Finish actual runtime producer/sentinel review, qualified time-gap policy and retained episode diagnostics; source fixes do not close S04/S14 or change deployed numerical models.
+
+
+## Terminal-power history prerequisite
+
+- [x] Identify an omitted already-acquired terminal DC measurement in the typed snapshot adapter; bind it with original watts, signed value, clocks, source/epoch metadata and unknown hardware epoch.
+- [x] Verify the field enters existing immutable history without a new collector; 58 affected checks plus nine subtests pass.
+- [x] Verify exact original -236 W value/provenance against an actual completed native cycle, without acquisition, publication or retrospective ingestion.
+- [ ] Deploy the adapter with the pending result-owner changes and verify natural history; finish qualified episode interval/gap semantics and diagnostics before S04/S14 acceptance.

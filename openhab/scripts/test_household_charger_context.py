@@ -108,3 +108,24 @@ def test_stage_expiry_is_local_and_replay_cannot_change_the_original_stage():
     row=receipt['snapshot']['domains']['energy']['charger_phase']
     result=charge_regime_context({'charger_phase':row},as_of=NOW,now=NOW+timedelta(seconds=115))
     assert result['phase'] is None and result['completion']=='unknown'
+
+
+
+def test_existing_terminal_power_enters_typed_history_without_capacity_epoch_inference(tmp_path):
+    from household.state_sources import snapshot_from_legacy
+    from household.action_history import record_snapshot_facts
+    from household.state_history import HistoryStore
+    receipt=build(packet());original=receipt['snapshot']['domains']['energy']['battery_power_w']
+    snapshot=snapshot_from_legacy(receipt['snapshot'],known_at=NOW.isoformat()).to_dict()
+    field=snapshot['fields']['energy/battery_bank/dc_power/terminal']
+    assert field['value']==-500 and field['unit']=='W' and field['kind']=='measurement'
+    assert field['source_ref']==original['evidence']['digest']
+    assert field['observed_at']==original['evidence']['observed_at']
+    assert field['valid_until']==original['evidence']['valid_until']
+    assert field['hardware_epoch'] is None
+    store=HistoryStore(tmp_path/'history')
+    result=record_snapshot_facts(snapshot,store=store,available_at=NOW.isoformat(),guard=lambda:None)
+    assert result['fact_ids']
+    facts=store.read_as_known(keys=[field['key']],as_of=NOW.isoformat(),known_at=NOW.isoformat(),policy={})
+    assert len(facts)==1 and facts[0]['value']==-500 and facts[0]['kind']=='measurement'
+    assert facts[0]['event_at']==field['observed_at'] and facts[0]['source_ref']==field['source_ref']
