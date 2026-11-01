@@ -244,3 +244,32 @@ Filesystem coverage is a particular optimistic snapshot. It does not establish
 semantic reference closure, live consumer/lease coverage, evidence lifetimes,
 continuous census or collection authority. Those and all other normative plan
 gates remain open.
+
+## Model-operation admission before allocation
+
+The current dispatcher wrote `.model-request` before checking its producer
+interpreter, deadline or owner capacity. Source now validates the interpreter
+and pressure first, admits request plus bounded result/atomic/diagnostic
+headroom through the existing 2 GiB/10,000-entry owner capacity check, then
+stages the request. It rechecks pressure and recalculates the original remaining
+deadline after staging; a pre-child refusal removes only that operation's new
+request. Success keeps its existing cleanup. A genuine numerical refusal still
+retains the exact request and diagnostic reference. No historical diagnostics
+are deleted, relabelled or assigned an invented retention lifetime.
+
+Fourteen admission/dispatcher checks pass, including guard/interpreter/quota/
+deadline refusal, post-staging refusal, admission before launch, success cleanup
+and retention of genuine numerical-failure evidence. The whole changed scorer
+also completed with genuine inputs in the existing isolated private store,
+published its calibrated report and left no operation request/result scratch.
+Production source and protected configuration were verified unchanged. Evidence:
+`SCORER_OPERATION_ADMISSION_FINAL_TESTS.log`,
+`SCORER_OPERATION_PRIVATE_STDOUT.json`, `SCORER_OPERATION_PRIVATE_STDERR.log` and
+`SCORER_OPERATION_SOURCE_QUALIFICATION.json` in the existing private artifact
+root. This is source/private qualification, not deployment or evidence cleanup.
+
+Timeout, invalid-result and genuine-refusal retention/lifecycle handling still
+needs explicit qualification, as does existing report-write admission and the
+remaining owner/consumer/lease/collection contract. The original model kernels,
+producer registry, numerical selections, cadence and resource limits remain
+unchanged. Package/recovery gates are required before installing this dispatcher.
