@@ -67,3 +67,23 @@ availability with actual outcome dispatch; collect qualified chronological
 storm/charge and horizon-specific comparisons; pass the applicable promotion and
 rollback gates before selecting 72-hour capabilities. Full S00–S22 acceptance,
 consumer migration, lifecycle/retirement and handover remain open.
+
+## First mature endpoint with complete original runtime custody
+
+At 2026-11-01T22:00:23.670949+00:00, the fully retained 20:55:15 UTC candidate's
+21:55:15 target passed the five-minute maturity gate. Original BMS evidence gives
+99.0%; the nominal prediction is 97.2471991614444%, signed error
+-1.7528008385556006 percentage points. Hold-initial-SoC is 98.0%, error -1.0.
+This point is worse than the hold reference and supplies no promotion evidence.
+The first full load hour remains availability-excluded. Later horizons remain
+not mature.
+
+All original 166 forecast/runtime pins, the independently cold-replayed original
+candidate, current outcome configuration, actual bounded endpoint acquisition and
+exact scorer replay are retained. Historical companion binding is established
+for this capsule, separately from the earlier limited capsule. Evidence is
+`outcome-20261101T220022Z/` in the private consumer evidence base, including original
+endpoint/configuration, score, scorer runtime/source copies and verification.
+Score ID: `80fcf83058911ca13861bbf2ebfb9a1844b7e343a8689a23c8de345d9de5992f`. This proves this endpoint comparison and replay,
+not chronological storm coverage, predictive qualification, charging/taper effects
+or operational selection.
