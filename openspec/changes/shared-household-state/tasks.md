@@ -477,3 +477,41 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify on/off/on publication over one archive preserves every original byte, numerical product, expiry and quota accounting; pass 108 affected checks/eight subtests under unchanged limits.
 - [x] Reopen the original v1 qualification through frozen b7d3710 source without renewing its original expiry or substituting current code.
 - [ ] Qualify cross-source writer handoff and the complete immutable publisher/profile package, then select guarded sources and observe natural advice/custody.
+
+## Qualified baseline-advice rollout and natural outcomes
+
+- [x] Freeze bba96d6 and rebind only the reviewed component runtime pin; verify the selected fit/configuration/authorization/weather runtime and byte-identical component numerical functions remain unchanged.
+- [x] Complete four full private workers over natural 03:35/03:40/03:45/03:50 issues: forward/on, frozen source rollback, forward/off, forward/on; exact nine-product parity with each contemporaneous operational reference, original weather/advice custody and confirmations under unchanged limits.
+- [x] Preserve completed stages when the first bounded collector terminates while waiting; resume only unfinished stages, with no worker repetition, cadence change or raised bound.
+- [x] Prepare immutable storage-aware fallback/profile and preserve all 29 prior replay roots; 31 configured roots remain below the existing 32 bound.
+- [x] Select observational source at 03:57:08 through idle-owner/path/lock guards; verify natural 04:00 custody, exact replay, actual configured source dispatch and matching served API without manually starting/restarting a forecast service.
+- [x] Enable only the baseline flag at 04:06:57 under existing preferences; verify natural 04:10 forecast-based hallway warning and original v2 context/confirmation, with energy approval still false and no equipment/model/resource/timer changes.
+- [x] Pass live six-page/two-tablet audit with exact suggestion/details, icons/charts, metadata/charger/footer behavior, no overflow/errors/retired forecast reads/mutations; inspect actual 1280-pixel details screenshot.
+- [x] Verify continued natural publication/custody/weather confirmation and aggregate archive health in the existing owner's 04:26 result, without claiming dependency-aware lifecycle complete.
+- [x] Retain the first real shared temperature score and exact original replay: matched cohort, raw/local errors 1.362622/2.538563°C, no physical calibration/skill/promotion claim. Natural allocation was 40 legacy + one shared under the existing 48-attempt cap.
+- [ ] Fix nested aggregate checksum/availability semantics and sustainable unknown-receipt recovery; verify continued backlog/retention/resource behavior without rewriting originals or raising limits.
+- [ ] Complete real coupled action adapters, required evidence/experiments, OpenHAB consumer migration/retirement and all remaining full-plan requirements before completion.
+
+## Combined weather performance report identity repair
+
+- [x] Recompute the nested production report identity after adding shared-weather fields in both preview and applied paths; retain assessment/freshness clocks and add a separate applied completion clock.
+- [x] Verify all 16 monitor-worker checks, including aggregate identity against the complete body, unchanged original assessment clock, and no unexpected acquisition.
+- [ ] Isolate/qualify the outcome-only release and observe natural reporting before claiming deployment; receipt discovery and remaining lifecycle/full-plan requirements remain open.
+
+## Unknown shared-weather receipt recovery
+
+- [x] Select unknown receipts before spending the existing 32-validation allowance; fill the allowance across cursor wrap and retain retryability for invalid originals.
+- [x] Remember validated undeclared legacy receipts in the existing emission index without retroactively adding score targets; bound known-record lookups to the existing bounded archive rather than loading the entire historical database index.
+- [x] Pass 22 combined queue/monitor checks before the bounded-lookup refinement; independently rerun queue checks after refinement.
+- [ ] Qualify outcome-only packaging, real archive/database replay, unchanged score scope, resource bounds and natural runtime before deployment acceptance.
+
+- [x] Run private production-index snapshot qualification under unchanged 256–512 MiB/24-task/120-second admission; recovery executes without production writes or observation acquisition.
+- [x] Detect main-integration replay mismatch before activation: scoring manifest includes weather_originals.py, which differs from selected f69918b. Private snapshot has 82 indexed receipts and preserves its one existing shared score.
+- [ ] Build outcome-only authority from selected f69918b plus the two reviewed worker changes; rerun exact score/scope and resource qualification. Do not deploy the integration tree or reinterpret the failed identity assertion as success.
+
+## Isolated outcome recovery rollout
+
+- [x] Isolate the queue/monitor changes on selected f69918b and pass 22 checks under unchanged outcome-owner resource limits.
+- [x] Qualify two private production-snapshot recovery passes: 64 unknown receipts, 44 declared/20 undeclared, zero invalid, 27.94 seconds; original stored score and exact original-score replay/scope preserved, no observation requests or operational database writes.
+- [x] Sign outcome source bfd59b95dd2bd21cd4a9db25fd91f056217d9765 and select immutable outcome-only release at 04:43:27 UTC using stopped timer, idle MainPID and original monitor lock. Restore original timer; preserve scoring sources, model/profile selections and existing resource/cadence arguments.
+- [ ] Verify next natural outcome run's aggregate identity, completion clocks, recovery and immutable scoring continuity; source selection is not natural-run proof.

@@ -58,14 +58,25 @@ def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,r
         if shared_store is None:return result
         used=result['observations_attempted']
         if type(used) is not int or not 0<=used<=legacy_limit:raise ValueError('bounded existing production observation accounting required')
-        if not apply:return {**result,'shared_weather':{'status':'preview_not_applied','observations_attempted':0}}
+        if not apply:
+            combined={**result,'shared_weather':{'status':'preview_not_applied','observations_attempted':0}}
+            combined.pop('report_sha256',None)
+            combined['report_sha256']=identity(combined)
+            return combined
         from household.shared_weather_queue import SharedWeatherQueue,monitor_shared_weather
         shared=monitor_shared_weather(shared_queue,now=now,
             observation_policy_sha256=observation_policy_sha256,read_observation=observation,
             limit=limit-used,clock_now=clock,guard=guard,prepared_recovery=recovery)
         shared_used=shared['observations_attempted']
         if type(shared_used) is not int or not 0<=shared_used<=limit-used:raise ValueError('bounded shared observation accounting required')
-        return {**result,'observations_attempted':used+shared_used,'shared_weather':{**shared,'reserved_attempts':shared_reserve}}
+        combined={**result,'observations_attempted':used+shared_used,'shared_weather':{**shared,'reserved_attempts':shared_reserve}}
+        # Seal the complete aggregate, not the legacy-only intermediate report.
+        # Keep generated_at/valid_until as originally assessed; completion is a
+        # separate clock and must not renew the assessment's freshness.
+        combined['completed_at']=clock().isoformat()
+        combined.pop('report_sha256',None)
+        combined['report_sha256']=identity(combined)
+        return combined
     return monitor
 
 

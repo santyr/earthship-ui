@@ -45,3 +45,45 @@ def test_zero_shared_allowance_never_reads_observations(tmp_path,custody):
  r=monitor_shared_weather(queue,now=NOW+timedelta(days=1),observation_policy_sha256='c'*64,
      read_observation=lambda *a:pytest.fail('zero allowance acquired labels'),limit=0,clock_now=lambda:NOW+timedelta(days=1),guard=lambda:None)
  assert r['observations_attempted']==0 and r['pending']>0
+
+
+def test_recovery_skips_known_and_fills_allowance_across_wrap(tmp_path,custody,monkeypatch):
+ queue,_,_=setup(tmp_path,custody)
+ root=queue.shared_store/'weather-emissions'
+ # Use synthetic filenames only for selection; validation is separately tested.
+ for path in root.glob('*.json'):path.unlink()
+ pins=[format(i,'064x') for i in range(40)]
+ for pin in pins:(root/(pin+'.json')).write_text('{}')
+ with queue.connect() as db:
+  for pin in pins[:10]:db.execute('INSERT INTO shared_weather_emissions VALUES(?,?)',(pin,'known'))
+  db.execute('INSERT INTO shared_weather_recovery VALUES(1,?)',(pins[37]+'.json',))
+ seen=[]
+ def register(pin):
+  seen.append(pin)
+  with queue.connect() as db:db.execute('INSERT INTO shared_weather_emissions VALUES(?,?)',(pin,'new'))
+  return True
+ monkeypatch.setattr(queue,'register_shared',register)
+ report=queue.recover_shared(guard=lambda:None,limit=32)
+ assert report['inspected']==report['recovered']==30
+ assert seen==pins[38:]+pins[10:38]
+ assert queue.recover_shared(guard=lambda:None)['inspected']==0
+
+
+def test_validated_legacy_receipt_is_remembered_without_targets(tmp_path,custody,monkeypatch):
+ import household.shared_weather_queue as module
+ queue,_,_=setup(tmp_path,custody)
+ monkeypatch.setattr(module,'read_shared_weather_emission',lambda *a:({'schema':'earthship-confirmed-shared-weather-emission/v1','production_issue_id':'a'*64},None,None))
+ assert queue.register_shared('b'*64) is False
+ with queue.connect() as db:
+  assert db.execute('SELECT issue FROM shared_weather_emissions WHERE id=?',('b'*64,)).fetchone()==('a'*64,)
+  assert db.execute('SELECT COUNT(*) FROM shared_weather_targets').fetchone()[0]==0
+
+
+def test_invalid_recovery_remains_retryable(tmp_path,custody,monkeypatch):
+ queue,_,_=setup(tmp_path,custody)
+ def reject(pin):raise ValueError('invalid original')
+ monkeypatch.setattr(queue,'register_shared',reject)
+ first=queue.recover_shared(guard=lambda:None)
+ second=queue.recover_shared(guard=lambda:None)
+ assert first['invalid']==second['invalid']==1
+ assert first['recovered']==second['recovered']==0

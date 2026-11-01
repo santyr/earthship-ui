@@ -25,7 +25,12 @@ class SharedWeatherQueue(ProductionQueue):
 
     def register_shared(self,pin):
         emission,_,original=read_shared_weather_emission(self.shared_store,pin)
-        if not emission['schema'].endswith('/v2'):return False
+        if not emission['schema'].endswith('/v2'):
+            # A validated immutable legacy receipt has no declared score rows.
+            # Remember discovery without manufacturing targets retrospectively.
+            with self.connect() as db:
+                db.execute('INSERT OR IGNORE INTO shared_weather_emissions VALUES(?,?)',(pin,emission['production_issue_id']))
+            return False
         rows={identity(row):row for row in original['production']['rows']}
         with self.connect() as db:
             db.execute('INSERT OR IGNORE INTO shared_weather_emissions VALUES(?,?)',(pin,emission['production_issue_id']))
@@ -39,8 +44,18 @@ class SharedWeatherQueue(ProductionQueue):
         if type(limit) is not int or not 1<=limit<=32:raise ValueError('bounded shared recovery required')
         root=self.shared_store/'weather-emissions'
         paths=sorted(p for p in entries(root) if p.suffix=='.json' and DIGEST.fullmatch(p.stem)) if root.exists() else []
-        with self.connect() as db:row=db.execute('SELECT after_name FROM shared_weather_recovery WHERE id=1').fetchone()
-        after='' if row is None else row[0];chosen=[p for p in paths if p.name>after][:limit] or paths[:limit]
+        guard()
+        with self.connect() as db:
+            row=db.execute('SELECT after_name FROM shared_weather_recovery WHERE id=1').fetchone()
+            known=set()
+            for path in paths:
+                guard()
+                if db.execute('SELECT 1 FROM shared_weather_emissions WHERE id=?',(path.stem,)).fetchone():
+                    known.add(path.stem)
+        after='' if row is None else row[0]
+        unknown=[p for p in paths if p.stem not in known]
+        # Fill the original validation allowance across the cursor boundary.
+        chosen=([p for p in unknown if p.name>after]+[p for p in unknown if p.name<=after])[:limit]
         recovered=legacy=invalid=0
         for path in chosen:
             guard()
