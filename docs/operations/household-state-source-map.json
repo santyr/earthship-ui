@@ -746,5 +746,42 @@
     "evidence": "artifacts/shared-native-post-training-20261101.local/NATURAL_RECOVERY_VERIFICATION.json",
     "source_only_repair": true,
     "sustained_continuity_verified": false
+  },
+  "shared_daily_scorer_handoff": {
+    "checked_at": "2026-11-01T08:34:54.146938+00:00",
+    "scorer_source_revision": "57c7b88d6d60e13a58a2f69b84a304fccf79e9d0",
+    "scorer_selected_at": "2026-11-01T08:27:35.782152+00:00",
+    "score_from": "2026-11-01T09:00:00+00:00",
+    "legacy_before_boundary": true,
+    "natural_scorer_run_verified": false,
+    "prospective_score_verified": false,
+    "ui_source_revision": "37f7122a0037f5d20bb32ab722a7c035ecd888aa",
+    "ui_selected_at": "2026-11-01T08:19:48.606744+00:00",
+    "live_ui_qualified": true,
+    "timer_source_revision": "abebe78c9532635e066c0f56dd11f3407c97c36f",
+    "timer_calendar": "*-*-* *:55:00 UTC",
+    "next_timer_utc": "2026-11-01T08:55:12+00:00",
+    "original_scores_preserved": true,
+    "models_changed": false,
+    "registry_unchanged": true,
+    "evidence": "artifacts/shared-daily-score-rollout-20261101.local/literal-custody/ACTIVATION.json",
+    "private_original_replay": "artifacts/shared-daily-score-rollout-20261101.local/literal-custody/PRIVATE_WORKER_VERIFICATION.json",
+    "live_browser": "artifacts/shared-daily-score-rollout-20261101.local/ui-final/live-qualified/browser.json",
+    "timer_evidence": "artifacts/shared-daily-score-rollout-20261101.local/timer-utc/ACTIVATION.json",
+    "full_publication_custody_coverage": false,
+    "daily_producer_retired": false,
+    "full_plan_complete": false
+  },
+  "native_second_fold_verification": {
+    "checked_at": "2026-11-01T08:02:25.901491+00:00",
+    "issue": "2026-11-01T08:00:15+00:00",
+    "source_revision": "c4636ad3e33e8ec2a213f1c74ede61f985e054fb",
+    "state_id": "0c120ae2f40b7000251babbd5eba6e92bcb8cd9400d5aa398bd7a8408e4da9f5",
+    "bundle_id": "46026dc9070df0c08f8dc0a7c5dee7daa45c8ee8231cbd31e4271d6671e43c86",
+    "actual_persisted_states_match_original": true,
+    "first_fold_runtime_verified": true,
+    "second_fold_runtime_verified": true,
+    "model_changed_by_repair": false,
+    "evidence": "artifacts/shared-native-post-training-20261101.local/SECOND_FOLD_NATURAL_RECOVERY_VERIFICATION.json"
   }
 }

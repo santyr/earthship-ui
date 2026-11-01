@@ -42,6 +42,6 @@ export function parsePvPerformance(raw,{nowMs=Date.now()}={}){
       else if(!number(c.covered_seconds,285*c.eligible_bins,300*c.eligible_bins)||(!selected&&!number(c.baseline_mae_w,0,30000))||!number(c.candidate_mae_w,0,30000)||c[dateKey]<1)return null;
     }
     if(value.status!==(value.cohorts.some(c=>c.eligible_bins>0)?'scored':'collecting'))return null;
-    return {...value,expired:nowMs>expires};
+    return {...value,expired:nowMs>=expires};
   }catch{return null;}
 }

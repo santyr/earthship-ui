@@ -1,5 +1,9 @@
 # Selected PV scoring handoff inputs
 
+The subsequent scheduled source selection and UI/timer rollout are recorded in
+`household-state-shared-daily-scorer-20261101.md`. The source-only observations
+below retain their original scope; they are not natural operational scores.
+
 The daily scorer currently evaluates confirmed independent daily publications.
 Those historical populations and their original emissions cannot be replaced by
 the newest shared-state pointer. The source-only adapter in

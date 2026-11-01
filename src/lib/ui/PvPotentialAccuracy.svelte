@@ -36,7 +36,7 @@
       <div class="table"><table aria-label="PV potential forecast accuracy">
         <thead><tr><th>Forecast version</th><th>Raw error (W)</th><th>Forecast error (W)</th><th>Intervals / adjusted</th><th>Eligible days</th></tr></thead>
         <tbody>{#each report.cohorts as row (row.cohort_id)}
-          <tr><td title={`Model ${row.model_sha256}; policy ${row.calibration_policy_sha256 ?? 'legacy short-horizon'}; method ${row.scoring_runtime_sha256}`}>
+          <tr><td title={`Model ${row.model_sha256}; policy ${row.calibration_policy_sha256 ?? row.procedure_sha256 ?? 'legacy short-horizon'}; method ${row.scoring_runtime_sha256}`}>
               {row.model_sha256.slice(0,8)}{#if row.baseline_rule}<small>Native components</small>{/if}{#if row.metric_population==='selected_array_dc_original_five_minute_power'}<small>Selected shared intervals</small>{/if}<small>Policy {(row.calibration_policy_sha256 ?? row.procedure_sha256)?.slice(0,8) ?? 'legacy'} · method {row.scoring_runtime_sha256.slice(0,8)}</small>
               <small>{date(row.first_window_start)}–{date(row.last_window_end)}</small>
             </td><td>{metric(row.baseline_mae_w)}</td><td>{metric(row.candidate_mae_w)}</td><td>{row.eligible_bins} / {row.adjusted_bins}</td><td>{row.local_target_dates ?? row.independent_target_days}</td></tr>

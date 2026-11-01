@@ -115,6 +115,12 @@ def test_missing_confirmation_is_not_reconstructed_from_prepared_object(tmp_path
     with pytest.raises(FileNotFoundError):confirmed(tmp_path,s,m)
 
 
+@pytest.mark.parametrize('which',[0,1])
+def test_original_literal_bytes_cannot_change_while_preserving_json_values(tmp_path,which):
+    s,m,paths=custody(tmp_path);paths[which].write_bytes(paths[which].read_bytes()+b' ')
+    with pytest.raises(ValueError,match='readback confirmation'):confirmed(tmp_path,s,m)
+
+
 def test_custody_change_during_read_is_refused(tmp_path):
     s,m,paths=custody(tmp_path);calls=0
     def guard():

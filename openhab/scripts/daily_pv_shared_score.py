@@ -23,7 +23,7 @@ SCHEMA='earthship-pv-prospective-hour-score/v5'
 
 def choose_inputs(store, start, *, guard):
     """One latest actual root, never an older favorable or available fallback."""
-    root=Path(store); directory=root/'weather-emissions'; _directory(root); _directory(directory)
+    root=Path(store); directory=root/'weather-emissions'; _directory(root); _directory(directory); _directory(root/'objects')
     best=None
     with os.scandir(directory) as entries:
         for n, entry in enumerate(entries):
@@ -40,7 +40,13 @@ def choose_inputs(store, start, *, guard):
             published, confirmed=clock(m['root_published_at']),clock(m['confirmed_at'])
             if not published<=confirmed:raise ValueError('original root confirmation clocks differ')
             if confirmed>start:continue
-            key=(published,confirmed,m['state_id'],pin)
+            state_id=m['state_id']
+            if not isinstance(state_id,str) or not DIGEST.fullmatch(state_id):raise ValueError('original selected state identity required')
+            state_raw=_private_file(root/'objects'/(state_id+'.json'),524288)[0];state=loads(state_raw)
+            if (state.get('state_id')!=state_id or sha256(state_raw).hexdigest()!=m['state_bytes_sha256'] or
+                type(state.get('generation_sequence')) is not int or state['generation_sequence']<1):
+                raise ValueError('original selected root generation differs')
+            key=(state['generation_sequence'],published,confirmed,state_id,pin)
             if best is None or key>best[0]:best=(key,m,original,Path(entry.path))
     if best is None:return None
     _,m,original,path=best
@@ -71,6 +77,7 @@ def score_hour(inputs, source, *, assessed_at):
     a,z=clock(source['start']),clock(source['end'])
     if (clock(inputs['start'])!=a or clock(inputs['end'])!=z or
         not clock(inputs['issued_at'])<=clock(inputs['published_at'])<=clock(inputs['publication_confirmed_at'])<=a or
+        a>=clock(inputs['original_valid_until']) or
         not clock(source['received_at'])<=assessed_at or z+timedelta(minutes=5)>assessed_at):
         raise ValueError('original selected PV outcome clocks differ')
     steps=inputs['steps']

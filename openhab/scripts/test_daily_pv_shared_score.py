@@ -64,6 +64,15 @@ def test_latest_withdrawn_pv_does_not_fall_back_to_an_older_forecast(tmp_path):
     assert choose_inputs(tmp_path,START,guard=lambda:None) is None
 
 
+def test_root_generation_breaks_equal_clock_ties_without_lexical_selection(tmp_path):
+    s,m=archive(tmp_path);s['generation_sequence']+=1
+    s['state_id']=identity({k:v for k,v in s.items() if k!='state_id'})
+    m.pop('emission_id');m.update(state_id=s['state_id'],state_bytes_sha256=sha256(canonical(s)).hexdigest());m['emission_id']=identity(m)
+    for p,v in ((tmp_path/'objects'/(s['state_id']+'.json'),s),(tmp_path/'weather-emissions'/(m['emission_id']+'.json'),m)):
+        p.write_bytes(canonical(v));p.chmod(0o600)
+    assert choose_inputs(tmp_path,START,guard=lambda:None)['state_id']==s['state_id']
+
+
 def test_selected_score_has_no_fabricated_baseline_and_censors_high_soc(tmp_path,monkeypatch):
     archive(tmp_path);inputs=choose_inputs(tmp_path,START,guard=lambda:None)
     out=score_hour(inputs,power(monkeypatch),assessed_at=END+timedelta(minutes=6))
@@ -136,3 +145,20 @@ def test_handoff_does_not_overwrite_an_existing_legacy_hour(tmp_path):
     with sqlite3.connect(state/'scores.sqlite3') as db:
         assert db.execute('SELECT * FROM hours').fetchall()==[(START.isoformat(),'a'*64,'b'*64)]
         assert db.execute('SELECT count(*) FROM selected_hours').fetchone()==(0,)
+
+
+@pytest.mark.parametrize('before_boundary',[True,False])
+def test_existing_cli_keeps_legacy_coverage_until_the_fixed_handoff_hour(monkeypatch,tmp_path,before_boundary):
+    import daily_pv_monitor as monitor
+    import daily_pv_shared_score as shared
+    class FixedDate(datetime):
+        @classmethod
+        def now(cls,tz=None):return END+timedelta(minutes=6)
+    monkeypatch.setattr(monitor,'datetime',FixedDate)
+    calls=[]
+    monkeypatch.setattr(monitor,'run',lambda **kw:calls.append('legacy') or {'status':'legacy_test'})
+    monkeypatch.setattr(shared,'run',lambda **kw:calls.append('selected') or {'status':'selected_test'})
+    effective=END if before_boundary else START
+    assert monitor.main(['--forecasts',str(tmp_path),'--state',str(tmp_path),
+        '--shared-state-store',str(tmp_path),'--shared-score-from',effective.isoformat()])==0
+    assert calls==(['legacy'] if before_boundary else ['selected'])

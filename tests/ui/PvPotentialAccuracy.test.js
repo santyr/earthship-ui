@@ -27,3 +27,19 @@ it('shows component power accuracy with its method and honest daily-total scope'
  expect(container.textContent).toContain('Native components');
  expect(container.textContent).not.toContain('independent');
 });
+
+it('shows selected forecast error with unavailable raw comparison and no controls',async()=>{
+  const {componentPvPerformance}=await import('../fixtures/daily-pv-performance.js');
+  const v=componentPvPerformance();v.schema='earthship-pv-potential-performance/v3';
+  Object.assign(v.cohorts[0],{metric_population:'selected_array_dc_original_five_minute_power',
+    calibration_policy_sha256:null,solar_grid_sha256:null,baseline_rule:null,baseline_mae_w:null,adjusted_bins:0});
+  vi.spyOn(Date,'now').mockReturnValue(PV_REPORT_NOW);vi.stubGlobal('fetch',async()=>new Response(JSON.stringify(v)));
+  const {container,getByText}=render(PvPotentialAccuracy);
+  await waitFor(()=>expect(getByText('Selected shared intervals')).toBeTruthy());
+  const cells=container.querySelector('tbody tr').querySelectorAll('td');
+  expect(cells[1].textContent).toBe('—');expect(cells[2].textContent).toBe('125.0');
+  expect(cells[0].title).not.toContain('legacy');
+  expect(container.textContent).toContain('raw-model comparison is unavailable');
+  expect(container.textContent).not.toContain('Policy legacy');
+  expect(container.querySelector('button,input,form,select')).toBeNull();
+});

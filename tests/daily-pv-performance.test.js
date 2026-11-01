@@ -7,6 +7,7 @@ it('preserves separate PV model/policy cohorts, measured coverage and zero-evide
     expect(parsed.cohorts).toEqual(v.cohorts);expect(parsed.expired).toBe(false);
   }
   expect(parsePvPerformance(pvPerformance(),{nowMs:PV_REPORT_NOW+3*3600000}).expired).toBe(true);
+  expect(parsePvPerformance(pvPerformance(),{nowMs:PV_REPORT_NOW+2*3600000}).expired).toBe(true);
 });
 it.each(['private','authority','zeroEvidence','counts','duration','postOrigin','future','window','cohortDuplicate'])('refuses invalid or expanded PV report: %s',damage=>{
   const v=pvPerformance();
