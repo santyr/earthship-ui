@@ -114,8 +114,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   if producer['stage']!=str(stage) or producer['deployment_sha256']!=selected['deployment_sha256']:raise ValueError('current original household producer required')
   advisory_policy={'approved':False};policy_guard=lambda:None
   if shared_state_store is not None:
-   from household.state_policy import read_shared_policy
-   try:advisory_policy,policy_guard=read_shared_policy(Path(shared_state_store).parent/'shared-state-policy.json',now=clock().isoformat())
+   from household.state_policy import read_effective_advice_policy
+   try:advisory_policy,policy_guard=read_effective_advice_policy(Path(shared_state_store).parent/'shared-state-policy.json',thermal_preferences_path=Path(shared_state_store).parent/'advice-provisional-preferences.json',now=clock().isoformat())
    except (OSError,ValueError):advisory_policy={'approved':False,'reason':'policy_unavailable'}
   context=prepare_component_inputs(energy=energy,plan=current['plan'],profiled=current['profiled'],producer=producer,guard=check)
   weather_owner=None;weather_arguments={};custody_arguments={}

@@ -361,3 +361,12 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify natural 01:40:15 private shadow parity for all nine numeric products, original custody/history and v2 emission; confirm no score targets for the unsampled minute-40 issue.
 - [x] Select the existing idle publisher and outcome worker at 01:41:52, preserving all 28 prior replay roots, resource arguments, schedules and UI/weather publisher selections.
 - [ ] Verify operational v2 declaration, natural existing-monitor execution, first eligible minute-30 sample and mature real outcomes; finish source reversal, backlog/retention and full-plan gates.
+
+
+## Existing thermal policy authority
+
+- [x] Verify actual enabled 70–76°F provisional thermal preferences and independent unset shared energy-reserve policy; preserve existing OpenHAB scheduling ownership.
+- [x] Bind original thermal preference bytes/schema/read availability through the existing validator without inventing reserve/task/approval/expiry or granting another domain/equipment authority.
+- [x] Add worker source integration and verify 34 policy/worker/advice checks, including stable identity and independent energy availability; retain actual no-write readback.
+- [ ] Bind actual same-bundle thermal/scenario evaluations and migrate coordinated advice before activating this source; do not substitute generic unqualified action text for modeled scenarios.
+- [x] Verify operational 01:45:15 shared-weather v2 declaration with exact original custody and the correct empty score population for an unsampled issue.

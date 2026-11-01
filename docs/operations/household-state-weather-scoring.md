@@ -107,3 +107,11 @@ not a subsequent operational v2 declaration, natural monitor execution or
 mature real outcome. Those observations, first eligible sampled issue, bounded
 backlog and source reversal remain pending. No old v1 receipt was modified or
 retrospectively scored as a predeclared shared emission.
+
+
+The normal 01:45:15 operational issue subsequently published source d863b83.
+At 01:46:28 its actual v2 receipt passed original state-byte/weather validation,
+binding 441 published points and zero score targets for this unsampled
+minute-45 issue. `LIVE_DECLARATION.json` retains the source/state/emission IDs.
+This establishes operational declaration, not eligible-sample scoring or natural
+outcome-owner execution, which remain pending.
