@@ -664,3 +664,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Diagnose synthetic frame preview failure as ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS from the fulfilled wrapper response. Preserve actual failure evidence; do not weaken browser policy or publish the consumer on that basis.
 - [x] Install/review the additive static wrapper, qualify the real response in private MainUI preview, guard fixed Solar publication/readback against concurrent edits, and verify actual tablet rendering. Retain originals and distinguish rasterization harness artifacts from production behavior.
 - [ ] Migrate the remaining Earthship/weather MainUI consumers and finish complete inventory, algorithm migration and full-plan gates; Solar publication alone does not complete S19.
+
+## Earthship MainUI competing-advice migration
+
+- [x] Capture both remaining page definitions through bounded read-only API requests; preserve original bytes/hashes.
+- [x] Prepare fixed Earthship transformation removing the independent legacy thermal advisory, adding the selected shared summary and replacing reactive vent instructions with a measured temperature difference. Preserve all other content and control authority exactly.
+- [x] Pass immutable-input/layout/control refusal and signed/zero/decimal/missing/malformed/unit expression cases. Pass private real-MainUI preview at both tablet sizes, exact served bundle and no legacy advisory subscriptions; inspect screenshot.
+- [ ] Guard publication against concurrent edits, verify complete readback, and qualify actual live Earthship tablet rendering; Weather page forecast migration remains separate.
