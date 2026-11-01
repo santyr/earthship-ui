@@ -40,8 +40,8 @@
         {
           "consumer": "GET /api/daily-pv-potential",
           "kind": "existing legacy JSON view route",
-          "selection": "route remains configured; selected shared UI browser audits do not request it",
-          "migration_gate": "inventory external callers and migrate or explicitly retire route without serving a differently selected fallback"
+          "selection": "selected shared mode now serves v5 from the committed state; legacy cache read only in corresponding rollback mode",
+          "migration_gate": "complete external client inventory and retirement of legacy rollback branch; preserve same-bundle expiry and unsupported coverage"
         },
         {
           "consumer": "GET /api/daily-pv-performance",
@@ -90,5 +90,6 @@
   "retirement_actions_performed": false,
   "inventory_evidence": "artifacts/shared-state-inventory-20261101.local/RULE_CALLSITES.json",
   "inventory_complete": false,
-  "daily_pv_consumer_trace": "artifacts/shared-daily-pv-consumers-20261101.local/RESOLVED_TRACE.json"
+  "daily_pv_consumer_trace": "artifacts/shared-daily-pv-consumers-20261101.local/RESOLVED_TRACE.json",
+  "daily_api_migration_evidence": "artifacts/shared-daily-api-20261101.local/LIVE_API_VERIFICATION.json"
 }

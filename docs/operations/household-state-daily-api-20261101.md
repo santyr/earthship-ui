@@ -49,3 +49,42 @@ verification remain open. The independent daily publisher/scorer and retained
 geometry cache are still active under their separate migration/retirement gates.
 This reader source does not qualify extended numerical coverage, retire a writer
 or complete the full plan.
+
+## Immutable build, selection and live qualification
+
+The original training job completed successfully; the subsequent 06:59:45–
+07:00:24 native forecast ended unsuccessfully. Its new selected native stage
+and service observation were retained separately. No post-training numerical
+continuity claim follows from UI reader qualification; that gate remains open.
+A second build opportunity was deferred while that job held admission. Once
+it was terminal, the identical immutable package built in 5.78 seconds under
+unchanged frontend limits. Existing Home accessibility/chunk-size warnings
+remain. No resource guard was weakened or numerical job manually invoked.
+
+Private browser checks passed all six ordinary pages at 1340×800/1280×720 and
+both read-only summaries at 1280/650/380. Original state identity persisted as
+clock-only expiry removed values. The actual packaged daily middleware used an
+independent private copy of original committed state, returned v5 with exact
+state/bundle/product identity, and returned 503 at original expiry with the
+legacy cache absent. Configuration and normal OperationalApp bytes are exact
+against the prior selected package.
+
+The UI-only source a5c1a53 selected at 07:03:10 UTC through the existing service
+lifecycle, preserving connection configuration/resources and exact previous
+743809c override for reversal. Independent live six-page/summary checks passed;
+Home screenshot was inspected. All requested wording/status/metadata/icons and
+Energy/thermal views remain qualified; no mutation or page error was observed.
+The live daily API at 07:03:54 UTC exactly matched the stable committed state
+and selected interval projection. Its original issue 06:55:15 and expiry
+07:10:15 UTC were preserved; its retained response is rejected by the client
+parser at exact expiry without a replacement response. No complete daily date
+was supported on that fallback-day issue; partial coverage was not relabeled.
+
+Evidence in the same artifact directory includes BUILD_VERIFICATION.json,
+PRIVATE_API_VERIFICATION.json, UI_ACTIVATION.json, live/browser.json,
+LIVE_SUMMARY_BROWSER.json, LIVE_WEATHER_BROWSER.json, LIVE_API_VERIFICATION.json,
+LIVE_DAILY_VIEW.json and original served state. Reversal restores ui-before.conf
+through the existing UI lifecycle; do not change numerical producers or archives.
+The original pending-build paragraphs above describe the earlier observation.
+Daily scoring/geometry dependencies, external clients, native post-training
+continuity and all remaining full-plan gates stay open.
