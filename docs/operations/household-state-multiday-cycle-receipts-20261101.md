@@ -208,3 +208,32 @@ The next naturally triggered capture is an independent runtime observation and
 is pending at this record. Reversal must restore only the retained old writer
 configuration while preserving the additive registry and all new originals, since
 an already emitted forecast may require the new retained producer root.
+
+### First ordinary selected capture
+
+The unchanged owner trigger naturally started invocation
+`dc6ff81745cf4bff99a4ecc0c9016dc2` at 22:25:32 UTC; it exited 0 at 22:26:28.
+The actual 22:25:15 issue committed state
+`db923eb91481b926f45b80abe4696abbacaccfa7a11d1ee5da220e643a08fecb` and retained
+candidate `6ece757e1df947f2e00bcee6af5ddb949ebb4e7f541d243c7f19892ab90967cf`
+at 22:26:22.131707 while fresh. Storage remained 24 hours, with confirmed
+weather/advice/projection custody and no operational candidate selection.
+`NATURAL_CAPTURE.json`, original state/marker/result copies and the original
+observer preserve this separate natural-runtime evidence in the release folder.
+
+The reusable dispatcher independently reproduced the complete production
+candidate receipt from its own retained source/interpreter, without acquisition
+or original mutation. Its literal pending-outcome root graph protects all three
+originals (1,086,514 bytes) and yields zero collection candidates. Evidence is
+`NATURAL_CANDIDATE_REPLAY.json`, `NATURAL_CANDIDATE_ROOTS.json` and
+`NATURAL_CANDIDATE_RETENTION_PLAN.json`, with the original qualifier. The live
+UI same-state Energy/detail/v6 check also passes at both tablet sizes in
+`live-natural-capture/VERIFICATION.json`, with no page errors or mutation attempts.
+
+Ordinary scorer invocation `356c7848ec10480aa898f4f593bd728d` exited 0 at
+22:26:10, but began at 22:25:51 before this new candidate was retained. That
+healthy invocation is not evidence that the scorer registered or evaluated this
+new producer/candidate. Subsequent normal origin registration, candidate outcome
+dispatch, paired old/new worker recovery, continuing root inventory/lifecycle and
+chronological multiday qualification remain open. No first-capture result closes
+S18 or the full shared-state plan.
