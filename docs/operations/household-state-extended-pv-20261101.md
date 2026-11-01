@@ -286,3 +286,105 @@ seconds; total proof including replay was 50.349 seconds. Production state,
 model and registry bytes were unchanged, and OpenHAB projection was disabled.
 Evidence: backbone-v2/worker-20261101T140515Z-140641/VERIFICATION.json. This frozen
 original-opportunity execution is separate from real-clock publication.
+
+
+## Isolated v2 package, actual clocks and selection, 14:21 UTC
+
+Focused writer 9b22ba2f55e496fd49bdde4143bf3c28e6df51e6 passed 170 cold
+checks in 47.31 seconds. Its immutable release is under backbone-v2/writer/.
+All packaged source hashes and the integration runtime a38f63c2 were verified;
+profile 64db862cf3c1c55a6ba6fb31ca2b9a5513801fe1050a0aca4a1c17e4fc5b555f
+changes only runtime identity. The selected PV model and physical inputs remain
+unchanged. Two additional interruption checks passed in 3.58 seconds: a failed
+atomic rename and a pre-persistence deadline leave no visible or temporary
+originals. Those checks are additional integration evidence; the immutable
+package source and its 170-check result remain unchanged.
+
+Two real-clock private publications used genuine successive native issues in
+one private owner store. The 14:10:15 issue published at 14:11:14.587925 (age
+59.587925 seconds); 14:15:15 published at 14:16:12.442086 (57.442086 seconds).
+Both confirmed state/weather/advice custody. The second reused the same
+backbone. Independent replay then executed the original suffix model once for
+each publication and reproduced both complete v2 receipts in 9.483 seconds.
+Backbone computation and in-memory availability remained 14:11:13.274716 in
+both issues; the second extension retained its actual 14:16:11.455420 clock.
+ACTUAL_PUBLICATION_REPLAY.json binds immutable state paths and literal file
+hashes, independently of the mutable private current pointer.
+
+The built immutable UI rendered the real first private publication across all
+six pages at 1340x800 and 1280x720. Weather symbols, thermal curves, original
+advice/details, one-line outdoor metadata, actual Bulk text and Energy footer
+passed with no overflow, page errors, mutations or retired forecast reads. The
+same-bundle API exposed ten dates and the original root bytes. The Home 1280
+screenshot was visually inspected. Evidence: ui/built-preview-v2-extended/ and
+ui/PRIVATE_V2_EXTENDED_API_VERIFICATION.json.
+
+A stable metadata scan at 14:15:40 counted 5,793 owner files / 1,110,798,253 bytes,
+leaving 1,036,685,395 bytes and at most 4,203 namespace entries under the existing
+2-GiB/10,000-entry bounds. The two retained-input capsule samples imply an
+extension-only estimate of 37,258,560 bytes per 288 UTC-day origins, plus changed
+backbones, compared with the former 596,656,224-byte estimate. This is neither
+observed daily total growth nor full retention qualification. No file was
+removed and no quota raised. ARCHIVE_CAPACITY_20261101T141540Z.json retains the
+complete file metadata and stable-directory proof.
+
+The v3 registry candidate preserved every original row and all five aliases,
+revalidated exact alias source closures and the new pinned interpreter, and
+passed with 28 canonical authorities. The first private registry verifier
+incorrectly treated the executing package's unregistered fallback string as a
+historical registered row; the corrected verifier explicitly permits its new
+pinned record and still requires literal preservation of every registered old
+row and alias. Both verifier sources are retained. Production was unchanged by
+that qualification.
+
+At 14:21:18.215390 UTC the idle/locked existing publisher selected the immutable
+v2 release and the qualified v3 registry. The normal path was restored; no
+service was started/restarted to force an issue. Existing production resource
+command/properties, baseline advice, OpenHAB projection, selected fit, UI and
+independent daily producer remain unchanged. Exact prior writer/registry bytes
+are retained. ACTIVATION.json proves selection; natural publication, live
+browser/scoring and paired UI/producer reversal are separate gates. Once v2
+originals exist, source reversal must retain the new registry authority.
+
+
+## Normal production and complete paired reversal, 14:37 UTC
+
+The first normal selected issue, 14:25:15, published at 14:26:12.682806 with
+confirmed state/weather/advice and exact OpenHAB Item readback/replay. The live
+root API and ten-date daily API agreed on the original bundle. The state was
+435,357 bytes with 521 PV intervals, and storage still ended at 24 hours. The
+actual installed scorer selected the exact new source/adapter/pinned interpreter
+for that original receipt. Its normal 14:30:50-14:31:09 and 14:35:58-14:36:17
+runs terminated successfully. This is source/runtime continuity, not a mature
+new-issue outcome or skill measurement. FIRST_NATURAL_PUBLICATION.json and
+SCORER_SOURCE_DISPATCH.json retain the actual identities and scope.
+
+The complete paired reversal used only retained source selections:
+
+- 14:27:40: writer restored to e98b5e, with the full new replay registry retained.
+- 14:30:15: prior writer naturally issued its original 24-hour product, published
+  at 14:31:07.962372 with confirmed API/projection agreement.
+- 14:31:25: UI restored to e2f4d01, followed by a passing live six-page/two-tablet audit.
+- 14:32:27: UI 8b8bf26 restored first and passed the same live baseline audit.
+- 14:33:08: writer 9b22ba2 restored under idle/path/lock guards.
+- 14:35:15: forward-restored writer naturally issued ten-date PV, published at
+  14:36:11.723720; confirmed API/Item agreement and all six live pages/two tablet
+  sizes passed again. The final Energy 1280 screenshot was visually inspected.
+
+The restored state is 435,176 bytes / 521 PV intervals. Its production backbone
+is the same immutable original used before reversal, with computation and
+in-memory availability still 14:26:11.367887. The restored extension's actual
+computation was 14:36:10.710211. Independent original model replay reproduced
+both actual production extensions in 9.57 seconds, without newer weather or
+selection substitution. PRODUCTION_ORIGINAL_REPLAY.json binds both immutable
+state/receipt paths and literal hashes. PAIRED_ROLLBACK_VERIFICATION.json binds
+the four source/UI phases and their natural-publication/browser evidence.
+
+All 28 canonical authorities and five aliases, selected model, normal schedules,
+resource properties and equipment settings remain preserved. The independent
+daily producer/scorer remains active. Current owner/requirement/rollout/reversal
+reports were refreshed from final live service readback, with prior report bytes
+retained in reports-before-v2-update/. Full external consumer inventory,
+dependency-aware retention, new mature outcomes, coupled scenarios, scientific
+and action-effect qualification, daily retirement and remaining S00-S22/Q01-Q34
+requirements remain open. This scoped rollout does not claim full-plan closure.

@@ -171,3 +171,26 @@ def test_final_original_guard_detects_missing_backbone_and_old_profile(future):
     from component_household_receipt import read_reference
     profile=Path(b['profile']['path']);profile.write_bytes(profile.read_bytes()+b' ')
     with pytest.raises(ValueError):read_reference(b['profile'],limit=32768)
+
+
+def test_interrupted_atomic_write_leaves_no_visible_or_temporary_original(future,monkeypatch):
+    import household_ac_load_store
+    attempts=[]
+    def interrupt(*args):
+        attempts.append(1)
+        raise OSError('synthetic interrupted original rename')
+    monkeypatch.setattr(household_ac_load_store,'_move_no_replace',interrupt)
+    with pytest.raises(OSError,match='interrupted'):
+        _backbone(future['current'](),future['owner'](),future['store'],lambda n:None,lambda:None)
+    assert attempts==[1]
+    assert not list(future['store'].iterdir())
+
+
+def test_interrupted_guard_before_persistence_does_not_reserve_or_write(future):
+    checks=[];reserved=[]
+    def guard():
+        checks.append(1)
+        if len(checks)==2:raise TimeoutError('synthetic publication deadline')
+    with pytest.raises(TimeoutError,match='deadline'):
+        _backbone(future['current'](),future['owner'](),future['store'],reserved.append,guard)
+    assert len(checks)==2 and not reserved and not list(future['store'].iterdir())

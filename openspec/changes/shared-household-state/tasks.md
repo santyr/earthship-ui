@@ -804,7 +804,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Implement an optional extension in the existing component worker and shared assembly, literal first-24-hour preservation, independent storage/load/thermal horizons, exact native-energy hourly aggregation and external bounded original custody under existing archive limits.
 - [x] Privately verify actual ten-date coverage, 312 literal near intervals plus 212 extended intervals, 442,151-byte state, unchanged selected model/non-PV products, independent original replay and one numerical suffix node reused across identical preparation.
 - [x] Finish final source/consumer/scorer and full private-worker checks: 114 backend and 24 frontend checks, actual original browser/day parity, full private publication/replay under original limits and strict OpenSpec.
-- [ ] Qualify cold focused source packaging and the UI 24-hour adapter release before any operational source selection.
+- [x] Qualify cold focused source packaging and the UI 24-hour adapter release before any operational source selection.
 - [ ] Stage/select immutable UI and shared publisher with compatible v3 registry registration, verify natural ten-date same-bundle API/UI/scoring and exercise paired reversal. Do not retire the independent daily producer until the full inventory and ownership/rollback gates pass.
 
 - [x] Verify final original astronomy-runtime binding, actual ten-day independent replay, exact near-term score constituents and refusal of hourly suffix bins in the native five-minute cohort.
@@ -832,3 +832,13 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [ ] Finish complete v2 private-worker/cold-package/real-clock/browser qualification and growth/interrupt/reversal gates before operational registration or selection.
 
 - [x] Qualify the complete v2 worker privately from an exact original observation: confirmed state/weather/advice, ten dates, independent replay, 435,375-byte public state and 50.349 seconds including replay; original production/model/registry bytes unchanged. Real-clock/cold-package/browser gates remain open.
+
+- [x] Pass 170 cold focused writer checks and two additional interruption cases; create immutable 9b22ba2 package with exact a38f63c2 runtime and runtime-only profile change.
+- [x] Qualify two real-clock private publications (14:10/14:15), actual cross-issue backbone reuse with unchanged original clocks, independent original model replay and the built six-page/two-tablet browser/API audit.
+- [x] Revalidate actual archive headroom and exact v3 registry candidate preserving all 27 prior canonical rows and five aliases. Select final immutable publisher/28-authority registry at 14:21:18 UTC through idle/path/lock guards; preserve fit, limits, UI, daily producer and normal scheduling.
+- [ ] Verify first normal selected ten-date publication, live API/Item/browser/scoring continuity and paired UI/producer reversal. Full retention and consumer/retirement gates remain open.
+
+- [x] Verify first normal v2 production issue 14:25:15: ten dates/521 intervals/435,357 bytes, exact API/Item/advice agreement, live six-page/two-tablet audit and installed scorer source/adapter/interpreter dispatch.
+- [x] Exercise complete paired reversal in the required order: prior writer natural 14:30 publication, prior UI audit, new UI baseline audit, forward writer natural 14:35 publication and final live audit; retain all replay authorities and independent daily production.
+- [x] Independently reproduce both actual production extension originals in 9.57 seconds, with the same retained backbone and unchanged 14:26:11.367887 compute/availability clocks after reversal. Refresh current owner/requirements/rollout/reversal reports while retaining prior bytes.
+- [ ] Verify mature new-issue native/shared scores and continued ordinary extended reuse across changed forcing/model/day regimes; finish full retention/root and external-consumer inventory, daily retirement and all remaining plan requirements.
