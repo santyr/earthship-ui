@@ -31,11 +31,15 @@ def dispatch_runtime_manifest():
     result['runtime/python-executable']=sha256(_read(Path(sys.executable).resolve(),64*1024**2)).hexdigest()
     result['runtime/America-Denver-zoneinfo']=sha256(_read(Path('/usr/share/zoneinfo/America/Denver'),262144)).hexdigest()
     result['runtime/python-version']=identity(dict(version=sys.version))
+    from weather_learning.source_bundle import capture_sources
+    bundle={name:sha256(raw).hexdigest() for name,raw in capture_sources(root.parent.parent).items()}
+    bundle.update({name:pin for name,pin in result.items() if name.startswith('companion/')})
+    result['runtime/execution-source-bundle']=identity(bundle)
     return result
 
 
 def seal_retained_outcomes(*,owner_store,marker_path,marker_sha256,interpreter,scratch,hour_sources,endpoint_sources,
-                           outcome_configuration,assessed_at,guard=lambda:None):
+                           outcome_configuration,assessed_at,guard=lambda:None,replay_timeout_seconds=15):
     guard();runtime=dispatch_runtime_manifest()
     binding=bind_multiday_candidates(owner_store=owner_store,markers=[dict(path=str(marker_path),bytes_sha256=marker_sha256)],guard=guard)
     originals={Path(row['path']):_private_file(Path(row['path']),16*1024**2) for row in binding['objects']}
@@ -47,7 +51,7 @@ def seal_retained_outcomes(*,owner_store,marker_path,marker_sha256,interpreter,s
     if marker['available_while_fresh'] is not True:raise ValueError('candidate not originally retained while fresh')
     receipt=loads(originals[Path(marker['receipt_path'])][0]);candidate=receipt['candidate'];unchanged()
     replay=replay_retained_candidate(owner_store=owner_store,marker_path=marker_path,marker_sha256=marker_sha256,
-        interpreter=interpreter,scratch=scratch,guard=unchanged)
+        interpreter=interpreter,scratch=scratch,guard=unchanged,timeout_seconds=replay_timeout_seconds)
     availability=dict(schema='earthship-multiday-candidate-availability/v1',candidate_id=candidate['candidate_id'],
         available_at=marker['available_at'],source_ref=marker_sha256,population=marker['population'])
     score=seal_multiday_outcomes(candidate=candidate,state=receipt['inputs']['state'],load_source=receipt['inputs']['load_source'],
