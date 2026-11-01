@@ -725,3 +725,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Implement bounded pure graph planner preserving current/rollback/score/fit/experiment/explanation/pending-outcome/feature-store roots and their transitive original inputs, including unknown or unexpired lifecycles.
 - [x] Refuse missing dependencies, unresolved consumer roots, malformed/duplicate objects and invalid byte accounting; distinguish exact-expiry unreferenced candidates from protected objects. Pass fifteen focused checks without file access or deletion.
 - [ ] Bind complete live root/object inventories, race-safe original identities, ownership and collection execution/recovery before operational retention qualification. Planner source is not permission to remove archives or proof of a sustainable lifecycle.
+
+## Native DST persisted-receipt query correction
+
+- [x] Trace repeated natural post-training failures to exact persisted-publication validation; confirm original numeric rows exist and match retained outputs. Reproduce narrow-vs-broad REST and offset-free-vs-explicit-UTC SQL fold behavior without modifying data/clocks.
+- [x] Implement fixed two-Item UTC receipt adapter in the existing cycle backend, preserving all 81 protected and 19 native fitted-runtime source bytes, model/fit/config identities, two-minute window, 32-row/byte/request/deadline limits and native retry count.
+- [x] Pass 87 affected tests with complete relocated-source fixtures and production guards enabled; retain initial fixture failures. Verify exact original first-fold row through existing restricted reader; grant only SELECT(time,value) on two publication tables, no writes or new credentials. Do not fabricate historical delivery receipts.
+- [ ] Isolate/stage immutable native source-only package, qualify guarded handoff preserving selected fitted model/config/verification and every historical stage; observe natural forecast/delivery/shared-state/scoring continuity before rollout acceptance.

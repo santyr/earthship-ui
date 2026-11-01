@@ -14,6 +14,13 @@ def setup(tmp_path,monkeypatch):
     original=Path(cycle.__file__).parent
     for name in ('household_cycle.py','household_cycle_sources.py','household_cycle_deadline.py','household_cycle_pressure.py','household_cycle_resources.py','household_observation.py'):
         (scripts/name).write_bytes((original/name).read_bytes())
+    # The relocated driver must load the same verified reuse helpers from its
+    # disposable source leaf; source-path guards remain enabled in this test.
+    import importlib.util,sys
+    for name in ('production_thermal_source','household_score_report_reuse','household_production_point_reuse'):
+        path=scripts/(name+'.py');path.write_bytes((original/(name+'.py')).read_bytes());path.chmod(0o644)
+        spec=importlib.util.spec_from_file_location(name,path);helper=importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules,name,helper);spec.loader.exec_module(helper)
     monkeypatch.setattr(cycle,'__file__',str(scripts/'household_cycle.py'))
     forecast=Path(json.loads(config.read_bytes())['forecast_config']);forecast.write_text(json.dumps({'schema':native.SERVING_SCHEMA}))
     settings=dict(schema=native.SERVING_SCHEMA,shared_lock=str(tmp_path/'lock'),token_file=str(tmp_path/'token'),openhab_base='http://127.0.0.1:8080/rest',artifact_sha256='a'*64,runtime_sha256='c'*64)
@@ -107,9 +114,11 @@ def test_geometry_deferral_cannot_hide_other_missing_invalid_or_aliased_inputs(t
 
 def test_missing_geometry_deferral_rechecks_original_forecast_configuration(tmp_path,monkeypatch):
     cycle,config,stage,calls,previous=geometry_case(tmp_path,monkeypatch,'drift')
-    result=cycle.run_cycle(config,code_revision='e'*40,stage=stage,deployment_sha256='d'*64)
-    assert result['status']=='withheld' and result['delivery_verified'] is False
-    assert 'serving_observed' not in calls
+    # With the genuine reuse scopes present, their exit guards also retain
+    # the original failure. The driver must refuse rather than conceal drift.
+    with pytest.raises(ValueError,match='original forecast configuration changed'):
+        cycle.run_cycle(config,code_revision='e'*40,stage=stage,deployment_sha256='d'*64)
+    assert 'serving_observed' not in calls and 'serving_published' not in calls
 
 
 def test_missing_geometry_cannot_defer_after_model_binding_recheck_fails(tmp_path,monkeypatch):

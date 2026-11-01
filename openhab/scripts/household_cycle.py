@@ -510,6 +510,12 @@ class LazyForecastBackend:
         if self.parent is None:raise ValueError('original forecast collection has not started')
         return getattr(self.parent,name)
 
+    def persisted(self,item,state,*,since):
+        if self.parent is None:raise ValueError('original forecast collection has not started')
+        from household_cycle_sources import read_utc_thermal_receipt
+        return read_utc_thermal_receipt(self.parent.transport,self.settings,item,state,
+            since=since,until=datetime.now(timezone.utc),guard=self.guard)
+
     def collect(self,*,issue,known_at):
         from thermal_model.native_operational_io import delivery_directory
         from native_thermal_live import GOOGLE_SCHEMAS,make_forecast_backend
