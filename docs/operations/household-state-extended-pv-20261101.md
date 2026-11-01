@@ -228,3 +228,61 @@ Final operational status: UI selected; old publisher/model/registry and daily
 producer retained. Backbone implementation, final publisher selection, natural
 ten-date publication/scoring, paired reversal, complete consumer inventory and
 full retirement/acceptance gates remain required. Full-plan completion is false.
+
+
+## Dependency-keyed backbone v2 qualification, 14:06 UTC
+
+The existing component worker now has an opt-in v2 extension using one immutable
+future numerical backbone per consumed-dependency key, with lossless closed
+capsules for the backbone and per-issue original. It preserves v1 replay,
+literal first-24-hour intervals, the existing model and physical configuration,
+original calendar/forcing custody and the existing archive/resource budgets.
+No operational publisher selection has changed.
+
+The key includes consumed temperature/wind brackets, source-hour solar energies,
+geometry, grid/site, physical configuration, model/source runtime, scalar
+numerical environment and the model admission regime. Interpreter, loaded math,
+libm and libpython identities are retained when present. Built-in math is bound
+by the interpreter binary. Availability is explicitly the original model result
+in memory; it is not represented as an earlier durable-file publication. The
+existing commit guards still require persisted original references before the
+public pointer can advance.
+
+The final source passed 125 focused capsule/backbone/worker/assembly/scoring
+checks in 44.99 seconds. Earlier verification attempts retained two setup/code
+failures: the command omitted the established weather-learning fixture path,
+and the first numerical-environment implementation assumed math had a separate
+extension file. The final command supplies the existing fixture path and the
+source handles the installed built-in math implementation. No test, source-mode,
+resource or temporal admission guard was weakened.
+
+Actual retained issues 13:55:15 and 14:00:15 UTC were independently replayed using
+their genuine original input sets. Both v2 hourly suffixes and every full public
+PV interval matched v1 literally; near-term outputs, non-PV products and native
+score constituents also matched. The first issue executed the suffix once; the
+second reused the same key with zero suffix executions. Both independently
+reexecuted the original model for replay. Total proof time was 35.652 seconds.
+
+Per-issue capsules were 129,370 and 129,250 bytes, compared with 2,060,745 and
+2,059,355-byte v1 receipts. Their shared backbone was 329,674 bytes: three objects
+and 588,294 bytes total. Public states were 436,808 and 435,400 bytes. The
+original selected model and registry bytes were unchanged. This is a new-format
+counterfactual replay of genuine as-served inputs, not as-served v2 publication.
+Evidence: artifacts/shared-extended-pv-20261101.local/backbone-v2/
+originals-20261101T140544Z/VERIFICATION.json. Numerical runtime identity is
+a38f63c2b6f482b00798cc34db8dff56e273b5b0e6a55615c07d183ee0f897e0.
+
+Full private worker and real-clock cold-package/browser qualification, compatible
+registration, natural publication/scoring and paired reversal remain separate
+rollout gates. This reduction does not close dependency-aware retention, qualify
+multiday storage or permit daily-producer retirement.
+
+
+The complete v2 private worker also passed at 14:07:32 UTC, using the exact
+retained 14:05:15 issue and an explicit frozen 14:05:35 assessment. It confirmed
+shared state/weather/advice originals, all ten calendar dates and independent
+extension replay. The public state was 435,375 bytes. Worker time was 45.752
+seconds; total proof including replay was 50.349 seconds. Production state,
+model and registry bytes were unchanged, and OpenHAB projection was disabled.
+Evidence: backbone-v2/worker-20261101T140515Z-140641/VERIFICATION.json. This frozen
+original-opportunity execution is separate from real-clock publication.

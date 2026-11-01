@@ -21,7 +21,7 @@ def runtime_manifest():
         'openhab/scripts/household_component_energy.py','openhab/scripts/component_household_files.py',
         'openhab/scripts/household/forecast_compute.py','openhab/scripts/household/forecast_graph.py',
         'openhab/scripts/component_household_receipt.py','openhab/scripts/component_household_worker.py',
-        'openhab/scripts/household/extended_pv.py',
+        'openhab/scripts/household/extended_pv.py','openhab/scripts/household/extended_pv_backbone.py','openhab/scripts/household/pv_original_capsule.py',
         'openhab/scripts/household_native_family.py',
         'openhab/scripts/household_calibrated_outcomes.py','openhab/scripts/household_profiled_storage.py',
         'openhab/scripts/household_ac_load_model.py','openhab/scripts/weather_learning/component_household_inputs.py',

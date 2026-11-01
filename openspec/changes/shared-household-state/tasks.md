@@ -825,3 +825,10 @@ rule, timer, Item or equipment state was changed.
 
 Design and evidence scope: `extended-pv-backbone-design.md` and
 `docs/operations/household-state-extended-pv-20261101.md`.
+
+
+- [x] Implement v2 future-backbone and lossless original capsules in the existing opt-in worker; preserve v1 replay and all near/non-PV/scoring populations. Pass 125 focused checks, including consumed-value/runtime/model/regime changes, missing/future parents, capacity, codecs and DST boundaries.
+- [x] Reexecute two genuine retained input sets independently: literal PV/non-PV/scoring parity, one common backbone, second-issue zero suffix calls, original model/registry unchanged; retain counterfactual scope and exact 14:06 UTC proof.
+- [ ] Finish complete v2 private-worker/cold-package/real-clock/browser qualification and growth/interrupt/reversal gates before operational registration or selection.
+
+- [x] Qualify the complete v2 worker privately from an exact original observation: confirmed state/weather/advice, ten dates, independent replay, 435,375-byte public state and 50.349 seconds including replay; original production/model/registry bytes unchanged. Real-clock/cold-package/browser gates remain open.

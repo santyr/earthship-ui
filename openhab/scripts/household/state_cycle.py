@@ -53,11 +53,14 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
         if extended_pv is not None:
             if component is None:raise ValueError('selected component required for extended PV')
             if weather_view is not None and extended_pv['inputs']['weather_selection']['weather_id']!=weather_view['weather_id']:raise ValueError('extended PV belongs to another weather selection')
-            from .extended_pv import validate as validate_extended
+            if extended_pv.get('schema')=='earthship-selected-extended-pv-receipt/v2':
+                from .extended_pv_backbone import validate as validate_extended
+            else:
+                from .extended_pv import validate as validate_extended
             validate_extended(extended_pv,component=component,now=available_at or computed)
             pv_intervals+=extended_pv['output']['intervals']
             pv_parents=[*parent,extended_pv['receipt_sha256']]
-            pv_computed=max(clock(computed),clock(extended_pv['inputs']['assessed_at'])).isoformat()
+            pv_computed=max(clock(computed),clock(extended_pv['output'].get('computed_at',extended_pv['inputs']['assessed_at']))).isoformat()
             selection_id=identity({'near_term_selection_id':selection_id,'extended_pv_receipt':extended_pv['receipt_sha256']})
         product('potential_pv','pv_array','array_dc','kWh','interval_total',pv_intervals,'conditional',None,model_id,product_parents=pv_parents,computed_at=pv_computed)
         from .forecast_views import remaining_local_day_intervals
@@ -100,7 +103,7 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
                 or extended_pv_status['available']!=(extended_pv_status['reason'] is None)):
             raise ValueError('explicit extended PV status required')
         statuses['extended_pv']=extended_pv_status
-    if extended_pv is not None:computed=max(clock(computed),clock(extended_pv['inputs']['assessed_at'])).isoformat()
+    if extended_pv is not None:computed=max(clock(computed),clock(extended_pv['output'].get('computed_at',extended_pv['inputs']['assessed_at']))).isoformat()
     if weather_status is not None:
         if (not isinstance(weather_status,dict) or set(weather_status)!={'available','reason'} or
                 type(weather_status['available']) is not bool or weather_status['available']!=(weather_view is not None) or
