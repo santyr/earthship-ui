@@ -101,10 +101,19 @@ def retain(receipt,*,store,clock,reserve,guard=lambda:None):
     package=dict(schema='earthship-multiday-runtime-source/v1',runtime_manifest=receipt['runtime_manifest'],sources=sources)
     package_raw=canonical(package);raw=canonical(receipt)
     if len(package_raw)>16*1024**2:raise ValueError('bounded multiday runtime source package required')
-    guard();reserve(len(package_raw)+len(raw)+16384)
-    base=directory(Path(store));packages=directory(base/'packages');forecasts=directory(base/'forecasts')
+    base=Path(store);packages=base/'packages';forecasts=base/'forecasts'
     package_path=packages/(sha256(package_raw).hexdigest()+'.multiday-source-v1.json')
     receipt_path=forecasts/(sha256(raw).hexdigest()+'.multiday-energy-v1.json')
+    marker_path=forecasts/(receipt['receipt_id']+'.multiday-retention-v2.json')
+    try:prior_raw=_private_file(marker_path,32768)[0]
+    except FileNotFoundError:prior_raw=None
+    if prior_raw is not None:
+        prior=loads(prior_raw);validate_retention(prior,receipt=receipt,package=package,store=base)
+        if (_private_file(receipt_path,MAX_BYTES)[0]!=raw or _private_file(package_path,16*1024**2)[0]!=package_raw):
+            raise ValueError('original retained multiday bytes differ')
+        guard();return prior
+    guard();reserve(len(package_raw)+len(raw)+16384)
+    directory(base);directory(packages);directory(forecasts)
     _immutable(package_path,package_raw);_immutable(receipt_path,raw)
     if _private_file(package_path,16*1024**2)[0]!=package_raw or _private_file(receipt_path,MAX_BYTES)[0]!=raw:
         raise ValueError('retained multiday readback differs')
@@ -114,12 +123,12 @@ def retain(receipt,*,store,clock,reserve,guard=lambda:None):
     until=receipt['candidate']['valid_until']
     fresh=until is not None and instant(available)<instant(until)
     if instant(available)<instant(receipt['inputs']['completed_at']):raise ValueError('multiday retention clock regressed')
-    marker=dict(schema='earthship-retained-multiday-candidate/v1',receipt_id=receipt['receipt_id'],candidate_id=receipt['candidate']['candidate_id'],
+    marker=dict(schema='earthship-retained-multiday-candidate/v2',receipt_id=receipt['receipt_id'],candidate_id=receipt['candidate']['candidate_id'],
         receipt_path=str(receipt_path),receipt_bytes_sha256=sha256(raw).hexdigest(),runtime_source_path=str(package_path),runtime_source_bytes_sha256=sha256(package_raw).hexdigest(),
         available_at=available,available_while_fresh=fresh,population='prospective_candidate',operationally_selected=False,automatic_actuation=False)
     marker['retention_id']=identity(marker);marker_raw=canonical(marker)
     guard();reserve(len(marker_raw)+16384)
-    path=forecasts/(sha256(marker_raw).hexdigest()+'.multiday-retention-v1.json');_immutable(path,marker_raw)
+    path=marker_path;_immutable(path,marker_raw)
     if _private_file(path,32768)[0]!=marker_raw:raise ValueError('multiday retention marker readback differs')
     guard();return loads(marker_raw)
 
@@ -139,3 +148,40 @@ def prepare_from_cycle(*,state,plan,profiled,clock,guard=lambda:None):
     source=profiled['inputs']['load_source']
     load=None if source is None else dict(profile=source['artifact']['profile'],forecast=profiled['output']['load_forecast'],configuration=configuration)
     return prepare(state=state,load_source=load,clock=clock,guard=guard)
+
+
+def validate_retention(marker,*,receipt,package,store):
+    """Validate literal custody without executing a historical numerical runtime."""
+    fields=set('schema receipt_id candidate_id receipt_path receipt_bytes_sha256 runtime_source_path runtime_source_bytes_sha256 available_at available_while_fresh population operationally_selected automatic_actuation retention_id'.split())
+    if (not isinstance(marker,dict) or set(marker)!=fields or len(canonical(marker))>32768
+            or marker['schema'] not in ('earthship-retained-multiday-candidate/v1','earthship-retained-multiday-candidate/v2')
+            or marker['retention_id']!=identity({k:v for k,v in marker.items() if k!='retention_id'})
+            or marker['population']!='prospective_candidate' or marker['operationally_selected'] is not False or marker['automatic_actuation'] is not False):
+        raise ValueError('original identified multiday retention marker required')
+    if (not isinstance(receipt,dict) or len(canonical(receipt))>MAX_BYTES or receipt.get('schema')!=SCHEMA
+            or receipt.get('receipt_id')!=identity({k:v for k,v in receipt.items() if k!='receipt_id'})
+            or receipt.get('issued') is not False or receipt.get('prospective_available_at') is not None
+            or receipt.get('promotion_allowed') is not False or receipt.get('automatic_actuation') is not False):
+        raise ValueError('original retained multiday receipt required')
+    candidate=receipt['candidate']
+    if candidate.get('candidate_id')!=identity({k:v for k,v in candidate.items() if k!='candidate_id'}):raise ValueError('original retained candidate differs')
+    if (not isinstance(package,dict) or set(package)!={'schema','runtime_manifest','sources'} or package['schema']!='earthship-multiday-runtime-source/v1'
+            or len(canonical(package))>16*1024**2 or package['runtime_manifest']!=receipt['runtime_manifest']
+            or not isinstance(package['sources'],dict) or len(package['sources'])>128):raise ValueError('original multiday source package differs')
+    manifest=receipt['runtime_manifest']
+    if (candidate.get('runtime_id')!=identity(manifest) or candidate.get('state_id')!=receipt['inputs']['state']['state_id']
+            or candidate.get('bundle_id')!=receipt['inputs']['state']['forecast']['bundle_id']):raise ValueError('retained multiday runtime/state binding differs')
+    if set(package['sources'])!={k for k in manifest if not k.startswith('runtime/')}:raise ValueError('complete retained multiday sources required')
+    for name,text in package['sources'].items():
+        if (not isinstance(text,str) or len(text.encode())>262144 or sha256(text.encode()).hexdigest()!=manifest[name]
+                or Path(name).is_absolute() or '..' in Path(name).parts or not name.startswith(('openhab/scripts/','companion/earthship_energy/'))):
+            raise ValueError('literal retained multiday source bytes differ')
+    base=Path(store);raw=canonical(receipt);source_raw=canonical(package)
+    expected=dict(receipt_id=receipt['receipt_id'],candidate_id=candidate['candidate_id'],receipt_bytes_sha256=sha256(raw).hexdigest(),
+        runtime_source_bytes_sha256=sha256(source_raw).hexdigest(),receipt_path=str(base/'forecasts'/(sha256(raw).hexdigest()+'.multiday-energy-v1.json')),
+        runtime_source_path=str(base/'packages'/(sha256(source_raw).hexdigest()+'.multiday-source-v1.json')))
+    if any(marker[k]!=v for k,v in expected.items()):raise ValueError('retained multiday custody binding differs')
+    at=instant(marker['available_at']);completed=instant(receipt['inputs']['completed_at']);until=candidate['valid_until']
+    if at<completed or type(marker['available_while_fresh']) is not bool or marker['available_while_fresh']!=(until is not None and at<instant(until)):
+        raise ValueError('original multiday availability clock differs')
+    return marker

@@ -12,8 +12,8 @@ from household_observation import _directory
 
 HASH=r'[a-f0-9]{64}'
 CALIBRATED={
-    'forecasts':('.calibrated-energy-v1.json','.component-energy-v2.json','.component-emission-v1.json','.extended-pv-v1.json','.extended-pv-v2.json','.future-pv-backbone-v1.json'),
-    'packages':('.source-package.json',),
+    'forecasts':('.calibrated-energy-v1.json','.component-energy-v2.json','.component-emission-v1.json','.extended-pv-v1.json','.extended-pv-v2.json','.future-pv-backbone-v1.json','.multiday-energy-v1.json','.multiday-retention-v1.json','.multiday-retention-v2.json'),
+    'packages':('.source-package.json','.multiday-source-v1.json'),
     'owners':('.profile.json',),
     'outcomes':('.calibrated-score-v1.json.gz','.calibrated-sample-v1.json'),
 }
