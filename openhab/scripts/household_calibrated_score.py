@@ -69,13 +69,25 @@ def _inventory(store,*,now,guard):
             if not entry.name.endswith(FORECAST_SUFFIX):continue
             if not entry.is_file(follow_symlinks=False):raise ValueError('regular original forecast required')
             entries.append((entry.stat(follow_symlinks=False).st_mtime_ns,Path(entry.path)))
+    def descriptor(value):
+        return dict(schema=value.get('schema'),sample_key=sample_key(value),document_sha256=identity(value))
     values=[]
     for _,path in sorted(entries,reverse=True)[:512]:
         guard();value=_forecast(path);issue=instant(value['output']['issued_at'])
-        if now-timedelta(hours=36)<=issue<=now:values.append((issue,path,value))
-    from component_household_confirmation import confirmed_inventory
-    values.extend(confirmed_inventory(store,now=now,guard=guard))
+        if now-timedelta(hours=36)<=issue<=now:values.append((issue,path,descriptor(value)))
+        del value
+    from component_household_confirmation import iter_confirmed_inventory
+    for issue,path,value in iter_confirmed_inventory(store,now=now,guard=guard):
+        values.append((issue,path,descriptor(value)))
+        del value
     return sorted(values,key=lambda r:(r[0],r[2].get('schema')=='earthship-household-calibrated-energy-receipt/v2',str(r[1])))
+
+
+def _inventory_forecast(entry):
+    value=_forecast(entry[1])
+    if identity(value)!=entry[2]['document_sha256']:
+        raise ValueError('inventoried original calibrated forecast changed')
+    return value
 
 
 def _read_score(store,ref):
@@ -107,18 +119,20 @@ def run(*,state,view,clock=lambda:datetime.now(timezone.utc)):
         stages=[Path(selection['stage']),*[Path(r['stage']) for r in dispatch['historical']]]
         inventory=_inventory(state/'forecasts',now=now,guard=guard)
         if not inventory:return dict(status='awaiting_calibrated_forecast',automatic_actuation=False)
-        roots=producer_roots();latest=inventory[-1];energy,plan,profile,_=resolve_originals(latest[2],stages=stages)
-        origin=model_operation(producer_root=select_source_root(latest[2],roots),mode='origin',inputs=dict(forecast=latest[2],energy=energy,plan=plan,profiled=profile),state=store,deadline=deadline,guard=guard);guard()
+        roots=producer_roots();latest=inventory[-1];latest_forecast=_inventory_forecast(latest)
+        energy,plan,profile,_=resolve_originals(latest_forecast,stages=stages)
+        origin=model_operation(producer_root=select_source_root(latest_forecast,roots),mode='origin',inputs=dict(forecast=latest_forecast,energy=energy,plan=plan,profiled=profile),state=store,deadline=deadline,guard=guard);guard()
         index_path=store/'index.json'
         try:index=loads(_private_file(index_path,1048576)[0])
         except FileNotFoundError:index=dict(schema='earthship-calibrated-outcome-index/v1',origins={})
         if set(index)!={'schema','origins'} or index['schema']!='earthship-calibrated-outcome-index/v1' or not isinstance(index['origins'],dict) or len(index['origins'])>512:raise ValueError('bounded owned calibrated origin index required')
         refs={k:r for k,r in index['origins'].items() if now-timedelta(days=7)<=instant(r['issued_at'])<=now}
         seen={(instant(r['issued_at']).replace(minute=0,second=0,microsecond=0),r['calibration_model_sha256'],r.get('calibration_policy_sha256'),r.get('procedure_sha256')) for r in refs.values()}
-        for issue,path,forecast in inventory:
-            key=sample_key(forecast);calibration=key[1]
+        for issue,path,descriptor in inventory:
+            key=descriptor['sample_key'];calibration=key[1]
             if key in seen:continue
-            guard();energy,plan,profile,context=resolve_originals(forecast,stages=stages);metadata=_predictions(forecast,plan,profile);pin=identity(forecast)
+            guard();forecast=_inventory_forecast((issue,path,descriptor))
+            energy,plan,profile,context=resolve_originals(forecast,stages=stages);metadata=_predictions(forecast,plan,profile);pin=identity(forecast)
             refs[pin]=dict(forecast_path=str(path),stage=str(Path(context['energy_path']).parents[1]),issued_at=issue.isoformat(),cohort_id=metadata['cohort_id'],
                 calibration_model_sha256=calibration,calibration_policy_sha256=key[2],procedure_sha256=key[3],score_file_sha256=None,sample_sha256=None,retry_after=(issue+timedelta(hours=1,minutes=5)).isoformat())
             seen.add(key)

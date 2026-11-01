@@ -40,14 +40,17 @@ def _emission_paths(store,guard):
    rows.append((entry.stat(follow_symlinks=False).st_mtime_ns,Path(entry.path)))
  return [path for _,path in sorted(rows,reverse=True)]
 
-def confirmed_inventory(store,*,now,guard):
- result=[];seen=set()
+def iter_confirmed_inventory(store,*,now,guard):
+ """Validate one original at a time; callers need not retain every receipt."""
+ seen=set()
  for path in _emission_paths(store,guard)[:512]:
   guard();receipt_path,receipt,emission=read_emission(path);origin=instant(receipt['output']['issued_at'])
   if not now-timedelta(hours=36)<=origin<=instant(emission['published_at'])<=now:continue
   if receipt['receipt_sha256'] in seen:raise ValueError('one confirmed component household origin required')
-  seen.add(receipt['receipt_sha256']);result.append((origin,receipt_path,receipt))
- return result
+  seen.add(receipt['receipt_sha256']);yield origin,receipt_path,receipt
+
+def confirmed_inventory(store,*,now,guard):
+ return list(iter_confirmed_inventory(store,now=now,guard=guard))
 
 def read_confirmed_forecast(path,*,guard=lambda:None):
  path=Path(path)
