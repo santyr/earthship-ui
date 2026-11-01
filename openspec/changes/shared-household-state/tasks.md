@@ -955,3 +955,11 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Bind the exact six-row frozen database snapshot into the existing catalog/planner through explicit analytics publication roots. Reproduce projection/original/copy/custody identities and reject detached proofs without inference or collection.
 - [x] Qualify the existing audit CLI against 2,046 live archive files / 298,098,714 bytes, retaining every node and zero collection candidates. Pass 114 covering checks; retain the malformed-pin refusal and concurrent-publication scan refusal before corrected retries.
 - [ ] Complete continuing bounded database consumer discovery, other domain roots, approved lifecycle and race-safe collection/recovery; finish the remaining consumer migrations, retirement and every full-plan requirement.
+
+## Continuous refresh scheduling through DST
+
+- [x] Reproduce actual local-calendar refresh gaps and compare archived UTC forecast targets with both Denver 01:00 offsets. Preserve separate receipt/lock failures and future end-of-day verification.
+- [x] Correct six existing weather/PV and three analytics refresh timer sources to explicit UTC while retaining their phases. Pass nineteen real installed-systemd spring/fall calendar checks.
+- [x] Select reversible timer-only drop-ins at 20:29:42 UTC through daemon-reload without timer/service restarts. Verify original fragment bytes, boot/monotonic triggers, jitter/persistence/accuracy, last triggers, service commands and resource settings unchanged; retain refused/automatically reversed attempts.
+- [ ] Observe subsequent ordinary acquisition/publication and hourly weather invocations; retain actual natural execution separately from DST calendar evaluation. Complete all remaining shared-state implementation, migration, retention and release requirements.
+- [x] Observe genuine post-selection UI publisher 20:30:27 UTC and acquisition 20:32:00 UTC invocations, both exit 0; retain structured same-state acquisition and timer/command readback without manual starts. Hourly post-selection observations remain separate and pending.
