@@ -78,3 +78,32 @@ confirmation, existing DB cap, idempotent repeated-target scoring, zero allowanc
 preview/no-raw-query behavior, hourly selection, original metrics and refusals.
 The unchanged legacy queue and full-monitor run passed 45 checks plus 20
 subtests in 25.79 seconds. No limit or test workload was reduced to obtain these results.
+
+
+## Staged source selection, 2026-11-01 UTC
+
+Immutable d863b83121c7761571190be994ebd60a9668ff6f matches the installed
+production-weather runtime manifest and selected component profile exactly.
+No fitted model, admission, weather configuration or profile was rebound.
+A fresh private 01:40:15 shadow publication matched all nine operational
+numerical products, retained terminal history/weather originals and validated
+its actual v2 emission. As specified by the prospective minute-30 policy, that
+minute-40 issue had no score targets. The first profile verification command
+used an incorrect release-path suffix and failed imports; the corrected exact
+archive path passed without changing the package or policy.
+
+At 01:41:52 both existing idle owners selected the immutable source: the
+component/shared-state publisher and `weathernext-evaluate.service`. The latter
+now has the explicit shared-store argument. Both source selections preserve
+all original resource arguments, the hourly evaluation timer schedule, existing
+path watcher, all 28 previous calibrated replay roots and the UI/weather
+publisher selections. Their path/timer were restored active. Previous unit
+bytes and releases remain available for source reversal.
+
+Private evidence is under `artifacts/shared-weather-outcomes-20261101.local/`:
+PROFILE_VERIFICATION.json, SHADOW_RUN.json, SHADOW_VERIFICATION.json,
+WORKER_INSTALL_PLAN.json and ACTIVATION.json. This proves source selection,
+not a subsequent operational v2 declaration, natural monitor execution or
+mature real outcome. Those observations, first eligible sampled issue, bounded
+backlog and source reversal remain pending. No old v1 receipt was modified or
+retrospectively scored as a predeclared shared emission.

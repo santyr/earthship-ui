@@ -353,3 +353,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Verify 24 combined queue/callback/custody/scoring checks under unchanged limits, including original-once scoring and zero allowance.
 - [x] Verify all 45 legacy queue/full-monitor checks plus 20 subtests without changing their workload or limits.
 - [ ] Verify original-version/recovery lifecycle and sustained backlog; package/select publisher and outcome-owner sources together, then verify actual v2 confirmation and mature real scores.
+
+
+## Shared-weather scoring rollout selection
+
+- [x] Stage immutable d863b83 and verify unchanged installed weather runtime/component profile, models, admissions and configuration.
+- [x] Verify natural 01:40:15 private shadow parity for all nine numeric products, original custody/history and v2 emission; confirm no score targets for the unsampled minute-40 issue.
+- [x] Select the existing idle publisher and outcome worker at 01:41:52, preserving all 28 prior replay roots, resource arguments, schedules and UI/weather publisher selections.
+- [ ] Verify operational v2 declaration, natural existing-monitor execution, first eligible minute-30 sample and mature real outcomes; finish source reversal, backlog/retention and full-plan gates.
