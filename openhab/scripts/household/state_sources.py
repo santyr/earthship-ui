@@ -6,6 +6,7 @@ from .codec import identity
 # collapse into unqualified global temperature/position fields.
 LEGACY_FIELDS={
  'battery_soc':('energy/battery_bank/reported_soc/bms_aggregate','percent'),
+ 'battery_power_w':('energy/battery_bank/dc_power/terminal','W'),
  'estimated_load_w':('energy/household/ac_power/inverter_output','W'),
  'air_temperature':('thermal/hallway/air_temperature/sensor_location','degF'),
  'mass_temperature':('thermal/mass_proxy/temperature/sensor_location','degF'),
