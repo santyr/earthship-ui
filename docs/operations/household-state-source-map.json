@@ -257,6 +257,46 @@
       "migration_decision": "retain as separately labelled current/load diagnostic; no shared weather forecast recomputation",
       "remaining_rule_helpers": 0,
       "physical_completion_qualified": false
+    },
+    {
+      "uid": "hex_southoutlet_cycle",
+      "rule_sha256": "69ea129b5a2073a8cfe538f8326ba5ab5c4100dad9366bf01ee249cfca6fba04",
+      "source_acquired_at": "2026-11-01T04:45:35.475497+00:00",
+      "review_scope": "three unresolved getItem arguments and their current captured-source callers",
+      "classification": "protected_control_owner_retained",
+      "resolved_dynamic_calls": [
+        {
+          "line": 128,
+          "argument": "name",
+          "resolution": "state helper receives literal CFG Item fields and the fixed pumpItems list; helper propagation reviewed"
+        },
+        {
+          "line": 143,
+          "argument": "name",
+          "resolution": "command helper receives only pumpItems members or beginCycle selected pump"
+        },
+        {
+          "line": 571,
+          "argument": "pump",
+          "resolution": "timer closure captures beginCycle pump; both actual callers pass selectedPumpItem, whose branches are the two fixed CFG pumps"
+        }
+      ],
+      "command_targets": [
+        "SouthOutlet_Outlet2_Switch",
+        "East_Bed_Socket_Outlet_2_Power"
+      ],
+      "command_values": [
+        "ON",
+        "OFF"
+      ],
+      "external_request_selects_actuator": false,
+      "shared_projection_consumed": false,
+      "forecast_item_consumed": false,
+      "migration_decision": "retain existing protected owner and safety inputs unchanged; do not replace physical gates with advice or retire this control owner",
+      "remaining_dynamic_getItem_sites": 0,
+      "whole_rule_and_import_inventory_complete": false,
+      "physical_feedback_qualified": false,
+      "equipment_commands_sent": false
     }
   ],
   "rule_ast_candidate_observation": {

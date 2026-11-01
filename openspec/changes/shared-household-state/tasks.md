@@ -601,3 +601,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Record 70 AST getItem calls: 67 argument candidates resolved in the supported subset, three SouthOutlet calls dynamic, two modules requiring DSL/scope review. Preserve assignment/import/reflective/event-analysis limitations explicitly.
 - [x] Crosscheck runtime diagnostic extraction against its complete manual review: exact agreement on all ten Item read identities; publish only redacted inventory metadata.
 - [ ] Finish manual dynamic-owner/module and non-getItem operation review plus file-rule/script/widget/API/producer consumers before S00/S19/S21 acceptance. Candidate resolution does not close these requirements.
+
+- [x] Manually resolve the three remaining SouthOutlet getItem arguments against its captured installed source and exact hash: fixed CFG/helper pump list, two explicit beginCycle callers and captured timer pump. External request content does not choose arbitrary actuator Items.
+- [x] Classify SouthOutlet as a retained protected control owner using existing observation/safety gates, not a redundant forecast producer or a target for replacing physical gates with advice. Preserve physical-feedback uncertainty and make no equipment change.
+- [ ] Finish DSL/nested-scope modules and remaining operation/import/consumer coverage before inventory or retirement completion.
