@@ -555,3 +555,11 @@ rule, timer, Item or equipment state was changed.
 - [x] Install only the new absent observational Item at 04:50:19 UTC, preserving all existing Items/state. Correct installation umask from 0600 to standard 0644 after OpenHAB reports unreadable CREATE; retain exact source bytes and fix installer mode handling.
 - [x] Verify actual parsed file-owned String/tag and no channel link at 04:50:52 UTC through the new transport's two-request/ten-second read-only preflight. No Item state update or publisher connection yet.
 - [ ] Wire projection transport to the existing publisher under explicit opt-in, qualify source/profile/original replay and natural publication; preserve all current limits and remaining consumer migrations.
+
+## Existing publisher projection wiring
+
+- [x] Add explicit default-off `--shared-openhab-projection` selection to the existing component/shared-state owner; require the common state store and preserve preview/default behavior.
+- [x] Deliver only after final committed shared-state publication using existing OpenHAB identity, four requests/ten seconds, original owner guard and unchanged overall worker deadline.
+- [x] Report projection timeout/refusal separately as FAILED_AFTER_STATE_PUBLICATION without relabeling confirmed component/state publication; no separate daemon or device-command endpoint.
+- [x] Pass 53 worker/transport/delivery/projection checks under unchanged 256–768 MiB/24-task/90-second admission; verify disabled, successful, uncertain transport and explicit common-owner gating.
+- [ ] Qualify immutable publisher/profile packaging, original replay dispatch and real delivery within deadline, then select/observe natural same-state publication before completing S19 migration.

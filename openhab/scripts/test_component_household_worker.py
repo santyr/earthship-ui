@@ -190,7 +190,8 @@ def test_explicit_original_producer_is_not_silently_retargeted_to_a_new_selectio
  with pytest.raises(ValueError,match='current original household producer'):worker.run(**args,producer=original)
  assert not args['view'].exists()
 
-def test_selected_worker_can_commit_one_shared_state_after_confirmed_emission(cycle,monkeypatch,tmp_path):
+@pytest.mark.parametrize('projection',['disabled','success','failure'])
+def test_selected_worker_can_commit_one_shared_state_after_confirmed_emission(cycle,monkeypatch,tmp_path,projection):
  worker,args,receipt=cycle
  from household.state_fields import build_household_snapshot
  from household.state_publication import assemble_household_state,read_current
@@ -212,7 +213,20 @@ def test_selected_worker_can_commit_one_shared_state_after_confirmed_emission(cy
  def observed_publish(*a,**kw):
   budgets.append(kw['maximum_store_bytes']);return publish(*a,**kw)
  monkeypatch.setattr(publication,'publish_household_state',observed_publish)
- target=tmp_path/'shared';result=worker.run(**args,publish=True,shared_state_store=target,shared_state_revision='a'*40,shared_state_max_bytes=2*1024**3,shared_history_store=tmp_path/'history')
+ projection_calls=[]
+ import household.state_projection_transport as transport
+ def delivery(store,**kw):
+  kw['guard']();committed=read_current(store);projection_calls.append(committed['state_id'])
+  if projection=='failure':raise TimeoutError('synthetic delivery uncertainty')
+  return dict(status='confirmed',state_id=committed['state_id'],automatic_actuation=False)
+ monkeypatch.setattr(transport,'publish_committed_projection',delivery)
+ target=tmp_path/'shared';result=worker.run(**args,publish=True,shared_state_store=target,shared_state_revision='a'*40,shared_state_max_bytes=2*1024**3,shared_history_store=tmp_path/'history',shared_openhab_projection=projection!='disabled')
+ assert result['production_retention_status']=='CONFIRMED'
+ if projection=='disabled':
+  assert projection_calls==[] and 'openhab_projection' not in result['shared_state']
+ else:
+  assert projection_calls==[result['shared_state']['state_id']]
+  assert result['shared_state']['openhab_projection']['status']==('confirmed' if projection=='success' else 'FAILED_AFTER_STATE_PUBLICATION')
  assert result['shared_state']['status']=='published'
  assert len(calls)==2 and read_current(target)['generation_sequence']==2
  assert read_current(target)['state_id']==result['shared_state']['state_id']
@@ -341,3 +355,10 @@ def test_baseline_advice_flag_requires_explicit_boolean_and_common_owner(cycle):
   with pytest.raises(ValueError,match='common-owner'):
    worker.run(**args,publish=True,shared_baseline_advice=value)
  assert not args['view'].exists()
+
+
+def test_projection_opt_in_requires_explicit_common_owner(cycle):
+ worker,args,_=cycle
+ for value in (True,'true',1):
+  with pytest.raises(ValueError,match='projection selection'):
+   worker.run(**args,shared_openhab_projection=value)
