@@ -1,8 +1,9 @@
 # Same-bundle baseline thermal comparison
 
-Source and private shadow only. The operational component publisher, effective
-policy files and model selections remain unchanged. Full S15/S16 acceptance,
-qualified action schedules and continuous private policy custody remain open.
+Baseline comparison and original custody are selected and naturally observed;
+effective policy files and fitted models are unchanged. Full S15/S16 acceptance
+and real qualified action schedules remain open. See
+`household-state-advice-rollout-20261101.md` for selection/readback evidence.
 
 `household/state_scenarios.py` reads the selected baseline's hallway air-temperature
 product, original bundle/input/product identities and existing human thermal

@@ -1,8 +1,9 @@
 # Original policy and coordinated-advice custody
 
-Source implementation and private qualification only. Operational source
-selections, policies and archives remain unchanged. Full shared-state acceptance,
-real coupled alternatives, source selection and natural publication remain open.
+Original custody is operational in selected bba96d6, with natural off/on
+publication and exact replay verified. Policies and fitted models are unchanged.
+Full shared-state acceptance and real coupled alternatives remain open; see
+`household-state-advice-rollout-20261101.md` for current rollout evidence.
 
 The policy reader captures exact bounded source bytes once, retaining its existing
 source-change and absent-file guards. A closed private context records read time,
