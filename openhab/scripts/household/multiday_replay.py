@@ -79,3 +79,81 @@ def replay_retained_candidate(*,owner_store,marker_path,marker_sha256,interprete
     if sha256(_read(binary,64*1024**2)).hexdigest()!=manifest['runtime/python-executable']:raise ValueError('replay interpreter changed')
     return dict(schema='earthship-retained-multiday-replay/v1',**result,retention_id=marker['retention_id'],binding_id=binding['binding_id'],
         interpreter=str(binary),scratch_cleaned=True,observation_acquisition=False,operational_selection_changed=False,automatic_actuation=False)
+
+
+SCORE_CHILD=r'''
+from pathlib import Path
+from hashlib import sha256
+from io import BytesIO
+import sys,json,gzip,resource
+resource.setrlimit(resource.RLIMIT_FSIZE,(2097152,2097152))
+root=Path(sys.argv[1]);sys.path[:0]=[str(root/'openhab/scripts'),str(root/'companion')]
+from household.codec import loads,canonical
+from household.multiday_outcome_dispatch import replay_retained_outcomes
+with gzip.GzipFile(fileobj=BytesIO((root/'REPORT.gz').read_bytes())) as stream:raw=stream.read(8650753)
+if len(raw)>8650752:raise ValueError('bounded original score required')
+report=loads(raw);scratch=root/'nested-scratch';scratch.mkdir(mode=0o700)
+result=replay_retained_outcomes(report,scratch=scratch)
+if canonical(result)!=raw or list(scratch.iterdir()):raise ValueError('original outcome replay differs')
+pins=loads((root/'SOURCE_PINS.json').read_bytes());names={Path(k).parts[2].removesuffix('.py') for k in pins if k.startswith('openhab/scripts/')};names.add('earthship_energy');loaded=[]
+for name,module in list(sys.modules.items()):
+ path=getattr(module,'__file__',None)
+ if path and name.split('.')[0] in names:
+  path=Path(path).resolve()
+  if not path.is_relative_to(root):raise ValueError('score import outside retained source')
+  key=path.relative_to(root).as_posix()
+  if key not in pins or sha256(path.read_bytes()).hexdigest()!=pins[key]:raise ValueError('unbound score project import')
+  loaded.append(key)
+print(canonical(dict(report_id=report['report_id'],report_bytes_sha256=sha256(raw).hexdigest(),original_clocks_and_bytes_equal=True,loaded_project_modules=sorted(set(loaded)))).decode())
+'''
+
+
+def replay_retained_score(*,owner_store,report_path,report_sha256,interpreter,scratch,timeout_seconds=20,guard=lambda:None):
+    """Reproduce one original score through its complete saved execution bundle."""
+    from .state_archive_multiday import bind_multiday_score
+    from io import BytesIO
+    import gzip
+    if type(timeout_seconds) is not int or not 1<=timeout_seconds<=20:raise ValueError('bounded score replay deadline required')
+    workspace=Path(scratch)
+    if not workspace.is_absolute() or workspace.resolve()!=workspace:raise ValueError('resolved private score replay scratch required')
+    _directory(workspace);guard()
+    binding=bind_multiday_score(owner_store=owner_store,report_path=report_path,report_sha256=report_sha256,guard=guard)
+    compressed=_private_file(Path(report_path),8*1024**2+327680)[0]
+    with gzip.GzipFile(fileobj=BytesIO(compressed)) as stream:raw=stream.read(8*1024**2+262145)
+    if len(raw)>8*1024**2+262144:raise ValueError('bounded original score required')
+    report=loads(raw);manifest=report['dispatch_runtime_manifest'];source_path=Path(owner_store)/'packages'/(identity(manifest)+'.multiday-outcome-source-v1.json')
+    package=loads(_private_file(source_path,16*1024**2)[0])
+    if package['schema']!='earthship-multiday-outcome-runtime/v2':raise ValueError('complete retained score execution bundle required')
+    binary=Path(interpreter)
+    if not binary.is_absolute():raise ValueError('absolute original score interpreter required')
+    binary=binary.resolve();info=binary.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_mode&0o022 or not info.st_mode&0o111 or sha256(_read(binary,64*1024**2)).hexdigest()!=manifest['runtime/python-executable']:
+        raise ValueError('original score interpreter differs')
+    forecast_marker=loads(_private_file(Path(report['inputs']['marker_path']),32768)[0])
+    forecast_raw=_private_file(Path(forecast_marker['receipt_path']),2*1024**2)[0]
+    forecast_package=loads(_private_file(Path(forecast_marker['runtime_source_path']),16*1024**2)[0])
+    nested_size=len(forecast_raw)+sum(len(v.encode()) for v in forecast_package['sources'].values())+4*1024**2
+    size=len(compressed)+sum(len(v.encode()) for v in package['sources'].values())+4*1024**2+nested_size
+    if size>MAX_SCRATCH:raise ValueError('score replay scratch budget exhausted')
+    with tempfile.TemporaryDirectory(prefix='.multiday-score-replay-',dir=workspace) as temporary:
+        root=Path(temporary);(root/'REPORT.gz').write_bytes(compressed);(root/'REPORT.gz').chmod(0o600)
+        pins={}
+        for name,text in package['sources'].items():
+            path=root/name;path.parent.mkdir(parents=True,exist_ok=True,mode=0o700);path.write_bytes(text.encode());path.chmod(0o600);pins[name]=sha256(text.encode()).hexdigest()
+        (root/'SOURCE_PINS.json').write_bytes(canonical(pins));(root/'SOURCE_PINS.json').chmod(0o600)
+        stdout=root/'STDOUT';stderr=root/'STDERR';guard()
+        with stdout.open('xb') as output,stderr.open('xb') as errors:
+            try:completed=subprocess.run([str(binary),'-I','-B','-c',SCORE_CHILD,str(root)],stdin=subprocess.DEVNULL,stdout=output,stderr=errors,cwd=root,
+                env={'PATH':'/usr/bin:/bin','PYTHONDONTWRITEBYTECODE':'1','OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1'},timeout=timeout_seconds,check=False)
+            except subprocess.TimeoutExpired:raise ValueError('retained score replay deadline elapsed') from None
+        if completed.returncode!=0:raise ValueError('original retained score replay failed')
+        result=loads(_read(stdout,32768))
+        if (result.get('report_id')!=report['report_id'] or result.get('report_bytes_sha256')!=sha256(raw).hexdigest()
+                or result.get('original_clocks_and_bytes_equal') is not True or not result.get('loaded_project_modules')
+                or any(name not in pins for name in result['loaded_project_modules'])):raise ValueError('retained score replay result differs')
+    guard()
+    repeated=bind_multiday_score(owner_store=owner_store,report_path=report_path,report_sha256=report_sha256,guard=guard)
+    if canonical(repeated)!=canonical(binding) or sha256(_read(binary,64*1024**2)).hexdigest()!=manifest['runtime/python-executable']:
+        raise ValueError('original score replay custody changed')
+    return dict(schema='earthship-retained-multiday-score-replay/v1',**result,binding_id=binding['binding_id'],interpreter=str(binary),scratch_cleaned=True,
+        observation_acquisition=False,operational_selection_changed=False,automatic_actuation=False)

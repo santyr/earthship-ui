@@ -1022,3 +1022,12 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Bind the later ordinary scorer's actual result to the new component producer's original source-specific cohort, without manual scoring or changing hourly origin sampling. Preserve the distinction from unscored private 72-hour candidates.
 - [x] Add a retained-candidate outcome adapter using cold numerical replay, first availability and existing BMS/AC contracts; pass 30 adapter/outcome/replay checks and qualify an actual production candidate with all six future horizons explicitly not mature and exact report replay.
 - [ ] Integrate bounded ordinary candidate-outcome scheduling, observe genuine mature pairs and chronological comparisons, finish continuing root/lifecycle and consumer/retirement work, and satisfy every remaining S00–S22 gate before full-plan completion.
+
+## Bounded candidate-outcome scheduling source and actual qualification
+
+- [x] Add an explicit default-off option to the existing scorer after its existing report commits. Preserve the one-horizon/two-source-acquisition window and 75-second deadline by deferring when existing work uses either budget.
+- [x] Admit declared UTC minute-zero candidate samples through bounded wrapping discovery; derive clocks and pending packets from originals, preserve partial attempts, apply owner quota to every write and retain immutable reports/scoring source packages.
+- [x] Bind report/candidate/scoring-source dependency roots without inference or collection. Add exact-interpreter outcome replay from a complete bounded project execution bundle, including aggregate nested scratch admission and cleanup.
+- [x] Pass 70 final scheduling/outcome/replay/root/legacy checks. Qualify genuine pending and mature private candidates: one mature BMS acquisition gives 98.0% versus 97.9201% predicted, with first-window load exclusion and no accuracy/promotion claim; independently reproduce the report from all retained sources.
+- [x] Run the entire scorer with the option enabled only in an isolated genuine-input store, preserving existing calibrated publication and admitting an immature hourly sample with zero candidate acquisitions. Keep production outcome scheduling disabled pending packaged release gates.
+- [ ] Package/cold-qualify the scorer, perform guarded activation and ordinary-source/recovery observations, then complete continuing root/lifecycle, mature chronological qualification and every remaining full-plan requirement.
