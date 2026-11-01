@@ -704,3 +704,10 @@ rule, timer, Item or equipment state was changed.
 - [x] Resolve the explicit UI daylight source/horizon override; retain its actual bytes and classify the read-only geometry-cache dependency separately from PV inference.
 - [x] Update retirement registry with confirmed daily scoring, geometry API, configured HTTP/performance and conditional UI consumers. Preserve source/history/model identity and distinct extended/calendar coverage gates; retire no owner prematurely.
 - [ ] Implement and qualify same-bundle extended/calendar PV and daily scorer handoff, explicit retained geometry ownership, external HTTP/dynamic/artifact inventory and reversal before disabling independent daily inference. Full S00/S18/S19/S21 remain open.
+
+## Selected PV calendar projection
+
+- [x] Add pure bounded ten-date view of committed selected array DC interval energy with original state/bundle/product/scenario/horizon/expiry and explicit native-step distribution.
+- [x] Preserve remaining/full-day scope, clipped native energy and separate covered-only energy; withhold daily totals without full coverage. Withdraw all numeric coverage on expiry or applicability loss without rebasing clocks.
+- [x] Pass 31 affected checks plus four semantic-refusal cases; verify actual 06:45:15 state conserves 3.328031657725502 kWh and correctly withholds a whole remaining-day result on the 25-hour Denver day. Publish no operational projection or forecast.
+- [ ] Integrate the identified operational calendar reader and qualified extended intervals, confirmed daily publication/scoring handoff and geometry ownership before daily producer retirement/full S18/S19/S21 acceptance.
