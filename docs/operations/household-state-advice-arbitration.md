@@ -1,8 +1,9 @@
 # Explicit advice constraints and measured-alarm precedence
 
-Source implementation only. Selected production sources, policy files, equipment
-permissions and measured OpenHAB alarms are unchanged. Full S16 acceptance remains
-open for actual scenario/model/consumer integration.
+Arbitration source is selected in bba96d6; baseline comparison/custody has natural
+readback. Policy files, equipment permissions and actual OpenHAB alarms are
+unchanged. Full S16 acceptance remains open for real coupled scenarios, typed
+capability/safety bindings and consumer integration.
 
 Regression cases reproduced five defects: unknown/manual-override and truthy
 commissioning flags passed; a caller's constraint list could omit mandatory

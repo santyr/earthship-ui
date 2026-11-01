@@ -1,8 +1,9 @@
 # Confirmed shared-weather outcome scoring
 
 The shared publisher and existing outcome owner are selected. Actual v2
-confirmations and the first eligible target declaration are verified; mature
-production scores and sustained lifecycle qualification remain open.
+confirmations, eligible declarations and one mature score/exact replay are
+verified. Sustained discovery, aggregate-report integrity and lifecycle
+qualification remain open.
 
 New shared weather confirmations use emission v2. A fixed policy declares the
 existing lead offsets and actual committed hourly temperature / local hourly-mean
@@ -201,3 +202,42 @@ not fair reservation under load or mature shared scoring. Original report bytes
 and the bounded summary are retained in
 `artifacts/shared-weather-fairness-20261101.local/NATURAL_REPORT.json` and
 `NATURAL_MONITOR.json`. The next due-target, backlog and retention gates remain open.
+
+## First mature operational score and remaining report/discovery work
+
+The normal 03:52:58–03:53:51 UTC outcome run retained one real shared score for
+the predeclared 02:30:15 issue / 03:00 temperature target. Actual observation
+availability was 03:53:29.332143 and assessment 03:53:29.341695. Original forecast,
+predeclared membership, acquired observation and immutable score identity passed
+independent exact replay through the frozen f69918b source. No observation was
+reacquired, model inferred/retrained or expiry renewed. The measurement cohort
+matched; physical calibration remained unqualified.
+
+Observed temperature was 5.3°C. Raw absolute error was 1.362622°C and local-model
+absolute error 2.538563°C: the local correction was worse on this one point. This
+is not a skill/coverage qualification or model-promotion result. The original
+score remains `65d9a0bce97b59d477fb08e85fa9b1e82bec4f8451324c25606e5792c2853a91`.
+Private originals/replay are in
+`artifacts/shared-weather-first-score-20261101.local/`.
+
+The callback reserved eight shared attempts while legacy work was due; actual
+counts were 40 legacy plus one shared, 41 total under the existing 48 cap. The
+top production report's observations-attempted field is the combined count,
+not another legacy-only count. Pending shared targets remained 36. This proves
+natural due-work reservation and one actual score, not sustained throughput.
+
+The outer performance identity is valid and the immutable score replays exactly.
+However, the nested production report retains its pre-enrichment checksum after
+the callback appends shared results/changes the total count; its current combined
+body therefore does not match that nested checksum. Aggregate timestamps also
+reflect the earlier assessment/legacy phases and need explicit availability review.
+These derived-report issues must be fixed without rewriting original scores.
+
+Discovery also still rotates over hash-sorted filenames including known records;
+valid undeclared v1 receipts are revisited rather than remembered as completed
+recovery work. The observed run inspected only two tail records despite its
+32-record bound. It eventually wraps, so this is not a claim of permanent cursor
+loss, but bounded discovery is not yet proven sustainable as the archive grows.
+Complete unknown-record recovery, report identity/timing and unused allowance
+accounting under the existing DB/attempt/resource bounds before closing S20 or
+retiring independent consumers.

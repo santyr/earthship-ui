@@ -1,8 +1,8 @@
 # Match advisory semantics across publication and display
 
-The UI reader is selected and live geometry has been verified. Backend semantic
-checks remain source-only; policy files are unchanged and the full shared-state
-plan remains open.
+The UI reader and backend semantic checks are selected; live geometry and
+original baseline advice/custody have been verified. Policy files are unchanged
+and the full shared-state plan remains open.
 
 The browser previously checked an advisory's wire identity and bundle reference
 but did not fully validate suggestions, outlook values, input-snapshot/scenario
