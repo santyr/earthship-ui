@@ -188,5 +188,75 @@
       ],
       "role": "diagnostic consistency checks; preserve separate telemetry authority"
     }
+  ],
+  "installed_rule_source_reviews": [
+    {
+      "uid": "hex_bms_ttd_smooth",
+      "rule_sha256": "d2c11531b5743b46481e7002aebdd0f64b7aa77e35445d1a2e50437f94152493",
+      "source_acquired_at": "2026-11-01T04:45:35.475497+00:00",
+      "review_scope": "complete Item access/helper resolution for this captured rule source",
+      "classification": "instantaneous_observational_diagnostic_retained",
+      "reads": [
+        {
+          "item": "BMS_SOC_Evidence_JSON",
+          "via": "soc -> receipt -> getItem"
+        },
+        {
+          "item": "BMS_Aux_Evidence_JSON",
+          "via": "remainingAh -> nativeField -> receipt -> getItem"
+        },
+        {
+          "item": "BMS_Runtime_Input_Evidence_JSON",
+          "via": "currentSample/voltageV/bmsMinutes -> nativeField -> receipt -> getItem"
+        },
+        {
+          "item": "Inverter_AC_Evidence_JSON",
+          "via": "acSample -> nativeField -> receipt -> getItem"
+        },
+        {
+          "item": "Power_Evidence_JSON",
+          "via": "pvSample -> nativeField -> receipt -> getItem"
+        },
+        {
+          "item": "Sun_Position_Elevation",
+          "via": "projection -> num -> getItem"
+        },
+        {
+          "item": "ConextGateway_ACPowerValue",
+          "via": "overnightW -> persistence.averageBetween"
+        },
+        {
+          "item": "BMS_TimeToDischarge_Smoothed",
+          "via": "publish -> receiver.state"
+        },
+        {
+          "item": "BMS_Runtime_Basis",
+          "via": "publish -> receiver.state"
+        },
+        {
+          "item": "BMS_TimeToFull_Smoothed",
+          "via": "timeToFull -> receiver.state"
+        }
+      ],
+      "writes": [
+        {
+          "item": "BMS_TimeToDischarge_Smoothed",
+          "operation": "postUpdate"
+        },
+        {
+          "item": "BMS_Runtime_Basis",
+          "operation": "postUpdate"
+        },
+        {
+          "item": "BMS_TimeToFull_Smoothed",
+          "operation": "postUpdate"
+        }
+      ],
+      "commands": [],
+      "forecast_inputs": [],
+      "migration_decision": "retain as separately labelled current/load diagnostic; no shared weather forecast recomputation",
+      "remaining_rule_helpers": 0,
+      "physical_completion_qualified": false
+    }
   ]
 }
