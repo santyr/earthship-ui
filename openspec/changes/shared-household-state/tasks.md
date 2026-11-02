@@ -1387,3 +1387,21 @@ or complete shared ownership. Full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 r
   unbatched, and terminal file custody follows the last callback. Twenty-one
   raw/common capture checks pass after this correction; separately verify
   terminal expiry/mutation and repeat genuine acquisition before claiming it.
+
+- [x] Pass all 13 final raw collector/custody checks and three coupled
+  weather/thermal cases. Preserve all earlier refused/timed-out evidence.
+- [x] Observe actual common raw collection within the original ten-second lease
+  and fresh current-runtime conditioning with 25 confirmed production points in
+  two subsequent private attempts. Preserve zero native kernel calls with
+  positive monitoring controls and actual preissue source clocks.
+- [ ] Complete genuine capsule/readback qualification: both attempts refused
+  their unchanged 25-second private lifetime at final readback, despite retaining
+  original thermal/common input objects. No successful complete capture is claimed.
+- [ ] Version and qualify earlier history/thermal versus late short-lived power
+  cutoffs. The actual early inverter receipt expires before issue; a successful
+  early capture alone would not qualify the full energy graph. Preserve all
+  original TTLs, source authority and decoder/replay gates; finish the original
+  full plan and operational migration.
+
+See `common-thermal-capture-qualification-2026-11-02.md` for exact source/test/live
+distinctions and evidence paths. Production remains unchanged by this slice.
