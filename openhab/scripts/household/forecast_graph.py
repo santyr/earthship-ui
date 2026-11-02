@@ -5,6 +5,38 @@ from HTTP/UI requests. Pass an independent cache for numerical audit replay.
 """
 from .codec import canonical,loads,identity
 
+
+class ForecastOpportunity:
+    """One caller-guarded issue/cache, independent of any specialist model.
+
+    The existing coordinator owns the source/resource guard. This object grants
+    no model selection, source acquisition, publication or equipment authority.
+    """
+    def __init__(self,*,clock,guard):
+        if not callable(clock) or not callable(guard):raise ValueError('explicit shared forecast clock and source guard required')
+        self.clock=clock;self.guard=guard;self.origin=None;self.numerical_cache={};self._verification_refusal=None
+        self.verify()
+
+    def bind(self,origin):
+        from .evidence import utc
+        origin=utc(origin)
+        if self.origin is not None and self.origin!=origin:raise ValueError('one original shared forecast opportunity required')
+        self.origin=origin;self.verify()
+
+    def verify(self):
+        from datetime import timedelta
+        from .evidence import utc
+        if self._verification_refusal is not None:raise self._verification_refusal
+        try:
+            self.guard()
+            current=utc(self.clock())
+            if self.origin is not None and not self.origin<=current<=self.origin+timedelta(seconds=85):
+                raise ValueError('shared forecast opportunity expired or future')
+            return True
+        except Exception as error:
+            self._verification_refusal=error
+            raise
+
 def evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,configuration,models,cache,guard):
     if not isinstance(scenarios,list) or not 1<=len(scenarios)<=8 or len(models)>32:raise ValueError('bounded numerical graph required')
     result={}

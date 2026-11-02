@@ -141,3 +141,45 @@ private artifact directory. Limits remain 256–768 MiB, 24 tasks and 90 seconds
 These checks establish source-level Q11 behavior for this adapter; actual
 coordinator source closure, retained numerical replay, compatible packaging,
 deployment and live fault/recovery gates remain open.
+
+## Shared publication opportunity in the existing writer
+
+The existing component writer now owns a `ForecastOpportunity` independently of
+the PV fit. It supplies the source/resource guard, binds one original issue,
+retains the first verification refusal and owns the bounded numerical cache.
+Selected component owners use that same cache and guard. The existing
+80-second caller budget and 85-second issue limit remain active. This is an
+in-process coordinator context, with no acquisition, model-selection,
+publication or equipment authority of its own.
+
+The independent energy adapter can use this common opportunity when the PV
+specialist is explicitly unavailable. A valid admitted AC demand profile still
+produces the same demand product; PV/storage are explicitly unavailable rather
+than selecting an unapproved raw fallback. With a selected PV owner, demand and
+PV share the same cache, and the common guard remains active inside the PV
+owner's numerical callbacks. An existing nonempty private cache cannot silently
+be discarded when binding the common owner.
+
+In the writer, a refusal during optional weather preparation now survives the
+optional adapter's exception handling and is rechecked before any subsequent
+state assembly or numerical work. Ordinary local weather preparation failures
+still preserve the established publication behavior. Original source-only
+handoffs retain their no-inference behavior and existing leases/expiry rules.
+
+Source verification passed 41 common-opportunity/independent energy/bundle
+cases in 29.11 seconds, all 35 writer publication/retention cases in 0.87 seconds,
+and 32 source-handoff/graph cases plus two subtests in 2.63 seconds. An initial
+writer regression exposed state assembly occurring before the refused
+opportunity was rechecked; the explicit recheck corrects that ordering. The
+original failure is retained in `COMMON_OPPORTUNITY_WORKER.log`; final evidence
+is `COMMON_OPPORTUNITY_FINAL.log`, `COMMON_OPPORTUNITY_WORKER_FINAL.log` and
+`COMMON_OPPORTUNITY_HANDOFF_GRAPH.log` under the private artifact directory.
+All runs retain the existing 256–768 MiB, 24-task, 90-second admission.
+
+This wires the common guard/cache into the source of the existing writer; it
+does not yet wire independent numerical publication from source-only intake.
+That path still needs pre-issue weather/geometry/model authority capture,
+qualified original decoder replay, numerical custody, the partial publication
+transaction, compatible cold packages and genuine runtime/recovery evidence.
+The selected production releases remain unchanged, and the full plan remains
+incomplete.
