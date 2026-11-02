@@ -218,3 +218,18 @@ candidate needs final source admission and family staging; no source-count or
 resource cap was increased. Retention capacity, actual recurring selection,
 same-owner trigger installation, natural operation and paired recovery remain
 pre-installation gates, along with the remaining full-plan requirements.
+
+The exact committed native archive `5316ce2b15e8fdbe98f4f1d8d6be36b71712b084`
+was subsequently reviewed at 04:39:45 UTC: 479 production source members,
+5,270,028 source bytes and a 10,833,920-byte archive, within the original bounds.
+All 81 protected/19 native hashes match; both excluded synthetic support files
+remain in the selected historical stage. `NATIVE_SOURCE_ARCHIVE_QUALIFICATION.json`
+is archive/membership evidence only; it created no stage or family.
+
+`SOURCE_INTAKE_CAPACITY_PREFLIGHT.json` measures a genuine envelope at 383,139
+bytes. The current 16 MiB default admits approximately 43 such originals, about
+3.58 hours at the nominal five-minute cadence. This is a sizing estimate, not
+continuous-runtime evidence. The intake must have an explicit qualified capacity
+and ownership/retention policy before installation; originals cannot simply be
+deleted to maintain that default. Current live readback still selects c963d1d
+and b9aa34f, with only the original observation path triggering the writer.
