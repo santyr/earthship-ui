@@ -273,3 +273,31 @@ needs explicit qualification, as does existing report-write admission and the
 remaining owner/consumer/lease/collection contract. The original model kernels,
 producer registry, numerical selections, cadence and resource limits remain
 unchanged. Package/recovery gates are required before installing this dispatcher.
+
+## Post-launch failure evidence
+
+The dispatcher now catches ordinary post-launch exceptions and retains a bounded
+immutable `earthship-model-operation-failure/v1` record. It pins the exact
+request bytes, any available bounded result bytes, actual record clock,
+interpreter/producer selection, mode, error type and bounded diagnostic. A
+read-back-verified original is written before the existing latest-error pointer.
+Absent results remain absent; oversized results are explicitly unqualified and
+receive no invented byte hash. Error-recording failure annotates and re-raises
+the original failure rather than reporting success. Request/result failure
+originals stay retained; no diagnostic lifetime or collection policy is invented.
+The ownership classifier recognizes the new immutable record suffix.
+
+Twenty-eight admission/dispatcher/ownership checks pass in 1.45 seconds. They
+cover numerical refusal, timeout, malformed/missing result and diagnostic-volume
+refusal, as well as an actual controlled sleeping-child timeout. That fixture
+verifies the child PID is gone after timeout and the original request/failure
+record remains. It exercises process cleanup without invoking a numerical
+producer, acquiring telemetry or simulating a physical outcome. Tests and source
+qualification are retained in the existing private artifact root under
+`SCORER_FAILURE_EVIDENCE_FINAL_TESTS.log` and
+`SCORER_FAILURE_EVIDENCE_SOURCE_QUALIFICATION.json`.
+
+This source is not installed. Failure-record dependency binding, current and
+historical diagnostic root discovery, lifecycle/leases, report-write admission,
+packaging/recovery and mature production outcomes remain required. Existing
+historical diagnostics and the selected production scorer remain unchanged.

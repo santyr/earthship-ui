@@ -188,13 +188,47 @@ def model_operation(*,producer_root,mode,inputs,state,deadline,guard):
         request.unlink(missing_ok=True)
         raise
     args=[interpreter,str(Path(__file__).resolve()),'--child','--producer-root',str(producer_root),'--outcomes',str(Path(__file__).with_name('household_calibrated_outcomes.py')),'--mode',mode,'--request',str(request),'--result',str(result)]
-    completed=subprocess.run(args,env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'},capture_output=True,timeout=left)
-    if len(completed.stdout)+len(completed.stderr)>32768:raise ValueError('bounded model operation diagnostics required')
-    guard()
-    if completed.returncode:
-        save(state/'last-model-operation-error.json',dict(mode=mode,returncode=completed.returncode,request_path=str(request),diagnostic=completed.stderr.decode(errors='replace')[-8192:]))
-        raise ValueError('retained numerical producer operation refused')
-    value=json.loads(_private_file(result,5*1024**2)[0]);request.unlink();result.unlink();return value
+    completed=None
+    try:
+        completed=subprocess.run(args,env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'},capture_output=True,timeout=left)
+        if len(completed.stdout)+len(completed.stderr)>32768:raise ValueError('bounded model operation diagnostics required')
+        guard()
+        if completed.returncode:raise ValueError('retained numerical producer operation refused')
+        value=json.loads(_private_file(result,5*1024**2)[0])
+    except Exception as error:
+        try:_retain_operation_failure(state=state,request=request,result=result,producer_root=producer_root,interpreter=interpreter,mode=mode,error=error,completed=completed)
+        except Exception as evidence_error:error.add_note('Failure evidence could not be retained: '+type(evidence_error).__name__)
+        raise
+    request.unlink();result.unlink();return value
+
+
+def _retain_operation_failure(*,state,request,result,producer_root,interpreter,mode,error,completed):
+    """Pin bounded failure originals; no TTL, replay or collection authority."""
+    from datetime import timezone
+    from household.codec import canonical,identity
+    from household_observation import _private_file
+    from household_ac_load_store import _immutable
+    from household_native_training import save
+    raw=_private_file(request,16*1024**2)[0]
+    result_ref=None
+    try:
+        info=result.lstat()
+        if info.st_size<=5*1024**2:
+            result_raw=_private_file(result,5*1024**2)[0]
+            result_ref=dict(path=str(result),bytes=len(result_raw),bytes_sha256=sha256(result_raw).hexdigest(),status='retained_original')
+        else:result_ref=dict(path=str(result),bytes=info.st_size,bytes_sha256=None,status='unqualified_oversized_original')
+    except FileNotFoundError:pass
+    stderr=b'' if completed is None else completed.stderr
+    record=dict(schema='earthship-model-operation-failure/v1',recorded_at=datetime.now(timezone.utc).isoformat(),mode=mode,
+        producer_root=str(producer_root),interpreter=interpreter,error_type=type(error).__name__,
+        returncode=None if completed is None else completed.returncode,request_path=str(request),request_bytes=len(raw),request_sha256=sha256(raw).hexdigest(),
+        result=result_ref,diagnostic=stderr.decode(errors='replace')[-8192:],lifecycle_qualified=False,execution_authorized=False,automatic_actuation=False)
+    record['failure_id']=identity(record);encoded=canonical(record)
+    if len(encoded)>32768:raise ValueError('bounded model failure evidence required')
+    pin=sha256(encoded).hexdigest();path=state/(pin+'.model-operation-failure-v1.json');_immutable(path,encoded)
+    if _private_file(path,32768)[0]!=encoded:raise ValueError('failure evidence readback differs')
+    save(state/'last-model-operation-error.json',dict(record,failure_path=str(path),failure_sha256=pin))
+
 
 
 def main(argv=None):
