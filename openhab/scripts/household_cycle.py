@@ -85,18 +85,37 @@ def publication_production_reads(guard):
 
 class ObservingBackend:
     def __init__(self,parent,*,collector,guard,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic,
-                 sleep=time.sleep,near_issue=False):
+                 sleep=time.sleep,near_issue=False,collect_on_failure=False):
         self.parent=parent;self.collector=collector;self.guard=guard
         self.clock=clock;self.monotonic=monotonic;self.sleep=sleep;self.near_issue=near_issue
+        if type(collect_on_failure) is not bool:raise ValueError('explicit source failure collection mode required')
+        self.collect_on_failure=collect_on_failure;self._source_issue=None
         self.collection=dict(status='unavailable',reason='not_collected')
 
     def __getattr__(self,name):
         return getattr(self.parent,name)
 
     def collect(self,*,issue,known_at):
-        # Parent exceptions are authoritative forecast failures, not observer
-        # failures. Do not catch or replace its exact original input object.
-        inputs=self.parent.collect(issue=issue,known_at=known_at)
+        try:
+            inputs=self.parent.collect(issue=issue,known_at=known_at)
+        except Exception:
+            if self.collect_on_failure:
+                try:self._collect_sources(issue=issue)
+                except Exception:self.collection=dict(status='unavailable',reason='source_collection_failed')
+            raise  # Source-only observation never masks the original forecast failure.
+        self._collect_sources(issue=issue)
+        return inputs
+
+    def collect_without_forecast(self,*,issue):
+        if not self.collect_on_failure:raise ValueError('explicit source-only collection mode required')
+        self._collect_sources(issue=issue)
+
+    def _collect_sources(self,*,issue):
+        if self.collect_on_failure:
+            if self._source_issue is not None:
+                if self._source_issue!=utc(issue):raise ValueError('one original source opportunity required')
+                return
+            self._source_issue=utc(issue)
         issue=utc(issue);now=utc(self.clock())
         if self.near_issue:
             # Native acquisition is fast under the production CPU profile.
@@ -115,11 +134,11 @@ class ObservingBackend:
                         raise ValueError('household waiting clock changed')
             except Exception:
                 self.collection=dict(status='unavailable',reason='source_collection_failed')
-                return inputs
+                return
         budget=min(MAX_COLLECTION_SECONDS,(issue-ISSUE_MARGIN-now).total_seconds())
         if not math.isfinite(budget) or budget<=0:
             self.collection=dict(status='unavailable',reason='insufficient_preissue_budget')
-            return inputs
+            return
         deadline=self.monotonic()+budget
         def remaining():
             # The collector checks its explicit guard at each source access.
@@ -145,7 +164,7 @@ class ObservingBackend:
             self.collection=dict(status='unavailable',reason='source_collection_timed_out')
         except Exception:
             self.collection=dict(status='unavailable',reason='source_collection_failed')
-        return inputs
+        return
 
 
 def derive_cycle(*,originals,capture,receipts,thermal,weather,parameter_record,runtime_manifest,code_revision,now,guard=lambda:None):
@@ -526,15 +545,15 @@ class LazyForecastBackend:
         return self.parent.collect(issue=issue,known_at=known_at)
 
 
-def run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deployment_sha256=None):
+def run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deployment_sha256=None,source_handoff_store=None):
     from contextlib import nullcontext
     from household_cycle_resources import publication_native_policy
     with publication_native_policy() if deployment_sha256 is not None else nullcontext():
         return _run_cycle(config_path,code_revision=code_revision,forecast_config=forecast_config,
-            stage=stage,deployment_sha256=deployment_sha256)
+            stage=stage,deployment_sha256=deployment_sha256,source_handoff_store=source_handoff_store)
 
 
-def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deployment_sha256=None):
+def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deployment_sha256=None,source_handoff_store=None):
     """Own the original lock; household preparation cannot suppress forecasts.
 
     Production passes the original forecast configuration independently of the
@@ -545,6 +564,7 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
     # a fresh budget after the thermal publication has completed.
     deadline=time.monotonic()+85
     import os,re
+    from datetime import datetime,timezone
     from pathlib import Path
     from hashlib import sha256
     from household_cycle_sources import load_cycle_settings,CycleSourceCollector
@@ -613,7 +633,24 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                 if not ready:raise ValueError('household source preparation unavailable')
                 return collector(**request)
             observer_guard=guard if ready else forecast_guard
-            backend=ObservingBackend(LazyForecastBackend(settings,guard=forecast_guard),collector=collect,guard=observer_guard,near_issue=True)
+            backend=ObservingBackend(LazyForecastBackend(settings,guard=forecast_guard),collector=collect,guard=observer_guard,near_issue=True,collect_on_failure=source_handoff_store is not None)
+            source_issue=None
+            if source_handoff_store is not None:
+                from native_thermal_live import _next_issue,_clock
+                source_issue=_next_issue(_clock())
+            def source_update():
+                if source_handoff_store is None or not ready:return None
+                try:
+                    if stage is None or deployment_sha256 is None:raise ValueError('selected original source producer required')
+                    if backend._source_issue is None:
+                        backend.collect_without_forecast(issue=source_issue)
+                    from household.source_handoff import retain_collection
+                    return retain_collection(backend.collection,
+                        producer={'stage':str(stage),'deployment_sha256':deployment_sha256},
+                        code_revision=code_revision,runtime_manifest=collector.runtime,store=source_handoff_store,
+                        guard=guard,clock_now=backend.clock)
+                except Exception:
+                    return {'status':'unavailable','reason':'source_handoff_retention_refused','automatic_actuation':False}
             serving_model=None
             try:
                 if receipt_profile:
@@ -632,8 +669,11 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                         # defer without transport or renewing any original clock.
                         _serving_settings(serving_model,settings,assessed_at=_clock(),guard=forecast_guard)
                         forecast_guard()
-                        return dict(status='deferred',reason='native_geometry_not_prepared',
+                        result=dict(status='deferred',reason='native_geometry_not_prepared',
                             delivery_verified=False,automatic_actuation=False)
+                        update=source_update()
+                        if update is not None:result['source_handoff']=update
+                        return result
                     published=publish_cycle(settings,guard=forecast_guard,backend=backend,serving_model=serving_model)
                 else:
                     published=publish_cycle(settings,guard=forecast_guard,backend=backend)
@@ -641,13 +681,19 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                 from household_forecast_score import serving_failure
                 diagnostic=serving_failure(error,phase='publication')
                 try:
-                    result=withdraw(settings,guard=forecast_guard)
-                    return dict(status='withheld_and_withdrawn',delivery_verified=result.get('delivery_verified',False),automatic_actuation=False,**diagnostic)
+                    withdrawn=withdraw(settings,guard=forecast_guard)
+                    result=dict(status='withheld_and_withdrawn',delivery_verified=withdrawn.get('delivery_verified',False),automatic_actuation=False,**diagnostic)
                 except Exception as withdrawal:
-                    return dict(status='withheld',delivery_verified=False,automatic_actuation=False,**diagnostic,
+                    result=dict(status='withheld',delivery_verified=False,automatic_actuation=False,**diagnostic,
                         withdrawal_failure=serving_failure(withdrawal,phase='withdrawal'))
+                update=source_update()
+                if update is not None:result['source_handoff']=update
+                return result
             result=dict(status=published['status'],delivery_verified=published.get('delivery_verified',False),automatic_actuation=False)
-            if published['status']!='published':return result
+            if published['status']!='published':
+                update=source_update()
+                if update is not None:result['source_handoff']=update
+                return result
             if not ready:
                 result['observation']=dict(status='observation_unavailable',reason='source_preparation_unavailable',automatic_actuation=False)
                 return result
@@ -669,11 +715,11 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',required=True,type=Path);parser.add_argument('--code-revision',required=True)
     parser.add_argument('--forecast-config',required=True,type=Path)
-    parser.add_argument('--stage',type=Path);parser.add_argument('--deployment-sha256')
+    parser.add_argument('--stage',type=Path);parser.add_argument('--deployment-sha256');parser.add_argument('--source-handoff-store',type=Path)
     args=parser.parse_args(argv)
     try:
         selected={} if args.stage is None and args.deployment_sha256 is None else dict(stage=args.stage,deployment_sha256=args.deployment_sha256)
-        result=run_cycle(args.config,code_revision=args.code_revision,forecast_config=args.forecast_config,**selected)
+        result=run_cycle(args.config,code_revision=args.code_revision,forecast_config=args.forecast_config,source_handoff_store=args.source_handoff_store,**selected)
     except BlockingIOError as error:
         from household_forecast_score import serving_failure
         print(json.dumps(dict(status='busy',delivery_verified=False,automatic_actuation=False,**serving_failure(error,phase='cycle_admission'))));return 75

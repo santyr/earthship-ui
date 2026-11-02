@@ -121,6 +121,32 @@ def test_missing_geometry_deferral_rechecks_original_forecast_configuration(tmp_
     assert 'serving_observed' not in calls and 'serving_published' not in calls
 
 
+def test_opted_in_geometry_deferral_routes_one_physical_collection(tmp_path,monkeypatch):
+    from datetime import timedelta
+    from test_native_thermal_forecast import ISSUE
+    import household_cycle_sources as sources
+    import household.source_handoff as handoff
+    cycle,config,stage,calls,previous=geometry_case(tmp_path,monkeypatch,'absent')
+    polls=[];retained=[]
+    class Collector:
+        def __init__(self,**kw):self.runtime={'routing-fixture':'a'*64}
+        def __call__(self,**kw):kw['guard']();polls.append(kw['issue']);return {'routing_only':True}
+    monkeypatch.setattr(sources,'CycleSourceCollector',Collector)
+    real=cycle.ObservingBackend
+    monkeypatch.setattr(cycle,'ObservingBackend',lambda parent,**kw:real(parent,
+        **{**kw,'near_issue':False,'clock':lambda:ISSUE-timedelta(seconds=30)}))
+    def retain(collection,**kwargs):
+        kwargs['guard']();retained.append(collection)
+        return {'status':'retained','automatic_actuation':False}
+    monkeypatch.setattr(handoff,'retain_collection',retain)
+    result=cycle.run_cycle(config,code_revision='e'*40,stage=stage,deployment_sha256='d'*64,
+        source_handoff_store=tmp_path/'handoffs')
+    assert result['status']=='deferred' and result['source_handoff']['status']=='retained'
+    assert polls==[ISSUE] and len(retained)==1 and retained[0]['status']=='collected'
+    assert 'withdrawn' not in calls and 'serving_published' not in calls and 'serving_observed' not in calls
+    assert previous.read_bytes()==b'unchanged original issued values and clocks'
+
+
 def test_missing_geometry_cannot_defer_after_model_binding_recheck_fails(tmp_path,monkeypatch):
     cycle,config,stage,calls,previous=geometry_case(tmp_path,monkeypatch,'absent')
     import native_thermal_live as native

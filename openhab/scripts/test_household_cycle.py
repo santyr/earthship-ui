@@ -222,3 +222,26 @@ def test_observer_reports_only_bounded_original_collection_reason(reason):
     assert result['collection_reason']==expected
     assert result['reason']=='source_collection_unavailable'
     assert 'operator-only-private-text' not in json.dumps(result)
+
+
+def test_opted_in_parent_failure_collects_once_without_hiding_failure(tmp_path,monkeypatch):
+    settings,parent,clock,_=fixture(tmp_path,monkeypatch);calls=[]
+    def broken(**kwargs):raise ValueError('original collection failed')
+    parent.collect=broken
+    def collect(**kwargs):calls.append(kwargs['issue']);return {'original':'physical_only'}
+    adapter=api().ObservingBackend(parent,collector=collect,guard=lambda:None,clock=lambda:clock[0],collect_on_failure=True)
+    for _ in range(2):
+        with pytest.raises(ValueError,match='original collection failed'):
+            adapter.collect(issue=ISSUE,known_at=clock[0])
+    assert calls==[ISSUE] and parent.puts==[]
+    assert adapter.collection['status']=='collected'
+    assert adapter.collection['originals']=={'original':'physical_only'}
+
+def test_opted_in_parent_failure_cannot_collect_after_preissue_window(tmp_path,monkeypatch):
+    settings,parent,clock,_=fixture(tmp_path,monkeypatch);clock[0]=ISSUE
+    def broken(**kwargs):raise ValueError('original collection failed')
+    parent.collect=broken
+    adapter=api().ObservingBackend(parent,collector=lambda **kw:pytest.fail('late source poll'),guard=lambda:None,clock=lambda:clock[0],collect_on_failure=True)
+    with pytest.raises(ValueError,match='original collection failed'):
+        adapter.collect(issue=ISSUE,known_at=clock[0])
+    assert adapter.collection['reason']=='insufficient_preissue_budget'

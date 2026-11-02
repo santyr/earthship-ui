@@ -1,0 +1,215 @@
+"""Private source-only handoff; no forecast inference, acquisition or actuation.
+
+The native cycle retains its acquired originals here. The existing shared-state
+writer consumes them, retaining a still-valid old forecast without recentering it.
+"""
+from pathlib import Path
+from datetime import timedelta
+from hashlib import sha256
+from contextlib import contextmanager
+import fcntl, os, secrets, shutil, stat
+from .codec import canonical, loads, identity
+from .state_fields import clock, DIGEST
+from household_observation import _directory, _private_file
+
+SCHEMA = 'earthship-household-source-handoff/v1'
+MAX_BYTES = 1048576 + 16384
+MAX_STORE_BYTES = 16 * 1024**2
+SOURCE_KEYS = set('schema issue captured_at power_receipt energy_configuration measured_weather daily_energy_source owner_source policy_source energy_persistence_source load_topology_source pv_system_source solar_horizon_source ac_load_source owner_bindings automatic_actuation'.split())
+KEYS = {'schema','handoff_id','producer','code_revision','published_at','sources','automatic_actuation'}
+
+
+def _store(value):
+    root=Path(value)
+    if not root.is_absolute() or root.resolve()!=root:
+        raise ValueError('resolved absolute source handoff store required')
+    return root
+
+
+def validate(document):
+    v=loads(canonical(document))
+    if (not isinstance(v,dict) or set(v)!=KEYS or v['schema']!=SCHEMA or v['automatic_actuation'] is not False
+            or identity({k:x for k,x in v.items() if k!='handoff_id'})!=v['handoff_id']):
+        raise ValueError('closed identified source handoff required')
+    p=v['producer'];s=v['sources']
+    if (not isinstance(p,dict) or set(p)!={'stage','deployment_sha256'}
+            or not isinstance(p['stage'],str) or not Path(p['stage']).is_absolute()
+            or '..' in Path(p['stage']).parts or not DIGEST.fullmatch(p['deployment_sha256'])):
+        raise ValueError('explicit original source producer required')
+    if (not isinstance(v['code_revision'],str) or len(v['code_revision'])!=40
+            or any(c not in '0123456789abcdef' for c in v['code_revision'])):
+        raise ValueError('original source revision required')
+    if (not isinstance(s,dict) or set(s)!=SOURCE_KEYS or s['schema']!='earthship-household-cycle-sources/v8'
+            or s['automatic_actuation'] is not False or len(canonical(s))>1048576):
+        raise ValueError('bounded original cycle sources required')
+    original=s['power_receipt']['snapshot']
+    if (original['code_revision']!=v['code_revision'] or not
+            clock(original['as_of'])<=clock(original['created_at'])<=clock(s['captured_at'])<clock(s['issue'])
+            or not clock(s['captured_at'])<=clock(v['published_at'])<=clock(s['captured_at'])+timedelta(seconds=85)):
+        raise ValueError('source clocks or producer revision differ')
+    if len(canonical(v))>MAX_BYTES:raise ValueError('bounded source handoff required')
+    return v
+
+
+def seal(sources,*,producer,code_revision,published_at):
+    body=dict(schema=SCHEMA,producer=producer,code_revision=code_revision,
+        published_at=published_at,sources=sources,automatic_actuation=False)
+    return validate({**body,'handoff_id':identity(body)})
+
+
+def retain_collection(collection,*,producer,code_revision,runtime_manifest,store,guard,clock_now):
+    if collection.get('status')!='collected':raise ValueError('original source collection unavailable')
+    guard();now=clock_now().isoformat()
+    document=seal(collection['originals'],producer=producer,code_revision=code_revision,published_at=now)
+    source_snapshot(document,runtime_manifest=runtime_manifest,code_revision=code_revision,now=now)
+    guard();identifier=retain(document,store=store,guard=guard)
+    return dict(status='retained',handoff_id=identifier,forecast_issued=False,automatic_actuation=False)
+
+
+def retain(document,*,store,guard,maximum_store_bytes=MAX_STORE_BYTES):
+    """Original first, then atomic disposable pointer; never prune originals."""
+    v=validate(document);raw=canonical(v)
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
+        raise ValueError('bounded source handoff retention required')
+    root=_store(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
+    originals=root/'originals';originals.mkdir(mode=0o700,exist_ok=True);_directory(originals)
+    from household_ac_load_store import _immutable
+    from .state_publication import _write
+    fd=os.open(root/'handoff.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    temp=root/('.pointer-'+secrets.token_hex(16))
+    try:
+        info=os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid()
+                or stat.S_IMODE(info.st_mode)!=0o600 or info.st_nlink!=1):
+            raise ValueError('private source handoff lock required')
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);guard()
+        old=read(store)
+        if old is not None:
+            if old['document']['handoff_id']==v['handoff_id']:return v['handoff_id']
+            if (clock(old['document']['sources']['power_receipt']['snapshot']['as_of'])>=clock(v['sources']['power_receipt']['snapshot']['as_of'])
+                    or clock(old['document']['published_at'])>clock(v['published_at'])):
+                raise ValueError('older source handoff refused')
+        paths=[]
+        for path in originals.iterdir():
+            if len(paths)>=10000:raise ValueError('source handoff entry budget exhausted')
+            paths.append(path)
+        used=0
+        for path in paths:
+            guard();used+=len(_private_file(path,MAX_BYTES)[0])
+        entries=len(paths)+1
+        for path in root.iterdir():
+            if path==originals:continue
+            guard();entries+=1
+            if entries>10000:raise ValueError('source handoff entry budget exhausted')
+            # Keep and account for control/interrupted/unknown files as well.
+            # No source intake has authority to collect historical evidence.
+            used+=len(_private_file(path,MAX_BYTES)[0])
+        target=originals/(v['handoff_id']+'.json')
+        try:existing=_private_file(target,MAX_BYTES)[0]
+        except FileNotFoundError:existing=None
+        if existing is not None and existing!=raw:raise ValueError('immutable source handoff differs')
+        if entries+int(existing is None)+1>10000:raise ValueError('source handoff entry budget exhausted')
+        pointer=canonical(dict(schema='earthship-source-handoff-pointer/v1',handoff_id=v['handoff_id']))
+        if used+(len(raw) if existing is None else 0)+2*len(pointer)+4096>maximum_store_bytes:
+            raise ValueError('source handoff quota exhausted; originals retained')
+        if shutil.disk_usage(root).free<len(raw)+2*len(pointer)+32*1024**2:
+            raise ValueError('source handoff disk reserve exhausted')
+        guard();_immutable(target,raw)
+        if _private_file(target,MAX_BYTES)[0]!=raw:raise ValueError('source handoff readback differs')
+        _write(temp,pointer);guard();os.replace(temp,root/'current.json')
+        directory=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(directory)
+        finally:os.close(directory)
+        if read(root)['document']!=v:raise ValueError('source handoff pointer readback differs')
+    finally:temp.unlink(missing_ok=True);os.close(fd)
+    return v['handoff_id']
+
+
+def read(store):
+    root=_store(store)
+    try:pointer=_private_file(root/'current.json',4096)
+    except FileNotFoundError:return None
+    p=loads(pointer[0])
+    if (set(p)!={'schema','handoff_id'} or p['schema']!='earthship-source-handoff-pointer/v1'
+            or not isinstance(p['handoff_id'],str) or not DIGEST.fullmatch(p['handoff_id'])):
+        raise ValueError('identified source handoff pointer required')
+    path=root/'originals'/(p['handoff_id']+'.json');original=_private_file(path,MAX_BYTES)
+    v=validate(loads(original[0]))
+    if v['handoff_id']!=p['handoff_id'] or canonical(v)!=original[0]:raise ValueError('original handoff identity differs')
+    result=dict(document=v,pointer_path=root/'current.json',pointer_original=pointer,path=path,original=original)
+    unchanged(result);return result
+
+
+def unchanged(value):
+    if (_private_file(value['pointer_path'],4096)!=value['pointer_original']
+            or _private_file(value['path'],MAX_BYTES)!=value['original']):
+        raise ValueError('source handoff changed during consumption')
+
+
+@contextmanager
+def lease(value):
+    """Cooperate with this intake's publisher through the state commit only."""
+    fd=os.open(value['pointer_path'].parent/'handoff.lock',os.O_RDWR|os.O_NOFOLLOW)
+    try:
+        info=os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid()
+                or stat.S_IMODE(info.st_mode)!=0o600 or info.st_nlink!=1):
+            raise ValueError('private source handoff lock required')
+        fcntl.flock(fd,fcntl.LOCK_SH|fcntl.LOCK_NB)
+        unchanged(value)
+        yield
+    finally:os.close(fd)
+
+
+def verified_runtime(document,*,stage):
+    """Check receipt runtime against selected immutable sources, without imports."""
+    from household_pipeline import pipeline_runtime_manifest
+    deployment_raw=_private_file(Path(stage)/'deployment.json',262144)[0]
+    deployment=loads(deployment_raw)
+    if (sha256(deployment_raw).hexdigest()!=document['producer']['deployment_sha256']
+            or deployment['code_revision']!=document['code_revision'] or deployment['stage']!=str(stage)):
+        raise ValueError('original source producer differs')
+    manifest=document['sources']['power_receipt']['runtime_manifest']
+    if manifest!=pipeline_runtime_manifest(expanded=True,configured=True,measured=True):
+        raise ValueError('source-only execution runtime differs from original')
+    verify_runtime_files(manifest,stage=stage,deployment_sha256=document['producer']['deployment_sha256'])
+    return manifest
+
+
+def verify_runtime_files(manifest,*,stage,deployment_sha256=None):
+    from household_snapshot import _read
+    if deployment_sha256 is not None and sha256(_private_file(Path(stage)/'deployment.json',262144)[0]).hexdigest()!=deployment_sha256:
+        raise ValueError('original source producer changed during consumption')
+    for name,pin in manifest.items():
+        if name.startswith('openhab/'):
+            path=Path(stage)/'sources'/name
+        elif name.startswith('companion/earthship_energy/'):
+            path=Path('/home/sat/Solar_PV/analytics/src')/name.removeprefix('companion/')
+        else:raise ValueError('unrecognized original runtime namespace')
+        if '..' in Path(name).parts or sha256(_read(path,262144)).hexdigest()!=pin:
+            raise ValueError('original source-only runtime changed')
+
+
+def source_snapshot(document,*,runtime_manifest,code_revision,now):
+    """Replay acquired facts and expiry only. No weather/thermal model required."""
+    from .power_snapshot import replay_power_snapshot
+    from .energy_configuration import PreparedEnergyConfiguration,project_energy_configuration
+    from .state_sources import snapshot_from_legacy
+    from .state_fields import build_household_snapshot
+    v=validate(document);s=v['sources'];at=clock(now)
+    if not clock(v['published_at'])<=at<clock(s['captured_at'])+timedelta(seconds=85):
+        raise ValueError('source handoff opportunity expired or future')
+    receipt=replay_power_snapshot(s['power_receipt'],runtime_manifest=runtime_manifest)
+    base=snapshot_from_legacy(receipt['snapshot'],known_at=v['published_at'],code_revision=code_revision,
+        include_unavailable=True,source_only=True).to_dict()
+    config=PreparedEnergyConfiguration(canonical(s['energy_configuration']))
+    if clock(config.to_dict()['created_at'])>clock(s['captured_at']):raise ValueError('future source configuration refused')
+    projection=project_energy_configuration(config,as_of=at);bank=projection['bank']
+    context=base['operating_context']
+    if bank['status']=='declared' and bank.get('nominal_usable_kwh') is not None:
+        original=config.to_dict()['bank_source']
+        context['bank_configuration']=dict(status='declared',epoch_id=bank['epoch_id'],
+            nominal_bank_kwh=bank['nominal_usable_kwh'],source_ref=original['sha256'],available_at=original['available_at'])
+    return build_household_snapshot(observations=list(base['fields'].values()),estimates=[],
+        entity_registry=base['entity_registry'],operating_context=context,as_of=now,known_at=now,
+        temporal_policy=base['temporal_policy'],code_revision=code_revision,config_revision=base['config_revision'])

@@ -1138,3 +1138,15 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Trace the actual temperature gap through the selected native parent-first collection, early failure return, completed-forecast-only reader and path trigger, pinning all source files and keeping fixture versus runtime partial availability distinct.
 - [ ] Implement and qualify source-only availability handoff through the original collector and sole existing shared-state writer, with explicit unavailable fields, immutable source custody, original clocks and no forecast reissue; cover races/restart/admission/partial failures and actual producer-to-writer flow before installation.
 - [ ] Complete remaining S00–S22 owner/lifecycle/consumer/scientific/scenario/horizon/advice/retirement and final handoff acceptance; this recovery closes only the named writer release exercise.
+
+
+## Source-only intake implementation
+
+- [x] Reproduce the missing opted-in collection behavior against the exact preceding cycle source. Reuse the existing collector once, including parent failure and geometry-defer routes, within the original issue/deadline and without masking thermal failure or changing default-off behavior.
+- [x] Implement private versioned original-first intake custody and atomic pointer, bounded byte/entry/disk admission including preserved unknown/control bytes, idempotency and refusal/readback semantics; retain the legacy completed-forecast cache contract.
+- [x] Wire an opt-in source-only mode into the existing locked component writer, with selected stage/deployment/execution closure checks, receipt replay, explicit declared unknown fields and separate measured power scopes, original field expiry and history interpretation clocks.
+- [x] Keep a still-valid preceding bundle byte-identical, omit expired forecasts without rewriting history, run no models/advice on this route, and protect source pointer consumption with a scoped lease released before HTTP projection.
+- [x] Pass 254 source/producer/writer/serving/archival deployment/resource regressions under unchanged limits. Preserve synthetic/real-decoder versus physical/deployment evidence boundaries and retain the pre-change two-regression failure reproduction.
+- [x] Inspect the genuine current native input/runtime and service definitions read-only: 71 decoder sources, seven differing pins and neither service enabled. Keep the mismatch a refusal rather than treating current execution as original-producer replay.
+- [ ] Qualify exact original-producer physical decoding or align the immutable source closures while preserving the latest admitted model/family and pinned interpreter; cold-package, run genuine-input private producer/writer qualification, persist selection through recurring-family workflow, install the same-owner trigger and complete ordinary activation/recovery/consumer observations.
+- [ ] Complete remaining independent-domain numerical selection, original retention/ownership/lease gates, real missing-source observations and all full-plan S00–S22 requirements. Source implementation and fixtures alone do not establish completion.
