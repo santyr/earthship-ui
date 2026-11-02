@@ -88,3 +88,53 @@ history originals, original metadata, protected settings, model/profile bytes
 and all 2,913 package pins. Actual receipt-gap ingestion is not proven merely by
 successful healthy-input ingestion. Ordinary prior/forward recovery and full
 S00–S22 acceptance remain open.
+
+
+## Ordinary prior/forward recovery
+
+The expanded recovery baseline retained 6,253 energy and 1,283 history originals,
+including the new writer's first actual emissions. Both immutable source
+packages were fully rehashed before selection. The previous 18450cb writer was
+selected while inactive at 02:18:28 UTC and completed ordinary invocation
+`6c4b487a6624467fbc0e0fd016fca522` from 02:20:32 to 02:21:27, exit zero. Its
+actual effective properties exactly matched the pre-rollout configuration.
+
+The new b9aa34f source was restored while inactive at 02:21:53 UTC and completed
+ordinary invocation `10273d1388164ecfbcd96dd99d616857` from 02:25:32 to 02:26:27,
+exit zero. Both emitted the expected source/state/bundle/origin identities, had
+history available, confirmed observational projection, retained fresh unselected
+candidates and kept operational storage at 24 hours. There were no manual starts,
+model/profile changes, trigger/resource changes or equipment actions.
+
+Independent final verification preserved all 7,536 captured originals and their
+1,018,930,136 bytes plus metadata, every new-package source pin,
+protected settings and exact selected drop-in/additive registry. Forward
+effective properties equal the initial post-selection configuration. Originals
+and both actual state/result records are retained under `paired-recovery/`, with
+`VERIFICATION_FINAL.json` as the independent result, including final rehashes
+of both complete source packages. This qualifies this source
+recovery, not full shared-state lifecycle, physical effects or plan acceptance.
+
+The separate analytics publisher also completed its ordinary 02:15:28–02:15:30
+UTC refresh and its v6 Item matched the first new writer's exact state and bundle.
+This later observation is retained in `SCHEDULED_ANALYTICS_REFRESH.json`; the
+previous browser-time Item observation remains unchanged.
+
+## Remaining partial-domain source handoff
+
+The real mass-temperature gap exposed a distinct integration requirement. The
+native producer's `ObservingBackend.collect` calls the thermal parent before the
+existing physical collector; its publication-failure path returns without a
+completed observation. The component writer accepts only that completed,
+forecast-bound observation and its path trigger watches the same cache.
+Correct thermal withholding therefore also prevented a fresh independent
+physical-state update. Fixture support for null/partial states does not establish
+that this runtime handoff exists.
+
+Exact selected native/writer/path source hashes and the actual failure diagnostic
+are linked in `PARTIAL_DOMAIN_SOURCE_FLOW_REVIEW.json`. Implementation must reuse
+the original collector/owner/budget, hand off source availability separately from
+the legacy forecast observation cache, use the same sole shared-state writer,
+and preserve original forecast inputs/issue/expiry without reissuing models.
+This remaining S02/S05/S08 requirement is tracked in OpenSpec; the receipt guard
+and the previous forecast's scientific meaning are not to be weakened.
