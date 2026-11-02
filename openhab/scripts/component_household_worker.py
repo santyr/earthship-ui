@@ -109,7 +109,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     if effective_selection()!=selected:raise ValueError('selected source-only owner changed')
    update=consume(store=source_handoff_store,selected=selected,shared_state_store=shared_state_store,
        producer_revision=shared_state_revision,maximum_store_bytes=shared_state_max_bytes,
-       history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard)
+       history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard,replay_deadline=started+75)
    if update is not None:return update
   current=read_current_originals(stage,observation_path,guard=check)
   if current is None:return dict(status='awaiting_original_energy_forecast',production_states_written=False,automatic_actuation=False)

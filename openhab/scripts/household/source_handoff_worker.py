@@ -1,17 +1,18 @@
 """Source-only mode of the existing component writer; no model execution."""
 from datetime import timedelta
+import time
 from .state_fields import clock
-from .source_handoff import read, unchanged, lease, verified_runtime, verify_runtime_files, source_snapshot
+from .source_handoff import read, unchanged, lease, ExecutionRuntimeMismatch, verified_runtime, verify_runtime_files, source_snapshot
 
 
 def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_bytes,
-            history_store,project_openhab,clock_now,guard):
+            history_store,project_openhab,clock_now,guard,replay_deadline=None):
     item=read(store)
     if item is None:return None
     with lease(item):
         result=_consume_locked(item=item,selected=selected,shared_state_store=shared_state_store,
             producer_revision=producer_revision,maximum_store_bytes=maximum_store_bytes,
-            history_store=history_store,clock_now=clock_now,guard=guard)
+            history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline)
     if result is not None and project_openhab:
         from .state_projection_transport import publish_committed_projection
         try:
@@ -24,7 +25,7 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
 
 
 def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum_store_bytes,
-                    history_store,clock_now,guard):
+                    history_store,clock_now,guard,replay_deadline=None):
     from .state_publication import read_current,assemble_household_state,publish_household_state
     document=item['document'];now=clock_now().isoformat()
     if document['producer']!=selected:return None  # A prior family cannot replace current inputs.
@@ -32,13 +33,21 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     previous=read_current(shared_state_store)
     physical_at=clock(document['sources']['power_receipt']['snapshot']['as_of'])
     if previous is not None and clock(previous['snapshot']['as_of'])>=physical_at:return None
-    runtime=verified_runtime(document,stage=selected['stage'])
+    original_replay=None
+    try:runtime=verified_runtime(document,stage=selected['stage'])
+    except ExecutionRuntimeMismatch:
+        from .source_handoff_replay import prepare
+        remaining=(clock(document['sources']['captured_at'])+timedelta(seconds=85)-clock(clock_now().isoformat())).total_seconds()-1
+        opportunity=time.monotonic()+max(0,remaining)
+        original_replay=prepare(document,guard=guard,deadline=opportunity if replay_deadline is None else min(opportunity,replay_deadline))
+        runtime=original_replay.receipt_for(document)['runtime_manifest']
     def check():
         guard();unchanged(item);verify_runtime_files(runtime,stage=selected['stage'],deployment_sha256=selected['deployment_sha256'])
         if not clock(document['published_at'])<=clock(clock_now().isoformat())<clock(document['sources']['captured_at'])+timedelta(seconds=85):
             raise ValueError('source handoff opportunity expired or future')
     check()
-    snapshot=source_snapshot(document,runtime_manifest=runtime,code_revision=producer_revision,now=now)
+    now=clock_now().isoformat()  # Decoding time cannot keep an expired field or bundle fresh.
+    snapshot=source_snapshot(document,runtime_manifest=runtime,code_revision=producer_revision,now=now,original_replay=original_replay)
     history={};history_failed=False
     if history_store is not None:
         from .state_history import HistoryStore
@@ -60,4 +69,5 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         production_states_written=True,history_available=not history_failed and bool(history),
         forecast_reissued=False,models_executed=False,automatic_actuation=False)
     result['shared_state']={'status':'published','state_id':state['state_id'],'source_only':True}
+    if original_replay is not None:result['original_power_replay']=original_replay.evidence()
     return result

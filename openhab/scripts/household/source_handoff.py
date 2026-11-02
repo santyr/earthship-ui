@@ -61,7 +61,14 @@ def retain_collection(collection,*,producer,code_revision,runtime_manifest,store
     if collection.get('status')!='collected':raise ValueError('original source collection unavailable')
     guard();now=clock_now().isoformat()
     document=seal(collection['originals'],producer=producer,code_revision=code_revision,published_at=now)
-    source_snapshot(document,runtime_manifest=runtime_manifest,code_revision=code_revision,now=now)
+    # Acquisition owns original receipt validation, not the consumer's typed
+    # renderer. Keep original producer packages independent of newer adapters.
+    from .power_snapshot import replay_power_snapshot
+    from .energy_configuration import PreparedEnergyConfiguration
+    replay_power_snapshot(document['sources']['power_receipt'],runtime_manifest=runtime_manifest)
+    config=PreparedEnergyConfiguration(canonical(document['sources']['energy_configuration']))
+    if clock(config.to_dict()['created_at'])>clock(document['sources']['captured_at']):
+        raise ValueError('future source configuration refused')
     guard();identifier=retain(document,store=store,guard=guard)
     return dict(status='retained',handoff_id=identifier,forecast_issued=False,automatic_actuation=False)
 
@@ -161,18 +168,30 @@ def lease(value):
     finally:os.close(fd)
 
 
-def verified_runtime(document,*,stage):
-    """Check receipt runtime against selected immutable sources, without imports."""
-    from household_pipeline import pipeline_runtime_manifest
+class ExecutionRuntimeMismatch(ValueError):
+    """Original source pins are valid, but this process is not that decoder."""
+
+
+def producer_runtime(document,*,stage):
+    """Verify source custody only; this does not authorize current execution."""
     deployment_raw=_private_file(Path(stage)/'deployment.json',262144)[0]
     deployment=loads(deployment_raw)
     if (sha256(deployment_raw).hexdigest()!=document['producer']['deployment_sha256']
             or deployment['code_revision']!=document['code_revision'] or deployment['stage']!=str(stage)):
         raise ValueError('original source producer differs')
     manifest=document['sources']['power_receipt']['runtime_manifest']
-    if manifest!=pipeline_runtime_manifest(expanded=True,configured=True,measured=True):
-        raise ValueError('source-only execution runtime differs from original')
+    if not isinstance(manifest,dict) or not 1<=len(manifest)<=128:
+        raise ValueError('bounded original physical decoder manifest required')
     verify_runtime_files(manifest,stage=stage,deployment_sha256=document['producer']['deployment_sha256'])
+    return manifest
+
+
+def verified_runtime(document,*,stage):
+    """Current execution requires byte-equal original physical decoder sources."""
+    from household_pipeline import pipeline_runtime_manifest
+    manifest=producer_runtime(document,stage=stage)
+    if manifest!=pipeline_runtime_manifest(expanded=True,configured=True,measured=True):
+        raise ExecutionRuntimeMismatch('source-only execution runtime differs from original')
     return manifest
 
 
@@ -190,7 +209,7 @@ def verify_runtime_files(manifest,*,stage,deployment_sha256=None):
             raise ValueError('original source-only runtime changed')
 
 
-def source_snapshot(document,*,runtime_manifest,code_revision,now):
+def source_snapshot(document,*,runtime_manifest,code_revision,now,original_replay=None):
     """Replay acquired facts and expiry only. No weather/thermal model required."""
     from .power_snapshot import replay_power_snapshot
     from .energy_configuration import PreparedEnergyConfiguration,project_energy_configuration
@@ -199,7 +218,13 @@ def source_snapshot(document,*,runtime_manifest,code_revision,now):
     v=validate(document);s=v['sources'];at=clock(now)
     if not clock(v['published_at'])<=at<clock(s['captured_at'])+timedelta(seconds=85):
         raise ValueError('source handoff opportunity expired or future')
-    receipt=replay_power_snapshot(s['power_receipt'],runtime_manifest=runtime_manifest)
+    if original_replay is None:
+        receipt=replay_power_snapshot(s['power_receipt'],runtime_manifest=runtime_manifest)
+    else:
+        from .source_handoff_replay import OriginalPowerReplay
+        if not isinstance(original_replay,OriginalPowerReplay):raise ValueError('sealed original power replay required')
+        receipt=original_replay.receipt_for(v)
+        if receipt['runtime_manifest']!=runtime_manifest:raise ValueError('original replay runtime differs')
     base=snapshot_from_legacy(receipt['snapshot'],known_at=v['published_at'],code_revision=code_revision,
         include_unavailable=True,source_only=True).to_dict()
     config=PreparedEnergyConfiguration(canonical(s['energy_configuration']))

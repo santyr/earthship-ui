@@ -79,3 +79,44 @@ recurring-family selection, prepare the additional trigger on the same writer,
 and complete normal activation/recovery/consumer observations. The original
 receipt guard remains mandatory. Independent model/product migrations and every
 remaining S00–S22 requirement remain open.
+
+## Original-producer physical replay qualification
+
+The consumer now distinguishes valid original source custody from equal current
+execution. Only a specific execution-runtime mismatch selects a bounded child
+under the original family's explicit pinned interpreter. Damaged deployment or
+source pins still refuse. The child imports the original physical decoder and
+its globals from the retained stage, checks the complete original runtime, and
+replays the entire power receipt exactly. Its fixed protocol binds the request,
+nonce, adapter, interpreter, original module paths and response digest. Socket
+acquisition and subprocess creation are refused before importing the decoder.
+No forecast or numerical model is executed.
+
+Live handoff replay is bound to the original handoff ID. A separate retrospective
+receipt result cannot authorize state publication. The existing service deadline
+and original 85-second source opportunity bound the child; its own maximum is
+25 seconds. The consumer reassesses time after decoding, so elapsed decoding
+cannot preserve an expired field or forecast. The producer validates its raw
+receipt and configuration before retention without importing the consumer's
+newer typed renderer.
+
+Evidence is retained in
+`artifacts/shared-source-handoff-20261102.local/original-replay-20261102T034848Z`.
+At 03:49:06 UTC, the genuine 03:20:08 physical snapshot replayed in 7.54 seconds
+under its selected Python 3.12 interpreter and all 74 original runtime pins.
+The entire receipt matched, with original bytes and metadata unchanged. Seven
+original pins differ from the current decoder, whose manifest has 71 entries.
+The retrospective proof has no handoff ID and issued no new source envelope or
+forecast. This proves original physical replay, not fresh handoff installation,
+physical sensor accuracy or natural missing-source operation.
+
+The final 264 regressions passed in 29.58 seconds under the unchanged bounded
+backend profile. Added real-child fixtures cover original global imports,
+immutable replay binding, retrospective/live separation, damaged receipts,
+elapsed deadlines, network/process refusal, changed nonce, writer routing and
+post-decoding expiry. Their model-stage admission and family-interpreter selection
+are synthetic; the genuine retained-input qualification uses actual admission
+and actual interpreter selection. Neither production service has the intake
+option enabled. Cold packaging, genuine fresh private producer/writer flow,
+recurring-family persistence, same-owner trigger selection, ordinary activation
+and paired recovery remain required before claiming this handoff deployed.

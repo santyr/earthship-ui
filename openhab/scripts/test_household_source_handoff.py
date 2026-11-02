@@ -342,3 +342,14 @@ def test_relative_or_aliased_intake_store_refused(tmp_path,monkeypatch):
     assert not (tmp_path/'relative').exists()
     actual=tmp_path/'actual';actual.mkdir(mode=0o700);alias=tmp_path/'alias';alias.symlink_to(actual,target_is_directory=True)
     with pytest.raises(ValueError,match='absolute'):read(alias)
+
+
+def test_acquisition_retention_needs_no_current_typed_renderer(tmp_path,monkeypatch):
+    import household.source_handoff as handoff
+    v=packet(tmp_path)
+    monkeypatch.setattr(handoff,'source_snapshot',lambda *a,**kw:pytest.fail('acquisition used current typed renderer'))
+    result=handoff.retain_collection({'status':'collected','originals':v['sources']},
+        producer=v['producer'],code_revision=REV,runtime_manifest=RUNTIME,store=tmp_path/'handoffs',
+        guard=lambda:None,clock_now=lambda:NOW+timedelta(seconds=2))
+    assert result['status']=='retained' and not result['forecast_issued']
+    assert read(tmp_path/'handoffs')['document']==v
