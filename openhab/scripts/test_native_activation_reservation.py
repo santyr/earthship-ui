@@ -8,6 +8,60 @@ from pathlib import Path
 import pytest
 
 
+@pytest.mark.parametrize('failure',['admission','cancel','dead','timer','target','source','definition','lock','manager'])
+def test_prearm_leaf_failure_is_durable_and_never_restarts_foreign_state(tmp_path,failure):
+    script='''from pathlib import Path
+import subprocess,sys,json
+import household_native_lifecycle as life
+from household_job_budget import AdmissionDeferred
+from test_native_activation_reservation import manager_fixture
+from test_native_activation_manager_fixture import configure
+owner=subprocess.Popen([sys.executable,'-B','-c','import time;time.sleep(60)'])
+try:
+ root,targets=manager_fixture(Path(sys.argv[1]),owner);configure(root)
+ helper=root/'source.py';helper.write_bytes(b'original');helper.chmod(0o600)
+ request=root/'reservation/request.json';data=life.read(request)
+ data['sources'][str(helper)]=life.fingerprint(helper);life.save(request,data)
+ timer_raw=(root/'timers.json').read_bytes()
+ def fail(*a,**kw):
+  if sys.argv[2]=='cancel':raise KeyboardInterrupt()
+  raise AdmissionDeferred('synthetic read-only leaf admission refusal')
+ life._verify_family=fail
+ if sys.argv[2]=='dead':
+  owner.terminate();owner.wait(timeout=5);life.watch(root/'reservation')
+ else:
+  try:life.watch(root/'reservation')
+  except (AdmissionDeferred,KeyboardInterrupt):pass
+  else:raise AssertionError('prearm failure was not preserved')
+ status=root/'reservation/status.json';assert status.exists(),'prearm failure must leave a durable receipt'
+ record=life.read(status);assert record['phase']=='preparing' and not record['paused']
+ assert (root/'timers.json').read_bytes()==timer_raw
+ damage=sys.argv[2]
+ if damage=='timer':
+  rows=life.read(root/'timers.json');rows[life.SCORE]['InactiveEnterTimestampMonotonic']='99';life.save(root/'timers.json',rows)
+ elif damage=='target':
+  path=Path(next(iter(record['old_targets'])));path.write_bytes(b'concurrent operator change')
+ elif damage=='source':helper.write_bytes(b'changed')
+ elif damage=='definition':(root/'units/thermal-provisional-forecast.timer').write_bytes(b'changed base timer')
+ elif damage=='lock':
+  path=Path(data['shared_lock']);path.rename(root/'previous.lock');path.write_bytes(b'');path.chmod(0o600)
+ elif damage=='manager':life.verify_manager_domain=lambda data:{'different_manager':True}
+ damaged=damage in ('timer','target','source','definition','lock','manager')
+ before=(root/'timers.json').read_bytes()
+ try:life.recover(root/'reservation')
+ except (ValueError,OSError):assert damaged
+ else:assert not damaged
+ assert (root/'timers.json').read_bytes()==before,'recovery must not start or stop any timer'
+ result=life.read(status)
+ assert result['phase']==('reconciliation_required' if damaged else 'restored')
+ if not damaged:assert result['prearm_unchanged'] is True and life._finished_attempt(root/'reservation')
+finally:
+ if owner.poll() is None:owner.terminate();owner.wait(timeout=5)
+'''
+    result=subprocess.run([sys.executable,'-B','-c',script,str(tmp_path),failure],capture_output=True,text=True,timeout=15)
+    assert result.returncode==0,result.stderr
+
+
 def test_original_window_starvation_and_prepackage_drain():
     from datetime import datetime,timedelta,timezone
     from household_native_training import wait_for_handoff_window

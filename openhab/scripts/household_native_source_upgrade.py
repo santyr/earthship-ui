@@ -6,7 +6,7 @@ import os
 import time
 
 
-def verify_same_model(previous, selected, old_config_raw, new_config_raw):
+def _verify_model_identity(previous, selected, old_config_raw, new_config_raw):
     """No new model, runtime, fit evidence, configuration or freshness clocks."""
     keys=('artifact_sha256','runtime_sha256','protected_runtime_sources',
           'native_runtime_sources','native_originals')
@@ -16,8 +16,18 @@ def verify_same_model(previous, selected, old_config_raw, new_config_raw):
         raise ValueError('source upgrade must preserve original model verification receipt')
     if old_config_raw!=new_config_raw:
         raise ValueError('source upgrade must preserve exact forecast configuration bytes')
+
+
+def verify_same_model(previous, selected, old_config_raw, new_config_raw):
+    _verify_model_identity(previous,selected,old_config_raw,new_config_raw)
     if previous['source_manifest']==selected['source_manifest']:
         raise ValueError('source upgrade requires an explicit changed source package')
+
+
+def verify_intake_selection(previous,selected,old_config_raw,new_config_raw,*,old_cycle,new_cycle,transition):
+    from household_native_handoff import verify_intake_transition
+    verify_intake_transition(new_cycle,old_cycle,transition=transition)
+    _verify_model_identity(previous,selected,old_config_raw,new_config_raw)
 
 
 def verify_source_calendar(cycle,prepared,*,stage,deployment_sha256,guard):
@@ -45,6 +55,11 @@ def activate_source(run):
     import household_native_handoff as handoff
     import household_native_install as install
     run=Path(run);context=read(run/'activation-input.json')
+    if set(context) not in ({'selection','previous'},{'selection','previous','intake_transition'}):
+        raise ValueError('closed source activation context required')
+    transition=context.get('intake_transition')
+    if 'intake_transition' in context and transition not in ('enable','disable'):
+        raise ValueError('explicit intake transition required')
     selection,previous=context['selection'],context['previous'];stage=Path(selection['stage'])
     if Path(__file__).resolve()!=stage/'sources/openhab/scripts/household_native_source_upgrade.py':
         raise ValueError('exact staged source upgrade execution required')
@@ -58,7 +73,10 @@ def activate_source(run):
     old_cycle=read(Path(previous['stage'])/'cycle.json');cycle=read(stage/'cycle.json')
     old_raw=_owned_bytes(Path(old_cycle['forecast_config']),8192)
     new_raw=_owned_bytes(Path(cycle['forecast_config']),8192)
-    verify_same_model(current,target,old_raw,new_raw)
+    def verify_selection(current,target,old_raw,new_raw):
+        if transition is None:return verify_same_model(current,target,old_raw,new_raw)
+        return verify_intake_selection(current,target,old_raw,new_raw,old_cycle=old_cycle,new_cycle=cycle,transition=transition)
+    verify_selection(current,target,old_raw,new_raw)
     units=('thermal-provisional-forecast.service','thermal-provisional-score.service','thermal-native-geometry-prepare.service')
     import subprocess
     deadline=time.monotonic()+240
@@ -92,12 +110,13 @@ def activate_source(run):
         if effective_selection()!=previous:
             raise ValueError('native selection changed during source upgrade')
         # Recheck immutable model/config pins after quiescence, before any file replacement.
-        verify_same_model(verify_stage(Path(previous['stage']),expected_deployment_sha256=previous['deployment_sha256']),
+        verify_selection(verify_stage(Path(previous['stage']),expected_deployment_sha256=previous['deployment_sha256']),
             verify_stage(stage,expected_deployment_sha256=selection['deployment_sha256']),
             _owned_bytes(Path(old_cycle['forecast_config']),8192),_owned_bytes(Path(cycle['forecast_config']),8192))
         handoff.prepare(run/'family',previous_forecast_stage=Path(previous['stage']),
             previous_score_stage=Path(previous['stage']),previous_family=Path(previous['stage']).parent/'family',
-            previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check)
+            previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check,
+            **({} if transition is None else dict(intake_transition=transition)))
         result=install._activate_handoff(run/'handoff',guard=check,_reservation=reservation)
     save(run/'source-activation-result.json',result)
     return result

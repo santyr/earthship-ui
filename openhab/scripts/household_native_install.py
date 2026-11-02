@@ -63,7 +63,7 @@ def _install_files(output,*,guard,_undo_log=None):
     stages=[stage,deploy._directory(record['previous_forecast_stage']),deploy._directory(record['previous_score_stage'])]
     serving=selected['schema'] in ('earthship-native-thermal-service-family/v2','earthship-native-thermal-service-family/v3')
     def stage_record(path):
-        if record['schema']=='earthship-native-thermal-handoff/v3' and path==stages[1]:
+        if record['schema'] in ('earthship-native-thermal-handoff/v3','earthship-native-thermal-handoff/v4') and path==stages[1]:
             pin=record['previous_deployment_sha256']['forecast']
             baseline=deploy.verify_handoff_baseline(path,expected_deployment_sha256=pin)
             cycle=json.loads(deploy._bytes(path/'cycle.json',private=True))
@@ -242,7 +242,7 @@ def _reload_handoff(output,*,guard,_activate_preparer=False,_reservation=None):
     root=deploy._path(record['originals']['forecast_service']['path']).parent
     family=deploy._directory(record['family']);own=deploy._bytes(Path(__file__))
     changes=[];installed=False;preparer_lease=None
-    upgrade=record['schema']=='earthship-native-thermal-handoff/v3'
+    upgrade=record['schema'] in ('earthship-native-thermal-handoff/v3','earthship-native-thermal-handoff/v4')
     enable_link=root/'timers.target.wants'/'thermal-native-geometry-prepare.timer'
     enabled_identity=_enable_link_identity(enable_link) if upgrade else None
     if upgrade and enabled_identity[-1]!=str(root/'thermal-native-geometry-prepare.timer'):

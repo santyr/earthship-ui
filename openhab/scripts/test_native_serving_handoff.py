@@ -6,8 +6,8 @@ from test_native_serving_selection import stage
 from test_household_cycle_deploy import write
 
 
-def fixture(tmp_path,monkeypatch):
-    deploy,args,settings,helper,libraries,pin=stage(tmp_path,monkeypatch)
+def fixture(tmp_path,monkeypatch,*,cycle_options=None):
+    deploy,args,settings,helper,libraries,pin=stage(tmp_path,monkeypatch,cycle_options=cycle_options)
     import household_native_family as family,household_native_handoff as handoff
     output=tmp_path/'family';family.prepare(args['stage'],libraries,output,guard=lambda:None,deployment_sha256=pin)
     previous=tmp_path/'legacy';config=args['service_forecast_config']

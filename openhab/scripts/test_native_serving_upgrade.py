@@ -10,8 +10,8 @@ FILES={'forecast':'forecast.conf','score':'score.conf','score_timer':'score-time
        'preparer_service':'thermal-native-geometry-prepare.service','preparer_timer':'thermal-native-geometry-prepare.timer'}
 
 
-def fixture(tmp_path,monkeypatch,*,cycle_options=None):
-    deploy,handoff,args,legacy,old_family,_,old_pin,*_=initial(tmp_path,monkeypatch)
+def fixture(tmp_path,monkeypatch,*,cycle_options=None,previous_cycle_options=None,intake_disabled=False):
+    deploy,handoff,args,legacy,old_family,_,old_pin,*_=initial(tmp_path,monkeypatch,cycle_options=previous_cycle_options)
     import household_native_family as family
     root=args['service_file'].parent
     targets={'forecast':root/'thermal-provisional-forecast.service.d/zzzz-household-cycle.conf',
@@ -25,6 +25,9 @@ def fixture(tmp_path,monkeypatch,*,cycle_options=None):
     dispatch['historical'].append(dict(stage=str(old_stage),deployment_sha256=old_pin))
     dispatch_path=tmp_path/'new-dispatch.json';write(dispatch_path,encode(dispatch))
     new_args={**args,'stage':tmp_path/'new-stage','score_dispatch_path':dispatch_path,'score_dispatch_sha256':sha256(dispatch_path.read_bytes()).hexdigest()}
+    if intake_disabled:
+        assert cycle_options is None
+        new_args.pop('source_handoff_store',None);new_args.pop('source_handoff_storage',None)
     if cycle_options is not None:
         cache=Path(json.loads((old_stage/'cycle.json').read_bytes())['observation_cache'])
         new_args.update(source_handoff_store=cache.parent/'source-handoff',**cycle_options)
@@ -40,6 +43,29 @@ def fixture(tmp_path,monkeypatch,*,cycle_options=None):
     kwargs=dict(previous_forecast_stage=old_stage,previous_score_stage=old_stage,previous_family=old_family,
                 previous_deployment_sha256=old_pin,output=tmp_path/'upgrade-handoff',guard=lambda:None)
     return deploy,handoff,new_family,kwargs,targets,old_family
+
+
+@pytest.mark.parametrize('transition',['enable','disable'])
+def test_intake_toggle_preserves_model_history_and_five_file_transaction(tmp_path,monkeypatch,transition):
+    storage=dict(source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3))
+    options=dict(cycle_options=storage) if transition=='enable' else dict(previous_cycle_options=storage,intake_disabled=True)
+    deploy,handoff,family,kwargs,targets,old_family=fixture(tmp_path,monkeypatch,**options)
+    original={path:path.read_bytes() for path in targets.values()}
+    handoff.prepare(family,**kwargs,intake_transition=transition)
+    record=handoff.verify(kwargs['output'],guard=lambda:None)
+    assert record['schema']=='earthship-native-thermal-handoff/v4' and record['intake_transition']==transition
+    assert all(path.read_bytes()==raw for path,raw in original.items())
+    import household_native_install as install
+    assert install._install_files(kwargs['output'],guard=lambda:None)['file_count']==5
+    assert all(path.read_bytes()==(family/FILES[role]).read_bytes() for role,path in targets.items())
+
+
+def test_intake_disabling_is_not_an_implicit_source_upgrade(tmp_path,monkeypatch):
+    storage=dict(source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3))
+    deploy,handoff,family,kwargs,targets,old_family=fixture(tmp_path,monkeypatch,previous_cycle_options=storage,intake_disabled=True)
+    original={path:path.read_bytes() for path in targets.values()}
+    with pytest.raises(ValueError):handoff.prepare(family,**kwargs)
+    assert not kwargs['output'].exists() and all(path.read_bytes()==raw for path,raw in original.items())
 
 
 @pytest.mark.parametrize('storage',[None,dict(encoding='gzip',maximum_store_bytes=1024**3)])
@@ -90,9 +116,12 @@ def test_upgrade_binds_previous_effective_pin_and_all_five_owned_files(tmp_path,
     assert all(path.read_bytes()==(family/FILES[role]).read_bytes() for role,path in targets.items())
 
 
+@pytest.mark.parametrize('transition',[None,'disable'])
 @pytest.mark.parametrize('damage',['pin','override','missing_history'])
-def test_upgrade_refuses_changed_previous_selection(tmp_path,monkeypatch,damage):
-    deploy,handoff,family,kwargs,targets,old_family=fixture(tmp_path,monkeypatch)
+def test_upgrade_refuses_changed_previous_selection(tmp_path,monkeypatch,damage,transition):
+    options={} if transition is None else dict(previous_cycle_options=dict(source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3)),intake_disabled=True)
+    deploy,handoff,family,kwargs,targets,old_family=fixture(tmp_path,monkeypatch,**options)
+    if transition is not None:kwargs['intake_transition']=transition
     if damage=='pin':kwargs['previous_deployment_sha256']='f'*64
     elif damage=='override':targets['preparer_service'].write_bytes(b'unowned replacement')
     else:
@@ -120,9 +149,12 @@ def test_upgrade_late_failure_restores_all_existing_files(tmp_path,monkeypatch):
     assert all(path.read_bytes()==raw for path,raw in original.items())
 
 
+@pytest.mark.parametrize('transition',[None,'disable'])
 @pytest.mark.parametrize('failure',[False,True])
-def test_upgrade_activation_preserves_existing_preparer_schedule_and_enable_link(tmp_path,monkeypatch,failure):
-    deploy,handoff,family,kwargs,targets,old_family=fixture(tmp_path,monkeypatch)
+def test_upgrade_activation_preserves_existing_preparer_schedule_and_enable_link(tmp_path,monkeypatch,failure,transition):
+    options={} if transition is None else dict(previous_cycle_options=dict(source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3)),intake_disabled=True)
+    deploy,handoff,family,kwargs,targets,old_family=fixture(tmp_path,monkeypatch,**options)
+    if transition is not None:kwargs['intake_transition']=transition
     handoff.prepare(family,**kwargs)
     import household_native_install as install
     root=targets['preparer_service'].parent

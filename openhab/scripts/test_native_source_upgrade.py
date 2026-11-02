@@ -28,6 +28,60 @@ def test_source_upgrade_cannot_change_configuration_or_hide_noop():
     with pytest.raises(ValueError):verify_same_model(old,new,b'old config',b'new config')
     with pytest.raises(ValueError):verify_same_model(old,old,b'config',b'config')
 
+
+def intake_cycles():
+    old=dict(schema='earthship-household-cycle-config/v1',forecast_config='/private/old.json',
+        retained_energy_parameters='/private/parameters.json',parameters_sha256='a'*64,
+        evidence_directory='/private/old-evidence',observation_cache='/private/observation.json')
+    new=dict(old,schema='earthship-household-cycle-config/v3',forecast_config='/private/new.json',
+        evidence_directory='/private/new-evidence',source_handoff_store='/private/source-handoff',
+        source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3))
+    return old,new
+
+
+@pytest.mark.parametrize('transition',['enable','disable'])
+def test_intake_toggle_can_preserve_identical_operational_sources(transition):
+    from household_native_source_upgrade import verify_intake_selection
+    old,new=intake_cycles()
+    if transition=='disable':old,new=new,old
+    model=original()
+    assert verify_intake_selection(model,model,b'config',b'config',old_cycle=old,new_cycle=new,transition=transition) is None
+    with pytest.raises(ValueError):verify_same_model(model,model,b'config',b'config')
+
+
+@pytest.mark.parametrize('damage',['artifact_sha256','runtime_sha256','protected_runtime_sources','native_runtime_sources','native_originals','model_verification','config'])
+def test_explicit_intake_toggle_cannot_promote_a_model_or_change_forecast_config(damage):
+    from household_native_source_upgrade import verify_intake_selection
+    old,new=intake_cycles();before=original();after=deepcopy(before)
+    if damage!='config':after[damage]='changed' if damage!='model_verification' else {'receipt':{'sha256':'0'*64}}
+    with pytest.raises(ValueError):verify_intake_selection(before,after,b'config',b'changed' if damage=='config' else b'config',old_cycle=old,new_cycle=new,transition='enable')
+
+
+@pytest.mark.parametrize('damage',['direction','noop','cache','parameters','digest','owner','collision','unknown','extra','missing'])
+def test_intake_toggle_is_closed_and_preserves_original_source_selection(damage):
+    from household_native_handoff import verify_intake_transition
+    old,new=intake_cycles();transition='enable'
+    if damage=='direction':transition='disable'
+    elif damage=='noop':old=deepcopy(new)
+    elif damage=='cache':new['observation_cache']='/private/other.json'
+    elif damage=='parameters':new['retained_energy_parameters']='/private/other-parameters.json'
+    elif damage=='digest':new['parameters_sha256']='b'*64
+    elif damage=='owner':new['source_handoff_store']='/different-owner/source-handoff'
+    elif damage=='collision':new['source_handoff_store']=new['observation_cache']
+    elif damage=='unknown':new['schema']='earthship-household-cycle-config/v4'
+    elif damage=='extra':new['new_policy']='unqualified'
+    else:new.pop('source_handoff_storage')
+    with pytest.raises(ValueError):verify_intake_transition(new,old,transition=transition)
+
+
+@pytest.mark.parametrize('extra',[{'intake_transition':None},{'intake_transition':True},{'intake_transition':'unknown'},{'unrecognized':False}])
+def test_source_activation_refuses_open_or_ambiguous_context_before_reservation(tmp_path,monkeypatch,extra):
+    import household_native_training as training
+    from household_native_source_upgrade import activate_source
+    context=dict(selection={},previous={},**extra)
+    monkeypatch.setattr(training,'read',lambda path:deepcopy(context))
+    with pytest.raises(ValueError):activate_source(tmp_path)
+
 @pytest.mark.parametrize('calendar',[None,{'status':'partial','days':[]},{'status':'ready','days':[]}])
 def test_v3_upgrade_requires_complete_calendar_before_selection(tmp_path,calendar):
     from household_native_source_upgrade import verify_source_calendar
