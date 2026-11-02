@@ -1405,3 +1405,33 @@ or complete shared ownership. Full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 r
 
 See `common-thermal-capture-qualification-2026-11-02.md` for exact source/test/live
 distinctions and evidence paths. Production remains unchanged by this slice.
+
+## Earlier raw temperature history and later power acquisition
+
+- [x] Add an explicit earlier native cutoff to the existing acquisition path.
+  Original v1 packets already contain target/assessment clocks and the original
+  decoder already assesses those earlier packets against a later snapshot;
+  preserve that schema/decoder and require a causal separation within the
+  existing skew policy, capped at 60 seconds. Default acquisition is unchanged.
+- [x] Detach completed shared raw acquisition into immutable retained data with
+  fresh complete query/configuration custody on every later access. Do not
+  renew or call the expired backend/SQL budget, or select another forecast.
+- [x] Split common acquisition into explicit earlier thermal and later physical
+  phases, each within its existing ten-second observation alarm/nonrenewable
+  lease and the caller's unchanged overall opportunity. Preserve raw measured
+  versus latent mass, hardware epochs, NULL barriers and actual expiry clocks.
+- [x] Propagate a numeric issue/outer budget from common intake into the original
+  segmented factory cadence; keep None-returning direct factory guards unbatched.
+  Preserve final callbacks before terminal source/config fingerprints.
+- [x] Pass 86 collection/power/replay/intake checks, 44 thermal input/intake guard
+  checks and 45 final staged custody/collector/alarm checks (overlapping groups)
+  under original limits. Retain initial mismatched-epoch and configuration-parent
+  failures; fix fixtures and restrict query-directory mode checks to query files.
+- [ ] Qualify actual staged raw capture, late power freshness and complete
+  preissue readback; reconcile changed physical decoder source authority in the
+  cold package, then complete full graph/parity/recovery/capacity/retention,
+  operational migration and all original revision-4 gates.
+
+Evidence: `artifacts/shared-staged-capture-20261102T2255.local/`. These source tests
+do not establish genuine operation, numerical parity or production deployment.
+Full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 remain the objective.

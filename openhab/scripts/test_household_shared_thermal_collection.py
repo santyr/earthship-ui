@@ -38,28 +38,34 @@ def test_point_projection_preserves_original_raw_selection_and_barriers(tmp_path
         assert packet['release_authority'] is False
 
 
-def backend_fixture(tmp_path,monkeypatch):
+def backend_fixture(tmp_path,monkeypatch,*,at=None,epochs=None,received=None):
+    epochs=fixture.EPOCHS if epochs is None else epochs
     contexts={role:dict(stream=stream,policy=TemperaturePolicy(model,sensor,**POLICY),
-        sensor_epoch=fixture.EPOCHS[role]) for role,(stream,model,sensor) in STREAMS.items()}
+        sensor_epoch=epochs[role]) for role,(stream,model,sensor) in STREAMS.items()}
     monkeypatch.setattr(fixture,'contexts',lambda:contexts)
-    at=fixture.AT
+    at=fixture.AT if at is None else at
     def measured(document):
         for record in document['records'].values():record['temperatureF']=65
-    source=codec.build_shared_temperature_source(rows=[(at,fixture.envelope(at,damage=measured))],
+    source=codec.build_shared_temperature_source(rows=[(at,fixture.envelope(at,damage=measured,received=received))],
         targets=[at],assessed_at=at,contexts=contexts)
-    path,_=fixture.retain(codec,tmp_path/'raw',source)
+    source_path,_=fixture.retain(codec,tmp_path/'raw',source)
     backend=SimpleNamespace(budget=ReadBudget(85,max_requests=24,min_request_interval=1),
-        source_profile='segmented-v1',calls=0,checks=0)
+        source_profile='segmented-v1',calls=0,checks=0,settings={},hashes={},epochs=epochs)
+    from hashlib import sha256
+    for name in ('release_inputs_path','token_file','journal_dsn_file','native_db_config','native_policy'):
+        path=tmp_path/(name+'.json');raw=('synthetic config '+name).encode();path.write_bytes(raw);path.chmod(0o600)
+        backend.settings[name]=str(path);backend.hashes[name]=sha256(raw).hexdigest()
     def collect(**request):
         backend.calls+=1;backend.budget.remaining()
         assert request==dict(issue=at+timedelta(seconds=30),known_at=at)
-        return dict(native_source_paths={role:str(path) for role in STREAMS},current={'mass':{'value':99}})
+        return dict(native_source_paths={role:str(source_path) for role in STREAMS},current={'mass':{'value':99}},
+            forecast={'origin':(at+timedelta(seconds=30)).isoformat()})
     def verify():backend.checks+=1;backend.budget.remaining()
     backend.collect=collect;backend.verify_unchanged=verify
     adapter=SharedThermalCollection(backend,issue=at+timedelta(seconds=30))
     requests={role:dict(**context,targets=[at],assessed_at=at,remaining_timeout=lambda:6.)
         for role,context in contexts.items()}
-    return adapter,backend,requests,path
+    return adapter,backend,requests,source_path
 
 
 def test_three_physical_roles_reuse_one_collection_and_keep_measured_mass(tmp_path,monkeypatch):

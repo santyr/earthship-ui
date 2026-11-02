@@ -124,7 +124,7 @@ class SharedThermalCollection:
                 raise ValueError('shared source assessment differs from physical cutoff')
             content=canonical(inputs)
             self.backend.verify_unchanged();check()
-            self._packets=packets;self._content=content
+            self._packets=packets;self._content=content;self._source=source
         if cutoff!=self._cutoff or self._packets is None:
             raise ValueError('shared native collection failed or cutoff changed')
         packet=self._packets[role]
@@ -137,6 +137,85 @@ class SharedThermalCollection:
         if self._content is None:raise ValueError('shared native collection not complete')
         self.backend.verify_unchanged()
         return loads(self._content)
+
+    def detach(self,*,guard):
+        """Finish acquisition; later custody reads never renew its old budget."""
+        if self._content is None:raise ValueError('shared native collection not complete')
+        self.backend.verify_unchanged();guard()
+        bindings=tuple((str(self.backend.settings[name]),digest) for name,digest in sorted(self.backend.hashes.items()))
+        value=object.__new__(RetainedThermalCollection)
+        for key,item in dict(content=self._content,packets=canonical(self._packets),source=self._source,bindings=bindings).items():
+            object.__setattr__(value,key,item)
+        value.__post_init__()
+        value.verify(guard=guard)
+        return value
+
+
+@dataclass(frozen=True,init=False)
+class RetainedThermalCollection:
+    """Completed raw acquisition, with fresh source custody under later leases.
+
+    This is not model admission. The earlier backend/SQL deadline stays expired;
+    later readers only validate retained originals and return detached packets.
+    Original policy/epoch, byte custody, receipt expiry and model gates remain.
+    """
+    content:bytes
+    packets:bytes
+    source:object
+    bindings:tuple
+
+    def __init__(self,*args,**kwargs):raise TypeError('only a completed original acquisition can detach native inputs')
+
+    def __post_init__(self):
+        from weather_temperature_source_segments import SharedTemperatureSource
+        if (type(self.content) is not bytes or type(self.packets) is not bytes or
+                not isinstance(self.source,SharedTemperatureSource) or not self.source._files or
+                type(self.bindings) is not tuple or len(self.bindings)!=5):
+            raise ValueError('complete immutable retained native acquisition required')
+        values=loads(self.packets)
+        if set(values)!={'air','mass','outdoor'} or len({packet['assessed_at'] for packet in values.values()})!=1:
+            raise ValueError('one original shared native cutoff required')
+        if loads(self.content)['native_source_paths']!={role:str(self.source._files[0]) for role in values}:
+            raise ValueError('same complete original native query required')
+        for path,digest in self.bindings:
+            if not Path(path).is_absolute() or not DIGEST.fullmatch(digest):raise ValueError('original native configuration binding required')
+
+    @property
+    def cutoff(self):return clock(loads(self.packets)['air']['assessed_at'])
+
+    def verify(self,*,guard):
+        from native_thermal_forecast import _segmented_helpers
+        from weather_temperature_source_segments import _verify_files,_read_checked,_fingerprint
+        guard();paths=[];fingerprints=[]
+        for path,digest in self.bindings:
+            guard()
+            path=Path(path);raw,fingerprint=_read_checked(path,16384,None)
+            if sha256(raw).hexdigest()!=digest:
+                raise ValueError('retained native source configuration changed')
+            paths.append(path);fingerprints.append(fingerprint)
+        guard();_segmented_helpers()
+        # No callback after the terminal custody pass.
+        _verify_files(self.source._files,self.source._fingerprints,None)
+        if any(_fingerprint(path)!=fingerprint for path,fingerprint in zip(paths,fingerprints)):
+            raise ValueError('retained native configuration changed after read')
+
+    def inputs(self,*,guard):
+        self.verify(guard=guard);return loads(self.content)
+
+    def __call__(self,*,stream,policy,sensor_epoch,targets,assessed_at,remaining_timeout):
+        from dataclasses import asdict
+        from weather_temperature_reader import _utc
+        values=loads(self.packets)
+        packet=next((packet for packet in values.values() if packet['stream']==stream),None)
+        if (packet is None or list(map(_utc,targets))!=[self.cutoff] or _utc(assessed_at)!=self.cutoff or
+                packet['sensor_epoch']!=sensor_epoch or packet['policy']!=asdict(policy)):
+            raise ValueError('retained original native request differs')
+        def check():
+            value=remaining_timeout()
+            if type(value) not in (int,float) or not 0<value<=15:
+                raise ValueError('later physical source lease unavailable')
+        self.verify(guard=check)
+        return packet
 
 
 def _signature(path):
@@ -355,11 +434,15 @@ def freeze_thermal_inputs(*,model,inputs,geometry,issue,inputs_available_by,inpu
     issue,available=map(clock,(issue.isoformat(),inputs_available_by.isoformat()))
     # Freeze caller values before any callback can mutate them.
     original=loads(canonical(dict(inputs=inputs,geometry=geometry.to_dict(),monitoring_report=monitoring_report,weather_conditioning=weather_conditioning)))
+    remaining=None
     def check():
-        guard();now=clock(clock_now().isoformat())
+        nonlocal remaining
+        remaining=guard();now=clock(clock_now().isoformat())
         if not available<=now<=issue:raise ValueError('original thermal capture opportunity elapsed or future')
         return now
-    def check_budget():check()
+    def check_budget():
+        now=check()
+        if type(remaining) in (int,float):return min(remaining,(issue-now).total_seconds())
     model.verify_bindings(assessed_at=check(),guard=check_budget)
     def check_conditioning():
         if original['weather_conditioning'] is not None:
