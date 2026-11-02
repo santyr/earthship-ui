@@ -363,3 +363,32 @@ queries. The mature candidate report is still pending, not a successful or
 failed observation. Evidence is `natural-mature-deferral-20261102T0006Z/` and
 `NATURAL_PENDING_0010.json` in the successor package. No extra production scorer
 was manually started to bypass the declared source-window policy.
+
+## Successor source selection and first ordinary invocation
+
+The qualified cb39b8aa09cf scorer package was selected at
+00:12:55.105283 UTC November 2 while the service was inactive. Only the existing
+owned service source paths changed. The candidate option, effective 768/768 MiB,
+24-task/90-second wrapper, interpreter, other environment, deadline and timer
+settings were preserved. Readback passed; no service or timer was manually
+started. Original and selected drop-ins, effective configuration and automatic
+restore procedure are retained under the successor package's `activation/`.
+
+A separate read-only verification rehashed all 6,102 recognized immutable owner
+originals from the complete earlier inventory: 978,243,881 bytes, with exact
+original hashes and metadata unchanged after selection. Protected configuration
+also matched. The qualifier initially used an unresolved relative self path and
+failed before opening the inventory; resolving its path corrected that preflight.
+No historical original was edited, repermissioned or deleted.
+
+The first ordinary successor invocation, 00:15:50–00:16:16 UTC, exited zero,
+published its existing calibrated report and scored the retained six-hour origin.
+It correctly deferred optional candidate queries because existing scoring used
+the source window. Candidate outcome reporting is still pending, not qualified
+by this healthy run. Exact result/configuration and old candidate fingerprints
+were retained and checked in `first-natural.json`; full earlier-original
+preservation is recorded separately in `HISTORICAL_ORIGINALS.json`.
+
+The successor remains selected. Paired prior/forward ordinary recovery, mature
+candidate acquisition/replay, diagnostic lifecycle and every other full-plan
+gate remain open; source selection is not scientific or physical qualification.
