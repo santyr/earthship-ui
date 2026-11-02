@@ -57,17 +57,25 @@ def retain_weather_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
         schema='earthship-retained-weather-inputs/v1')
 
 
-def _retain_input_blob(frozen,*,store,clock_now,guard,maximum_store_bytes,schema):
+def encode_input_blob(raw):
+    """Existing lossless blob format, shared by bounded input owners."""
     from .weather_blob_storage import _pack
+    if type(raw) is not bytes or not 1<=len(raw)<=MAX_ORIGINAL:
+        raise ValueError('bounded original input bytes required')
+    encoded=canonical(dict(schema='earthship-weather-original-blob/v1',bytes_sha256=sha256(raw).hexdigest(),
+        uncompressed_bytes=len(raw),gzip_base64=_pack(raw)))
+    if len(encoded)>MAX_ORIGINAL:raise ValueError('bounded weather input blob required')
+    return encoded
+
+
+def _retain_input_blob(frozen,*,store,clock_now,guard,maximum_store_bytes,schema):
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
     value=frozen.to_dict();origin=clock(value['native_forecast']['origin'])
     def check():
         guard()
         if not clock(value['captured_at'])<=clock(clock_now().isoformat())<=origin:raise ValueError('pre-issue weather retention opportunity elapsed or future')
     check();pin=sha256(frozen.content).hexdigest()
-    encoded=canonical(dict(schema='earthship-weather-original-blob/v1',bytes_sha256=pin,
-        uncompressed_bytes=len(frozen.content),gzip_base64=_pack(frozen.content)))
-    if len(encoded)>MAX_ORIGINAL:raise ValueError('bounded weather input blob required')
+    encoded=encode_input_blob(frozen.content)
     root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
     blobs=root/'weather-blobs';blobs.mkdir(mode=0o700,exist_ok=True);_directory(blobs)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
@@ -445,3 +453,137 @@ def confirm_weather_publication(state,*,store,now,guard,maximum_store_bytes):
         if shutil.disk_usage(root).free<len(encoded)+32*1024**2:raise ValueError('weather confirmation disk reserve exhausted')
         guard();retain_under_lock(path,encoded);return receipt
     finally:os.close(fd)
+
+
+# Thermal custody shares this owner, archive lock, object count and byte quota.
+THERMAL_INPUT_SCHEMA='earthship-retained-thermal-inputs/v1'
+THERMAL_INPUT_FIELDS=set('schema inputs_id capsule sources retained_at receipt_id'.split())
+THERMAL_BLOB_FIELDS={'blob_sha256','blob_signature'}
+
+
+def _thermal_blob_reference(value):
+    if (not isinstance(value,dict) or set(value)!=THERMAL_BLOB_FIELDS or
+            not isinstance(value['blob_sha256'],str) or not DIGEST.fullmatch(value['blob_sha256'])):
+        raise ValueError('original thermal input blob reference required')
+    signature=value['blob_signature']
+    if (not isinstance(signature,list) or len(signature)!=5 or
+            any(type(n) is not int or n<0 for n in signature)):
+        raise ValueError('original thermal input blob signature required')
+    return value
+
+
+def _thermal_input_receipt(reference):
+    if (not isinstance(reference,dict) or set(reference)!=THERMAL_INPUT_FIELDS or reference['schema']!=THERMAL_INPUT_SCHEMA or
+            reference['receipt_id']!=identity({k:v for k,v in reference.items() if k!='receipt_id'}) or
+            not isinstance(reference['inputs_id'],str) or not DIGEST.fullmatch(reference['inputs_id']) or
+            not isinstance(reference['sources'],list) or not 1<=len(reference['sources'])<=4):
+        raise ValueError('closed original thermal input receipt required')
+    retained=clock(reference['retained_at']);seen=set();refs=[_thermal_blob_reference(reference['capsule'])]
+    for row in reference['sources']:
+        if (not isinstance(row,dict) or set(row)!={'path','blob'} or
+                not isinstance(row['path'],str) or not 1<=len(row['path'])<=1024 or
+                not Path(row['path']).is_absolute() or row['path'] in seen):
+            raise ValueError('complete unique original thermal query references required')
+        seen.add(row['path']);refs.append(_thermal_blob_reference(row['blob']))
+    birth=int(retained.timestamp())*1_000_000_000+retained.microsecond*1000
+    if any(max(ref['blob_signature'][-2:])>birth for ref in refs):
+        raise ValueError('thermal input blob changed after original readback')
+    return refs
+
+
+def validate_thermal_retention(reference,frozen):
+    from .thermal_inputs import FrozenThermalInputs
+    _thermal_input_receipt(reference)
+    if type(frozen) is not FrozenThermalInputs:raise ValueError('original frozen thermal inputs required')
+    value=frozen.to_dict()
+    if (reference['inputs_id']!=value['inputs_id'] or
+            not clock(value['captured_at'])<=clock(reference['retained_at'])<=clock(value['issue']) or
+            reference['capsule']['blob_sha256']!=sha256(frozen.content).hexdigest() or
+            [(r['path'],r['blob']['blob_sha256']) for r in reference['sources']]!=
+                [(path,sha256(raw).hexdigest()) for path,raw in frozen.source_buffers]):
+        raise ValueError('same preissue thermal inputs and complete original inventory required')
+    return reference
+
+
+def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*1024**2):
+    """Admit the complete batch before writing; capsule last, receipt last."""
+    from .thermal_inputs import FrozenThermalInputs
+    if type(frozen) is not FrozenThermalInputs:raise ValueError('original frozen thermal inputs required')
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
+        raise ValueError('bounded shared state retention budget required')
+    value=frozen.to_dict();captured,issue=map(clock,(value['captured_at'],value['issue']))
+    def check():
+        guard();now=clock(clock_now().isoformat())
+        if not captured<=now<=issue:raise ValueError('preissue thermal retention opportunity elapsed or future')
+        return now
+    check();frozen.verify_sources(guard=check)
+    # Original source order is retained, including where multiple roles share a
+    # manifest. Hash deduplication changes storage only, never original paths.
+    source_pins=[(path,sha256(raw).hexdigest()) for path,raw in frozen.source_buffers]
+    blobs={}
+    for _,raw in frozen.source_buffers:
+        check();pin=sha256(raw).hexdigest();encoded=encode_input_blob(raw)
+        if pin in blobs and blobs[pin]!=encoded:raise ValueError('thermal original digest collision')
+        blobs[pin]=encoded
+    pin=sha256(frozen.content).hexdigest();encoded=encode_input_blob(frozen.content)
+    if pin in blobs and blobs[pin]!=encoded:raise ValueError('thermal capsule digest collision')
+    blobs[pin]=encoded  # Sources precede the capsule in insertion order.
+    root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
+    directory=root/'weather-blobs';directory.mkdir(mode=0o700,exist_ok=True);_directory(directory)
+    fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
+        recover_pending_links(directory,maximum=MAX_ORIGINAL)
+        additional=0;new_count=0
+        for digest,raw in blobs.items():
+            check();target=directory/(digest+'.json')
+            try:old=_private_file(target,MAX_ORIGINAL)[0]
+            except FileNotFoundError:old=None
+            if old is None:additional+=len(raw);new_count+=1
+            elif old!=raw:raise ValueError('immutable thermal input blob differs')
+        inventory=archive_inventory(root,reserve=new_count)
+        if len(inventory)+new_count>MAX_OBJECTS:
+            raise ValueError('state archive object-count budget exhausted')
+        if sum(size for _,size in inventory)+additional>maximum_store_bytes:
+            raise ValueError('state retention budget exhausted; preserve thermal originals')
+        refs={}
+        for digest,raw in blobs.items():
+            check();target=directory/(digest+'.json');retain_under_lock(target,raw);check()
+            signature=_input_blob_signature(target)
+            if (_private_file(target,MAX_ORIGINAL)[0]!=raw or _input_blob_signature(target)!=signature):
+                raise ValueError('thermal input original readback changed')
+            refs[digest]=dict(blob_sha256=digest,blob_signature=signature)
+        frozen.verify_sources(guard=check)
+        reference=dict(schema=THERMAL_INPUT_SCHEMA,inputs_id=value['inputs_id'],capsule=refs[pin],
+            sources=[dict(path=path,blob=refs[digest]) for path,digest in source_pins],retained_at=check().isoformat())
+        reference['receipt_id']=identity(reference);validate_thermal_retention(reference,frozen)
+        # All readbacks remain stable at the same terminal boundary. No pointer
+        # or receipt is exposed when a partial batch/deadline/source check fails.
+        check()
+        for digest,ref in refs.items():
+            if _input_blob_signature(directory/(digest+'.json'))!=ref['blob_signature']:
+                raise ValueError('thermal retained batch changed during capture')
+        from .thermal_inputs import _signature
+        for path,original in value['native_sources'].items():
+            if _signature(path)!=original['signature']:
+                raise ValueError('original thermal query changed at batch boundary')
+        return reference
+    finally:os.close(fd)
+
+
+def read_thermal_inputs(store,reference,*,guard=lambda:None):
+    """Restore literal immutable bytes, without current inputs or model grants."""
+    # Snapshot before callbacks: caller mutations cannot redirect original reads.
+    from .thermal_inputs import FrozenThermalInputs
+    reference=loads(canonical(reference));refs=_thermal_input_receipt(reference)
+    guard();content=_read_input_blob(store,reference['capsule'])
+    buffers=[]
+    for row in reference['sources']:
+        guard();buffers.append((row['path'],_read_input_blob(store,row['blob'])))
+    frozen=FrozenThermalInputs(content,tuple(buffers));validate_thermal_retention(reference,frozen)
+    guard()
+    for ref in refs:
+        path=Path(store)/'weather-blobs'/(ref['blob_sha256']+'.json')
+        if _input_blob_signature(path)!=ref['blob_signature']:
+            raise ValueError('thermal retained batch changed during restore')
+    return frozen
