@@ -1083,3 +1083,9 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Verify the legacy middleware and three gateway/canary declarations are disabled/inactive; preserve source/configuration/holds rather than editing dead paths as a claimed live migration. Keep native binary/source attribution unqualified.
 - [x] Compare native measurement-reader source candidates with the selected writer package byte-for-byte; preserve observations rather than substituting shared predictions. Record generic Item API clients as unresolved, not absent after literal searches.
 - [ ] Complete actual generic API, native/loaded-object, container/ad-hoc and remaining service/import consumer attribution, then migrate identified forecast readers and qualify named compatibility retirement gates under the full plan.
+
+## Existing scorer score and checkpoint admission
+
+- [x] Apply original owner-quota admission at immutable score/sample and mutable index/report write boundaries; preserve numerical payloads and post-score verification ordering, detach admitted data before callbacks and read back exact published bytes within existing reader limits.
+- [x] Pass 19 initial combined publication/calibrated-outcome checks and nine final dedicated publication checks, including retained score/unchanged checkpoints after late sample-admission refusal. Complete a genuine-input private full scorer run with identical index/numerical/sample fields, only legitimate performance publication-clock/hash refresh and unchanged production configuration.
+- [ ] Cold-package/select/recover the changed main scorer and verify natural operation; finish report I/O/lease/lifecycle and all remaining normative shared-state acceptance.

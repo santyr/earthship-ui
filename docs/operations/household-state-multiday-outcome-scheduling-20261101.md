@@ -440,3 +440,46 @@ separate identities. The full S00–S22 scope, complete owner/runtime/database/
 consumer/lease and lifecycle work, remaining report admission, experiments,
 chronological comparisons, cross-domain advisory and retirement/closure gates
 remain open.
+
+## Existing score/checkpoint write admission
+
+The existing calibrated scorer now admits retained score/sample writes and mutable
+index/report publication at their write boundaries through the original owner
+capacity callback. Score admission includes the bounded sample and staging
+headroom; sample admission is rechecked immediately before its immutable write.
+Both originals are read back byte-for-byte. Verification time is still taken
+only after physical score retention. The original score payload is detached
+before callbacks and numerical/observational clocks are not rewritten.
+
+Index/report payloads are canonically encoded, checked against their existing
+1 MiB / 32 KiB reader limits and detached before admission callbacks. Existing
+quota, staging and disk-reserve checks run immediately before checkpoint writes;
+both files are read back against the admitted bytes. Quota/deadline refusal
+before publication preserves prior checkpoints. Late sample-admission refusal
+retains the already written score original while leaving checkpoints unchanged.
+This does not introduce a cross-store transaction, durable reservation/lease or
+collection policy; I/O failures between the existing checkpoint replacements
+remain a distinct recovery requirement.
+
+The initial combined publication/calibrated-outcome batch passed 19 checks in
+83.06 seconds under the existing 90-second wrapper. After adding the late-sample
+case, all nine dedicated publication checks passed in 14.64 seconds. Tests cover
+actual original score/sample readback and verification ordering, quota/guard
+refusal, original retention after late refusal, reader bounds, detached report
+clocks and existing calibrated-outcome semantics. Run the publication and old
+calibrated-outcome files as separate resource-bounded jobs for current replay;
+the initial combined batch predates the additional late-sample test.
+
+At 00:51 UTC the complete modified scorer ran successfully against the existing
+isolated genuine-input store. Its original index bytes were identical afterward;
+all numerical and original-sample report fields matched. Only `generated_at`,
+`valid_until` and `view_sha256` refreshed, with the same performance-report
+publication lifetime. No operation scratch remained. Installed source selection
+and protected configuration stayed unchanged. Evidence is
+`score-publication-qualification-20261102T005121Z/` and the two
+`SCORER_PUBLICATION_ADMISSION*TESTS.log` files in the private artifact root.
+
+This is source/private qualification only. Cold packaging, coordinated source
+selection and natural/recovery observations for these main-scorer changes remain
+pending. Full owner/consumer/lease/lifecycle, report I/O recovery, chronological
+and horizon/advisory/retirement acceptance remain separate full-plan work.
