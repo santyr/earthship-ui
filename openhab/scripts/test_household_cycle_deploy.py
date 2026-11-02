@@ -94,6 +94,22 @@ def test_stage_binds_optional_source_intake_without_changing_model_configuration
     assert args['forecast_config'].read_bytes()==original
     assert not store.exists()  # Staging grants no collection/publication authority.
 
+def test_stage_retains_production_support_but_does_not_archive_test_support(tmp_path):
+    args,_=active_fixture(tmp_path);repo=args['repo_root']
+    names=('native_cycle_test_support.py','local_measurement_test_support.py','production_support.py')
+    originals={name:b'# synthetic staging source fixture\n' for name in names}
+    for name,raw in originals.items():write(repo/'openhab/scripts'/name,raw,0o644)
+    subprocess.run(['git','-C',str(repo),'add','.'],check=True,capture_output=True)
+    subprocess.run(['git','-C',str(repo),'-c','user.name=Test','-c','user.email=test@example.invalid',
+        'commit','-qm','source membership fixture'],check=True,capture_output=True)
+    args['code_revision']=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
+    api().stage_deployment(**args);record=api().verify_stage(args['stage'])
+    assert 'openhab/scripts/production_support.py' in record['source_manifest']
+    for name in names[:2]:
+        assert 'openhab/scripts/'+name not in record['source_manifest']
+        assert not (args['stage']/'sources/openhab/scripts'/name).exists()
+    assert all((repo/'openhab/scripts'/name).read_bytes()==raw for name,raw in originals.items())
+
 
 def test_new_candidate_config_preserves_original_service_and_binds_both_configs(tmp_path):
     args,_=active_fixture(tmp_path);baseline=args['service_forecast_config'];old=json.loads(args['forecast_config'].read_bytes())
