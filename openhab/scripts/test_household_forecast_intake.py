@@ -61,6 +61,47 @@ def test_missing_weather_and_pv_specialists_keep_native_and_energy_originals(tmp
     assert read_forecast_inputs(c.store,reference).content==frozen.content
 
 
+def test_lease_reuses_decoding_but_reads_original_bytes_on_every_access(tmp_path,monkeypatch):
+    import household.weather_originals as custody
+    c=intake(tmp_path,monkeypatch);_,reference,_=capture_forecast_inputs(c.item,**c.args)
+    counts=dict(decoded=0,reads=0);decode=FrozenForecastIntake.__post_init__;read=custody._read_input_blob
+    def decoding(self):
+        counts['decoded']+=1;return decode(self)
+    def reading(*a,**kw):
+        counts['reads']+=1;return read(*a,**kw)
+    monkeypatch.setattr(FrozenForecastIntake,'__post_init__',decoding)
+    monkeypatch.setattr(custody,'_read_input_blob',reading)
+    with custody.retained_input_reads():
+        first=read_forecast_inputs(c.store,reference)
+        with custody.retained_input_reads():assert read_forecast_inputs(c.store,reference) is first
+        assert counts==dict(decoded=1,reads=2)
+    assert read_forecast_inputs(c.store,reference) is not first
+    assert counts==dict(decoded=2,reads=3)
+
+
+@pytest.mark.parametrize('nested_weather',[False,True])
+def test_lease_cached_inputs_still_refuse_changed_original_bytes(tmp_path,monkeypatch,cycle,nested_weather):
+    import household.weather_originals as custody
+    c=intake(tmp_path,monkeypatch,native=cycle.arguments['native_forecast']);cycle.owner.clock=c.args['clock_now']
+    _,reference,_=capture_forecast_inputs(c.item,**(c.args|dict(weather_owner=cycle.owner)))
+    with custody.retained_input_reads():
+        frozen=read_forecast_inputs(c.store,reference)
+        ref=frozen.to_dict()['weather_retention'] if nested_weather else reference
+        path=c.store/'weather-blobs'/(ref['blob_sha256']+'.json')
+        path.write_bytes(path.read_bytes()+b'\n')
+        with pytest.raises(ValueError,match='changed'):read_forecast_inputs(c.store,reference)
+
+
+def test_failed_lease_cannot_leave_validated_decoding_in_next_opportunity(tmp_path,monkeypatch):
+    import household.weather_originals as custody
+    c=intake(tmp_path,monkeypatch);_,reference,_=capture_forecast_inputs(c.item,**c.args)
+    with pytest.raises(RuntimeError,match='interruption'):
+        with custody.retained_input_reads():
+            first=read_forecast_inputs(c.store,reference)
+            raise RuntimeError('interruption')
+    with custody.retained_input_reads():assert read_forecast_inputs(c.store,reference) is not first
+
+
 def test_weather_parent_is_retained_once_without_later_archive_reads(tmp_path,monkeypatch,cycle):
     c=intake(tmp_path,monkeypatch,native=cycle.arguments['native_forecast'])
     cycle.owner.clock=c.args['clock_now']

@@ -426,7 +426,8 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
     if type(publish_forecast) is not bool or publish_forecast and preparation is None:raise ValueError('qualified preparation required for independent publication')
     item=read(store)
     if item is None:return None
-    with lease(item):
+    from .weather_originals import retained_input_reads
+    with lease(item),retained_input_reads():
         result=_consume_locked(item=item,selected=selected,shared_state_store=shared_state_store,
             producer_revision=producer_revision,maximum_store_bytes=maximum_store_bytes,
             history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline,capture_inputs=capture_inputs,preparation=preparation,publish_forecast=publish_forecast)

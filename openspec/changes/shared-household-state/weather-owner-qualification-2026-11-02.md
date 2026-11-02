@@ -60,3 +60,27 @@ scenario/advice/learning acceptance, operational migration, consumer retirement
 and every remaining revision-4 handoff requirement stay open. Production remains
 on its completed-input writer. No replay registry slot or model admission was
 consumed by this private qualification.
+
+## Preissue duplicate decoding correction
+
+The 19:00 private diagnostic measured the genuine constructor at 2.537 seconds,
+native forcing read at 0.052 seconds, calendar read at 0.029 seconds and input
+capture at 2.408 seconds. Capture returned at 19:00:13.846, before the :15 issue,
+but subsequent custody/checkpoint work again refused. Neither issue qualifies.
+
+A source correction now scopes validated input decoding to the existing intake
+lease. Each access still re-reads actual compressed bytes, verifies the complete
+file signature and original hash, and validates the retention reference. Both
+the forecast capsule and its referenced weather capsule must pass those checks.
+Only pure semantic validation of identical previously validated bytes is reused;
+no source, model, calendar, inference, clock or admission is cached by this scope.
+The cache is bounded to two capsules / 32 MiB and discarded on exit or exception.
+It does not cross worker opportunities or fresh processes. Direct calls outside
+the lease retain full standalone validation. Regression and new actual issue
+qualification remain necessary before any deployment.
+
+The correction passed 22 intake/custody cases, including new per-access byte-read,
+changed outer/nested original and exception-scope cleanup checks. A further 19
+restart/opportunity cases passed, preserving unknown-execution refusal, original
+deadlines and retained numerical restoration. These are source checks only;
+a new immutable package and genuine issue remain required.
