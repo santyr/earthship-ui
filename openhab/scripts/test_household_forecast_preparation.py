@@ -83,6 +83,30 @@ def test_qualification_is_not_a_caller_boolean_and_unqualified_inputs_cannot_run
     assert case.session.prepared is None and case.session.publication_owner.numerical_cache=={}
 
 
+@pytest.mark.parametrize('damage',['bytes','replacement'])
+def test_point_checks_keep_live_source_and_file_checks_without_decoding_capsule(energy_case,monkeypatch,damage):
+    import os
+    import household.source_handoff_worker as worker
+    from household.source_handoff import FrozenForecastIntake
+    case=energy_case;result=consumer(case.c,case.session,case.capture,monkeypatch)
+    assert result['independent_forecast_preparation']['status']=='prepared'
+    qualified=case.session._qualified;calls=[];unchanged=worker.unchanged
+    def source(item):calls.append(1);return unchanged(item)
+    def forbidden(*a,**kw):pytest.fail('point verification decoded the bulk immutable capsule')
+    monkeypatch.setattr(worker,'unchanged',source)
+    monkeypatch.setattr(FrozenForecastIntake,'to_dict',forbidden)
+    exposed=qualified.reference;exposed['blob_signature'][2]+=1
+    assert qualified.verify_source() and qualified.verify_source()
+    assert calls==[1,1]
+    path=case.c.store/'weather-blobs'/(qualified.reference['blob_sha256']+'.json')
+    if damage=='bytes':path.write_bytes(path.read_bytes()+b'\n')
+    else:
+        replacement=path.with_name('replacement');replacement.write_bytes(path.read_bytes());replacement.chmod(0o600)
+        os.replace(replacement,path)
+    with pytest.raises(ValueError,match='qualified pre-issue inputs changed'):qualified.verify_source()
+    assert calls==[1,1,1]
+
+
 def test_real_admitted_demand_source_cannot_enter_an_earlier_capture(supported_inputs,tmp_path,monkeypatch):
     from weather_learning.native_forecast import make_native_component_forecast,_snapshot,_decode
     from weather_learning.config import Site
@@ -187,6 +211,10 @@ def test_retained_weather_prepares_without_archive_reads_and_preserves_refusals(
             assert read_original(c.store,current['forecast'])==session.prepared
             from household.forecast_originals import replay_original
             assert replay_original(session.prepared,session._capture[0],weather_evidence=session.weather_evidence)['numerical_values_identical']
+            # Both immutable bindings must remain guarded, including weather.
+            qualified=session._qualified;assert len(qualified._input_bindings)==2
+            path=qualified._input_bindings[1][0];path.write_bytes(path.read_bytes()+b'\n')
+            with pytest.raises(ValueError,match='qualified pre-issue inputs changed'):qualified.verify_source()
         else:
             assert session.weather_evidence is None
             assert result['models_executed'] is None  # Failure before a product does not prove kernel execution.
