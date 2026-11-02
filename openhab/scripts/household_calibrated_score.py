@@ -169,8 +169,7 @@ def run(*,state,view,multiday_candidates=False,clock=lambda:datetime.now(timezon
                     except Exception as error:deferred.append(type(error).__name__)
                 break
             guard();score=model_operation(producer_root=select_source_root(forecast,roots),mode='score',inputs=dict(forecast=forecast,energy=energy,plan=plan,profiled=profile,hour_sources=hours,endpoint_sources=endpoints,assessed_at=clock()),state=store,deadline=deadline,guard=guard);guard()
-            raw=canonical(score);compressed=gzip.compress(raw,compresslevel=3,mtime=0);file_pin=sha256(compressed).hexdigest();_immutable(store/(file_pin+SCORE_SUFFIX),compressed)
-            sample=summarize_score(score,verified_at=clock(),score_file_sha256=file_pin);sample_raw=canonical(sample);sample_pin=sha256(sample_raw).hexdigest();_immutable(store/(sample_pin+SAMPLE_SUFFIX),sample_raw)
+            file_pin,sample_pin=_retain_score_pair(state=state,store=store,score=score,clock=clock,guard=guard)
             pending=[]
             for h in HORIZONS:
                 key=str(h);p=metadata['by_horizon'][key];target=instant(ref['issued_at'])+timedelta(hours=h,minutes=5)
@@ -185,11 +184,41 @@ def run(*,state,view,multiday_candidates=False,clock=lambda:datetime.now(timezon
         try:old=loads(_private_file(view,32768)[0])
         except FileNotFoundError:old=None
         if old is not None and old.get('schema') not in ('earthship-household-calibrated-energy-performance/v1','earthship-household-calibrated-energy-performance/v2','earthship-household-calibrated-energy-performance/v3'):raise ValueError('calibrated report belongs to another producer')
-        guard();save(index_path,dict(schema=index['schema'],origins=refs));save(view,report)
+        _publish_reporting(state=state,index_path=index_path,index=dict(schema=index['schema'],origins=refs),view=view,report=report,guard=guard)
         result=dict(status='calibrated_outcomes_published',sampled_origins=len(refs),scored_origin=scored,deferred_source_reasons=deferred,cohort_id=origin['cohort_id'],by_horizon=report['by_horizon'],automatic_actuation=False)
         if multiday_candidates:result['multiday_candidates']=_candidate_work(state=state,clock=clock,guard=guard,deadline=deadline,source_reads=source_reads)
         return result
 
+
+
+
+def _retain_score_pair(*,state,store,score,clock,guard):
+    """Admit immutable originals; keep verification after physical score retention."""
+    from component_household_worker import capacity
+    raw=canonical(score)
+    if len(raw)>MAX_BYTES:raise ValueError('bounded retained calibrated score required')
+    score=loads(raw);compressed=gzip.compress(raw,compresslevel=3,mtime=0);file_pin=sha256(compressed).hexdigest()
+    guard();capacity(state,len(compressed)+32768+16384,guard=guard);guard()
+    path=store/(file_pin+SCORE_SUFFIX);_immutable(path,compressed)
+    if _private_file(path,MAX_BYTES+65536)[0]!=compressed:raise ValueError('retained score readback differs')
+    sample=summarize_score(score,verified_at=clock(),score_file_sha256=file_pin);sample_raw=canonical(sample);sample_pin=sha256(sample_raw).hexdigest()
+    if len(sample_raw)>32768:raise ValueError('bounded retained calibrated sample required')
+    guard();capacity(state,len(sample_raw)+16384,guard=guard);guard()
+    path=store/(sample_pin+SAMPLE_SUFFIX);_immutable(path,sample_raw)
+    if _private_file(path,32768)[0]!=sample_raw:raise ValueError('retained sample readback differs')
+    return file_pin,sample_pin
+
+
+def _publish_reporting(*,state,index_path,index,view,report,guard):
+    """Admit existing mutable checkpoints without extending their original clocks."""
+    from component_household_worker import capacity
+    index_raw=canonical(index);report_raw=canonical(report)
+    if len(index_raw)>1048576 or len(report_raw)>32768:raise ValueError('bounded calibrated reporting checkpoints required')
+    # Detach before callbacks: changing caller metadata cannot change admitted bytes.
+    index=loads(index_raw);report=loads(report_raw)
+    guard();capacity(state,2*(len(index_raw)+len(report_raw))+16384,guard=guard);guard()
+    save(index_path,index);save(view,report)
+    if _private_file(index_path,1048576)[0]!=index_raw or _private_file(view,32768)[0]!=report_raw:raise ValueError('calibrated reporting readback differs')
 
 
 def _candidate_work(*,state,clock,guard,deadline,source_reads):
