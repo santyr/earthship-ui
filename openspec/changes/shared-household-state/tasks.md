@@ -1076,3 +1076,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Review eight selected candidates and declared trigger closure; retain 16 definition/environment files, two explicit sources and a 21-file/152,661-byte non-executing launcher/WSGI/local-source supplement. Revalidate all original/live source/definition pins and preserve both parser-refusal captures.
 - [x] Record native OpenHAB, weather/Item gateway, radio/project export, MQTT and inactive Dooya owner boundaries without target execution, commissioning, commands or retirement. Add a dated current private owner-map entry while preserving the previous map.
 - [ ] Trace actual generic Item API clients, native/loaded-object/broker and unmatched-unit transitive consumers, cron/ad-hoc callers and complete module resolution; migrate or explicitly bound remaining compatibility readers before retirement. Full S00/S19/S21 and S22 acceptance remains open.
+
+## Declared API caller and measurement-reader trace
+
+- [x] Trace route definitions separately from declared callers; retain and rehash 12 exact API/source/configuration files/103,238 bytes and four effective service declarations without application/API/message/payment/equipment execution.
+- [x] Verify the legacy middleware and three gateway/canary declarations are disabled/inactive; preserve source/configuration/holds rather than editing dead paths as a claimed live migration. Keep native binary/source attribution unqualified.
+- [x] Compare native measurement-reader source candidates with the selected writer package byte-for-byte; preserve observations rather than substituting shared predictions. Record generic Item API clients as unresolved, not absent after literal searches.
+- [ ] Complete actual generic API, native/loaded-object, container/ad-hoc and remaining service/import consumer attribution, then migrate identified forecast readers and qualify named compatibility retirement gates under the full plan.
