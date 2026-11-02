@@ -301,3 +301,31 @@ This source is not installed. Failure-record dependency binding, current and
 historical diagnostic root discovery, lifecycle/leases, report-write admission,
 packaging/recovery and mature production outcomes remain required. Existing
 historical diagnostics and the selected production scorer remain unchanged.
+
+## Literal failure-record dependency roots
+
+`state_archive_operation_failures` now binds an explicitly pinned immutable
+failure record to its original request and, where qualified, failed result.
+The closed record contract and original ID, byte-hashed filename, assessment
+clock, request nonce/size/hash, matching result nonce/size/hash and literal
+in-owner paths are required. Changed files, future records, extra cached fields,
+unknown result qualification and external result aliases are refused. A fresh
+proof rebuild precedes retention planning. No numerical producer is imported or
+run by this binder. Missing/oversized result evidence never becomes a qualified
+original by inference.
+
+Twenty-nine failure-root/admission/ownership checks pass in 1.41 seconds.
+Fixture evidence demonstrates existing partitioned composition and owner
+classification: one recognized immutable failure record, two protected
+request/result originals, all retained, zero collection candidates. Scope is
+explicitly synthetic failure provenance and process qualification, not a
+production failure, valid numerical forecast or physical outcome. Private source
+qualification is `SCORER_FAILURE_ROOT_SOURCE_QUALIFICATION.json`; its test log is
+`SCORER_FAILURE_ROOT_QUALIFICATION_TESTS.log`.
+
+The binder and changed dispatcher remain source-only. Historical diagnostics
+without these original records cannot be retroactively assigned their clocks
+or identities. Their real references, continuing root inventory, interpreter/
+producer source closure, leases, lifecycle/collection recovery and package
+activation still require evidence. Every other normative plan requirement remains
+in force.
