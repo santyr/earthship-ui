@@ -27,3 +27,29 @@ def test_source_upgrade_cannot_change_configuration_or_hide_noop():
     old=original();new=deepcopy(old);new['source_manifest']['wrapper.py']='2'*64
     with pytest.raises(ValueError):verify_same_model(old,new,b'old config',b'new config')
     with pytest.raises(ValueError):verify_same_model(old,old,b'config',b'config')
+
+@pytest.mark.parametrize('calendar',[None,{'status':'partial','days':[]},{'status':'ready','days':[]}])
+def test_v3_upgrade_requires_complete_calendar_before_selection(tmp_path,calendar):
+    from household_native_source_upgrade import verify_source_calendar
+    prepared={} if calendar is None else {'calendar_geometry':calendar}
+    with pytest.raises(ValueError):verify_source_calendar({'schema':'earthship-household-cycle-config/v3'},prepared,
+        stage=tmp_path,deployment_sha256='a'*64,guard=lambda:None)
+
+def test_v3_upgrade_replays_current_cache_with_the_exact_proposed_selection(tmp_path,monkeypatch):
+    import site_daylight
+    from household_native_source_upgrade import verify_source_calendar
+    calls=[]
+    def project(horizon,now,*,selection_reader):
+        assert selection_reader()==(str(tmp_path),'a'*64)
+        assert horizon==tmp_path/'sources/openhab/household-solar-horizon.json'
+        calls.append(now);return {'automatic_actuation':False}
+    monkeypatch.setattr(site_daylight,'read_selected_day',project)
+    prepared={'calendar_geometry':{'status':'ready','days':[{'status':'ready'} for _ in range(10)]}}
+    verify_source_calendar({'schema':'earthship-household-cycle-config/v3'},prepared,
+        stage=tmp_path,deployment_sha256='a'*64,guard=lambda:None)
+    assert len(calls)==1
+
+def test_legacy_upgrade_does_not_invent_new_calendar_requirements(tmp_path):
+    from household_native_source_upgrade import verify_source_calendar
+    assert verify_source_calendar({'schema':'earthship-household-cycle-config/v1'},{},
+        stage=tmp_path,deployment_sha256='a'*64,guard=lambda:None) is None
