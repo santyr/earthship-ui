@@ -7,7 +7,7 @@ from .source_handoff import read, unchanged, lease, ExecutionRuntimeMismatch, ve
 
 class QualifiedForecastIntake:
     """Consumer-created source qualification, never a caller-supplied boolean."""
-    __slots__=('_frozen','_reference','_source_check','_full_check','_evidence','_store')
+    __slots__=('_frozen','_reference','_source_check','_full_check','_evidence','_store','_input_bindings')
     def __init__(self,*a,**kw):raise TypeError('only the source consumer can qualify forecast intake')
     def __setattr__(self,*a):raise AttributeError('immutable source qualification')
 
@@ -24,13 +24,10 @@ class QualifiedForecastIntake:
         return loads(self._evidence)
 
     def verify_source(self):
-        from pathlib import Path
         from .weather_originals import _input_blob_signature
         self._source_check()
-        value=self._frozen.to_dict();refs=[self.reference]
-        if value['weather_retention'] is not None:refs.append(value['weather_retention'])
-        for ref in refs:
-            if _input_blob_signature(Path(self._store)/'weather-blobs'/(ref['blob_sha256']+'.json'))!=ref['blob_signature']:
+        for path,signature in self._input_bindings:
+            if tuple(_input_blob_signature(path))!=signature:
                 raise ValueError('qualified pre-issue inputs changed')
         return True
 
@@ -39,6 +36,7 @@ class QualifiedForecastIntake:
 
 
 def _qualified_intake(frozen,reference,*,store,snapshot,runtime,original_replay,source_check,full_check,now):
+    from pathlib import Path
     from .codec import canonical,identity
     from .weather_originals import read_forecast_inputs
     if read_forecast_inputs(store,reference).content!=frozen.content:raise ValueError('qualified retained intake differs')
@@ -46,6 +44,13 @@ def _qualified_intake(frozen,reference,*,store,snapshot,runtime,original_replay,
     for key,content in dict(_frozen=frozen,_reference=canonical(reference),_store=store,_source_check=source_check,_full_check=full_check).items():
         object.__setattr__(value,key,content)
     body=frozen.to_dict();receipt=body['handoff']['sources']['power_receipt']
+    refs=[reference]
+    if body['weather_retention'] is not None:refs.append(body['weather_retention'])
+    # These are immutable dependencies of the already byte-validated capsule.
+    # Keep fresh source/file checks; avoid decoding the entire input at every
+    # numerical point merely to recover the same two paths and signatures.
+    bindings=tuple((Path(store)/'weather-blobs'/(ref['blob_sha256']+'.json'),tuple(ref['blob_signature'])) for ref in refs)
+    object.__setattr__(value,'_input_bindings',bindings)
     evidence=dict(schema='earthship-qualified-forecast-intake/v1',inputs_id=body['inputs_id'],input_retention=reference,
         handoff_id=body['handoff']['handoff_id'],source_receipt_sha256=receipt['receipt_sha256'],
         decoded_snapshot_id=snapshot.snapshot_id,runtime_manifest=runtime,qualified_at=now,
