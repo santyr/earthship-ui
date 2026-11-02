@@ -86,3 +86,40 @@ def test_common_raw_collection_refuses_expired_outer_lease_before_query(tmp_path
         collect_common_sources(collector=collector,native_backend=backend,issue=adapter.issue,
             remaining=lambda:0.,guard=lambda:None)
     assert backend.calls==0
+
+
+def test_selected_intake_reuses_collected_forcing_without_an_archive_selection(source_context,monkeypatch):
+    from household.source_handoff_worker import capture_selected_inputs
+    from weather_learning.config import Site
+    import weather_learning.native_backend as backend
+    import weather_learning.native_forecast as forecasts
+    c=source_context;common,source=capture_case(c,monkeypatch)
+    monkeypatch.setattr(backend,'native_source',lambda value:(c[3]/'archive',Site(**c[1]['forecast']['site'])))
+    def duplicate(*a,**kw):pytest.fail('selected common intake selected a second native forcing')
+    monkeypatch.setattr(forecasts,'load_native_forecast',duplicate)
+    selections={}
+    frozen,ref,weather=capture_selected_inputs(common.item,selected=common.document['producer'],
+        profile_path=c[3]/'missing-profile.json',profile_sha256='a'*64,weather_config=None,
+        producer_revision=common.args['producer_revision'],store=common.store,maximum_store_bytes=16*1024**2,
+        clock_now=common.args['clock_now'],guard=lambda:None,selection_context=selections,thermal_sources=source)
+    assert frozen.to_dict()['native_forecast']==c[1]['forecast']
+    assert frozen.to_dict()['thermal_retention'] is not None
+    assert selections['weather_owner'] is None and selections['component_owner'] is None
+    assert selections['verify_bindings']() is None
+    assert read_forecast_inputs(common.store,ref).content==frozen.content
+
+
+def test_common_raw_collection_alarm_cannot_be_swallowed_or_renewed(tmp_path,monkeypatch):
+    import signal,time
+    from household_cycle_deadline import ObservationDeadline
+    from test_household_shared_thermal_collection import backend_fixture
+    adapter,backend,_,_=backend_fixture(tmp_path,monkeypatch)
+    previous=signal.getsignal(signal.SIGALRM)
+    def collector(**kw):
+        try:time.sleep(.2)
+        except Exception:pytest.fail('outer observation deadline became swallowable')
+    with pytest.raises(ObservationDeadline):
+        collect_common_sources(collector=collector,native_backend=backend,issue=adapter.issue,
+            remaining=lambda:.04,guard=lambda:None)
+    assert backend.calls==0 and signal.getsignal(signal.SIGALRM)==previous
+    assert signal.getitimer(signal.ITIMER_REAL)==(0.,0.)
