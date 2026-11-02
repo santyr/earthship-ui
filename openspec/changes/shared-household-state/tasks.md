@@ -1053,3 +1053,6 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 
 - [x] Retain bounded immutable provenance for post-launch scorer failures, pinning original request and qualified available result bytes before the latest-error pointer; preserve absence and oversized-result limitations and re-raise the original error. Recognize immutable failure records in owner classification. Pass 28 checks, including a real controlled timeout with the child PID confirmed reaped and failure originals retained.
 - [ ] Bind failure-record dependencies and current/historical diagnostic roots, qualify lifecycle/leases and remaining report admission, then package/recover the changed scorer. Continue mature production outcomes and every remaining full-plan gate.
+
+- [x] Bind explicitly pinned failure records to literal request/result originals under closed byte/nonce/clock/namespace contracts; reject drift, resealed detached paths and external aliases. Pass 29 failure-root/admission/ownership checks, including fixture partition/owner integration with all three originals retained and zero collection candidates.
+- [ ] Complete actual current/historical diagnostic root discovery, runtime/source and lease/lifecycle qualification and changed-dispatcher packaging/recovery; continue genuine mature production candidate outcomes and full-plan requirements.
