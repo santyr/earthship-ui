@@ -249,10 +249,10 @@ retains all thermal capsule/query blob paths and original signatures alongside
 the original weather/forecast bindings. Every numerical point keeps fresh
 source checks and these signatures without decoding bulk capsules again.
 
-The current preparation path explicitly refuses a bound thermal parent before
-any kernel starts until its genuine numerical owner is connected. This is an
-open integration gate, not a completed thermal product. Neither reference
-attachment nor a source receipt grants numerical/model/publication authority.
+The preparation path now constructs the genuine thermal owner and invokes the
+original public builder under the common opportunity. An unavailable/refused
+serving constructor still aborts before kernels. Neither reference attachment
+nor a source receipt grants numerical/model/publication authority.
 
 Final evidence in `artifacts/shared-thermal-intake-20261102T2018.local/`:
 
@@ -274,12 +274,103 @@ Final evidence in `artifacts/shared-thermal-intake-20261102T2018.local/`:
   admission/training, publication or unit selection was performed.
 
 The direct common-context owner therefore has actual constructor evidence.
-Next use the original `build_serving_capture` through that genuine owner as a
-common graph node; verify the same behavior from the eventual cold source
-package. Preserve original preissue raw input/conditioning capture, monitoring,
+The original `build_serving_capture` is now connected through that genuine
+owner as a common graph node. Verify the same behavior from the eventual cold
+source package. Preserve original preissue raw input/conditioning capture, monitoring,
 geometry, clocks and source custody. Bind the result and its numerical lineage
 into the coherent bundle and original-output/restart contracts. Prepared-output
 recovery must retain literal completed results without inference; unknown
 started execution still refuses recomputation. Complete common collection,
 dependency retention, capacity, actual preissue publication, source selection
 and all remaining original revision-4 gates before retirement or completion.
+
+## Common thermal numerical node, original output and recovery
+
+`ThermalForecastOwner` now consumes a consumer-qualified common intake, verifies
+its separately retained thermal buffers/model/conditioning, and calls the
+unchanged `native_thermal_forecast.build_serving_capture`. It uses the existing
+common DAG/cache, with the original artifact/runtime, consumed input identity and
+an explicit eleven-file adapter execution manifest. Fresh file signatures remain
+inside the kernel guard. The owner binds one opportunity/input ID; a started
+failure cannot be retried as a fresh numerical calculation. Current supported
+common thermal output remains 24 hours; longer physical horizons need separate
+qualification.
+
+The original thermal capture, completion clock, common snapshot/receipt and
+execution manifest form an identified `independent-thermal-preparation/v1`.
+Structural validation checks original candidate, inputs, source binding,
+geometry, conditioning/report, initial state/actions and finite exact hourly
+trajectory shape. It performs no inference. Numerical correctness is tested by
+explicit `replay_thermal_preparation`, which invokes the genuine original public
+builder in an independent calculation and compares the entire capture literally.
+Recorded completion clocks are replay metadata, never new observations.
+
+The common numerical preparation has an explicit v2 carrying thermal result and
+status while preserving v1. The committed bundle exposes the existing hallway
+`air_temperature` and mass-proxy `mass_temperature` model-state products with the
+same original input snapshot, model identity, explicit parents and actual
+completion time. Local numerical failure withholds that specialist; source,
+model, conditioning or deadline failure aborts. The consumer reports real
+thermal-only execution, and restored complete output reports no new inference.
+
+Original readback/publication rebuilds only the typed result/bundle contracts.
+Fresh-owner recovery of a prepared checkpoint restores literal original results,
+requires the original executing runtime and performs no prediction. A durable
+`preparing` checkpoint refuses unknown started execution. Catalog dependencies
+include v2 intake/result blobs, every thermal query/capsule and external model,
+conditioning-original/runtime and adapter-source references. Successful internal
+archive closure is not permission to collect unresolved external originals.
+
+Source evidence (all under unchanged 90-second/768-MiB/24-task jobs):
+
+- `thermal-native-final-tests.log`: twelve native graph/cache/replay, source
+  refusal, conditioned/segmented, completed checkpoint and unknown-start checks.
+  Exact local Python monitoring observes the real `_numeric` code object plus a
+  control event. No inference is observed in readback, publication/retry or
+  completed-output restoration. Fault cases are explicitly synthetic; positive
+  paths use original serving constructors and kernels.
+- `thermal-originals-catalog-regression-tests.log`: 44 original output/catalog
+  checks; `thermal-native-integration-regression-tests.log`: 31 targeted common
+  parent/preparation/native cases. These groups overlap; do not sum them as a
+  unique-test claim.
+- `thermal-native-consumer-restart-tests.log`: fifteen thermal-only reporting,
+  conditioned/cold recovery and original energy/weather restart checks, including
+  the existing new-interpreter recovery coverage.
+- `thermal-weather-coupled-tests.log`: three registered-weather/thermal common
+  publication cases: both capable, weather arithmetic failure, and thermal
+  arithmetic failure. Each preserves the other supported domain and exact
+  original readback. Deployment/source admission and observations in these unit
+  fixtures remain synthetic; these are not new production qualification.
+
+### Actual conditioned source-context boundary
+
+The actual fixed production capture (20:15:15 UTC, original file SHA
+`889e34e7fb8b7ef1f6edafc6097fad59e989c6b501f9278793ed9f461a6f7ccb`)
+was replayed through the genuine original model/public builder in its retained
+native source context. The full conditioned, segmented capture was byte-identical,
+including original monitoring/geometry/clocks; every original file was unchanged.
+See `GENUINE_ORIGINAL_NATIVE_THERMAL_REPLAY.json`. This is explicit historical
+inference replay, not a new preissue capsule, forecast issue or publication.
+
+The initial common-context attempt correctly refused before the numerical kernel:
+its conditioning context pins the earlier `weather_learning/provider.py`, while
+the common/cold qualified source uses the later extraction of
+`combine_publication_forecasts`. The other eleven conditioning sources match.
+`CONDITIONING_SOURCE_AUTHORITIES.json` records exact hashes. No runtime pin was
+relaxed and the old context was not rewritten to claim newer source availability.
+
+`CONDITIONING_POINT_COMPATIBILITY.json` independently checks the unchanged point
+decoder in the current source over the actual retained original production data:
+all 25 points match, with originals unchanged. This is recipe compatibility
+evidence only; it grants no new source selection or context qualification.
+Before live selection, qualify a fresh private conditioning descriptor/context
+against the actual chosen common source with real current/preissue clocks, or
+consume the old context through its genuinely qualified original execution
+context. Keep the original archived recipe and its replay intact.
+
+Still required: genuine raw preissue thermal capture in the common collector,
+conditioning/source configuration qualification, cold complete-package parity,
+genuine private publication/process-kill recovery and sustained capacity, plus
+all remaining scenarios, learning, consumer migration, retention and retirement
+requirements in the original revision-4 scope. No live producer/model selection,
+equipment action, production training or resource-limit increase occurred here.

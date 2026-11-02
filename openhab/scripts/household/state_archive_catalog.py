@@ -71,17 +71,44 @@ def _summary(bucket,v,stem):
         if type(v['uncompressed_bytes']) is not int or len(raw)!=v['uncompressed_bytes'] or sha256(raw).hexdigest()!=stem or v['bytes_sha256']!=stem:raise ValueError('original weather blob bytes differ')
         try:retained=loads(raw)
         except ValueError:retained={}
-        if retained.get('schema')=='earthship-frozen-forecast-intake/v1':
+        if retained.get('schema') in ('earthship-frozen-forecast-intake/v1','earthship-frozen-forecast-intake/v2'):
             from .source_handoff import FrozenForecastIntake
             intake=FrozenForecastIntake(raw).to_dict();reference=intake['weather_retention']
             if reference is not None:dep('weather-blobs',reference['blob_sha256'])
+            thermal=intake.get('thermal_retention')
+            if thermal is not None:
+                dep('weather-blobs',thermal['capsule']['blob_sha256'])
+                for row in thermal['sources']:dep('weather-blobs',row['blob']['blob_sha256'])
             external.append(('source_handoff',intake['handoff']['handoff_id']))
             external.append(('producer_revision',intake['input_snapshot']['code_revision']))
-        elif retained.get('schema')=='earthship-independent-forecast-preparation/v1':
+        elif retained.get('schema') in ('earthship-independent-forecast-preparation/v1','earthship-independent-forecast-preparation/v2'):
             _identified(retained,'preparation_id')
             dep('weather-blobs',retained['input_retention']['blob_sha256'])
             if retained['weather'] is not None:dep('weather-originals',retained['weather']['weather_id'])
             external.append(('source_qualification',retained['source_qualification']['qualification_id']))
+            thermal=retained.get('thermal')
+            if thermal is not None:
+                external.extend(('thermal_execution_source',pin) for pin in thermal['execution_runtime'].values())
+        elif retained.get('schema')=='earthship-frozen-native-thermal-inputs/v1':
+            from .thermal_inputs import FIELDS
+            if set(retained)!=FIELDS:raise ValueError('closed thermal input custody required')
+            _identified(retained,'inputs_id')
+            sources=retained['native_sources']
+            if not isinstance(sources,dict) or not 1<=len(sources)<=4:raise ValueError('complete thermal query inventory required')
+            for row in sources.values():dep('weather-blobs',row['bytes_sha256'])
+            selected=retained['selected_model']
+            external.extend([('native_model_artifact',selected['artifact_sha256']),('native_model_runtime',selected['runtime_sha256']),
+                ('native_deployment',selected['deployment_sha256']),('native_model_receipt',selected['receipt']['sha256'])])
+            for row in retained['model_original']['candidate']['originals'].values():external.append(('native_model_original',row['sha256']))
+            conditioning=retained['weather_conditioning']
+            if conditioning is not None:
+                if conditioning['schema']=='earthship-thermal-weather-context/v2':
+                    refs=conditioning['originals'];runtime=conditioning['runtime_manifest']
+                else:
+                    refs=[conditioning['admission_ref'],*conditioning['admission']['originals'],*conditioning['geometry_refs']]
+                    runtime=conditioning['admission']['runtime_manifest']
+                external.extend(('thermal_conditioning_original',ref['sha256']) for ref in refs)
+                external.extend(('thermal_conditioning_runtime',pin) for pin in runtime.values())
         elif retained.get('schema')=='earthship-forecast-opportunity/v1':
             from .forecast_opportunity import validate
             record=validate(retained);dep('weather-blobs',record['input_retention']['blob_sha256'])

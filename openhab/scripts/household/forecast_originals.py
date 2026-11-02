@@ -10,6 +10,7 @@ from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
 
 SCHEMA='earthship-independent-forecast-preparation/v1'
+SCHEMA_V2='earthship-independent-forecast-preparation/v2'
 STATUS='forecast_original'
 MAX_BYTES=16*1024**2
 FIELDS=set('schema inputs_id input_retention source_qualification runtime_manifest prepared_at energy_snapshot energy weather weather_evidence_id weather_status automatic_actuation preparation_id'.split())
@@ -19,24 +20,27 @@ QUALIFICATION_FIELDS=set('schema inputs_id input_retention handoff_id source_rec
 def original_pin(value):return sha256(canonical(value)).hexdigest()
 
 
-def validate_original(value,frozen):
-    try:return _validate_original(value,frozen)
+def validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inputs=None):
+    try:return _validate_original(value,frozen,store=store,thermal_inputs=thermal_inputs,weather_inputs=weather_inputs)
     except (KeyError,TypeError,AttributeError,IndexError) as error:
         raise ValueError('malformed independent forecast original') from error
 
 
-def _validate_original(value,frozen):
+def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inputs=None):
     from .source_handoff import FrozenForecastIntake
     from .weather_originals import _validate_input_retention
     from .energy_source_snapshot import bind_independent_energy_snapshot
     from .energy_configuration import PreparedEnergyConfiguration
     from .state_cycle import bundle_from_independent_energy
-    if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!=SCHEMA or
+    fields=FIELDS|({'thermal','thermal_status'} if isinstance(value,dict) and value.get('schema')==SCHEMA_V2 else set())
+    if (not isinstance(value,dict) or set(value)!=fields or value['schema'] not in (SCHEMA,SCHEMA_V2) or
             value['automatic_actuation'] is not False or len(canonical(value))>MAX_BYTES or
             value['preparation_id']!=identity({k:v for k,v in value.items() if k!='preparation_id'}) or
             not isinstance(frozen,FrozenForecastIntake)):
         raise ValueError('closed original independent preparation required')
     data=frozen.to_dict();source=data['handoff']['sources'];q=value['source_qualification']
+    if (value['schema']==SCHEMA_V2)!=(data['schema']=='earthship-frozen-forecast-intake/v2'):
+        raise ValueError('original input and numerical preparation versions differ')
     runtime=value['runtime_manifest']
     if (not isinstance(runtime,dict) or not 1<=len(runtime)<=4096 or
             any(not isinstance(k,str) or not isinstance(v,str) or not DIGEST.fullmatch(v) for k,v in runtime.items())):
@@ -72,22 +76,43 @@ def _validate_original(value,frozen):
             (value['weather_evidence_id'] is not None)!=(weather is not None) or
             weather is not None and not DIGEST.fullmatch(value['weather_evidence_id'])):
         raise ValueError('original weather preparation status differs')
+    thermal=value.get('thermal');thermal_status=value.get('thermal_status')
+    if value['schema']==SCHEMA_V2:
+        from .weather_originals import read_thermal_inputs,read_weather_inputs
+        if (not isinstance(thermal_status,dict) or set(thermal_status)!={'attempted','available','reason'} or
+                type(thermal_status['attempted']) is not bool or type(thermal_status['available']) is not bool or
+                thermal_status['attempted']!=(data.get('thermal_retention') is not None) or
+                thermal_status['available']!=(thermal is not None) or thermal_status['available']!=(thermal_status['reason'] is None)):
+            raise ValueError('original thermal preparation status differs')
+        if data.get('thermal_retention') is not None:
+            if thermal_inputs is None:
+                if store is None:raise ValueError('original retained thermal input custody required')
+                thermal_inputs=read_thermal_inputs(store,data['thermal_retention'])
+            if data['weather_retention'] is not None and weather_inputs is None:
+                if store is None:raise ValueError('original weather input custody required for thermal lineage')
+                weather_inputs=read_weather_inputs(store,data['weather_retention'])
+            frozen.validate_thermal(thermal_inputs,weather_inputs)
+        if thermal is not None:
+            from .thermal_inputs import validate_thermal_preparation
+            validate_thermal_preparation(thermal,thermal_inputs)
+            if not clock(q['qualified_at'])<=clock(thermal['capture']['published_at'])<=clock(thermal['computed_at'])<=clock(value['prepared_at']):
+                raise ValueError('original thermal qualification/completion chronology differs')
     bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=snapshot,energy=energy,
-        available_at=value['prepared_at'],weather_view=weather)
+        available_at=value['prepared_at'],weather_view=weather,thermal=thermal,thermal_status=thermal_status)
     return bundle
 
 
-def original_bundle(value,frozen):
+def original_bundle(value,frozen,**originals):
     from .forecast_contracts import seal_bundle
-    bundle=validate_original(value,frozen);bundle.pop('bundle_id')
+    bundle=validate_original(value,frozen,**originals);bundle.pop('bundle_id')
     bundle['selection_id']=original_pin(value)
     bundle['component_status'][STATUS]=dict(available=True,reason=None)
     return seal_bundle(bundle)
 
 
-def encode_original(value,frozen):
+def encode_original(value,frozen,**originals):
     from .weather_blob_storage import _pack
-    validate_original(value,frozen);raw=canonical(value);pin=sha256(raw).hexdigest()
+    validate_original(value,frozen,**originals);raw=canonical(value);pin=sha256(raw).hexdigest()
     blob=canonical(dict(schema='earthship-weather-original-blob/v1',bytes_sha256=pin,
         uncompressed_bytes=len(raw),gzip_base64=_pack(raw)))
     if len(blob)>MAX_BYTES:raise ValueError('bounded independent numerical original required')
@@ -109,7 +134,7 @@ def read_original(store,bundle):
     value=loads(raw)
     if canonical(value)!=raw:raise ValueError('canonical independent numerical original required')
     frozen=read_forecast_inputs(store,value['input_retention'])
-    if original_bundle(value,frozen)!=bundle:raise ValueError('original independent forecast bundle differs')
+    if original_bundle(value,frozen,store=store)!=bundle:raise ValueError('original independent forecast bundle differs')
     if value['weather'] is not None:
         from .weather_originals import read_weather_original
         weather=read_weather_original(store,value['weather'])
@@ -117,7 +142,7 @@ def read_original(store,bundle):
     return value
 
 
-def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,guard=lambda:None):
+def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,thermal_inputs=None,thermal_model=None,store=None,guard=lambda:None):
     """Explicit cold numerical replay, outside every operational cache.
 
     Original completion clocks are validated as recorded metadata. They are not
@@ -132,7 +157,7 @@ def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,gua
     from household_component_energy import project_independent_inputs
     from .weather_originals import replay_weather_original
     from .cycle_weather import FrozenWeatherInputs
-    validate_original(value,frozen);guard()
+    validate_original(value,frozen,store=store,thermal_inputs=thermal_inputs,weather_inputs=weather_inputs);guard()
     if value['runtime_manifest']!=runtime_manifest():raise ValueError('original independent runtime required for cold replay')
     data=frozen.to_dict();source=data['handoff']['sources'];original=value['energy']
     weather=None
@@ -157,6 +182,14 @@ def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,gua
         if weather_evidence is None or weather_evidence['evidence_id']!=value['weather_evidence_id']:
             raise ValueError('original selected weather evidence required for replay')
         replay_weather_original(weather_evidence,value['weather'],guard=guard)
+    if value.get('thermal') is not None:
+        from .weather_originals import read_thermal_inputs
+        from .thermal_inputs import serving_model_for_inputs,replay_thermal_preparation
+        if thermal_inputs is None:
+            if store is None:raise ValueError('original thermal replay custody required')
+            thermal_inputs=read_thermal_inputs(store,data['thermal_retention'],guard=guard)
+        if thermal_model is None:thermal_model=serving_model_for_inputs(thermal_inputs,assessed_at=clock(value['prepared_at']),guard=guard)
+        replay_thermal_preparation(value['thermal'],thermal_inputs,model=thermal_model,guard=guard)
     guard()
     return dict(schema='earthship-independent-forecast-replay/v1',preparation_id=value['preparation_id'],
         original_energy_receipt_sha256=original['receipt_sha256'],numerical_values_identical=True,

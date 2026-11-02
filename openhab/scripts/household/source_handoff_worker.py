@@ -71,7 +71,7 @@ class ForecastIntakePreparation:
         self._runtime=None
         self._prepared=None;self._bundle=None;self._weather_evidence=None;self._qualified=None
         self._checkpoint=None;self._physical_state_id=None;self._store=None;self._maximum=None
-        self.recovered_preparation=False
+        self.recovered_preparation=False;self._thermal_owner=None
 
     def capture(self,item,**arguments):
         if self._capture is not None:
@@ -89,13 +89,13 @@ class ForecastIntakePreparation:
         self._runtime=runtime;self._capture=captured
         return self._capture
 
-    def adopt(self,captured,*,weather_owner,component_owner,verify_bindings=lambda:None):
+    def adopt(self,captured,*,weather_owner,component_owner,verify_bindings=lambda:None,thermal_owner=None):
         """Bind the exact captured owners; this does not qualify the source."""
         if self._capture is not None:raise ValueError('one original forecast intake required')
         frozen,_,weather=captured;frozen.validate_weather(weather)
         from weather_learning.production_pv_runtime import runtime_manifest
         self._runtime=runtime_manifest()
-        self._capture=captured
+        self._capture=captured;self._thermal_owner=thermal_owner
         self._selections=dict(weather_owner=weather_owner,component_owner=component_owner,verify_bindings=verify_bindings)
 
     def _restore_capture(self,item,checkpoint,**arguments):
@@ -194,8 +194,6 @@ class ForecastIntakePreparation:
         qualified.verify()
         if read_forecast_inputs(qualified._store,reference).content!=frozen.content:raise ValueError('original retained inputs changed')
         data=frozen.to_dict();origin=clock(data['native_forecast']['origin'])
-        if data.get('thermal_retention') is not None:
-            raise ValueError('bound thermal intake requires its admitted numerical preparation owner')
         # Existing exclusion and caller budget remain in force during this wait.
         # No second service, wakeup, acquisition or new deadline is introduced.
         while clock(self.clock().isoformat())<origin:
@@ -219,7 +217,21 @@ class ForecastIntakePreparation:
         if (weather_owner is None)!=(weather is None):raise ValueError('exact pre-issue selected weather owner required')
         if component is not None:component.verify()
         if weather_owner is not None:weather_owner.verify()
+        thermal_inputs=None
+        if data.get('thermal_retention') is not None:
+            from .weather_originals import read_thermal_inputs
+            from .thermal_inputs import ThermalForecastOwner,serving_model_for_inputs
+            thermal_inputs=read_thermal_inputs(qualified._store,data['thermal_retention'],guard=common.verify)
+            frozen.validate_thermal(thermal_inputs,weather)
+            if self._thermal_owner is None:
+                model=serving_model_for_inputs(thermal_inputs,assessed_at=self.clock(),guard=common.verify)
+                self._thermal_owner=ThermalForecastOwner(model,clock_now=self.clock)
+            if type(self._thermal_owner) is not ThermalForecastOwner:raise ValueError('genuine original thermal owner required')
+            self._thermal_owner.verify(thermal_inputs,guard=common.verify)
+        elif self._thermal_owner is not None:raise ValueError('thermal owner absent from original intake')
         if self._prepared is not None:
+            if self._prepared.get('thermal') is not None:
+                self._thermal_owner.verify_result(self._prepared['thermal'],thermal_inputs,guard=common.verify)
             common.verify();return self.prepared
         if self._checkpoint is not None:
             from .forecast_opportunity import transition
@@ -243,10 +255,20 @@ class ForecastIntakePreparation:
             except (ValueError,ArithmeticError):
                 common.verify();weather_owner.verify()
                 weather_prepared=None;weather_evidence=None
+        thermal=None
+        thermal_status=dict(attempted=thermal_inputs is not None,available=False,
+            reason='selected_thermal_inputs_unavailable' if thermal_inputs is None else 'selected_thermal_numerical_preparation_unavailable')
+        if thermal_inputs is not None:
+            try:thermal=self._thermal_owner.prepare(thermal_inputs,qualified=qualified,common=common,weather=weather)
+            except (ValueError,ArithmeticError):
+                # Original source/model/conditioning refusals remain fatal.
+                common.verify();self._thermal_owner.verify(thermal_inputs,guard=common.verify)
+            if thermal is not None:thermal_status.update(available=True,reason=None)
         common.verify();completed=self.clock().isoformat()
         view=None if weather_prepared is None else weather_prepared['weather']
         bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
-            available_at=completed,weather_view=view)
+            available_at=completed,weather_view=view,thermal=thermal,
+            thermal_status=thermal_status if data['schema']=='earthship-frozen-forecast-intake/v2' else None)
         value=dict(schema='earthship-independent-forecast-preparation/v1',inputs_id=data['inputs_id'],input_retention=reference,
             runtime_manifest=self._runtime,
             source_qualification=qualified.evidence(),prepared_at=completed,energy_snapshot=private.to_dict(),energy=energy,
@@ -254,6 +276,8 @@ class ForecastIntakePreparation:
             weather_status=dict(attempted=weather_owner is not None,available=view is not None,
                 reason=None if view is not None else 'selected_weather_owner_unavailable' if weather_owner is None else 'selected_weather_numerical_preparation_unavailable'),
             automatic_actuation=False)
+        if data['schema']=='earthship-frozen-forecast-intake/v2':
+            value.update(schema='earthship-independent-forecast-preparation/v2',thermal=thermal,thermal_status=thermal_status)
         value['preparation_id']=identity(value);common.verify()
         self._prepared=loads(canonical(value));self._bundle=bundle;self._weather_evidence=weather_evidence
         return self.prepared
@@ -272,7 +296,7 @@ class ForecastIntakePreparation:
             for name in ('component_owner','weather_owner'):
                 owner=self._selections[name]
                 if owner is not None:owner.verify()
-        check();bundle=original_bundle(self._prepared,self._capture[0])
+        check();bundle=original_bundle(self._prepared,self._capture[0],store=store)
         if not bundle['products'] and bundle.get('weather') is None:raise ValueError('capable independent forecast product required')
         current=read_current(store)
         if current is not None and current['forecast']==bundle:
@@ -548,10 +572,10 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                     original_replay=original_replay,source_check=verify_source,full_check=check,now=clock_now().isoformat())
                 attempted=True;prepared=preparation.prepare(qualified)
                 energy=prepared['energy']
-                executed=(prepared['weather_status']['available'] or energy['load_forecast'] is not None or
+                executed=(prepared.get('thermal') is not None or prepared['weather_status']['available'] or energy['load_forecast'] is not None or
                     energy['component'] is not None or energy['component_status']['pv']['reason']=='selected_pv_evaluation_unavailable' or
                     energy['component_status']['load']['reason']=='retained_load_projection_unavailable')
-                result['models_executed']=False if preparation.recovered_preparation else True if executed else None if prepared['weather_status']['attempted'] else False
+                result['models_executed']=False if preparation.recovered_preparation else True if executed else None if prepared['weather_status']['attempted'] or prepared.get('thermal_status',{}).get('attempted',False) else False
                 result['independent_forecast_preparation']=dict(status='prepared',preparation_id=prepared['preparation_id'],
                     candidate_bundle_id=preparation.bundle['bundle_id'],qualification_id=qualified.evidence()['qualification_id'],
                     numerical_originals_retained=False,forecast_published=False)

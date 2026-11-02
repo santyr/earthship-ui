@@ -139,7 +139,7 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
       computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses,
       **({} if weather_view is None else {'weather':weather_view})))
 
-def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_at,weather_view=None):
+def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_at,weather_view=None,thermal=None,thermal_status=None):
     """Bind existing independent kernels to the original common public snapshot.
 
     This composes retained results only. Producer/decoder qualification, frozen
@@ -176,7 +176,7 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
     if load is not None:
         if (identity({k:v for k,v in load.items() if k!='forecast_sha256'})!=load['forecast_sha256'] or
                 clock(load['origin'])!=at or load['horizon_hours']!=24):raise ValueError('original independent demand differs')
-    times=energy['numerical_completed_at']
+    times=dict(energy['numerical_completed_at'])
     if set(times)!={name for name in derived if derived[name]} or any(not at<=clock(t)<=clock(energy['assembled_at']) for t in times.values()):
         raise ValueError('original independent numerical completion clocks required')
     expiry={name:clock(until) for name in derived}
@@ -194,11 +194,11 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
     products=[];parents=[energy['receipt_sha256'],source['receipt_sha256']]
     feature=identity(dict(independent_energy_snapshot_id=energy_snapshot.snapshot_id))
     configuration=identity(dict(public_configuration=snapshot['config_revision'],energy_configuration=private['energy_configuration_sha256']))
-    def product(target,entity,scope,unit,kind,rows,domain,model,*,initial=None,assumptions=None,product_parents=None):
+    def product(target,entity,scope,unit,kind,rows,domain,model,*,initial=None,assumptions=None,product_parents=None,product_feature=None,product_configuration=None):
         products.append(seal_product(dict(target=target,entity_id=entity,physical_scope=scope,unit=unit,temporal_kind=kind,
             origin=origin,computed_at=times[domain],available_at=available_at,valid_until=expiry[domain].isoformat(),horizon_end=rows[-1]['end'] if rows else end,
             input_snapshot_id=snapshot['snapshot_id'],scenario_id='baseline',parent_ids=parents if product_parents is None else product_parents,
-            model_id=model,feature_set_id=feature,configuration_id=configuration,quality='conditional',reason=None,intervals=rows,
+            model_id=model,feature_set_id=feature if product_feature is None else product_feature,configuration_id=configuration if product_configuration is None else product_configuration,quality='conditional',reason=None,intervals=rows,
             uncertainty=dict(qualification='provisional',assumptions=assumptions or {}),initial_value=initial)))
     if derived['pv']:
         rows=[dict(start=r['start'],end=r['end'],value=r['potential_pv_kwh']) for r in component['steps']]
@@ -221,8 +221,37 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
         product('reported_soc','battery_bank','nominal_storage','percent','point',rows,'storage',component['calibration_model_sha256'],initial=storage['initial_soc_pct'],assumptions=assumptions)
         product('captured_pv','pv_array','modeled_capture','kWh','interval_total',captured,'storage',component['calibration_model_sha256'],assumptions=assumptions)
     statuses['thermal']=dict(available=False,reason='thermal_preparation_unavailable')
-    statuses['weather_detail']=dict(available=weather_view is not None,reason='selected_weather_preparation_unavailable' if weather_view is None else None)
     computed=energy['assembled_at']
+    if thermal_status is not None:
+        if (not isinstance(thermal_status,dict) or set(thermal_status)!={'attempted','available','reason'} or
+                type(thermal_status['attempted']) is not bool or type(thermal_status['available']) is not bool or
+                thermal_status['available']!=(thermal is not None) or thermal_status['available']!=(thermal_status['reason'] is None)):
+            raise ValueError('explicit independent thermal status required')
+        statuses['thermal']={k:thermal_status[k] for k in ('available','reason')}
+    if thermal is not None:
+        from .thermal_inputs import THERMAL_PREPARATION_FIELDS,THERMAL_PREPARATION_SCHEMA
+        from native_thermal_forecast import digest as thermal_digest
+        if (set(thermal)!=THERMAL_PREPARATION_FIELDS or thermal['schema']!=THERMAL_PREPARATION_SCHEMA or
+                thermal['thermal_id']!=identity({k:v for k,v in thermal.items() if k!='thermal_id'}) or
+                thermal['automatic_actuation'] is not False or thermal['input_snapshot_id']!=snapshot['snapshot_id'] or
+                thermal['source_receipt_sha256']!=source['receipt_sha256']):
+            raise ValueError('original common thermal result required')
+        capture=thermal['capture'];body=capture['output']
+        if (capture['capture_sha256']!=thermal_digest(capture,'capture_sha256') or capture['issued_at']!=origin or
+                body['generated_at']!=origin or not at<=clock(capture['published_at'])<=clock(thermal['computed_at'])<=available or
+                body['horizon_hours']!=24 or len(body['trajectory'])!=24 or body['automatic_actuation'] is not False):
+            raise ValueError('original common thermal clocks or horizon differ')
+        times['thermal']=thermal['computed_at'];expiry['thermal']=clock(until)
+        for target,entity,field in [('air_temperature','hallway','air_f'),('mass_temperature','mass_proxy','mass_f')]:
+            rows=[];start=origin
+            for row in body['trajectory']:
+                rows.append(dict(start=start,end=row['at'],value=row[field]));start=row['at']
+            product(target,entity,'model_state','degF','point',rows,'thermal',body['artifact_sha256'],initial=body['initial'][field],
+                product_parents=[thermal['thermal_id'],thermal['inputs_id'],source['receipt_sha256']],
+                product_feature=identity(dict(thermal_inputs_id=thermal['inputs_id'])),
+                product_configuration=identity(dict(public_configuration=snapshot['config_revision'],runtime_sha256=body['runtime_sha256'],model_rule=body['model_rule'])))
+        statuses['thermal']=dict(available=True,reason=None);computed=max(clock(computed),clock(thermal['computed_at'])).isoformat()
+    statuses['weather_detail']=dict(available=weather_view is not None,reason='selected_weather_preparation_unavailable' if weather_view is None else None)
     if weather_view is not None:
         from .weather_view import validate_weather_view
         validate_weather_view(weather_view)
@@ -233,6 +262,7 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
         computed=max(clock(computed),clock(weather_view['computed_at'])).isoformat()
     selection=dict(policy='selected_independent_cycle/v1',energy=energy['model_selection_id'],energy_receipt=energy['receipt_sha256'],
         weather=None if weather_view is None else weather_view['weather_id'])
+    if thermal is not None:selection['thermal']=thermal['thermal_id']
     return seal_bundle(dict(input_snapshot_id=snapshot['snapshot_id'],selection_id=identity(selection),scenario_id='baseline',origin=origin,
         computed_at=computed,available_at=available_at,valid_until=until,products=products,component_status=statuses,
         **({} if weather_view is None else dict(weather=weather_view))))

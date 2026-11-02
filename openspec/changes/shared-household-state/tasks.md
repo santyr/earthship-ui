@@ -1333,3 +1333,16 @@ increase follows from these storage tests. The full goal stays active.
 Parent linkage and constructor qualification do not complete independent thermal
 preparation, scientific/physical qualification or full S00–S22 / Q01–Q34 /
 G0–G7 / H01–H06 rollout. The full objective remains active.
+
+## Common thermal numerical output, custody and recovery
+
+- [x] Invoke the genuine original thermal serving constructor/public builder through a consumer-qualified common DAG node. Bind the original model/input/adapter execution identities and fresh per-point source checks; retain one opportunity and refuse retry of started failed execution.
+- [x] Add explicit thermal result/common preparation v2, hallway-air and mass-proxy model-state products, completion/parent/runtime identities, and correct thermal-only model-execution reporting. Preserve v1 originals and isolate local specialist arithmetic failures from fatal source/model/deadline refusals.
+- [x] Retain/read/publish complete original results without inference; restore a prepared checkpoint with exact results and original runtime, and refuse unknown started execution. Extend complete archive edges for thermal inputs, model/conditioning originals and execution sources without new quota/buckets.
+- [x] Pass twelve native graph/recovery cases, 44 original/catalog regressions, 31 targeted integration cases, fifteen consumer/energy/weather restart cases and three coupled weather/thermal cases under original bounds. These groups overlap. Keep synthetic admission/observation/fault scopes separate from genuine runtime evidence.
+- [x] Replay the fixed actual conditioned/segmented native capture through its genuine original runtime, obtaining identical full capture bytes and unchanged files. Preserve the common-context conditioning-runtime refusal and identify the single provider-source difference; verify all 25 original conditioning points decode identically under the current recipe without rewriting the old context or granting a new selection.
+- [ ] Qualify fresh common conditioning/source configuration and genuine raw preissue collector capture; cold-package exact complete graph/output/replay/restart, observe genuine private publication/process kill and sustained capacity, and finish all remaining original S00–S22 / Q01–Q34 / G0–G7 / H01–H06 gates before operational selection or completion.
+
+The implemented node does not close input acquisition, actual deployment,
+scientific/physical qualification, collector retirement or full-plan acceptance.
+The active objective remains the complete revision-4 plan.
