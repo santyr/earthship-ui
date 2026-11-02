@@ -177,3 +177,44 @@ proves that a late refusal preserves both the previous pointer and new original.
 All 135 affected intake/replay/cycle/deployment/writer checks passed in 29.21
 seconds after that repair. The cold package and fresh private flow must be
 requalified with this fix before selection. No production model or unit changed.
+
+## Fresh private flow and native archive preparation
+
+Repaired cold writer `d3c17469a2cdad33f352407767e6578b96ef0a98` passed all 135
+affected checks in 29.14 seconds. At 04:35:41 UTC, the new retention helper ran
+under the actual original producer's physical imports over its naturally
+acquired 04:35:08 snapshot. The cold writer consumed the private intake with the
+actual pinned original interpreter, published a private source-only state and
+indexed history. The complete operation took 14.81 seconds, with no collection,
+forecast inference, OpenHAB projection or live source selection. Original source
+bytes/metadata, fitted model, profile and all 2,921 packaged source pins remained
+unchanged. Proof is `writer-package-repaired/private-flow-20261102T043526Z/QUALIFICATION.json`.
+
+The original snapshot identity and native SoC observation, receive, availability
+and expiry clocks are preserved; the assessment is correctly 04:35:41. An
+earlier harness reached private state publication but incorrectly asserted that
+assessment time equaled original snapshot time. That failed verification and
+its separate private state remain retained. The corrected subsequent natural
+input establishes the clock contract without rewriting that prior state or
+reissuing a forecast. This is genuine-input compatibility and private writer
+qualification, not installed cycle collection, a natural missing-mass event or
+continuous production acceptance.
+
+The native-focused candidate starts from the actual selected c963d1d source.
+All 81 protected and 19 native fitted-runtime source pins remain identical. Its
+initial checkout tests refused group-writable source modes; only this newly
+created checkout's modes were corrected and all 128 affected checks then passed
+in 21.31 seconds, with the original guards enabled.
+
+Adding the retention module initially required 481 archive members against the
+unchanged 480 bound. Source review identified the two synthetic
+`*_test_support.py` modules as test callers only, outside both fitted manifests.
+Future stage creation now excludes those modules, just as it already excludes
+`test_*.py`; source checkouts and every historical stage retain their original
+files. Original protected/native membership checks remain mandatory, so this
+cannot discard a model-required source. A failing membership regression preceded
+125 passing stage/family/handoff/install/retry checks in 39.76 seconds. The native
+candidate needs final source admission and family staging; no source-count or
+resource cap was increased. Retention capacity, actual recurring selection,
+same-owner trigger installation, natural operation and paired recovery remain
+pre-installation gates, along with the remaining full-plan requirements.

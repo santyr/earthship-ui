@@ -193,7 +193,8 @@ def stage_deployment(*,repo_root,stage,forecast_config,parameters,parameters_sha
     sources={}
     with tarfile.open(fileobj=io.BytesIO(archived),mode='r:') as archive:
         for member in archive:
-            wanted=(member.name in (*REGISTRY,JAVA_SOURCE,LOAD_TOPOLOGY_SOURCE,SHADE_CONTEXT_SOURCE,*PV_SOURCES) or member.name.startswith('openhab/scripts/') and member.name.endswith('.py') and not Path(member.name).name.startswith('test_'))
+            wanted=(member.name in (*REGISTRY,JAVA_SOURCE,LOAD_TOPOLOGY_SOURCE,SHADE_CONTEXT_SOURCE,*PV_SOURCES) or member.name.startswith('openhab/scripts/') and member.name.endswith('.py')
+                and not Path(member.name).name.startswith('test_') and not Path(member.name).name.endswith('_test_support.py'))
             if not wanted:continue
             if member.name in sources or not member.isfile() or member.size>MAX_BYTES:raise ValueError('unique committed regular source required')
             sources[member.name]=archive.extractfile(member).read(MAX_BYTES+1)
