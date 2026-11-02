@@ -392,3 +392,51 @@ preservation is recorded separately in `HISTORICAL_ORIGINALS.json`.
 The successor remains selected. Paired prior/forward ordinary recovery, mature
 candidate acquisition/replay, diagnostic lifecycle and every other full-plan
 gate remain open; source selection is not scientific or physical qualification.
+
+## Paired successor recovery and first natural mature candidate outcome
+
+Previous source dc92435 was selected while inactive and its ordinary invocation
+completed at 00:20:56–00:21:21 UTC November 2, exit zero. Successor cb39b8aa09cf
+was restored at 00:21:45; its ordinary forward invocation completed at
+00:25:57–00:26:20, also exit zero. The original candidate option, resource and
+environment settings, producer registry and protected configuration stayed
+unchanged. Exact forward drop-in and all 3,030 packaged byte pins were verified.
+All 6,102 historical immutable owner originals / 978,243,881 bytes were rehashed
+again after recovery with their original metadata unchanged. No service/timer
+was manually started. Machine-readable evidence is the successor package's
+`activation/RECOVERY_VERIFICATION.json` and retained source selections/results.
+
+The prior run scored the original 23:00:15 calibrated forecast, giving the
+current original-source cohort its first matched one-hour load/SoC pair. The
+forward run preserved existing reporting and, once no existing acquisition used
+the window, collected the private candidate's mature one-hour endpoint using
+exactly one BMS acquisition and no AC acquisition. Report
+`54554ced244b8767db2c9ee73a477bdad26b4c7e322189a2e59afb32dfa33481`
+was assessed at 00:26:17.302796 UTC. Its candidate had actually become available
+at 23:01:20.671877, before its 00:00:15 target but after the first load window
+began. Thus endpoint scoring is prospective and first-hour load remains
+availability-excluded. The legacy load pair is not silently relabelled as a
+prospective candidate load pair.
+
+The actual endpoint was 96.0% reported SoC, versus 96.29887203308587% nominal
+prediction (signed error +0.2988720330858712 percentage points) and 98.0%
+hold-initial (+2.0). Every later horizon remains not mature. This single pair
+establishes neither independent chronological skill, physical calibration,
+causal benefit nor promotion. Operational numerical selections remain unchanged.
+
+At 00:26:53 the retained report was independently replayed using the original
+pinned interpreter and complete saved execution bundle, with all 113 loaded
+project modules from that bundle and exact original report bytes/clocks. Its
+five dependency originals total 7,066,510 bytes; all remain retained with zero
+collection candidates. Replay acquired no observations and cleaned its scratch.
+Evidence is `natural-candidate-outcome-20261102T0010Z/` (the directory was
+prepared earlier; the report/verification clocks record the actual later run).
+
+The current private requirements ledger now references the scorer recovery and
+prospective outcome evidence for Q30/Q34 without marking either full requirement
+complete. Previous ledger bytes/metadata and their digest were preserved before
+updating current status; deployed scorer and assessed integration source remain
+separate identities. The full S00–S22 scope, complete owner/runtime/database/
+consumer/lease and lifecycle work, remaining report admission, experiments,
+chronological comparisons, cross-domain advisory and retirement/closure gates
+remain open.
