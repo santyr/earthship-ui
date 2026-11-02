@@ -90,6 +90,7 @@ class ObservingBackend:
         self.clock=clock;self.monotonic=monotonic;self.sleep=sleep;self.near_issue=near_issue
         if type(collect_on_failure) is not bool:raise ValueError('explicit source failure collection mode required')
         self.collect_on_failure=collect_on_failure;self._source_issue=None
+        self.on_collected=None;self.source_handoff=None
         self.collection=dict(status='unavailable',reason='not_collected')
 
     def __getattr__(self,name):
@@ -164,6 +165,10 @@ class ObservingBackend:
             self.collection=dict(status='unavailable',reason='source_collection_timed_out')
         except Exception:
             self.collection=dict(status='unavailable',reason='source_collection_failed')
+        if self.collection.get('status')=='collected' and self.on_collected is not None:
+            try:self.source_handoff=self.on_collected()
+            except Exception:
+                self.source_handoff=dict(status='unavailable',reason='source_handoff_retention_refused',automatic_actuation=False)
         return
 
 
@@ -647,17 +652,21 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                 source_issue=_next_issue(_clock())
             def source_update():
                 if source_handoff_store is None or not ready:return None
+                if backend.source_handoff is not None:return backend.source_handoff
                 try:
                     if stage is None or deployment_sha256 is None:raise ValueError('selected original source producer required')
                     if backend._source_issue is None:
                         backend.collect_without_forecast(issue=source_issue)
+                        if backend.source_handoff is not None:return backend.source_handoff
                     from household.source_handoff import retain_collection
-                    return retain_collection(backend.collection,
+                    backend.source_handoff=retain_collection(backend.collection,
                         producer={'stage':str(stage),'deployment_sha256':deployment_sha256},
                         code_revision=code_revision,runtime_manifest=collector.runtime,store=source_handoff_store,
                         guard=guard,clock_now=backend.clock,storage=configuration.get('source_handoff_storage'))
                 except Exception:
-                    return {'status':'unavailable','reason':'source_handoff_retention_refused','automatic_actuation':False}
+                    backend.source_handoff={'status':'unavailable','reason':'source_handoff_retention_refused','automatic_actuation':False}
+                return backend.source_handoff
+            if source_handoff_store is not None:backend.on_collected=source_update
             serving_model=None
             try:
                 if receipt_profile:
@@ -697,6 +706,7 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                 if update is not None:result['source_handoff']=update
                 return result
             result=dict(status=published['status'],delivery_verified=published.get('delivery_verified',False),automatic_actuation=False)
+            if backend.source_handoff is not None:result['source_handoff']=backend.source_handoff
             if published['status']!='published':
                 update=source_update()
                 if update is not None:result['source_handoff']=update

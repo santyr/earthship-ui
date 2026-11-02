@@ -245,3 +245,27 @@ def test_opted_in_parent_failure_cannot_collect_after_preissue_window(tmp_path,m
     with pytest.raises(ValueError,match='original collection failed'):
         adapter.collect(issue=ISSUE,known_at=clock[0])
     assert adapter.collection['reason']=='insufficient_preissue_budget'
+
+
+def test_opted_in_healthy_collection_emits_originals_before_return_without_another_poll(tmp_path,monkeypatch):
+    settings,parent,clock,_=fixture(tmp_path,monkeypatch);events=[]
+    def collect(**kw):events.append('collect');return {'original':'unchanged physical inputs'}
+    adapter=api().ObservingBackend(parent,collector=collect,guard=lambda:None,clock=lambda:clock[0],collect_on_failure=True)
+    def retain():
+        assert adapter.collection['status']=='collected'
+        assert clock[0]<ISSUE
+        events.append('retain');return {'status':'retained','originals':adapter.collection['originals']}
+    adapter.on_collected=retain
+    first=adapter.collect(issue=ISSUE,known_at=clock[0]);second=adapter.collect(issue=ISSUE,known_at=clock[0])
+    assert events==['collect','retain'] and isinstance(first,dict) and isinstance(second,dict)
+    assert adapter.source_handoff['status']=='retained'
+
+
+def test_early_retention_failure_does_not_erase_healthy_forecast_inputs(tmp_path,monkeypatch):
+    settings,parent,clock,_=fixture(tmp_path,monkeypatch)
+    adapter=api().ObservingBackend(parent,collector=lambda **kw:{'original':'physical inputs'},guard=lambda:None,clock=lambda:clock[0],collect_on_failure=True)
+    def refuse():raise OSError('private archive refused')
+    adapter.on_collected=refuse
+    inputs=adapter.collect(issue=ISSUE,known_at=clock[0])
+    assert inputs and adapter.collection['status']=='collected'
+    assert adapter.source_handoff['reason']=='source_handoff_retention_refused'

@@ -165,3 +165,37 @@ def test_missing_geometry_cannot_defer_after_model_binding_recheck_fails(tmp_pat
     monkeypatch.setattr(native,'_serving_settings',invalid)
     result=cycle.run_cycle(config,code_revision='e'*40,stage=stage,deployment_sha256='d'*64)
     assert result['status']=='withheld_and_withdrawn' and 'withdrawn' in calls
+
+
+@pytest.mark.parametrize('prediction_failure',[False,True])
+@pytest.mark.parametrize('retention_failure',[False,True])
+def test_successful_source_poll_is_retained_before_prediction_and_never_repeated(tmp_path,monkeypatch,prediction_failure,retention_failure):
+    from datetime import timedelta
+    from test_native_thermal_forecast import ISSUE
+    import household_cycle_sources as sources
+    import household.source_handoff as handoff
+    cycle,receipt,native,config,stage,calls,model=setup(tmp_path,monkeypatch);events=[]
+    class Collector:
+        def __init__(self,**kw):self.runtime={'routing-fixture':'a'*64}
+        def __call__(self,**kw):kw['guard']();events.append('collect');return {'original':'physical inputs'}
+    monkeypatch.setattr(sources,'CycleSourceCollector',Collector)
+    real=cycle.ObservingBackend
+    def observing(parent,**kw):
+        parent=SimpleNamespace(collect=lambda **kw:{'parent':'unchanged native inputs'})
+        return real(parent,**{**kw,'near_issue':False,'clock':lambda:ISSUE-timedelta(seconds=30)})
+    monkeypatch.setattr(cycle,'ObservingBackend',observing)
+    def retain(collection,**kw):
+        kw['guard']();assert collection['status']=='collected';events.append('retain')
+        if retention_failure:raise OSError('original source archive refused')
+        return dict(status='retained',automatic_actuation=False)
+    monkeypatch.setattr(handoff,'retain_collection',retain)
+    def publish(settings,*,guard,backend,serving_model):
+        backend.collect(issue=ISSUE,known_at=ISSUE-timedelta(seconds=30))
+        assert events==['collect','retain'];events.append('predict')
+        if prediction_failure:raise ValueError('original predictor refused')
+        return dict(status='published',delivery_verified=True,capture_sha256='b'*64)
+    monkeypatch.setattr(native,'publish_cycle',publish)
+    result=cycle.run_cycle(config,code_revision='e'*40,stage=stage,deployment_sha256='d'*64,source_handoff_store=tmp_path/'handoffs')
+    assert events==['collect','retain','predict']
+    assert result['status']==('withheld_and_withdrawn' if prediction_failure else 'published')
+    assert result['source_handoff']['status']==('unavailable' if retention_failure else 'retained')
