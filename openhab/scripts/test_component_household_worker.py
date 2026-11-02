@@ -51,6 +51,25 @@ def test_default_worker_is_private_and_retains_original_before_any_cache(cycle):
  assert not args['view'].exists() and len(list((args['state']/'forecasts').glob('*.component-energy-v2.json')))==1
  assert not list((args['state']/'forecasts').glob('*.component-emission-v1.json'))
 
+
+def test_optional_weather_cannot_absorb_a_shared_source_guard_refusal(cycle,monkeypatch,tmp_path):
+ worker,args,_=cycle
+ import household.cycle_weather as weather
+ error=ValueError('shared source changed during optional weather');armed=[False];calls=[]
+ def source_guard():
+  if armed[0]:
+   armed[0]=False;calls.append(1);raise error
+ class Weather:
+  def __init__(self,*a,**kw):
+   armed[0]=True;kw['guard']()
+ monkeypatch.setattr(weather,'CycleWeather',Weather)
+ with pytest.raises(ValueError) as caught:
+  worker.run(**(args|dict(guard=source_guard)),publish=True,shared_state_store=tmp_path/'shared',
+      shared_state_revision='a'*40,shared_weather_config=tmp_path/'weather-config')
+ assert caught.value is error and calls==[1]
+ assert not args['view'].exists()
+ assert not list((args['state']/'forecasts').glob('*.component-emission-v1.json'))
+
 def test_confirmed_worker_publication_records_actual_cache_bytes_and_does_not_reissue(cycle):
  worker,args,receipt=cycle;result=worker.run(**args,publish=True)
  assert result['status']=='component_household_published' and result['production_retention_status']=='CONFIRMED'

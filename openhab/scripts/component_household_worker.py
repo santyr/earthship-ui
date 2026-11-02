@@ -100,6 +100,13 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  def check():
   guard();pressure.check()
   if time.monotonic()-started>80:raise TimeoutError('component household publication opportunity elapsed')
+ from household.forecast_graph import ForecastOpportunity
+ publication_owner=ForecastOpportunity(clock=clock,guard=check)
+ check=publication_owner.verify
+ def selected_component_owner():
+  result=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock,guard=check)
+  result.numerical_cache=publication_owner.numerical_cache
+  return result
  with collector_lock(state/'worker.lock'):
   check();selected=effective_selection();stage=Path(selected['stage']);verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
   if source_handoff_store is not None:
@@ -115,10 +122,11 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   if current is None:return dict(status='awaiting_original_energy_forecast',production_states_written=False,automatic_actuation=False)
   energy=current['energy'];origin=instant(energy['output']['array_pv']['origin'])
   if not origin<=clock()<=origin+timedelta(seconds=85):return dict(status='awaiting_fresh_origin',production_states_written=False,automatic_actuation=False)
+  publication_owner.bind(origin)
   if publish:
    previous=_already_published(store,origin=origin,profile_sha256=profile_sha256,guard=check)
    if previous is not None:return dict(status='component_household_already_published',emission_sha256=previous['emission_sha256'],production_states_written=False,automatic_actuation=False)
-  owner=None if shared_state_store is not None else ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock,guard=check)
+  owner=None if shared_state_store is not None else selected_component_owner()
   if producer is None:
    producer=dict(schema=PRODUCER_SCHEMA,stage=str(stage),deployment_sha256=selected['deployment_sha256'])
    interpreter=selected_interpreter(stage,deployment_sha256=selected['deployment_sha256'],guard=check)
@@ -151,6 +159,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     weather_owner=None
     weather_arguments=dict(weather_status={'available':False,'reason':'selected_weather_preparation_unavailable'})
    finally:preparing_weather[0]=False
+  check()  # Optional preparation cannot revive a refused shared opportunity.
   if shared_state_store is not None and publish:
    try:
     # Source closure is established before this partial issue. Weather/thermal and
@@ -169,7 +178,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      confirm_weather_publication(partial,store=shared_state_store,now=clock().isoformat(),guard=partial_guard,maximum_store_bytes=shared_state_max_bytes)
    except (OSError,ValueError,TimeoutError):
     pass  # Optional state failure cannot relabel or suppress the legacy emission.
-  if owner is None:owner=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock,guard=check)
+  if owner is None:owner=selected_component_owner()
   # The source package is retained once per generation, not once per issue.
   capacity(state,len(canonical(context.to_dict()))+2*MAX_BYTES+16384,guard=check)
   receipt=seal(context,owner=owner,original_paths=dict(energy=current['energy_path'],plan=current['originals'][2],profiled=current['profiled_path']),state=state,assessed_at=clock())
