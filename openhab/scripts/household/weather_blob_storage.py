@@ -10,6 +10,7 @@ from .state_fields import DIGEST
 
 MAX_BYTES=16*1024**2
 SCHEMA='earthship-cycle-weather-capsule/v2'
+INDEPENDENT_SCHEMA='earthship-cycle-weather-capsule/v3'
 
 
 def _pack(raw):
@@ -39,6 +40,9 @@ def encode(value):
     for field in ('source_originals','model_originals','admissions'):
         entries=production.get(field,{}) if isinstance(production,dict) else {}
         if isinstance(entries,dict):paths.extend(('production',field,k) for k in sorted(entries))
+    independent=body.get('schema')=='earthship-cycle-weather-original/v2'
+    if independent:
+        paths.extend((('source_receipt',),('input_snapshot',),('frozen_inputs',)))
     if len(paths)>64:raise ValueError('bounded weather original references required')
     for path in paths:
         parent=body
@@ -49,7 +53,7 @@ def encode(value):
         blob_raw=canonical(blob)
         if len(blob_raw)>MAX_BYTES:raise ValueError('bounded compressed weather blob required')
         blobs[pin]=blob_raw;refs.append(dict(path=list(path),bytes_sha256=pin))
-    capsule=dict(schema=SCHEMA,weather_id=value['weather_id'],evidence_id=value['evidence_id'],
+    capsule=dict(schema=INDEPENDENT_SCHEMA if independent else SCHEMA,weather_id=value['weather_id'],evidence_id=value['evidence_id'],
                  uncompressed_bytes=len(raw),original_bytes_sha256=sha256(raw).hexdigest(),
                  gzip_base64=_pack(canonical(body)),references=refs)
     capsule['capsule_id']=identity(capsule)
@@ -60,7 +64,7 @@ def encode(value):
 
 def decode(capsule,read_blob):
     fields=set('schema weather_id evidence_id uncompressed_bytes original_bytes_sha256 gzip_base64 references capsule_id'.split())
-    if (not isinstance(capsule,dict) or set(capsule)!=fields or capsule['schema']!=SCHEMA or
+    if (not isinstance(capsule,dict) or set(capsule)!=fields or capsule['schema'] not in (SCHEMA,INDEPENDENT_SCHEMA) or
         identity({k:v for k,v in capsule.items() if k!='capsule_id'})!=capsule['capsule_id'] or
         type(capsule['uncompressed_bytes']) is not int or not 1<=capsule['uncompressed_bytes']<=MAX_BYTES or
         not isinstance(capsule['references'],list) or len(capsule['references'])>64):
@@ -69,8 +73,10 @@ def decode(capsule,read_blob):
     for ref in capsule['references']:
         if not isinstance(ref,dict) or set(ref)!={'path','bytes_sha256'}:raise ValueError('weather storage reference differs')
         path=ref['path'];pin=ref['bytes_sha256']
-        if (not isinstance(path,list) or not all(isinstance(k,str) for k in path) or
-            not (path==['native_forecast','source_original'] or len(path)==3 and path[0]=='production' and path[1] in ('source_originals','model_originals','admissions')) or
+        original_path=(isinstance(path,list) and (path==['native_forecast','source_original'] or len(path)==3 and path[0]=='production' and path[1] in ('source_originals','model_originals','admissions')))
+        independent_path=(capsule['schema']==INDEPENDENT_SCHEMA and isinstance(path,list) and
+            path in (['source_receipt'],['input_snapshot'],['frozen_inputs']))
+        if (not isinstance(path,list) or not all(isinstance(k,str) for k in path) or not (original_path or independent_path) or
             tuple(path) in seen or not isinstance(pin,str) or not DIGEST.fullmatch(pin)):
             raise ValueError('weather storage reference differs')
         seen.add(tuple(path));blob=loads(read_blob(pin))
@@ -88,6 +94,7 @@ def decode(capsule,read_blob):
             parent[path[-1]]=loads(original)
         except (KeyError,TypeError) as error:raise ValueError('weather storage path differs') from error
     raw=canonical(body)
+    if capsule['schema']==INDEPENDENT_SCHEMA and body.get('schema')!='earthship-cycle-weather-original/v2':raise ValueError('independent weather storage version differs')
     if (len(raw)!=capsule['uncompressed_bytes'] or sha256(raw).hexdigest()!=capsule['original_bytes_sha256'] or
         any(body.get(k)!=capsule[k] for k in ('weather_id','evidence_id'))):
         raise ValueError('reconstructed original weather differs')

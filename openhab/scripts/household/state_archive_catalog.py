@@ -51,7 +51,7 @@ def _summary(bucket,v,stem):
         if a and 'retained_baseline_comfort_comparison' in a['reasons']:dep('advice-originals',v['state_id'])
         external.append(('producer_revision',v['producer_revision']))
     elif bucket=='weather-originals':
-        if schema not in ('earthship-cycle-weather-capsule/v1','earthship-cycle-weather-capsule/v2'):raise ValueError('unsupported weather custody schema')
+        if schema not in ('earthship-cycle-weather-capsule/v1','earthship-cycle-weather-capsule/v2','earthship-cycle-weather-capsule/v3'):raise ValueError('unsupported weather custody schema')
         _identified(v,'capsule_id')
         if v['weather_id']!=stem:raise ValueError('original weather filename differs')
         refs=v.get('references',[])

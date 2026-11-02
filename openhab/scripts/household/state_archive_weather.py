@@ -58,7 +58,7 @@ def resolve_weather_evidence(catalog,*,evidence_ids=None,guard=lambda:None):
     for path,row in sorted(rows.items()):
         if path not in desired:continue
         capsule=loads(read(path));schema=capsule.get('schema');material=[row['id']]
-        if schema=='earthship-cycle-weather-capsule/v2':
+        if schema in ('earthship-cycle-weather-capsule/v2','earthship-cycle-weather-capsule/v3'):
             def blob(pin):
                 p='weather-blobs/'+pin+'.json';raw=read(p);material.append(rows[p]['id']);used.add(rows[p]['id']);return raw
             original=decode(capsule,blob)
@@ -71,7 +71,7 @@ def resolve_weather_evidence(catalog,*,evidence_ids=None,guard=lambda:None):
         else:raise ValueError('supported original weather capsule required')
         expanded+=capsule['uncompressed_bytes']
         if expanded>MAX_TOTAL:raise ValueError('original weather expansion budget exhausted')
-        if (not isinstance(original,dict) or original.get('schema')!='earthship-cycle-weather-original/v1'
+        if (not isinstance(original,dict) or original.get('schema') not in ('earthship-cycle-weather-original/v1','earthship-cycle-weather-original/v2')
                 or original.get('evidence_id')!=identity({k:v for k,v in original.items() if k!='evidence_id'})
                 or any(original.get(k)!=capsule[k] for k in ('weather_id','evidence_id'))):raise ValueError('embedded original weather identity differs')
         if path in views:

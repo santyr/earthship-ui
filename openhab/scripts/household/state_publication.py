@@ -64,6 +64,10 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         for name in ('weather-originals','weather-emissions','weather-blobs','advice-originals'):
             if (root/name).exists():recover_pending_links(root/name,maximum=MAX_ORIGINAL)
         previous=read_current(root)
+        if weather_evidence is not None and weather_evidence.get('schema')=='earthship-cycle-weather-original/v2':
+            from .weather_originals import read_weather_inputs
+            retained=read_weather_inputs(root,weather_evidence['input_retention'])
+            if retained.to_dict()!=weather_evidence['frozen_inputs']:raise ValueError('retained weather inputs differ from publication')
         if (None if previous is None else previous['state_id'])!=expected_current_id or v['previous_state_id']!=expected_current_id:raise ValueError('state predecessor changed')
         if v['generation_sequence']!=(1 if previous is None else previous['generation_sequence']+1) or previous and clock(v['published_at'])<clock(previous['published_at']):raise ValueError('late job refused')
         if previous and clock(v['snapshot']['as_of'])<clock(previous['snapshot']['as_of']):raise ValueError('older input snapshot refused')
