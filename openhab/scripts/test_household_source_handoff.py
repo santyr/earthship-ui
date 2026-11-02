@@ -261,15 +261,15 @@ def later_packet(v):
 
 
 def test_late_pointer_failure_retains_new_original_and_prior_current(tmp_path,monkeypatch):
-    import household.state_publication as publication
+    import household_cycle_deploy as deployment
     v=packet(tmp_path);later=later_packet(v);store=tmp_path/'handoffs'
     retain(v,store=store,guard=lambda:None);pointer=(store/'current.json').read_bytes()
-    written=[False];original_write=publication._write
+    written=[False];original_write=deployment._write
     def write_then_refuse(path,raw):
         original_write(path,raw);written[0]=True
     def guard():
         if written[0]:raise OSError('simulated late source-pointer admission refusal')
-    monkeypatch.setattr(publication,'_write',write_then_refuse)
+    monkeypatch.setattr(deployment,'_write',write_then_refuse)
     with pytest.raises(OSError):retain(later,store=store,guard=guard)
     assert (store/'current.json').read_bytes()==pointer
     assert (store/'originals'/(later['handoff_id']+'.json')).read_bytes()==canonical(later)
@@ -353,3 +353,14 @@ def test_acquisition_retention_needs_no_current_typed_renderer(tmp_path,monkeypa
         guard=lambda:None,clock_now=lambda:NOW+timedelta(seconds=2))
     assert result['status']=='retained' and not result['forecast_issued']
     assert read(tmp_path/'handoffs')['document']==v
+
+
+def test_acquisition_retention_needs_no_consumer_state_publisher(tmp_path,monkeypatch):
+    import sys
+    import household.source_handoff as handoff
+    v=packet(tmp_path)
+    monkeypatch.setitem(sys.modules,'household.state_publication',None)
+    result=handoff.retain_collection({'status':'collected','originals':v['sources']},
+        producer=v['producer'],code_revision=REV,runtime_manifest=RUNTIME,store=tmp_path/'handoffs',
+        guard=lambda:None,clock_now=lambda:NOW+timedelta(seconds=2))
+    assert result['status']=='retained' and read(tmp_path/'handoffs')['document']==v
