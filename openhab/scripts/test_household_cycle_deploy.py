@@ -94,6 +94,15 @@ def test_stage_binds_optional_source_intake_without_changing_model_configuration
     assert args['forecast_config'].read_bytes()==original
     assert not store.exists()  # Staging grants no collection/publication authority.
 
+def test_stage_binds_source_capacity_without_changing_model_or_creating_store(tmp_path):
+    from household_cycle_sources import load_cycle_settings
+    args,_=active_fixture(tmp_path);original=args['forecast_config'].read_bytes();store=args['observation_cache'].parent/'source-handoff'
+    policy=dict(encoding='gzip',maximum_store_bytes=1024**3)
+    api().stage_deployment(**args,source_handoff_store=store,source_handoff_storage=policy)
+    value=load_cycle_settings(args['stage']/'cycle.json');api().verify_stage(args['stage'])
+    assert value['schema']=='earthship-household-cycle-config/v3' and value['source_handoff_storage']==policy
+    assert not store.exists() and args['forecast_config'].read_bytes()==original
+
 def test_stage_retains_production_support_but_does_not_archive_test_support(tmp_path):
     args,_=active_fixture(tmp_path);repo=args['repo_root']
     names=('native_cycle_test_support.py','local_measurement_test_support.py','production_support.py')

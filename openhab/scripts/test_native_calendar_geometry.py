@@ -78,7 +78,8 @@ def reader_fixture(tmp_path,*,cycle_schema='earthship-household-cycle-config/v1'
     config=tmp_path/'config.json';config.write_bytes(canonical(settings));config.chmod(0o600)
     stage=tmp_path/'stage';stage.mkdir(mode=0o700)
     cycle=dict(schema=cycle_schema,forecast_config=str(config))
-    if cycle_schema.endswith('/v2'):cycle['source_handoff_store']=str(tmp_path/'source-handoff')
+    if cycle_schema.endswith(('/v2','/v3')):cycle['source_handoff_store']=str(tmp_path/'source-handoff')
+    if cycle_schema.endswith('/v3'):cycle['source_handoff_storage']=dict(encoding='gzip',maximum_store_bytes=1024**3)
     raw=canonical(cycle);p=stage/'cycle.json';p.write_bytes(raw);p.chmod(0o600)
     deployment=dict(schema='earthship-household-cycle-deployment/v3',stage=str(stage),automatic_actuation=False,cycle_sha256=sha256(raw).hexdigest(),
         original_bindings={str(config):sha256(config.read_bytes()).hexdigest()},
@@ -91,7 +92,7 @@ def reader_fixture(tmp_path,*,cycle_schema='earthship-household-cycle-config/v1'
     return settings,config,p,selected
 
 
-@pytest.mark.parametrize('cycle_schema',['earthship-household-cycle-config/v1','earthship-household-cycle-config/v2'])
+@pytest.mark.parametrize('cycle_schema',['earthship-household-cycle-config/v1','earthship-household-cycle-config/v2','earthship-household-cycle-config/v3'])
 def test_http_side_reader_uses_only_selected_original_cache_without_inference(tmp_path,monkeypatch,cycle_schema):
     s,c,h,selected=reader_fixture(tmp_path,cycle_schema=cycle_schema)
     import astro_geometry_worker

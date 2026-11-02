@@ -510,6 +510,7 @@ class NativeTraining:
             output=run / 'score-dispatch.json', guard=checked)
         stage = run / 'final'
         source_options={} if 'source_handoff_store' not in cycle else dict(source_handoff_store=Path(cycle['source_handoff_store']))
+        if 'source_handoff_storage' in cycle:source_options['source_handoff_storage']=cycle['source_handoff_storage']
         deploy.stage_deployment(repo_root=self.repo, stage=stage, forecast_config=config,
             parameters=Path(self.inputs['parameters']), parameters_sha256=self.inputs['parameters_sha256'],
             observation_cache=Path(self.inputs['observation_cache']), service_file=Path(self.inputs['service_file']),

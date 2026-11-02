@@ -134,11 +134,16 @@ def _verify_native_originals(info):
             raise ValueError('retained native original differs')
 
 
-def stage_deployment(*,repo_root,stage,forecast_config,parameters,parameters_sha256,observation_cache,service_file,code_revision,service_forecast_config=None,model_receipt_path=None,model_receipt_sha256=None,score_dispatch_path=None,score_dispatch_sha256=None,source_handoff_store=None):
+def stage_deployment(*,repo_root,stage,forecast_config,parameters,parameters_sha256,observation_cache,service_file,code_revision,service_forecast_config=None,model_receipt_path=None,model_receipt_sha256=None,score_dispatch_path=None,score_dispatch_sha256=None,source_handoff_store=None,source_handoff_storage=None):
     repo,stage,config,parameters,cache,service=map(_path,(repo_root,stage,forecast_config,parameters,observation_cache,service_file))
     handoff=None if source_handoff_store is None else _path(source_handoff_store)
     if handoff is not None and (handoff.parent!=cache.parent or handoff in (cache,config,parameters,stage,stage/'evidence')):
         raise ValueError('distinct same-owner source intake directory required')
+    handoff_storage=None
+    if source_handoff_storage is not None:
+        from household.source_handoff import storage_policy
+        if handoff is None:raise ValueError('source storage policy requires explicit intake owner')
+        handoff_storage=storage_policy(source_handoff_storage)
     if re.fullmatch('[a-f0-9]{40}',code_revision or '') is None or re.fullmatch('[a-f0-9]{64}',parameters_sha256 or '') is None:
         raise ValueError('original code and parameter identities required')
     if _git(repo,'rev-parse','HEAD').decode().strip()!=code_revision or _git(repo,'status','--porcelain','--untracked-files=no').strip():
@@ -236,6 +241,7 @@ def stage_deployment(*,repo_root,stage,forecast_config,parameters,parameters_sha
     cycle=dict(schema='earthship-household-cycle-config/v1',forecast_config=str(config),retained_energy_parameters=str(parameters),
         parameters_sha256=parameters_sha256,evidence_directory=str(stage/'evidence'),observation_cache=str(cache))
     if handoff is not None:cycle.update(schema='earthship-household-cycle-config/v2',source_handoff_store=str(handoff))
+    if handoff_storage is not None:cycle.update(schema='earthship-household-cycle-config/v3',source_handoff_storage=handoff_storage)
     _write(stage/'cycle.json',_encode(cycle))
     scripts=root/'openhab/scripts'
     dropin=('[Service]\nEnvironment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n'
@@ -569,6 +575,7 @@ def main(argv=None):
     parser.add_argument('--score-dispatch-path',type=Path);parser.add_argument('--score-dispatch-sha256')
     parser.add_argument('--service-forecast-config',type=Path)
     parser.add_argument('--source-handoff-store',type=Path)
+    parser.add_argument('--source-handoff-maximum-bytes',type=int);parser.add_argument('--source-handoff-encoding',choices=('plain','gzip'))
     args=parser.parse_args(argv)
     try:
         if args.verify_runtime:
@@ -578,6 +585,9 @@ def main(argv=None):
         elif args.upgrade_from:result=upgrade_stage(args.stage,previous_stage=args.upgrade_from)
         else:
             refs={name:getattr(args,name) for name in ('model_receipt_path','model_receipt_sha256','score_dispatch_path','score_dispatch_sha256','service_forecast_config','source_handoff_store') if getattr(args,name) is not None}
+            if args.source_handoff_maximum_bytes is not None or args.source_handoff_encoding is not None:
+                if args.source_handoff_maximum_bytes is None or args.source_handoff_encoding is None:raise ValueError('complete explicit source storage policy required')
+                refs['source_handoff_storage']=dict(encoding=args.source_handoff_encoding,maximum_store_bytes=args.source_handoff_maximum_bytes)
             result=stage_deployment(repo_root=args.repo_root,stage=args.stage,forecast_config=args.forecast_config,parameters=args.parameters,
                 parameters_sha256=args.parameters_sha256,observation_cache=args.observation_cache,service_file=args.service_file,code_revision=args.code_revision,**refs)
     except BlockingIOError:

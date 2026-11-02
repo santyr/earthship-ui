@@ -8,7 +8,8 @@ from household_observation import _private_file
 CONFIG_FIELDS={'schema','forecast_config','retained_energy_parameters','parameters_sha256','evidence_directory','observation_cache'}
 PATH_FIELDS={'forecast_config','retained_energy_parameters','evidence_directory','observation_cache'}
 CONFIG_SCHEMAS={'earthship-household-cycle-config/v1':CONFIG_FIELDS,
-    'earthship-household-cycle-config/v2':CONFIG_FIELDS|{'source_handoff_store'}}
+    'earthship-household-cycle-config/v2':CONFIG_FIELDS|{'source_handoff_store'},
+    'earthship-household-cycle-config/v3':CONFIG_FIELDS|{'source_handoff_store','source_handoff_storage'}}
 
 
 def load_cycle_settings(path):
@@ -33,6 +34,10 @@ def load_cycle_settings(path):
         if (store.parent!=Path(value['observation_cache']).parent or
                 str(store) in {value[key] for key in PATH_FIELDS}):
             raise ValueError('distinct same-owner source intake directory required')
+    if 'source_handoff_storage' in value:
+        from household.source_handoff import storage_policy
+        if value['source_handoff_storage'] is None:raise ValueError('explicit source storage policy required')
+        storage_policy(value['source_handoff_storage'])
     return value
 
 from datetime import datetime,timedelta,timezone
