@@ -110,11 +110,11 @@ def test_admitted_unsupported_load_retains_its_actual_reason(owner_files,tmp_pat
     assert result['component_status']['pv']['reason']=='native_geometry_unavailable'
 
 
-def test_supported_demand_survives_missing_geometry_and_reuses_original_projection(owner_files,tmp_path,monkeypatch):
+@pytest.fixture
+def supported_inputs(owner_files,tmp_path,monkeypatch):
     from test_household_ac_load_store import NOW,CUTOFF
     from test_household_ac_load_sources import packet,raw
     import household_ac_load_store as store
-    import household_ac_load_model as loads
     import native_solar_fixtures as native
     from weather_learning.native_forecast import make_native_component_forecast
     def capture(**kw):
@@ -130,6 +130,12 @@ def test_supported_demand_survives_missing_geometry_and_reuses_original_projecti
     owner,_,_,_=owner_files;owner.clock=lambda:NOW
     monkeypatch.setattr(native,'T',NOW-timedelta(hours=2))
     forcing=make_native_component_forecast(native.snapshot(hours=30),origin=NOW,available_by=NOW,horizon_hours=24,site=native.SITE)
+    return owner,source,NOW,forcing
+
+
+def test_supported_demand_survives_missing_geometry_and_reuses_original_projection(supported_inputs,tmp_path,monkeypatch):
+    import household_ac_load_model as loads
+    owner,source,NOW,forcing=supported_inputs
     original_project=loads.project_load;calls=[]
     def project_load(*a,**kw):calls.append(kw);return original_project(*a,**kw)
     monkeypatch.setattr(loads,'project_load',project_load)
@@ -170,6 +176,87 @@ def test_supported_demand_survives_missing_geometry_and_reuses_original_projecti
     from household.codec import canonical
     state=assemble_household_state(snapshot=public,forecast=forecast,advisories=None,history={},applicability={},previous_state=None,now=forecast['available_at'])
     (tmp_path/'common-energy-state.json').write_bytes(canonical(state))
+
+
+@pytest.mark.parametrize('failure',['pv','constant','profiled','raw_profiled','load'])
+def test_numerical_failure_only_withholds_its_descendants(supported_inputs,monkeypatch,failure):
+    import household_ac_load_model as demand
+    import household_profiled_storage as storage
+    import household_pv_model as constant
+    owner,source,now,forcing=supported_inputs
+    def refused(*a,**kw):raise ValueError('synthetic numerical failure')
+    if failure=='pv':monkeypatch.setattr(owner,'project',refused)
+    elif failure=='constant':monkeypatch.setattr(constant,'simulate_storage',refused)
+    elif failure=='load':monkeypatch.setattr(demand,'project_load',refused)
+    elif failure=='profiled':monkeypatch.setattr(storage,'simulate_profiled_storage',refused)
+    else:
+        original=storage.simulate_profiled_storage;calls=[]
+        def raw_only(**kw):
+            calls.append(kw)
+            if len(calls)==2:raise ValueError('synthetic raw diagnostic failure')
+            return original(**kw)
+        monkeypatch.setattr(storage,'simulate_profiled_storage',raw_only)
+    private=snapshot(now)
+    result=run(owner,snapshot=private,forecast=forcing,positions=geometry(start=now-timedelta(minutes=5),count=289),load_source=source,now=now)
+    assert result['component_status']['pv']['available'] is (failure!='pv')
+    assert result['component_status']['load']['available'] is (failure!='load')
+    assert result['component_status']['storage']['available'] is (failure in ('constant','raw_profiled'))
+    if failure=='constant':assert result['component']['constant_load_storage']['reason']=='selected_constant_storage_evaluation_unavailable'
+    if failure=='profiled':
+        assert result['component']['profiled_storage']['reason']=='selected_profiled_storage_evaluation_unavailable'
+        assert result['component']['constant_load_storage']['status']=='conditional_nominal_simulation'
+    if failure=='raw_profiled':assert result['component']['uncalibrated_profiled_storage'] is None
+    from household.state_sources import snapshot_from_legacy
+    from household.state_cycle import bundle_from_independent_energy
+    original=private.source_receipt['snapshot']
+    public=snapshot_from_legacy(original,known_at=original['created_at'],code_revision='e'*40,include_unavailable=True,source_only=True).to_dict()
+    bundle=bundle_from_independent_energy(snapshot=public,energy_snapshot=private,energy=result,available_at=(now+timedelta(seconds=1)).isoformat())
+    targets={p['target'] for p in bundle['products']}
+    assert ('potential_pv' in targets) is (failure!='pv')
+    assert ('household_demand' in targets) is (failure!='load')
+    assert ('reported_soc' in targets) is (failure in ('constant','raw_profiled'))
+
+
+@pytest.mark.parametrize('exception_type',[ValueError,ArithmeticError])
+def test_one_shot_guard_failure_inside_kernel_cannot_become_partial_output(owner_files,monkeypatch,exception_type):
+    owner,*_=owner_files;error=exception_type('original guard refused once');calls=[]
+    def once():
+        calls.append(1)
+        if len(calls)==1:raise error
+    def inside_kernel(**kw):
+        owner.guard=once
+        owner.verify()
+        pytest.fail('original one-shot guard must refuse')
+    monkeypatch.setattr(owner,'project',inside_kernel)
+    with pytest.raises(exception_type) as caught:run(owner)
+    assert caught.value is error
+    assert not owner.numerical_cache
+    with pytest.raises(exception_type) as repeated:owner.verify()
+    assert repeated.value is error and len(calls)==1
+
+
+def test_refused_owner_cannot_revive_but_new_verified_owner_can_recover(owner_files):
+    from hashlib import sha256
+    from weather_learning.production_pv_runtime import ComponentOwner
+    owner,path,*_=owner_files;original=path.read_bytes()
+    path.write_bytes(original+b'\n')
+    with pytest.raises(ValueError) as caught:owner.verify()
+    path.write_bytes(original)
+    with pytest.raises(ValueError) as repeated:owner.verify()
+    assert repeated.value is caught.value
+    fresh=ComponentOwner(path,expected_sha256=sha256(original).hexdigest(),clock=lambda:ORIGIN)
+    result=run(fresh)
+    assert result['component_status']['pv']['available'] is True
+
+
+def test_legacy_complete_receipt_still_refuses_any_kernel_failure(owner_files,monkeypatch):
+    import household_pv_model
+    from test_component_household_projection import state,load
+    owner,*_=owner_files
+    def refused(**kw):raise ValueError('synthetic diagnostic integrator failure')
+    monkeypatch.setattr(household_pv_model,'simulate_storage',refused)
+    with pytest.raises(ValueError,match='selected component numerical graph unavailable'):
+        project(owner,forecast=forecast(hours=24),positions=geometry(count=324),storage_inputs=state(),load_forecast=load())
 
 
 @pytest.mark.parametrize('damage',['empty_geometry','deadline','profile','guard'])

@@ -60,6 +60,15 @@ def evaluate_cycle_baseline(*,snapshot,system_source,horizon_source,topology_sou
 
 
 def evaluate_selected_component(*, owner, forecast, positions, storage_inputs, load_forecast):
+    """Preserve the existing complete component receipt contract."""
+    result=evaluate_selected_component_nodes(owner=owner,forecast=forecast,positions=positions,
+        storage_inputs=storage_inputs,load_forecast=load_forecast)
+    if any(row['status']!='available' for row in result.values()):
+        raise ValueError('selected component numerical graph unavailable')
+    return {name:row['value'] for name,row in result.items()}
+
+
+def evaluate_selected_component_nodes(*, owner, forecast, positions, storage_inputs, load_forecast):
     """Actual selected PV/storage kernels, sharing one owner-local bounded DAG.
 
     The cache belongs to one verified ComponentOwner/publication opportunity.
@@ -128,12 +137,8 @@ def evaluate_selected_component(*, owner, forecast, positions, storage_inputs, l
     result = evaluate_forecast_products(selected_inputs=selected,initial_state={},
         scenarios=[dict(scenario_id='baseline',inputs={})],configuration={},models=models,
         cache=owner.numerical_cache,guard=owner.verify)['baseline']
-    # Preserve the existing receipt contract: a kernel refusal aborts this
-    # emission, rather than making a partial result look fully projected.
-    if any(row['status']!='available' for row in result.values()):
-        raise ValueError('selected component numerical graph unavailable')
     owner.verify()
-    return {name:row['value'] for name,row in result.items()}
+    return result
 
 
 def evaluate_profiled_cycle(*, profile, pv_steps, original_storage, origin, now,

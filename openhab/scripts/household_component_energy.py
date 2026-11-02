@@ -7,10 +7,15 @@ from weather_learning.production_pv_runtime import ComponentOwner
 
 def project(owner,*,forecast,positions,storage_inputs,load_forecast):
     if not isinstance(owner,ComponentOwner):raise ValueError('explicit selected component model owner required')
-    origin=instant(forecast['origin']);owner.verify()
+    owner.verify()
     from household.forecast_compute import evaluate_selected_component
     products=evaluate_selected_component(owner=owner,forecast=forecast,positions=positions,
         storage_inputs=storage_inputs,load_forecast=load_forecast)
+    return _component_result(owner,forecast=forecast,storage_inputs=storage_inputs,products=products)
+
+
+def _component_result(owner,*,forecast,storage_inputs,products):
+    origin=instant(forecast['origin'])
     window=products['component_pv'];raw=window['raw_projection'];pv=window['projection']
     initial=deepcopy(storage_inputs)
     constant=products['constant_storage'];profiled=products['profiled_storage'];unadjusted=products['raw_profiled_storage']
@@ -112,10 +117,18 @@ def project_independent_inputs(owner,*,snapshot,forecast,positions,topology_sour
         except ValueError:pv_reason='native_component_forecast_unavailable'
         if forcing is not None:
             check()
-            component=project(owner,forecast=forcing,positions=positions,storage_inputs=initial,load_forecast=load)
-            completed('pv',component['component_window'])
-            if component['profiled_storage']['status']=='conditional_nominal_simulation':completed('storage',component['profiled_storage'])
-            pv_reason=None
+            from household.forecast_compute import evaluate_selected_component_nodes
+            nodes=evaluate_selected_component_nodes(owner=owner,forecast=forcing,positions=positions,storage_inputs=initial,load_forecast=load)
+            if nodes['component_pv']['status']=='available':
+                products={name:row['value'] for name,row in nodes.items() if row['status']=='available'}
+                for name in ('constant_storage','profiled_storage'):
+                    products.setdefault(name,dict(status='unavailable',reason='selected_'+name+'_evaluation_unavailable'))
+                products.setdefault('raw_profiled_storage',None)
+                component=_component_result(owner,forecast=forcing,storage_inputs=initial,products=products)
+                completed('pv',component['component_window'])
+                if component['profiled_storage']['status']=='conditional_nominal_simulation':completed('storage',component['profiled_storage'])
+                pv_reason=None
+            else:pv_reason='selected_pv_evaluation_unavailable'
     check()
     storage=None if component is None else component['profiled_storage']
     statuses=dict(pv=dict(available=component is not None,reason=pv_reason),
