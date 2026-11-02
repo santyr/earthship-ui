@@ -1263,7 +1263,7 @@ operational, scientific or physical qualification.
 - [x] Trace that refusal through the original immutable runtime and reproduce the second-15 calendar/elapsed-hour mismatch. Reuse the existing energy-preserving splitter for constant/profiled/raw storage, preserving PV values, the 576-step bound and closed-step/domain failure contracts. Verify the changed adapter on the actual retained facts as a separately labelled counterfactual.
 - [x] Sign/package focused source 1439eb6 with 2,953 source pins and unchanged fitted artifact, and qualify genuine 18:10:15 PV/demand/storage publication from preissue-retained inputs. Retain all five actual products, original numerical replay, real fresh-process coalescing and actual deployed-UI parser acceptance.
 - [x] Pass 170 affected cold-package checks across legacy worker/publication, numerical originals, checkpoint/recovery and storage/independence/horizon groups; preserve earlier failures and exact source/model/profile/index evidence separately.
-- [ ] Implement and qualify the released-weather-owner/coordinator boundary described in `weather-coordinator-runtime-boundary.md`, preserving actual original model/runtime/gate authority without constructor bypass or copied approval claims.
+- [x] Implement and qualify the released-weather-owner/coordinator boundary described in `weather-coordinator-runtime-boundary.md`, preserving actual original model/runtime/gate authority without constructor bypass or copied approval claims.
 - [ ] Complete independent thermal preparation, genuine interruption/recovery and paired operational migration, sustained capacity and complete ownership/retention, scenarios/advice/learning/consumer retirement, and all remaining full revision-4 acceptance/handoff requirements. The independent writer is not operationally selected; production remains on the documented temporary completed-input mode.
 
 ## Genuine independent weather/energy custody and recovery
@@ -1282,3 +1282,18 @@ The successful kill/recovery harness used 89.593 of its original 90 seconds; it 
 one successful sample, not sustained resource acceptance. Earlier refused and
 timed-out attempts remain retained. Production is unchanged, the registry's final
 slot is unused, and none of the complete S00–S22 task boxes is closed by this slice.
+
+## Qualified input bindings and measured recovery headroom
+
+- [x] Retain immutable input paths/signatures after original byte validation; keep fresh live source, runtime, ownership, inode/size/mtime/ctime and deadline checks at each point.
+- [x] Pass 12 preparation plus 19 restart/opportunity source checks, including defensive reference copies, changed/replaced inputs and nested weather changes; pass all 12 affected cases cold.
+- [x] Measure the actual retained-capsule metadata portion with identical 400 signature checks per branch: about 2.038 ms to 0.0122 ms per point, excluding unchanged source/runtime/ownership checks.
+- [x] Qualify genuine 19:55 publication/reuse/replay/parser acceptance and 20:00 actual process-kill recovery with exact original forecast/fact/file preservation and zero monitored numerical calls; verify separate replay/parser acceptance of recovery.
+- [x] Preserve previous packages/models, main index, live selections, original limits and registry count; keep this package privately unselected.
+- [ ] Qualify sustained headroom/capacity/retention/full ownership and complete independent thermal intake plus every remaining original revision-4 gate.
+
+The observed recovery harness improved from 89.593 to 84.384 seconds in these
+samples under the same 90-second cap. This does not close sustained resource
+acceptance. See `qualified-input-bindings-design.md` and the source audit in
+`independent-thermal-intake-design.md`; the latter is design, not implemented
+thermal preparation. The full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 goal stays active.
