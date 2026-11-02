@@ -52,6 +52,13 @@ def test_default_worker_is_private_and_retains_original_before_any_cache(cycle):
  assert not list((args['state']/'forecasts').glob('*.component-emission-v1.json'))
 
 
+@pytest.mark.parametrize('flag',[True,1,None])
+def test_independent_capture_requires_explicit_published_intake_owner(cycle,flag):
+ worker,args,_=cycle
+ with pytest.raises(ValueError,match='independent capture'):
+  worker.run(**args,shared_independent_capture=flag)
+
+
 def test_optional_weather_cannot_absorb_a_shared_source_guard_refusal(cycle,monkeypatch,tmp_path):
  worker,args,_=cycle
  import household.cycle_weather as weather

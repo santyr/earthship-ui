@@ -63,6 +63,14 @@ def _summary(bucket,v,stem):
         if schema!='earthship-weather-original-blob/v1' or set(v)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()):raise ValueError('closed weather blob required')
         raw=_unpack(v['gzip_base64'])
         if type(v['uncompressed_bytes']) is not int or len(raw)!=v['uncompressed_bytes'] or sha256(raw).hexdigest()!=stem or v['bytes_sha256']!=stem:raise ValueError('original weather blob bytes differ')
+        try:retained=loads(raw)
+        except ValueError:retained={}
+        if retained.get('schema')=='earthship-frozen-forecast-intake/v1':
+            from .source_handoff import FrozenForecastIntake
+            intake=FrozenForecastIntake(raw).to_dict();reference=intake['weather_retention']
+            if reference is not None:dep('weather-blobs',reference['blob_sha256'])
+            external.append(('source_handoff',intake['handoff']['handoff_id']))
+            external.append(('producer_revision',intake['input_snapshot']['code_revision']))
     elif bucket=='weather-emissions':
         if schema not in ('earthship-confirmed-shared-weather-emission/v1','earthship-confirmed-shared-weather-emission/v2'):raise ValueError('unsupported weather emission schema')
         _identified(v,'emission_id')

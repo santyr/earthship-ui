@@ -183,3 +183,8 @@ qualified original decoder replay, numerical custody, the partial publication
 transaction, compatible cold packages and genuine runtime/recovery evidence.
 The selected production releases remain unchanged, and the full plan remains
 incomplete.
+
+The next source checkpoint adds the existing writer's pre-issue capture phase
+without enabling numerical publication. See
+[Pre-issue forecast intake capture](household-preissue-intake-capture.md) for the
+original-byte/clock contract, tests and remaining integration gates.
