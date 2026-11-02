@@ -43,7 +43,7 @@ class ComponentOwner:
         self.model_path=_path(p['model_path']);self.model_raw=_read(self.model_path,MAX_BYTES);body=json.loads(self.model_raw)
         if sha256(self.model_raw).hexdigest()!=p['model_file_sha256'] or body['calibration_sha256']!=p['calibration_sha256'] or body['authorization_policy_sha256']!=p['authorization_policy_sha256']:
             raise ValueError('unchanged explicitly selected component fit required')
-        self.model=load_calibration(body,at=instant(body['ready_at']));self.body=self.model.to_dict();self.context=self.body['context'];self._used=False;self._origin=None;self.numerical_cache={}
+        self.model=load_calibration(body,at=instant(body['ready_at']));self.body=self.model.to_dict();self.context=self.body['context'];self._used=False;self._origin=None;self.numerical_cache={};self._verification_refusal=None
         self.configurations={}
         for field,pin,limit in (('system_path','system_sha256',16384),('horizon_path','horizon_sha256',16384),('power_policy_path','power_policy_sha256',65536)):
             path=_path(p[field]);raw=_read(path,limit,source=True)
@@ -53,6 +53,17 @@ class ComponentOwner:
         self.verify()
 
     def verify(self):
+        # A refusal inside a numerical callback must survive a later guard
+        # check, even if the external guard or file state has since recovered.
+        # This owner represents one publication opportunity; recovery creates
+        # a new verified owner rather than reviving a refused emission.
+        if self._verification_refusal is not None:raise self._verification_refusal
+        try:return self._verify()
+        except Exception as error:
+            self._verification_refusal=error
+            raise
+
+    def _verify(self):
         self.guard()
         if self._origin is not None and not self._origin<=utc(self.clock())<=self._origin+timedelta(seconds=85):raise ValueError('component production origin expired')
         if _read(self.path,32768)!=self.raw or _read(self.model_path,MAX_BYTES)!=self.model_raw or self.profile['runtime_sha256']!=identity(runtime_manifest()):

@@ -100,7 +100,44 @@ Evidence is `COMMON_BUNDLE_FINAL_2.log`, `COMMON_BUNDLE_LEGACY_CYCLE.log`,
 `COMMON_BUNDLE_LEGACY_WEATHER_COMPONENT.log`, `COMMON_UI_FIXTURES.log` and
 `COMMON_UI_VERIFICATION.json` under the same private artifact directory.
 Pre-issue energy/geometry custody, actual decoder qualification, complete
-numerical-original replay, numerical domain failure isolation, sole-owner/cadence
+numerical-original replay, live numerical domain failure isolation, sole-owner/cadence
 wiring, cold compatibility and genuine fault/recovery/ordinary-operation gates
 remain open. No production selector, service, model or equipment state was
 changed by this source qualification.
+
+## Independent numerical fault isolation
+
+The independent energy adapter now consumes the per-node results of the same
+selected component graph. A PV kernel failure withholds PV and storage while
+retaining supported demand. A demand failure withholds demand and selected
+storage while retaining PV. A profiled-storage failure leaves PV and demand
+available; it never promotes the constant-load diagnostic. Constant-load or
+uncalibrated-storage diagnostic failures preserve valid selected storage. The
+existing complete component receipt API still refuses any numerical failure.
+Both APIs use the same graph, model selections, kernels and bounded numerical
+cache; the partial adapter adds no inference service or alternate model.
+
+ComponentOwner now retains the first verification refusal for its publication
+opportunity. This matters when verification happens inside a numerical callback:
+a one-shot guard failure must not become ordinary model unavailability when a
+later guard call happens to succeed. The original exception instance and class
+are preserved, no failed result enters the numerical cache, and the refused
+owner cannot resume publication. A newly constructed, independently verified
+owner can recover after the original configuration is restored. Source/profile,
+deadline and resource checks remain active for partial and cached results.
+
+The isolated regression with this latch deliberately disabled reproduced two
+incorrect partial results: neither the injected ValueError nor ArithmeticError
+escaped. The corrected adapter rejects both with their original exception
+identity. This is a synthetic regression of the new partial path, not evidence
+of a previously deployed partial-publication failure.
+
+Final checks passed: 34 independent energy/bundle cases in 23.16 seconds,
+24 existing complete component/owner/cycle cases in 20.91 seconds, and 18
+graph/native/thermal cases plus two subtests in 3.18 seconds. Evidence is
+`DOMAIN_ISOLATION_FINAL.log`, `DOMAIN_ISOLATION_LEGACY.log`,
+`DOMAIN_ISOLATION_GRAPH.log` and `DOMAIN_GUARD_WITHOUT_LATCH.log` under the
+private artifact directory. Limits remain 256–768 MiB, 24 tasks and 90 seconds.
+These checks establish source-level Q11 behavior for this adapter; actual
+coordinator source closure, retained numerical replay, compatible packaging,
+deployment and live fault/recovery gates remain open.
