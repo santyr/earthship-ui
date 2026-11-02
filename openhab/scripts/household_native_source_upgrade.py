@@ -20,6 +20,22 @@ def verify_same_model(previous, selected, old_config_raw, new_config_raw):
         raise ValueError('source upgrade requires an explicit changed source package')
 
 
+def verify_source_calendar(cycle,prepared,*,stage,deployment_sha256,guard):
+    """New intake cycles require their actual calendar before selecting units."""
+    if cycle.get('schema') not in ('earthship-household-cycle-config/v2','earthship-household-cycle-config/v3'):return
+    calendar=prepared.get('calendar_geometry')
+    if (not isinstance(calendar,dict) or calendar.get('status')!='ready'
+            or not isinstance(calendar.get('days'),list) or len(calendar['days'])!=10
+            or any(not isinstance(row,dict) or row.get('status')!='ready' for row in calendar['days'])):
+        raise ValueError('complete source-cycle calendar required before selection')
+    from site_daylight import read_selected_day
+    guard()
+    view=read_selected_day(Path(stage)/'sources/openhab/household-solar-horizon.json',datetime.now(timezone.utc),
+        selection_reader=lambda:(str(stage),deployment_sha256))
+    if view.get('automatic_actuation') is not False:raise ValueError('observational calendar projection required')
+    guard()
+
+
 def activate_source(run):
     from household_native_training import read,save,RamGuard,effective_selection,wait_for_handoff_window,selected_family_interpreter
     from household_native_lifecycle import attach
@@ -67,6 +83,7 @@ def activate_source(run):
                 raise ValueError('source geometry handoff window elapsed')
             if _owned_bytes(geometry,GEOMETRY_MAX)!=geometry_raw:
                 raise ValueError('source handoff geometry changed')
+        verify_source_calendar(cycle,prepared,stage=stage,deployment_sha256=selection['deployment_sha256'],guard=check)
         read_geometry(settings,issue=issue,guard=check)
         reservation.quiesce(run/'family')
         root=Path(target['service_file']).parent

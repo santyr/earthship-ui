@@ -299,3 +299,50 @@ storage-aware reader source with unchanged horizon bytes through the existing UI
 owner. Merely putting compatible `site_daylight.py` in the writer archive does
 not change that live reader. No UI environment or service was changed by this
 read-only trace; `UI_DAYLIGHT_SELECTION.json` records the selected path privately.
+
+## Storage-aware cold package and actual family draft
+
+Writer `60caccabf064d1f8c5efa2cbfc7f5c812a3623b1` has 2,922 pinned source files,
+23 declared changes from the selected baseline, and 391 passing cold regressions
+in 64.00 seconds. Its model is unchanged; the unselected profile changes only
+the worker/daylight-reader runtime pins. Native source
+`ff3f1008ded07f3af4bfad593fe8da69ab641263` passed 221 independent checks on its
+original fitted-source baseline in 22.15 seconds.
+
+At 05:20:41 UTC the fresh packed private flow passed in 14.64 seconds. The
+original producer's pinned decoder retained a genuine naturally acquired source
+as gzip under the explicit 1 GiB policy; the cold existing-writer path consumed
+it into private state/history. Original source/model/profile/package bytes,
+source identity and native sensor clocks were preserved. No collection,
+inference, live projection or source selection was invoked by the check.
+Evidence is `writer-package/private-flow-20261102T052026Z/QUALIFICATION.json`.
+
+Actual native family staging completed at 05:24:56 UTC in 22.12 seconds with
+479 sources, all 81 protected/19 native hashes, unchanged fitted model/runtime/
+forecast configuration/model-verification receipt, the original interpreter and
+41 retained scoring stages. The v3 cycle binds gzip/1 GiB at the existing owner's
+`source-handoff` path, without creating that store or changing a live unit.
+`native-staging/STAGING_REPORT.json` records this draft; it predates the calendar
+activation gate below and must not be installed as though it included that gate.
+
+The actual proposed-stage daylight read refused its missing new calendar
+namespace. The calendar namespace includes the reader's producer pin, so merely
+accepting cycle v3 does not populate that namespace. Private checks retained the
+busy-lock and reserved-window refusals and a bounded idle-wait timeout. A final
+check waited for all five actual native/component owners and the nonblocking
+lock, used a stricter 20-second active limit, and adopted all ten genuine legacy
+packets with native acquisition forbidden. Warm reuse retained literal bytes and
+original request/availability clocks. Independent read-only comparison matched
+every daylight field to the live endpoint except current assessment time.
+`CALENDAR_ADOPTION_VERIFICATION.json` preserves the proof and corrects the old
+75-second reporting formula after the active limit was shortened; actual active
+work was 1.50 seconds, not the original report's 56.50. Original reports remain.
+
+The source-only upgrade now refuses intake-cycle selection unless the existing
+preparer reports all ten calendar dates ready and the actual proposed current-day
+cache can be read before unit replacement. Legacy v1 behavior remains unchanged.
+Five new cases reproduced the absent gate; all 68 source-upgrade/calendar/family/
+handoff/install checks then passed in 30.72 seconds. These fixtures qualify routing
+and refusal; production cache preparation, actual reader selection, source/writer
+installation, recurring-family observation and ordinary paired recovery remain
+separate gates. No production cache or live selection changed in this work.
