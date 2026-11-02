@@ -109,15 +109,16 @@ class ProductionSelection:
             # Configuration/owner changes still fail globally after this scope.
             self._selection()
 
-    def prepare(self,decision,provider,*,origin_contexts=None):
+    def prepare(self,decision,provider,*,origin_contexts=None,source_reader=None):
         # A common cycle can pass its already-acquired immutable observation.
         # No second database read or new acquisition clock is necessary.
         from .probabilistic_issue import OriginContext
         if origin_contexts is not None and (not isinstance(origin_contexts,dict) or not set(origin_contexts)<={'temperature'} or
                 any(not isinstance(c,OriginContext) or c.to_dict()['kind']!=kind for kind,c in origin_contexts.items())):
             raise ValueError('explicit original cycle temperature contexts required')
+        if source_reader is not None and not callable(source_reader):raise ValueError('explicit frozen source reader required')
         self.verify();contexts=dict(self.contexts if origin_contexts is None else origin_contexts,wind=wind_context(decision=decision))
-        product=prepare_production_forecast(provider=provider,read_source=self.archive.read,contexts=contexts,models=self._models,
+        product=prepare_production_forecast(provider=provider,read_source=self.archive.read if source_reader is None else source_reader,contexts=contexts,models=self._models,
             policy=self.policy,authorize=self.authorize,guard=self.guard)
         body=product.to_dict();self._prepared=body['issue_sha256'];used={r['prediction']['admission_sha256'] for r in body['rows'] if r['prediction'] is not None}
         self._used_expiries={a['admission_sha256']:instant(a['valid_until']) for _,a in self._models if a['admission_sha256'] in used}

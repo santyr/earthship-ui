@@ -117,3 +117,21 @@ def test_common_cycle_can_supply_original_context_without_another_acquisition(se
  assert all(r['prediction'] is None for r in product.to_dict()['rows'] if r['kind']=='temperature')
  with pytest.raises(ValueError,match='original cycle'):
   runtime.prepare(NOW,serving['provider'],origin_contexts={'temperature':contexts['temperature'].to_dict()})
+
+
+def test_frozen_source_reader_is_used_without_archive_access(serving,selected,monkeypatch):
+ runtime=load(serving,selected)
+ provider=serving['provider'];pin=provider.to_dict()['source']['snapshot_sha256']
+ original=serving['read_source'](pin);calls=[]
+ expected=runtime.prepare(NOW,provider,origin_contexts={}).to_dict()
+ def frozen_source(requested):
+  calls.append(requested)
+  assert requested==pin
+  return json.loads(canonical(original))
+ def forbidden(*args,**kwargs):pytest.fail('mutable archive read after input freeze')
+ monkeypatch.setattr(runtime.archive,'read',forbidden)
+ product=runtime.prepare(NOW,provider,origin_contexts={},source_reader=frozen_source)
+ assert product.to_dict()==expected
+ assert calls==[pin] and runtime.verify(product)
+ assert any(r['prediction'] is not None for r in product.to_dict()['rows'] if r['kind']=='wind')
+ with pytest.raises(ValueError,match='source reader'):runtime.prepare(NOW,provider,source_reader={})

@@ -1,0 +1,215 @@
+"""Real synthetic weather arithmetic with frozen source/model selection.
+
+No live collector, thermal plan, inference service, device or publication.
+"""
+from datetime import timedelta
+from types import SimpleNamespace
+import pytest
+from test_production_forecast import serving, original, NOW
+from test_production_selection import selected, load
+from learning_fixtures import SITE, receipt, EPOCH
+from household.codec import canonical, identity
+from household.cycle_weather import CycleWeather, FrozenWeatherInputs
+from weather_learning.native_forecast import make_native_forecast
+from weather_learning.probabilistic_issue import temperature_context, wind_context
+from weather_learning.production_forecast import prepare_production_forecast
+
+
+@pytest.fixture
+def cycle(serving):
+    archive=serving['read_source'].__self__
+    source=archive.read(serving['provider'].to_dict()['source']['snapshot_sha256'])
+    archive.store_snapshot(original(hours=360))
+    native=make_native_forecast(source,origin=NOW,available_by=NOW-timedelta(seconds=30),horizon_hours=24,site=SITE)
+    context=temperature_context(receipt(NOW-timedelta(seconds=5)),sampled_at=NOW-timedelta(seconds=5),
+        acquired_at=NOW-timedelta(seconds=4),sensor_epoch=EPOCH)
+    now=[NOW-timedelta(seconds=1)];calls=[];fault=[False]
+    def guard():
+        if fault[0]:raise ValueError('original source changed')
+    class Owner:
+        site=SITE
+        profile_sha256='e'*64
+        models=serving['models']
+        def verify(self,product=None):guard()
+        def capture_contexts(self,**kwargs):raise AssertionError('sensor recollection forbidden')
+        def prepare(self,decision,provider,*,origin_contexts,source_reader):
+            calls.append('inference')
+            assert decision==NOW
+            return prepare_production_forecast(**(serving|dict(provider=provider,read_source=source_reader,
+                contexts=dict(origin_contexts,wind=wind_context(decision=decision)),guard=guard)))
+    owner=object.__new__(CycleWeather)
+    owner.owner=Owner();owner.archive=archive;owner.files={};owner.gates={};owner.product=None
+    from weather_learning.production_worker import runtime_manifest
+    owner.config={'runtime_manifest':runtime_manifest()}
+    owner.clock=lambda:now[0];owner.guard=guard
+    arguments=dict(native_forecast=native,origin_contexts={'temperature':context},
+        inputs_available_by=(NOW-timedelta(seconds=4)).isoformat(),input_snapshot_id='a'*64,source_receipt_sha256='b'*64)
+    return SimpleNamespace(owner=owner,archive=archive,arguments=arguments,now=now,calls=calls,fault=fault)
+
+
+def test_capture_has_no_inference_and_later_weather_needs_no_thermal_or_archive(cycle,monkeypatch):
+    frozen=cycle.owner.capture_inputs(**cycle.arguments)
+    assert cycle.calls==[]
+    assert len(frozen.to_dict()['source_originals'])==2
+    def forbidden(*args,**kwargs):raise AssertionError('archive selection or source read after issue')
+    monkeypatch.setattr(cycle.archive,'eligible_snapshot',forbidden)
+    monkeypatch.setattr(cycle.archive,'read',forbidden)
+    cycle.now[0]=NOW+timedelta(seconds=1)
+    prepared=cycle.owner.prepare_inputs(frozen)
+    assert cycle.calls==['inference']
+    assert prepared['weather']['origin']==NOW.isoformat()
+    assert prepared['weather']['computed_at']==cycle.now[0].isoformat()
+    assert prepared['weather']['input_snapshot_id']=='a'*64
+    assert prepared['source_receipt_sha256']=='b'*64
+    assert prepared['weather']['production']['selected_row_count']>0
+    assert any(r['kind']=='temperature' and r['prediction'] is not None for r in prepared['production']['rows'])
+    assert prepared['weather']['detail']['version']==3
+    assert prepared['automatic_actuation'] is False
+    assert cycle.owner.capture_inputs(**cycle.arguments).content==frozen.content
+    assert cycle.owner.prepare_inputs(frozen)==prepared and cycle.calls==['inference']
+    prepared['weather']['detail']['days'].clear()
+    assert cycle.owner.prepare_inputs(frozen)['weather']['detail']['days']
+
+
+def test_missing_temperature_retains_independent_wind_and_explicit_raw_temperature(cycle):
+    frozen=cycle.owner.capture_inputs(**(cycle.arguments|dict(origin_contexts={})))
+    cycle.now[0]=NOW+timedelta(seconds=1)
+    prepared=cycle.owner.prepare_inputs(frozen)
+    rows=prepared['production']['rows']
+    assert all(r['prediction'] is None and r['reason']=='origin_measurement_context_unavailable' for r in rows if r['kind']=='temperature')
+    assert any(r['prediction'] is not None for r in rows if r['kind']=='wind')
+
+
+@pytest.mark.parametrize('damage',['provider_value','source_value','extra_field','future_cutoff','future_capture','future_context','missing_source'])
+def test_reidentified_frozen_inputs_cannot_hide_source_clock_or_projection_damage(cycle,damage):
+    value=cycle.owner.capture_inputs(**cycle.arguments).to_dict()
+    if damage=='provider_value':
+        value['provider']['near_term']['hours'][0]['cloud_pct']=99
+        near=value['provider']['near_term'];near['provider_snapshot_sha256']=identity({k:v for k,v in near.items() if k!='provider_snapshot_sha256'})
+        value['provider']['provider_snapshot_sha256']=identity({k:v for k,v in value['provider'].items() if k!='provider_snapshot_sha256'})
+    elif damage=='source_value':next(iter(value['source_originals'].values()))['points'][0]['value']+=1
+    elif damage=='extra_field':value['thermal_plan']={}
+    elif damage=='future_cutoff':value['inputs_available_by']=(NOW+timedelta(seconds=1)).isoformat()
+    elif damage=='future_capture':value['captured_at']=(NOW+timedelta(seconds=1)).isoformat()
+    elif damage=='future_context':value['inputs_available_by']=(NOW-timedelta(seconds=5)).isoformat()
+    elif damage=='missing_source':value['source_originals'].pop(next(iter(value['source_originals'])))
+    value['inputs_id']=identity({k:v for k,v in value.items() if k!='inputs_id'})
+    with pytest.raises(ValueError):FrozenWeatherInputs(canonical(value))
+
+
+@pytest.mark.parametrize('at',[NOW+timedelta(seconds=1),NOW+timedelta(seconds=85)])
+def test_selection_cannot_start_after_issue(cycle,at):
+    cycle.now[0]=at
+    with pytest.raises(ValueError,match='after issue'):cycle.owner.capture_inputs(**cycle.arguments)
+    assert cycle.calls==[]
+
+
+@pytest.mark.parametrize('at',[NOW-timedelta(microseconds=1),NOW+timedelta(seconds=85)])
+def test_preparation_respects_original_issue_opportunity(cycle,at):
+    frozen=cycle.owner.capture_inputs(**cycle.arguments);cycle.now[0]=at
+    with pytest.raises(ValueError,match='opportunity'):cycle.owner.prepare_inputs(frozen)
+    assert cycle.calls==[]
+
+
+def test_changed_selected_model_authority_cannot_replace_frozen_selection(cycle):
+    frozen=cycle.owner.capture_inputs(**cycle.arguments);cycle.now[0]=NOW
+    cycle.owner.owner.profile_sha256='f'*64
+    with pytest.raises(ValueError,match='authority changed'):cycle.owner.prepare_inputs(frozen)
+    assert cycle.calls==[]
+
+
+def test_guard_refusal_aborts_and_cached_result_cannot_renew_opportunity(cycle):
+    frozen=cycle.owner.capture_inputs(**cycle.arguments);cycle.now[0]=NOW
+    cycle.fault[0]=True
+    with pytest.raises(ValueError,match='source changed'):cycle.owner.prepare_inputs(frozen)
+    assert cycle.calls==[]
+    cycle.fault[0]=False;prepared=cycle.owner.prepare_inputs(frozen)
+    cycle.now[0]=NOW+timedelta(seconds=85)
+    with pytest.raises(ValueError,match='opportunity'):cycle.owner.prepare_inputs(frozen)
+    assert cycle.calls==['inference'] and prepared['weather']['computed_at']==NOW.isoformat()
+
+
+def test_one_capture_cannot_be_rebound_to_new_snapshot_or_source_receipt(cycle):
+    cycle.owner.capture_inputs(**cycle.arguments)
+    for key in ('input_snapshot_id','source_receipt_sha256'):
+        with pytest.raises(ValueError,match='one original'):cycle.owner.capture_inputs(**(cycle.arguments|{key:'c'*64}))
+
+
+def test_registered_owner_uses_frozen_originals_and_preserves_admission_checks(cycle,serving,selected,monkeypatch):
+    cycle.owner.owner=load(serving,selected)
+    cycle.owner.owner.clock=cycle.owner.clock
+    frozen=cycle.owner.capture_inputs(**cycle.arguments)
+    def forbidden(*args,**kwargs):raise AssertionError('source acquisition after frozen selection')
+    monkeypatch.setattr(cycle.archive,'eligible_snapshot',forbidden)
+    monkeypatch.setattr(cycle.archive,'read',forbidden)
+    cycle.now[0]=NOW+timedelta(seconds=1)
+    prepared=cycle.owner.prepare_inputs(frozen)
+    assert any(r['prediction'] is not None for r in prepared['production']['rows'])
+    assert cycle.owner.owner.verify(cycle.owner.product)
+    path,profile,state=selected
+    path.write_bytes(path.read_bytes()+b'\n')
+    with pytest.raises(ValueError,match='profile'):cycle.owner.prepare_inputs(frozen)
+
+
+@pytest.mark.parametrize('reason',['NO_ELIGIBLE_SOURCE','ARCHIVE_UNAVAILABLE','INVALID_SOURCE'])
+def test_unavailable_extended_profile_keeps_near_original_and_reason(cycle,monkeypatch,reason):
+    def unavailable(*args,**kwargs):
+        if reason=='ARCHIVE_UNAVAILABLE':raise OSError('synthetic archive unavailable')
+        if reason=='INVALID_SOURCE':raise ValueError('synthetic invalid archive source')
+        return None
+    monkeypatch.setattr(cycle.archive,'eligible_snapshot',unavailable)
+    frozen=cycle.owner.capture_inputs(**cycle.arguments)
+    assert frozen.to_dict()['provider']['extended_reason']==reason
+    cycle.now[0]=NOW+timedelta(seconds=1)
+    prepared=cycle.owner.prepare_inputs(frozen)
+    assert prepared['weather']['detail']['profiles']['nearTerm']['status']=='AVAILABLE'
+    assert prepared['weather']['detail']['profiles']['extended']['reason']==reason
+
+
+@pytest.mark.parametrize('damage',['model_reference','authority_type','native_type','provider_type','source_type'])
+def test_malformed_nested_capsules_refuse_with_contract_error(cycle,damage):
+    value=cycle.owner.capture_inputs(**cycle.arguments).to_dict()
+    if damage=='model_reference':value['authority']['models'][0]['admission_sha256']=True
+    elif damage=='authority_type':value['authority']['runtime_manifest']=[]
+    elif damage=='native_type':value['native_forecast']=None
+    elif damage=='provider_type':value['provider']=None
+    elif damage=='source_type':value['source_originals']=[]
+    value['inputs_id']=identity({k:v for k,v in value.items() if k!='inputs_id'})
+    with pytest.raises(ValueError):FrozenWeatherInputs(canonical(value))
+
+
+@pytest.mark.parametrize('when',['before_capture','before_prepare'])
+def test_runtime_change_cannot_be_frozen_as_the_selected_runtime(cycle,monkeypatch,when):
+    import household.cycle_weather as module
+    frozen=None if when=='before_capture' else cycle.owner.capture_inputs(**cycle.arguments)
+    original=module.cycle_weather_runtime()
+    changed=dict(original)
+    pin=next(iter(cycle.owner.config['runtime_manifest']))
+    changed[pin]='f'*64 if original[pin]!='f'*64 else 'e'*64
+    monkeypatch.setattr(module,'cycle_weather_runtime',lambda:dict(changed))
+    with pytest.raises(ValueError,match='runtime changed'):
+        if when=='before_capture':cycle.owner.capture_inputs(**cycle.arguments)
+        else:
+            cycle.now[0]=NOW
+            cycle.owner.prepare_inputs(frozen)
+    assert cycle.calls==[]
+
+
+def test_native_solar_component_parent_preserves_the_same_frozen_selection(cycle):
+    from weather_learning.native_forecast import make_native_component_forecast
+    native=cycle.arguments['native_forecast']
+    source=cycle.archive.read(native['snapshot_sha256'])
+    component=make_native_component_forecast(source,origin=NOW,available_by=NOW-timedelta(seconds=30),horizon_hours=24,site=SITE)
+    frozen=cycle.owner.capture_inputs(**(cycle.arguments|dict(native_forecast=component)))
+    cycle.now[0]=NOW+timedelta(seconds=1)
+    prepared=cycle.owner.prepare_inputs(frozen)
+    assert component['schema']=='earthship-weathernext-native-forecast/v2'
+    assert prepared['weather']['native_forecast_id']==component['forecast_sha256']
+    assert prepared['weather']['native_source_id']==native['snapshot_sha256']
+
+
+def test_freeze_cannot_complete_after_issue_even_if_selection_started_before(cycle):
+    moments=iter([NOW-timedelta(seconds=1),NOW-timedelta(seconds=1),NOW+timedelta(seconds=1)])
+    cycle.owner.clock=lambda:next(moments)
+    with pytest.raises(ValueError,match='completed after issue'):cycle.owner.capture_inputs(**cycle.arguments)
+    assert getattr(cycle.owner,'_captured_inputs',None) is None and cycle.calls==[]
