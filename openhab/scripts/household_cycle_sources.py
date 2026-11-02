@@ -207,7 +207,7 @@ class CycleSourceCollector:
         if len(raw)>maximum:raise ValueError('bounded owner response required')
         return raw
 
-    def __call__(self,*,issue,remaining,guard):
+    def __call__(self,*,issue,remaining,guard,native_reader=None):
         from household.capture import RECEIPT_ITEMS,NATIVE_ROLES,fetch_receipt
         from household.power_capture import collect_power_inputs,fetch_power_receipt
         from household.power_snapshot import SOURCES,POWER_ROLES,compile_power_inputs,replay_power_snapshot
@@ -226,6 +226,14 @@ class CycleSourceCollector:
                 raise ValueError('external issue budget unavailable')
             if utc(self.clock())>=issue:raise ValueError('original sources arrived after issue')
             return value
+        def read_native(**request):
+            timeout=request['remaining_timeout']
+            bounded=lambda:min(check(),timeout())
+            if native_reader is not None:
+                result=native_reader(**{**request,'remaining_timeout':bounded})
+                bounded();return result
+            return fetch_temperature_source(lambda:self.native(remaining=bounded),
+                **{**request,'remaining_timeout':bounded})
         check();before={};after={}
         from household_ac_load_store import read_current,AC_LOAD_ROOT
         ac_load_source=None
@@ -265,7 +273,7 @@ class CycleSourceCollector:
             max_age_seconds={role:30 if role=='inverter_output_w' else 120 for role in POWER_ROLES},max_skew_seconds=60)
         bundle=collect_power_inputs(base_epochs=base_epochs,base_policy=base_policy,power_epochs=power_epochs,power_policy=power_policy,
             receipt_reader=lambda role,start,end,inner:fetch_receipt(lambda:self.energy(remaining=lambda:min(check(),inner())),role=role,start=start,end=end,remaining=lambda:min(check(),inner())),
-            native_reader=lambda **request:fetch_temperature_source(lambda:self.native(remaining=lambda:min(check(),request['remaining_timeout']())),**{**request,'remaining_timeout':lambda:min(check(),request['remaining_timeout']())}),
+            native_reader=read_native,
             power_reader=lambda kind,start,end,inner:fetch_power_receipt(self.energy,kind=kind,start=start,end=end,remaining=lambda:min(check(),inner())),
             charger_reader=lambda item,remaining:self.owner_reader(item,remaining=lambda:min(check(),remaining())),clock=self.clock)
         if owners(after)!=expected:raise ValueError('original owner epoch changed')

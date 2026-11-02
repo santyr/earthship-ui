@@ -1,0 +1,123 @@
+"""Synthetic raw-query/budget fixtures; no live capture or model qualification."""
+from copy import deepcopy
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from household.thermal_inputs import shared_temperature_points,SharedThermalCollection
+from household.codec import canonical
+from openhab_runtime_io import ReadBudget
+from thermal_model.temperature_history import STREAMS,POLICY
+from weather_temperature_evidence import TemperaturePolicy
+from weather_temperature_sources import replay_temperature_source
+import weather_temperature_source_segments as codec
+import test_weather_temperature_source_segments as fixture
+
+
+@pytest.mark.parametrize('barrier',[None,'null','invalid','epoch'])
+def test_point_projection_preserves_original_raw_selection_and_barriers(tmp_path,barrier):
+    end=fixture.AT+timedelta(hours=24)
+    rows=[(fixture.AT,fixture.envelope(fixture.AT)),
+          (end-timedelta(seconds=150),fixture.envelope(end-timedelta(seconds=150))),
+          (end-timedelta(seconds=90),fixture.envelope(end-timedelta(seconds=90)))]
+    if barrier:
+        at=end-timedelta(seconds=30)
+        raw=None if barrier=='null' else ('invalid' if barrier=='invalid' else fixture.envelope(at,session=fixture.RESET))
+        rows.append((at,raw))
+    args=fixture.request(rows,targets=[fixture.AT,end])
+    source=codec.build_shared_temperature_source(**args)
+    _,source=fixture.retain(codec,tmp_path/'raw',source)
+    points=shared_temperature_points(source,guard=lambda:None)
+    original=fixture.oracle(args)
+    for role,packet in points.items():
+        assert canonical(replay_temperature_source(packet))==canonical([original[role][-1]])
+        assert packet['native_rows'][0][0]==(end-timedelta(seconds=150)).isoformat()
+        assert packet['native_rows'][0][1]==rows[1][1]
+        assert len(packet['native_rows'])==len(rows)-1
+        assert packet['release_authority'] is False
+
+
+def backend_fixture(tmp_path,monkeypatch):
+    contexts={role:dict(stream=stream,policy=TemperaturePolicy(model,sensor,**POLICY),
+        sensor_epoch=fixture.EPOCHS[role]) for role,(stream,model,sensor) in STREAMS.items()}
+    monkeypatch.setattr(fixture,'contexts',lambda:contexts)
+    at=fixture.AT
+    def measured(document):
+        for record in document['records'].values():record['temperatureF']=65
+    source=codec.build_shared_temperature_source(rows=[(at,fixture.envelope(at,damage=measured))],
+        targets=[at],assessed_at=at,contexts=contexts)
+    path,_=fixture.retain(codec,tmp_path/'raw',source)
+    backend=SimpleNamespace(budget=ReadBudget(85,max_requests=24,min_request_interval=1),
+        source_profile='segmented-v1',calls=0,checks=0)
+    def collect(**request):
+        backend.calls+=1;backend.budget.remaining()
+        assert request==dict(issue=at+timedelta(seconds=30),known_at=at)
+        return dict(native_source_paths={role:str(path) for role in STREAMS},current={'mass':{'value':99}})
+    def verify():backend.checks+=1;backend.budget.remaining()
+    backend.collect=collect;backend.verify_unchanged=verify
+    adapter=SharedThermalCollection(backend,issue=at+timedelta(seconds=30))
+    requests={role:dict(**context,targets=[at],assessed_at=at,remaining_timeout=lambda:6.)
+        for role,context in contexts.items()}
+    return adapter,backend,requests,path
+
+
+def test_three_physical_roles_reuse_one_collection_and_keep_measured_mass(tmp_path,monkeypatch):
+    adapter,backend,requests,_=backend_fixture(tmp_path,monkeypatch)
+    original=backend.budget.deadline
+    packets={role:adapter(**request) for role,request in requests.items()}
+    assert backend.calls==1 and backend.budget.deadline<original
+    assert backend.budget.remaining()<=6 and backend.budget.max_requests==24
+    measured=replay_temperature_source(packets['mass'])[0][1]['temperatureF']
+    assert measured!=99 and adapter.inputs()['current']['mass']['value']==99
+    changed=adapter.inputs();changed['current']['mass']['value']=0
+    assert adapter.inputs()['current']['mass']['value']==99
+
+
+@pytest.mark.parametrize('damage',['deadline','cutoff','epoch','child'])
+def test_changed_or_expired_collection_is_refused_without_another_query(tmp_path,monkeypatch,damage):
+    adapter,backend,requests,path=backend_fixture(tmp_path,monkeypatch)
+    adapter(**requests['air'])
+    request=deepcopy(requests['mass'])
+    if damage=='deadline':request['remaining_timeout']=lambda:0.
+    elif damage=='cutoff':
+        request['assessed_at']+=timedelta(seconds=1);request['targets']=[request['assessed_at']]
+    elif damage=='epoch':request['sensor_epoch']=fixture.RESET
+    else:
+        # The real native backend guards these retained files on every access.
+        original_verify=backend.verify_unchanged
+        def verify():
+            original_verify();codec.read_shared_temperature_source(path.parent,path)
+        backend.verify_unchanged=verify
+        manifest=codec._parse_manifest(path.read_bytes())
+        (path.parent/manifest['segments'][0]['name']).unlink()
+    with pytest.raises((ValueError,OSError)):adapter(**request)
+    assert backend.calls==1
+
+
+def test_started_collection_failure_is_not_retried(tmp_path,monkeypatch):
+    adapter,backend,requests,_=backend_fixture(tmp_path,monkeypatch)
+    def fail(**kw):backend.calls+=1;raise ValueError('synthetic source interruption')
+    backend.collect=fail
+    with pytest.raises(ValueError):adapter(**requests['air'])
+    with pytest.raises(ValueError):adapter(**requests['mass'])
+    assert backend.calls==1
+
+
+def test_common_collector_uses_supplied_history_without_native_database_queries(tmp_path,monkeypatch):
+    from test_household_cycle_sources import collector_fixture
+    from weather_temperature_sources import build_temperature_source
+    collector,_,_,connections,now=collector_fixture(tmp_path,monkeypatch)
+    calls=[]
+    def point(**request):
+        timeout=request.pop('remaining_timeout')
+        assert 0<timeout()<=6
+        calls.append(request)
+        return build_temperature_source(rows=[],**request)
+    def duplicate(**kw):pytest.fail('common collection opened a second native history query')
+    collector.native=duplicate
+    result=collector(issue=now+timedelta(seconds=8),remaining=lambda:6.,guard=lambda:None,native_reader=point)
+    assert len(calls)==3 and len({row['assessed_at'] for row in calls})==1
+    assert {row['stream'] for row in calls}=={row[0] for row in STREAMS.values()}
+    assert result['power_receipt']['snapshot']['domains']['energy']['charger_phase']['value']=='float'
+    assert all(connection.closed for connection in connections)

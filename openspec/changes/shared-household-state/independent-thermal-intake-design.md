@@ -1,5 +1,26 @@
 # Independent thermal intake: source audit and next implementation boundary
 
+Current implementation update (November 2, raw collector slice):
+`SharedThermalCollection` now adapts one segmented native backend collection to
+the common physical collector's supplied `native_reader`. It tightens the
+existing backend deadline to the original physical lease and retains original
+guards/request limits; started collection cannot be retried. The default common
+collector remains unchanged until orchestration explicitly supplies the adapter.
+`shared_temperature_points` replays the complete original query, clips its raw
+rows to the current 120-second window plus one carry row, and requires the old
+point codec to return the identical final receipt for each role. NULL/invalid
+barriers and original snapshot strings are retained. Raw thermal inputs remain
+separate from measured point packets, including the existing latent mass recipe.
+
+The actual fixed production query projected in 1.325 seconds; its three point
+packets total about 69 KB instead of repeating the full history inside the
+original 1-MiB physical receipt. Every query byte and selected receipt remained
+unchanged. This is historical source compatibility only. Fresh acquisition,
+conditioning, one forcing selection, explicit common history-feature lineage,
+coordinator wiring, cold packaging, complete retention and live recovery still
+require qualification. The older sections below describe the preceding source
+audit and its remaining full-plan obligations; they do not override this status.
+
 The original revision-4 S02/S06–S08/S13/S18/S21 requirements remain normative.
 Do not equate the privately qualified weather/energy strand with the completed
 shared graph. Thermal preparation is still explicitly unavailable there.
