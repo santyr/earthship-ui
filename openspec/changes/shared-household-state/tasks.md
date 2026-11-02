@@ -1297,3 +1297,15 @@ samples under the same 90-second cap. This does not close sustained resource
 acceptance. See `qualified-input-bindings-design.md` and the source audit in
 `independent-thermal-intake-design.md`; the latter is design, not implemented
 thermal preparation. The full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 goal stays active.
+
+## Independent thermal original-input primitive
+
+- [x] Implement an explicit immutable thermal input capsule over the genuine serving model, original inputs, geometry, monitoring and optional weather conditioning, without invoking a thermal prediction kernel.
+- [x] Retain segmented manifests and every original segment as separate immutable buffers; preserve compressed-v2 input support, original source limits, context/selected-grid replay and fresh original dependency checks. Do not inflate source bytes into the metadata JSON.
+- [x] Pass 22 focused/new/native-serving/segmented-binding checks with explicitly synthetic admission/query timing fixtures; preserve the initial callback mismatch and subsequent correction as development evidence.
+- [x] Replay the fixed original 20:15:15 UTC production query: manifest plus two segments, 636,926 bytes, exact three-role grid equality and unchanged original files. Keep this source compatibility check separate from model authority, preissue capture and publication qualification.
+- [ ] Integrate durable thermal buffers and all references into existing quota/retention accounting, version common intake, construct the original owner in its admitted source context and qualify exact numerical/common-bundle/restart behavior plus genuine preissue operation before production selection.
+
+This input primitive does not complete independent thermal preparation or the
+common collector migration. Existing source/profile/model/live selections remain
+unchanged. Continue S00–S22 / Q01–Q34 / G0–G7 / H01–H06 in full.
