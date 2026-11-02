@@ -1361,3 +1361,15 @@ The initial retrospective report serialization failure and partial JSON remain
 retained; `RETAINED_POINT_PROJECTION_FINAL.json` is the completed result. Production
 selections, original native source files, limits and main checkout index are
 unchanged. No original S00–S22 or acceptance gate is closed by this slice.
+
+## Common preissue raw thermal orchestration
+
+- [x] Add common raw collection under the existing physical observation alarm and nonrenewable lease, feeding the shared native reader into the existing source collector and exposing the same raw inputs for forecast intake.
+- [x] Bind raw thermal inputs, genuine serving model, prepared geometry, monitoring and optional conditioning to the newly constructed common snapshot and original power receipt; retain complete thermal children before the versioned common intake. No numerical model executes during capture.
+- [x] When supplied raw thermal sources are present, reuse their exact native weather forcing in selected intake instead of reselecting from the archive; preserve native site/issue/available checks, optional specialist selection and original v1 behavior.
+- [x] Pass 30 initial orchestration/original-intake checks under original job bounds. Both compressed and segmented original profiles retain/read correctly; invalid source/model/forcing/clock selections expose no forecast intake or current pointer. Admission/observation timing is synthetic in these fixtures.
+- [ ] Qualify genuine common preissue acquisition and fresh conditioning, cold-package full graph/replay/recovery, migrate actual operational ownership, and finish every remaining original revision-4 requirement.
+
+Evidence: `artifacts/shared-common-thermal-capture-20261102T2230.local/initial-tests.log`.
+These checks do not establish live capture, numerical parity, production selection
+or complete shared ownership. Full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 remain active.
