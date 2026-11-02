@@ -3,7 +3,7 @@ from household.state_fields import clock,DIGEST
 from math import isfinite
 
 def _usable(e,now):
-    return isinstance(e,dict) and e.get('qualified') is True and all(k in e for k in ('observed_at','available_at','valid_until','source_ref')) and isinstance(e['source_ref'],str) and DIGEST.fullmatch(e['source_ref']) is not None and clock(e['observed_at'])<=now and clock(e['available_at'])<=now<clock(e['valid_until'])
+    return isinstance(e,dict) and e.get('qualified') is True and all(k in e for k in ('observed_at','available_at','valid_until','source_ref')) and isinstance(e['source_ref'],str) and DIGEST.fullmatch(e['source_ref']) is not None and clock(e['observed_at'])<=clock(e['available_at'])<=now<clock(e['valid_until'])
 def derive_charge_context(*,phase_evidence,soc_evidence,battery_power_evidence,voltage_evidence=None,completion_evidence=None,history=None,policy=None,now):
     t=clock(now);phase=phase_evidence.get('value') if _usable(phase_evidence,t) else None
     # Preserve all native mapper stages plus the original generic contexts.
@@ -14,7 +14,14 @@ def derive_charge_context(*,phase_evidence,soc_evidence,battery_power_evidence,v
     if type(soc) not in (int,float) or not isfinite(soc) or not 0<=soc<=100:soc=None
     power=battery_power_evidence.get('value') if _usable(battery_power_evidence,t) else None
     if type(power) not in (int,float) or not isfinite(power):power=None
-    complete=_usable(completion_evidence,t) and completion_evidence.get('value') is True and completion_evidence.get('evidence_class')=='verified_completion'
+    # Completion belongs to a specific bank; a fresh receipt from a previous
+    # installation cannot establish completion for the current SoC observation.
+    bank_epoch=soc_evidence.get('hardware_epoch') if _usable(soc_evidence,t) and soc is not None else None
+    complete=(isinstance(bank_epoch,str) and 1<=len(bank_epoch)<=128
+        and _usable(completion_evidence,t)
+        and completion_evidence.get('hardware_epoch')==bank_epoch
+        and completion_evidence.get('value') is True
+        and completion_evidence.get('evidence_class')=='verified_completion')
     first_100=None;absorption_at=None;previous_soc=None;previous_phase=None
     if history is not None:
         if not isinstance(history,list) or len(history)>4096:raise ValueError('bounded original charge history required')

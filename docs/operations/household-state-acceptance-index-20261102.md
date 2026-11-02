@@ -62,3 +62,35 @@ records 83 unmatched names after the two direct S19 tests. The stronger bright
 recovery assertion is mapped explicitly, without renaming it merely to change
 that count. Full S14/S18/S19 task acceptance, other contracts and JS/UI/runtime/
 scientific/retirement requirements remain open.
+
+
+## Input and completion provenance review
+
+The next S01/S04 assertion review found two source defects in
+`household_charge_context.derive_charge_context`: a fresh completion receipt
+could belong to a different or unknown bank, and receipt availability could
+precede observation. Completion now requires a usable current SoC observation
+and the same explicit bank hardware epoch; all usable charge receipts require
+`observed_at <= available_at <= now < valid_until`. Valid matching verified
+completion still passes; stale, invalid or unknown-bank SoC cannot bind it.
+Phase and power remain independent, and no new completion ETA is inferred.
+
+The retained previous module fails the new regressions (seven failed pytest
+results including subtests). The changed source passes 76 tests plus 17 subtests
+in 6.13 seconds across typed snapshots, charge context, native charger mapping,
+charger model inputs, historical snapshot/evidence and receipt accounting.
+Both runs used the existing 256–768 MiB/24-task/90-second runner. Original module,
+reproducer, logs and source hashes are retained under
+`artifacts/shared-multiday-consumers-20261101.local/charge-contract-review-20261102T0145Z/REVIEW.json`.
+
+S01 assertions now check the actual hallway/bedroom values, identity and units;
+unknown physical shade position round-trips as null/percent with its reason;
+and changing hardware epoch produces a different snapshot without changing the
+restored previous snapshot bytes or epoch. No raw receipt epoch schema was
+invented: the existing legacy adapter binds epoch identity from retained evidence
+into the field specification.
+
+This is source and fixture evidence. The scoped caller search found only tests
+for this standalone completion helper; no production deployment, physical charge
+completion, capacity inference or full S01/S04 acceptance is claimed. Actual
+runtime-estimator and zero-sentinel consumer qualification remains required.
