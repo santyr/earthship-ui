@@ -1128,3 +1128,13 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Diagnose a real upstream mass-temperature gap using native as-known receipt reads and OpenHAB UNDEF; preserve freshness guard and observe recovered upstream run plus the actual selected writer's ordinary 02:10:31–02:11:27 UTC success, available history and confirmed observational projection.
 - [x] Verify current same-state Energy/detail rendering at both target widths with no mutation/errors/overflow, and preservation after actual execution of all captured 6,232 energy/1,271 history originals and 2,913 source pins. Keep separately scheduled analytics Item freshness claims distinct.
 - [ ] Complete ordinary prior/forward recovery, downstream analytics refresh/scoring observations and actual missing-receipt ingestion evidence. Finish independent partial-domain source availability, lifecycle/consumer/scientific and all remaining full-plan gates.
+
+
+## Ordinary native-gap writer recovery and partial-domain handoff
+
+- [x] Revalidate both complete immutable packages, capture the expanded 6,253 energy/1,283 history original baseline, and compare previous-source effective properties to the exact original pre-rollout properties.
+- [x] Observe previous 18450cb ordinary 02:20:32–02:21:27 UTC success, restore b9aa34f while inactive, then observe its ordinary 02:25:32–02:26:27 success with expected source/state/bundle identities, available history, confirmed observational projections and retained unselected candidates.
+- [x] Independently verify both real state/result records, exact restored effective properties, all 7,536 original byte/metadata pins, model/profile/protected settings and source package pins, without manual starts or actuation. Record the separately scheduled analytics refresh against the first new source state.
+- [x] Trace the actual temperature gap through the selected native parent-first collection, early failure return, completed-forecast-only reader and path trigger, pinning all source files and keeping fixture versus runtime partial availability distinct.
+- [ ] Implement and qualify source-only availability handoff through the original collector and sole existing shared-state writer, with explicit unavailable fields, immutable source custody, original clocks and no forecast reissue; cover races/restart/admission/partial failures and actual producer-to-writer flow before installation.
+- [ ] Complete remaining S00–S22 owner/lifecycle/consumer/scientific/scenario/horizon/advice/retirement and final handoff acceptance; this recovery closes only the named writer release exercise.
