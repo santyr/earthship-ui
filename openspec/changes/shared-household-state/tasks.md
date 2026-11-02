@@ -1435,3 +1435,22 @@ distinctions and evidence paths. Production remains unchanged by this slice.
 Evidence: `artifacts/shared-staged-capture-20261102T2255.local/`. These source tests
 do not establish genuine operation, numerical parity or production deployment.
 Full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 remain the objective.
+
+- [x] Observe genuine 23:05:15 staged input capture/readback: one shared history
+  query, zero legacy point queries and zero native forecast calls, with a
+  positive control; preserve the expired original query budget at late capture.
+  Verify the late inverter receipt remains valid at issue, original source
+  clocks and 25 confirmed conditioning points, and complete retention before
+  issue. Record 9.828-second early phase and 0.843-second late phase under the
+  original ten-second allowances; do not call this sustained capacity acceptance.
+- [x] Verify the original selected native model constructs with unchanged
+  artifact/scientific runtime; record the 71-source physical decoder's nine
+  differences from the retained selected source stage and preserve its pending
+  admission status. Fourteen intake/numeric-budget checks pass separately.
+- [ ] Reconcile/admit actual physical decoder sources, cold-package and qualify
+  the entire graph's genuine publication/replay/interruption recovery, establish
+  sustained headroom/retention and migrate/retire operational ownership. Complete
+  every remaining original revision-4 requirement.
+
+Exact source/test/live distinctions and limits are in
+`staged-acquisition-qualification-2026-11-02.md`. Production is unchanged.
