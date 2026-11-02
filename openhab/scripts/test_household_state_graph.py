@@ -3,6 +3,46 @@ from household.forecast_graph import evaluate_forecast_products
 from household.forecast_views import summarize_forecast
 from household.forecast_contracts import seal_product,seal_bundle,validate_forecast_bundle
 class Graph(unittest.TestCase):
+    def test_post_inference_guard_failure_aborts_without_caching(self):
+        for error in (ValueError('source changed'), ArithmeticError('deadline refused')):
+            with self.subTest(error=type(error).__name__):
+                calls=[];cache={}
+                def evaluate(inputs):
+                    calls.append('weather');return 2
+                def guard():
+                    if calls:raise error
+                models={'weather':{'model_id':'w','dependencies':[],'evaluate':evaluate}}
+                with self.assertRaises(type(error)) as caught:
+                    evaluate_forecast_products(selected_inputs={},initial_state={},
+                        scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},
+                        models=models,cache=cache,guard=guard)
+                self.assertIs(caught.exception,error)
+                self.assertEqual(calls,['weather']);self.assertEqual(cache,{})
+
+    def test_failed_inference_still_checks_publication_guard(self):
+        calls=[];failure=ValueError('publication expired')
+        def evaluate(inputs):
+            calls.append('weather');raise ValueError('weather unavailable')
+        def guard():
+            if calls:raise failure
+        with self.assertRaises(ValueError) as caught:
+            evaluate_forecast_products(selected_inputs={},initial_state={},
+                scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},
+                models={'weather':{'model_id':'w','dependencies':[],'evaluate':evaluate}},cache={},guard=guard)
+        self.assertIs(caught.exception,failure)
+
+    def test_model_failure_only_withholds_its_descendants(self):
+        calls=[]
+        def unavailable(inputs):raise ValueError('thermal input unavailable')
+        models={'thermal':{'model_id':'t','dependencies':[],'evaluate':unavailable},
+            'thermal_advice':{'model_id':'a','dependencies':['thermal'],'evaluate':lambda d:calls.append('advice')},
+            'weather':{'model_id':'w','dependencies':[],'evaluate':lambda d:42}}
+        result=evaluate_forecast_products(selected_inputs={},initial_state={},
+            scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models=models,cache={},guard=lambda:None)['baseline']
+        self.assertEqual(result['thermal']['reason'],'model_evaluation_failed')
+        self.assertEqual(result['thermal_advice']['reason'],'required_dependency_unavailable')
+        self.assertEqual(result['weather']['value'],42);self.assertEqual(calls,[])
+
     def test_each_numeric_key_once_and_independent_replay_separate(self):
         calls=[];cache={}
         models={'pv':{'model_id':'pv1','dependencies':['weather'],'evaluate':lambda d:(calls.append(d) or 2)}}

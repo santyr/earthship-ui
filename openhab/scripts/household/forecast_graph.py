@@ -29,11 +29,16 @@ def evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,configu
                 if key not in cache:
                     if len(cache)>=1024:raise ValueError('bounded inference cache exhausted')
                     try:
-                        value=m['evaluate'](loads(canonical(dependencies)));guard()
+                        value=m['evaluate'](loads(canonical(dependencies)))
                         # Freeze results so a later adapter cannot edit cached ancestors.
-                        cache[key]=canonical({'value':value})
-                    except (ValueError,ArithmeticError) as error:
+                        encoded=canonical({'value':value})
+                    except (ValueError,ArithmeticError):
+                        # A model failure only withholds its descendants. Source,
+                        # deadline and admission refusals must abort the graph.
+                        guard()
                         outputs[name]={'status':'unavailable','reason':'model_evaluation_failed','value':None};continue
+                    guard()
+                    cache[key]=encoded
                 value=loads(cache[key])['value'];context[name]=value
                 outputs[name]={'status':'available','reason':None,'value':value,'numerical_key':key}
             if not progressed:raise ValueError('cyclic numerical graph refused')

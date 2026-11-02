@@ -184,3 +184,42 @@ the complete-field read (`journalctl --all`) and full verification are preserved
 separately. Ordinary source-only runtime is now proven for this geometry-deferred
 case. Actual sensor-fault behavior and independent-domain forecast selection
 remain distinct acceptance items.
+## Native clock provenance and inference guard follow-up
+
+The read-only OpenHAB persistence audit at 2026-11-02 09:48:46 UTC verified
+all ten retained query rows for each of the indoor, north-wall and outdoor
+temperature streams. The original receiver timestamps were 07:49:55.257582,
+07:49:55.781789 and 07:49:56.310128 UTC respectively; their values were 67.82,
+68.9 and 51.98 degrees F. Their source records carry receiver and persistence
+timestamps, but no sensor measurement timestamp. The adapter deliberately
+preserves `observed_at=null`. The typed physical fields therefore remain
+unavailable under the current complete-clock contract. This is a source-schema
+limitation, not evidence of failed sensors or absent OpenHAB history. Do not
+replace physical event time with reception or current acquisition time. A
+future receipt-based estimate must declare its own semantics and dependencies.
+
+The audit neither decoded a new historical forecast nor republished the old
+handoff. It used the existing restricted read-only OpenHAB database connection
+and bounded history reader. Exact original query hashes and the evidence are
+in `artifacts/shared-intake-recovery-20261102.local/NATIVE_CLOCK_PROVENANCE.json`.
+Eight required private handoff/owner/model/resource records were refreshed,
+with their previous bytes retained in the recorded backup directory. Natural
+source-only operation is now qualified only for the geometry-deferred case;
+fresh independent numerical release and physical sensor-fault qualification
+remain unproven.
+
+Review of the shared dependency graph found that its model-error handler also
+caught post-inference guard refusals. A last-node refusal could become an
+ordinary unavailable model result, and a failed model did not recheck the
+publication guard. The source repair evaluates/serializes the model inside the
+model-error boundary and runs the guard outside it, before cache admission.
+The failure path also rechecks the guard. An actual model failure still
+withholds only its descendants and preserves independent domain results.
+
+The pre-change regression failed with the missing failure-path refusal.
+After repair, 93 affected graph/state/analytics/projection/source-handoff tests
+and two guard-error subtests passed in 3.81 seconds under the existing bounded
+backend runner. This is source verification only: the immutable production
+publisher and native family have not been replaced for this change. Include
+the repair in the next cold-qualified publisher package. Logs are retained as
+`GRAPH_GUARD_BEFORE.log` and `GRAPH_GUARD_AFTER.log` beside the audit evidence.
