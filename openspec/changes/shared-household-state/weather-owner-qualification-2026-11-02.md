@@ -84,3 +84,55 @@ changed outer/nested original and exception-scope cleanup checks. A further 19
 restart/opportunity cases passed, preserving unknown-execution refusal, original
 deadlines and retained numerical restoration. These are source checks only;
 a new immutable package and genuine issue remain required.
+
+## Corrected actual capture; numerical opportunity remains unqualified
+
+Focused signed source `fcae317d85bc75c4ded8c32b16697d1ac9e6373d` is privately
+packaged at
+`artifacts/shared-independent-weather-custody-20261102.local/release-fcae317d85bc`.
+The enclosing artifact directory also contains earlier custody work; this new
+package, its `PACKAGE.json`, and the explicitly named reports below are distinct
+from that earlier source qualification. No prior evidence was replaced.
+
+The package pins 2,955 files. Its component profile SHA is
+`452588f9c88d9269addefd135aa401757d4f11abe535a25a64bfd82a88213100`;
+only the runtime pin changes around the original fitted PV artifact. The actual
+unchanged-release weather constructor and all eight selected models verify.
+All 22 intake cases pass from this cold package; the 19 source restart/opportunity
+checks also passed before packaging.
+
+The new 19:05:15 UTC issue retained its original input receipt at 19:05:13.148006;
+its final captured checkpoint returned at 19:05:13.936546. This proves the capture
+correction under genuine clocks. `CAPTURE_CHECKPOINT.json` binds the source pins,
+model/profile preservation and partial result; `CAPTURE_CLOCK_VERIFICATION.json`
+checks the original phase chain and actual preissue file-birth clocks.
+
+The numerical process subsequently hit its existing 90-second scope limit.
+The authoritative user journal identifies scope
+`earthship-job-91080abb5c5e4fb0989eed0ba883a2a0` reaching its runtime limit at
+19:06:25 UTC; its handle is terminal with exit 241. The private head remains
+`preparing`, and the public private-state pointer has no forecast. Execution
+outcome is unknown. Do not retry this issue, manufacture a result, raise a limit,
+or call this publication/replay/recovery qualification.
+
+Read-only guard diagnostics show approximately 1.70 ms for original-runtime
+verification, 2.28 ms for current-runtime hashing, 0.49 ms for resource checks,
+and 1.96 ms for decoding the frozen intake, per call in that measurement.
+The actual live `effective_selection` subprocess query costs about 5.45 ms.
+A separately labeled counterfactual exact replay of the already retained
+17:20 forecast passed again and counted 2,191 guard calls / 1,454 selection
+checks. It did not retry the interrupted 19:05 opportunity.
+
+The next correction must reduce repeated verification/process-launch overhead
+while preserving equally fresh original ownership/source checks, all deadlines,
+refusal latching and resource limits. Then repeat a new actual issue, cold replay,
+consumer acceptance and genuine process-death recovery. The prepared process-kill
+harness has not run. `ENERGY_WEATHER_QUALIFICATION.json` has not been issued;
+its verifier explicitly requires both a successful new issue and an actual
+process-kill recovery.
+
+Production remains on completed-input source `60caccabf064...`. No model or
+registry slot was consumed and no new operational source was selected. The full
+S00–S22 / Q01–Q34 / G0–G7 / H01–H06 objective remains active, including independent
+thermal preparation and all remaining migration, learning, scenario, capacity,
+retention, consumer-retirement and handoff gates.
