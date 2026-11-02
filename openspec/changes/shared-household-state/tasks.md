@@ -1255,3 +1255,13 @@ Details and immutable evidence references are in `healthy-preissue-handoff.md`
 and `admitted-load-kernel-continuity.md`. These advance the full original plan;
 they do not close S07/S08/S21/S22 or substitute private/counterfactual checks for
 operational, scientific or physical qualification.
+
+## Genuine independent energy and shared storage-grid correction
+
+- [x] Refresh an isolated focused writer from the verified composition/load changes, preserve every prior cold-package source pin and qualify the existing fitted PV artifact through a runtime-only private profile update. Preserve the native owner/learner, production writer, UI, model/admission bytes, timers, limits and 31-entry producer registry.
+- [x] Observe genuine 17:55:15 PV/demand publication and exact replay, plus a real fresh process that coalesces the committed issue with no forecast kernel calls or state/checkpoint changes. Retain the explicit storage refusal instead of promoting the partial path.
+- [x] Trace that refusal through the original immutable runtime and reproduce the second-15 calendar/elapsed-hour mismatch. Reuse the existing energy-preserving splitter for constant/profiled/raw storage, preserving PV values, the 576-step bound and closed-step/domain failure contracts. Verify the changed adapter on the actual retained facts as a separately labelled counterfactual.
+- [x] Sign/package focused source 1439eb6 with 2,953 source pins and unchanged fitted artifact, and qualify genuine 18:10:15 PV/demand/storage publication from preissue-retained inputs. Retain all five actual products, original numerical replay, real fresh-process coalescing and actual deployed-UI parser acceptance.
+- [x] Pass 170 affected cold-package checks across legacy worker/publication, numerical originals, checkpoint/recovery and storage/independence/horizon groups; preserve earlier failures and exact source/model/profile/index evidence separately.
+- [ ] Implement and qualify the released-weather-owner/coordinator boundary described in `weather-coordinator-runtime-boundary.md`, preserving actual original model/runtime/gate authority without constructor bypass or copied approval claims.
+- [ ] Complete independent thermal preparation, genuine interruption/recovery and paired operational migration, sustained capacity and complete ownership/retention, scenarios/advice/learning/consumer retirement, and all remaining full revision-4 acceptance/handoff requirements. The independent writer is not operationally selected; production remains on the documented temporary completed-input mode.
