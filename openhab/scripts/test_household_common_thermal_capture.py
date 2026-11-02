@@ -123,3 +123,10 @@ def test_common_raw_collection_alarm_cannot_be_swallowed_or_renewed(tmp_path,mon
             remaining=lambda:.04,guard=lambda:None)
     assert backend.calls==0 and signal.getsignal(signal.SIGALRM)==previous
     assert signal.getitimer(signal.ITIMER_REAL)==(0.,0.)
+
+
+@pytest.mark.parametrize('remaining',[0.,-1.,float('nan'),float('inf')])
+def test_numeric_thermal_source_budget_is_not_an_admission_boolean(source_context,remaining):
+    from test_household_thermal_inputs import freeze
+    with pytest.raises(ValueError,match='budget unavailable'):
+        freeze(source_context,guard=lambda:remaining)
