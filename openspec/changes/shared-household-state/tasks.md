@@ -1102,3 +1102,11 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Complete publication-release ordinary prior/forward recovery (01:15:58–01:16:23 and 01:20:59–01:21:27 UTC, both exit zero), exact forward config/source/protected-setting readback and preservation of all 6,102 historical immutable originals/978,243,881 bytes. Keep the release selected.
 - [x] Semantically map 18 S14/S18/S19 named contracts to actual source assertions with explicit fixture/physical/scientific limits. Add fresh projection non-evaluation/full-parent-ID checks, verify rejected BMS/control/forecast writes issue no request and exercise known derived Float context through the full nominal multiday graph without future phase/completion invention. Pass all 70 reviewed checks; preserve the missing-dependency fixture refusal separately.
 - [ ] Complete the remaining semantic mappings and actual implementation/runtime evidence; qualified taper propagation and full S14/S18/S19 task scope remain unproven. Continue full owner/lifecycle/consumer/experiment/scenario/horizon/advice/retirement and S00–S22 handoff acceptance.
+
+
+## Typed inputs and completion provenance
+
+- [x] Inspect adapter and normalized-field ownership before changing epoch schemas; strengthen zone value/identity/unit, actual unknown physical shade position and immutable hardware-epoch assertions.
+- [x] Reproduce acceptance of wrong/unknown-bank completion and impossible receipt clock ordering against the exact previous module; require matching known current bank and ordered native clocks, preserving valid completion and independent phase/direction.
+- [x] Pass 76 related typed snapshot/charge/native mapper/model-input/historical evidence/accounting tests plus 17 subtests under existing limits; retain original source, reproducible failures, final logs and source pins separately from deployment evidence.
+- [ ] Complete remaining S01–S04 source binding, physical/runtime completion/sentinel qualification and full plan acceptance; this helper-only source fix is not a deployed completion model or physical capacity result.

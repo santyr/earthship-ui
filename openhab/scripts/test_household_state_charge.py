@@ -30,3 +30,34 @@ class Charge(unittest.TestCase):
                      dict(target='reported_soc',value=100,qualified=True,hardware_epoch='bank1',observed_at='2026-10-31T11:00:00Z',available_at='2026-10-31T11:00:00Z')]
             c=derive_charge_context(phase_evidence=e('float'),soc_evidence=e(100),battery_power_evidence=e(0),history=history,now='2026-10-31T12:00:00Z')
             self.assertIsNone(c['first_reported_100_at'])
+
+    def test_completion_requires_same_known_bank_epoch(self):
+        for epoch in ('bank2', None):
+            with self.subTest(epoch=epoch):
+                complete={**e(True),'hardware_epoch':epoch,'evidence_class':'verified_completion'}
+                c=derive_charge_context(phase_evidence=e('float'),soc_evidence=e(100),battery_power_evidence=e(0),completion_evidence=complete,now='2026-10-31T12:00:00Z')
+                self.assertEqual(c['completion'],'unknown')
+                self.assertIsNone(c['completion_eta_minutes'])
+        complete={**e(True),'evidence_class':'verified_completion'}
+        c=derive_charge_context(phase_evidence=e('float'),soc_evidence=e(100),battery_power_evidence=e(0),completion_evidence=complete,now='2026-10-31T12:00:00Z')
+        self.assertEqual(c['completion'],'confirmed')
+        c=derive_charge_context(phase_evidence=e('float'),soc_evidence={**e(100),'hardware_epoch':None},battery_power_evidence=e(0),completion_evidence=complete,now='2026-10-31T12:00:00Z')
+        self.assertEqual(c['completion'],'unknown')
+
+    def test_impossible_source_clock_order_cannot_confirm_completion(self):
+        complete={**e(True),'evidence_class':'verified_completion','available_at':'2026-10-31T11:58:00Z'}
+        c=derive_charge_context(phase_evidence=e('float'),soc_evidence=e(100),battery_power_evidence=e(0),completion_evidence=complete,now='2026-10-31T12:00:00Z')
+        self.assertEqual(c['completion'],'unknown')
+        for field in ('phase_evidence','soc_evidence','battery_power_evidence'):
+            with self.subTest(field=field):
+                inputs=dict(phase_evidence=e('absorption'),soc_evidence=e(100),battery_power_evidence=e(500))
+                inputs[field]['available_at']='2026-10-31T11:58:00Z'
+                c=derive_charge_context(**inputs,now='2026-10-31T12:00:00Z')
+                self.assertIsNone(c[dict(phase_evidence='phase',soc_evidence='reported_soc_pct',battery_power_evidence='terminal_power_w')[field]])
+
+    def test_expired_or_invalid_current_soc_cannot_bind_completion(self):
+        for changes in ({'value':None},{'qualified':False},{'valid_until':'2026-10-31T12:00:00Z'}):
+            with self.subTest(changes=changes):
+                complete={**e(True),'evidence_class':'verified_completion'}
+                c=derive_charge_context(phase_evidence=e('float'),soc_evidence={**e(100),**changes},battery_power_evidence=e(0),completion_evidence=complete,now='2026-10-31T12:00:00Z')
+                self.assertEqual(c['completion'],'unknown')

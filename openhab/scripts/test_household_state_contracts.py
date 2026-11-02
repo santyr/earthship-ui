@@ -18,12 +18,21 @@ class Contracts(unittest.TestCase):
     def test_two_zone_temperatures_keep_identity(self):
         fields=[normalize_observation(receipt(),field_spec=spec(),available_at=NOW),normalize_observation({**receipt(72),'source_id':'bed'},field_spec=spec('bed'),available_at=NOW)]
         s=snapshot(fields); self.assertEqual(len(s.to_dict()['fields']),2)
+        for entity,value in (('hall',70),('bed',72)):
+            actual=s.to_dict()['fields'][f'thermal/{entity}/temperature/sensor_location']
+            self.assertEqual(actual['value'],value)
+            self.assertEqual(actual['source_id'],entity)
+            self.assertEqual(actual['unit'],'degF')
         self.assertEqual(restore_shared_snapshot(s.to_dict()).snapshot_id,s.snapshot_id)
     def test_boolean_not_numeric(self):
         with self.assertRaises(ValueError):normalize_observation(receipt(True),field_spec=spec(),available_at=NOW)
     def test_unknown_position_is_not_closed(self):
-        f=normalize_observation({**receipt(None),'reason':'uncommissioned'},field_spec=spec(),available_at=NOW)
-        self.assertIsNone(f['value']);self.assertEqual(f['reason'],'uncommissioned')
+        shade={**spec(),'key':'thermal/front_shade/position/physical_feedback',
+               'unit':'percent','minimum':0,'maximum':100}
+        f=normalize_observation({**receipt(None),'reason':'uncommissioned'},field_spec=shade,available_at=NOW)
+        restored=restore_shared_snapshot(snapshot([f]).to_dict()).to_dict()['fields'][shade['key']]
+        self.assertIsNone(restored['value']);self.assertEqual(restored['reason'],'uncommissioned')
+        self.assertEqual(restored['status'],'unavailable');self.assertEqual(restored['unit'],'percent')
     def test_one_selected_owner_per_semantic_key(self):
         f=normalize_observation(receipt(),field_spec=spec(),available_at=NOW)
         with self.assertRaises(ValueError):snapshot([f,f])
@@ -34,8 +43,15 @@ class Contracts(unittest.TestCase):
         f=normalize_observation({**receipt(),'evidence_class':'autoupdate'},field_spec=spec(),available_at=NOW)
         self.assertIsNone(f['value']); self.assertEqual(f['reason'],'not_physical_observation')
     def test_sensor_epoch_change_preserved(self):
+        old=snapshot([normalize_observation(receipt(),field_spec=spec(),available_at=NOW)])
+        original=old.content
         f=normalize_observation(receipt(),field_spec={**spec(),'hardware_epoch':'h2'},available_at=NOW)
+        new=snapshot([f])
         self.assertEqual(f['hardware_epoch'],'h2')
+        self.assertNotEqual(old.snapshot_id,new.snapshot_id)
+        restored=restore_shared_snapshot(old.to_dict())
+        self.assertEqual(restored.content,original)
+        self.assertEqual(restored.to_dict()['fields'][f['key']]['hardware_epoch'],'h1')
     def test_detached_copy_and_digest(self):
         s=snapshot([]); v=s.to_dict();v['operating_context']['changed']=True
         self.assertNotIn('changed',s.to_dict()['operating_context'])
