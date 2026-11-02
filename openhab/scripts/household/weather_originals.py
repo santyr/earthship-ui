@@ -4,6 +4,8 @@ These objects share the existing state's archive quota and writer lock. They
 never create an OpenHAB emission or renew original forecast/model clocks.
 """
 import base64,gzip,io,os,secrets,fcntl,stat,shutil
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from hashlib import sha256
 from .codec import canonical,loads,identity
@@ -12,6 +14,7 @@ from .state_storage import entries,MAX_OBJECTS,recover_pending_links
 from household_observation import _private_file,_directory
 
 MAX_ORIGINAL=16*1024**2
+_INPUT_READS=ContextVar('household_retained_input_reads',default=None)
 FIELDS=set('schema evidence_id weather_id input_snapshot_id plan_receipt_sha256 native_forecast provider production production_available_by configuration_originals configuration_sha256s numerical_policy runtime_manifest automatic_actuation'.split())
 FIELDS_V2=(FIELDS-{'plan_receipt_sha256'})|{'source_receipt_sha256','source_receipt','input_snapshot','frozen_inputs','input_retention'}
 
@@ -87,9 +90,39 @@ def _retain_input_blob(frozen,*,store,clock_now,guard,maximum_store_bytes,schema
     finally:os.close(fd)
 
 
+@contextmanager
+def retained_input_reads():
+    """Reuse validated decoding inside one intake lease, never original reads.
+
+    Every access still reads and hashes the actual bytes and verifies their
+    inode/size/mtime/ctime signature. Only the pure validation of identical
+    decoded capsules is reused. Two capsules fit the existing input bounds;
+    exceptions and scope exit discard the entire cache.
+    """
+    if _INPUT_READS.get() is not None:
+        yield
+        return
+    token=_INPUT_READS.set({})
+    try:yield
+    finally:_INPUT_READS.reset(token)
+
+
+def _input_read_key(store,reference,kind):return kind,str(Path(store)),canonical(reference)
+
+
+def _remember_input(key,frozen):
+    cache=_INPUT_READS.get()
+    if cache is not None and len(cache)<2 and sum(len(v.content) for v in cache.values())+len(frozen.content)<=2*MAX_ORIGINAL:
+        cache[key]=frozen
+
+
 def read_weather_inputs(store,reference):
     from .cycle_weather import FrozenWeatherInputs
-    frozen=FrozenWeatherInputs(_read_input_blob(store,reference));validate_input_retention(reference,frozen)
+    raw=_read_input_blob(store,reference)
+    key=_input_read_key(store,reference,'weather');cache=_INPUT_READS.get()
+    frozen=None if cache is None else cache.get(key)
+    if frozen is None or frozen.content!=raw:frozen=FrozenWeatherInputs(raw)
+    validate_input_retention(reference,frozen);_remember_input(key,frozen)
     return frozen
 
 
@@ -118,10 +151,14 @@ def retain_forecast_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16
 
 def read_forecast_inputs(store,reference):
     from .source_handoff import FrozenForecastIntake
-    frozen=FrozenForecastIntake(_read_input_blob(store,reference))
+    raw=_read_input_blob(store,reference)
+    key=_input_read_key(store,reference,'forecast');cache=_INPUT_READS.get()
+    previous=None if cache is None else cache.get(key)
+    frozen=previous if previous is not None and previous.content==raw else FrozenForecastIntake(raw)
     _validate_input_retention(reference,frozen,schema='earthship-retained-forecast-inputs/v1')
     value=frozen.to_dict();weather=None if value['weather_retention'] is None else read_weather_inputs(store,value['weather_retention'])
-    frozen.validate_weather(weather)
+    if frozen is not previous:frozen.validate_weather(weather)
+    _remember_input(key,frozen)
     return frozen
 
 
