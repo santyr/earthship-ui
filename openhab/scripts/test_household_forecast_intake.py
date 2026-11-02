@@ -14,7 +14,7 @@ from household.weather_originals import read_forecast_inputs
 from test_frozen_cycle_weather_inputs import serving,cycle
 
 
-def intake(tmp_path,monkeypatch,*,native=None,producer=None,source_at=None):
+def intake(tmp_path,monkeypatch,*,native=None,producer=None,source_at=None,source_overrides=None):
     native=native or forecast(hours=24);origin=datetime.fromisoformat(native['origin'])
     source_at=source_at or origin
     private=snapshot(source_at);receipt=private.source_receipt;at=source_at-timedelta(seconds=1)
@@ -22,6 +22,7 @@ def intake(tmp_path,monkeypatch,*,native=None,producer=None,source_at=None):
         power_receipt=receipt,energy_configuration=private.energy_configuration.to_dict(),measured_weather=None,daily_energy_source=None,
         owner_source=None,policy_source=None,energy_persistence_source=None,load_topology_source=None,
         pv_system_source=None,solar_horizon_source=None,ac_load_source=None,owner_bindings={},automatic_actuation=False)
+    if source_overrides is not None:sources.update(source_overrides)
     document=seal(sources,producer=producer or dict(stage=str(tmp_path/'stage'),deployment_sha256='e'*64),code_revision=receipt['snapshot']['code_revision'],published_at=at.isoformat())
     source=tmp_path/'handoffs';retain(document,store=source,guard=lambda:None)
     item=read(source);now=[at];store=tmp_path/'shared'
@@ -213,7 +214,8 @@ def test_capture_miss_does_not_suppress_qualified_physical_facts(tmp_path,monkey
     assert result['independent_forecast_inputs']['status']=='unavailable'
 
 
-def test_existing_writer_opt_in_uses_selected_archive_and_keeps_models_disabled(tmp_path,monkeypatch):
+@pytest.mark.parametrize('prepare',[False,True])
+def test_existing_writer_opt_in_uses_selected_archive_and_keeps_models_disabled(tmp_path,monkeypatch,prepare):
     from hashlib import sha256
     from weather_learning.archive import Archive
     from weather_learning.native_forecast import _snapshot,_decode
@@ -240,10 +242,19 @@ def test_existing_writer_opt_in_uses_selected_archive_and_keeps_models_disabled(
     monkeypatch.setattr(household_cycle_pressure,'PublicationHeadroom',lambda:SimpleNamespace(check=lambda:None))
     def forbidden(*a,**kw):pytest.fail('completed thermal/model path entered during capture')
     monkeypatch.setattr(writer,'read_current_originals',forbidden);monkeypatch.setattr(writer,'seal',forbidden)
+    if prepare:
+        import household.state_publication as publication
+        commit=publication.publish_household_state
+        def publish(*a,**kw):
+            result=commit(*a,**kw);c.now[0]=c.origin+timedelta(seconds=1);return result
+        monkeypatch.setattr(publication,'publish_household_state',publish)
     result=writer.run(state=tmp_path/'calibrated',view=tmp_path/'view.json',profile_path=tmp_path/'missing-profile',profile_sha256='f'*64,
         observation_path=tmp_path/'observation.json',publish=True,shared_state_store=c.store,shared_state_revision='e'*40,
-        source_handoff_store=c.source,shared_independent_capture=True,clock=c.args['clock_now'])
+        source_handoff_store=c.source,shared_independent_capture=True,shared_independent_prepare=prepare,clock=c.args['clock_now'])
     assert result['status']=='source_state_published' and result['models_executed'] is False
     assert result['independent_forecast_inputs']['status']=='inputs_retained'
     assert read_forecast_inputs(c.store,result['independent_forecast_inputs']['retention']).to_dict()['handoff']==c.document
     assert not (tmp_path/'view.json').exists() and not (tmp_path/'observation.json').exists()
+    if prepare:
+        assert result['independent_forecast_preparation']['status']=='prepared'
+        assert result['independent_forecast_preparation']['forecast_published'] is False

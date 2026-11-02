@@ -27,6 +27,7 @@ class ProductionSelection:
         digest(expected_sha256)
         if not isinstance(site,Site) or not callable(clock) or not callable(guard):raise ValueError('explicit production owner context required')
         self.path=_path(str(path));self.raw=_read(self.path,131072);self._data=_json(self.raw);self.clock=clock;self.guard=guard
+        self._verification_refusal=None
         value=self._data
         if (sha256(self.raw).hexdigest()!=expected_sha256 or not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!=SCHEMA or
                 value['parallel_shadow_required'] is not False or value['automatic_actuation'] is not False or value['site']!=site.__dict__ or
@@ -69,12 +70,28 @@ class ProductionSelection:
     def models(self):return tuple((b,json.loads(canonical(a))) for b,a in self._models)
 
     def _selection(self):
-        self.guard()
+        return self._checked(self._verify_selection)
+
+    def _checked(self,operation):
+        if self._verification_refusal is not None:raise self._verification_refusal
+        try:return operation()
+        except Exception as error:
+            self._verification_refusal=error
+            raise
+
+    def _guard(self):
+        return self._checked(self.guard)
+
+    def _verify_selection(self):
+        self._guard()
         if _read(self.path,131072)!=self.raw:raise ValueError('reviewed production selection profile changed')
         for path,(raw,limit) in self._configuration_files.items():
             if _read(path,limit)!=raw:raise ValueError('selected production measurement configuration changed')
 
     def verify(self,product=None):
+        return self._checked(lambda:self._verify(product))
+
+    def _verify(self,product=None):
         self._selection()
         for path,(pin,limit) in self._files.items():
             if sha256(_read(path,limit)).hexdigest()!=pin:raise ValueError('original selected production model artifact changed')
@@ -119,7 +136,7 @@ class ProductionSelection:
         if source_reader is not None and not callable(source_reader):raise ValueError('explicit frozen source reader required')
         self.verify();contexts=dict(self.contexts if origin_contexts is None else origin_contexts,wind=wind_context(decision=decision))
         product=prepare_production_forecast(provider=provider,read_source=self.archive.read if source_reader is None else source_reader,contexts=contexts,models=self._models,
-            policy=self.policy,authorize=self.authorize,guard=self.guard)
+            policy=self.policy,authorize=self.authorize,guard=self._guard)
         body=product.to_dict();self._prepared=body['issue_sha256'];used={r['prediction']['admission_sha256'] for r in body['rows'] if r['prediction'] is not None}
         self._used_expiries={a['admission_sha256']:instant(a['valid_until']) for _,a in self._models if a['admission_sha256'] in used}
         self.verify(product);return product

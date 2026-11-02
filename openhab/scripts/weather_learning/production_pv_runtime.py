@@ -20,6 +20,8 @@ def runtime_manifest():
         'openhab/scripts/site_daylight.py','openhab/scripts/astro_geometry_series.py','openhab/scripts/household_native_geometry_prepare.py',
         'openhab/scripts/household_component_energy.py','openhab/scripts/component_household_files.py',
         'openhab/scripts/household/forecast_compute.py','openhab/scripts/household/forecast_graph.py',
+        'openhab/scripts/household/source_handoff.py','openhab/scripts/household/source_handoff_worker.py',
+        'openhab/scripts/household/energy_source_snapshot.py','openhab/scripts/household/weather_originals.py',
         'openhab/scripts/component_household_receipt.py','openhab/scripts/component_household_worker.py',
         'openhab/scripts/household/extended_pv.py','openhab/scripts/household/extended_pv_backbone.py','openhab/scripts/household/pv_original_capsule.py',
         'openhab/scripts/household_native_family.py',

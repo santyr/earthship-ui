@@ -75,8 +75,51 @@ retention and physical-state publication are exercised. No genuine source,
 deployment, physical forecast accuracy or action-effect claim follows from
 those fixtures. All jobs retain 256–768 MiB, 24 tasks and 90 seconds.
 
-Remaining work is numerical preparation after qualified original decoding,
-retained numerical-output/replay closure, one partial bundle committed by this
+The additional opt-in `--shared-independent-prepare` requires capture. After
+the actual source consumer qualifies the decoder and commits physical facts, it
+creates an immutable in-process qualification handle. Neither a caller boolean
+nor a retained input hash can substitute for this gate. The same captured
+weather/PV owners, model/configuration bytes and native calendar originals feed
+the existing numerical kernels under one guarded issue/cache. Preparation waits
+for the original issue and keeps the existing source and caller deadlines.
+No archive selection, provider collection or thermal descendant is introduced.
+
+The candidate retains original numerical completion clocks across repeat calls.
+Local weather calculation failure can leave capable energy products available;
+source, selected-owner and runtime verification failures latch for that owner
+and refuse preparation even when the immediate cause disappears. Both the
+registered weather-model owner and its common-cycle wrapper preserve the first
+verification refusal. A fresh verified owner is required for recovery.
+
+Preparation returns a private identified result, partial-bundle candidate and
+optional existing weather-original v2 evidence. These are currently held only
+in the writer opportunity: **numerical originals are not yet retained and the
+candidate forecast is not published**. A post-publication preparation failure
+preserves the confirmed physical-state result. The default source-only and
+capture-only paths still execute no models. Neither opt-in is enabled in the
+selected production writer.
+
+Preparation evidence in the same local artifact directory includes
+`INTAKE_PREPARATION_CORE_FINAL_2.log` (76 writer/intake/owner cases),
+`INTAKE_PREPARATION_FROZEN_FINAL.log` (30 frozen-weather cases),
+`INTAKE_PREPARATION_CUSTODY_A_FINAL.log` and
+`INTAKE_PREPARATION_CUSTODY_B.log` (all 15 existing custody cases), and
+`INTAKE_PREPARATION_ENERGY_FINAL.log` (55 energy/PV/preparation cases;
+four preparation cases overlap the core batch). The latter also proves that
+an actually admitted demand model cannot enter a capture predating its original
+availability. Fixtures use original identities and the actual selected kernels;
+native admission and historical filesystem clocks remain explicitly synthetic.
+The initial run refused group-writable checkout source files after they were
+added to the component manifest; their modes were corrected without weakening
+the source reader. Other retained failed iterations document a fixture's
+mismatched original snapshot identity and the retired same-owner recovery
+assertion. The source-only and original-decoder regressions remain separate
+from genuine production admission and deployment qualification.
+`INTAKE_PREPARATION_SOURCE_FINAL.log` passes all 33 source-only/original-child
+cases. Together these final batches cover 205 distinct checks under the
+unchanged 256–768 MiB, 24-task, 90-second job limits.
+
+Remaining work is retained numerical-output/replay closure, one partial bundle committed by this
 same owner, quota/lease/recovery qualification, measured genuine-input storage
 and deadline capacity, compatible cold packages/configurations, and ordinary
 runtime observations. The capture flag has not been enabled in production. The

@@ -166,14 +166,31 @@ class CycleWeather:
         self.verify()
 
     def verify(self):
-        self.guard()
+        return self._checked(self._verify)
+
+    def _checked(self,operation):
+        refusal=getattr(self,'_verification_refusal',None)
+        if refusal is not None:raise refusal
+        try:return operation()
+        except Exception as error:
+            self._verification_refusal=error
+            raise
+
+    def _verify(self):
+        self._guard()
         for path,(original,limit) in self.files.items():
             if _private_file(path,limit)!=original:raise ValueError('selected weather authority changed')
         for path,original in self.gates.items():
             if _private_file(path,1048576)!=original:raise ValueError('selected weather gate changed')
         self.owner.verify(self.product)
 
+    def _guard(self):
+        return self._checked(self.guard)
+
     def _input_authority(self):
+        return self._checked(self._verify_input_authority)
+
+    def _verify_input_authority(self):
         runtime=cycle_weather_runtime()
         if any(runtime.get(k)!=pin for k,pin in self.config['runtime_manifest'].items()):
             raise ValueError('selected weather runtime changed before freeze or preparation')
@@ -209,7 +226,7 @@ class CycleWeather:
         native_source=_snapshot(_decode(native_forecast['source_original']))
         sources={}
         for source in publication_sources(provider):
-            self.guard();pin=source['snapshot_sha256']
+            self._guard();pin=source['snapshot_sha256']
             sources[pin]=(native_source|{'snapshot_sha256':pin}) if pin==native_forecast['snapshot_sha256'] else self.archive.read(pin)
         self.verify()
         value=dict(schema=FROZEN_SCHEMA,**request,provider=provider.to_dict(),source_originals=sources,
@@ -238,7 +255,7 @@ class CycleWeather:
             return loads(canonical(prior))
         provider=_frozen_provider(value);contexts=_restore_origin_contexts(value['origin_contexts'])
         def source_reader(pin):
-            self.guard()
+            self._guard()
             if pin not in value['source_originals']:raise ValueError('uncaptured weather source refused')
             return loads(canonical(value['source_originals'][pin]))
         self.product=self.owner.prepare(origin,provider,origin_contexts=contexts,source_reader=source_reader)
