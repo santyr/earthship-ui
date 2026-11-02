@@ -120,11 +120,12 @@ def test_dst_horizon_is_elapsed_hours():
 
 
 def test_old_load_projection_is_unchanged_and_unsupported_horizons_refuse():
+    from household_ac_load_extension import project_load as extended
     _,source=case();profile=source['profile'];before=deepcopy(profile)
-    same=project_load(profile,origin=ORIGIN,now=ORIGIN+timedelta(seconds=1),horizon_hours=24)
+    same=extended(profile,origin=ORIGIN,now=ORIGIN+timedelta(seconds=1),horizon_hours=24)
     assert same==source['forecast'] and same['schema']=='earthship-ac-load-forecast/v1' and profile==before
     for horizon in (True,0,25,48,120):
-        with pytest.raises(ValueError):project_load(profile,origin=ORIGIN,now=ORIGIN,horizon_hours=horizon)
+        with pytest.raises(ValueError):extended(profile,origin=ORIGIN,now=ORIGIN,horizon_hours=horizon)
 
 
 def test_prefix_parity_and_original_input_custody():

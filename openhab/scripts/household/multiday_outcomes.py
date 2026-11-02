@@ -29,7 +29,7 @@ def outcome_runtime_manifest():
     import earthship_energy
     root=Path(__file__).resolve().parents[1]
     roots=['household/multiday_outcomes.py','household_snapshot.py','household_ac_load_window.py',
-        'household_ac_load_model.py','household_profiled_storage.py','household_pv_model.py','advisory_windows.py']
+        'household_ac_load_model.py','household_ac_load_extension.py','household_profiled_storage.py','household_pv_model.py','advisory_windows.py']
     paths={'openhab/scripts/'+str(p.relative_to(root)):p for p in _household_source_paths(roots,scripts=root)}
     companion=Path(earthship_energy.__file__).resolve().parent
     paths.update({'companion/earthship_energy/'+name:companion/name for name in

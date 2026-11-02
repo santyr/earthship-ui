@@ -20,7 +20,7 @@ def runtime_manifest():
     from household_snapshot import _household_source_paths,_read
     import earthship_energy
     root=Path(__file__).resolve().parents[1]
-    roots=['household/multiday_receipt.py','household_snapshot.py','household_ac_load_model.py',
+    roots=['household/multiday_receipt.py','household_snapshot.py','household_ac_load_model.py','household_ac_load_extension.py',
            'household_profiled_storage.py','household_pv_model.py','advisory_windows.py',
            'household_observation.py','household_ac_load_store.py','household_native_training.py']
     paths={'openhab/scripts/'+str(p.relative_to(root)):p for p in _household_source_paths(roots,scripts=root)}

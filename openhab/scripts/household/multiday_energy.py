@@ -56,6 +56,7 @@ def _summaries(storage,origin,cutoff):
 
 def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cutoff_soc_pct=None):
     from household_ac_load_model import project_load,replay_profile
+    from household_ac_load_extension import project_load as project_extended_load
     from household_profiled_storage import simulate_profiled_storage
     from .energy_configuration import PreparedEnergyConfiguration,project_energy_configuration
     if not isinstance(runtime_id,str) or not DIGEST.fullmatch(runtime_id):raise ValueError('pinned candidate runtime required')
@@ -120,7 +121,7 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
     selected=dict(profile=profile,original_load_assessment=near['assessed_at'],origin=bundle['origin'],pv_steps=steps,
         storage_initial=dict(initial_soc_pct=soc['initial_value'],nominal_bank_kwh=bank['nominal_usable_kwh']))
     models=dict(load=dict(model_id='existing_AC_profile_72h/v2',runtime_id=runtime_id,dependencies=['profile','origin','original_load_assessment'],
-        evaluate=lambda d:project_load(d['profile'],origin=clock(d['origin']),now=clock(d['original_load_assessment']),horizon_hours=72)),
+        evaluate=lambda d:project_extended_load(d['profile'],origin=clock(d['origin']),now=clock(d['original_load_assessment']),horizon_hours=72)),
         storage=dict(model_id='existing_nominal_profiled_storage_72h/v2',runtime_id=runtime_id,dependencies=['pv_steps','storage_initial','load'],
             evaluate=lambda d:simulate_profiled_storage(steps=d['pv_steps'],load_forecast=d['load'],**d['storage_initial'])))
     computed=evaluate_forecast_products(selected_inputs=selected,initial_state={},scenarios=[dict(scenario_id='baseline',inputs={})],
