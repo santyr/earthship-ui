@@ -5,6 +5,7 @@ short-forecast selection. Publication and immutable custody belong to the common
 state writer, not to this preparation object.
 """
 from datetime import timedelta
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from .codec import canonical,loads,identity
@@ -19,6 +20,103 @@ from weather_learning.config import Site
 from weather_learning.production_worker import FIELDS_V2,CONFIG_SCHEMA_V2,RELEASE_FIELDS_V2,RELEASE_SCHEMA_V2,GATES,_json,_path,runtime_manifest
 from weather_learning.production_selection import from_profile
 from weather_learning.selected_publication import load_selected_publication_forecast
+
+FROZEN_SCHEMA='earthship-frozen-cycle-weather-inputs/v1'
+FROZEN_FIELDS=set('schema inputs_id native_forecast provider source_originals origin_contexts inputs_available_by input_snapshot_id source_receipt_sha256 captured_at authority automatic_actuation'.split())
+FROZEN_MAX_BYTES=16*1024**2  # Existing private weather-original bound.
+
+
+def _restore_origin_contexts(bodies):
+    from weather_learning.probabilistic_issue import temperature_context
+    if not isinstance(bodies,dict) or not set(bodies)<={'temperature'}:raise ValueError('explicit optional frozen temperature context required')
+    result={}
+    for kind,body in bodies.items():
+        if not isinstance(body,dict) or set(body)!=set('kind sampled_at acquired_at sensor_epoch original context_sha256'.split()) or body['kind']!=kind:
+            raise ValueError('closed original temperature context required')
+        restored=temperature_context(body['original'],sampled_at=instant(body['sampled_at']),
+            acquired_at=instant(body['acquired_at']),sensor_epoch=body['sensor_epoch'])
+        if restored.to_dict()!=body:raise ValueError('frozen temperature context differs')
+        result[kind]=restored
+    return result
+
+
+def _frozen_provider(value):
+    try:return _rederive_frozen_provider(value)
+    except (KeyError,TypeError,AttributeError) as error:
+        raise ValueError('malformed frozen weather source contract') from error
+
+
+def _rederive_frozen_provider(value):
+    """Rederive only the captured originals, with no archive or latest pointer."""
+    from weather_learning.provider import publication_sources
+    from weather_learning.native_forecast import validate_native_forecast
+    native=value['native_forecast'];validate_native_forecast(native)
+    body=value['provider'];sources=value['source_originals']
+    if not isinstance(body,dict) or identity({k:v for k,v in body.items() if k!='provider_snapshot_sha256'})!=body.get('provider_snapshot_sha256'):
+        raise ValueError('identified frozen weather provider required')
+    from weather_learning.provider import ProviderSnapshot
+    provider=object.__new__(ProviderSnapshot);object.__setattr__(provider,'_raw',canonical(body))
+    if not isinstance(sources,dict) or len(sources)>2 or set(sources)!={s['snapshot_sha256'] for s in publication_sources(provider)}:
+        raise ValueError('complete frozen publication originals required')
+    for pin,source in sources.items():
+        if (not isinstance(source,dict) or source.get('snapshot_sha256')!=pin or
+                identity({k:v for k,v in source.items() if k!='snapshot_sha256'})!=pin):
+            raise ValueError('original frozen source identity differs')
+    class FrozenArchive:
+        def eligible_snapshot(self,known,target_end,*,required_variables):
+            if known!=instant(native['available_by']):raise ValueError('original weather selection cutoff required')
+            selected=body['source']
+            if selected is not None:return loads(canonical(sources[selected['snapshot_sha256']]))
+            reason=body['extended_reason']
+            if reason=='ARCHIVE_UNAVAILABLE':raise OSError('captured archive unavailability')
+            if reason=='INVALID_SOURCE':raise ValueError('captured source invalidity')
+            if reason!='NO_ELIGIBLE_SOURCE':raise ValueError('unknown original weather unavailability')
+            return None
+    rebuilt=load_selected_publication_forecast(FrozenArchive(),native_forecast=native)
+    if rebuilt.to_dict()!=body:raise ValueError('frozen provider differs from original sources')
+    return rebuilt
+
+
+@dataclass(frozen=True)
+class FrozenWeatherInputs:
+    content:bytes
+
+    def __post_init__(self):
+        if not isinstance(self.content,bytes) or not 1<=len(self.content)<=FROZEN_MAX_BYTES:raise ValueError('bounded frozen weather inputs required')
+        value=loads(self.content)
+        if (not isinstance(value,dict) or set(value)!=FROZEN_FIELDS or value['schema']!=FROZEN_SCHEMA or
+                value['automatic_actuation'] is not False or canonical(value)!=self.content or
+                identity({k:v for k,v in value.items() if k!='inputs_id'})!=value['inputs_id']):
+            raise ValueError('closed original frozen weather inputs required')
+        from .state_fields import DIGEST
+        if any(not isinstance(value[k],str) or not DIGEST.fullmatch(value[k]) for k in ('input_snapshot_id','source_receipt_sha256','inputs_id')):
+            raise ValueError('original frozen input dependencies required')
+        from weather_learning.native_forecast import validate_native_forecast
+        native=value['native_forecast'];validate_native_forecast(native)
+        known=instant(native['available_by']);origin=instant(native['origin'])
+        captured=instant(value['captured_at']);available=instant(value['inputs_available_by'])
+        if not known<=available<=captured<=origin:raise ValueError('weather inputs must be frozen before issue')
+        for context in _restore_origin_contexts(value['origin_contexts']).values():
+            if instant(context.to_dict()['acquired_at'])>available:raise ValueError('context unavailable at frozen cutoff')
+            context.quality_at(origin)
+        authority=value['authority']
+        if (not isinstance(authority,dict) or set(authority)!=set('configuration_sha256s gate_sha256s selected_profile_sha256 models runtime_manifest'.split()) or
+                not isinstance(authority['models'],list) or not 1<=len(authority['models'])<=12):
+            raise ValueError('captured selected weather authority required')
+        if not isinstance(authority['selected_profile_sha256'],str) or not DIGEST.fullmatch(authority['selected_profile_sha256']):
+            raise ValueError('original selected weather profile identity required')
+        for model in authority['models']:
+            if (not isinstance(model,dict) or set(model)!={'bundle_sha256','admission_sha256'} or
+                    any(not isinstance(pin,str) or not DIGEST.fullmatch(pin) for pin in model.values())):
+                raise ValueError('original frozen model/admission references required')
+        for name,limit in (('configuration_sha256s',3),('gate_sha256s',len(GATES)),('runtime_manifest',4096)):
+            refs=authority[name]
+            if (not isinstance(refs,dict) or len(refs)>limit or any(not isinstance(k,str) or not 1<=len(k)<=1024 or
+                    not isinstance(pin,str) or not DIGEST.fullmatch(pin) for k,pin in refs.items())):
+                raise ValueError('bounded original frozen authority references required')
+        _frozen_provider(value)
+
+    def to_dict(self):return loads(self.content)
 
 
 def cycle_weather_runtime():
@@ -74,6 +172,88 @@ class CycleWeather:
         for path,original in self.gates.items():
             if _private_file(path,1048576)!=original:raise ValueError('selected weather gate changed')
         self.owner.verify(self.product)
+
+    def _input_authority(self):
+        runtime=cycle_weather_runtime()
+        if any(runtime.get(k)!=pin for k,pin in self.config['runtime_manifest'].items()):
+            raise ValueError('selected weather runtime changed before freeze or preparation')
+        return dict(configuration_sha256s={str(p):sha256(original[0]).hexdigest() for p,(original,_) in self.files.items()},
+            gate_sha256s={str(p):sha256(original[0]).hexdigest() for p,original in self.gates.items()},
+            selected_profile_sha256=self.owner.profile_sha256,
+            models=[dict(bundle_sha256=b.to_dict()['bundle_sha256'],admission_sha256=a['admission_sha256']) for b,a in self.owner.models],
+            runtime_manifest=runtime)
+
+    def capture_inputs(self,*,native_forecast,origin_contexts,inputs_available_by,input_snapshot_id,source_receipt_sha256):
+        """Freeze already-selected inputs before issue, without model execution.
+
+        The caller supplies the same native weather and receipt context used by
+        the numerical cycle. This method never collects a sensor or substitutes
+        an independent short forecast. Persist the returned private capsule
+        through the existing owner before attempting later preparation.
+        """
+        from weather_learning.native_forecast import validate_native_forecast,_snapshot,_decode
+        from weather_learning.provider import publication_sources
+        from weather_learning.probabilistic_issue import OriginContext
+        self.verify();validate_native_forecast(native_forecast)
+        if native_forecast['site']!=self.owner.site.__dict__:raise ValueError('selected native weather site differs from the existing authority')
+        if (not isinstance(origin_contexts,dict) or not set(origin_contexts)<={'temperature'} or
+                any(not isinstance(c,OriginContext) or c.to_dict()['kind']!=kind for kind,c in origin_contexts.items())):
+            raise ValueError('explicit existing origin contexts required')
+        request=dict(native_forecast=native_forecast,origin_contexts={k:c.to_dict() for k,c in origin_contexts.items()},
+            inputs_available_by=inputs_available_by,input_snapshot_id=input_snapshot_id,source_receipt_sha256=source_receipt_sha256)
+        if getattr(self,'_captured_inputs',None) is not None:
+            if any(self._captured_inputs.to_dict()[k]!=v for k,v in request.items()):raise ValueError('one original weather capture per owner required')
+            return self._captured_inputs
+        if self.clock()>instant(native_forecast['origin']):raise ValueError('weather selection after issue refused')
+        provider=load_selected_publication_forecast(self.archive,native_forecast=native_forecast)
+        native_source=_snapshot(_decode(native_forecast['source_original']))
+        sources={}
+        for source in publication_sources(provider):
+            self.guard();pin=source['snapshot_sha256']
+            sources[pin]=(native_source|{'snapshot_sha256':pin}) if pin==native_forecast['snapshot_sha256'] else self.archive.read(pin)
+        self.verify()
+        value=dict(schema=FROZEN_SCHEMA,**request,provider=provider.to_dict(),source_originals=sources,
+            captured_at=self.clock().isoformat(),authority=self._input_authority(),automatic_actuation=False)
+        value['inputs_id']=identity(value)
+        frozen=FrozenWeatherInputs(canonical(value))
+        self.verify()
+        if self.clock()>instant(native_forecast['origin']):raise ValueError('weather freeze completed after issue')
+        self._captured_inputs=frozen
+        return frozen
+
+    def prepare_inputs(self,frozen):
+        """Prepare capable weather from frozen inputs without a thermal plan.
+
+        This returns private preparation, not a publication receipt. Serving and
+        retention still belong to the existing common writer. A changed selected
+        authority is a refusal, never permission to substitute newer models.
+        """
+        if not isinstance(frozen,FrozenWeatherInputs):raise ValueError('original frozen weather inputs required')
+        self.verify();value=frozen.to_dict();origin=instant(value['native_forecast']['origin'])
+        if not origin<=self.clock()<origin+timedelta(seconds=85):raise ValueError('original weather publication opportunity elapsed or future')
+        if value['authority']!=self._input_authority():raise ValueError('frozen selected weather authority changed')
+        prior=getattr(self,'_prepared_inputs',None)
+        if prior is not None:
+            if prior['inputs_id']!=value['inputs_id']:raise ValueError('one frozen weather preparation per owner required')
+            return loads(canonical(prior))
+        provider=_frozen_provider(value);contexts=_restore_origin_contexts(value['origin_contexts'])
+        def source_reader(pin):
+            self.guard()
+            if pin not in value['source_originals']:raise ValueError('uncaptured weather source refused')
+            return loads(canonical(value['source_originals'][pin]))
+        self.product=self.owner.prepare(origin,provider,origin_contexts=contexts,source_reader=source_reader)
+        self.verify();computed=self.clock().isoformat()
+        view=build_weather_view(provider=provider,native_forecast=value['native_forecast'],production=self.product,
+            production_available_by=value['inputs_available_by'],input_snapshot_id=value['input_snapshot_id'],
+            computed_at=computed,available_at=computed,valid_until=(origin+timedelta(minutes=15)).isoformat(),compact_lineage=True)
+        prepared=dict(schema='earthship-independent-weather-preparation/v1',inputs_id=value['inputs_id'],
+            input_snapshot_id=value['input_snapshot_id'],source_receipt_sha256=value['source_receipt_sha256'],
+            weather=view,production=self.product.to_dict(),automatic_actuation=False)
+        prepared['preparation_id']=identity(prepared)
+        self.verify()
+        if not origin<=self.clock()<origin+timedelta(seconds=85):raise ValueError('original weather preparation completed outside opportunity')
+        self._prepared_inputs=loads(canonical(prepared))
+        return loads(canonical(prepared))
 
     def prepare(self,record,*,producer_revision):
         self.verify();doc=record['inputs']['snapshot']
