@@ -37,10 +37,10 @@ common-cycle freezing/recovery/latching cases to the coordinator owner, using
 the genuine original constructor and registered model fixtures. Preserve all
 negative model/profile/runtime/future-source tests and one-shot refusal tests.
 
-- [ ] Implement the ownership boundary without changing model kernels or gates.
+- [x] Implement the ownership boundary without changing model kernels or gates.
 - [ ] Verify original owner source identity and actual configuration/profile/
   release/model/admission byte preservation.
-- [ ] Verify common-cycle frozen preparation, failure latching and restore
+- [x] Verify common-cycle frozen preparation, failure latching and restore
   without inference, plus original direct-owner model checks.
 - [ ] Construct the actual common weather owner against the unchanged live
   release, with no constructor/gate monkeypatching or new release grant.
@@ -50,7 +50,25 @@ negative model/profile/runtime/future-source tests and one-shot refusal tests.
   retention/ownership, scenarios, learning, consumer retirement and every
   remaining revision-4 gate before operational selection or final completion.
 
-This is an implementation design, not an implemented or qualified result.
+The source implementation preserves the released owner file byte for byte
+(`d1d8a1b8ff5aab8322f64792bff053567a48222c3951920b3bcb11d60156c617`).
+`CycleProductionSelection` invokes its actual constructor, and the existing
+cycle runtime pins the subclass. It also refuses standalone issue retention;
+only common-store publication can issue the prepared shared weather result.
+Direct core-owner tests remain on the released factory. Only common-cycle
+freezing, latching and restoration cases use the coordinated factory.
+
+Source checks pass 16 owner/recovery cases, 15 independent-custody cases and 41
+frozen-input/common-custody cases. Evidence is retained under
+`artifacts/shared-weather-coordinator-20261102.local/`. The first actual live
+constructor probe correctly refused the integration tree's newer UTC timer
+template, the sole remaining released-runtime difference. Preserve that source
+change in integration and perform the actual constructor qualification from the
+focused writer's original released-file closure. Do not alter the live UTC
+timer overrides or weaken the runtime predicate to make that probe pass.
+
+Actual unchanged-release construction and genuine issue qualification remain
+unproven at this checkpoint.
 Production remains on its verified completed-input writer mode. The independent
 energy strand is private-qualified; the remaining weather and thermal work must
 not be hidden by promoting its partial bundle into production.

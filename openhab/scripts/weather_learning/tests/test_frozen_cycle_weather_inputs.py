@@ -6,7 +6,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 import pytest
 from test_production_forecast import serving, original, NOW
-from test_production_selection import selected, load
+from test_production_selection import selected, load_shared as load
 from learning_fixtures import SITE, receipt, EPOCH
 from household.codec import canonical, identity
 from household.cycle_weather import CycleWeather, FrozenWeatherInputs

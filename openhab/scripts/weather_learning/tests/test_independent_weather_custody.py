@@ -7,7 +7,7 @@ from datetime import timedelta
 from hashlib import sha256
 import pytest
 from test_production_forecast import serving, original, NOW
-from test_production_selection import selected, load
+from test_production_selection import selected, load_shared as load
 from test_frozen_cycle_weather_inputs import cycle
 from learning_fixtures import SITE, EPOCH
 from test_household_capabilities import originals

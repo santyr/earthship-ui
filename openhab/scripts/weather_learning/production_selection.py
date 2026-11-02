@@ -27,7 +27,6 @@ class ProductionSelection:
         digest(expected_sha256)
         if not isinstance(site,Site) or not callable(clock) or not callable(guard):raise ValueError('explicit production owner context required')
         self.path=_path(str(path));self.raw=_read(self.path,131072);self._data=_json(self.raw);self.clock=clock;self.guard=guard
-        self._verification_refusal=None
         value=self._data
         if (sha256(self.raw).hexdigest()!=expected_sha256 or not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!=SCHEMA or
                 value['parallel_shadow_required'] is not False or value['automatic_actuation'] is not False or value['site']!=site.__dict__ or
@@ -70,28 +69,12 @@ class ProductionSelection:
     def models(self):return tuple((b,json.loads(canonical(a))) for b,a in self._models)
 
     def _selection(self):
-        return self._checked(self._verify_selection)
-
-    def _checked(self,operation):
-        if self._verification_refusal is not None:raise self._verification_refusal
-        try:return operation()
-        except Exception as error:
-            self._verification_refusal=error
-            raise
-
-    def _guard(self):
-        return self._checked(self.guard)
-
-    def _verify_selection(self):
-        self._guard()
+        self.guard()
         if _read(self.path,131072)!=self.raw:raise ValueError('reviewed production selection profile changed')
         for path,(raw,limit) in self._configuration_files.items():
             if _read(path,limit)!=raw:raise ValueError('selected production measurement configuration changed')
 
     def verify(self,product=None):
-        return self._checked(lambda:self._verify(product))
-
-    def _verify(self,product=None):
         self._selection()
         for path,(pin,limit) in self._files.items():
             if sha256(_read(path,limit)).hexdigest()!=pin:raise ValueError('original selected production model artifact changed')
@@ -126,42 +109,18 @@ class ProductionSelection:
             # Configuration/owner changes still fail globally after this scope.
             self._selection()
 
-    def prepare(self,decision,provider,*,origin_contexts=None,source_reader=None):
+    def prepare(self,decision,provider,*,origin_contexts=None):
         # A common cycle can pass its already-acquired immutable observation.
         # No second database read or new acquisition clock is necessary.
         from .probabilistic_issue import OriginContext
         if origin_contexts is not None and (not isinstance(origin_contexts,dict) or not set(origin_contexts)<={'temperature'} or
                 any(not isinstance(c,OriginContext) or c.to_dict()['kind']!=kind for kind,c in origin_contexts.items())):
             raise ValueError('explicit original cycle temperature contexts required')
-        if source_reader is not None and not callable(source_reader):raise ValueError('explicit frozen source reader required')
         self.verify();contexts=dict(self.contexts if origin_contexts is None else origin_contexts,wind=wind_context(decision=decision))
-        product=prepare_production_forecast(provider=provider,read_source=self.archive.read if source_reader is None else source_reader,contexts=contexts,models=self._models,
-            policy=self.policy,authorize=self.authorize,guard=self._guard)
-        self._remember_preparation(product)
-        self.verify(product);return product
-
-    def _remember_preparation(self,product):
-        body=product.to_dict();used={r['prediction']['admission_sha256'] for r in body['rows'] if r['prediction'] is not None}
-        if not used<={a['admission_sha256'] for _,a in self._models}:raise ValueError('original selected prediction admission required')
-        self._prepared=body['issue_sha256']
+        product=prepare_production_forecast(provider=provider,read_source=self.archive.read,contexts=contexts,models=self._models,
+            policy=self.policy,authorize=self.authorize,guard=self.guard)
+        body=product.to_dict();self._prepared=body['issue_sha256'];used={r['prediction']['admission_sha256'] for r in body['rows'] if r['prediction'] is not None}
         self._used_expiries={a['admission_sha256']:instant(a['valid_until']) for _,a in self._models if a['admission_sha256'] in used}
-
-    def restore_preparation(self,body):
-        """Restore verification of a retained product, without running a model.
-
-        Numerical custody validation belongs to the common writer. This method
-        binds the original selected artifact/admission set and used expiries;
-        it grants no new issue, selection or publication authority.
-        """
-        from .production_forecast import ProductionForecast,SCHEMA
-        self.verify()
-        if (not isinstance(body,dict) or body.get('schema')!=SCHEMA or body.get('issued') is not False or
-                body.get('automatic_actuation') is not False or body.get('issue_sha256')!=identity({k:v for k,v in body.items() if k!='issue_sha256'}) or
-                body.get('model_originals')!={b.to_dict()['bundle_sha256']:b.to_dict() for b,_ in self._models} or
-                body.get('admissions')!={b.to_dict()['bundle_sha256']:a for b,a in self._models}):
-            raise ValueError('original selected weather preparation required')
-        product=object.__new__(ProductionForecast);object.__setattr__(product,'_raw',canonical(body))
-        self._remember_preparation(product)
         self.verify(product);return product
 
     def retain(self,product,provider,attempt,result):

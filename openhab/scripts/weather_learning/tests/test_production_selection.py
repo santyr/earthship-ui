@@ -39,11 +39,17 @@ def selected(serving,tmp_path):
  return path,profile,state
 
 
-def load(serving,selected,**kwargs):
+def load(serving,selected,*,selection_factory=None,**kwargs):
  from weather_learning.production_selection import from_profile
  from hashlib import sha256
  path,profile,state=selected
- return from_profile(path,expected_sha256=sha256(path.read_bytes()).hexdigest(),archive=serving['read_source'].__self__,site=SITE,clock=lambda:NOW,guard=lambda:None,**kwargs)
+ factory=from_profile if selection_factory is None else selection_factory
+ return factory(path,expected_sha256=sha256(path.read_bytes()).hexdigest(),archive=serving['read_source'].__self__,site=SITE,clock=lambda:NOW,guard=lambda:None,**kwargs)
+
+
+def load_shared(serving,selected,**kwargs):
+ from household.cycle_weather import from_profile
+ return load(serving,selected,selection_factory=from_profile,**kwargs)
 
 
 def test_reviewed_profile_preflight_is_readonly_and_serves_only_its_registered_models(serving,selected):
@@ -57,13 +63,29 @@ def test_reviewed_profile_preflight_is_readonly_and_serves_only_its_registered_m
  assert not (state.root/'production-current.json').exists() and not (state.root/'production-issues').exists()
 
 
+def test_shared_owner_keeps_real_constructor_checks_and_cannot_emit_standalone(serving,selected):
+ from hashlib import sha256
+ from household.cycle_weather import CycleProductionSelection
+ from weather_learning.production_selection import ProductionSelection
+ path,profile,state=selected;before={p:p.read_bytes() for p in state.root.rglob('*') if p.is_file()}
+ with pytest.raises(ValueError):
+  CycleProductionSelection(path,expected_sha256='f'*64,archive=serving['read_source'].__self__,site=SITE,clock=lambda:NOW,guard=lambda:None)
+ runtime=load_shared(serving,selected)
+ assert isinstance(runtime,ProductionSelection)
+ product=runtime.prepare(NOW,serving['provider'])
+ with pytest.raises(ValueError,match='shared state owner'):runtime.retain(product,serving['provider'],None,None)
+ assert before=={p:p.read_bytes() for p in state.root.rglob('*') if p.is_file()}
+ assert sha256(path.read_bytes()).hexdigest()==runtime.profile_sha256
+
+
 def test_retained_preparation_restores_used_expiry_guards_without_inference(serving,selected,monkeypatch):
- runtime=load(serving,selected)
+ runtime=load_shared(serving,selected)
  runtime.capture_contexts(temperature_reader=lambda at,policy,epoch:receipt(at,epoch=epoch))
  product=runtime.prepare(NOW,serving['provider']);expiries=dict(runtime._used_expiries);assert expiries
- fresh=load(serving,selected)
+ fresh=load_shared(serving,selected)
  def forbidden(*a,**kw):pytest.fail('inference while restoring verification')
  monkeypatch.setattr('weather_learning.production_selection.prepare_production_forecast',forbidden)
+ monkeypatch.setattr('household.cycle_weather.prepare_production_forecast',forbidden)
  restored=fresh.restore_preparation(product.to_dict())
  assert restored.to_dict()==product.to_dict() and fresh._used_expiries==expiries
  fresh.clock=lambda:min(expiries.values())
@@ -71,25 +93,25 @@ def test_retained_preparation_restores_used_expiry_guards_without_inference(serv
 
 
 def test_retained_preparation_cannot_change_original_selected_models(serving,selected):
- runtime=load(serving,selected);product=runtime.prepare(NOW,serving['provider']);body=product.to_dict()
+ runtime=load_shared(serving,selected);product=runtime.prepare(NOW,serving['provider']);body=product.to_dict()
  body['admissions']={};body['issue_sha256']=identity({k:v for k,v in body.items() if k!='issue_sha256'})
- with pytest.raises(ValueError,match='original selected'):load(serving,selected).restore_preparation(body)
+ with pytest.raises(ValueError,match='original selected'):load_shared(serving,selected).restore_preparation(body)
 
 
 def test_changed_profile_or_model_capsule_is_refused_before_transport(serving,selected):
- runtime=load(serving,selected);path,profile,state=selected
+ runtime=load_shared(serving,selected);path,profile,state=selected
  runtime.capture_contexts(temperature_reader=lambda at,policy,epoch:receipt(at,epoch=epoch));product=runtime.prepare(NOW,serving['provider'])
  old=path.read_bytes();path.write_bytes(old+b'\n')
  with pytest.raises(ValueError,match='selection|profile'):runtime.verify(product)
  path.write_bytes(old)
  with pytest.raises(ValueError,match='selection|profile'):runtime.verify(product)
- runtime=load(serving,selected)
+ runtime=load_shared(serving,selected)
  artifact=next((state.root/'production-models').glob('*.json'));artifact.write_bytes(artifact.read_bytes()+b'\n')
  with pytest.raises(ValueError,match='artifact|model'):runtime.verify()
 
 
 def test_one_shot_guard_refusal_is_latched_inside_context_preparation(serving,selected):
- runtime=load(serving,selected);failure=ValueError('one shot source refusal');calls=[];armed=[False]
+ runtime=load_shared(serving,selected);failure=ValueError('one shot source refusal');calls=[];armed=[False]
  def guard():
   if armed[0]:
    armed[0]=False;calls.append(True);raise failure
@@ -155,7 +177,7 @@ def test_common_cycle_can_supply_original_context_without_another_acquisition(se
 
 
 def test_frozen_source_reader_is_used_without_archive_access(serving,selected,monkeypatch):
- runtime=load(serving,selected)
+ runtime=load_shared(serving,selected)
  provider=serving['provider'];pin=provider.to_dict()['source']['snapshot_sha256']
  original=serving['read_source'](pin);calls=[]
  expected=runtime.prepare(NOW,provider,origin_contexts={}).to_dict()
