@@ -62,12 +62,19 @@ class ForecastIntakePreparation:
         self.publication_owner=publication_owner;self.clock=clock_now;self._capture=None;self._selections={}
         self._runtime=None
         self._prepared=None;self._bundle=None;self._weather_evidence=None;self._qualified=None
+        self._checkpoint=None;self._physical_state_id=None;self._store=None;self._maximum=None
+        self.recovered_preparation=False
 
     def capture(self,item,**arguments):
         if self._capture is not None:
             if self._capture[0].to_dict()['handoff']!=item['document']:raise ValueError('one original forecast intake required')
             return self._capture
         from weather_learning.production_pv_runtime import runtime_manifest
+        from .forecast_opportunity import read_for_input
+        previous=read_for_input(arguments['store'],item['document'])
+        if previous is not None:
+            self._restore_capture(item,previous,**arguments)
+            return self._capture
         runtime=runtime_manifest()
         captured=capture_selected_inputs(item,selection_context=self._selections,**arguments)
         if runtime_manifest()!=runtime:raise ValueError('independent runtime changed during original capture')
@@ -82,6 +89,72 @@ class ForecastIntakePreparation:
         self._runtime=runtime_manifest()
         self._capture=captured
         self._selections=dict(weather_owner=weather_owner,component_owner=component_owner,verify_bindings=verify_bindings)
+
+    def _restore_capture(self,item,checkpoint,**arguments):
+        from hashlib import sha256
+        from pathlib import Path
+        from .codec import loads
+        from .weather_originals import read_weather_inputs,read_weather_original
+        from .forecast_originals import read_original
+        from .cycle_weather import CycleWeather
+        from weather_learning.production_pv_runtime import ComponentOwner,runtime_manifest
+        from household_observation import _private_file
+        pin,record,frozen=checkpoint;data=frozen.to_dict();selected=arguments['selected'];bindings={}
+        if clock(record['recorded_at'])>clock(self.clock().isoformat()):raise ValueError('future recovered forecast checkpoint refused')
+        def original(path,maximum):
+            path=Path(path);raw=_private_file(path,maximum);bindings[path]=(raw,maximum);return loads(raw[0])
+        def verify_bindings():
+            if any(_private_file(p,maximum)!=raw for p,(raw,maximum) in bindings.items()):raise ValueError('recovered selected intake configuration changed')
+        def guard():arguments['guard']();unchanged(item);verify_bindings()
+        if selected!=item['document']['producer'] or arguments['producer_revision']!=data['input_snapshot']['code_revision']:
+            raise ValueError('same original recovered writer selection required')
+        if record['runtime_manifest']!=runtime_manifest():raise ValueError('original recovered forecast runtime required')
+        stage=Path(selected['stage']);deployment=original(stage/'deployment.json',262144)
+        if sha256(bindings[stage/'deployment.json'][0][0]).hexdigest()!=selected['deployment_sha256']:raise ValueError('recovered native deployment differs')
+        cycle=original(stage/'cycle.json',8192)
+        if sha256(bindings[stage/'cycle.json'][0][0]).hexdigest()!=deployment['cycle_sha256']:raise ValueError('recovered native cycle differs')
+        original(cycle['forecast_config'],8192)
+        if sha256(bindings[Path(cycle['forecast_config'])][0][0]).hexdigest()!=deployment['original_bindings'].get(cycle['forecast_config']):
+            raise ValueError('recovered native configuration differs')
+        selection=data['component_selection'];component=None
+        if selection is not None:
+            if (str(arguments['profile_path'])!=selection['profile_path'] or
+                    arguments['profile_sha256']!=sha256(selection['profile_raw'].encode()).hexdigest()):raise ValueError('original recovered component profile required')
+            component=ComponentOwner(arguments['profile_path'],expected_sha256=arguments['profile_sha256'],clock=self.clock,guard=guard)
+            if component.raw.decode()!=selection['profile_raw'] or component.model_raw.decode()!=selection['model_raw']:raise ValueError('original recovered component bytes differ')
+        weather=None;weather_owner=None
+        if data['weather_retention'] is not None:
+            if arguments['weather_config'] is None:raise ValueError('original recovered weather owner required')
+            weather=read_weather_inputs(arguments['store'],data['weather_retention'])
+            weather_owner=CycleWeather(arguments['weather_config'],clock=self.clock,guard=guard)
+            if weather_owner._input_authority()!=weather.to_dict()['authority']:raise ValueError('original recovered weather authority differs')
+        guard();self.adopt((frozen,record['input_retention'],weather),weather_owner=weather_owner,component_owner=component,verify_bindings=verify_bindings)
+        self._checkpoint=(pin,record)
+        if record['phase']=='prepared':
+            from .state_contracts import validate_household_state,MAX_STATE_BYTES
+            candidate=loads(_private_file(Path(arguments['store'])/'objects'/(record['candidate_state_id']+'.json'),MAX_STATE_BYTES)[0])
+            validate_household_state(candidate,now=candidate['published_at'])
+            if (candidate['previous_state_id']!=record['physical_state_id'] or candidate['forecast']['bundle_id']!=record['candidate_bundle_id'] or
+                    candidate['forecast']['selection_id']!=record['numerical_original']):raise ValueError('original recovered numerical candidate differs')
+            self._prepared=read_original(arguments['store'],candidate['forecast']);self._bundle=candidate['forecast']
+            self._weather_evidence=None if self._prepared['weather'] is None else read_weather_original(arguments['store'],self._prepared['weather'])
+            if component is not None:
+                component._origin=clock(self._prepared['energy']['issued_at'])
+                original=self._prepared['energy']['component']
+                component._used=original is not None and original['component_window']['projection']['calibrated_segments']>0
+                component.verify()
+            if self._weather_evidence is not None:
+                weather_owner.product=weather_owner.owner.restore_preparation(self._weather_evidence['production'])
+                weather_owner.verify()
+            self.recovered_preparation=True
+
+    def retain_capture(self,*,store,maximum_store_bytes,guard):
+        from .forecast_opportunity import transition
+        if self._capture is None or self._runtime is None:raise ValueError('original captured opportunity required')
+        self._store=store;self._maximum=maximum_store_bytes
+        if self._checkpoint is None:
+            self._checkpoint=transition(store=store,phase='captured',frozen=self._capture[0],reference=self._capture[1],
+                runtime_manifest=self._runtime,clock_now=self.clock,guard=guard,maximum_store_bytes=maximum_store_bytes)
 
     @property
     def prepared(self):
@@ -138,6 +211,12 @@ class ForecastIntakePreparation:
         if weather_owner is not None:weather_owner.verify()
         if self._prepared is not None:
             common.verify();return self.prepared
+        if self._checkpoint is not None:
+            from .forecast_opportunity import transition
+            if self._checkpoint[1]['phase']!='captured':raise ValueError('prior numerical execution outcome unknown; recomputation refused')
+            self._checkpoint=transition(store=self._store,phase='preparing',frozen=frozen,reference=reference,
+                runtime_manifest=self._runtime,clock_now=self.clock,guard=common.verify,maximum_store_bytes=self._maximum,
+                physical_state_id=self._physical_state_id)
         source=data['handoff']['sources'];now=self.clock()
         private=bind_independent_energy_snapshot(source_receipt=source['power_receipt'],
             energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),
@@ -190,9 +269,15 @@ class ForecastIntakePreparation:
             read_original(store,bundle);check();return current
         state=assemble_household_state(snapshot=physical_state['snapshot'],forecast=bundle,advisories=None,
             history=physical_state['history'],applicability={},previous_state=physical_state,now=self.clock().isoformat())
+        def checkpoint(candidate):
+            if self._checkpoint is not None:
+                from .forecast_opportunity import transition
+                self._checkpoint=transition(store=store,phase='prepared',frozen=self._capture[0],reference=self._capture[1],
+                    runtime_manifest=self._runtime,clock_now=self.clock,guard=check,maximum_store_bytes=maximum_store_bytes,
+                    physical_state_id=physical_state['state_id'],candidate_state=candidate,under_lock=True)
         try:
             return publish_household_state(state,store=store,expected_current_id=physical_state['state_id'],guard=check,
-                maximum_store_bytes=maximum_store_bytes,weather_evidence=self._weather_evidence,forecast_evidence=self._prepared)
+                maximum_store_bytes=maximum_store_bytes,weather_evidence=self._weather_evidence,forecast_evidence=self._prepared,before_pointer=checkpoint)
         except Exception:
             # A failure after the atomic swap must preserve the actual commit.
             # If the read itself refuses, propagate an explicitly unknown result
@@ -364,7 +449,22 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     if clock(now)>=clock(document['sources']['captured_at'])+timedelta(seconds=85):return None
     previous=read_current(shared_state_store)
     physical_at=clock(document['sources']['power_receipt']['snapshot']['as_of'])
-    if previous is not None and clock(previous['snapshot']['as_of'])>=physical_at:return None
+    recovering=False
+    if previous is not None and clock(previous['snapshot']['as_of'])>=physical_at:
+        if preparation is None:return None
+        from .forecast_opportunity import read_for_input
+        checkpoint=read_for_input(shared_state_store,document)
+        if checkpoint is None:return None
+        if previous['snapshot']['operating_context'].get('original_snapshot_id')!=document['sources']['power_receipt']['snapshot']['snapshot_id']:return None
+        _,record,_=checkpoint
+        if record['phase']=='prepared' and previous['forecast'] is not None and previous['forecast']['bundle_id']==record['candidate_bundle_id']:
+            from .forecast_originals import read_original
+            guard();unchanged(item);read_original(shared_state_store,previous['forecast'])
+            return dict(status='independent_forecast_already_published',state_id=previous['state_id'],handoff_id=document['handoff_id'],
+                forecast_bundle_id=previous['forecast']['bundle_id'],production_states_written=False,forecast_reissued=False,
+                models_executed=False,automatic_actuation=False,shared_state=dict(status='already_published',state_id=previous['state_id'],source_only=False))
+        if record['physical_state_id'] is not None and record['physical_state_id']!=previous['state_id']:return None
+        recovering=True
     capture_status=None;captured=None
     if capture_inputs is not None:
         try:
@@ -374,6 +474,8 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
             if (not isinstance(frozen,FrozenForecastIntake) or frozen.to_dict()['handoff']!=document or
                     read_forecast_inputs(shared_state_store,reference).content!=frozen.content):
                 raise ValueError('same original retained forecast intake required')
+            if preparation is not None:
+                preparation.retain_capture(store=shared_state_store,maximum_store_bytes=maximum_store_bytes,guard=guard)
             capture_status=dict(status='inputs_retained',inputs_id=frozen.to_dict()['inputs_id'],retention_id=reference['receipt_id'],
                 retention=reference,models_executed=False)
             captured=(frozen,reference)
@@ -399,24 +501,26 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     now=clock_now().isoformat()  # Decoding time cannot keep an expired field or bundle fresh.
     snapshot=source_snapshot(document,runtime_manifest=runtime,code_revision=producer_revision,now=now,original_replay=original_replay)
     history={};history_failed=False
-    if history_store is not None:
+    if history_store is not None and not recovering:
         from .state_history import HistoryStore
         from .action_history import record_snapshot_facts
         try:
             history=record_snapshot_facts(snapshot.to_dict(),store=HistoryStore(history_store),available_at=now,guard=check)['references']
         except (OSError,ValueError):history_failed=True
-    forecast=None if previous is None else previous['forecast']
-    if forecast is not None and clock(forecast['valid_until'])<=clock(now):forecast=None
-    state=assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=None,
-        history=history,applicability={},previous_state=previous,now=now)
-    # This path only advances physical facts. Existing weather/forecast originals
-    # keep their immutable IDs and expiry and are never acquired or re-evaluated.
-    publish_household_state(state,store=shared_state_store,
-        expected_current_id=None if previous is None else previous['state_id'],
-        guard=check,maximum_store_bytes=maximum_store_bytes)
-    result=dict(status='source_state_published',state_id=state['state_id'],
+    if recovering:
+        state=previous;forecast=state['forecast'];history=state['history']
+    else:
+        forecast=None if previous is None else previous['forecast']
+        if forecast is not None and clock(forecast['valid_until'])<=clock(now):forecast=None
+        state=assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=None,
+            history=history,applicability={},previous_state=previous,now=now)
+        # Physical facts advance before the independent numerical opportunity.
+        publish_household_state(state,store=shared_state_store,
+            expected_current_id=None if previous is None else previous['state_id'],
+            guard=check,maximum_store_bytes=maximum_store_bytes)
+    result=dict(status='source_state_already_published' if recovering else 'source_state_published',state_id=state['state_id'],
         handoff_id=document['handoff_id'],forecast_bundle_id=None if forecast is None else forecast['bundle_id'],
-        production_states_written=True,history_available=not history_failed and bool(history),
+        production_states_written=not recovering,history_available=not history_failed and bool(history),
         forecast_reissued=False,models_executed=False,automatic_actuation=False)
     result['shared_state']={'status':'published','state_id':state['state_id'],'source_only':True}
     if original_replay is not None:result['original_power_replay']=original_replay.evidence()
@@ -428,6 +532,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
             attempted=False;publication_attempted=False
             try:
                 frozen,reference=captured
+                preparation._physical_state_id=state['state_id']
                 qualified=_qualified_intake(frozen,reference,store=shared_state_store,snapshot=snapshot,runtime=runtime,
                     original_replay=original_replay,source_check=verify_source,full_check=check,now=clock_now().isoformat())
                 attempted=True;prepared=preparation.prepare(qualified)
@@ -435,7 +540,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                 executed=(prepared['weather_status']['available'] or energy['load_forecast'] is not None or
                     energy['component'] is not None or energy['component_status']['pv']['reason']=='selected_pv_evaluation_unavailable' or
                     energy['component_status']['load']['reason']=='retained_load_projection_unavailable')
-                result['models_executed']=True if executed else None if prepared['weather_status']['attempted'] else False
+                result['models_executed']=False if preparation.recovered_preparation else True if executed else None if prepared['weather_status']['attempted'] else False
                 result['independent_forecast_preparation']=dict(status='prepared',preparation_id=prepared['preparation_id'],
                     candidate_bundle_id=preparation.bundle['bundle_id'],qualification_id=qualified.evidence()['qualification_id'],
                     numerical_originals_retained=False,forecast_published=False)
@@ -443,6 +548,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                     publication_attempted=True
                     committed=preparation.publish(physical_state=state,store=shared_state_store,maximum_store_bytes=maximum_store_bytes)
                     result['state_id']=committed['state_id'];result['forecast_bundle_id']=committed['forecast']['bundle_id']
+                    result['production_states_written']=True
                     result['forecast_reissued']=True
                     result['shared_state']=dict(status='published',state_id=committed['state_id'],source_only=False)
                     result['independent_forecast_preparation'].update(status='published',numerical_originals_retained=True,forecast_published=True)

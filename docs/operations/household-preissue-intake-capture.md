@@ -183,10 +183,66 @@ uses its named raw-component fallback. The counter now measures actual selected
 window execution and proves a fresh independent call on each replay. Both that
 failed assertion and the original passing fixture set remain preserved.
 
+With independent preparation enabled, `forecast-opportunity.json` is now one
+private operational head over immutable phase records in `weather-blobs`. It is
+not served as household state and introduces no collector, timer, queue or model
+selection policy. The head and records use the existing publication lock, byte
+and object budgets, disk reserve and private file rules. The catalog records
+their input, predecessor, physical-state, candidate-state and numerical-original
+dependencies; the fixed head is also charged to the existing archive budget.
+
+The phases are `captured`, `preparing` and `prepared`. Capture records the actual
+pre-issue input-retention receipt and writer runtime. Its file must exist before
+the original issue; a late write cannot manufacture a historical receipt.
+`preparing` is persisted after source qualification/physical publication and
+before numerical execution. `prepared` is persisted under the same publisher
+lock after numerical/weather originals and the immutable candidate exist, before
+the public pointer swap. Interrupted originals and old pointers are preserved.
+
+A new writer process recovers only the exact original handoff and runtime. It
+rechecks the native deployment/cycle/configuration pins, reconstructs the
+original selected owners from their unchanged current files, and uses retained
+forcing/geometry instead of selecting archive inputs again. Before a new
+publication it requalifies the original decoder and preserves the original
+source/caller deadlines. A newer input state, changed model/profile/configuration,
+missing original or expired opportunity cannot be replaced by the old job.
+
+If capture completed before the interruption but inference had not begun, the
+new process can compute within the remaining original opportunity. If numerical
+execution began without a durable completed result, its outcome is explicitly
+unknown and operational recomputation is refused. If outputs were retained,
+the new process publishes those exact outputs without inference; it uses a new
+state publication clock while keeping original product clocks/expiry. An already
+committed bundle is coalesced without rewriting the state or rerunning models.
+Recovery restores used PV-calibration and registered-weather admission-expiry
+verification context, rather than treating cached products as unused models.
+
+`DURABLE_RECOVERY_COMPLETE.log` passes 38 checkpoint, restart, original common
+opportunity and selected-weather-owner cases. This includes an actual interpreter
+exit after output retention and a second interpreter completing publication with
+PV/load inference and archive/geometry selection forbidden. Two original-decoder
+calls and exactly one PV/load call are recorded. Native/release admission and
+historical filesystem clocks in that scenario remain synthetic; source-only
+interpretation is deliberately requalified, not mistaken for model inference.
+`DURABLE_STORAGE_AND_WEATHER_A.log` reruns all nine final storage cases, including
+real current UTC/filesystem acceptance and backdating refusal, plus eight existing
+weather custody cases. `DURABLE_UI_VERIFICATION.json` verifies both recovered
+energy and weather states with the previously selected UI parser/selectors,
+including unchanged earlier forecast availability and independent expiry.
+
+`DURABLE_LEGACY_REGRESSION.log` passes 179 existing writer/source/decoder/archive
+and energy cases; `DURABLE_ORIGINALS_REGRESSION.log` passes all 16 numerical
+custody/replay cases. The original shared-opportunity tests were restored
+byte-for-byte after a new-test filename collision was caught during diff review;
+new receipt tests live in `test_household_forecast_opportunity_storage.py` and both
+suites are verified separately. All runs keep the original 256–768 MiB, 24-task,
+90-second limits. None of these tests establishes production activation, genuine
+as-issued custody, scientific qualification, global consumer/retention closure,
+or an increased retry budget.
+
 Remaining work includes genuine as-issued input/output/replay qualification,
 measured storage/deadline capacity, full retention/lease/consumer lifecycle,
-durable process-restart/coalescing of an interrupted opportunity (the current
-in-process retry is not that gate),
+genuine process-restart/coalescing and ordinary recovery observations,
 compatible cold source/profile/weather configurations, paired recovery and
 ordinary partial-domain runtime observations. Neither flag is enabled in production. The
 full revision-4 S00–S22/Q01–Q34/G0–G7 plan remains incomplete.

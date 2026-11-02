@@ -35,7 +35,11 @@ def _summary(bucket,v,stem):
     def dep(bucket,pin):
         if not isinstance(pin,str) or not re.fullmatch('[a-f0-9]{64}',pin):raise ValueError('original archive reference required')
         deps.append(bucket+'/'+pin+'.json')
-    if bucket in ('objects','pointer'):
+    if bucket=='opportunity':
+        from .forecast_opportunity import POINTER
+        if schema!=POINTER or set(v)!=set('schema checkpoint_sha256 pointer_id'.split()):raise ValueError('closed forecast opportunity pointer required')
+        _identified(v,'pointer_id');dep('weather-blobs',v['checkpoint_sha256'])
+    elif bucket in ('objects','pointer'):
         from .state_contracts import validate_household_state
         validate_household_state(v,now=v['published_at'])
         if bucket=='pointer':dep('objects',v['state_id'])
@@ -78,6 +82,13 @@ def _summary(bucket,v,stem):
             dep('weather-blobs',retained['input_retention']['blob_sha256'])
             if retained['weather'] is not None:dep('weather-originals',retained['weather']['weather_id'])
             external.append(('source_qualification',retained['source_qualification']['qualification_id']))
+        elif retained.get('schema')=='earthship-forecast-opportunity/v1':
+            from .forecast_opportunity import validate
+            record=validate(retained);dep('weather-blobs',record['input_retention']['blob_sha256'])
+            if record['previous_checkpoint'] is not None:dep('weather-blobs',record['previous_checkpoint'])
+            if record['physical_state_id'] is not None:dep('objects',record['physical_state_id'])
+            if record['candidate_state_id'] is not None:dep('objects',record['candidate_state_id'])
+            if record['numerical_original'] is not None:dep('weather-blobs',record['numerical_original'])
     elif bucket=='weather-emissions':
         if schema not in ('earthship-confirmed-shared-weather-emission/v1','earthship-confirmed-shared-weather-emission/v2'):raise ValueError('unsupported weather emission schema')
         _identified(v,'emission_id')
@@ -110,7 +121,7 @@ def capture(store,*,guard=lambda:None):
         total+=len(raw)
         if len(rows)>=MAX_OBJECTS or total>MAX_TOTAL:raise ValueError('archive catalog budget exhausted')
         relative=str(path.relative_to(root));pin=sha256(raw).hexdigest();deps=[];external=[];schema=None;state_pin=None
-        if bucket=='pointer' or bucket in BUCKETS and NAME.fullmatch(path.name):
+        if bucket in ('pointer','opportunity') or bucket in BUCKETS and NAME.fullmatch(path.name):
             v=loads(raw)
             if not isinstance(v,dict) or canonical(v)!=raw:raise ValueError('canonical archive original required')
             deps,external=_summary(bucket,v,path.stem);schema=v['schema'];state_pin=v.get('state_bytes_sha256')
@@ -125,7 +136,7 @@ def capture(store,*,guard=lambda:None):
         if path.name in BUCKETS:
             _directory(path);directories[path.name]=signature(path)
             for child in sorted(entries(path)):read(child,path.name)
-        elif path.is_file() or path.is_symlink():read(path,'pointer' if path.name=='current.json' else 'root')
+        elif path.is_file() or path.is_symlink():read(path,'pointer' if path.name=='current.json' else 'opportunity' if path.name=='forecast-opportunity.json' else 'root')
         else:raise ValueError('unexpected archive directory refused')
     by_path={r['path']:r for r in rows}
     if 'current.json' not in by_path:raise ValueError('actual current pointer required')

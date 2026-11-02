@@ -57,6 +57,25 @@ def test_reviewed_profile_preflight_is_readonly_and_serves_only_its_registered_m
  assert not (state.root/'production-current.json').exists() and not (state.root/'production-issues').exists()
 
 
+def test_retained_preparation_restores_used_expiry_guards_without_inference(serving,selected,monkeypatch):
+ runtime=load(serving,selected)
+ runtime.capture_contexts(temperature_reader=lambda at,policy,epoch:receipt(at,epoch=epoch))
+ product=runtime.prepare(NOW,serving['provider']);expiries=dict(runtime._used_expiries);assert expiries
+ fresh=load(serving,selected)
+ def forbidden(*a,**kw):pytest.fail('inference while restoring verification')
+ monkeypatch.setattr('weather_learning.production_selection.prepare_production_forecast',forbidden)
+ restored=fresh.restore_preparation(product.to_dict())
+ assert restored.to_dict()==product.to_dict() and fresh._used_expiries==expiries
+ fresh.clock=lambda:min(expiries.values())
+ with pytest.raises(ValueError,match='expired before transport'):fresh.verify(restored)
+
+
+def test_retained_preparation_cannot_change_original_selected_models(serving,selected):
+ runtime=load(serving,selected);product=runtime.prepare(NOW,serving['provider']);body=product.to_dict()
+ body['admissions']={};body['issue_sha256']=identity({k:v for k,v in body.items() if k!='issue_sha256'})
+ with pytest.raises(ValueError,match='original selected'):load(serving,selected).restore_preparation(body)
+
+
 def test_changed_profile_or_model_capsule_is_refused_before_transport(serving,selected):
  runtime=load(serving,selected);path,profile,state=selected
  runtime.capture_contexts(temperature_reader=lambda at,policy,epoch:receipt(at,epoch=epoch));product=runtime.prepare(NOW,serving['provider'])
