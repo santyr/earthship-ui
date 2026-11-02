@@ -21,6 +21,7 @@ def runtime_manifest():
         'openhab/scripts/household_component_energy.py','openhab/scripts/component_household_files.py',
         'openhab/scripts/household/forecast_compute.py','openhab/scripts/household/forecast_graph.py',
         'openhab/scripts/household/source_handoff.py','openhab/scripts/household/source_handoff_worker.py',
+        'openhab/scripts/household/native_selection_reader.py',
         'openhab/scripts/household/energy_source_snapshot.py','openhab/scripts/household/weather_originals.py',
         'openhab/scripts/household/forecast_originals.py','openhab/scripts/household/state_publication.py',
         'openhab/scripts/household/forecast_opportunity.py',

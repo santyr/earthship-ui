@@ -277,6 +277,8 @@ def test_existing_writer_opt_in_uses_selected_archive_and_keeps_models_disabled(
     # Only deployment admission/resource accounting are synthetic here. Actual
     # archive selection, retained source decoding, storage and writer paths run.
     monkeypatch.setattr(writer,'effective_selection',lambda:selected)
+    from contextlib import nullcontext
+    monkeypatch.setattr('household.native_selection_reader.NativeSelectionReader',lambda **kw:nullcontext(lambda:selected))
     monkeypatch.setattr(writer,'verify_stage',lambda *a,**kw:None)
     monkeypatch.setattr(consumer,'verified_runtime',lambda *a,**kw:c.document['sources']['power_receipt']['runtime_manifest'])
     monkeypatch.setattr(consumer,'verify_runtime_files',lambda *a,**kw:None)
