@@ -404,3 +404,40 @@ contains 6,552 recognized energy originals and 1,491 history originals, includin
 all 6,102 previously captured originals unchanged. Ordinary operation, partial
 source intake, paired recovery, downstream observations and all full-plan gates
 remain unproven by installation alone.
+
+The ordinary 06:45:15 UTC issue published all nine products through native
+forecast invocation `75e71c2c9d8a4b2d89bbe7a6ca3c3274` and writer
+`b43dbb4c2ff4401b85f11f6dc3e3f4da`. History, retained candidate and the
+observational OpenHAB projection were confirmed; shared-state, daily and daylight
+HTTP reads succeeded. Post-operation readback preserved all 6,552 energy/1,491
+history originals (1,076,655,693 bytes), protected configuration, model, 2,922
+package pins and original main-checkout index. The source-only store was absent:
+this healthy full-forecast cycle is not evidence of partial-source operation.
+
+The first ordinary scorer exposed a stale exact dependency pin: the UTC receipt
+adapter had not been rebound after the intake cycle-source changes. The existing
+real-loader test reproduced the refusal (one failed/four passed). The operational
+pin was corrected without changing the receipt algorithm or weakening source
+verification; all 38 affected UTC-reader/endpoint/source-upgrade checks pass.
+Native source `c0c58ae9f1b592dca17943614309fc3a44058093` was staged with the
+same 479 sources, model/runtime/configuration/receipt/interpreter and intake
+policy, preserving 42 historical stages. Its existing guarded activation finished
+at 06:54:31 UTC, deployment
+`8cb339999db2749332969a551eeadcca7ab42c8e4400e4403913a0aabae4eeb3`.
+
+The next actual 06:56:00–06:57:08 UTC scorer invocation
+`bf2556bd1e714d6c8f922cf9083b7cc4` succeeded. A later ordinary 06:58:20–06:58:31
+score also succeeded and was captured with UTC service timestamps, alongside
+the successful 06:55:15 forecast and 06:55:31–06:56:28 writer. All 479 current
+native source pins also match the clean recurring checkout. The original stale
+invocation-ID capture assertion is retained separately from this UTC assessment.
+
+Fresh-document browser checks at both 1340×800 and 1280×720 match Energy/detail
+state and bundle identities, with no page errors, mutating requests or horizontal
+overflow; both screenshots were inspected. The earlier cross-resize sequence
+passed the first width but timed out opening Details after resize. It remains
+retained and does not establish either a product defect or resize continuity.
+The separately scheduled v6 analytics Item was still on its earlier valid bundle;
+this browser check does not claim simultaneous identity across that schedule.
+Paired recovery, actual missing-source publication, recurring-family execution
+and remaining software/retention/scientific gates stay distinct and open.
