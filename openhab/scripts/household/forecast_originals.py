@@ -1,0 +1,164 @@
+"""Retained independent numerical results; validation never runs inference.
+
+These share the existing content-addressed blob bucket, quota and writer lock.
+The input capsule remains a separate pre-issue original. Hashes identify these
+records; only the existing qualified writer grants publication authority.
+"""
+from pathlib import Path
+from hashlib import sha256
+from .codec import canonical,loads,identity
+from .state_fields import clock,DIGEST
+
+SCHEMA='earthship-independent-forecast-preparation/v1'
+STATUS='forecast_original'
+MAX_BYTES=16*1024**2
+FIELDS=set('schema inputs_id input_retention source_qualification runtime_manifest prepared_at energy_snapshot energy weather weather_evidence_id weather_status automatic_actuation preparation_id'.split())
+QUALIFICATION_FIELDS=set('schema inputs_id input_retention handoff_id source_receipt_sha256 decoded_snapshot_id runtime_manifest qualified_at original_replay automatic_actuation qualification_id'.split())
+
+
+def original_pin(value):return sha256(canonical(value)).hexdigest()
+
+
+def validate_original(value,frozen):
+    try:return _validate_original(value,frozen)
+    except (KeyError,TypeError,AttributeError,IndexError) as error:
+        raise ValueError('malformed independent forecast original') from error
+
+
+def _validate_original(value,frozen):
+    from .source_handoff import FrozenForecastIntake
+    from .weather_originals import _validate_input_retention
+    from .energy_source_snapshot import bind_independent_energy_snapshot
+    from .energy_configuration import PreparedEnergyConfiguration
+    from .state_cycle import bundle_from_independent_energy
+    if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!=SCHEMA or
+            value['automatic_actuation'] is not False or len(canonical(value))>MAX_BYTES or
+            value['preparation_id']!=identity({k:v for k,v in value.items() if k!='preparation_id'}) or
+            not isinstance(frozen,FrozenForecastIntake)):
+        raise ValueError('closed original independent preparation required')
+    data=frozen.to_dict();source=data['handoff']['sources'];q=value['source_qualification']
+    runtime=value['runtime_manifest']
+    if (not isinstance(runtime,dict) or not 1<=len(runtime)<=4096 or
+            any(not isinstance(k,str) or not isinstance(v,str) or not DIGEST.fullmatch(v) for k,v in runtime.items())):
+        raise ValueError('original independent numerical runtime required')
+    _validate_input_retention(value['input_retention'],frozen,schema='earthship-retained-forecast-inputs/v1')
+    if (value['inputs_id']!=data['inputs_id'] or not isinstance(q,dict) or set(q)!=QUALIFICATION_FIELDS or
+            q['schema']!='earthship-qualified-forecast-intake/v1' or q['automatic_actuation'] is not False or
+            q['qualification_id']!=identity({k:v for k,v in q.items() if k!='qualification_id'}) or
+            q['inputs_id']!=data['inputs_id'] or q['input_retention']!=value['input_retention'] or
+            q['handoff_id']!=data['handoff']['handoff_id'] or
+            q['source_receipt_sha256']!=source['power_receipt']['receipt_sha256'] or
+            not DIGEST.fullmatch(q['decoded_snapshot_id']) or
+            q['runtime_manifest']!=source['power_receipt']['runtime_manifest'] or
+            not clock(data['captured_at'])<=clock(q['qualified_at'])<=clock(value['prepared_at'])):
+        raise ValueError('original source qualification differs')
+    private=value['energy_snapshot']
+    snapshot=bind_independent_energy_snapshot(source_receipt=source['power_receipt'],
+        energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),
+        issue=source['issue'],created_at=private['created_at'],code_revision=data['input_snapshot']['code_revision'])
+    if snapshot.to_dict()!=private:raise ValueError('original independent energy interpretation differs')
+    energy=value['energy'];selection=data['component_selection'];load=source['ac_load_source']
+    if selection is not None and selection['runtime_manifest']!=runtime:raise ValueError('captured component and coordinator runtimes differ')
+    model_selection=identity(dict(profile=loads(selection['profile_raw']),calibration=loads(selection['model_raw'])) if selection is not None else
+        dict(component_owner='unavailable',load_source_id=None if load is None else load.get('source_sha256')))
+    if (energy['model_selection_id']!=model_selection or energy['original_native_forecast_id']!=data['native_forecast']['forecast_sha256'] or
+            energy['load_source_id']!=(None if load is None else load.get('source_sha256')) or
+            not clock(q['qualified_at'])<=clock(private['created_at'])<=clock(energy['assembled_at'])<=clock(value['prepared_at'])):
+        raise ValueError('original selected numerical lineage differs')
+    status=value['weather_status'];weather=value['weather']
+    if (set(status)!={'attempted','available','reason'} or type(status['attempted']) is not bool or
+            type(status['available']) is not bool or status['attempted']!=(data['weather_retention'] is not None) or
+            status['available']!=(weather is not None) or status['available']!=(status['reason'] is None) or
+            (value['weather_evidence_id'] is not None)!=(weather is not None) or
+            weather is not None and not DIGEST.fullmatch(value['weather_evidence_id'])):
+        raise ValueError('original weather preparation status differs')
+    bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=snapshot,energy=energy,
+        available_at=value['prepared_at'],weather_view=weather)
+    return bundle
+
+
+def original_bundle(value,frozen):
+    from .forecast_contracts import seal_bundle
+    bundle=validate_original(value,frozen);bundle.pop('bundle_id')
+    bundle['selection_id']=original_pin(value)
+    bundle['component_status'][STATUS]=dict(available=True,reason=None)
+    return seal_bundle(bundle)
+
+
+def encode_original(value,frozen):
+    from .weather_blob_storage import _pack
+    validate_original(value,frozen);raw=canonical(value);pin=sha256(raw).hexdigest()
+    blob=canonical(dict(schema='earthship-weather-original-blob/v1',bytes_sha256=pin,
+        uncompressed_bytes=len(raw),gzip_base64=_pack(raw)))
+    if len(blob)>MAX_BYTES:raise ValueError('bounded independent numerical original required')
+    return pin,blob
+
+
+def read_original(store,bundle):
+    from household_observation import _private_file
+    from .weather_blob_storage import _unpack
+    from .weather_originals import read_forecast_inputs
+    from .forecast_contracts import validate_forecast_bundle
+    validate_forecast_bundle(bundle)
+    if bundle['component_status'].get(STATUS)!=dict(available=True,reason=None):raise ValueError('retained independent forecast marker required')
+    pin=bundle['selection_id'];blob=loads(_private_file(Path(store)/'weather-blobs'/(pin+'.json'),MAX_BYTES)[0])
+    if (set(blob)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()) or
+            blob['schema']!='earthship-weather-original-blob/v1' or blob['bytes_sha256']!=pin):raise ValueError('original numerical blob differs')
+    raw=_unpack(blob['gzip_base64'])
+    if len(raw)!=blob['uncompressed_bytes'] or sha256(raw).hexdigest()!=pin:raise ValueError('original numerical bytes differ')
+    value=loads(raw)
+    if canonical(value)!=raw:raise ValueError('canonical independent numerical original required')
+    frozen=read_forecast_inputs(store,value['input_retention'])
+    if original_bundle(value,frozen)!=bundle:raise ValueError('original independent forecast bundle differs')
+    if value['weather'] is not None:
+        from .weather_originals import read_weather_original
+        weather=read_weather_original(store,value['weather'])
+        if weather['evidence_id']!=value['weather_evidence_id']:raise ValueError('original weather preparation differs')
+    return value
+
+
+def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,guard=lambda:None):
+    """Explicit cold numerical replay, outside every operational cache.
+
+    Original completion clocks are validated as recorded metadata. They are not
+    manufactured as new observations of this replay's execution. All remaining
+    energy fields, nested numerical identities and optional weather production
+    must match exactly, including unavailable-domain results.
+    """
+    from weather_learning.production_pv_runtime import ComponentOwner,runtime_manifest
+    from .energy_source_snapshot import bind_independent_energy_snapshot
+    from .energy_configuration import PreparedEnergyConfiguration
+    from .forecast_graph import ForecastOpportunity
+    from household_component_energy import project_independent_inputs
+    from .weather_originals import replay_weather_original
+    from .cycle_weather import FrozenWeatherInputs
+    validate_original(value,frozen);guard()
+    if value['runtime_manifest']!=runtime_manifest():raise ValueError('original independent runtime required for cold replay')
+    data=frozen.to_dict();source=data['handoff']['sources'];original=value['energy']
+    weather=None
+    if data['weather_retention'] is not None:
+        weather=weather_inputs
+        if weather is None and weather_evidence is not None:weather=FrozenWeatherInputs(canonical(weather_evidence['frozen_inputs']))
+        if weather is None:raise ValueError('original weather input custody required for replay')
+        frozen.validate_weather(weather)
+    native=data['native_forecast'] if weather is None else weather.to_dict()['native_forecast']
+    snapshot=bind_independent_energy_snapshot(source_receipt=source['power_receipt'],
+        energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),
+        issue=source['issue'],created_at=value['energy_snapshot']['created_at'],code_revision=data['input_snapshot']['code_revision'])
+    at=clock(original['assembled_at']);common=ForecastOpportunity(clock=lambda:at,guard=guard)
+    owner=None if data['component_selection'] is None else ComponentOwner.for_replay(frozen,clock=lambda:at,guard=guard)
+    actual=project_independent_inputs(owner,snapshot=snapshot,forecast=native,positions=frozen.positions(weather),
+        topology_source=source['load_topology_source'],load_source=source['ac_load_source'],
+        now=clock(value['energy_snapshot']['created_at']),publication_owner=common)
+    metadata={'receipt_sha256','numerical_completed_at'}
+    if canonical({k:v for k,v in actual.items() if k not in metadata})!=canonical({k:v for k,v in original.items() if k not in metadata}):
+        raise ValueError('original independent energy numerical replay differs')
+    if value['weather'] is not None:
+        if weather_evidence is None or weather_evidence['evidence_id']!=value['weather_evidence_id']:
+            raise ValueError('original selected weather evidence required for replay')
+        replay_weather_original(weather_evidence,value['weather'],guard=guard)
+    guard()
+    return dict(schema='earthship-independent-forecast-replay/v1',preparation_id=value['preparation_id'],
+        original_energy_receipt_sha256=original['receipt_sha256'],numerical_values_identical=True,
+        original_completion_clocks_validated=True,replay_completion_clocks_substituted=False,
+        independent_cache=True,automatic_actuation=False)

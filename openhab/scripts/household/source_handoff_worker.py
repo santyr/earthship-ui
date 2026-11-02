@@ -60,19 +60,26 @@ class ForecastIntakePreparation:
         from .forecast_graph import ForecastOpportunity
         if not isinstance(publication_owner,ForecastOpportunity):raise ValueError('common forecast opportunity required')
         self.publication_owner=publication_owner;self.clock=clock_now;self._capture=None;self._selections={}
+        self._runtime=None
         self._prepared=None;self._bundle=None;self._weather_evidence=None;self._qualified=None
 
     def capture(self,item,**arguments):
         if self._capture is not None:
             if self._capture[0].to_dict()['handoff']!=item['document']:raise ValueError('one original forecast intake required')
             return self._capture
-        self._capture=capture_selected_inputs(item,selection_context=self._selections,**arguments)
+        from weather_learning.production_pv_runtime import runtime_manifest
+        runtime=runtime_manifest()
+        captured=capture_selected_inputs(item,selection_context=self._selections,**arguments)
+        if runtime_manifest()!=runtime:raise ValueError('independent runtime changed during original capture')
+        self._runtime=runtime;self._capture=captured
         return self._capture
 
     def adopt(self,captured,*,weather_owner,component_owner,verify_bindings=lambda:None):
         """Bind the exact captured owners; this does not qualify the source."""
         if self._capture is not None:raise ValueError('one original forecast intake required')
         frozen,_,weather=captured;frozen.validate_weather(weather)
+        from weather_learning.production_pv_runtime import runtime_manifest
+        self._runtime=runtime_manifest()
         self._capture=captured
         self._selections=dict(weather_owner=weather_owner,component_owner=component_owner,verify_bindings=verify_bindings)
 
@@ -116,6 +123,8 @@ class ForecastIntakePreparation:
             original_guard=common.guard
             def guard():
                 original_guard();qualified.verify_source();self._selections['verify_bindings']()
+                from weather_learning.production_pv_runtime import runtime_manifest
+                if runtime_manifest()!=self._runtime:raise ValueError('original independent preparation runtime changed')
             common.guard=guard
             self._qualified=qualified
         common.bind(origin)
@@ -150,6 +159,7 @@ class ForecastIntakePreparation:
         bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
             available_at=completed,weather_view=view)
         value=dict(schema='earthship-independent-forecast-preparation/v1',inputs_id=data['inputs_id'],input_retention=reference,
+            runtime_manifest=self._runtime,
             source_qualification=qualified.evidence(),prepared_at=completed,energy_snapshot=private.to_dict(),energy=energy,
             weather=view,weather_evidence_id=None if weather_evidence is None else weather_evidence['evidence_id'],
             weather_status=dict(attempted=weather_owner is not None,available=view is not None,
@@ -158,6 +168,38 @@ class ForecastIntakePreparation:
         value['preparation_id']=identity(value);common.verify()
         self._prepared=loads(canonical(value));self._bundle=bundle;self._weather_evidence=weather_evidence
         return self.prepared
+
+    def publish(self,*,physical_state,store,maximum_store_bytes):
+        """Commit capable products and their originals after physical facts.
+
+        No model runs here. The original physical predecessor is required; a
+        concurrent newer state is never rebased onto this forecast opportunity.
+        """
+        from .forecast_originals import original_bundle,read_original
+        from .state_publication import assemble_household_state,publish_household_state,read_current
+        if self._qualified is None or self._prepared is None:raise ValueError('qualified numerical preparation required')
+        def check():
+            self._qualified.verify();self.publication_owner.verify()
+            for name in ('component_owner','weather_owner'):
+                owner=self._selections[name]
+                if owner is not None:owner.verify()
+        check();bundle=original_bundle(self._prepared,self._capture[0])
+        if not bundle['products'] and bundle.get('weather') is None:raise ValueError('capable independent forecast product required')
+        current=read_current(store)
+        if current is not None and current['forecast']==bundle:
+            read_original(store,bundle);check();return current
+        state=assemble_household_state(snapshot=physical_state['snapshot'],forecast=bundle,advisories=None,
+            history=physical_state['history'],applicability={},previous_state=physical_state,now=self.clock().isoformat())
+        try:
+            return publish_household_state(state,store=store,expected_current_id=physical_state['state_id'],guard=check,
+                maximum_store_bytes=maximum_store_bytes,weather_evidence=self._weather_evidence,forecast_evidence=self._prepared)
+        except Exception:
+            # A failure after the atomic swap must preserve the actual commit.
+            # If the read itself refuses, propagate an explicitly unknown result
+            # to the consumer rather than claiming absence of a forecast.
+            current=read_current(store)
+            if current==state:return current
+            raise
 
 
 def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_config,producer_revision,
@@ -293,15 +335,16 @@ def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner
 
 
 def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_bytes,
-            history_store,project_openhab,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None):
+            history_store,project_openhab,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None,publish_forecast=False):
     if capture_inputs is not None and not callable(capture_inputs):raise ValueError('explicit pre-issue capture callback required')
     if preparation is not None and (not isinstance(preparation,ForecastIntakePreparation) or capture_inputs is None):raise ValueError('captured intake preparation session required')
+    if type(publish_forecast) is not bool or publish_forecast and preparation is None:raise ValueError('qualified preparation required for independent publication')
     item=read(store)
     if item is None:return None
     with lease(item):
         result=_consume_locked(item=item,selected=selected,shared_state_store=shared_state_store,
             producer_revision=producer_revision,maximum_store_bytes=maximum_store_bytes,
-            history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline,capture_inputs=capture_inputs,preparation=preparation)
+            history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline,capture_inputs=capture_inputs,preparation=preparation,publish_forecast=publish_forecast)
     if result is not None and project_openhab:
         from .state_projection_transport import publish_committed_projection
         try:
@@ -314,7 +357,7 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
 
 
 def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum_store_bytes,
-                    history_store,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None):
+                    history_store,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None,publish_forecast=False):
     from .state_publication import read_current,assemble_household_state,publish_household_state
     document=item['document'];now=clock_now().isoformat()
     if document['producer']!=selected:return None  # A prior family cannot replace current inputs.
@@ -382,21 +425,32 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         if captured is None:
             result['independent_forecast_preparation']=dict(status='unavailable',reason='preissue_inputs_unavailable',forecast_published=False)
         else:
-            attempted=False
+            attempted=False;publication_attempted=False
             try:
                 frozen,reference=captured
                 qualified=_qualified_intake(frozen,reference,store=shared_state_store,snapshot=snapshot,runtime=runtime,
                     original_replay=original_replay,source_check=verify_source,full_check=check,now=clock_now().isoformat())
                 attempted=True;prepared=preparation.prepare(qualified)
                 energy=prepared['energy']
-                result['models_executed']=(prepared['weather_status']['attempted'] or energy['load_forecast'] is not None or
-                    energy['component'] is not None or energy['component_status']['pv']['reason']=='selected_pv_evaluation_unavailable')
+                executed=(prepared['weather_status']['available'] or energy['load_forecast'] is not None or
+                    energy['component'] is not None or energy['component_status']['pv']['reason']=='selected_pv_evaluation_unavailable' or
+                    energy['component_status']['load']['reason']=='retained_load_projection_unavailable')
+                result['models_executed']=True if executed else None if prepared['weather_status']['attempted'] else False
                 result['independent_forecast_preparation']=dict(status='prepared',preparation_id=prepared['preparation_id'],
                     candidate_bundle_id=preparation.bundle['bundle_id'],qualification_id=qualified.evidence()['qualification_id'],
                     numerical_originals_retained=False,forecast_published=False)
+                if publish_forecast and (preparation.bundle['products'] or preparation.bundle.get('weather') is not None):
+                    publication_attempted=True
+                    committed=preparation.publish(physical_state=state,store=shared_state_store,maximum_store_bytes=maximum_store_bytes)
+                    result['state_id']=committed['state_id'];result['forecast_bundle_id']=committed['forecast']['bundle_id']
+                    result['forecast_reissued']=True
+                    result['shared_state']=dict(status='published',state_id=committed['state_id'],source_only=False)
+                    result['independent_forecast_preparation'].update(status='published',numerical_originals_retained=True,forecast_published=True)
             except Exception as error:
                 # Physical publication is already confirmed. A later numerical
                 # refusal cannot relabel it as absent or emit an unsafe bundle.
                 result['models_executed']=None if attempted else False
-                result['independent_forecast_preparation']=dict(status='failed_after_source_publication',reason=type(error).__name__,forecast_published=False)
+                if publication_attempted:result['forecast_reissued']=None
+                result['independent_forecast_preparation']=dict(status='failed_after_source_publication',reason=type(error).__name__,
+                    forecast_published=None if publication_attempted else False)
     return result

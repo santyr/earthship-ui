@@ -129,7 +129,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
        producer_revision=shared_state_revision,maximum_store_bytes=shared_state_max_bytes,
        history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard,replay_deadline=started+75,
        **({} if capture_inputs is None else dict(capture_inputs=capture_inputs)),
-       **({} if preparation is None else dict(preparation=preparation)))
+       **({} if preparation is None else dict(preparation=preparation,publish_forecast=True)))
    if update is not None:return update
   current=read_current_originals(stage,observation_path,guard=check)
   if current is None:return dict(status='awaiting_original_energy_forecast',production_states_written=False,automatic_actuation=False)

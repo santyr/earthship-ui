@@ -41,12 +41,15 @@ def _write(path,encoded):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
-def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True):
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True):
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
     from .weather_originals import validate_weather_original,read_weather_original,archive_inventory,retain_under_lock,MAX_ORIGINAL
     from .weather_blob_storage import encode as encode_weather_storage
     weather=None if v['forecast'] is None else v['forecast'].get('weather')
+    from .forecast_originals import STATUS,original_bundle,encode_original,read_original
+    independent=v['forecast'] is not None and STATUS in v['forecast']['component_status']
+    if forecast_evidence is not None and not independent:raise ValueError('numerical original requires its selected independent bundle')
     if weather_evidence is not None and weather is None:raise ValueError('weather original requires the selected weather view')
     if advice_context is None and v['advisories'] is not None and 'retained_baseline_comfort_comparison' in v['advisories']['reasons']:
         raise ValueError('original advice context required for retained baseline')
@@ -64,6 +67,17 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         for name in ('weather-originals','weather-emissions','weather-blobs','advice-originals'):
             if (root/name).exists():recover_pending_links(root/name,maximum=MAX_ORIGINAL)
         previous=read_current(root)
+        forecast_blob=None
+        if independent:
+            if forecast_evidence is None:read_original(root,v['forecast'])
+            else:
+                from .weather_originals import read_forecast_inputs
+                frozen=read_forecast_inputs(root,forecast_evidence['input_retention'])
+                if original_bundle(forecast_evidence,frozen)!=v['forecast']:raise ValueError('numerical original differs from publication')
+                if weather is not None:
+                    original=weather_evidence if weather_evidence is not None else read_weather_original(root,weather)
+                    if original['evidence_id']!=forecast_evidence['weather_evidence_id']:raise ValueError('numerical and weather originals differ')
+                forecast_blob=encode_original(forecast_evidence,frozen)
         if weather_evidence is not None and weather_evidence.get('schema')=='earthship-cycle-weather-original/v2':
             from .weather_originals import read_weather_inputs
             retained=read_weather_inputs(root,weather_evidence['input_retention'])
@@ -87,7 +101,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             except FileNotFoundError:pass
             if prior_confirmation is not None and prior_confirmation!=confirmation_raw:raise ValueError('immutable advice confirmation differs')
         guard()
-        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+32*1024**2:raise ValueError('state publication disk reserve exhausted')
+        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+(0 if forecast_blob is None else len(forecast_blob[1]))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+32*1024**2:raise ValueError('state publication disk reserve exhausted')
         target=objects/(v['state_id']+'.json')
         try:old=_private_file(target,MAX_STATE_BYTES)[0]
         except FileNotFoundError:old=None
@@ -101,6 +115,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
                 # Preserve existing v1 or v2 bytes rather than rewriting immutable custody.
                 if read_weather_original(root,weather)!=weather_evidence:raise ValueError('immutable weather custody already differs')
                 weather_raw=prior_weather;weather_blobs={}
+        if forecast_blob is not None:weather_blobs[forecast_blob[0]]=forecast_blob[1]
         pending_blobs=[]
         for pin,blob_raw in weather_blobs.items():
             path=root/'weather-blobs'/(pin+'.json')
@@ -127,6 +142,8 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
                 finally:os.close(fd)
             finally:object_temp.unlink(missing_ok=True)
         _write(temp,encoded);guard()
+        if independent:read_original(root,v['forecast'])
+        guard()
         if advice_raw is not None:
             from .state_advice_originals import replay_advice_original
             replay_advice_original(loads(advice_raw),state=v)
