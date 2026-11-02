@@ -35,6 +35,26 @@ def _rows(raw,key):
     return [row.split('=',1)[1] for row in raw.decode('utf-8').splitlines() if row.startswith(key+'=')]
 
 
+def _cycle_inputs_match(selected,previous,*,upgrade):
+    """An externally pinned upgrade may add intake, preserving every old input."""
+    ignored={'evidence_directory','forecast_config'}
+    stripped=lambda cycle:{k:v for k,v in cycle.items() if k not in ignored}
+    if stripped(selected)==stripped(previous):return True
+    if not upgrade:return False
+    from household_cycle_sources import CONFIG_SCHEMAS
+    old_schema=previous.get('schema');new_schema=selected.get('schema')
+    transitions={'earthship-household-cycle-config/v1':{'earthship-household-cycle-config/v2','earthship-household-cycle-config/v3'},
+                 'earthship-household-cycle-config/v2':{'earthship-household-cycle-config/v3'}}
+    if (new_schema not in transitions.get(old_schema,set()) or
+            set(selected)!=CONFIG_SCHEMAS.get(new_schema) or set(previous)!=CONFIG_SCHEMAS.get(old_schema)):
+        return False
+    # Stage validation already requires the distinct intake to share the cache's
+    # owner. Existing store/policy fields cannot be redirected or removed here.
+    additions=set(selected)-set(previous)
+    return {k:v for k,v in stripped(selected).items() if k not in additions|{'schema'}}=={
+        k:v for k,v in stripped(previous).items() if k!='schema'}
+
+
 def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None):
     family,forecast,score=map(deploy._directory,(family,previous_forecast_stage,previous_score_stage))
     guard();selected=family_api.verify(family,guard=guard);stage=deploy._directory(selected['stage'])
@@ -87,10 +107,9 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
                     raise ValueError('retired history still required')
     cycles=[json.loads(deploy._bytes(path/'cycle.json',private=True)) for path in (stage,forecast,score)]
     current,old_forecast,old_score=records
-    stripped=lambda cycle:{k:v for k,v in cycle.items() if k not in ('evidence_directory','forecast_config')}
     if (any(record['service_file']!=current['service_file'] for record in records[1:]) or
         old_forecast['protected_runtime_sources']!=old_score['protected_runtime_sources'] or
-        any(stripped(cycle)!=stripped(cycles[0]) for cycle in cycles[1:]) or cycles[1]['forecast_config']!=cycles[2]['forecast_config']):
+        any(not _cycle_inputs_match(cycles[0],cycle,upgrade=upgrade) for cycle in cycles[1:]) or cycles[1]['forecast_config']!=cycles[2]['forecast_config']):
         raise ValueError('same owned forecast inputs, cache and previous fitted sources required')
     configs=[deploy._path(cycle['forecast_config']) for cycle in cycles]
     settings=[json.loads(deploy._bytes(path,private=True,maximum=8192)) for path in configs]
