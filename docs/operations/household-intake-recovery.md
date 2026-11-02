@@ -223,3 +223,7 @@ backend runner. This is source verification only: the immutable production
 publisher and native family have not been replaced for this change. Include
 the repair in the next cold-qualified publisher package. Logs are retained as
 `GRAPH_GUARD_BEFORE.log` and `GRAPH_GUARD_AFTER.log` beside the audit evidence.
+The final regression cases were also executed against the exact b25fa36 graph
+source loaded from Git in a disposable module: all three guard-refusal checks
+failed as expected while independent-domain model-failure handling passed.
+`GRAPH_GUARD_ORIGINAL_FINAL_TESTS.log` retains that original-source comparison.
