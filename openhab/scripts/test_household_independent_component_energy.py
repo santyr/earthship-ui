@@ -133,6 +133,40 @@ def supported_inputs(owner_files,tmp_path,monkeypatch):
     return owner,source,NOW,forcing
 
 
+def test_calendar_pv_steps_are_split_at_original_elapsed_load_hours(supported_inputs):
+    import native_solar_fixtures as native
+    from weather_learning.native_forecast import make_native_component_forecast
+    owner,source,at,_=supported_inputs;issue=at+timedelta(seconds=15);owner.clock=lambda:issue
+    forcing=make_native_component_forecast(native.snapshot(hours=30),origin=issue,available_by=at,horizon_hours=24,site=native.SITE)
+    result=run(owner,snapshot=snapshot(issue),forecast=forcing,
+        positions=geometry(start=at-timedelta(minutes=5),count=290),load_source=source,now=issue)
+    assert result['component_status']['pv']['available']
+    assert result['component_status']['load']['available']
+    assert result['component_status']['storage']['available']
+    component=result['component']
+    for key in ('constant_load_storage','profiled_storage','uncalibrated_profiled_storage'):
+        assert len(component[key]['trajectory'])==24
+        assert [row['at'] for row in component[key]['trajectory']]==[(issue+timedelta(hours=i+1)).isoformat() for i in range(24)]
+    assert component['profiled_storage']['potential_pv_kwh']==pytest.approx(component['calibrated_potential_kwh'],abs=1e-12)
+
+
+@pytest.mark.parametrize('kind',['projection','raw_projection'])
+def test_storage_alignment_keeps_closed_original_step_contract(supported_inputs,monkeypatch,kind):
+    owner,source,at,forcing=supported_inputs;original=owner.project
+    def changed(**kwargs):
+        window=deepcopy(original(**kwargs));window[kind]=deepcopy(window[kind])
+        window[kind]['steps'][0]['unrecognized']=1
+        return window
+    monkeypatch.setattr(owner,'project',changed)
+    result=run(owner,snapshot=snapshot(at),forecast=forcing,
+        positions=geometry(start=at-timedelta(minutes=5),count=289),load_source=source,now=at)
+    assert result['component_status']['pv']['available']
+    if kind=='projection':assert not result['component_status']['storage']['available']
+    else:
+        assert result['component_status']['storage']['available']
+        assert result['component']['uncalibrated_profiled_storage'] is None
+
+
 def test_supported_demand_survives_missing_geometry_and_reuses_original_projection(supported_inputs,tmp_path,monkeypatch):
     import household_ac_load_model as loads
     owner,source,NOW,forcing=supported_inputs
