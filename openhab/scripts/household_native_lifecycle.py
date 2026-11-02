@@ -400,20 +400,29 @@ def watch(directory):
     if data['nonce']!=directory.name or data['source_sha256']!=sha256(Path(__file__).read_bytes()).hexdigest():raise ValueError('pinned external owner required')
     verify_sources(data)
     manager_binding=verify_manager_domain(data)
-    old=Path(data['previous']['stage']).parent/'family';selected=_verify_family(directory,old)
-    if selected['deployment_sha256']!=data['previous']['deployment_sha256']:raise ValueError('previous family pin differs')
-    if (_current_request(request,data)['phase']!='reserve' or process_identity(data['owner'][0])!=data['owner'] or
-        time.monotonic()>=data['expires']):return
-    verify_sources(data)
-    if verify_manager_domain(data)!=manager_binding:raise ValueError('external manager binding changed')
+    old=Path(data['previous']['stage']).parent/'family'
     root=Path(data['root']);baseline=_dependencies(root);timers={unit:_timer(unit) for unit in TIMERS}
     if any(v.get('ActiveState') not in ('active','inactive') for v in timers.values()):raise ValueError('stable original timer activity required')
     info=Path(data['shared_lock']).lstat();lock_identity=[info.st_dev,info.st_ino]
-    record=dict(phase='armed',manager=process_identity(os.getpid()),manager_binding=manager_binding,original=timers,paused={},dependencies=baseline,
+    record=dict(phase='preparing',manager=process_identity(os.getpid()),manager_binding=manager_binding,original=timers,paused={},dependencies=baseline,
         lock_identity=lock_identity,old_family=str(old),old_targets=_targets(root,old),new_family=None,new_targets=None,request=data)
     if not _matches(record['old_targets']):raise ValueError('original family files changed')
     record['original_target_identities']={path:fingerprint(path) for path in record['old_targets']}
     save(status,record)
+    # Persist the unchanged baseline before the admitted read-only leaf. A RAM
+    # defer, cancellation or dead parent must not leave an uncloseable attempt.
+    if (_current_request(request,data)['phase']!='reserve' or process_identity(data['owner'][0])!=data['owner'] or
+        time.monotonic()>=data['expires']):return
+    selected=_verify_family(directory,old)
+    if selected['deployment_sha256']!=data['previous']['deployment_sha256']:raise ValueError('previous family pin differs')
+    verify_sources(data)
+    latest=_current_request(request,data)
+    if latest['phase']!='reserve' or process_identity(data['owner'][0])!=data['owner'] or time.monotonic()>=data['expires']:return
+    if (verify_manager_domain(data)!=manager_binding or _dependencies(root)!=baseline or
+        any(_timer(unit)!=timers[unit] for unit in TIMERS) or
+        any(fingerprint(path)!=saved for path,saved in record['original_target_identities'].items())):
+        raise ValueError('pre-arm ownership changed during verification')
+    record['phase']='armed';save(status,record)
     def pause(unit):
         if unit!=SCORE:
             current=_current_request(request,data)
@@ -475,6 +484,18 @@ def recover(directory):
         verify_sources(data)
         if verify_manager_domain(data)!=record['manager_binding']:raise ValueError('external manager identity changed')
         if data['source_sha256']!=sha256(Path(__file__).read_bytes()).hexdigest():raise ValueError('recovery source changed')
+        if record['phase']=='preparing':
+            # No stop intent or mutation is legal in this phase. Ordinary
+            # services may run; close only after the exact baseline is re-read.
+            if (record['paused'] or record.get('stopping') or record['new_family'] is not None or record['new_targets'] is not None or
+                _dependencies(root)!=record['dependencies'] or
+                any(fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()) or
+                any(_timer(unit)!=original for unit,original in record['original'].items())):
+                raise ValueError('pre-arm original state changed')
+            info=Path(data['shared_lock']).lstat()
+            if [info.st_dev,info.st_ino]!=record['lock_identity']:raise ValueError('original serving lock replaced')
+            record.update(phase='restored',restored_family=record['old_family'],prearm_unchanged=True)
+            save(path,record);return
         if current['phase']!='release' and process_identity(data['owner'][0])==data['owner']:raise ValueError('live mutation owner requires reconciliation')
         if record['new_family'] is None and any(fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
             raise ValueError('original unit file identity changed before handoff')

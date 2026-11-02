@@ -2,6 +2,26 @@
 import importlib,json
 from pathlib import Path
 import pytest
+
+
+@pytest.mark.parametrize('damage',['direction','missing','version','extra'])
+def test_resealed_intake_recovery_cannot_change_its_explicit_transition(tmp_path,monkeypatch,damage):
+    from test_native_serving_upgrade import fixture as upgrade_fixture
+    from hashlib import sha256
+    options=dict(source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3))
+    deploy,handoff,family,kwargs,targets,old_family=upgrade_fixture(tmp_path,monkeypatch,
+        previous_cycle_options=options,intake_disabled=True)
+    original={path:path.read_bytes() for path in targets.values()}
+    handoff.prepare(family,**kwargs,intake_transition='disable')
+    path=kwargs['output']/'handoff.json';record=json.loads(path.read_bytes())
+    if damage=='direction':record['intake_transition']='enable'
+    elif damage=='missing':record.pop('intake_transition')
+    elif damage=='version':record['schema']='earthship-native-thermal-handoff/v3'
+    else:record['unrecognized_recovery']=True
+    record.pop('handoff_sha256');record['handoff_sha256']=sha256(deploy._encode(record)).hexdigest()
+    path.write_bytes(deploy._encode(record))
+    with pytest.raises(ValueError):handoff.verify(kwargs['output'],guard=lambda:None)
+    assert all(path.read_bytes()==raw for path,raw in original.items())
 from test_household_native_family import fixture as family_fixture
 from test_household_cycle_deploy import write,encode,baseline_metadata_stage
 

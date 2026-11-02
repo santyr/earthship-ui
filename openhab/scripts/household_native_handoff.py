@@ -35,8 +35,32 @@ def _rows(raw,key):
     return [row.split('=',1)[1] for row in raw.decode('utf-8').splitlines() if row.startswith(key+'=')]
 
 
-def _cycle_inputs_match(selected,previous,*,upgrade):
+def verify_intake_transition(selected,previous,*,transition):
+    """Explicit feature recovery preserves all non-intake inputs and ownership."""
+    from household_cycle_sources import CONFIG_SCHEMAS
+    if transition not in ('enable','disable'):raise ValueError('explicit intake transition required')
+    for cycle in (selected,previous):
+        if not isinstance(cycle,dict) or set(cycle)!=CONFIG_SCHEMAS.get(cycle.get('schema')):
+            raise ValueError('closed intake transition cycles required')
+    enabled=lambda cycle:cycle['schema'] in ('earthship-household-cycle-config/v2','earthship-household-cycle-config/v3')
+    if (enabled(selected),enabled(previous))!=((True,False) if transition=='enable' else (False,True)):
+        raise ValueError('intake transition direction differs or is unchanged')
+    excluded={'schema','evidence_directory','forecast_config','source_handoff_store','source_handoff_storage'}
+    base=lambda cycle:{k:v for k,v in cycle.items() if k not in excluded}
+    if base(selected)!=base(previous):raise ValueError('intake transition cannot change original cycle inputs')
+    active=selected if enabled(selected) else previous
+    store=Path(active['source_handoff_store']);cache=Path(active['observation_cache'])
+    if not store.is_absolute() or store.parent!=cache.parent or store in {Path(active[key]) for key in ('forecast_config','retained_energy_parameters','evidence_directory','observation_cache')}:
+        raise ValueError('same-owner distinct intake required')
+
+
+def _cycle_inputs_match(selected,previous,*,upgrade,intake_transition=None):
     """An externally pinned upgrade may add intake, preserving every old input."""
+    if intake_transition is not None:
+        if not upgrade:return False
+        try:verify_intake_transition(selected,previous,transition=intake_transition)
+        except (ValueError,TypeError,KeyError):return False
+        return True
     ignored={'evidence_directory','forecast_config'}
     stripped=lambda cycle:{k:v for k,v in cycle.items() if k not in ignored}
     if stripped(selected)==stripped(previous):return True
@@ -55,12 +79,14 @@ def _cycle_inputs_match(selected,previous,*,upgrade):
         k:v for k,v in stripped(previous).items() if k!='schema'}
 
 
-def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None):
+def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None):
     family,forecast,score=map(deploy._directory,(family,previous_forecast_stage,previous_score_stage))
     guard();selected=family_api.verify(family,guard=guard);stage=deploy._directory(selected['stage'])
     serving=selected['schema'] in ('earthship-native-thermal-service-family/v2','earthship-native-thermal-service-family/v3')
     upgrade=previous_family is not None
     if upgrade!=(previous_deployment_sha256 is not None):raise ValueError('paired previous family and external pin required')
+    if intake_transition is not None and (not upgrade or intake_transition not in ('enable','disable')):
+        raise ValueError('externally pinned intake transition required')
     old_family=None;old_selected=None;reset=False
     def previous_family_record():
         if reset:
@@ -109,7 +135,7 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
     current,old_forecast,old_score=records
     if (any(record['service_file']!=current['service_file'] for record in records[1:]) or
         old_forecast['protected_runtime_sources']!=old_score['protected_runtime_sources'] or
-        any(not _cycle_inputs_match(cycles[0],cycle,upgrade=upgrade) for cycle in cycles[1:]) or cycles[1]['forecast_config']!=cycles[2]['forecast_config']):
+        any(not _cycle_inputs_match(cycles[0],cycle,upgrade=upgrade,intake_transition=intake_transition) for cycle in cycles[1:]) or cycles[1]['forecast_config']!=cycles[2]['forecast_config']):
         raise ValueError('same owned forecast inputs, cache and previous fitted sources required')
     configs=[deploy._path(cycle['forecast_config']) for cycle in cycles]
     settings=[json.loads(deploy._bytes(path,private=True,maximum=8192)) for path in configs]
@@ -195,6 +221,7 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
         previous_ref,_=_reference(old_family/'family.json',private=True)
         if previous_family_record()!=old_selected:raise ValueError('previous native family changed')
         record.update(schema='earthship-native-thermal-handoff/v3',previous_family=previous_ref)
+        if intake_transition is not None:record.update(schema='earthship-native-thermal-handoff/v4',intake_transition=intake_transition)
     if any(stage_record(path)!=old for path,old in zip((stage,forecast,score),records)):
         raise ValueError('handoff stage originals changed')
     if family_api.verify(family,guard=guard)!=selected or any(_reference(row['path'],private=role.endswith('override'))[0]!=row for role,row in originals.items()):
@@ -204,9 +231,9 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
     return record
 
 
-def prepare(family,*,previous_forecast_stage,previous_score_stage,output,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None):
+def prepare(family,*,previous_forecast_stage,previous_score_stage,output,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None):
     output=deploy._path(output)
-    record=_assemble(family,previous_forecast_stage,previous_score_stage,guard=guard,previous_family=previous_family,previous_deployment_sha256=previous_deployment_sha256,history_proof=history_proof)
+    record=_assemble(family,previous_forecast_stage,previous_score_stage,guard=guard,previous_family=previous_family,previous_deployment_sha256=previous_deployment_sha256,history_proof=history_proof,intake_transition=intake_transition)
     if output.exists() or output.is_symlink():raise ValueError('distinct private handoff output required')
     deploy._directory(output.parent);output.mkdir(mode=0o700)
     deploy._write(output/'handoff.json',deploy._encode(record))
@@ -220,12 +247,15 @@ def verify(output,*,guard):
     raw=deploy._bytes(output/'handoff.json',private=True)
     from household.codec import loads
     record=loads(raw)
-    upgrade=record.get('schema')=='earthship-native-thermal-handoff/v3'
+    upgrade=record.get('schema') in ('earthship-native-thermal-handoff/v3','earthship-native-thermal-handoff/v4')
     kwargs={}
     if upgrade:
         ref=record['previous_family'];path=deploy._path(ref['path'])
         if path.name!='family.json' or _reference(path,private=True)[0]!=ref:raise ValueError('previous family reference differs')
         kwargs=dict(previous_family=path.parent,previous_deployment_sha256=record['previous_deployment_sha256']['forecast'])
+    if record.get('schema')=='earthship-native-thermal-handoff/v4':
+        if record.get('intake_transition') not in ('enable','disable'):raise ValueError('closed explicit intake transition required')
+        kwargs['intake_transition']=record['intake_transition']
     if 'history_proof' in record:
         ref=record['history_proof']
         if _reference(ref['path'],private=True)[0]!=ref:raise ValueError('history proof changed')

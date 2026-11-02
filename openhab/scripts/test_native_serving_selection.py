@@ -43,8 +43,10 @@ def fixture(tmp_path,monkeypatch):
     return deploy,args,settings,helper_sha,libraries
 
 
-def stage(tmp_path,monkeypatch):
+def stage(tmp_path,monkeypatch,*,cycle_options=None):
     deploy,args,settings,helper_sha,libraries=fixture(tmp_path,monkeypatch)
+    if cycle_options is not None:
+        args.update(source_handoff_store=args['observation_cache'].parent/'source-handoff',**cycle_options)
     deploy.stage_deployment(**args);pin=sha256((args['stage']/'deployment.json').read_bytes()).hexdigest()
     return deploy,args,settings,helper_sha,libraries,pin
 

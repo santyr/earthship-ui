@@ -441,3 +441,8 @@ The separately scheduled v6 analytics Item was still on its earlier valid bundle
 this browser check does not claim simultaneous identity across that schedule.
 Paired recovery, actual missing-source publication, recurring-family execution
 and remaining software/retention/scientific gates stay distinct and open.
+
+The subsequent [intake recovery follow-up](household-intake-recovery.md) records
+the explicit toggle protocol, real pre-arm admission failure, proven no-mutation
+reconciliation and qualified durable pre-arm correction. It distinguishes source
+qualification from the still-pending paired installation and recovery exercise.
