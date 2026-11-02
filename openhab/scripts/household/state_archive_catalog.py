@@ -44,6 +44,8 @@ def _summary(bucket,v,stem):
         f=v['forecast']
         if f:
             if f.get('weather'):dep('weather-originals',f['weather']['weather_id'])
+            from .forecast_originals import STATUS
+            if STATUS in f['component_status']:dep('weather-blobs',f['selection_id'])
             embedded={p['product_id'] for p in f['products']}
             for p in f['products']:
                 external.extend(('forecast_parent',pin) for pin in p['parent_ids'] if pin not in embedded)
@@ -71,6 +73,11 @@ def _summary(bucket,v,stem):
             if reference is not None:dep('weather-blobs',reference['blob_sha256'])
             external.append(('source_handoff',intake['handoff']['handoff_id']))
             external.append(('producer_revision',intake['input_snapshot']['code_revision']))
+        elif retained.get('schema')=='earthship-independent-forecast-preparation/v1':
+            _identified(retained,'preparation_id')
+            dep('weather-blobs',retained['input_retention']['blob_sha256'])
+            if retained['weather'] is not None:dep('weather-originals',retained['weather']['weather_id'])
+            external.append(('source_qualification',retained['source_qualification']['qualification_id']))
     elif bucket=='weather-emissions':
         if schema not in ('earthship-confirmed-shared-weather-emission/v1','earthship-confirmed-shared-weather-emission/v2'):raise ValueError('unsupported weather emission schema')
         _identified(v,'emission_id')

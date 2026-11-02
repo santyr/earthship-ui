@@ -35,7 +35,7 @@ def geometry(c):
     source['source_id']=identity(source);return dict(source=source)
 
 
-def consumer(c,session,capture,monkeypatch,*,events=None,after_publication=None,decoder_failure=False):
+def consumer(c,session,capture,monkeypatch,*,events=None,after_publication=None,decoder_failure=False,publish_forecast=False):
     import household.source_handoff_worker as worker
     import household.power_snapshot as decoder
     import household.state_publication as publication
@@ -56,7 +56,7 @@ def consumer(c,session,capture,monkeypatch,*,events=None,after_publication=None,
     monkeypatch.setattr(publication,'publish_household_state',commit)
     return consume(store=c.source,selected=c.document['producer'],shared_state_store=c.store,producer_revision='e'*40,
         maximum_store_bytes=16*1024**2,history_store=None,project_openhab=False,clock_now=c.args['clock_now'],guard=session.publication_owner.verify,
-        capture_inputs=capture,preparation=session)
+        capture_inputs=capture,preparation=session,publish_forecast=publish_forecast)
 
 
 @pytest.fixture
@@ -170,15 +170,23 @@ def test_retained_weather_prepares_without_archive_reads_and_preserves_refusals(
             if failure=='source_authority':monkeypatch.setattr(owner.owner,'prepare',failed_prepare)
             else:monkeypatch.setattr(owner,'prepare_inputs',failed_prepare)
         return captured
-    result=consumer(c,session,capture,monkeypatch)
+    result=consumer(c,session,capture,monkeypatch,publish_forecast=True)
     status=result['independent_forecast_preparation']['status']
     assert result['production_states_written'] is True
     if failure in ('authority','cycle_authority','source_authority'):
         assert status=='failed_after_source_publication' and session.prepared is None
     else:
-        assert status=='prepared'
+        assert status==('published' if failure is None else 'prepared')
         assert session.prepared['weather_status']['available'] is (failure is None)
         if failure is None:
             assert session.weather_evidence['schema']=='earthship-cycle-weather-original/v2'
             assert session.bundle['weather']==session.prepared['weather']
-        else:assert session.weather_evidence is None
+            from household.forecast_originals import read_original
+            from household.state_publication import read_current
+            current=read_current(c.store)
+            assert read_original(c.store,current['forecast'])==session.prepared
+            from household.forecast_originals import replay_original
+            assert replay_original(session.prepared,session._capture[0],weather_evidence=session.weather_evidence)['numerical_values_identical']
+        else:
+            assert session.weather_evidence is None
+            assert result['models_executed'] is None  # Failure before a product does not prove kernel execution.

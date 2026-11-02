@@ -22,6 +22,7 @@ def runtime_manifest():
         'openhab/scripts/household/forecast_compute.py','openhab/scripts/household/forecast_graph.py',
         'openhab/scripts/household/source_handoff.py','openhab/scripts/household/source_handoff_worker.py',
         'openhab/scripts/household/energy_source_snapshot.py','openhab/scripts/household/weather_originals.py',
+        'openhab/scripts/household/forecast_originals.py','openhab/scripts/household/state_publication.py',
         'openhab/scripts/component_household_receipt.py','openhab/scripts/component_household_worker.py',
         'openhab/scripts/household/extended_pv.py','openhab/scripts/household/extended_pv_backbone.py','openhab/scripts/household/pv_original_capsule.py',
         'openhab/scripts/household_native_family.py',
@@ -37,18 +38,50 @@ def _path(value):
 
 class ComponentOwner:
     def __init__(self,path,*,expected_sha256,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
-        digest(expected_sha256);self.path=_path(str(path));self.raw=_read(self.path,32768);self.clock=clock;self.guard=guard;self.profile=json.loads(self.raw);p=self.profile
+        self._initialize(path,expected_sha256=expected_sha256,clock=clock,guard=guard,reader=_read,resolver=_path)
+
+    @classmethod
+    def for_replay(cls,frozen,*,clock,guard):
+        """Original input bytes under the exact original executing source only.
+
+        This creates no selection, emission, collection or publication authority.
+        Live construction continues to read and guard the actual selected files.
+        """
+        from household.source_handoff import FrozenForecastIntake
+        if not isinstance(frozen,FrozenForecastIntake):raise ValueError('retained original forecast intake required')
+        selection=frozen.to_dict()['component_selection']
+        if selection is None:raise ValueError('original selected component required for replay')
+        if selection['runtime_manifest']!=runtime_manifest():raise ValueError('original component runtime required for replay')
+        profile=json.loads(selection['profile_raw']);originals={selection['profile_path']:selection['profile_raw'].encode(),
+            profile['model_path']:selection['model_raw'].encode()}
+        originals.update({v['path']:v['raw'].encode() for v in selection['sources'].values()})
+        def resolve(value):
+            path=Path(value)
+            if not path.is_absolute() or '..' in path.parts:raise ValueError('original absolute replay path required')
+            return path
+        def reader(path,maximum=MAX_BYTES,*,source=False):
+            raw=originals.get(str(path))
+            if raw is None or not 1<=len(raw)<=maximum:raise ValueError('bounded retained component original required')
+            guard();return raw
+        owner=object.__new__(cls)
+        owner._initialize(selection['profile_path'],expected_sha256=sha256(selection['profile_raw'].encode()).hexdigest(),
+            clock=clock,guard=guard,reader=reader,resolver=resolve)
+        return owner
+
+    def _initialize(self,path,*,expected_sha256,clock,guard,reader,resolver):
+        self._read=reader
+        digest(expected_sha256);self.path=resolver(str(path));self.raw=reader(self.path,32768);self.clock=clock;self.guard=guard;self.profile=json.loads(self.raw);p=self.profile
         if (sha256(self.raw).hexdigest()!=expected_sha256 or not isinstance(p,dict) or set(p)!=FIELDS or p['schema']!='earthship-component-pv-production-profile/v1' or
             p['parallel_shadow_required'] is not False or p['automatic_actuation'] is not False or p['runtime_sha256']!=identity(runtime_manifest())):
             raise ValueError('exact reviewed component production profile required')
         authorization=json.loads(_read(ROOT/'docs/operations/weathernext3-capabilities/deployment-policy.json',65536,source=True));_authorization(authorization,p['authorization_policy_sha256'])
-        self.model_path=_path(p['model_path']);self.model_raw=_read(self.model_path,MAX_BYTES);body=json.loads(self.model_raw)
+        self.model_path=resolver(p['model_path']);self.model_raw=reader(self.model_path,MAX_BYTES);body=json.loads(self.model_raw)
         if sha256(self.model_raw).hexdigest()!=p['model_file_sha256'] or body['calibration_sha256']!=p['calibration_sha256'] or body['authorization_policy_sha256']!=p['authorization_policy_sha256']:
             raise ValueError('unchanged explicitly selected component fit required')
         self.model=load_calibration(body,at=instant(body['ready_at']));self.body=self.model.to_dict();self.context=self.body['context'];self._used=False;self._origin=None;self.numerical_cache={};self._verification_refusal=None
         self.configurations={}
         for field,pin,limit in (('system_path','system_sha256',16384),('horizon_path','horizon_sha256',16384),('power_policy_path','power_policy_sha256',65536)):
-            path=_path(p[field]);raw=_read(path,limit,source=True)
+            path=resolver(p[field]);raw=reader(path,limit,source=True)
             if sha256(raw).hexdigest()!=self.context[pin]:raise ValueError('selected component physical context differs from training')
             self.configurations[field]=(path,raw,limit)
         if p['measurement_cohort_sha256']!=self.context['measurement_cohort_sha256']:raise ValueError('original measured-power cohort required')
@@ -68,10 +101,10 @@ class ComponentOwner:
     def _verify(self):
         self.guard()
         if self._origin is not None and not self._origin<=utc(self.clock())<=self._origin+timedelta(seconds=85):raise ValueError('component production origin expired')
-        if _read(self.path,32768)!=self.raw or _read(self.model_path,MAX_BYTES)!=self.model_raw or self.profile['runtime_sha256']!=identity(runtime_manifest()):
+        if self._read(self.path,32768)!=self.raw or self._read(self.model_path,MAX_BYTES)!=self.model_raw or self.profile['runtime_sha256']!=identity(runtime_manifest()):
             raise ValueError('component production owner source/profile/model changed')
         for path,raw,limit in self.configurations.values():
-            if _read(path,limit,source=True)!=raw:raise ValueError('component physical configuration changed')
+            if self._read(path,limit,source=True)!=raw:raise ValueError('component physical configuration changed')
         load_calibration(self.model,at=instant(self.body['ready_at']))
         if self._used and utc(self.clock())>=instant(self.body['expires_at']):raise ValueError('component fit expired before publication')
         return True
