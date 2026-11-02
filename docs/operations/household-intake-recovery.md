@@ -88,3 +88,64 @@ qualified paired source, rebase recovery staging on the latest selected model,
 and complete ordinary prior/forward writer/reader operation plus original
 preservation. Partial-source operation, recurring-family inheritance, full
 retention/lease acceptance and all remaining shared-state requirements stay open.
+
+## Completed paired operation
+
+The scheduled learner completed successfully at 07:58:52 UTC. It selected native
+artifact `fd31c55620427315286ce1fcf4fad7b6f286efe77d9c9e54477dd1e92edc2c7f`
+through its normal activation workflow and preserved cycle-v3 intake, the exact
+store path, gzip and the 1 GiB quota. This was a normal model update, separate
+from the source-only recovery actions below.
+
+At 08:04:59 UTC the matched external-owner and recurring-learner source paths were
+selected at f496ce3 under the daily lock, after verifying that exact invocation
+was terminal and no owner was active. Original commands, limits, schedules and
+activity were preserved apart from source paths. The updated template remains the
+same owner; no extra service or timer was introduced.
+
+Recovery was restaged against the newly selected model, retaining 479 sources and
+44 historical stages. The explicit intake-disabled selection completed at
+08:13:44 UTC, deployment
+`05f075ccc5493bd801231dedb2ecba87dd19b24f1afc3415b6e14babe57250d4`.
+The first 220-second private lead request was refused by the API; the actual
+workflow used its original supported 195-second lead without modifying policy.
+The earlier pre-normal-fit stage remains unselected and retained.
+
+The old b9aa34f writer completed a genuine fresh private 08:15:15 issue, matching
+all nine live numerical products and replaying its retained candidate under the
+original source/interpreter. The old 8b8bf26 daylight reader matched every live
+field except assessment time under its original limits. Only then were the prior
+writer/reader selected at 08:19:49 UTC. Native, scorer and writer completed the
+ordinary 08:20 issue successfully; the prior writer ran 08:20:32–08:21:29 UTC,
+with available history, confirmed observational projection and matching shared,
+daily and daylight HTTP reads.
+
+The forward writer/reader were restored at 08:25:08 UTC while the compatible v1
+family was still selected. Reenabling intake completed at 08:29:37 UTC, deployment
+`065fdd483673ed3f84158cf0c8e2849046da826b3e626456cb958a52903809e0`,
+retaining all 45 historical stages. The ordinary forward writer ran
+08:30:31–08:31:26 UTC; native forecasting/scoring, nine products, history,
+observational projection and same-state HTTP reads all succeeded. No forecast or
+writer was manually started. Both directions preserved the latest normal model,
+numerical runtime, original receipt and configuration bytes. This is explicit
+intake/consumer recovery with archive-compatible scoring, not restoration of the
+obsolete native source that cannot retain the newer backlog.
+
+Post-recovery readback preserved all 6,611 captured energy originals and 1,527
+history originals, including bytes and metadata (1,092,161,612 bytes), protected
+configuration, all 2,922 forward package pins, qualified profile/PV model, exact
+forward writer/path/registry and the original main-checkout index. Neither
+retention cleanup nor equipment authority was granted.
+
+The remaining resize question was assessed in the same document, awaiting dialog
+closure before changing viewport. Both target widths passed with identical state/
+bundle identities, no page errors, mutating requests or horizontal overflow; both
+screenshots were inspected. The earlier timeout and a separate admission defer
+remain retained. No UI source change was needed. The separately scheduled v6
+analytics Item was on another still-valid bundle, so this does not establish
+simultaneous identity across independent refresh schedules.
+
+Actual missing-source publication and independent partial-domain numerical
+selection, full retention/lease qualification and the remaining normative
+software/scientific/physical records are still open. Successful recovery does not
+close the entire revision-4 plan.
