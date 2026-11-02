@@ -115,3 +115,57 @@ and environmental evidence exists; absent shade-state labels cannot prove
 shade-specific insulation or action effects. No equipment actuation or new load
 approval follows from this work. Finish the original scenarios/advice/learning,
 consumer migration, retirement and handoff gates after the full graph works.
+
+## Implemented source primitive, November 2
+
+`household/thermal_inputs.py` now supplies `FrozenThermalInputs/v1` and the
+`freeze_thermal_inputs` factory. This is an input primitive, not an integrated
+thermal node or a live producer. Its canonical metadata contains the exact
+original input/model/geometry/report/conditioning documents and per-file source
+identities. Immutable query bytes travel in a separate tuple, avoiding base64
+expansion or duplication inside the JSON metadata. The tuple is part of the
+validated object and cannot be omitted when restoring it.
+
+For segmented inputs, the original binding observer enumerates the manifest and
+every child. Fileless replay uses the existing `SharedTemperatureSource` byte
+interface and original public replay codec. The complete original context and
+all three selected grids must match. Compressed-v2 inputs retain the original
+gzip containers; only that lossless envelope is unpacked locally, using the
+original container constants, while the existing `replay_temperature_source`
+continues to own native receipt decoding/selection/barrier/freshness semantics.
+No thermal equations, candidate admission or prediction kernel is copied.
+
+The primitive checks the original one-minute input opportunity, aligned issue,
+source birth and stable signatures, exact forcing geometry grid, sensor epochs,
+monitoring evidence, actual original serving model and optional conditioning.
+`verify_dependencies` freshly verifies the real model, all original query files
+and original conditioning bindings. Fileless byte replay alone grants neither
+serving authority nor permission to ignore those dependencies.
+
+The 16 MiB metadata ceiling does not enlarge existing source limits: query
+buffers retain the original 24,000,000-byte aggregate limit, per-segment bound
+and maximum manifest plus three children. Model and conditioning file references
+remain subject to their original admission/custody checks. Durable retention must
+still account for these references and all new byte buffers in the common quota;
+there is no thermal storage bucket, new quota exemption or legacy packet change.
+
+Evidence is retained in
+`artifacts/shared-thermal-intake-20261102T2018.local/`:
+
+- `thermal-input-regression-tests.log`: 22 checks passed, including original
+  native serving/segmented binding regressions. New tests use synthetic native
+  admission/query fixtures, with synthetic historical query birth times declared
+  in the fixture. They do not qualify actual preissue operation.
+- `RETAINED_QUERY_REPLAY.json`: a fixed original 20:15:15 UTC capture reproduced
+  all three grids from its manifest and two segment files, 636,926 stored bytes.
+  Original capture and source files were unchanged. This is an actual retained
+  source-format compatibility check, not a new forecast, model construction,
+  retrospective preissue claim or publication qualification.
+
+Next integrate the separately bounded original buffers with existing complete
+quota/retention ownership, version the common intake and connect the genuine
+original thermal owner. Preserve conditioning selection clocks and remove the
+parent collector dependency only after the common collector covers its inputs.
+Complete numerical parity, original replay, process-kill restoration, actual
+preissue publication and sustained capacity qualification before selection.
+All original revision-4 requirements remain open where not individually proven.
