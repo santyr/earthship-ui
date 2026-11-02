@@ -43,3 +43,79 @@ def project_inputs(owner,context):
         available_by=instant(original['available_by']),horizon_hours=original['horizon_hours'],site=Site(**original['site']))
     result=project(owner,forecast=forcing,positions=prepared['positions'],storage_inputs=prepared['storage_initial_conditions'],load_forecast=prepared['load_forecast'])
     return forcing,result
+
+
+def project_independent_inputs(owner,*,snapshot,forecast,positions,topology_source,load_source,now):
+    """Existing selected PV/load/storage kernels without a thermal descendant.
+
+    The coordinator supplies already-frozen, qualified source/geometry inputs.
+    No source collection, archive selection, fitting or publication occurs here.
+    Geometry and storage failures do not erase an independently valid demand
+    forecast; a missing demand model does not erase valid component PV.
+    """
+    from datetime import timedelta
+    from household.evidence import utc
+    from household.energy_source_snapshot import IndependentEnergySnapshot
+    from household_calibrated_energy import storage_inputs as initial_conditions
+    from weather_learning.native_forecast import validate_native_forecast,_snapshot,_decode,make_native_component_forecast
+    from weather_learning.config import Site
+    from household_ac_load_store import verify_admitted_source
+    from household_ac_load_artifact import runtime_manifest as load_runtime
+    from household_ac_load_model import project_load
+    from household.forecast_graph import evaluate_forecast_products
+    if not isinstance(owner,ComponentOwner) or not isinstance(snapshot,IndependentEnergySnapshot):
+        raise ValueError('selected component owner and original independent energy snapshot required')
+    if load_source is not None and not isinstance(load_source,dict):raise ValueError('explicit original load source or unavailable required')
+    validate_native_forecast(forecast);origin=instant(forecast['origin']);now=utc(now)
+    document=snapshot.to_dict()
+    if instant(document['as_of'])!=origin or not origin<=instant(document['created_at'])<=now:
+        raise ValueError('same original energy issue and available interpretation required')
+    # Load-only opportunities must bind the same owner origin as PV does.
+    # Otherwise missing geometry would permit one owner to span issues.
+    if owner._origin is not None and owner._origin!=origin:
+        raise ValueError('one original component publication opportunity required')
+    owner._origin=origin
+    def check():
+        owner.verify();current=utc(owner.clock())
+        if not origin<=now<=current<=origin+timedelta(seconds=85):raise ValueError('independent energy publication opportunity elapsed or future')
+    check();initial=initial_conditions(snapshot,topology_source=topology_source,origin=origin)
+    load=None;load_reason='load_model_unavailable'
+    if load_source is not None:
+        try:
+            admitted=verify_admitted_source(load_source,runtime_manifest=load_runtime(),as_of=origin)
+        except ValueError:load_reason='retained_load_source_unavailable'
+        else:
+            node=evaluate_forecast_products(selected_inputs=dict(load_profile=admitted['artifact']['profile'],load_origin=origin.isoformat()),
+                initial_state={},scenarios=[dict(scenario_id='baseline',inputs={})],configuration={},
+                models={'independent_load':dict(model_id='existing_independent_load_projection/v1',runtime_id=identity(load_runtime()),
+                    dependencies=['load_profile','load_origin'],evaluate=lambda d:project_load(d['load_profile'],origin=instant(d['load_origin']),now=now))},
+                cache=owner.numerical_cache,guard=check)['baseline']['independent_load']
+            if node['status']=='available':load=node['value'];load_reason=load['reason']
+            else:load_reason='retained_load_projection_unavailable'
+    check();component=None;forcing=None;pv_reason='native_geometry_unavailable'
+    if positions is not None:
+        if not isinstance(positions,list) or not positions:raise ValueError('explicit nonempty retained geometry or unavailable required')
+        try:
+            forcing=make_native_component_forecast(_snapshot(_decode(forecast['source_original'])),
+                origin=origin,available_by=instant(forecast['available_by']),horizon_hours=24,site=Site(**forecast['site']))
+        except ValueError:pv_reason='native_component_forecast_unavailable'
+        if forcing is not None:
+            check()
+            component=project(owner,forecast=forcing,positions=positions,storage_inputs=initial,load_forecast=load)
+            pv_reason=None
+    check()
+    storage=None if component is None else component['profiled_storage']
+    statuses=dict(pv=dict(available=component is not None,reason=pv_reason),
+        load=dict(available=load is not None and load['status']=='projected',reason=load_reason),
+        storage=dict(available=storage is not None and storage['status']=='conditional_nominal_simulation',
+            reason=('required_pv_unavailable' if component is None else 'load_model_unavailable' if storage is None else storage['reason'])))
+    result=dict(schema='earthship-independent-component-energy/v1',issued_at=origin.isoformat(),assembled_at=utc(owner.clock()).isoformat(),
+        input_snapshot_id=snapshot.snapshot_id,source_receipt_sha256=document['source_receipt_sha256'],
+        original_native_forecast_id=forecast['forecast_sha256'],native_forecast=forcing,
+        load_source_id=None if load_source is None else load_source.get('source_sha256'),
+        storage_initial_conditions=initial,load_forecast=load,component=component,component_status=statuses,
+        model_selection_id=identity(dict(profile=owner.profile,calibration=owner.body)),
+        status='projected' if all(row['available'] for row in statuses.values()) else 'partial',automatic_actuation=False)
+    result['receipt_sha256']=identity(result)
+    result=loads(canonical(result));check()
+    return result

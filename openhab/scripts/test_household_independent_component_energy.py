@@ -1,0 +1,169 @@
+"""Existing selected energy kernels remain usable without thermal preparation."""
+from copy import deepcopy
+from datetime import timedelta
+import json
+import pytest
+from test_production_pv_runtime import owner_files
+from test_component_pv_model import ORIGIN,forecast
+from native_solar_fixtures import geometry
+from test_household_model_snapshot import source_at
+from test_household_energy_configuration import BANK,TOPOLOGY
+from test_household_power_flows import declaration
+from household.power_snapshot import compile_power_inputs
+from household.energy_configuration import prepare_energy_configuration
+from household.energy_source_snapshot import bind_independent_energy_snapshot
+from household_component_energy import project,project_independent_inputs
+
+
+def snapshot(origin=ORIGIN,*,created=None):
+    at=origin-timedelta(seconds=1);receipt=source_at(at)
+    inputs=deepcopy(receipt['inputs'])
+    inputs['bundle']['base_inputs']['sources'][0]['source_identity']='BMS_SOC_Evidence_JSON'
+    receipt=compile_power_inputs(**inputs,runtime_manifest=receipt['runtime_manifest'])
+    bank=deepcopy(BANK);bank['epochs'][0]['end_local_date_exclusive']='2026-01-01'
+    bank['epochs'][1]['start_local_date']='2026-01-01'
+    topology=deepcopy(TOPOLOGY)
+    topology['cutover']=topology['topology']['effective_from']=(at-timedelta(days=1)).isoformat()
+    configuration=prepare_energy_configuration(bank_config_raw=json.dumps(bank),ac_policy_raw=json.dumps(topology),
+        bank_available_at=at,topology_available_at=at,as_of=at,created_at=at)
+    return bind_independent_energy_snapshot(source_receipt=receipt,energy_configuration=configuration,
+        issue=origin.isoformat(),created_at=(created or origin).isoformat(),code_revision='e'*40)
+
+
+def run(owner,**changes):
+    args=dict(snapshot=changes.get('snapshot') or snapshot(),forecast=changes.get('forecast') or forecast(hours=24),positions=geometry(start=ORIGIN-timedelta(minutes=5),count=289),
+        topology_source=declaration(ORIGIN),load_source=None,now=ORIGIN)
+    return project_independent_inputs(owner,**(args|changes))
+
+
+def test_selected_pv_matches_existing_kernel_without_thermal(owner_files):
+    owner,path,profile,_=owner_files
+    result=run(owner)
+    assert result['component_status']['pv']==dict(available=True,reason=None)
+    assert result['component_status']['load']==dict(available=False,reason='load_model_unavailable')
+    assert result['component_status']['storage']['available'] is False
+    assert result['component']['constant_load_storage']['status']=='conditional_nominal_simulation'
+    from weather_learning.production_pv_runtime import ComponentOwner
+    independent=ComponentOwner(path,expected_sha256=__import__('hashlib').sha256(path.read_bytes()).hexdigest(),clock=lambda:ORIGIN)
+    expected=project(independent,forecast=result['native_forecast'],positions=geometry(start=ORIGIN-timedelta(minutes=5),count=289),
+        storage_inputs=result['storage_initial_conditions'],load_forecast=None)
+    assert result['component']==expected
+    assert result['automatic_actuation'] is False
+
+
+def test_geometry_unavailable_is_explicit_and_requires_no_pv_execution(owner_files,monkeypatch):
+    owner,_,_,_=owner_files
+    def forbidden(*a,**kw):pytest.fail('PV without retained geometry')
+    monkeypatch.setattr(owner,'project',forbidden)
+    result=run(owner,positions=None)
+    assert result['component'] is None
+    assert result['component_status']['pv']['reason']=='native_geometry_unavailable'
+    assert result['component_status']['storage']['reason']=='required_pv_unavailable'
+    assert result['storage_initial_conditions']['initial_soc_pct'] is not None
+
+
+def test_load_only_opportunity_also_binds_the_original_owner_issue(owner_files):
+    owner,_,_,_=owner_files
+    run(owner,positions=None)
+    later=ORIGIN+timedelta(seconds=5)
+    from weather_learning.native_forecast import make_native_component_forecast
+    from native_solar_fixtures import snapshot as native_snapshot,SITE,T
+    forcing=make_native_component_forecast(native_snapshot(hours=30),origin=later,available_by=T+timedelta(hours=1),horizon_hours=24,site=SITE)
+    owner.clock=lambda:later
+    with pytest.raises(ValueError,match='one original component publication opportunity'):
+        run(owner,snapshot=snapshot(later),forecast=forcing,positions=None,now=later)
+
+
+def test_invalid_load_does_not_erase_selected_pv(owner_files):
+    owner,_,_,_=owner_files
+    result=run(owner,load_source={'unidentified_model':{}})
+    assert result['component_status']['load']==dict(available=False,reason='retained_load_source_unavailable')
+    assert result['component_status']['pv']['available'] is True
+    assert result['component']['calibrated_potential_kwh']>0
+
+
+def test_snapshot_wrapper_changes_do_not_repeat_selected_pv(owner_files,monkeypatch):
+    owner,_,_,_=owner_files;calls=[];original=owner.project
+    def project_once(**kw):calls.append(kw);return original(**kw)
+    monkeypatch.setattr(owner,'project',project_once)
+    first=run(owner)
+    owner.clock=lambda:ORIGIN+timedelta(seconds=1)
+    second=run(owner,snapshot=snapshot(created=ORIGIN+timedelta(seconds=1)),now=ORIGIN+timedelta(seconds=1))
+    assert len(calls)==1 and first['component']==second['component']
+    assert first['input_snapshot_id']!=second['input_snapshot_id']
+
+
+def test_admitted_unsupported_load_retains_its_actual_reason(owner_files,tmp_path,monkeypatch):
+    from test_household_ac_load_store import prepared,NOW
+    import native_solar_fixtures as native
+    from weather_learning.native_forecast import make_native_component_forecast
+    owner,_,_,_=owner_files
+    store=tmp_path/'load';store.mkdir(mode=0o700)
+    api,_,_=prepared(store,monkeypatch)
+    source=api.read_current(store,assessed_at=NOW,guard=lambda:None)
+    monkeypatch.setattr(native,'T',NOW-timedelta(hours=2))
+    forcing=make_native_component_forecast(native.snapshot(hours=30),origin=NOW,available_by=NOW,horizon_hours=24,site=native.SITE)
+    owner.clock=lambda:NOW
+    result=run(owner,snapshot=snapshot(NOW),forecast=forcing,positions=None,load_source=source,now=NOW)
+    assert result['load_forecast']['status']=='unavailable'
+    assert result['component_status']['load']['reason']=='load_model_support_unavailable'
+    assert result['component_status']['pv']['reason']=='native_geometry_unavailable'
+
+
+def test_supported_demand_survives_missing_geometry_and_reuses_original_projection(owner_files,tmp_path,monkeypatch):
+    from test_household_ac_load_store import NOW,CUTOFF
+    from test_household_ac_load_sources import packet,raw
+    import household_ac_load_store as store
+    import household_ac_load_model as loads
+    import native_solar_fixtures as native
+    from weather_learning.native_forecast import make_native_component_forecast
+    def capture(**kw):
+        start,end=kw['start'],kw['end']
+        count=int((end-start).total_seconds()) if start>=CUTOFF-timedelta(days=3) else 1
+        rows=[(start+timedelta(seconds=i),raw(start+timedelta(seconds=i),sequence+1)) for sequence,i in enumerate(range(0,count,30))]
+        return packet(start=start,end=end,rows=rows)[1]
+    monkeypatch.setattr(store,'capture_day',capture)
+    root=tmp_path/'load';root.mkdir(mode=0o700)
+    store.refresh_profile(root=root,connect=None,cutoff=CUTOFF,clock=lambda:NOW,remaining=lambda:10.,guard=lambda:None)
+    source=store.read_current(root,assessed_at=NOW,guard=lambda:None)
+    assert source['artifact']['profile']['status']=='profiled'
+    owner,_,_,_=owner_files;owner.clock=lambda:NOW
+    monkeypatch.setattr(native,'T',NOW-timedelta(hours=2))
+    forcing=make_native_component_forecast(native.snapshot(hours=30),origin=NOW,available_by=NOW,horizon_hours=24,site=native.SITE)
+    original_project=loads.project_load;calls=[]
+    def project_load(*a,**kw):calls.append(kw);return original_project(*a,**kw)
+    monkeypatch.setattr(loads,'project_load',project_load)
+    args=dict(snapshot=snapshot(NOW),forecast=forcing,positions=None,load_source=source,now=NOW)
+    result=run(owner,**args)
+    assert result['component_status']['load']==dict(available=True,reason=None)
+    assert result['component_status']['pv']['available'] is False
+    assert result['load_forecast']==original_project(source['artifact']['profile'],origin=NOW,now=NOW)
+    owner.clock=lambda:NOW+timedelta(seconds=1)
+    again=run(owner,**(args|dict(snapshot=snapshot(NOW,created=NOW+timedelta(seconds=1)),now=NOW+timedelta(seconds=1))))
+    assert len(calls)==1 and again['load_forecast']==result['load_forecast']
+    assert again['input_snapshot_id']!=result['input_snapshot_id']
+    assert again['assembled_at']!=result['assembled_at']
+    with_geometry=run(owner,**(args|dict(positions=geometry(start=NOW-timedelta(minutes=5),count=289),now=NOW+timedelta(seconds=1))))
+    assert with_geometry['component_status']=={name:dict(available=True,reason=None) for name in ('pv','load','storage')}
+    assert with_geometry['component']['calibration_mode']=='raw_component_fallback'
+    assert with_geometry['component']['component_window']['reason']=='registered_model_expired'
+    from household_profiled_storage import simulate_profiled_storage
+    expected=simulate_profiled_storage(steps=with_geometry['component']['steps'],
+        initial_soc_pct=with_geometry['storage_initial_conditions']['initial_soc_pct'],
+        nominal_bank_kwh=with_geometry['storage_initial_conditions']['nominal_bank_kwh'],load_forecast=result['load_forecast'])
+    actual=with_geometry['component']['profiled_storage']
+    assert actual['trajectory']==expected['trajectory']
+    assert actual['modeled_captured_pv_kwh']==expected['modeled_captured_pv_kwh']
+    assert len(calls)==1
+
+
+@pytest.mark.parametrize('damage',['empty_geometry','deadline','profile','guard'])
+def test_owner_and_original_opportunity_refusals_abort_emission(owner_files,damage):
+    owner,path,_,_=owner_files;changes={}
+    if damage=='empty_geometry':changes['positions']=[]
+    elif damage=='deadline':owner.clock=lambda:ORIGIN+timedelta(seconds=86)
+    elif damage=='profile':path.write_bytes(path.read_bytes()+b'\n')
+    else:
+        def refused():raise ValueError('original source changed')
+        owner.guard=refused
+    with pytest.raises(ValueError):run(owner,**changes)
