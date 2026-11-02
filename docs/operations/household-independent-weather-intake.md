@@ -51,3 +51,30 @@ pins, actual recovery and natural operation remain required before activation.
 No fitted artifact, model selection, service, timer or equipment setting has
 been changed by this source qualification. Full S00–S22/Q01–Q34/G0–G7 acceptance
 remains incomplete. See the OpenSpec independent-weather intake design.
+
+## Cold package and compatibility checkpoint
+
+Writer candidate `5550c8d92766d1958a18c0d6a00baca98b3e6057` was isolated from
+the deployed 60caccab source. Its eight-file scope includes this interface, the
+previously qualified graph-guard repair and their tests/documentation, without
+inheriting newer native lifecycle source. The immutable package contains 2,925
+pinned files. All prior original package files and the original checkout index
+were verified unchanged. Cold execution passed 75 core/publisher/graph tests
+plus two subtests in 45.68 seconds, 18 owner/selection tests in 10.32 seconds,
+and 23 weather-view tests in 59.82 seconds, under the same bounded runner.
+
+An unselected component profile passed its actual `ComponentOwner` validation.
+Only `runtime_sha256` changed, accounting for the graph-guard source; the actual
+fitted PV model and prior profile stayed byte-identical. The new profile digest
+is `2977526417cdbeb798c8cf1a017d6cfabf3799a45538edbd10876ecc1c10f190`.
+
+Live readback at 2026-11-02 10:25:10 UTC still selects the original 60caccab
+publisher and the qualified f496ce3 native family. The existing selected weather
+configuration correctly requires a separately qualified runtime update for
+`weather_learning/production_selection.py`. Its old bytes and gates have not
+been reinterpreted as approval of the new runtime. No configuration was selected
+or service started by this qualification. Private evidence is
+`artifacts/shared-independent-weather-20261102.local/SOURCE_QUALIFICATION.json`;
+the eight required handoff/owner/model/resource records were refreshed with
+their original bytes backed up. Retention, genuine-input flow, versioned custody,
+partial publication, recovery and natural operation remain unqualified.
