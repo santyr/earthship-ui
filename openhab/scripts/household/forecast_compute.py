@@ -78,7 +78,7 @@ def evaluate_selected_component_nodes(*, owner, forecast, positions, storage_inp
     from datetime import timedelta
     from .control_contracts import instant
     from household_pv_model import simulate_storage
-    from household_profiled_storage import simulate_profiled_storage
+    from household_profiled_storage import simulate_profiled_storage,storage_steps
     origin = instant(forecast['origin'])
     initial = storage_inputs
     runtime = owner.profile['runtime_sha256']
@@ -118,13 +118,18 @@ def evaluate_selected_component_nodes(*, owner, forecast, positions, storage_inp
             load_forecast=load),status='conditional_nominal_simulation',reason=None),initial)
     def node(name, dependencies, evaluate):
         return dict(model_id=name+'/v1',runtime_id=runtime,dependencies=dependencies,evaluate=evaluate)
+    def aligned(rows):
+        if (not isinstance(rows,list) or not 1<=len(rows)<=576 or
+                any(not isinstance(r,dict) or set(r)!={'start','end','potential_pv_kwh'} for r in rows)):
+            raise ValueError('closed bounded original PV steps required')
+        return storage_steps([dict(start=r['start'],end=r['end'],value=r['potential_pv_kwh']) for r in rows],origin=origin,hours=24)
     models = dict(
         component_pv=node('selected_native_component_pv',
             ['native_forecast','solar_positions','pv_selection'],pv),
         calibrated_steps=node('selected_calibrated_steps',['component_pv'],
-            lambda d:d['component_pv']['projection']['steps']),
+            lambda d:aligned(d['component_pv']['projection']['steps'])),
         raw_steps=node('selected_raw_steps',['component_pv'],
-            lambda d:d['component_pv']['raw_projection']['steps']),
+            lambda d:aligned(d['component_pv']['raw_projection']['steps'])),
         constant_storage=node('existing_constant_load_storage',
             ['calibrated_steps','constant_initial'],constant),
         profiled_storage=node('existing_profiled_load_storage',

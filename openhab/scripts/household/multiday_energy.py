@@ -11,33 +11,9 @@ from .state_fields import clock,DIGEST
 from .state_contracts import validate_household_state
 from .forecast_views import select_state_product
 from .forecast_graph import evaluate_forecast_products
+from household_profiled_storage import storage_steps
 
 SCHEMA='earthship-multiday-energy-candidate/v1'
-
-
-def storage_steps(intervals,*,origin,hours):
-    """Split selected interval totals at elapsed load hours; never fill a gap."""
-    if type(hours) is not int or hours not in (24,72):raise ValueError('supported elapsed horizon required')
-    if not isinstance(intervals,list) or not 1<=len(intervals)<=576:raise ValueError('bounded selected intervals required')
-    from .evidence import utc
-    start=clock(origin) if isinstance(origin,str) else utc(origin);end=start+timedelta(hours=hours)
-    cursor=start;steps=[]
-    for row in intervals:
-        if not isinstance(row,dict) or set(row)!={'start','end','value'}:raise ValueError('closed selected energy interval required')
-        left,right=clock(row['start']),clock(row['end']);value=row['value']
-        if left!=cursor or not timedelta(0)<right-left<=timedelta(hours=1) or type(value) not in (int,float) or not isfinite(value) or value<0:
-            raise ValueError('complete contiguous selected PV energy required')
-        through=min(right,end);at=left
-        while at<through:
-            hour=int((at-start).total_seconds()//3600)
-            boundary=min(through,start+timedelta(hours=hour+1))
-            # Preserve literal native energy whenever no split is needed.
-            energy=value if at==left and boundary==right else value*(boundary-at).total_seconds()/(right-left).total_seconds()
-            steps.append(dict(start=at.isoformat(),end=boundary.isoformat(),potential_pv_kwh=energy));at=boundary
-            if len(steps)>576:raise ValueError('bounded storage integration grid exhausted')
-        cursor=right
-        if right>=end:return steps
-    raise ValueError('selected PV horizon incomplete')
 
 
 def _summaries(storage,origin,cutoff):
