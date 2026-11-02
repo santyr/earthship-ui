@@ -84,7 +84,7 @@ def _already_published(store,*,origin,profile_sha256,guard):
     return value
  return None
 
-def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
+def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,source_handoff_store=None,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
  from household_cycle_pressure import PublicationHeadroom
  if type(shared_baseline_advice) is not bool or shared_baseline_advice and shared_state_store is None:raise ValueError('explicit common-owner baseline advice selection required')
  if type(shared_extended_pv) is not bool or shared_extended_pv and shared_state_store is None:raise ValueError('extended PV requires the common state owner')
@@ -95,12 +95,22 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  if type(shared_state_max_bytes) is not int or not 1<=shared_state_max_bytes<=2*1024**3:raise ValueError('bounded shared-state retention budget required')
  if shared_history_store is not None and shared_state_store is None:raise ValueError('history collection requires the selected shared-state owner')
  if shared_weather_config is not None and shared_state_store is None:raise ValueError('selected weather requires the common state owner')
+ if source_handoff_store is not None and (not publish or shared_state_store is None):raise ValueError('source-only handoff requires the existing published shared-state owner')
  state=directory(state);store=directory(state/'forecasts');started=time.monotonic();pressure=PublicationHeadroom()
  def check():
   guard();pressure.check()
   if time.monotonic()-started>80:raise TimeoutError('component household publication opportunity elapsed')
  with collector_lock(state/'worker.lock'):
   check();selected=effective_selection();stage=Path(selected['stage']);verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
+  if source_handoff_store is not None:
+   from household.source_handoff_worker import consume
+   def source_guard():
+    check()
+    if effective_selection()!=selected:raise ValueError('selected source-only owner changed')
+   update=consume(store=source_handoff_store,selected=selected,shared_state_store=shared_state_store,
+       producer_revision=shared_state_revision,maximum_store_bytes=shared_state_max_bytes,
+       history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard)
+   if update is not None:return update
   current=read_current_originals(stage,observation_path,guard=check)
   if current is None:return dict(status='awaiting_original_energy_forecast',production_states_written=False,automatic_actuation=False)
   energy=current['energy'];origin=instant(energy['output']['array_pv']['origin'])
@@ -273,10 +283,10 @@ def main(argv=None):
  p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-observation.json')
  p.add_argument('--observation',type=Path,default=Path.home()/'.local/state/household-intel/observation.json')
  p.add_argument('--profile',type=Path,required=True);p.add_argument('--profile-sha256',required=True);p.add_argument('--producer-reference',type=Path)
- p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);p.add_argument('--shared-history-store',type=Path);p.add_argument('--shared-weather-config',type=Path);p.add_argument('--shared-baseline-advice',action='store_true');p.add_argument('--shared-openhab-projection',action='store_true');p.add_argument('--shared-extended-pv',action='store_true');p.add_argument('--shared-multiday-candidates',action='store_true');a=p.parse_args(argv);os.umask(0o077)
+ p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);p.add_argument('--shared-history-store',type=Path);p.add_argument('--shared-weather-config',type=Path);p.add_argument('--shared-baseline-advice',action='store_true');p.add_argument('--shared-openhab-projection',action='store_true');p.add_argument('--shared-extended-pv',action='store_true');p.add_argument('--shared-multiday-candidates',action='store_true');p.add_argument('--source-handoff-store',type=Path);a=p.parse_args(argv);os.umask(0o077)
  try:
   producer=None if a.producer_reference is None else loads(_private_file(a.producer_reference,32768)[0])
-  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates)
+  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store)
   # Add bounded observations to the existing result file, after publication.
   # Monitoring failure cannot erase or relabel a confirmed emission.
   if a.shared_state_store is not None:

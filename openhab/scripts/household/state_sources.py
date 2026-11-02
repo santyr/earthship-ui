@@ -12,13 +12,27 @@ LEGACY_FIELDS={
  'mass_temperature':('thermal/mass_proxy/temperature/sensor_location','degF'),
  'outdoor_temperature':('weather/outdoor/air_temperature/sensor_location','degF')}
 
-def snapshot_from_legacy(snapshot,*,known_at,code_revision=None):
+def snapshot_from_legacy(snapshot,*,known_at,code_revision=None,include_unavailable=False,source_only=False):
     if identity({k:v for k,v in snapshot.items() if k!='snapshot_id'})!=snapshot.get('snapshot_id'):raise ValueError('original snapshot integrity differs')
     fields=[]
+    bindings=dict(LEGACY_FIELDS)
+    if source_only:
+        bindings.update(pv_input_power_w=('energy/charge_controller/dc_input_power/input_terminal','W'),
+            pv_output_power_w=('energy/charge_controller/dc_output_power/output_terminal','W'),
+            inverter_output_w=('energy/inverter/ac_power/output_terminal','W'))
     for domain in snapshot['domains'].values():
         for role,row in domain.items():
-            if role not in LEGACY_FIELDS or row.get('evidence') is None:continue
-            key,unit=LEGACY_FIELDS[role];ref=row['evidence']
+            if role not in bindings:continue
+            key,unit=bindings[role];ref=row.get('evidence')
+            if ref is None:
+                ages=snapshot['temporal_policy']['max_age_seconds']
+                if not include_unavailable or role not in ages:continue
+                spec=dict(key=key,value_type='number',unit=unit,source_id=role,source_epoch=None,hardware_epoch=None,
+                    mapping_epoch=identity({'binding':'legacy_unavailable_role_binding/v1','role':role,'key':key,'unit':unit}),
+                    transform_version='legacy_receipt/v1',temporal_kind='point',max_age_seconds=ages[role])
+                fields.append(normalize_observation(dict(value=None,reason=row.get('reason') or 'source_evidence_unavailable',
+                    source_id=role,source_ref=None,observed_at=None,received_at=None,valid_until=None),field_spec=spec,available_at=None))
+                continue
             # Unit boundaries remain those of the historical kernels.
             if row['unit']!=unit:raise ValueError('legacy field unit differs')
             observed=ref.get('observed_at');available=ref.get('available_at')
