@@ -55,3 +55,39 @@ def test_numerical_refusal_preserves_original_failure_evidence(operation,monkeyp
     requests=list(args['state'].glob('.model-request-*.json'));assert len(requests)==1
     diagnostic=json.loads((args['state']/'last-model-operation-error.json').read_text())
     assert diagnostic['request_path']==str(requests[0]) and diagnostic['diagnostic']=='original refusal'
+
+
+@pytest.mark.parametrize('failure',['timeout','malformed_result','missing_result','diagnostic_overflow'])
+def test_post_launch_failures_pin_originals(operation,monkeypatch,failure):
+    from hashlib import sha256
+    args,admitted,worker=operation
+    def child(command,**kw):
+        result=Path(command[command.index('--result')+1])
+        if failure=='timeout':raise runtime.subprocess.TimeoutExpired(command,kw['timeout'])
+        if failure=='malformed_result':result.write_bytes(b'{bad original');result.chmod(0o600)
+        return SimpleNamespace(returncode=0,stdout=b'x'*32769 if failure=='diagnostic_overflow' else b'',stderr=b'')
+    monkeypatch.setattr(runtime.subprocess,'run',child)
+    with pytest.raises(Exception):runtime.model_operation(**args)
+    evidence=list(args['state'].glob('*.model-operation-failure-v1.json'));assert len(evidence)==1
+    value=json.loads(evidence[0].read_text());request=Path(value['request_path'])
+    assert request.exists() and sha256(request.read_bytes()).hexdigest()==value['request_sha256']
+    assert not value['lifecycle_qualified'] and not value['execution_authorized']
+    if failure=='malformed_result':assert sha256(Path(value['result']['path']).read_bytes()).hexdigest()==value['result']['bytes_sha256']
+    else:assert value['result'] is None
+    pointer=json.loads((args['state']/'last-model-operation-error.json').read_text())
+    assert pointer['failure_path']==str(evidence[0]) and pointer['failure_sha256']==sha256(evidence[0].read_bytes()).hexdigest()
+
+
+def test_real_timed_out_child_is_reaped_and_request_survives(operation,monkeypatch,tmp_path):
+    import os,sys
+    args,admitted,worker=operation;actual_run=runtime.subprocess.run;pidfile=tmp_path/'child.pid'
+    # Controlled process fixture; no numerical producer or database acquisition.
+    code='import os,time;from pathlib import Path;Path('+repr(str(pidfile))+').write_text(str(os.getpid()));time.sleep(30)'
+    def child(command,**kw):
+        return actual_run([sys.executable,'-B','-c',code],capture_output=True,timeout=0.5)
+    monkeypatch.setattr(runtime.subprocess,'run',child)
+    with pytest.raises(runtime.subprocess.TimeoutExpired):runtime.model_operation(**args)
+    assert pidfile.exists()
+    with pytest.raises(ProcessLookupError):os.kill(int(pidfile.read_text()),0)
+    evidence=next(args['state'].glob('*.model-operation-failure-v1.json'));value=json.loads(evidence.read_text())
+    assert value['error_type']=='TimeoutExpired' and Path(value['request_path']).exists()
