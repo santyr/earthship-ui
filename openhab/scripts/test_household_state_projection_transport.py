@@ -23,10 +23,12 @@ def test_fixed_state_endpoint_only_after_ownership_preflight(monkeypatch):
     value.put(ITEM,'{}',before_request=lambda:None)
     assert value.read_state(ITEM,before_request=lambda:None)=='{}'
     assert calls==[('/items/'+ITEM,'GET'),('/links','GET'),('/items/'+ITEM+'/state','PUT'),('/items/'+ITEM+'/state','GET')]
-    for item in ('OverrideSwitch','Forecast_Temp'):
+    approved_calls=list(calls)
+    for item in ('OverrideSwitch','Forecast_Temp','BMS_SOC'):
         with pytest.raises(ValueError):value.put(item,'ON',before_request=lambda:None)
         with pytest.raises(ValueError):value.read_state(item,before_request=lambda:None)
     with pytest.raises(ValueError):value.put(ITEM,'x'*16385,before_request=lambda:None)
+    assert calls==approved_calls
 
 
 @pytest.mark.parametrize('damage',['managed','number','channel','missing_tag'])

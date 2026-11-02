@@ -511,3 +511,21 @@ private input/before/output/qualification files and `activation/` selection,
 first-natural/timer and historical-original checks. Source remains selected;
 paired prior/forward ordinary recovery for this particular main-scorer change
 is still pending. Prior component recovery is not substituted for that check.
+
+## Publication-release paired ordinary recovery
+
+Prior cb39b8aa09cf source was selected while inactive; its ordinary run completed
+at 01:15:58–01:16:23 UTC November 2, exit zero. Publication-admission 1552478 was
+restored at 01:17:48; the ordinary forward run completed at
+01:20:59–01:21:27, also exit zero. Both preserved calibrated reporting and its
+actual growing observation set. Optional candidate reads correctly deferred
+behind existing source acquisitions. No service or timer was manually started.
+
+The final verifier checks three distinct first/prior/forward invocations, exact
+forward drop-in, all 3,033 packaged source hashes, protected configuration and
+all 6,102 historical immutable owner files / 978,243,881 bytes with unchanged
+hashes/signatures. Evidence is the publication release's
+`activation/RECOVERY_VERIFICATION.json`, both selection records, all actual
+results and `RECOVERY_HISTORICAL_ORIGINALS.json`. The new release remains selected.
+This closes that component's paired recovery, not the complete cross-owner
+lifecycle, consumer, scientific or full-plan gates.
