@@ -285,3 +285,17 @@ Cold source/profile packaging, a fresh packed private flow, actual stage/family
 admission and native/writer selection remain required. Complete retention
 ownership/reader leases and full-plan acceptance remain open; this is no global
 retention or sustained-runtime claim.
+
+An additional 77 resource/serving checks passed in 1.16 seconds. The first run
+correctly refused the relocated routing fixture because it omitted the newly
+guarded helper file. The fixture now carries its actual helper bytes; a separate
+post-capture helper-drift case proves intake refusal while preserving the
+independent geometry deferral and prior forecast bytes. No guard was disabled.
+
+Actual UI environment readback found a pre-installation consumer dependency:
+`EARTHSHIP_UI_SOLAR_ROOT` selects immutable 8b8bf26 source, whose daylight reader
+accepts only cycle v1. Before selecting a v3 native cycle, qualify and select the
+storage-aware reader source with unchanged horizon bytes through the existing UI
+owner. Merely putting compatible `site_daylight.py` in the writer archive does
+not change that live reader. No UI environment or service was changed by this
+read-only trace; `UI_DAYLIGHT_SELECTION.json` records the selected path privately.

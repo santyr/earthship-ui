@@ -14,6 +14,8 @@ def setup(tmp_path,monkeypatch):
     original=Path(cycle.__file__).parent
     for name in ('household_cycle.py','household_cycle_sources.py','household_cycle_deadline.py','household_cycle_pressure.py','household_cycle_resources.py','household_observation.py'):
         (scripts/name).write_bytes((original/name).read_bytes())
+    (scripts/'household').mkdir(mode=0o700,exist_ok=True)
+    helper=scripts/'household/source_handoff.py';helper.write_bytes((original/'household/source_handoff.py').read_bytes());helper.chmod(0o644)
     # The relocated driver must load the same verified reuse helpers from its
     # disposable source leaf; source-path guards remain enabled in this test.
     import importlib.util,sys
@@ -121,7 +123,8 @@ def test_missing_geometry_deferral_rechecks_original_forecast_configuration(tmp_
     assert 'serving_observed' not in calls and 'serving_published' not in calls
 
 
-def test_opted_in_geometry_deferral_routes_one_physical_collection(tmp_path,monkeypatch):
+@pytest.mark.parametrize('changed_helper',[False,True])
+def test_opted_in_geometry_deferral_routes_one_physical_collection(tmp_path,monkeypatch,changed_helper):
     from datetime import timedelta
     from test_native_thermal_forecast import ISSUE
     import household_cycle_sources as sources
@@ -129,7 +132,11 @@ def test_opted_in_geometry_deferral_routes_one_physical_collection(tmp_path,monk
     cycle,config,stage,calls,previous=geometry_case(tmp_path,monkeypatch,'absent')
     polls=[];retained=[]
     class Collector:
-        def __init__(self,**kw):self.runtime={'routing-fixture':'a'*64}
+        def __init__(self,**kw):
+            self.runtime={'routing-fixture':'a'*64}
+            if changed_helper:
+                path=Path(cycle.__file__).parent/'household/source_handoff.py'
+                path.write_bytes(path.read_bytes()+b'\n# changed after source guard capture\n')
         def __call__(self,**kw):kw['guard']();polls.append(kw['issue']);return {'routing_only':True}
     monkeypatch.setattr(sources,'CycleSourceCollector',Collector)
     real=cycle.ObservingBackend
@@ -141,8 +148,12 @@ def test_opted_in_geometry_deferral_routes_one_physical_collection(tmp_path,monk
     monkeypatch.setattr(handoff,'retain_collection',retain)
     result=cycle.run_cycle(config,code_revision='e'*40,stage=stage,deployment_sha256='d'*64,
         source_handoff_store=tmp_path/'handoffs')
-    assert result['status']=='deferred' and result['source_handoff']['status']=='retained'
-    assert polls==[ISSUE] and len(retained)==1 and retained[0]['status']=='collected'
+    assert result['status']=='deferred'
+    if changed_helper:
+        assert result['source_handoff']['status']=='unavailable' and polls==[] and retained==[]
+    else:
+        assert result['source_handoff']['status']=='retained'
+        assert polls==[ISSUE] and len(retained)==1 and retained[0]['status']=='collected'
     assert 'withdrawn' not in calls and 'serving_published' not in calls and 'serving_observed' not in calls
     assert previous.read_bytes()==b'unchanged original issued values and clocks'
 
