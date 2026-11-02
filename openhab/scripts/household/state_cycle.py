@@ -4,7 +4,7 @@ No independent acquisition or numerical recomputation. The existing cycle remain
 operational until parity and retirement gates approve an ownership switch.
 """
 from datetime import timedelta
-from .codec import identity,canonical
+from .codec import identity,canonical,loads
 from .state_fields import clock
 from .state_sources import snapshot_from_legacy
 from .forecast_contracts import seal_product,seal_bundle
@@ -138,6 +138,105 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
     return seal_bundle(dict(input_snapshot_id=sid,selection_id=selection_id,scenario_id='baseline',origin=origin,
       computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses,
       **({} if weather_view is None else {'weather':weather_view})))
+
+def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_at,weather_view=None):
+    """Bind existing independent kernels to the original common public snapshot.
+
+    This composes retained results only. Producer/decoder qualification, frozen
+    source custody and current-owner checks remain the coordinator's job.
+    """
+    from .energy_source_snapshot import IndependentEnergySnapshot
+    from .state_fields import restore_shared_snapshot
+    if not isinstance(energy_snapshot,IndependentEnergySnapshot):raise ValueError('original independent energy snapshot required')
+    restore_shared_snapshot(snapshot);_receipt(energy)
+    private=energy_snapshot.to_dict();source=energy_snapshot.source_receipt
+    expected=snapshot_from_legacy(source['snapshot'],known_at=snapshot['known_at'],code_revision=snapshot['code_revision'],
+        include_unavailable=True,source_only=True).to_dict()
+    if canonical(expected)!=canonical(snapshot):raise ValueError('common snapshot differs from original independent source')
+    origin=energy['issued_at'];at=clock(origin);available=clock(available_at)
+    if (energy.get('schema')!='earthship-independent-component-energy/v1' or energy.get('automatic_actuation') is not False or
+            energy['input_snapshot_id']!=energy_snapshot.snapshot_id or energy['source_receipt_sha256']!=source['receipt_sha256'] or
+            clock(private['as_of'])!=at or not clock(snapshot['as_of'])<=clock(snapshot['known_at'])<=at or
+            not at<=clock(energy['assembled_at'])<=available<=at+timedelta(seconds=85)):
+        raise ValueError('same original independent energy and bounded availability required')
+    until=(at+timedelta(minutes=15)).isoformat();end=(at+timedelta(hours=24)).isoformat()
+    component=energy['component'];load=energy['load_forecast'];statuses=loads(canonical(energy['component_status']))
+    if set(statuses)!={'pv','load','storage'}:raise ValueError('explicit independent energy domains required')
+    storage=None if component is None else component['profiled_storage']
+    derived=dict(pv=component is not None,load=load is not None and load['status']=='projected',
+        storage=storage is not None and storage['status']=='conditional_nominal_simulation')
+    if derived['storage'] and not (derived['pv'] and derived['load']):raise ValueError('profiled storage requires its selected PV and demand parents')
+    for name,row in statuses.items():
+        if (not isinstance(row,dict) or set(row)!={'available','reason'} or type(row['available']) is not bool or
+                row['available']!=derived[name] or row['available']!=(row['reason'] is None)):
+            raise ValueError('independent component availability differs')
+    if component is not None:
+        if (identity({k:v for k,v in component.items() if k!='output_sha256'})!=component['output_sha256'] or
+                clock(component['issued_at'])!=at):raise ValueError('original selected component result differs')
+    if load is not None:
+        if (identity({k:v for k,v in load.items() if k!='forecast_sha256'})!=load['forecast_sha256'] or
+                clock(load['origin'])!=at or load['horizon_hours']!=24):raise ValueError('original independent demand differs')
+    times=energy['numerical_completed_at']
+    if set(times)!={name for name in derived if derived[name]} or any(not at<=clock(t)<=clock(energy['assembled_at']) for t in times.values()):
+        raise ValueError('original independent numerical completion clocks required')
+    expiry={name:clock(until) for name in derived}
+    if derived['pv']:
+        pv_expiry=clock(energy['pv_valid_until'])
+        if not at<pv_expiry<=clock(until):raise ValueError('original bounded PV expiry required')
+        expiry['pv']=expiry['storage']=pv_expiry
+    if derived['load']:
+        load_expiry=clock(load['model_valid_until'])
+        expiry['load']=min(expiry['load'],load_expiry)
+        expiry['storage']=min(expiry['storage'],load_expiry)
+    for name in derived:
+        if derived[name] and available>=expiry[name]:
+            derived[name]=False;statuses[name]=dict(available=False,reason='independent_product_expired_before_publication')
+    products=[];parents=[energy['receipt_sha256'],source['receipt_sha256']]
+    feature=identity(dict(independent_energy_snapshot_id=energy_snapshot.snapshot_id))
+    configuration=identity(dict(public_configuration=snapshot['config_revision'],energy_configuration=private['energy_configuration_sha256']))
+    def product(target,entity,scope,unit,kind,rows,domain,model,*,initial=None,assumptions=None,product_parents=None):
+        products.append(seal_product(dict(target=target,entity_id=entity,physical_scope=scope,unit=unit,temporal_kind=kind,
+            origin=origin,computed_at=times[domain],available_at=available_at,valid_until=expiry[domain].isoformat(),horizon_end=rows[-1]['end'] if rows else end,
+            input_snapshot_id=snapshot['snapshot_id'],scenario_id='baseline',parent_ids=parents if product_parents is None else product_parents,
+            model_id=model,feature_set_id=feature,configuration_id=configuration,quality='conditional',reason=None,intervals=rows,
+            uncertainty=dict(qualification='provisional',assumptions=assumptions or {}),initial_value=initial)))
+    if derived['pv']:
+        rows=[dict(start=r['start'],end=r['end'],value=r['potential_pv_kwh']) for r in component['steps']]
+        product('potential_pv','pv_array','array_dc','kWh','interval_total',rows,'pv',component['calibration_model_sha256'])
+        from .forecast_views import remaining_local_day_intervals
+        remaining=remaining_local_day_intervals(rows,origin=origin,timezone='America/Denver',distribution='uniform_within_native_step')
+        if remaining is not None:product('remaining_day_potential_pv','pv_array','array_dc','kWh','interval_total',remaining,'pv',component['calibration_model_sha256'],product_parents=[products[-1]['product_id']])
+    if derived['load']:
+        rows=[];start=origin
+        for row in load['trajectory']:
+            rows.append(dict(start=start,end=row['at'],value=row['ac_kwh']));start=row['at']
+        product('household_demand','household','inverter_ac_output','kWh','interval_total',rows,'load',load['model_sha256'])
+    if derived['storage']:
+        rows=[];captured=[];start=origin;prior=0.
+        for row in storage['trajectory']:
+            rows.append(dict(start=start,end=row['at'],value=row['nominal_soc_pct']))
+            total=row['cumulative_modeled_captured_pv_kwh'];captured.append(dict(start=start,end=row['at'],value=total-prior));start=row['at'];prior=total
+        bank=private['energy_configuration_context']['bank']
+        assumptions=dict(nominal_bank_kwh=storage['nominal_bank_kwh'],charge_completion_modeled=False,bank_epoch_id=bank.get('epoch_id'))
+        product('reported_soc','battery_bank','nominal_storage','percent','point',rows,'storage',component['calibration_model_sha256'],initial=storage['initial_soc_pct'],assumptions=assumptions)
+        product('captured_pv','pv_array','modeled_capture','kWh','interval_total',captured,'storage',component['calibration_model_sha256'],assumptions=assumptions)
+    statuses['thermal']=dict(available=False,reason='thermal_preparation_unavailable')
+    statuses['weather_detail']=dict(available=weather_view is not None,reason='selected_weather_preparation_unavailable' if weather_view is None else None)
+    computed=energy['assembled_at']
+    if weather_view is not None:
+        from .weather_view import validate_weather_view
+        validate_weather_view(weather_view)
+        if (weather_view['input_snapshot_id']!=snapshot['snapshot_id'] or weather_view['scenario_id']!='baseline' or
+                clock(weather_view['origin'])!=at or weather_view['native_forecast_id']!=energy['original_native_forecast_id'] or
+                clock(weather_view['available_at'])>available or clock(weather_view['valid_until'])<=available):
+            raise ValueError('independent weather and energy original parents differ')
+        computed=max(clock(computed),clock(weather_view['computed_at'])).isoformat()
+    selection=dict(policy='selected_independent_cycle/v1',energy=energy['model_selection_id'],energy_receipt=energy['receipt_sha256'],
+        weather=None if weather_view is None else weather_view['weather_id'])
+    return seal_bundle(dict(input_snapshot_id=snapshot['snapshot_id'],selection_id=identity(selection),scenario_id='baseline',origin=origin,
+        computed_at=computed,available_at=available_at,valid_until=until,products=products,component_status=statuses,
+        **({} if weather_view is None else dict(weather=weather_view))))
+
 
 def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,baseline_thermal_enabled=True,weather_view=None,weather_status=None,extended_pv=None,extended_pv_status=None,now):
     snap=snapshot_from_legacy(record['inputs']['snapshot'],known_at=record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
