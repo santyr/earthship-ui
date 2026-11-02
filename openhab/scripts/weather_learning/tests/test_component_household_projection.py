@@ -12,7 +12,7 @@ def state():
 
 def load():
  from household_ac_load_model import RULE
- value=dict(schema='earthship-ac-load-forecast/v1',model_rule=RULE,status='projected',origin=ORIGIN.isoformat(),model_sha256='b'*64,
+ value=dict(schema='earthship-ac-load-forecast/v1',horizon_hours=24,model_rule=RULE,status='projected',origin=ORIGIN.isoformat(),model_sha256='b'*64,
   total_ac_kwh=7.2,trajectory=[dict(at=(ORIGIN+timedelta(hours=h)).isoformat(),mean_ac_w=300.,ac_kwh=.3,minimum_support_days=3,training_spread_mean_w=30.) for h in range(1,25)])
  value['forecast_sha256']=identity(value);return value
 

@@ -8,7 +8,7 @@ import math
 from .codec import canonical,loads,identity
 from .control_contracts import instant
 from .evidence import utc
-from .energy_source_snapshot import EnergySourceSnapshot
+from .energy_source_snapshot import EnergySourceSnapshot,IndependentEnergySnapshot
 from .energy_persistence import _reading,_metric
 
 TOPOLOGY_IDENTITY='earthship-ui/openhab/household-energy-topology.json'
@@ -49,7 +49,7 @@ def _dc_scope(source,at):
 
 
 def project_power_flows(*,snapshot,topology_source,now,metric_source=None):
-    if not isinstance(snapshot,EnergySourceSnapshot):raise ValueError('original configured energy snapshot required')
+    if not isinstance(snapshot,(EnergySourceSnapshot,IndependentEnergySnapshot)):raise ValueError('original configured energy snapshot required')
     now=utc(now);doc=snapshot.to_dict();at=instant(doc['as_of'])
     if now<instant(doc['created_at']):raise ValueError('flow projection precedes original snapshot availability')
     topology_source=None if topology_source is None else loads(canonical(topology_source))

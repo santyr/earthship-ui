@@ -1,5 +1,7 @@
 """Declared bank parameters and topology-bound AC load share one frozen clock."""
 from dataclasses import dataclass
+from datetime import timedelta
+import re
 from .codec import canonical,loads,identity
 from .control_contracts import instant
 from .snapshot import HouseholdSnapshot
@@ -23,7 +25,12 @@ def _configuration_row(role,value,unit,configuration,projection):
 def _render(source,weather,configuration,revision):
     from .weather_snapshot import _render as render_weather
     original=HouseholdSnapshot(canonical(render_weather(source,weather,revision)))
-    doc=original.to_dict();base_id=doc.pop('snapshot_id');at=instant(doc['as_of'])
+    return _apply_configuration(original.to_dict(),configuration)
+
+
+def _apply_configuration(document,configuration,*,schema='earthship-household-snapshot/v5',base_field='base_weather_snapshot_id'):
+    """One original bank/topology/load transform for both operational inputs."""
+    doc=loads(canonical(document));base_id=doc.pop('snapshot_id');at=instant(doc['as_of'])
     doc['created_at']=max(instant(doc['created_at']),instant(configuration.to_dict()['created_at'])).isoformat()
     projection=project_energy_configuration(configuration,as_of=at);bank=projection['bank'];topology=projection['load_topology']
     energy=doc['domains']['energy']
@@ -56,7 +63,7 @@ def _render(source,weather,configuration,revision):
     complete=load['value'] is not None and load['reason'] is None
     doc['completeness']['household_ac_load']=complete
     doc['capability_reasons']['household_ac_load']=None if complete else 'required_source_unavailable'
-    doc.update(schema='earthship-household-snapshot/v5',base_weather_snapshot_id=base_id,
+    doc.update(schema=schema,**{base_field:base_id},
         energy_configuration_sha256=projection['configuration_sha256'],energy_configuration_context=projection,
         energy_configuration_scope='original_declared_bank_and_attested_ac_topology')
     # The new policy's identity covers its added load requirement, not a bank calibration.
@@ -103,3 +110,97 @@ def restore_energy_source_snapshot(document,context):
         canonical(context['power_receipt']),canonical(context['weather_inputs']),canonical(context['energy_configuration']))
     if value.snapshot_id!=document['snapshot_id']:raise ValueError('original energy source snapshot identity differs')
     return value
+
+
+INDEPENDENT_SCHEMA='earthship-household-independent-energy-source-context/v1'
+
+
+def _render_independent(source,configuration,*,issue,created_at,code_revision):
+    """Interpret retained observations at issue without a thermal descendant.
+
+    Source-producer/decoder verification is the coordinator's prerequisite.
+    This validates identities and clocks; it does not execute a different
+    decoder under the original runtime's asserted manifest.
+    """
+    try:return _render_independent_checked(source,configuration,issue=issue,created_at=created_at,code_revision=code_revision)
+    except (KeyError,TypeError,AttributeError,IndexError) as error:
+        raise ValueError('malformed independent energy source') from error
+
+
+def _render_independent_checked(source,configuration,*,issue,created_at,code_revision):
+    from .power_snapshot import RECEIPT_FIELDS,MAX_BYTES as POWER_BYTES
+    if (not isinstance(source,dict) or set(source)!=RECEIPT_FIELDS or source['schema']!='earthship-household-power-snapshot-receipt/v1' or
+            source['automatic_actuation'] is not False or len(canonical(source))>POWER_BYTES or
+            source['receipt_sha256']!=identity({k:v for k,v in source.items() if k!='receipt_sha256'})):
+        raise ValueError('original independent energy source receipt required')
+    if not isinstance(code_revision,str) or not re.fullmatch('[a-f0-9]{40}',code_revision):raise ValueError('explicit independent energy code revision required')
+    original=source['snapshot']
+    if not isinstance(original,dict) or original.get('schema')!='earthship-household-snapshot/v2' or original.get('planner_authority')!='none':
+        raise ValueError('original expanded power snapshot required')
+    source_id=original['snapshot_id']
+    if identity({k:v for k,v in original.items() if k!='snapshot_id'})!=source_id:raise ValueError('original power snapshot identity differs')
+    issue=instant(issue);created=instant(created_at)
+    if not instant(original['as_of'])<=instant(original['created_at'])<=issue<=created:
+        raise ValueError('independent energy observation or construction clock differs')
+    if instant(configuration.to_dict()['created_at'])>issue:raise ValueError('energy configuration unavailable before issue')
+    body=loads(canonical({k:v for k,v in original.items() if k!='snapshot_id'}))
+    body.update(as_of=issue.isoformat(),created_at=created.isoformat(),code_revision=code_revision)
+    policy=body['temporal_policy'];rows={name:row for domain in body['domains'].values() for name,row in domain.items()}
+    for role,row in rows.items():
+        ref=row.get('evidence')
+        if ref is None or ref['quality'] not in ('qualified','derived_context') or row['reason'] is not None:continue
+        observed=instant(ref['observed_at'] or ref['received_at']);reason=None
+        if instant(ref['available_at'])>issue or instant(ref['assessed_at'])>issue:reason='future_source'
+        elif issue>=instant(ref['valid_until']):reason='expired_source'
+        elif issue-observed>timedelta(seconds=policy['max_age_seconds'][role]):reason='source_too_old'
+        if reason is not None:row.update(value=None,reason=reason)
+    for name,roles in policy['requirements'].items():
+        complete=all(rows[role]['value'] is not None and rows[role]['reason'] is None for role in roles)
+        if complete:
+            stamps=[instant(rows[role]['evidence']['observed_at'] or rows[role]['evidence']['received_at']) for role in roles]
+            complete=(max(stamps)-min(stamps)).total_seconds()<=policy['max_skew_seconds']
+        body['completeness'][name]=complete
+        body['capability_reasons'][name]=None if complete else 'required_source_unavailable'
+    base=HouseholdSnapshot(canonical(body)).to_dict()
+    value=_apply_configuration(base,configuration,schema='earthship-household-snapshot/v8',base_field='base_power_snapshot_id')
+    value.update(original_power_snapshot_id=source_id,source_receipt_sha256=source['receipt_sha256'])
+    return value
+
+
+@dataclass(frozen=True)
+class IndependentEnergySnapshot(HouseholdSnapshot):
+    original_source:bytes
+    original_energy_configuration:bytes
+
+    def __post_init__(self):
+        HouseholdSnapshot.__post_init__(self)
+        if not isinstance(self.original_source,bytes) or len(self.original_source)>MAX_SOURCE_BYTES:
+            raise ValueError('bounded original independent source required')
+        configuration=PreparedEnergyConfiguration(self.original_energy_configuration);doc=loads(self.content)
+        if doc.get('schema')!='earthship-household-snapshot/v8' or doc.get('planner_authority')!='none':raise ValueError('original independent energy snapshot required')
+        rebuilt=_render_independent(loads(self.original_source),configuration,issue=doc['as_of'],created_at=doc['created_at'],code_revision=doc['code_revision'])
+        if canonical(rebuilt)!=self.content:raise ValueError('independent energy interpretation differs')
+
+    @property
+    def energy_configuration(self):return PreparedEnergyConfiguration(self.original_energy_configuration)
+
+    @property
+    def source_receipt(self):return loads(self.original_source)
+
+    @property
+    def source_context(self):return dict(schema=INDEPENDENT_SCHEMA,power_receipt=self.source_receipt,energy_configuration=self.energy_configuration.to_dict())
+
+
+def bind_independent_energy_snapshot(*,source_receipt,energy_configuration,issue,created_at,code_revision):
+    if not isinstance(energy_configuration,PreparedEnergyConfiguration):raise ValueError('original energy configuration required')
+    document=_render_independent(source_receipt,energy_configuration,issue=issue,created_at=created_at,code_revision=code_revision)
+    return IndependentEnergySnapshot(canonical(document),canonical(source_receipt),energy_configuration.content)
+
+
+def restore_independent_energy_snapshot(document,context):
+    if not isinstance(context,dict) or set(context)!={'schema','power_receipt','energy_configuration'} or context['schema']!=INDEPENDENT_SCHEMA:
+        raise ValueError('closed original independent energy context required')
+    snapshot=IndependentEnergySnapshot(canonical({k:v for k,v in document.items() if k!='snapshot_id'}),
+        canonical(context['power_receipt']),canonical(context['energy_configuration']))
+    if snapshot.snapshot_id!=document['snapshot_id']:raise ValueError('independent energy snapshot identity differs')
+    return snapshot
