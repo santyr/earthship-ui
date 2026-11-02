@@ -321,15 +321,25 @@ class ForecastIntakePreparation:
             raise
 
 
-def collect_common_sources(*,collector,native_backend,issue,remaining,guard):
-    """Acquire one shared raw context in the common writer's original lease.
-
-    This does not publish a handoff, select a model or run a forecast. The caller
-    retains the returned originals through the existing source owner and binds
-    the raw thermal inputs to that resulting physical snapshot during intake.
-    """
+def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard):
+    """Earlier raw history phase, completed within its original ten-second lease."""
     from .thermal_inputs import SharedThermalCollection
-    from household_cycle_deadline import observation_deadline,MAX_OBSERVATION_SECONDS
+    from thermal_model.temperature_history import STREAMS,POLICY
+    from weather_temperature_evidence import TemperaturePolicy
+    from household_cycle_deadline import observation_deadline
+    check,allowance=_collection_lease(remaining,guard)
+    stream,model,sensor=STREAMS['air']
+    shared=SharedThermalCollection(native_backend,issue=issue)
+    with observation_deadline(allowance):
+        check()
+        shared(stream=stream,policy=TemperaturePolicy(model,sensor,**POLICY),sensor_epoch=native_backend.epochs['air'],
+            targets=[known_at],assessed_at=known_at,remaining_timeout=check)
+        retained=shared.detach(guard=check);check()
+    return retained
+
+
+def _collection_lease(remaining,guard):
+    from household_cycle_deadline import MAX_OBSERVATION_SECONDS
     import math
     started=time.monotonic();allowance=remaining()
     if type(allowance) not in (int,float) or not math.isfinite(allowance) or not 0<allowance<=MAX_OBSERVATION_SECONDS:
@@ -341,10 +351,32 @@ def collect_common_sources(*,collector,native_backend,issue,remaining,guard):
         value=min(value,allowance-(time.monotonic()-started))
         if not 0<value<=MAX_OBSERVATION_SECONDS:raise ValueError('common source collection deadline elapsed')
         return value
-    shared=SharedThermalCollection(native_backend,issue=issue)
+    return check,allowance
+
+
+def collect_common_sources(*,collector,native_backend=None,issue,remaining,guard,retained_thermal=None):
+    """Acquire one shared raw context in the common writer's original lease.
+
+    This does not publish a handoff, select a model or run a forecast. The caller
+    retains the returned originals through the existing source owner and binds
+    the raw thermal inputs to that resulting physical snapshot during intake.
+    """
+    from .thermal_inputs import SharedThermalCollection,RetainedThermalCollection
+    from household_cycle_deadline import observation_deadline
+    check,allowance=_collection_lease(remaining,guard)
+    if retained_thermal is not None:
+        if type(retained_thermal) is not RetainedThermalCollection or native_backend is not None:
+            raise ValueError('one completed original thermal acquisition required')
+        shared=retained_thermal
+    else:shared=SharedThermalCollection(native_backend,issue=issue)
     with observation_deadline(allowance):
-        check();originals=collector(issue=issue,remaining=check,guard=guard,native_reader=shared)
-        inputs=shared.inputs();check()
+        check()
+        if retained_thermal is not None and clock(retained_thermal.inputs(guard=check)['forecast']['origin'])!=issue:
+            raise ValueError('same original issue required for later physical capture')
+        originals=collector(issue=issue,remaining=check,guard=guard,native_reader=shared,
+            **({} if retained_thermal is None else dict(native_cutoff=retained_thermal.cutoff)))
+        inputs=shared.inputs() if retained_thermal is None else retained_thermal.inputs(guard=check)
+        check()
     return originals,inputs
 
 
@@ -459,9 +491,15 @@ def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner
     from site_daylight import MAX_BYTES as CALENDAR_BYTES
     document=validate(item['document']);origin=clock(document['sources']['issue'])
     def check():
-        guard();unchanged(item)
-        if not clock(document['published_at'])<=clock(clock_now().isoformat())<=origin:
+        outer=guard();unchanged(item);now=clock(clock_now().isoformat())
+        if not clock(document['published_at'])<=now<=origin:
             raise ValueError('original pre-issue intake capture opportunity elapsed or future')
+        seconds=(origin-now).total_seconds()
+        # The existing segmented adapter can check this fixed issue deadline
+        # locally between full original source/owner callbacks. Exact-boundary
+        # synthetic/replay callers keep their original unbatched behavior.
+        if seconds==0:return None
+        return min(seconds,outer) if type(outer) in (int,float) else seconds
     check();validate_native_forecast(native_forecast);_thermal_sources(thermal_sources)
     if thermal_sources is not None and canonical(thermal_sources['inputs']['forecast'])!=canonical(native_forecast):
         raise ValueError('one literal original native forcing required for common intake')

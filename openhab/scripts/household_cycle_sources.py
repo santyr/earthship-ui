@@ -207,7 +207,7 @@ class CycleSourceCollector:
         if len(raw)>maximum:raise ValueError('bounded owner response required')
         return raw
 
-    def __call__(self,*,issue,remaining,guard,native_reader=None):
+    def __call__(self,*,issue,remaining,guard,native_reader=None,native_cutoff=None):
         from household.capture import RECEIPT_ITEMS,NATIVE_ROLES,fetch_receipt
         from household.power_capture import collect_power_inputs,fetch_power_receipt
         from household.power_snapshot import SOURCES,POWER_ROLES,compile_power_inputs,replay_power_snapshot
@@ -275,7 +275,8 @@ class CycleSourceCollector:
             receipt_reader=lambda role,start,end,inner:fetch_receipt(lambda:self.energy(remaining=lambda:min(check(),inner())),role=role,start=start,end=end,remaining=lambda:min(check(),inner())),
             native_reader=read_native,
             power_reader=lambda kind,start,end,inner:fetch_power_receipt(self.energy,kind=kind,start=start,end=end,remaining=lambda:min(check(),inner())),
-            charger_reader=lambda item,remaining:self.owner_reader(item,remaining=lambda:min(check(),remaining())),clock=self.clock)
+            charger_reader=lambda item,remaining:self.owner_reader(item,remaining=lambda:min(check(),remaining())),clock=self.clock,
+            native_cutoff=native_cutoff)
         if owners(after)!=expected:raise ValueError('original owner epoch changed')
         self.verify_unchanged(check)
         receipt=compile_power_inputs(bundle,managed=loads(self.registry['managed']),ownership=loads(self.registry['ownership']),

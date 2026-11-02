@@ -76,7 +76,7 @@ def collect_charger_source(*,reader,clock,remaining):
 
 
 def collect_power_inputs(*,base_epochs,base_policy,power_epochs,power_policy,receipt_reader,native_reader,power_reader,charger_reader=None,
-                         clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+                         clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic,native_cutoff=None):
     started=utc(clock());deadline=monotonic()+15.
     if not isinstance(power_epochs,dict) or not 1<=len(power_epochs)<=2 or any(kind not in SOURCES for kind in power_epochs):
         raise ValueError('explicit fixed power source bindings required')
@@ -102,7 +102,7 @@ def collect_power_inputs(*,base_epochs,base_policy,power_epochs,power_policy,rec
         return native_reader(**request)
     remaining()
     base=collect_inputs(epochs=base_epochs,policy=base_policy,receipt_reader=bounded_receipt,native_reader=bounded_native,
-                        clock=base_clock,monotonic=monotonic)
+                        clock=base_clock,monotonic=monotonic,native_cutoff=native_cutoff)
     remaining();sources=[]
     for kind in sorted(power_epochs):
         remaining();row=power_reader(kind,started-timedelta(seconds=120),started,remaining)
