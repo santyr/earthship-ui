@@ -362,3 +362,45 @@ identical horizon bytes. An initial relative-path qualification command refused;
 the supported absolute-path command and its output are retained separately.
 This qualifies the replacement reader against the currently selected v1 cache;
 it does not select that reader or create the proposed production namespace.
+
+## Installed intake selection, November 2 UTC
+
+Evidence is retained in `artifacts/shared-source-capacity-20261102.local`.
+The actual compatible UI reader was selected at 06:23:35 UTC, preserving the
+frontend command, environment, limits, horizon and every daylight field except
+assessment time. An earlier command-metadata comparison refusal and its successful
+restoration remain separate evidence.
+
+The first actual native handoff passed calendar preparation but refused the old
+cycle-input equality contract before unit replacement. Prior selection and timers
+were restored. Two actual sealed-family tests reproduced rejection of v2/v3
+intake. The correction permits only adding supported intake fields in an
+externally pinned upgrade, preserving all previous inputs and existing intake
+settings. All 63 affected source/handoff/owner/rollback checks pass. The initial
+missing-Solar_PV-import test run remains separately recorded.
+
+Native source `078479fd51b85d541ff9be2ce1e9d1ca3a5b67d9` was staged with 479
+sources, all protected/native fitted hashes, original interpreter/configuration/
+receipt/model and all 41 scoring stages. Its guarded activation completed at
+06:43:36 UTC with deployment
+`844ff59517a93296ce070308c13c6bfb96376cf320c8e482e06e424ac744fdb4`.
+The existing preparer timer was preserved and no native service was manually
+started. The source-only cycle binds gzip and the 1 GiB intake quota.
+
+Cold writer `60caccabf064d1f8c5efa2cbfc7f5c812a3623b1` completed a fresh private
+full run at original issue 06:35:15 UTC. All nine numerical products match the
+live writer exactly; retained candidate replay preserves original inputs and
+clocks. At 06:44:00 UTC the same existing writer/lock was selected with the
+qualified profile and an additional watch on the existing path unit. All 30 old
+producer records and five aliases remain in the additive 31-record registry.
+The public path-unit validation refusal and resource-admission defer remain
+separate; neither selected a worker or bypassed its limits.
+
+At 06:44:09 UTC the normal recurring learner source was changed to the qualified
+native checkout. All 479 selected stage pins match it, with the original command,
+configuration, schedules and resource settings preserved apart from source paths.
+This did not start learning or activate another model. The archive baseline
+contains 6,552 recognized energy originals and 1,491 history originals, including
+all 6,102 previously captured originals unchanged. Ordinary operation, partial
+source intake, paired recovery, downstream observations and all full-plan gates
+remain unproven by installation alone.

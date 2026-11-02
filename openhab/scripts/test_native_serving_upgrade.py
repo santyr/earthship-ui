@@ -10,7 +10,7 @@ FILES={'forecast':'forecast.conf','score':'score.conf','score_timer':'score-time
        'preparer_service':'thermal-native-geometry-prepare.service','preparer_timer':'thermal-native-geometry-prepare.timer'}
 
 
-def fixture(tmp_path,monkeypatch):
+def fixture(tmp_path,monkeypatch,*,cycle_options=None):
     deploy,handoff,args,legacy,old_family,_,old_pin,*_=initial(tmp_path,monkeypatch)
     import household_native_family as family
     root=args['service_file'].parent
@@ -25,6 +25,9 @@ def fixture(tmp_path,monkeypatch):
     dispatch['historical'].append(dict(stage=str(old_stage),deployment_sha256=old_pin))
     dispatch_path=tmp_path/'new-dispatch.json';write(dispatch_path,encode(dispatch))
     new_args={**args,'stage':tmp_path/'new-stage','score_dispatch_path':dispatch_path,'score_dispatch_sha256':sha256(dispatch_path.read_bytes()).hexdigest()}
+    if cycle_options is not None:
+        cache=Path(json.loads((old_stage/'cycle.json').read_bytes())['observation_cache'])
+        new_args.update(source_handoff_store=cache.parent/'source-handoff',**cycle_options)
     deploy.stage_deployment(**new_args);pin=sha256((new_args['stage']/'deployment.json').read_bytes()).hexdigest()
     libraries=Path(json.loads((old_family/'family.json').read_bytes())['libraries_path'])
     new_family=tmp_path/'new-family';family.prepare(new_args['stage'],libraries,new_family,guard=lambda:None,deployment_sha256=pin)
@@ -37,6 +40,43 @@ def fixture(tmp_path,monkeypatch):
     kwargs=dict(previous_forecast_stage=old_stage,previous_score_stage=old_stage,previous_family=old_family,
                 previous_deployment_sha256=old_pin,output=tmp_path/'upgrade-handoff',guard=lambda:None)
     return deploy,handoff,new_family,kwargs,targets,old_family
+
+
+@pytest.mark.parametrize('storage',[None,dict(encoding='gzip',maximum_store_bytes=1024**3)])
+def test_owned_upgrade_can_opt_in_to_same_owner_source_intake(tmp_path,monkeypatch,storage):
+    options={} if storage is None else {'source_handoff_storage':storage}
+    deploy,handoff,family,kwargs,targets,old_family=fixture(tmp_path,monkeypatch,cycle_options=options)
+    original={path:path.read_bytes() for path in targets.values()}
+    handoff.prepare(family,**kwargs)
+    record=handoff.verify(kwargs['output'],guard=lambda:None)
+    assert record['schema']=='earthship-native-thermal-handoff/v3'
+    assert all(path.read_bytes()==raw for path,raw in original.items())
+    selected=json.loads((family/'family.json').read_bytes())
+    cycle=json.loads((Path(selected['stage'])/'cycle.json').read_bytes())
+    assert cycle['schema']=='earthship-household-cycle-config/'+('v2' if storage is None else 'v3')
+    assert not Path(cycle['source_handoff_store']).exists()
+
+
+@pytest.mark.parametrize('damage',['unowned','cache','parameters','digest','store','policy','remove','schema','extra'])
+def test_intake_transition_preserves_existing_cycle_inputs(damage):
+    from household_native_handoff import _cycle_inputs_match
+    previous=dict(schema='earthship-household-cycle-config/v2',forecast_config='/private/old.json',
+        retained_energy_parameters='/private/parameters.json',parameters_sha256='a'*64,
+        evidence_directory='/private/old-evidence',observation_cache='/private/observation.json',
+        source_handoff_store='/private/source-handoff')
+    selected=dict(previous,schema='earthship-household-cycle-config/v3',forecast_config='/private/new.json',
+        evidence_directory='/private/new-evidence',source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3))
+    assert _cycle_inputs_match(selected,previous,upgrade=True)
+    if damage=='cache':selected['observation_cache']='/private/other.json'
+    elif damage=='parameters':selected['retained_energy_parameters']='/private/other-parameters.json'
+    elif damage=='digest':selected['parameters_sha256']='b'*64
+    elif damage=='store':selected['source_handoff_store']='/private/other-store'
+    elif damage=='policy':
+        previous=dict(selected);selected=dict(selected,source_handoff_storage=dict(encoding='plain',maximum_store_bytes=1024**3))
+    elif damage=='remove':selected.pop('source_handoff_store')
+    elif damage=='schema':selected['schema']='earthship-household-cycle-config/v4'
+    elif damage=='extra':selected['unrelated']='changed'
+    assert not _cycle_inputs_match(selected,previous,upgrade=damage!='unowned')
 
 
 def test_upgrade_binds_previous_effective_pin_and_all_five_owned_files(tmp_path,monkeypatch):
