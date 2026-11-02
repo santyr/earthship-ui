@@ -200,7 +200,12 @@ class FrozenThermalInputs:
             guard();expected=value['native_sources'][path]['signature']
             if _signature(path)!=expected or _private_file(Path(path),MAX_BYTES)[0]!=raw or _signature(path)!=expected:
                 raise ValueError('original native thermal query file changed')
-        guard();return True
+        guard()
+        # Callback effects on an earlier file cannot escape the terminal pass.
+        for path,entry in value['native_sources'].items():
+            if _signature(path)!=entry['signature']:
+                raise ValueError('original native thermal query changed at boundary')
+        return True
 
     def verify_model(self,model,*,assessed_at,guard):
         from native_model_serving_receipt import _require_model

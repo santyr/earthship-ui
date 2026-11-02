@@ -169,3 +169,57 @@ parent collector dependency only after the common collector covers its inputs.
 Complete numerical parity, original replay, process-kill restoration, actual
 preissue publication and sustained capacity qualification before selection.
 All original revision-4 requirements remain open where not individually proven.
+
+## Durable thermal storage in the existing owner
+
+`household.weather_originals` now owns `retain_thermal_inputs`,
+`read_thermal_inputs` and `validate_thermal_retention`. Thermal data uses the
+existing `weather-blobs` namespace, lossless blob encoding, `publication.lock`,
+complete archive inventory, 16,384-object ceiling and selected byte budget.
+There is no separate thermal store/quota. The common encoder was extracted
+without changing existing weather/forecast blob bytes or input receipt schemas.
+
+Retention constructs a bounded batch of original query blobs plus the thermal
+capsule, deduplicates identical byte payloads, verifies every existing immutable
+peer and admits the complete additional count/byte cost before writing. Every
+query blob precedes the capsule; the returned closed receipt follows all writes,
+readbacks, source checks and a terminal callback-free signature pass. Failed or
+expired attempts expose no receipt or current pointer. Their immutable partial
+batch remains counted and can be reused by an eligible retry. Existing pending
+link recovery preserves uncommitted bytes as interrupted evidence.
+
+The receipt binds the original capsule/input ID, ordered original source paths,
+each blob's literal byte digest and fresh inode/size/mtime/ctime signature, and
+actual preissue retention time. Restore snapshots the caller's receipt before
+callbacks, reads every referenced immutable blob and reconstructs the exact
+`FrozenThermalInputs`. It replays original temperature grids using retained bytes,
+checks the original receipt chronology and finishes with fresh signatures after
+all callbacks. Original query files can be absent for byte replay; computing
+still needs `verify_dependencies` and the admitted numerical owner. Retention
+is neither a model admission nor permission to rerun a started computation.
+
+Focused tests cover both original formats, deduplication, source-file-independent
+restore, all five existing archive buckets, the opportunity checkpoint,
+interrupted originals, complete count/byte admission, lock contention, mid-batch
+expiry/interruption, missing/changed/replaced blobs, resealed references, clock
+bounds and caller callback mutation. The receipt birth validator is also checked
+against actual filesystem timestamps; full model/query fixtures keep their
+explicitly synthetic historic clocks. Test results belong in the task evidence,
+not in a claim of genuine operational preissue qualification.
+
+The code was consolidated into the existing owner rather than adding another
+production Python module. Fresh readback confirms the selected native stage has
+479 source entries and retains its original 480-entry cap. The integration HEAD
+has 554 non-test Python sources under that archiver's inclusion rules. Those are
+different component authorities: the whole integration tree cannot simply be
+staged as a native release. Reconcile the common owner and original kernel's
+admitted execution context in a focused package; do not raise the source cap or
+remove protected/required inputs to make packaging pass. Source-count savings
+alone are not package qualification.
+
+Still required: versioned common-intake thermal references and qualification,
+complete dependency/root retention integration, genuine original serving-owner
+construction/execution in its pinned context, coherent numerical output and
+restart handling, original-kernel parity and genuine preissue publication under
+existing bounds. This storage primitive does not complete those gates or
+permission a production source/model selection.

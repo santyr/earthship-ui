@@ -1309,3 +1309,15 @@ thermal preparation. The full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 goal s
 This input primitive does not complete independent thermal preparation or the
 common collector migration. Existing source/profile/model/live selections remain
 unchanged. Continue S00–S22 / Q01–Q34 / G0–G7 / H01–H06 in full.
+
+## Durable thermal input storage in the common archive owner
+
+- [x] Extend the existing input-storage owner and byte format to retain thermal query buffers/capsules in the same blob directory under the original publication lock, complete byte quota and object ceiling. Admit every additional blob before the first immutable write; return the receipt after readback, with no current-pointer publication.
+- [x] Restore the original byte buffers and exact frozen capsule without current query files; bind complete original inventory, digest/signature identities, original input ID and preissue receipt time. Recheck terminal signatures after callbacks and preserve separate genuine model/dependency obligations for computation.
+- [x] Verify interruption/expiry recovery, immutable reuse, count/byte exhaustion, five original archive buckets plus checkpoint/interrupted objects, lock contention, changed/missing/replaced sources, resealed references and callback mutation. Preserve original weather/forecast encoding and actual filesystem birth rejection.
+- [x] Pass all 65 final storage, existing forecast-intake and thermal-input checks under the unchanged 90-second/768-MiB/24-task job profile: `artifacts/shared-thermal-intake-20261102T2018.local/thermal-storage-boundary-tests.log`. Synthetic fixture admission/query clocks remain explicitly labeled; the filesystem birth-validator check uses actual file times.
+- [x] Consolidate storage in `household.weather_originals` instead of adding a production module. Verify the selected native stage remains 479 sources with a 480 cap; record that the integration tree has 554 included Python sources and still requires component-authority/package reconciliation, not a larger limit.
+- [ ] Bind versioned common-intake thermal references/qualification and complete dependency retention roots; connect the actual admitted original kernel, qualify coherent output and restart behavior, and observe genuine preissue operation before selecting a producer. Finish every remaining revision-4 requirement.
+
+No production source/model selection, training, equipment action or quota/limit
+increase follows from these storage tests. The full goal stays active.
