@@ -1110,3 +1110,11 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Reproduce acceptance of wrong/unknown-bank completion and impossible receipt clock ordering against the exact previous module; require matching known current bank and ordered native clocks, preserving valid completion and independent phase/direction.
 - [x] Pass 76 related typed snapshot/charge/native mapper/model-input/historical evidence/accounting tests plus 17 subtests under existing limits; retain original source, reproducible failures, final logs and source pins separately from deployment evidence.
 - [ ] Complete remaining S01–S04 source binding, physical/runtime completion/sentinel qualification and full plan acceptance; this helper-only source fix is not a deployed completion model or physical capacity result.
+
+
+## Native gap retention and versioned action episodes
+
+- [x] Reproduce loss of source-referenced null observations through snapshot-to-ledger ingestion and the resulting uncensored demand-day label; retain unknown native facts without inventing clocks or changing originals on reread.
+- [x] Reproduce endpoint-only action labels across native unknown/estimated/changed-epoch/expired intervals; implement default v2 whole-window original-validity coverage and explicit v1 replay, preserving source references and noncausal classification.
+- [x] Freeze four complete v1 results from the exact previous source; verify immutable input/full-result replay, new identities, actual covered duration, ambiguous clocks, reordered input and late-gap knowledge cutoffs with related history/feature/cycle regressions.
+- [ ] Package and qualify changed history ingestion through the selected writer lifecycle; observe natural source gaps without synthetic claims. Finish remaining source/action history provenance, lifecycle and all S00–S22 acceptance gates.

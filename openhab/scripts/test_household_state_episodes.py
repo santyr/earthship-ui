@@ -123,3 +123,65 @@ class ActionEpisodes(unittest.TestCase):
     def test_false_feedback_and_missing_outcome_refused_or_censored(self):
         with self.assertRaises(ValueError):self.build(self.action(evidence='autoupdate'))
         self.assertIn('endpoint_missing',self.build(self.action(),[])[0]['censor_reasons'])
+
+    def test_gap_inside_action_window_censors_even_with_valid_endpoints(self):
+        at=datetime(2026,10,31,12,tzinfo=timezone.utc);key='thermal/hall/temperature/sensor_location'
+        for changes in ({'value':None,'reason':'native_disconnected'},{'epoch':'replacement-sensor'},{'kind':'derived_estimate'}):
+            with self.subTest(changes=changes):
+                rows=[fact(at,70,key=key,unit='degF'),fact(at+timedelta(minutes=30),key=key,unit='degF',**{'value':72,**changes}),fact(at+timedelta(hours=1),75,key=key,unit='degF')]
+                result=self.build(self.action(),rows)[0]
+                self.assertTrue(result['censored']);self.assertIsNone(result['target'])
+
+    def test_expiry_gap_inside_action_window_is_not_filled_by_next_endpoint(self):
+        at=datetime(2026,10,31,12,tzinfo=timezone.utc);key='thermal/hall/temperature/sensor_location'
+        rows=[fact(at,70,key=key,unit='degF',valid_until=(at+timedelta(minutes=5)).isoformat()),fact(at+timedelta(hours=1),75,key=key,unit='degF')]
+        result=self.build(self.action(),rows)[0]
+        self.assertTrue(result['censored']);self.assertIsNone(result['target'])
+
+    def test_v1_replay_is_exact_and_v2_has_distinct_identity(self):
+        from pathlib import Path
+        from copy import deepcopy
+        from household.codec import loads
+        from household.episodes import build_action_outcomes
+        fixture=loads((Path(__file__).parent/'fixtures'/'household-action-outcomes-v1.json').read_bytes())
+        self.assertEqual(fixture['fixture_id'],identity({k:v for k,v in fixture.items() if k!='fixture_id'}))
+        for case in fixture['cases']:
+            with self.subTest(case=case['name']):
+                original=deepcopy(case['inputs'])
+                old=build_action_outcomes(**case['inputs'],transform_id='action_endpoint_difference/v1')
+                self.assertEqual(old,case['expected'])
+                new=build_action_outcomes(**case['inputs'])
+                self.assertEqual(case['inputs'],original)
+                self.assertNotEqual(old[0]['episode_id'],new[0]['episode_id'])
+                self.assertEqual(new[0]['episode_id'],identity({k:v for k,v in new[0].items() if k!='episode_id'}))
+                self.assertEqual(new[0]['context']['transform_id'],'action_endpoint_difference/v2')
+                self.assertEqual(new[0]['censored'],case['name']!='complete')
+                if case['name']=='complete':
+                    self.assertEqual(new[0]['target'],5);self.assertEqual(new[0]['observed_coverage_seconds'],3600)
+                elif case['name']=='expiry_gap':self.assertEqual(new[0]['observed_coverage_seconds'],300)
+                elif case['name']=='native_gap':
+                    self.assertEqual(new[0]['observed_coverage_seconds'],1800)
+                    self.assertIn(case['inputs']['samples'][1]['fact_id'],new[0]['source_ids'])
+
+    def test_ambiguous_interior_clock_is_censored_and_order_independent(self):
+        at=datetime(2026,10,31,12,tzinfo=timezone.utc);key='thermal/hall/temperature/sensor_location'
+        rows=[fact(at,70,key=key,unit='degF'),fact(at+timedelta(minutes=30),72,key=key,unit='degF'),
+              fact(at+timedelta(minutes=30),73,key=key,unit='degF'),fact(at+timedelta(hours=1),75,key=key,unit='degF')]
+        result=self.build(self.action(),rows)[0]
+        self.assertTrue(result['censored']);self.assertIn('ambiguous_observation_clock',result['censor_reasons'])
+        self.assertEqual(result,self.build(self.action(),list(reversed(rows)))[0])
+
+    def test_late_gap_is_not_known_earlier(self):
+        at=datetime(2026,10,31,12,tzinfo=timezone.utc);key='thermal/hall/temperature/sensor_location'
+        rows=[fact(at,70,key=key,unit='degF'),fact(at+timedelta(minutes=30),None,key=key,unit='degF',reason='native_disconnected',available_at='2026-10-31T15:00:00Z'),fact(at+timedelta(hours=1),75,key=key,unit='degF')]
+        result=self.build(self.action(),rows)[0]
+        self.assertFalse(result['censored']);self.assertNotIn(rows[1]['fact_id'],result['source_ids'])
+        from household.episodes import build_action_outcomes
+        later=build_action_outcomes(events=[self.action()],samples=rows,key=key,unit='degF',domain='shade',entity_id='front_shade',known_at='2026-10-31T15:00:00Z',outcome_seconds=3600,maximum_endpoint_age_seconds=60)[0]
+        self.assertTrue(later['censored']);self.assertIn(rows[1]['fact_id'],later['source_ids'])
+        self.assertNotEqual(result['episode_id'],later['episode_id'])
+
+    def test_unregistered_action_transform_refused(self):
+        from household.episodes import build_action_outcomes
+        with self.assertRaisesRegex(ValueError,'registered action outcome'):
+            build_action_outcomes(events=[],samples=[],key=KEY,unit='W',domain='fan',entity_id='fan',known_at='2026-10-31T14:00:00Z',outcome_seconds=3600,maximum_endpoint_age_seconds=60,transform_id='unversioned')

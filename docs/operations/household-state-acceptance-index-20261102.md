@@ -94,3 +94,40 @@ This is source and fixture evidence. The scoped caller search found only tests
 for this standalone completion helper; no production deployment, physical charge
 completion, capacity inference or full S01/S04 acceptance is claimed. Actual
 runtime-estimator and zero-sentinel consumer qualification remains required.
+
+
+## S03 native gaps and action-window evidence
+
+The next review reproduced two gaps through the actual ingestion/episode paths:
+`record_snapshot_facts` omitted native unavailable receipts, and action outcomes
+used only the start/end observations. A null native observation at 00:30 could
+therefore disappear from history and leave an apparently complete demand-day
+label. A missing/estimated/replacement-sensor observation between valid action
+endpoints could likewise leave a numeric action-outcome label.
+
+Ingestion now retains source-referenced unavailable facts with their native
+observation clock, original reason, epoch and actual interpretation availability.
+Repeated delivery reuses the original fact and first availability. Missing native
+clocks/references are still omitted; snapshot-derived expiry/future filtering
+cannot manufacture a native gap event from a reread. Existing immutable facts
+and already-published history are not rewritten.
+
+New action outcomes use `action_endpoint_difference/v2`: coverage across the
+whole interval must be supported by original validity and a single measurement
+epoch. Native unknowns, estimates, ambiguous clocks, epoch changes and uncovered
+spans censor the label. All examined facts, including barriers, remain explicit
+source references. A later endpoint does not fill an earlier gap. The result is
+still only an observed association, never a causal action benefit.
+
+Explicit `transform_id='action_endpoint_difference/v1'` retains endpoint-only
+replay. Four synthetic cases frozen from exact parent source `b85d4c8` in
+`openhab/scripts/fixtures/household-action-outcomes-v1.json` verify full-document
+v1 equality and distinct v2 identity. The original source bytes, fixture
+creation script, pre-fix failure reproduction and test logs are retained under
+`artifacts/shared-multiday-consumers-20261101.local/history-gap-review-20261102T0200Z`.
+Late native gaps remain excluded at earlier knowledge cutoffs and produce a
+separate censored revision only once available.
+
+These are source/fixture results. Production writer installation, natural
+missing-receipt ingestion, real action episodes, physical feedback commissioning
+and complete S03/whole-plan acceptance remain separate and unproven.
