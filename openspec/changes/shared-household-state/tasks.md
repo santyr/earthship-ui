@@ -1118,3 +1118,13 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Reproduce endpoint-only action labels across native unknown/estimated/changed-epoch/expired intervals; implement default v2 whole-window original-validity coverage and explicit v1 replay, preserving source references and noncausal classification.
 - [x] Freeze four complete v1 results from the exact previous source; verify immutable input/full-result replay, new identities, actual covered duration, ambiguous clocks, reordered input and late-gap knowledge cutoffs with related history/feature/cycle regressions.
 - [ ] Package and qualify changed history ingestion through the selected writer lifecycle; observe natural source gaps without synthetic claims. Finish remaining source/action history provenance, lifecycle and all S00–S22 acceptance gates.
+
+
+## Focused native-gap writer release
+
+- [x] Package b9aa34f on deployed 18450cb with only eight qualified source/test/fixture files and the rollout note; verify all 2,913 package pins, exact source delta, unchanged numerical runtime/profile/model and 167 cold tests plus 24 subtests.
+- [x] Complete a genuine fresh private run with original issue clocks and unchanged resource limits, all nine same-issue numerical products equal to live output and successful retained multiday replay. Preserve the earlier admission defer and preparation comparison refusal separately.
+- [x] Add only the new explicit interpreter/source authority while preserving all 29 previous producer roots/five aliases; select while inactive at 02:04:05 UTC, without manual starts or changes to model/limits/environment files/path trigger.
+- [x] Diagnose a real upstream mass-temperature gap using native as-known receipt reads and OpenHAB UNDEF; preserve freshness guard and observe recovered upstream run plus the actual selected writer's ordinary 02:10:31–02:11:27 UTC success, available history and confirmed observational projection.
+- [x] Verify current same-state Energy/detail rendering at both target widths with no mutation/errors/overflow, and preservation after actual execution of all captured 6,232 energy/1,271 history originals and 2,913 source pins. Keep separately scheduled analytics Item freshness claims distinct.
+- [ ] Complete ordinary prior/forward recovery, downstream analytics refresh/scoring observations and actual missing-receipt ingestion evidence. Finish independent partial-domain source availability, lifecycle/consumer/scientific and all remaining full-plan gates.
