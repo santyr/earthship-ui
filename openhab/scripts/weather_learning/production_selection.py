@@ -137,8 +137,31 @@ class ProductionSelection:
         self.verify();contexts=dict(self.contexts if origin_contexts is None else origin_contexts,wind=wind_context(decision=decision))
         product=prepare_production_forecast(provider=provider,read_source=self.archive.read if source_reader is None else source_reader,contexts=contexts,models=self._models,
             policy=self.policy,authorize=self.authorize,guard=self._guard)
-        body=product.to_dict();self._prepared=body['issue_sha256'];used={r['prediction']['admission_sha256'] for r in body['rows'] if r['prediction'] is not None}
+        self._remember_preparation(product)
+        self.verify(product);return product
+
+    def _remember_preparation(self,product):
+        body=product.to_dict();used={r['prediction']['admission_sha256'] for r in body['rows'] if r['prediction'] is not None}
+        if not used<={a['admission_sha256'] for _,a in self._models}:raise ValueError('original selected prediction admission required')
+        self._prepared=body['issue_sha256']
         self._used_expiries={a['admission_sha256']:instant(a['valid_until']) for _,a in self._models if a['admission_sha256'] in used}
+
+    def restore_preparation(self,body):
+        """Restore verification of a retained product, without running a model.
+
+        Numerical custody validation belongs to the common writer. This method
+        binds the original selected artifact/admission set and used expiries;
+        it grants no new issue, selection or publication authority.
+        """
+        from .production_forecast import ProductionForecast,SCHEMA
+        self.verify()
+        if (not isinstance(body,dict) or body.get('schema')!=SCHEMA or body.get('issued') is not False or
+                body.get('automatic_actuation') is not False or body.get('issue_sha256')!=identity({k:v for k,v in body.items() if k!='issue_sha256'}) or
+                body.get('model_originals')!={b.to_dict()['bundle_sha256']:b.to_dict() for b,_ in self._models} or
+                body.get('admissions')!={b.to_dict()['bundle_sha256']:a for b,a in self._models}):
+            raise ValueError('original selected weather preparation required')
+        product=object.__new__(ProductionForecast);object.__setattr__(product,'_raw',canonical(body))
+        self._remember_preparation(product)
         self.verify(product);return product
 
     def retain(self,product,provider,attempt,result):
