@@ -3,6 +3,7 @@
 from pathlib import Path
 from datetime import datetime,timedelta,timezone
 from hashlib import sha256
+from contextlib import nullcontext
 import argparse,json,os,stat,shutil,time,traceback,re
 from household.codec import canonical,loads,identity
 from household.control_contracts import instant
@@ -113,23 +114,28 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   check();selected=effective_selection();stage=Path(selected['stage']);verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
   if source_handoff_store is not None:
    from household.source_handoff_worker import consume
-   def source_guard():
-    check()
-    if effective_selection()!=selected:raise ValueError('selected source-only owner changed')
-   capture_inputs=None;preparation=None
-   if shared_independent_capture:
-    from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
-    if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock)
-    def capture_inputs(item):
-     capture=capture_selected_inputs if preparation is None else preparation.capture
-     return capture(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
-         weather_config=shared_weather_config,producer_revision=shared_state_revision,store=shared_state_store,
-         maximum_store_bytes=shared_state_max_bytes,clock_now=clock,guard=source_guard)
-   update=consume(store=source_handoff_store,selected=selected,shared_state_store=shared_state_store,
-       producer_revision=shared_state_revision,maximum_store_bytes=shared_state_max_bytes,
-       history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard,replay_deadline=started+75,
-       **({} if capture_inputs is None else dict(capture_inputs=capture_inputs)),
-       **({} if preparation is None else dict(preparation=preparation,publish_forecast=True)))
+   selection_context=nullcontext(effective_selection)
+   if shared_independent_prepare:
+    from household.native_selection_reader import NativeSelectionReader
+    selection_context=NativeSelectionReader(expected=selected)
+   with selection_context as read_selection:
+    def source_guard():
+     check()
+     if read_selection()!=selected:raise ValueError('selected source-only owner changed')
+    capture_inputs=None;preparation=None
+    if shared_independent_capture:
+     from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
+     if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock)
+     def capture_inputs(item):
+      capture=capture_selected_inputs if preparation is None else preparation.capture
+      return capture(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
+          weather_config=shared_weather_config,producer_revision=shared_state_revision,store=shared_state_store,
+          maximum_store_bytes=shared_state_max_bytes,clock_now=clock,guard=source_guard)
+    update=consume(store=source_handoff_store,selected=selected,shared_state_store=shared_state_store,
+        producer_revision=shared_state_revision,maximum_store_bytes=shared_state_max_bytes,
+        history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard,replay_deadline=started+75,
+        **({} if capture_inputs is None else dict(capture_inputs=capture_inputs)),
+        **({} if preparation is None else dict(preparation=preparation,publish_forecast=True)))
    if update is not None:return update
   current=read_current_originals(stage,observation_path,guard=check)
   if current is None:return dict(status='awaiting_original_energy_forecast',production_states_written=False,automatic_actuation=False)
