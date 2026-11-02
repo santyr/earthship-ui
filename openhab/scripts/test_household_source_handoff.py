@@ -163,7 +163,8 @@ def real_runtime_packet(tmp_path):
 
 
 @pytest.mark.parametrize('packed',[False,True])
-def test_full_failure_driver_to_same_writer_with_real_runtime_verification(tmp_path,monkeypatch,packed):
+@pytest.mark.parametrize('healthy',[False,True])
+def test_source_driver_to_same_writer_with_real_runtime_verification(tmp_path,monkeypatch,packed,healthy):
     from test_household_cycle_driver import setup
     import household_cycle_sources as sources
     import native_thermal_live as native
@@ -183,17 +184,25 @@ def test_full_failure_driver_to_same_writer_with_real_runtime_verification(tmp_p
     real_observer=cycle.ObservingBackend
     monkeypatch.setattr(cycle,'ObservingBackend',lambda parent,**kw:real_observer(parent,
         **{**kw,'near_issue':False,'clock':lambda:NOW+timedelta(seconds=2)}))
-    class MissingMass:
-        def collect(self,**kw):raise ValueError('unqualified current mass temperature receipt')
-    def failed_publish(settings,*,guard,backend):
-        backend.parent=MissingMass()
+    class Parent:
+        def collect(self,**kw):
+            if not healthy:raise ValueError('unqualified current mass temperature receipt')
+            return {'fixture':'qualified parent inputs'}
+    def publish(settings,*,guard,backend):
+        backend.parent=Parent()
         backend.collect(issue=NOW+timedelta(seconds=15),known_at=NOW+timedelta(seconds=2))
-        pytest.fail('thermal publication after missing mass')
-    monkeypatch.setattr(native,'publish_cycle',failed_publish)
+        # Real handoff persistence must finish before the successful native
+        # publisher proceeds, rather than only in its deferred/failure routes.
+        retained=read(handoffs)
+        assert retained['document']['sources']['issue']==(NOW+timedelta(seconds=15)).isoformat()
+        return dict(status='published',delivery_verified=True,capture_sha256='b'*64)
+    monkeypatch.setattr(native,'publish_cycle',publish)
     result=cycle.run_cycle(config,code_revision=REV,stage=Path(v['producer']['stage']),
         deployment_sha256=v['producer']['deployment_sha256'],**({} if packed else dict(source_handoff_store=handoffs)))
-    assert result['status']=='withheld_and_withdrawn' and result['source_handoff']['status']=='retained'
-    assert polls==[1] and 'withdrawn' in calls and 'observation' not in calls
+    assert result['status']==('published' if healthy else 'withheld_and_withdrawn')
+    assert result['source_handoff']['status']=='retained'
+    assert polls==[1] and ('withdrawn' in calls)==(not healthy)
+    if not healthy:assert 'observation' not in calls
     assert not (tmp_path/'observation.json').exists()
     assert read(handoffs)['path'].suffix==('.gz' if packed else '.json')
     def forbidden(*a,**kw):pytest.fail('forecast/model path entered during physical-only update')
