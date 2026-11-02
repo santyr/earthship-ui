@@ -1,0 +1,62 @@
+# Released weather owner: actual qualification checkpoint
+
+The full revision-4 scope remains active. This checkpoint advances S06–S08;
+it closes neither those complete tasks nor the overall rollout gates.
+
+## Immutable source and genuine owner
+
+Integration source `86fc8b4` restores the released core owner and places shared
+coordination in its separately pinned layer. Focused signed writer source
+`4561f15357b92f2c2be815c99df5e50a8a0857ce` retains the exact released timer
+source closure; the live UTC timer override is unchanged.
+
+Private artifact root:
+`artifacts/shared-independent-weather-owner-20261102.local/`.
+`PACKAGE.json` pins 2,954 files and seven changes from the preceding immutable
+energy-qualified package. Prior package bytes, main checkout index and production
+source/model selections are preserved.
+
+The real `CycleWeather` constructor succeeded against the unchanged production
+configuration, profile, release, all ten original gates and eight registered
+model/admission pairs. No constructor, gate or runtime predicate was substituted.
+`LIVE_CONSTRUCTOR_QUALIFICATION.json` records the original owner SHA
+`d1d8a1b8ff5aab8322f64792bff053567a48222c3951920b3bcb11d60156c617`.
+
+The actual coordinated owner reproduced the retained 17:20:15 UTC weather
+forecast exactly using original provider/source/temperature-context bytes and
+registered kernels. `WEATHER_NUMERICAL_PARITY.json` is counterfactual source
+compatibility evidence, not a new as-issued forecast or a release grant.
+The fitted PV artifact and private component profile remained unchanged.
+
+Cold-package checks passed 12 owner/restart, 15 independent-custody and 30
+frozen-input cases. Those fixtures include synthetic native admission boundaries;
+they do not replace the actual-constructor evidence or genuine issue checks.
+
+## Genuine issue refused, correctly left partial
+
+The private 18:55:15 UTC opportunity used the actual source captured at
+18:55:08.424781 UTC. Capture was refused and only physical state was published;
+no independent forecast was issued and no inference was claimed.
+`genuine-weather-20261102T185458356792Z/VERIFICATION.json` explicitly records
+`original_numerical_replay_verified=false` and `preissue_capture_refused`.
+
+Private weather and intake blobs were born at 18:55:12.756 and 18:55:13.092;
+a later small blob was born at 18:55:15.169. These timings suggest a late final
+checkpoint but do not alone prove the exception path. The next natural issue
+has pass-through timing/exception diagnostics. Preserve this failed evidence;
+do not backdate clocks, widen the original issue window, or claim success from
+exit status alone. The helper now explicitly rejects an absent numerical result.
+
+## Remaining next work
+
+Diagnose and repair genuine preissue custody without weakening temporal/source
+checks. Then verify a new actual weather-and-energy issue, original numerical
+replay, deployed consumer acceptance and fresh-process reuse. A private real
+process-death harness is prepared for the durable-preparation boundary; it has
+not run and is not evidence yet.
+
+Independent thermal preparation, full recovery/capacity/retention/ownership,
+scenario/advice/learning acceptance, operational migration, consumer retirement
+and every remaining revision-4 handoff requirement stay open. Production remains
+on its completed-input writer. No replay registry slot or model admission was
+consumed by this private qualification.

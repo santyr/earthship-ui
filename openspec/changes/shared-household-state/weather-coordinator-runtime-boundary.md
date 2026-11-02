@@ -38,11 +38,11 @@ the genuine original constructor and registered model fixtures. Preserve all
 negative model/profile/runtime/future-source tests and one-shot refusal tests.
 
 - [x] Implement the ownership boundary without changing model kernels or gates.
-- [ ] Verify original owner source identity and actual configuration/profile/
+- [x] Verify original owner source identity and actual configuration/profile/
   release/model/admission byte preservation.
 - [x] Verify common-cycle frozen preparation, failure latching and restore
   without inference, plus original direct-owner model checks.
-- [ ] Construct the actual common weather owner against the unchanged live
+- [x] Construct the actual common weather owner against the unchanged live
   release, with no constructor/gate monkeypatching or new release grant.
 - [ ] Verify retained numerical parity and new genuine preissue weather custody,
   shared publication/readback, cold replay and real fresh-process recovery.
@@ -67,8 +67,10 @@ change in integration and perform the actual constructor qualification from the
 focused writer's original released-file closure. Do not alter the live UTC
 timer overrides or weaken the runtime predicate to make that probe pass.
 
-Actual unchanged-release construction and genuine issue qualification remain
-unproven at this checkpoint.
+Actual unchanged-release construction and retained numerical parity are now
+proven from focused immutable source 4561f15357b9. The first genuine weather
+capture refused; new-issue qualification remains unproven. See
+`weather-owner-qualification-2026-11-02.md` for positive and failed evidence.
 Production remains on its verified completed-input writer mode. The independent
 energy strand is private-qualified; the remaining weather and thermal work must
 not be hidden by promoting its partial bundle into production.
