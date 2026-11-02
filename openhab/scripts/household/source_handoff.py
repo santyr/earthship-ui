@@ -7,7 +7,7 @@ from pathlib import Path
 from datetime import timedelta
 from hashlib import sha256
 from contextlib import contextmanager
-import fcntl, os, secrets, shutil, stat
+import fcntl, gzip, io, os, secrets, shutil, stat, zlib
 from .codec import canonical, loads, identity
 from .state_fields import clock, DIGEST
 from household_observation import _directory, _private_file
@@ -15,6 +15,7 @@ from household_observation import _directory, _private_file
 SCHEMA = 'earthship-household-source-handoff/v1'
 MAX_BYTES = 1048576 + 16384
 MAX_STORE_BYTES = 16 * 1024**2
+MAX_STORED_BYTES = MAX_BYTES + 1024
 SOURCE_KEYS = set('schema issue captured_at power_receipt energy_configuration measured_weather daily_energy_source owner_source policy_source energy_persistence_source load_topology_source pv_system_source solar_horizon_source ac_load_source owner_bindings automatic_actuation'.split())
 KEYS = {'schema','handoff_id','producer','code_revision','published_at','sources','automatic_actuation'}
 
@@ -57,7 +58,50 @@ def seal(sources,*,producer,code_revision,published_at):
     return validate({**body,'handoff_id':identity(body)})
 
 
-def retain_collection(collection,*,producer,code_revision,runtime_manifest,store,guard,clock_now):
+def storage_policy(value=None):
+    if value is None:return dict(encoding='plain',maximum_store_bytes=MAX_STORE_BYTES)
+    if (not isinstance(value,dict) or set(value)!={'encoding','maximum_store_bytes'}
+            or value['encoding'] not in ('plain','gzip') or type(value['maximum_store_bytes']) is not int
+            or not 1<=value['maximum_store_bytes']<=2*1024**3):
+        raise ValueError('closed bounded source storage policy required')
+    return dict(value)
+
+
+def _decoded(raw,encoding):
+    if encoding=='plain':return raw
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:decoded=stream.read(MAX_BYTES+1)
+    except (OSError,EOFError,ValueError,zlib.error) as error:
+        raise ValueError('bounded original source gzip required') from error
+    if len(decoded)>MAX_BYTES:raise ValueError('bounded expanded source original required')
+    return decoded
+
+
+def _inventory(root,originals,guard):
+    """Size/accounting metadata only; original integrity is checked on use.
+
+    The scoped intake lock excludes other cooperating writers. Keep unknown
+    entries, charge all of them, and compare this inventory again before commit.
+    Do not turn every publication into a full archive payload reread.
+    """
+    result={};used=0
+    for directory in (root,originals):
+        for path in directory.iterdir():
+            if path==originals:continue
+            if len(result)%64==0:guard()
+            if len(result)>=9999:raise ValueError('source handoff entry budget exhausted')
+            info=path.lstat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)!=0o600
+                    or info.st_nlink!=1 or not 0<=info.st_size<=MAX_STORED_BYTES):
+                raise ValueError('private bounded source inventory required')
+            name=str(path.relative_to(root))
+            result[name]=(info.st_dev,info.st_ino,info.st_mode,info.st_nlink,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+            used+=info.st_size
+    guard();return result,used
+
+
+def retain_collection(collection,*,producer,code_revision,runtime_manifest,store,guard,clock_now,storage=None):
+    policy=storage_policy(storage)
     if collection.get('status')!='collected':raise ValueError('original source collection unavailable')
     guard();now=clock_now().isoformat()
     document=seal(collection['originals'],producer=producer,code_revision=code_revision,published_at=now)
@@ -69,15 +113,16 @@ def retain_collection(collection,*,producer,code_revision,runtime_manifest,store
     config=PreparedEnergyConfiguration(canonical(document['sources']['energy_configuration']))
     if clock(config.to_dict()['created_at'])>clock(document['sources']['captured_at']):
         raise ValueError('future source configuration refused')
-    guard();identifier=retain(document,store=store,guard=guard)
+    guard();identifier=retain(document,store=store,guard=guard,encoding=policy['encoding'],maximum_store_bytes=policy['maximum_store_bytes'])
     return dict(status='retained',handoff_id=identifier,forecast_issued=False,automatic_actuation=False)
 
 
-def retain(document,*,store,guard,maximum_store_bytes=MAX_STORE_BYTES):
+def retain(document,*,store,guard,maximum_store_bytes=MAX_STORE_BYTES,encoding='plain'):
     """Original first, then atomic disposable pointer; never prune originals."""
     v=validate(document);raw=canonical(v)
-    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
-        raise ValueError('bounded source handoff retention required')
+    storage_policy(dict(encoding=encoding,maximum_store_bytes=maximum_store_bytes))
+    encoded=raw if encoding=='plain' else gzip.compress(raw,mtime=0)
+    if len(encoded)>MAX_STORED_BYTES:raise ValueError('bounded encoded source original required')
     root=_store(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
     originals=root/'originals';originals.mkdir(mode=0o700,exist_ok=True);_directory(originals)
     from household_ac_load_store import _immutable
@@ -96,34 +141,28 @@ def retain(document,*,store,guard,maximum_store_bytes=MAX_STORE_BYTES):
             if (clock(old['document']['sources']['power_receipt']['snapshot']['as_of'])>=clock(v['sources']['power_receipt']['snapshot']['as_of'])
                     or clock(old['document']['published_at'])>clock(v['published_at'])):
                 raise ValueError('older source handoff refused')
-        paths=[]
-        for path in originals.iterdir():
-            if len(paths)>=10000:raise ValueError('source handoff entry budget exhausted')
-            paths.append(path)
-        used=0
-        for path in paths:
-            guard();used+=len(_private_file(path,MAX_BYTES)[0])
-        entries=len(paths)+1
-        for path in root.iterdir():
-            if path==originals:continue
-            guard();entries+=1
-            if entries>10000:raise ValueError('source handoff entry budget exhausted')
-            # Keep and account for control/interrupted/unknown files as well.
-            # No source intake has authority to collect historical evidence.
-            used+=len(_private_file(path,MAX_BYTES)[0])
-        target=originals/(v['handoff_id']+'.json')
-        try:existing=_private_file(target,MAX_BYTES)[0]
+        inventory,used=_inventory(root,originals,guard);entries=len(inventory)+1
+        target=originals/(v['handoff_id']+('.json' if encoding=='plain' else '.json.gz'))
+        try:existing=_private_file(target,MAX_STORED_BYTES)[0]
         except FileNotFoundError:existing=None
-        if existing is not None and existing!=raw:raise ValueError('immutable source handoff differs')
+        if existing is not None:
+            if _decoded(existing,encoding)!=raw:raise ValueError('immutable source handoff differs')
+            encoded=existing  # Preserve an existing lossless encoding byte-for-byte.
         if entries+int(existing is None)+1>10000:raise ValueError('source handoff entry budget exhausted')
         pointer=canonical(dict(schema='earthship-source-handoff-pointer/v1',handoff_id=v['handoff_id']))
-        if used+(len(raw) if existing is None else 0)+2*len(pointer)+4096>maximum_store_bytes:
+        if encoding=='gzip':pointer=canonical(dict(schema='earthship-source-handoff-pointer/v2',handoff_id=v['handoff_id'],encoding='gzip'))
+        if used+(len(encoded) if existing is None else 0)+2*len(pointer)+4096>maximum_store_bytes:
             raise ValueError('source handoff quota exhausted; originals retained')
-        if shutil.disk_usage(root).free<len(raw)+2*len(pointer)+32*1024**2:
+        if shutil.disk_usage(root).free<len(encoded)+2*len(pointer)+32*1024**2:
             raise ValueError('source handoff disk reserve exhausted')
-        guard();_immutable(target,raw)
-        if _private_file(target,MAX_BYTES)[0]!=raw:raise ValueError('source handoff readback differs')
-        _write(temp,pointer);guard();os.replace(temp,root/'current.json')
+        guard();_immutable(target,encoded)
+        if _private_file(target,MAX_STORED_BYTES)[0]!=encoded:raise ValueError('source handoff readback differs')
+        _write(temp,pointer);guard()
+        after,_=_inventory(root,originals,guard)
+        additions={str(temp.relative_to(root))}|({str(target.relative_to(root))} if existing is None else set())
+        if {k:v for k,v in after.items() if k not in additions}!=inventory or set(after)-set(inventory)!=additions:
+            raise ValueError('source inventory changed before pointer commit')
+        os.replace(temp,root/'current.json')
         directory=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
         try:os.fsync(directory)
         finally:os.close(directory)
@@ -137,19 +176,23 @@ def read(store):
     try:pointer=_private_file(root/'current.json',4096)
     except FileNotFoundError:return None
     p=loads(pointer[0])
-    if (set(p)!={'schema','handoff_id'} or p['schema']!='earthship-source-handoff-pointer/v1'
+    if not isinstance(p,dict):raise ValueError('identified source handoff pointer required')
+    encoding='gzip' if p.get('schema')=='earthship-source-handoff-pointer/v2' else 'plain'
+    keys={'schema','handoff_id'}|({'encoding'} if encoding=='gzip' else set())
+    if (set(p)!=keys or p['schema'] not in ('earthship-source-handoff-pointer/v1','earthship-source-handoff-pointer/v2')
+            or encoding=='gzip' and p.get('encoding')!='gzip'
             or not isinstance(p['handoff_id'],str) or not DIGEST.fullmatch(p['handoff_id'])):
         raise ValueError('identified source handoff pointer required')
-    path=root/'originals'/(p['handoff_id']+'.json');original=_private_file(path,MAX_BYTES)
-    v=validate(loads(original[0]))
-    if v['handoff_id']!=p['handoff_id'] or canonical(v)!=original[0]:raise ValueError('original handoff identity differs')
+    path=root/'originals'/(p['handoff_id']+('.json' if encoding=='plain' else '.json.gz'));original=_private_file(path,MAX_STORED_BYTES)
+    raw=_decoded(original[0],encoding);v=validate(loads(raw))
+    if v['handoff_id']!=p['handoff_id'] or canonical(v)!=raw:raise ValueError('original handoff identity differs')
     result=dict(document=v,pointer_path=root/'current.json',pointer_original=pointer,path=path,original=original)
     unchanged(result);return result
 
 
 def unchanged(value):
     if (_private_file(value['pointer_path'],4096)!=value['pointer_original']
-            or _private_file(value['path'],MAX_BYTES)!=value['original']):
+            or _private_file(value['path'],MAX_STORED_BYTES)!=value['original']):
         raise ValueError('source handoff changed during consumption')
 
 

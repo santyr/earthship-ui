@@ -117,7 +117,7 @@ def _read_selected_calendar(days, now, *, selection_reader=None, expected_site=N
         cycle_raw=read(Path(stage)/'cycle.json',262144)
         if sha256(cycle_raw).hexdigest()!=deployment['cycle_sha256']:raise ValueError('selected geometry cycle differs')
         cycle=loads(cycle_raw)
-        if cycle.get('schema') not in ('earthship-household-cycle-config/v1','earthship-household-cycle-config/v2'):raise ValueError('selected native cycle required')
+        if cycle.get('schema') not in ('earthship-household-cycle-config/v1','earthship-household-cycle-config/v2','earthship-household-cycle-config/v3'):raise ValueError('selected native cycle required')
         config_raw=read(cycle['forecast_config'],8192)
         if sha256(config_raw).hexdigest()!=deployment['original_bindings'].get(cycle['forecast_config']):raise ValueError('selected geometry configuration differs')
         config=loads(config_raw)

@@ -162,7 +162,8 @@ def real_runtime_packet(tmp_path):
     return seal(source,producer=producer,code_revision=REV,published_at=v['published_at']),runtime
 
 
-def test_full_failure_driver_to_same_writer_with_real_runtime_verification(tmp_path,monkeypatch):
+@pytest.mark.parametrize('packed',[False,True])
+def test_full_failure_driver_to_same_writer_with_real_runtime_verification(tmp_path,monkeypatch,packed):
     from test_household_cycle_driver import setup
     import household_cycle_sources as sources
     import native_thermal_live as native
@@ -170,6 +171,11 @@ def test_full_failure_driver_to_same_writer_with_real_runtime_verification(tmp_p
     from household.state_publication import read_current
     cycle,config,_,calls=setup(tmp_path,monkeypatch)
     v,runtime=real_runtime_packet(tmp_path);handoffs=tmp_path/'handoffs';polls=[]
+    if packed:
+        from household.codec import loads
+        value=loads(config.read_bytes());value.update(schema='earthship-household-cycle-config/v3',
+            source_handoff_store=str(handoffs),source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3))
+        config.write_bytes(canonical(value))
     class Collector:
         def __init__(self,**kw):self.runtime=runtime
         def __call__(self,**kw):polls.append(1);return deepcopy(v['sources'])
@@ -185,10 +191,11 @@ def test_full_failure_driver_to_same_writer_with_real_runtime_verification(tmp_p
         pytest.fail('thermal publication after missing mass')
     monkeypatch.setattr(native,'publish_cycle',failed_publish)
     result=cycle.run_cycle(config,code_revision=REV,stage=Path(v['producer']['stage']),
-        deployment_sha256=v['producer']['deployment_sha256'],source_handoff_store=handoffs)
+        deployment_sha256=v['producer']['deployment_sha256'],**({} if packed else dict(source_handoff_store=handoffs)))
     assert result['status']=='withheld_and_withdrawn' and result['source_handoff']['status']=='retained'
     assert polls==[1] and 'withdrawn' in calls and 'observation' not in calls
     assert not (tmp_path/'observation.json').exists()
+    assert read(handoffs)['path'].suffix==('.gz' if packed else '.json')
     def forbidden(*a,**kw):pytest.fail('forecast/model path entered during physical-only update')
     monkeypatch.setattr(worker,'effective_selection',lambda:v['producer'])
     # The fixture does not qualify native model deployment. Only that external

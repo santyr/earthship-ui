@@ -620,7 +620,9 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                 parameters=loads(parameter_original[0])
                 _directory(Path(configuration['evidence_directory']));_directory(Path(configuration['observation_cache']).parent)
                 root=Path(__file__).resolve().parent
-                own={root/name:_read(root/name,262144) for name in ('household_cycle.py','household_cycle_sources.py','household_cycle_deadline.py','household_cycle_pressure.py','household_cycle_resources.py','household_observation.py')}
+                owned_names=('household_cycle.py','household_cycle_sources.py','household_cycle_deadline.py','household_cycle_pressure.py','household_cycle_resources.py','household_observation.py')
+                if source_handoff_store is not None:owned_names+=('household/source_handoff.py',)
+                own={root/name:_read(root/name,262144) for name in owned_names}
                 def guard():
                     forecast_guard()
                     if (_private_file(config_path,8192)!=config_original or _private_file(parameter_path,262144)!=parameter_original or
@@ -653,7 +655,7 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                     return retain_collection(backend.collection,
                         producer={'stage':str(stage),'deployment_sha256':deployment_sha256},
                         code_revision=code_revision,runtime_manifest=collector.runtime,store=source_handoff_store,
-                        guard=guard,clock_now=backend.clock)
+                        guard=guard,clock_now=backend.clock,storage=configuration.get('source_handoff_storage'))
                 except Exception:
                     return {'status':'unavailable','reason':'source_handoff_retention_refused','automatic_actuation':False}
             serving_model=None

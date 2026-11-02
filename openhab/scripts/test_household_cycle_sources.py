@@ -33,6 +33,17 @@ def test_source_intake_configuration_is_explicit_versioned_and_closed(tmp_path):
         path.write_text(json.dumps(changed))
         with pytest.raises(ValueError):api().load_cycle_settings(path)
 
+def test_source_storage_policy_is_explicit_and_versioned(tmp_path):
+    value=config(tmp_path);value.update(schema='earthship-household-cycle-config/v3',
+        source_handoff_store=str(tmp_path/'private/source-handoff'),
+        source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3))
+    path=tmp_path/'cycle.json';path.write_text(json.dumps(value));path.chmod(0o600)
+    assert api().load_cycle_settings(path)==value
+    for policy in ({'encoding':'gzip','maximum_store_bytes':True},{'encoding':'gzip','maximum_store_bytes':2*1024**3+1},
+            {'encoding':'gzip','maximum_store_bytes':1024**3,'delete':True}):
+        path.write_text(json.dumps(dict(value,source_handoff_storage=policy)))
+        with pytest.raises(ValueError):api().load_cycle_settings(path)
+
 @pytest.mark.parametrize('damage',['schema','extra','digest','relative','mode','symlink'])
 def test_unsafe_configuration_refuses_before_any_live_collection(damage,tmp_path):
     original=config(tmp_path)

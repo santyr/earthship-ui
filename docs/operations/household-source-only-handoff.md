@@ -233,3 +233,55 @@ continuous-runtime evidence. The intake must have an explicit qualified capacity
 and ownership/retention policy before installation; originals cannot simply be
 deleted to maintain that default. Current live readback still selects c963d1d
 and b9aa34f, with only the original observation path triggering the writer.
+
+## Explicit capacity and lossless source storage
+
+Cycle configuration v3 adds a closed `source_handoff_storage` policy with
+`encoding` (`plain` or `gzip`) and `maximum_store_bytes` (positive integer,
+at most the existing 2 GiB bound). Configuration/staging bind it alongside the
+same-owner intake path; normal training and retained activation-retry packaging
+inherit it from the selected cycle. Legacy cycle v1/v2 and direct callers retain
+the previous plain/16 MiB defaults. Staging creates no intake directory. No fitted
+model configuration, source clock, issue deadline or resource cap changes.
+
+Compressed intake uses a private v2 pointer to an immutable `.json.gz` original.
+Its bounded decoder reconstructs the exact canonical v1 envelope; the handoff ID,
+original receipt, source identity and native clocks are unchanged. Plain v1
+pointers/originals remain readable and are never rewritten. CRC/truncation,
+wrong-document and expansion-limit failures cannot establish a current source.
+The expanded limit remains unchanged; at most 1 KiB additional encoded overhead
+is admitted for gzip framing. Producer source guards include the opted-in helper.
+
+Quota admission now inventories stable private file metadata rather than reading
+all historical payloads on every publication. It still charges unknown/control/
+interrupted files, keeps the 10,000-entry cap and 32 MiB disk reserve, and checks
+the inventory again before pointer commit under the existing intake lock.
+Changed inventory refuses the pointer while retaining the new original and prior
+pointer. Current original integrity is decoded and checked on every use; this
+accounting optimization does not qualify historical integrity or global leases.
+
+The new storage suite first failed all twelve cases against the previous source;
+two further configuration tests reproduced missing policy persistence. The final
+314 affected tests passed in 67.22 seconds, including plain/packed failure-to-
+writer flow, original replay, configuration, retry inheritance, daylight,
+stage/family/handoff/install, history and state publication. An initial sparse
+fixture had a group-writable parent; only that fixture was corrected.
+
+Private evidence is `artifacts/shared-source-capacity-20261102.local/`.
+`archive-qualification-20261102T050055Z/QUALIFICATION.json` re-encodes two genuine
+already-retained envelopes without changing any original clock or byte/metadata.
+With 8,640 sparse synthetic quota occupants of the measured 62,035-byte size,
+admission/readback/refusal/recovery took 2.03 seconds under the existing bounded
+backend profile. No synthetic occupant payload was read or treated as an input.
+A one-byte-short quota refused before the second original and preserved the old
+pointer. Successful admission preserved both genuine originals and every synthetic
+occupant. This is storage qualification, not 30 days of physical operation.
+
+The prepared capacity candidate is 1 GiB: approximately twice the measured
+535,982,400-byte/30-day payload estimate, with 8,645 current fixture entries below
+10,000 and over 1.3 TB filesystem free at qualification. Growth beyond those
+bounds must stop optional intake; this grants no original deletion authority.
+Cold source/profile packaging, a fresh packed private flow, actual stage/family
+admission and native/writer selection remain required. Complete retention
+ownership/reader leases and full-plan acceptance remain open; this is no global
+retention or sustained-runtime claim.
