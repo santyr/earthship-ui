@@ -76,7 +76,7 @@ def prepare(component, *, component_path, owner, calendar, weather_evidence, wea
         selection=selection,snapshot=snapshot,now=now)
 
 
-def _calendar_positions(source, *, forecast, expected_native_runtime=None):
+def _calendar_positions(source, *, forecast, expected_native_runtime=None, read_original=None):
     """Reopen pinned old originals; current selection is irrelevant to replay."""
     from household_observation import _private_file
     from site_daylight import validate_calendar, MAX_BYTES as CALENDAR_BYTES
@@ -90,9 +90,10 @@ def _calendar_positions(source, *, forecast, expected_native_runtime=None):
     positions = []; dates = []; runtime = expected_native_runtime
     for ref in packets:
         path = Path(ref['path'])
-        if not path.is_absolute() or path.resolve()!=path:
+        if not path.is_absolute() or '..' in path.parts or read_original is None and path.resolve()!=path:
             raise ValueError('resolved calendar original required')
-        raw = _private_file(path, CALENDAR_BYTES)[0]; value = loads(raw)
+        raw = _private_file(path, CALENDAR_BYTES)[0] if read_original is None else read_original(path,CALENDAR_BYTES)
+        value = loads(raw)
         if sha256(raw).hexdigest()!=ref['original_file_sha256']:
             raise ValueError('literal calendar original differs')
         series = validate_calendar(value, day=ref['day'], artifact_sha256=source['artifact_sha256'],

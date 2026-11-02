@@ -22,9 +22,13 @@ def _input_blob_signature(path):
 
 
 def validate_input_retention(reference,frozen):
+    return _validate_input_retention(reference,frozen,schema='earthship-retained-weather-inputs/v1')
+
+
+def _validate_input_retention(reference,frozen,*,schema):
     value=frozen.to_dict()
     if (not isinstance(reference,dict) or set(reference)!=set('schema inputs_id blob_sha256 blob_signature retained_at receipt_id'.split()) or
-            reference['schema']!='earthship-retained-weather-inputs/v1' or
+            reference['schema']!=schema or
             reference['receipt_id']!=identity({k:v for k,v in reference.items() if k!='receipt_id'}) or
             reference['inputs_id']!=value['inputs_id'] or reference['blob_sha256']!=sha256(frozen.content).hexdigest()):
         raise ValueError('original retained weather inputs receipt differs')
@@ -45,8 +49,13 @@ def retain_weather_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
     records actual immutable readback, independently of input acquisition time.
     """
     from .cycle_weather import FrozenWeatherInputs
-    from .weather_blob_storage import _pack
     if not isinstance(frozen,FrozenWeatherInputs):raise ValueError('original frozen weather inputs required')
+    return _retain_input_blob(frozen,store=store,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes,
+        schema='earthship-retained-weather-inputs/v1')
+
+
+def _retain_input_blob(frozen,*,store,clock_now,guard,maximum_store_bytes,schema):
+    from .weather_blob_storage import _pack
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
     value=frozen.to_dict();origin=clock(value['native_forecast']['origin'])
     def check():
@@ -71,15 +80,20 @@ def retain_weather_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
             raise ValueError('state retention budget exhausted; retain replay originals')
         check();retain_under_lock(target,encoded);check()
         if _private_file(target,MAX_ORIGINAL)[0]!=encoded:raise ValueError('weather input readback differs')
-        reference=dict(schema='earthship-retained-weather-inputs/v1',inputs_id=value['inputs_id'],
+        reference=dict(schema=schema,inputs_id=value['inputs_id'],
             blob_sha256=pin,blob_signature=_input_blob_signature(target),retained_at=clock_now().isoformat())
-        reference['receipt_id']=identity(reference);validate_input_retention(reference,frozen);check()
+        reference['receipt_id']=identity(reference);_validate_input_retention(reference,frozen,schema=schema);check()
         return reference
     finally:os.close(fd)
 
 
 def read_weather_inputs(store,reference):
     from .cycle_weather import FrozenWeatherInputs
+    frozen=FrozenWeatherInputs(_read_input_blob(store,reference));validate_input_retention(reference,frozen)
+    return frozen
+
+
+def _read_input_blob(store,reference):
     from .weather_blob_storage import _unpack
     if not isinstance(reference,dict) or not isinstance(reference.get('blob_sha256'),str) or not DIGEST.fullmatch(reference['blob_sha256']):
         raise ValueError('original weather input blob reference required')
@@ -92,7 +106,22 @@ def read_weather_inputs(store,reference):
         raise ValueError('original weather input blob differs')
     raw=_unpack(blob['gzip_base64'])
     if len(raw)!=blob['uncompressed_bytes'] or sha256(raw).hexdigest()!=pin:raise ValueError('original weather input bytes differ')
-    frozen=FrozenWeatherInputs(raw);validate_input_retention(reference,frozen)
+    return raw
+
+
+def retain_forecast_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*1024**2):
+    from .source_handoff import FrozenForecastIntake
+    if not isinstance(frozen,FrozenForecastIntake):raise ValueError('original frozen forecast intake required')
+    return _retain_input_blob(frozen,store=store,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes,
+        schema='earthship-retained-forecast-inputs/v1')
+
+
+def read_forecast_inputs(store,reference):
+    from .source_handoff import FrozenForecastIntake
+    frozen=FrozenForecastIntake(_read_input_blob(store,reference))
+    _validate_input_retention(reference,frozen,schema='earthship-retained-forecast-inputs/v1')
+    value=frozen.to_dict();weather=None if value['weather_retention'] is None else read_weather_inputs(store,value['weather_retention'])
+    frozen.validate_weather(weather)
     return frozen
 
 

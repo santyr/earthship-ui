@@ -12,6 +12,120 @@ from .codec import canonical, loads, identity
 from .state_fields import clock, DIGEST
 from household_observation import _directory, _private_file
 
+from dataclasses import dataclass
+
+FORECAST_INTAKE_SCHEMA='earthship-frozen-forecast-intake/v1'
+FORECAST_INTAKE_MAX_BYTES=16*1024**2
+FORECAST_INTAKE_FIELDS=set('schema inputs_id native_forecast captured_at handoff input_snapshot weather_retention component_selection geometry automatic_actuation'.split())
+
+
+@dataclass(frozen=True)
+class FrozenForecastIntake:
+    """Pre-issue originals, not permission to skip original decoder admission.
+
+    Weather source bytes stay in their already-retained blob. This capsule
+    retains the original cycle, exact selected PV bytes and optional geometry
+    originals without a thermal descendant or any numerical inference.
+    """
+    content:bytes
+
+    def __post_init__(self):
+        if not isinstance(self.content,bytes) or not 1<=len(self.content)<=FORECAST_INTAKE_MAX_BYTES:
+            raise ValueError('bounded original forecast intake required')
+        try:self._validate()
+        except (KeyError,TypeError,AttributeError,IndexError) as error:
+            raise ValueError('malformed frozen forecast intake') from error
+
+    def _validate(self):
+        value=loads(self.content)
+        if (set(value)!=FORECAST_INTAKE_FIELDS or value['schema']!=FORECAST_INTAKE_SCHEMA or
+                value['automatic_actuation'] is not False or canonical(value)!=self.content or
+                value['inputs_id']!=identity({k:v for k,v in value.items() if k!='inputs_id'})):
+            raise ValueError('closed original forecast intake required')
+        handoff=validate(value['handoff']);native=value['native_forecast'];captured=clock(value['captured_at'])
+        if (not isinstance(native,dict) or
+                not DIGEST.fullmatch(native['forecast_sha256']) or native['origin']!=handoff['sources']['issue'] or
+                not clock(handoff['published_at'])<=captured<=clock(native['origin'])):
+            raise ValueError('original pre-issue forecast intake clocks required')
+        from .state_sources import snapshot_from_legacy
+        snapshot=value['input_snapshot']
+        expected=snapshot_from_legacy(handoff['sources']['power_receipt']['snapshot'],known_at=snapshot['known_at'],
+            code_revision=snapshot['code_revision'],include_unavailable=True,source_only=True).to_dict()
+        if expected!=snapshot or not clock(snapshot['as_of'])<=clock(snapshot['known_at'])<=captured:
+            raise ValueError('original common forecast snapshot differs')
+        ref=value['weather_retention']
+        if ref is None:
+            from weather_learning.native_forecast import validate_native_forecast
+            validate_native_forecast(native)
+        elif (set(native)!={'origin','forecast_sha256'} or not isinstance(ref,dict) or ref.get('schema')!='earthship-retained-weather-inputs/v1' or
+                  ref.get('receipt_id')!=identity({k:v for k,v in ref.items() if k!='receipt_id'}) or clock(ref['retained_at'])>captured):
+            raise ValueError('pre-existing weather input retention required')
+        selection=value['component_selection']
+        if selection is not None:
+            if set(selection)!=set('profile_path profile_raw model_raw sources runtime_manifest'.split()):raise ValueError('closed selected component originals required')
+            profile=loads(selection['profile_raw']);model=loads(selection['model_raw'])
+            if (not Path(selection['profile_path']).is_absolute() or
+                    sha256(selection['model_raw'].encode()).hexdigest()!=profile['model_file_sha256'] or
+                    model['calibration_sha256']!=profile['calibration_sha256']):
+                raise ValueError('exact selected component artifact required')
+            runtime=selection['runtime_manifest']
+            if (not isinstance(runtime,dict) or not 1<=len(runtime)<=4096 or identity(runtime)!=profile['runtime_sha256'] or
+                    any(not isinstance(k,str) or not 1<=len(k)<=1024 or not isinstance(v,str) or not DIGEST.fullmatch(v) for k,v in runtime.items())):
+                raise ValueError('original selected component runtime required')
+            if set(selection['sources'])!={'system_path','horizon_path','power_policy_path'}:raise ValueError('complete component physical originals required')
+            for field,pin in (('system_path','system_sha256'),('horizon_path','horizon_sha256'),('power_policy_path','power_policy_sha256')):
+                original=selection['sources'][field]
+                if (set(original)!={'path','raw'} or original['path']!=profile[field] or
+                        sha256(original['raw'].encode()).hexdigest()!=model['context'][pin]):
+                    raise ValueError('original component physical context differs')
+        geometry=value['geometry']
+        if geometry is not None:
+            if set(geometry)!={'source','originals'}:raise ValueError('closed retained native geometry required')
+            source=geometry['source'];refs=source['packets'];originals=geometry['originals']
+            if (source.get('source_id')!=identity({k:v for k,v in source.items() if k!='source_id'}) or
+                    source.get('schema')!='earthship-selected-native-calendar-input/v1' or source.get('automatic_actuation') is not False or
+                    source['selection']!=handoff['producer'] or not isinstance(refs,list) or not 1<=len(refs)<=3 or
+                    set(originals)!={r['path'] for r in refs} or clock(source['requested_at'])>captured):
+                raise ValueError('same original native geometry owner required')
+            for ref in refs:
+                if sha256(originals[ref['path']].encode()).hexdigest()!=ref['original_file_sha256']:
+                    raise ValueError('literal original calendar bytes differ')
+            if value['weather_retention'] is None:self.positions()
+
+    def to_dict(self):return loads(self.content)
+
+    def validate_weather(self,weather):
+        from .cycle_weather import FrozenWeatherInputs
+        if self.to_dict()['weather_retention'] is None:
+            if weather is not None:raise ValueError('weather selection absent from original intake')
+            if self.to_dict()['geometry'] is not None:self.positions()
+            return True
+        if not isinstance(weather,FrozenWeatherInputs):raise ValueError('original frozen weather parent required')
+        value=self.to_dict();w=weather.to_dict();receipt=value['handoff']['sources']['power_receipt']
+        if (w['inputs_id']!=value['weather_retention']['inputs_id'] or w['native_forecast']['forecast_sha256']!=value['native_forecast']['forecast_sha256'] or
+                w['input_snapshot_id']!=value['input_snapshot']['snapshot_id'] or w['source_receipt_sha256']!=receipt['receipt_sha256'] or
+                clock(value['captured_at'])<clock(w['captured_at'])):
+            raise ValueError('original independent weather/energy intake parents differ')
+        if value['geometry'] is not None:self.positions(weather)
+        return True
+
+    def positions(self,weather=None):
+        value=self.to_dict();geometry=value['geometry']
+        if geometry is None:return None
+        if value['weather_retention'] is not None:
+            from .cycle_weather import FrozenWeatherInputs
+            if (not isinstance(weather,FrozenWeatherInputs) or weather.to_dict()['inputs_id']!=value['weather_retention']['inputs_id'] or
+                    weather.to_dict()['native_forecast']['forecast_sha256']!=value['native_forecast']['forecast_sha256']):
+                raise ValueError('original frozen weather parent required for geometry')
+        from .extended_pv import _calendar_positions
+        originals=geometry['originals']
+        def read_original(path,maximum):
+            raw=originals[str(path)].encode()
+            if len(raw)>maximum:raise ValueError('bounded original calendar bytes required')
+            return raw
+        native=value['native_forecast'] if value['weather_retention'] is None else weather.to_dict()['native_forecast']
+        return _calendar_positions(geometry['source'],forecast=native,read_original=read_original)
+
 SCHEMA = 'earthship-household-source-handoff/v1'
 MAX_BYTES = 1048576 + 16384
 MAX_STORE_BYTES = 16 * 1024**2
