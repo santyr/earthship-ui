@@ -1346,3 +1346,18 @@ G0–G7 / H01–H06 rollout. The full objective remains active.
 The implemented node does not close input acquisition, actual deployment,
 scientific/physical qualification, collector retirement or full-plan acceptance.
 The active objective remains the complete revision-4 plan.
+
+## Shared raw thermal collection and measured point reuse
+
+- [x] Derive bounded current-temperature source packets from the complete existing segmented query, preserving original raw snapshots, carry rows, barriers, policy/epochs and receipt clocks. Require exact agreement with the original full-history codec for all three roles; do not substitute latent model mass for measured mass.
+- [x] Add one-shot raw native collection with sticky failure and a deadline tightened to the physical collector's nonrenewable lease. Preserve original source/lock guards, request count, pacing and backend source bytes. Expose detached raw inputs for subsequent common intake.
+- [x] Allow the existing common collector to consume this supplied reader while preserving its default reader and original power receipt/replay contracts. Verify all three requests use one cutoff and do not open the duplicate native database connection.
+- [x] Pass 46 raw-collection/common-collector/thermal-input checks, then 29 collector checks including the added supplied-reader integration (overlapping groups), under original 90-second/768-MiB/24-task bounds. Retain the initial synthetic out-of-range fixture failure and correction.
+- [x] Project the actual retained 20:15:15 native capture's three-file, 636,926-byte query into three approximately 23-KB point packets. Verify exact original selected receipts, unchanged files, no SQL or forecast execution, and 1.325-second projection. This is retrospective compatibility, not genuine fresh preissue acquisition or model qualification.
+- [ ] Connect this adapter to the common preissue coordinator, select one original weather forcing for all specialists, qualify fresh conditioning and actual capture/publication/recovery, and complete the remaining full revision-4 requirements before operational selection.
+
+Evidence: `artifacts/shared-raw-thermal-collector-20261102T2220.local/`.
+The initial retrospective report serialization failure and partial JSON remain
+retained; `RETAINED_POINT_PROJECTION_FINAL.json` is the completed result. Production
+selections, original native source files, limits and main checkout index are
+unchanged. No original S00–S22 or acceptance gate is closed by this slice.

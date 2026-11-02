@@ -20,6 +20,117 @@ FIELDS=set('schema inputs_id issue inputs_available_by captured_at input_snapsho
 INPUT_FIELDS={'forecast','current','origin_temperatures','action_snapshot','native_source_paths'}
 
 
+def shared_temperature_points(source, *, guard):
+    """Project measured point packets from one complete original shared query.
+
+    Keep raw snapshots and the last carry row, including NULL/invalid barriers.
+    The existing codecs own both selections; equality is required, not assumed.
+    No model mass initialization or new database query participates here.
+    """
+    import weather_temperature_source_segments as codec
+    from weather_temperature_sources import build_temperature_source,replay_temperature_source
+    from weather_temperature_evidence import TemperaturePolicy
+    grid=codec.replay_shared_temperature_source(source,guard=guard)
+    manifest=codec._parse_manifest(source.manifest_bytes)
+    context=manifest['context'];target=clock(context['targets'][-1])
+    if clock(context['assessed_at'])!=target:
+        raise ValueError('current shared query must end at its assessment cutoff')
+    start=target-timedelta(seconds=120);rows=[];carry=None
+    for index,descriptor in enumerate(manifest['segments']):
+        guard()
+        if source._files:
+            stored,_=codec._read_checked(source._files[index+1],codec.MAX_STORED_SEGMENT_BYTES,
+                guard,source._fingerprints[index+1])
+        else:stored=source._chunks[index]
+        for row,_ in codec._decode_segment(stored,descriptor,manifest['context_sha256'],guard):
+            at=clock(row[0])
+            if at<start:carry=(at,row[1])
+            else:rows.append((at,row[1]))
+    if carry is not None:rows.insert(0,carry)
+    packets={}
+    for role,binding in context['contexts'].items():
+        guard()
+        packet=build_temperature_source(rows=rows,targets=[target],assessed_at=target,
+            stream=binding['stream'],policy=TemperaturePolicy(**binding['policy']),
+            sensor_epoch=binding['sensor_epoch'])
+        if canonical(replay_temperature_source(packet))!=canonical([grid[role][-1]]):
+            raise ValueError('measured point differs from original shared history')
+        packets[role]=packet
+    codec._verify_files(source._files,source._fingerprints,guard)
+    return packets
+
+
+class SharedThermalCollection:
+    """One raw native collection, reusable by the common physical collector.
+
+    The original backend retains its request budget and source checks. Its
+    deadline is only tightened to the caller's nonrenewable collection lease.
+    A started failure is terminal for this instance; a later role cannot retry.
+    """
+    def __init__(self,backend,*,issue):
+        from openhab_runtime_io import ReadBudget
+        from weather_temperature_reader import _utc
+        if (not isinstance(getattr(backend,'budget',None),ReadBudget) or
+                getattr(backend,'source_profile',None)!='segmented-v1'):
+            raise ValueError('original segmented native backend and budget required')
+        self.backend=backend;self.issue=_utc(issue);self._started=False
+        self._content=None;self._packets=None;self._cutoff=None
+
+    def __call__(self,*,stream,policy,sensor_epoch,targets,assessed_at,remaining_timeout):
+        import math
+        from dataclasses import asdict
+        from thermal_model.temperature_history import STREAMS
+        from weather_temperature_reader import _utc
+        from weather_temperature_source_segments import read_shared_temperature_source
+        cutoff=_utc(assessed_at)
+        role=next((role for role,identity in STREAMS.items() if identity[0]==stream),None)
+        if (role is None or list(map(_utc,targets))!=[cutoff] or
+                not timedelta(0)<self.issue-cutoff<=timedelta(seconds=60)):
+            raise ValueError('one current point at the actual preissue cutoff required')
+        def check():
+            value=remaining_timeout()
+            if type(value) not in (int,float) or not math.isfinite(value) or not 0<value<=15:
+                raise ValueError('original physical collection deadline unavailable')
+            return value
+        check()
+        if not self._started:
+            self._started=True;self._cutoff=cutoff
+            budget=self.backend.budget
+            budget.deadline=min(budget.deadline,budget.clock()+check())
+            # Preserve the original source/lock guard as well as the shorter
+            # lease, including checks inside shared query replay and SQL reads.
+            original_guard=budget.guard
+            def held():
+                if original_guard is not None:original_guard()
+                check()
+            budget.guard=held
+            inputs=self.backend.collect(issue=self.issue,known_at=cutoff)
+            self.backend.verify_unchanged();check()
+            paths=inputs.get('native_source_paths',{})
+            if set(paths)!=set(STREAMS) or len(set(paths.values()))!=1:
+                raise ValueError('one complete shared native source required')
+            path=Path(next(iter(paths.values())))
+            source=read_shared_temperature_source(path.parent,path,guard=budget.remaining)
+            packets=shared_temperature_points(source,guard=budget.remaining)
+            if any(clock(packet['assessed_at'])!=cutoff for packet in packets.values()):
+                raise ValueError('shared source assessment differs from physical cutoff')
+            content=canonical(inputs)
+            self.backend.verify_unchanged();check()
+            self._packets=packets;self._content=content
+        if cutoff!=self._cutoff or self._packets is None:
+            raise ValueError('shared native collection failed or cutoff changed')
+        packet=self._packets[role]
+        if packet['stream']!=stream or packet['policy']!=asdict(policy) or packet['sensor_epoch']!=sensor_epoch:
+            raise ValueError('original shared native policy or epoch differs')
+        self.backend.verify_unchanged();check()
+        return loads(canonical(packet))
+
+    def inputs(self):
+        if self._content is None:raise ValueError('shared native collection not complete')
+        self.backend.verify_unchanged()
+        return loads(self._content)
+
+
 def _signature(path):
     info=Path(path).lstat()
     return [info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns]
