@@ -1454,3 +1454,33 @@ Full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 remain the objective.
 
 Exact source/test/live distinctions and limits are in
 `staged-acquisition-qualification-2026-11-02.md`. Production is unchanged.
+
+## Reconciled original decoder source stage
+
+- [x] Reconcile only actual decoder/cutoff-reader/registry differences in a new
+  isolated worktree based on the selected native source. Preserve every fitted
+  and native scientific source and the original 479/480 source capacity.
+- [x] Match all 71 physical decoder entries to the common collector and replay
+  the actual retained original receipt exactly in both source contexts. Preserve
+  the initial registry refusal rather than rebasing old source evidence.
+- [x] Pass all 84 producer-role contracts and 26 shared-consumer handoff cases in
+  their real separate source contexts. Retain inherited-mode and missing-consumer
+  initial failures; do not add absent shared-consumer modules to the producer.
+- [x] Prepare/verify immutable stage b788670, its same-model service-family
+  metadata, actual interpreter and geometry libraries; preserve 47 historical
+  scoring stages, all model/config/receipt bytes and existing limits. Leave all
+  live selections and the calibrated producer registry unchanged.
+- [x] Acquire a genuine new-stage private physical receipt with one shared
+  current-point query; accept the genuine serving constructor and sealed
+  original-process replay gate against the new stage's actual 71-source decoder.
+  Preserve handoff/revision binding and exact receipt bytes, with no fit,
+  numerical forecast, equipment action or original-receipt relabelling.
+- [ ] Reconcile the complete shared-writer cold package, qualify combined
+  full-history/all-domain graph publication/replay/interruption recovery and
+  sustained headroom/retention, then complete operational migration and every
+  remaining original revision-4 requirement.
+
+Source and evidence scope: `decoder-stage-qualification-2026-11-02.md` and
+`artifacts/shared-decoder-reconciliation-20261102T2310.local/`.
+The stage is unselected. This does not close any complete S00–S22 or acceptance
+gate; the full goal remains active.
