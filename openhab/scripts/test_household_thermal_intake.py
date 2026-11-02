@@ -122,7 +122,7 @@ def test_qualified_point_checks_include_every_thermal_blob_without_decoding(case
 from test_independent_weather_custody import retained_weather,serving,selected
 
 
-def test_thermal_binding_with_original_weather_parent(originals,tmp_path,monkeypatch,request):
+def weather_thermal_case(originals,tmp_path,monkeypatch,request):
     from datetime import datetime
     import test_native_serving_forecast as native
     import household.thermal_inputs as thermal_api
@@ -166,9 +166,14 @@ def test_thermal_binding_with_original_weather_parent(originals,tmp_path,monkeyp
     with pytest.raises(ValueError):frozen.validate_thermal(thermal)
     root_ref=retain_forecast_inputs(frozen,store=common.store,clock_now=lambda:origin,guard=lambda:None)
     assert read_forecast_inputs(common.store,root_ref)==frozen
+    return model,thermal,common,frozen,root_ref,weather,owner
 
 
-def test_unconnected_thermal_owner_refuses_before_any_kernel(case,monkeypatch):
+def test_thermal_binding_with_original_weather_parent(originals,tmp_path,monkeypatch,request):
+    weather_thermal_case(originals,tmp_path,monkeypatch,request)
+
+
+def test_unavailable_thermal_owner_refuses_before_any_kernel(case,monkeypatch):
     from household.forecast_graph import ForecastOpportunity
     from household.source_handoff_worker import ForecastIntakePreparation
     from household.snapshot import HouseholdSnapshot
@@ -181,7 +186,10 @@ def test_unconnected_thermal_owner_refuses_before_any_kernel(case,monkeypatch):
         runtime={},original_replay=None,source_check=lambda:None,full_check=lambda:None,now=ISSUE.isoformat())
     def forbidden(*args,**kwargs):pytest.fail('kernel started without admitted thermal owner')
     monkeypatch.setattr(energy,'project_independent_inputs',forbidden)
-    with pytest.raises(ValueError,match='admitted numerical preparation owner'):session.prepare(qualified)
+    import household.thermal_inputs as thermal_api
+    def refused(*args,**kwargs):raise ValueError('actual serving selection refused')
+    monkeypatch.setattr(thermal_api,'serving_model_for_inputs',refused)
+    with pytest.raises(ValueError,match='actual serving selection refused'):session.prepare(qualified)
     assert common.numerical_cache=={} and session.prepared is None
 
 

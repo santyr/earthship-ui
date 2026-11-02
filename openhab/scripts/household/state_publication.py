@@ -74,11 +74,11 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             else:
                 from .weather_originals import read_forecast_inputs
                 frozen=read_forecast_inputs(root,forecast_evidence['input_retention'])
-                if original_bundle(forecast_evidence,frozen)!=v['forecast']:raise ValueError('numerical original differs from publication')
+                if original_bundle(forecast_evidence,frozen,store=root)!=v['forecast']:raise ValueError('numerical original differs from publication')
                 if weather is not None:
                     original=weather_evidence if weather_evidence is not None else read_weather_original(root,weather)
                     if original['evidence_id']!=forecast_evidence['weather_evidence_id']:raise ValueError('numerical and weather originals differ')
-                forecast_blob=encode_original(forecast_evidence,frozen)
+                forecast_blob=encode_original(forecast_evidence,frozen,store=root)
         if weather_evidence is not None and weather_evidence.get('schema')=='earthship-cycle-weather-original/v2':
             from .weather_originals import read_weather_inputs
             retained=read_weather_inputs(root,weather_evidence['input_retention'])
