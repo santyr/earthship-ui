@@ -153,3 +153,27 @@ predates this configuration change and must be refreshed coherently, including
 the daylight-reader source/profile pin, before a v2 producer is selected. Native
 source staging, fresh private flow, actual recurring-family preservation and
 same-owner trigger/activation/recovery remain open. No live setting was changed.
+
+## Genuine-input producer dependency refusal
+
+The refreshed `317671c0d216ca45207bdb1c64a8212d391ad7e1` cold package includes the
+cycle driver's actual UTC receipt helper and tests. Its 2,921 source files and
+22 declared changes passed 388 checks in 60.15 seconds. Its unselected profile
+changes only the runtime digest for the worker and daylight-reader source pins;
+the fitted model remains unchanged. Earlier packages remain unselected.
+
+At 04:25:27 UTC, a fresh original from the normal native cycle reached the new
+retention helper under its genuine original decoder imports. The private check
+refused because retention imported `_write` from the newer state publisher,
+which is absent from the original native package. No pointer or common state
+was published. `FRESH_PRIVATE_REFUSAL.json` and the original traceback preserve
+this separate result; source tests alone had not exposed the producer boundary.
+
+Retention now reuses the equivalent exclusive-create/fsync helper already
+present in `household_cycle_deploy`. A new test reproduces the missing consumer
+module before the fix and then qualifies its absence during retention. Existing
+late-pointer fault injection now targets the actual write helper and still
+proves that a late refusal preserves both the previous pointer and new original.
+All 135 affected intake/replay/cycle/deployment/writer checks passed in 29.21
+seconds after that repair. The cold package and fresh private flow must be
+requalified with this fix before selection. No production model or unit changed.

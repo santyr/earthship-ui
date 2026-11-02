@@ -81,7 +81,7 @@ def retain(document,*,store,guard,maximum_store_bytes=MAX_STORE_BYTES):
     root=_store(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
     originals=root/'originals';originals.mkdir(mode=0o700,exist_ok=True);_directory(originals)
     from household_ac_load_store import _immutable
-    from .state_publication import _write
+    from household_cycle_deploy import _write
     fd=os.open(root/'handoff.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     temp=root/('.pointer-'+secrets.token_hex(16))
     try:
