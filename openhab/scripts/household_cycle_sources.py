@@ -7,16 +7,19 @@ from household_observation import _private_file
 
 CONFIG_FIELDS={'schema','forecast_config','retained_energy_parameters','parameters_sha256','evidence_directory','observation_cache'}
 PATH_FIELDS={'forecast_config','retained_energy_parameters','evidence_directory','observation_cache'}
+CONFIG_SCHEMAS={'earthship-household-cycle-config/v1':CONFIG_FIELDS,
+    'earthship-household-cycle-config/v2':CONFIG_FIELDS|{'source_handoff_store'}}
 
 
 def load_cycle_settings(path):
     raw,_=_private_file(Path(path).absolute(),8192)
     value=loads(raw)
-    if set(value)!=CONFIG_FIELDS or value['schema']!='earthship-household-cycle-config/v1':
+    if (not isinstance(value,dict) or not isinstance(value.get('schema'),str)
+            or set(value)!=CONFIG_SCHEMAS.get(value['schema'])):
         raise ValueError('closed private household cycle configuration required')
     if not isinstance(value['parameters_sha256'],str) or re.fullmatch('[a-f0-9]{64}',value['parameters_sha256']) is None:
         raise ValueError('original parameter digest required')
-    for key in PATH_FIELDS:
+    for key in PATH_FIELDS|({'source_handoff_store'} if 'source_handoff_store' in value else set()):
         text=value[key]
         if not isinstance(text,str) or not 1<=len(text)<=4096:
             raise ValueError('bounded original path required')
@@ -25,6 +28,11 @@ def load_cycle_settings(path):
             raise ValueError('fixed resolved original path required')
     if value['forecast_config']==value['observation_cache'] or value['retained_energy_parameters']==value['observation_cache']:
         raise ValueError('source cannot be a publication target')
+    if 'source_handoff_store' in value:
+        store=Path(value['source_handoff_store'])
+        if (store.parent!=Path(value['observation_cache']).parent or
+                str(store) in {value[key] for key in PATH_FIELDS}):
+            raise ValueError('distinct same-owner source intake directory required')
     return value
 
 from datetime import datetime,timedelta,timezone

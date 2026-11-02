@@ -19,6 +19,20 @@ def test_owned_configuration_preserves_original_parameters_and_explicit_cache(tm
     assert api().load_cycle_settings(path)==original
     assert json.loads(path.read_text())==original
 
+def test_source_intake_configuration_is_explicit_versioned_and_closed(tmp_path):
+    original=config(tmp_path);original.update(schema='earthship-household-cycle-config/v2',
+        source_handoff_store=str(tmp_path/'private/source-handoff'))
+    path=tmp_path/'cycle.json';path.write_text(json.dumps(original));path.chmod(0o600)
+    assert api().load_cycle_settings(path)==original
+    for changed in (dict(original,schema='earthship-household-cycle-config/v1'),
+            {k:v for k,v in original.items() if k!='source_handoff_store'},
+            dict(original,source_handoff_store='relative/store'),
+            dict(original,source_handoff_store=original['observation_cache']),
+            dict(original,source_handoff_store=str(tmp_path/'other-owner/source-handoff')),
+            dict(original,schema=[])):
+        path.write_text(json.dumps(changed))
+        with pytest.raises(ValueError):api().load_cycle_settings(path)
+
 @pytest.mark.parametrize('damage',['schema','extra','digest','relative','mode','symlink'])
 def test_unsafe_configuration_refuses_before_any_live_collection(damage,tmp_path):
     original=config(tmp_path)

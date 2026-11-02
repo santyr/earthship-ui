@@ -120,3 +120,36 @@ and actual interpreter selection. Neither production service has the intake
 option enabled. Cold packaging, genuine fresh private producer/writer flow,
 recurring-family persistence, same-owner trigger selection, ordinary activation
 and paired recovery remain required before claiming this handoff deployed.
+
+## Cold writer and persisted cycle selection
+
+Focused writer source `154727803b2ad875e0094f5f3a2cf66f9e6e4caa` starts from the
+selected b9aa34f writer and changes exactly twelve declared files. The private
+`writer-package-02` cold archive retains 2,920 source pins and passed the same
+264 regressions in 29.74 seconds with bytecode and test-cache writes disabled.
+The original fitted component model is byte-identical. Only the worker entry
+point differs in this package's component runtime manifest; its private unselected
+profile changes only that manifest digest. The first packaging attempt refused
+because it counted the prior package's four untracked pytest-cache files as
+archived sources. Both attempts and all prior bytes remain retained; final
+comparison uses the original source manifest and separately records those caches.
+
+Recurring-family persistence now has source support through a closed cycle
+configuration v2. It adds an explicit `source_handoff_store` in the existing
+observation owner's directory. Legacy v1 remains closed and default-off. The
+native cycle reads the persisted setting; a conflicting CLI value withholds
+observation without replacing the configured intake or suppressing the independent
+forecast. Stage creation binds the setting in the original cycle digest, without
+changing model configuration or creating a store. Ordinary training and retained
+activation-retry packaging inherit it from the currently selected cycle. The
+native daylight reader accepts the new sealed cycle version without inference.
+
+Three focused tests reproduced the absent persistence support. The final 191
+affected configuration, producer, original-decoder, family, handoff, installation,
+daylight and retry checks passed in 48.79 seconds. Retry fixtures exercise real
+packaging control flow with synthetic model-stage/family boundaries; they do not
+establish production retraining or activation. The earlier cold writer package
+predates this configuration change and must be refreshed coherently, including
+the daylight-reader source/profile pin, before a v2 producer is selected. Native
+source staging, fresh private flow, actual recurring-family preservation and
+same-owner trigger/activation/recovery remain open. No live setting was changed.

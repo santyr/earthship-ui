@@ -609,6 +609,11 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                 configuration=load_cycle_settings(config_path);config_original=_private_file(config_path,8192)
                 if loads(config_original[0])!=configuration or Path(configuration['forecast_config'])!=forecast_path:
                     raise ValueError('original household configuration differs')
+                configured_store=configuration.get('source_handoff_store')
+                if configured_store is not None:
+                    if source_handoff_store is not None and Path(source_handoff_store)!=Path(configured_store):
+                        raise ValueError('source intake selection differs from original cycle configuration')
+                    source_handoff_store=Path(configured_store)
                 parameter_path=Path(configuration['retained_energy_parameters']);parameter_original=_private_file(parameter_path,262144)
                 if sha256(parameter_original[0]).hexdigest()!=configuration['parameters_sha256']:
                     raise ValueError('retained original parameter digest differs')
