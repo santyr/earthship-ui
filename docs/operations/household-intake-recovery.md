@@ -149,3 +149,38 @@ Actual missing-source publication and independent partial-domain numerical
 selection, full retention/lease qualification and the remaining normative
 software/scientific/physical records are still open. Successful recovery does not
 close the entire revision-4 plan.
+
+## Verified natural source-only operation
+
+Final custody review found an earlier genuine handoff from 07:50:08 UTC. The
+native C0c58ae producer deferred because geometry was not prepared and retained
+the original gzip envelope. The actual sole writer published state
+`2160e4bbd6afec27b5293bee598538d454783c04cef51cb047d5dae63bbd7225` at
+07:50:18.431506 UTC, 10.05 seconds after capture, with history and confirmed
+observational OpenHAB projection. The journal records original-runtime replay,
+no model execution and no forecast reissue. This occurred before the later normal
+model update and paired recovery; it is not a synthetic sensor fault.
+
+The immutable state and predecessor verify that the complete previous forecast
+was copied exactly: origin 07:45:15 UTC, expiry 08:00:15 UTC, unchanged input
+snapshot and bundle identity. The new current snapshot has its own assessment
+clock/identity; its nine field clock/reference entries, including unavailable
+ones, preserve original source metadata. Six eligible history facts were verified
+independently at their original event/knowledge cutoffs, and all 75 original
+runtime file pins were checked against the retained producer. No past handoff or
+forecast was reissued during this audit.
+
+Three native thermal/weather fields explicitly lack observation clocks in this
+source-only snapshot (`native_observation_clock_unavailable`). This does not prove
+a sensor outage. Investigate and bind available OpenHAB timestamped observations
+through the existing collector rather than assigning the assessment clock to
+unclocked values. Fresh capable-domain numerical releases remain separate work:
+the installed source-only route advances facts and carries only an unexpired
+previous forecast; it does not compute new weather/PV predictions.
+
+`NATURAL_SOURCE_HANDOFF_VERIFICATION.json` and its original state/journal copies
+retain this proof. Initial JSON journal reads omitted the long writer message;
+the complete-field read (`journalctl --all`) and full verification are preserved
+separately. Ordinary source-only runtime is now proven for this geometry-deferred
+case. Actual sensor-fault behavior and independent-domain forecast selection
+remain distinct acceptance items.
