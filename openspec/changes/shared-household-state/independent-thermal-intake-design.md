@@ -223,3 +223,63 @@ construction/execution in its pinned context, coherent numerical output and
 restart handling, original-kernel parity and genuine preissue publication under
 existing bounds. This storage primitive does not complete those gates or
 permission a production source/model selection.
+
+## Versioned common parent binding and actual owner-constructor evidence
+
+`FrozenForecastIntake/v2` adds the closed `thermal_retention` field. The existing
+v1 schema, bytes and readback remain supported. `bind_thermal` versions an
+existing frozen v1 intake, preserving its original physical snapshot, receipt,
+weather/component selections and geometry. It changes only the version,
+thermal reference, causal final capture time and resulting intake identity.
+
+`validate_thermal` requires the same original common snapshot ID, power receipt,
+issue, source producer's stage/deployment pin and literal original native forcing.
+When weather inputs were retained, that comparison uses the separately validated
+original weather parent. Equal-looking rows or a newer archive selection do not
+replace the original forcing. Input/receipt clocks must precede common capture
+and the issue. These checks establish parent linkage, not commissioning or a
+claim that independent thermal-history initialization equals every physical
+snapshot observation. Complete common collector/history-feature ownership is
+still required, including derived mass versus measured mass-proxy distinctions.
+
+The existing forecast input reader/retainer validates the thermal child receipt
+and byte buffers. Even inside the existing input-read lease, it rereads thermal
+children rather than trusting only the cached parent. Consumer qualification
+retains all thermal capsule/query blob paths and original signatures alongside
+the original weather/forecast bindings. Every numerical point keeps fresh
+source checks and these signatures without decoding bulk capsules again.
+
+The current preparation path explicitly refuses a bound thermal parent before
+any kernel starts until its genuine numerical owner is connected. This is an
+open integration gate, not a completed thermal product. Neither reference
+attachment nor a source receipt grants numerical/model/publication authority.
+
+Final evidence in `artifacts/shared-thermal-intake-20261102T2018.local/`:
+
+- `thermal-common-final-regression-tests.log`: 57 passing common thermal/input,
+  original intake, numerical preparation and restart checks under the unchanged
+  90-second/768-MiB/24-task profile. Initial weather/native fixture combination
+  correctly refused January weather versus September native admission; the
+  final weather training, source and admission fixtures were constructed on a
+  common later synthetic timeline using the original real constructors/gates.
+- `ORIGINAL_THERMAL_OWNER_PROBE.json`: genuine constructor/read/binding checks
+  succeeded in the selected original source tree and pinned interpreter.
+- `COMMON_THERMAL_OWNER_PROBE.json`: those genuine checks also succeeded from
+  the actual integration coordinator context, without source/path/hash
+  substitution or a validator mock. The model remained
+  `fd31c55620427315286ce1fcf4fad7b6f286efe77d9c9e54477dd1e92edc2c7f`,
+  runtime `88cb3fb10ea74643ae9f00248ba58b830bd3e9eb9008683c45a4232551f1388b`,
+  with the selected 479-source stage/deployment and Python 3.12.3. Both probes
+  were read-only owner-construction checks: no numerical forecast, new model
+  admission/training, publication or unit selection was performed.
+
+The direct common-context owner therefore has actual constructor evidence.
+Next use the original `build_serving_capture` through that genuine owner as a
+common graph node; verify the same behavior from the eventual cold source
+package. Preserve original preissue raw input/conditioning capture, monitoring,
+geometry, clocks and source custody. Bind the result and its numerical lineage
+into the coherent bundle and original-output/restart contracts. Prepared-output
+recovery must retain literal completed results without inference; unknown
+started execution still refuses recomputation. Complete common collection,
+dependency retention, capacity, actual preissue publication, source selection
+and all remaining original revision-4 gates before retirement or completion.

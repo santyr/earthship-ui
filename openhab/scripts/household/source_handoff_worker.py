@@ -46,9 +46,12 @@ def _qualified_intake(frozen,reference,*,store,snapshot,runtime,original_replay,
     body=frozen.to_dict();receipt=body['handoff']['sources']['power_receipt']
     refs=[reference]
     if body['weather_retention'] is not None:refs.append(body['weather_retention'])
+    thermal=body.get('thermal_retention')
+    if thermal is not None:
+        refs.extend([thermal['capsule'],*(row['blob'] for row in thermal['sources'])])
     # These are immutable dependencies of the already byte-validated capsule.
     # Keep fresh source/file checks; avoid decoding the entire input at every
-    # numerical point merely to recover the same two paths and signatures.
+    # numerical point merely to recover the same immutable paths and signatures.
     bindings=tuple((Path(store)/'weather-blobs'/(ref['blob_sha256']+'.json'),tuple(ref['blob_signature'])) for ref in refs)
     object.__setattr__(value,'_input_bindings',bindings)
     evidence=dict(schema='earthship-qualified-forecast-intake/v1',inputs_id=body['inputs_id'],input_retention=reference,
@@ -191,6 +194,8 @@ class ForecastIntakePreparation:
         qualified.verify()
         if read_forecast_inputs(qualified._store,reference).content!=frozen.content:raise ValueError('original retained inputs changed')
         data=frozen.to_dict();origin=clock(data['native_forecast']['origin'])
+        if data.get('thermal_retention') is not None:
+            raise ValueError('bound thermal intake requires its admitted numerical preparation owner')
         # Existing exclusion and caller budget remain in force during this wait.
         # No second service, wakeup, acquisition or new deadline is introduced.
         while clock(self.clock().isoformat())<origin:

@@ -1321,3 +1321,15 @@ unchanged. Continue S00–S22 / Q01–Q34 / G0–G7 / H01–H06 in full.
 
 No production source/model selection, training, equipment action or quota/limit
 increase follows from these storage tests. The full goal stays active.
+
+## Common thermal intake parents and live constructor qualification
+
+- [x] Add explicit frozen common-intake v2 with thermal retention; preserve original v1 bytes/readers and require matching common snapshot, original power receipt, issue, native producer stage/deployment, literal original forcing and causal capture/readback clocks.
+- [x] Validate original thermal children on retain/read, including within the parent read cache; include every thermal capsule/query blob in the already-qualified per-point fresh signature checks. Keep model/publication authority separate.
+- [x] Pass 57 final thermal/common-input, original capture, preparation and restart checks under unchanged limits, including the admitted weather-parent path and refusal before kernels when a bound thermal owner is unconnected. Preserve the initial fixture chronology refusal; construct all final synthetic weather training/admission sources on a compatible later timeline without bypassing gates.
+- [x] Construct/read/verify the actual selected native serving model in both the pinned original runtime and the current common coordinator context. Retain unchanged original model/runtime/stage/interpreter evidence; execute no forecast, new admission, publication, training or unit selection.
+- [ ] Connect the original public thermal builder through the genuine owner into the common graph, bundle/original-output/restart contracts and cold package; complete actual preissue source capture, numerical parity/publication/fault qualification, common collector/history ownership, retention/capacity and every remaining original plan gate.
+
+Parent linkage and constructor qualification do not complete independent thermal
+preparation, scientific/physical qualification or full S00–S22 / Q01–Q34 /
+G0–G7 / H01–H06 rollout. The full objective remains active.
