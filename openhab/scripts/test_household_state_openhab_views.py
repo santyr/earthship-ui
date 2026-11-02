@@ -65,3 +65,30 @@ def test_v2_advice_is_exact_same_state_report_and_expires_independently():
     expired=openhab_projection(state,now=advice['valid_until'],version=2)
     assert expired['advice'] is None and expired['advice_available'] is False
     assert expired['advisory_id']==advice['advisory_id']
+
+
+def test_projection_no_model_call(monkeypatch):
+    """Fresh projections use retained products, with no graph or advice evaluation."""
+    from copy import deepcopy
+    import household.forecast_graph as graph
+    import household.advisories as advisories
+    def forbidden(**kwargs):raise AssertionError('projection evaluated a forecast or advisory')
+    monkeypatch.setattr(graph,'evaluate_forecast_products',forbidden)
+    monkeypatch.setattr(advisories,'coordinate_advice',forbidden)
+    state=forecast_state();before=deepcopy(state)
+    for version in (1,2):
+        projected=openhab_projection(state,now=state['published_at'],version=version)
+        assert projected['status']=='available' and projected['storage_available'] is True
+        assert projected['automatic_actuation'] is False
+    assert state==before
+
+
+def test_projection_ids_match():
+    state=forecast_state();bundle=state['forecast'];storage=next(p for p in bundle['products'] if p['target']=='reported_soc')
+    projection=openhab_projection(state,now=state['published_at'],version=2)
+    assert projection['state_id']==state['state_id']
+    assert projection['snapshot_id']==state['snapshot']['snapshot_id']==bundle['input_snapshot_id']==storage['input_snapshot_id']
+    assert projection['bundle_id']==bundle['bundle_id']
+    assert projection['scenario_id']==bundle['scenario_id']==storage['scenario_id']
+    assert projection['product_id']==storage['product_id']
+    assert projection['issued_at']==bundle['origin'] and projection['valid_until']==bundle['valid_until']

@@ -225,3 +225,21 @@ def test_changed_capture_curve_is_not_hidden_by_soc_prefix_parity():
     state['forecast']=seal_bundle({k:v for k,v in state['forecast'].items() if k not in ('schema','bundle_id')})
     state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
     assert evaluate(state,source)['reason']=='near_term_storage_parity_failed'
+
+
+def test_initial_float_context_is_retained_without_a_future_phase_schedule():
+    from household.state_fields import normalize_observation
+    from household.power_snapshot import CHARGER_MAPPING
+    state,source=case(initial=95.,pv=[.8]*72)
+    key='energy/charge_controller/phase/source_update_context'
+    spec=dict(key=key,kind='derived_estimate',value_type='enum',unit='enum',source_id='charger_phase',source_epoch=CHARGER_MAPPING,
+        hardware_epoch=None,mapping_epoch=CHARGER_MAPPING,transform_version='charger_stage_context/v1',temporal_kind='enum_state',max_age_seconds=120,enum_values=['bulk','absorption','float'])
+    raw=dict(value='float',source_id='charger_phase',source_ref='f'*64,source_epoch=CHARGER_MAPPING,dependencies=[CHARGER_MAPPING,'f'*64],
+        observed_at=(ORIGIN-timedelta(seconds=5)).isoformat(),received_at=(ORIGIN-timedelta(seconds=1)).isoformat(),valid_until=(ORIGIN+timedelta(seconds=115)).isoformat())
+    phase=normalize_observation(raw,field_spec=spec,available_at=ORIGIN.isoformat())
+    state['snapshot']['fields'][key]=phase;rebind_snapshot(state);before=deepcopy(state)
+    result=evaluate(state,source)
+    assert result['status']=='conditional' and result['initial_charge_context']==phase
+    assert result['initial_charge_context']['kind']=='derived_estimate'
+    assert result['future_charge_phase']=='unknown' and result['charge_completion_modeled'] is False
+    assert result['promotion_allowed'] is False and state==before

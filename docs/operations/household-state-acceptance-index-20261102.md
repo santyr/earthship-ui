@@ -30,3 +30,35 @@ Review proceeds against the original whole-plan checklist and concrete source,
 assertion and runtime evidence. The index is an aid for that completion audit;
 it confers no implementation, deployment, physical, scientific, lifecycle or
 collection qualification.
+
+## Semantic review of S14, S18 and S19 contract assertions
+
+The next review inspected assertion bodies and their production paths rather
+than equating names. Eighteen normative test contracts now have explicit source
+locations, byte pins, assertion scopes and limits in
+`artifacts/shared-multiday-consumers-20261101.local/acceptance-semantics-20261102T0118Z/REVIEW_FINAL.json`.
+All 70 collected checks in the six reviewed charge/horizon/projection files
+passed in 1.66 seconds under the existing backend resource profile. These are
+fixtures; source/runtime/scientific acceptance remains separate.
+
+| Normative scope | Actual evidence and limit |
+| --- | --- |
+| S14 six accounting/phase contracts | Existing charge-model tests exercise nominal capacity bounds, no capacity inferred from saturation, captured versus potential PV, losses, original phase expiry and conditional unsupported acceptance. They do not qualify physical capacity or causal charging effects. |
+| S18 bright recovery | The longer existing `test_bright_interval_recovers_storage_without_erasing_prior_cutoff` is a semantic match: it preserves earlier cutoff/unserved demand, bounds energy and reconciles captured/unaccepted PV. |
+| S18 taper propagation | Partial supported-baseline case. Existing and added tests preserve a known initial derived Float context with provenance and keep future stage/completion unknown. No qualified taper kernel exists; that propagation case remains unsupported. |
+| S19 fresh projection without evaluation | Added direct checks exercise fresh v1/v2 projections while forecast-graph and advice evaluation entrypoints raise on use. Original state remains unchanged. |
+| S19 parent identities | Added checks match state, snapshot, bundle, scenario, product and original issue/expiry across one retained state. |
+| S19 measured/control protection | Tightened the existing transport test: refused `BMS_SOC`, control and legacy forecast Item writes plus oversized writes send no request. The only accepted path remains the preflighted observational String state endpoint. |
+| S19 scalar/expiry/permission guards | Existing reader/delivery/transport cases reject scalar or mixed/renewed/authority payloads, expire unchanged originals and require a file-owned unlinked observational Item. Complete live owner/consumer audit remains separate. |
+
+The initial added Float fixture was refused because a derived estimate lacked
+required dependencies. Its provenance was corrected; production validation was
+preserved. Both the refused run and passing recheck logs remain distinct. Only
+three test files changed; no projection, storage, horizon or transport production
+code was altered by this semantic review.
+
+The refreshed source-name index at `ACCEPTANCE_NAME_INDEX_20261102T0130Z.json`
+records 83 unmatched names after the two direct S19 tests. The stronger bright
+recovery assertion is mapped explicitly, without renaming it merely to change
+that count. Full S14/S18/S19 task acceptance, other contracts and JS/UI/runtime/
+scientific/retirement requirements remain open.
