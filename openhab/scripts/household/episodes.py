@@ -147,7 +147,7 @@ def build_thermal_endpoint(*, samples, key, target_at, origin, known_at,
                    maximum_endpoint_age_seconds=maximum_endpoint_age_seconds))
 
 
-def build_action_outcomes(*, events, samples, key, unit, domain, entity_id, known_at,
+def _build_action_outcomes_v1(*, events, samples, key, unit, domain, entity_id, known_at,
                           outcome_seconds, maximum_endpoint_age_seconds):
     """Observed changes around actions, for predictive analysis, never benefit.
 
@@ -211,4 +211,67 @@ def build_action_outcomes(*, events, samples, key, unit, domain, entity_id, know
                 recommendation_id=event['recommendation_id'], scenario_id=event['scenario_id'],
                 scope='observed_association_not_action_effect',
                 maximum_endpoint_age_seconds=maximum_endpoint_age_seconds)))
+    return result
+
+
+ACTION_TRANSFORM_V1 = 'action_endpoint_difference/v1'
+ACTION_TRANSFORM_V2 = 'action_endpoint_difference/v2'
+
+
+def build_action_outcomes(*, events, samples, key, unit, domain, entity_id, known_at,
+                          outcome_seconds, maximum_endpoint_age_seconds,
+                          transform_id=ACTION_TRANSFORM_V2):
+    """Versioned observed associations with original-validity window coverage.
+
+    Explicit v1 retains the original endpoint-only replay. New v2 episodes also
+    require continuous same-epoch measurement support through the action window;
+    a later valid endpoint cannot repair an intervening native gap.
+    """
+    if transform_id not in (ACTION_TRANSFORM_V1, ACTION_TRANSFORM_V2):
+        raise ValueError('registered action outcome transform required')
+    result = _build_action_outcomes_v1(events=events, samples=samples, key=key,
+        unit=unit, domain=domain, entity_id=entity_id, known_at=known_at,
+        outcome_seconds=outcome_seconds,
+        maximum_endpoint_age_seconds=maximum_endpoint_age_seconds)
+    if transform_id == ACTION_TRANSFORM_V1:
+        return result
+    rows = _facts(samples, key=key, unit=unit, known_at=known_at)
+    for episode in result:
+        start, end = clock(episode['target_start']), clock(episode['target_end'])
+        # Include the latest observation at/before start, every observation
+        # within the window, and the endpoint. Duplicate clocks are barriers.
+        prior = [r for r in rows if clock(r['event_at']) <= start]
+        lower = clock(prior[-1]['event_at']) if prior else start
+        window = [r for r in rows if lower <= clock(r['event_at']) <= end]
+        counts = {}
+        for row in window:
+            at = clock(row['event_at'])
+            counts[at] = counts.get(at, 0) + 1
+        reasons = set(episode['censor_reasons'])
+        refs, epochs, spans = set(episode['source_ids']), set(episode['epochs']), []
+        for index, row in enumerate(window):
+            at = clock(row['event_at']); refs.add(row['fact_id'])
+            if counts[at] != 1:
+                reasons.add('ambiguous_observation_clock')
+                continue
+            if not _usable(row):
+                reasons.add('unqualified_observation')
+                continue
+            epochs.add(row['epoch'])
+            next_at = clock(window[index+1]['event_at']) if index+1 < len(window) else end
+            left, right = max(start, at), min(end, next_at, clock(row['valid_until']))
+            if right > left:
+                spans.append((right-left).total_seconds())
+        coverage = fsum(spans)
+        if coverage != (end-start).total_seconds():
+            reasons.add('incomplete_window_coverage')
+        if len(epochs) > 1:
+            reasons.add('mixed_source_epochs')
+        episode.update(censor_reasons=sorted(reasons), censored=bool(reasons),
+            observed_coverage_seconds=coverage, epochs=sorted(epochs), source_ids=sorted(refs))
+        if reasons:
+            episode['target'] = None
+        episode['context'].update(transform_id=ACTION_TRANSFORM_V2,
+            continuity_policy='native_validity_bounded/v1')
+        episode['episode_id'] = identity({k:v for k,v in episode.items() if k!='episode_id'})
     return result

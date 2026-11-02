@@ -49,12 +49,16 @@ def record_snapshot_facts(snapshot,*,store,available_at,guard):
     ids=[];omitted={}
     for key,f in s['fields'].items():
         guard()
-        if f['status']!='available' or f['observed_at'] is None or f['source_ref'] is None:
+        # Native unavailable receipts are barriers, not absent samples. Only
+        # snapshot-derived expiry/future filtering is omitted: rereading an old
+        # receipt must not manufacture a new disconnection event or alter it.
+        if (f['observed_at'] is None or f['source_ref'] is None or f['available_at'] is None
+                or f['reason'] in ('expired_source','future_source')):
             omitted[key]=f['reason'] or 'physical_observation_unavailable';continue
         available=max(entered,clock(f['available_at'])).isoformat()
         epoch=identity({'source_epoch':f['source_epoch'],'hardware_epoch':f['hardware_epoch'],
           'mapping_epoch':f['mapping_epoch'],'transform_version':f['transform_version']})
-        fact=dict(schema='earthship-household-history-fact/v1',key=key,kind=f['kind'],value=f['value'],reason=None,
+        fact=dict(schema='earthship-household-history-fact/v1',key=key,kind=f['kind'],value=f['value'],reason=f['reason'],
           unit=f['unit'],event_at=f['observed_at'],available_at=available,valid_until=f['valid_until'],epoch=epoch,
           source_ref=f['source_ref'],supersedes_id=None)
         fact['fact_id']=identity(fact);ids.append(store.append_fact(fact,guard=guard))
