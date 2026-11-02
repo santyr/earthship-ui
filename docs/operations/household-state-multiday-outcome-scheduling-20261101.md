@@ -329,3 +329,37 @@ or identities. Their real references, continuing root inventory, interpreter/
 producer source closure, leases, lifecycle/collection recovery and package
 activation still require evidence. Every other normative plan requirement remains
 in force.
+
+## Successor scorer package qualification
+
+An immutable full-source package was produced from signed cb39b8aa09cf at
+00:07:50 UTC November 2. Its existing calibrated numerical kernel, main scorer,
+resource helpers and managed wrapper match the installed dc92435 package byte
+for byte. Intended differences are the tested dispatcher admission/failure
+handling and read-only archive/root modules. The package records all 3,030 source
+file hashes and its original archive hash; every packaged source was verified
+unchanged after qualification.
+
+Directly from this immutable package, 25 scheduler/independent replay checks
+passed in 51.12 seconds and 85 admission/failure/archive/ownership/partition
+checks passed in 28.97 seconds. Both batches used the actual installed
+768/768 MiB, 24-task and 90-second profile. A complete packaged scorer execution
+against the isolated genuine-input store also exited successfully, published its
+calibrated report and scored the actual retained 23:00:15 origin. Its successful
+operation request/result scratch was clean. This remains private qualification;
+it is not a new production invocation or a model-skill claim.
+
+Evidence is `score-release-20261102T000750Z/`: immutable release, PACKAGE,
+COLD_REPLAY_TESTS, COLD_ARCHIVE_TESTS, PRIVATE_SCORER stdout/stderr and
+QUALIFICATION. Installed source and protected configuration remained unchanged.
+Guarded successor activation, ordinary observations and prior/forward recovery
+remain release work.
+
+Production's first candidate-eligible ordinary run (00:05:57–00:06:25 UTC)
+completed existing 24-hour scoring and deferred optional candidate reads. The
+next run (00:10:57–00:11:23) completed existing 12-hour scoring and again deferred.
+Both exited zero, used the existing source budget first and issued zero candidate
+queries. The mature candidate report is still pending, not a successful or
+failed observation. Evidence is `natural-mature-deferral-20261102T0006Z/` and
+`NATURAL_PENDING_0010.json` in the successor package. No extra production scorer
+was manually started to bypass the declared source-window policy.

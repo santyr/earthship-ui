@@ -1056,3 +1056,7 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 
 - [x] Bind explicitly pinned failure records to literal request/result originals under closed byte/nonce/clock/namespace contracts; reject drift, resealed detached paths and external aliases. Pass 29 failure-root/admission/ownership checks, including fixture partition/owner integration with all three originals retained and zero collection candidates.
 - [ ] Complete actual current/historical diagnostic root discovery, runtime/source and lease/lifecycle qualification and changed-dispatcher packaging/recovery; continue genuine mature production candidate outcomes and full-plan requirements.
+
+- [x] Cold-package signed cb39b8aa09cf with 3,030 exact source pins; preserve existing numerical kernel/main/resources byte-for-byte. Pass 25 cold scheduler/replay and 85 cold admission/failure/archive checks under installed limits, plus a complete genuine-input private scorer execution with mature original scoring and clean operation scratch. Verify installed/protected configuration unchanged.
+- [x] Retain both first candidate-eligible ordinary production invocations: healthy existing 24-hour/12-hour scoring took the source window, with optional candidate work explicitly deferred and zero candidate queries. Preserve mature candidate report as pending.
+- [ ] Guardedly activate/recover the qualified successor scorer; verify natural candidate outcomes when the existing source budget permits. Complete every remaining lifecycle/consumer/qualification and full-plan gate.
