@@ -7,7 +7,7 @@ from .state_fields import clock
 from .state_storage import recover_pending_links,entries
 from household_observation import _private_file,_directory
 
-def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now):
+def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now,producer_revision=None):
     if hasattr(snapshot,'to_dict'):snapshot=snapshot.to_dict()
     if forecast is not None:
         # A current snapshot is allowed to be newer, but forecast inputs stay frozen.
@@ -23,7 +23,7 @@ def assemble_household_state(*,snapshot,forecast,advisories,history,applicabilit
           'current_snapshot_id':snapshot['snapshot_id'],'same_snapshot':forecast['input_snapshot_id']==snapshot['snapshot_id']}
     v=seal(dict(schema=SCHEMA,previous_state_id=None if previous_state is None else previous_state['state_id'],
       generation_sequence=1 if previous_state is None else previous_state['generation_sequence']+1,published_at=now,assembled_at=now,
-      producer_revision=snapshot['code_revision'],snapshot=snapshot,forecast=forecast,advisories=advisories,applicability=applicability,
+      producer_revision=snapshot['code_revision'] if producer_revision is None else producer_revision,snapshot=snapshot,forecast=forecast,advisories=advisories,applicability=applicability,
       history=history,learning_status={'promotion_allowed':False,'reason':'explicit_evaluation_policy_required'},
       component_status={'forecast':{'available':forecast is not None,'reason':None if forecast else 'not_available'},
                         'advisories':{'available':advisories is not None,'reason':None if advisories else 'not_available'},

@@ -2,7 +2,35 @@
 from test_household_energy_forecast import fixture,originals
 from household.state_cycle import assemble_cycle_state
 from household.codec import canonical
+import pytest
 
+
+@pytest.mark.parametrize('update_asof',[False,True])
+def test_forecast_attaches_to_newer_physical_state_without_rewriting_its_inputs(tmp_path,monkeypatch,originals,update_asof):
+    from copy import deepcopy
+    from datetime import datetime,timedelta
+    from household.codec import identity,canonical
+    from household.state_publication import assemble_household_state,publish_household_state,read_current
+    api,args,plan=fixture(tmp_path,monkeypatch,originals);energy=api.seal_energy_forecast(**args)
+    now=datetime.fromisoformat(energy['inputs']['assessed_at'])+timedelta(seconds=2)
+    baseline=assemble_cycle_state(record=plan,energy=energy,producer_revision='d'*40,now=now.isoformat())
+    snapshot=deepcopy(baseline['snapshot'])
+    newer=(datetime.fromisoformat(snapshot['as_of'])+timedelta(seconds=1)).isoformat()
+    if update_asof:snapshot['as_of']=newer
+    snapshot['known_at']=newer;snapshot['code_revision']='a'*40
+    snapshot['snapshot_id']=identity({k:v for k,v in snapshot.items() if k!='snapshot_id'})
+    physical=assemble_household_state(snapshot=snapshot,forecast=None,advisories=None,history={},applicability={},previous_state=None,now=now.isoformat())
+    store=tmp_path/'shared';publish_household_state(physical,store=store,expected_current_id=None,guard=lambda:None)
+    original=canonical(physical)
+    state=assemble_cycle_state(record=plan,energy=energy,previous_state=physical,producer_revision='d'*40,now=(now+timedelta(seconds=1)).isoformat())
+    assert state['snapshot']==snapshot and state['producer_revision']=='d'*40
+    assert state['forecast']==baseline['forecast']
+    assert state['applicability']['same_snapshot'] is False
+    assert state['applicability']['forecast_input_snapshot_id']==baseline['snapshot']['snapshot_id']
+    assert state['applicability']['current_snapshot_id']==snapshot['snapshot_id']
+    publish_household_state(state,store=store,expected_current_id=physical['state_id'],guard=lambda:None)
+    assert read_current(store)==state
+    assert (store/'objects'/(physical['state_id']+'.json')).read_bytes()==original
 def test_real_energy_receipt_adapter_preserves_numbers_and_clocks(tmp_path,monkeypatch,originals):
     api,args,plan=fixture(tmp_path,monkeypatch,originals);energy=api.seal_energy_forecast(**args)
     state=assemble_cycle_state(record=plan,energy=energy,now=energy['inputs']['assessed_at'])

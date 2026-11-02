@@ -241,6 +241,10 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
 def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_record=None,previous_state=None,producer_revision=None,available_at=None,component_required=False,history_references=None,history_directory=None,history_guard=lambda:None,advisory_policy=None,candidate_scenarios=None,capability_registry=None,baseline_thermal_enabled=True,weather_view=None,weather_status=None,extended_pv=None,extended_pv_status=None,now):
     snap=snapshot_from_legacy(record['inputs']['snapshot'],known_at=record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
     current_snap=snap if current_record is None else snapshot_from_legacy(current_record['inputs']['snapshot'],known_at=current_record['inputs']['snapshot']['as_of'],code_revision=producer_revision).to_dict()
+    if previous_state is not None:
+        previous_snapshot=previous_state['snapshot']
+        chronology=lambda value:(clock(value['as_of']),clock(value['known_at']))
+        if chronology(previous_snapshot)>chronology(current_snap):current_snap=previous_snapshot
     bundle=None if energy is None else bundle_from_energy(snapshot=snap,energy=energy,plan=record,component=component,profiled=profiled,available_at=available_at,component_required=component_required,weather_view=weather_view,weather_status=weather_status,extended_pv=extended_pv,extended_pv_status=extended_pv_status)
     history_failed=False
     if history_directory is not None:
@@ -254,7 +258,7 @@ def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_re
     from .advisories import coordinate_advice
     advice=None if bundle is None else coordinate_advice(snapshot=current_snap,forecast_bundle=bundle,candidate_scenarios=[] if candidate_scenarios is None else candidate_scenarios,capability_registry={} if capability_registry is None else capability_registry,policy={'approved':False} if advisory_policy is None else advisory_policy,previous_report=None if previous_state is None else previous_state.get('advisories'),now=now,baseline_thermal_enabled=baseline_thermal_enabled)
     state=assemble_household_state(snapshot=current_snap,forecast=bundle,advisories=advice,history={} if history_references is None else history_references,
-      applicability={},previous_state=previous_state,now=now)
+      applicability={},previous_state=previous_state,now=now,producer_revision=producer_revision)
     if history_failed:
         from .state_contracts import seal,validate_household_state
         state['component_status']['history']={'available':False,'reason':'history_ingestion_unavailable'}
