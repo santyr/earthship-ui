@@ -73,11 +73,12 @@ def test_adoption_keeps_original_native_packet_clocks_and_avoids_recalculation(t
     assert prepare(s,days=1)['days'][0]['custody']=='retained'
 
 
-def reader_fixture(tmp_path):
+def reader_fixture(tmp_path,*,cycle_schema='earthship-household-cycle-config/v1'):
     settings=owner(tmp_path);prepare(settings,days=1)
     config=tmp_path/'config.json';config.write_bytes(canonical(settings));config.chmod(0o600)
     stage=tmp_path/'stage';stage.mkdir(mode=0o700)
-    cycle=dict(schema='earthship-household-cycle-config/v1',forecast_config=str(config))
+    cycle=dict(schema=cycle_schema,forecast_config=str(config))
+    if cycle_schema.endswith('/v2'):cycle['source_handoff_store']=str(tmp_path/'source-handoff')
     raw=canonical(cycle);p=stage/'cycle.json';p.write_bytes(raw);p.chmod(0o600)
     deployment=dict(schema='earthship-household-cycle-deployment/v3',stage=str(stage),automatic_actuation=False,cycle_sha256=sha256(raw).hexdigest(),
         original_bindings={str(config):sha256(config.read_bytes()).hexdigest()},
@@ -90,8 +91,9 @@ def reader_fixture(tmp_path):
     return settings,config,p,selected
 
 
-def test_http_side_reader_uses_only_selected_original_cache_without_inference(tmp_path,monkeypatch):
-    s,c,h,selected=reader_fixture(tmp_path)
+@pytest.mark.parametrize('cycle_schema',['earthship-household-cycle-config/v1','earthship-household-cycle-config/v2'])
+def test_http_side_reader_uses_only_selected_original_cache_without_inference(tmp_path,monkeypatch,cycle_schema):
+    s,c,h,selected=reader_fixture(tmp_path,cycle_schema=cycle_schema)
     import astro_geometry_worker
     monkeypatch.setattr(astro_geometry_worker,'capture_batch',lambda *a,**k:pytest.fail('HTTP native acquisition'))
     report=read_selected_day(h,NOW,selection_reader=lambda:selected)

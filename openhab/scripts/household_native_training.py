@@ -509,12 +509,13 @@ class NativeTraining:
         dispatch = prepare_score_dispatch(historical_selections=historical,
             output=run / 'score-dispatch.json', guard=checked)
         stage = run / 'final'
+        source_options={} if 'source_handoff_store' not in cycle else dict(source_handoff_store=Path(cycle['source_handoff_store']))
         deploy.stage_deployment(repo_root=self.repo, stage=stage, forecast_config=config,
             parameters=Path(self.inputs['parameters']), parameters_sha256=self.inputs['parameters_sha256'],
             observation_cache=Path(self.inputs['observation_cache']), service_file=Path(self.inputs['service_file']),
             code_revision=commit, service_forecast_config=Path(self.inputs['service_base_config']),
             model_receipt_path=receipt, model_receipt_sha256=receipt_pin,
-            score_dispatch_path=Path(dispatch['path']), score_dispatch_sha256=dispatch['sha256'])
+            score_dispatch_path=Path(dispatch['path']), score_dispatch_sha256=dispatch['sha256'],**source_options)
         pin = sha256((stage / 'deployment.json').read_bytes()).hexdigest()
         interpreter=selected_family_interpreter(previous,guard=checked)
         prepare(stage, run / 'geometry-libraries.json', run / 'family', guard=checked, deployment_sha256=pin,interpreter=interpreter)

@@ -82,6 +82,18 @@ def test_stage_preserves_core_and_registry_layout_with_private_configuration(tmp
     assert '/sources/openhab/scripts/household_cycle.py' in dropin
     assert '--code-revision '+args['code_revision'] in dropin
 
+def test_stage_binds_optional_source_intake_without_changing_model_configuration(tmp_path):
+    from household_cycle_sources import load_cycle_settings
+    args,_=active_fixture(tmp_path);original=args['forecast_config'].read_bytes()
+    store=args['observation_cache'].parent/'source-handoff'
+    api().stage_deployment(**args,source_handoff_store=store)
+    api().verify_stage(args['stage'])
+    value=load_cycle_settings(args['stage']/'cycle.json')
+    assert value['schema']=='earthship-household-cycle-config/v2'
+    assert value['source_handoff_store']==str(store)
+    assert args['forecast_config'].read_bytes()==original
+    assert not store.exists()  # Staging grants no collection/publication authority.
+
 
 def test_new_candidate_config_preserves_original_service_and_binds_both_configs(tmp_path):
     args,_=active_fixture(tmp_path);baseline=args['service_forecast_config'];old=json.loads(args['forecast_config'].read_bytes())

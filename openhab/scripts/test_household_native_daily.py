@@ -385,6 +385,26 @@ def retained_retry_case(tmp_path,monkeypatch):
         immutable=immutable,candidate=candidate,candidate_path=candidate_path,receipt=receipt,numerical=numerical,owners=owners,git=git,record=record)
 
 
+def test_retained_retry_keeps_the_current_owners_source_intake(tmp_path,monkeypatch):
+    import json
+    import household_cycle_deploy as deploy
+    import household_native_training as training
+    case=retained_retry_case(tmp_path,monkeypatch)
+    path=Path(case.previous['stage'])/'cycle.json';cycle=json.loads(path.read_bytes())
+    store=tmp_path/'source-handoff'
+    cycle.update(schema='earthship-household-cycle-config/v2',source_handoff_store=str(store));training.save(path,cycle)
+    configured=path.read_bytes()
+    stage=deploy.stage_deployment;captured=[]
+    def capture(**kwargs):captured.append(kwargs);return stage(**kwargs)
+    monkeypatch.setattr(deploy,'stage_deployment',capture)
+    case.history.advance();selection=case.backend.retry_selection(case.cutoff,case.previous)
+    assert captured[0]['source_handoff_store']==store
+    assert selection['artifact_sha256']==case.selection['artifact_sha256']
+    assert path.read_bytes()==configured
+    assert json.loads(path.read_bytes())==cycle and not store.exists()
+    assert all(p.read_bytes()==raw for p,raw in case.immutable.items())
+
+
 def test_retained_retry_repackages_normal_index_advance_without_refitting_or_rewriting_originals(tmp_path,monkeypatch):
     import json
     case=retained_retry_case(tmp_path,monkeypatch);case.history.advance()
