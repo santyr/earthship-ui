@@ -483,3 +483,31 @@ This is source/private qualification only. Cold packaging, coordinated source
 selection and natural/recovery observations for these main-scorer changes remain
 pending. Full owner/consumer/lease/lifecycle, report I/O recovery, chronological
 and horizon/advisory/retirement acceptance remain separate full-plan work.
+
+## Publication-admission release and first ordinary run
+
+The signed 1552478 source was cold-packaged at 00:56:47 UTC November 2 with
+3,033 exact file pins. Its calibrated numerical kernel, dispatcher and resource
+helpers are unchanged from the installed predecessor. The immutable package
+passed 21 publication/scheduler checks in 42.79 seconds and 11 existing
+calibrated-outcome checks in 76.58 seconds, as separate jobs under the installed
+768/768 MiB, 24-task, 90-second profile. A full packaged private scorer run
+succeeded with identical index bytes and numeric/original-sample fields; only
+performance generation/expiry/hash refreshed with unchanged lifetime and no
+operation scratch. All packaged source hashes and protected settings matched.
+
+At 01:01:55 UTC the inactive existing service selected this source through its
+owned drop-in, preserving candidate mode, interpreter, limits, other environment
+and timer. No service/timer was manually started. Its first ordinary invocation,
+01:05:57–01:06:22 UTC, exited zero, scored the retained six-hour origin and
+published through the new write-boundary checks. Optional candidate acquisition
+properly deferred behind existing source reads. Timer and actual result metadata
+are retained, rather than inferring operation from selection alone.
+
+After this run, all 6,102 previously inventoried immutable owner originals /
+978,243,881 bytes were rehashed again with unchanged signatures. Evidence is
+`score-publication-release-20261102T005647Z/`: immutable package, two cold logs,
+private input/before/output/qualification files and `activation/` selection,
+first-natural/timer and historical-original checks. Source remains selected;
+paired prior/forward ordinary recovery for this particular main-scorer change
+is still pending. Prior component recovery is not substituted for that check.

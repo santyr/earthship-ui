@@ -1089,3 +1089,12 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Apply original owner-quota admission at immutable score/sample and mutable index/report write boundaries; preserve numerical payloads and post-score verification ordering, detach admitted data before callbacks and read back exact published bytes within existing reader limits.
 - [x] Pass 19 initial combined publication/calibrated-outcome checks and nine final dedicated publication checks, including retained score/unchanged checkpoints after late sample-admission refusal. Complete a genuine-input private full scorer run with identical index/numerical/sample fields, only legitimate performance publication-clock/hash refresh and unchanged production configuration.
 - [ ] Cold-package/select/recover the changed main scorer and verify natural operation; finish report I/O/lease/lifecycle and all remaining normative shared-state acceptance.
+
+- [x] Cold-package 1552478 publication admission with 3,033 exact source pins; pass 21 publication/scheduler and 11 calibrated-outcome checks under installed limits plus a genuine-input full private run preserving index/numeric/sample payloads and performance lifetime.
+- [x] Select the package while inactive without manual starts; observe ordinary 01:05:57–01:06:22 UTC success, original six-hour scoring and new write checks. Verify unchanged protected settings and all 6,102 historical immutable originals/978,243,881 bytes after selection.
+- [ ] Complete paired ordinary recovery for this main-scorer release, report I/O/lease/lifecycle and all remaining full-plan gates.
+
+## Whole-plan acceptance discovery
+
+- [x] Add a bounded non-executing v4 acceptance-name index with original-plan manifest verification, all 23 task sections/34 requirements/eight gates, 107 named Python checks and 782 source-file hashes/locations. Explicitly leave name matches, unmatched names and full acceptance unqualified pending semantic/runtime review.
+- [ ] Map each actual assertion and current test/runtime/scientific result to the normative requirements, resolve true implementation/test gaps, run applicable remaining commands and complete full-plan handoff rather than inferring acceptance from discovery counts.
