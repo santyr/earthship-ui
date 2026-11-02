@@ -153,6 +153,10 @@ def _read_input_blob(store,reference):
 def retain_forecast_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*1024**2):
     from .source_handoff import FrozenForecastIntake
     if not isinstance(frozen,FrozenForecastIntake):raise ValueError('original frozen forecast intake required')
+    value=frozen.to_dict()
+    if value.get('thermal_retention') is not None:
+        weather=None if value['weather_retention'] is None else read_weather_inputs(store,value['weather_retention'])
+        frozen.validate_thermal(read_thermal_inputs(store,value['thermal_retention'],guard=guard),weather)
     return _retain_input_blob(frozen,store=store,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes,
         schema='earthship-retained-forecast-inputs/v1')
 
@@ -166,6 +170,8 @@ def read_forecast_inputs(store,reference):
     _validate_input_retention(reference,frozen,schema='earthship-retained-forecast-inputs/v1')
     value=frozen.to_dict();weather=None if value['weather_retention'] is None else read_weather_inputs(store,value['weather_retention'])
     if frozen is not previous:frozen.validate_weather(weather)
+    if value.get('thermal_retention') is not None:
+        frozen.validate_thermal(read_thermal_inputs(store,value['thermal_retention']),weather)
     _remember_input(key,frozen)
     return frozen
 

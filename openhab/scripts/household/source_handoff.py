@@ -15,6 +15,7 @@ from household_observation import _directory, _private_file
 from dataclasses import dataclass
 
 FORECAST_INTAKE_SCHEMA='earthship-frozen-forecast-intake/v1'
+FORECAST_INTAKE_SCHEMA_V2='earthship-frozen-forecast-intake/v2'
 FORECAST_INTAKE_MAX_BYTES=16*1024**2
 FORECAST_INTAKE_FIELDS=set('schema inputs_id native_forecast captured_at handoff input_snapshot weather_retention component_selection geometry automatic_actuation'.split())
 
@@ -38,7 +39,8 @@ class FrozenForecastIntake:
 
     def _validate(self):
         value=loads(self.content)
-        if (set(value)!=FORECAST_INTAKE_FIELDS or value['schema']!=FORECAST_INTAKE_SCHEMA or
+        fields=FORECAST_INTAKE_FIELDS|({'thermal_retention'} if value.get('schema')==FORECAST_INTAKE_SCHEMA_V2 else set())
+        if (set(value)!=fields or value['schema'] not in (FORECAST_INTAKE_SCHEMA,FORECAST_INTAKE_SCHEMA_V2) or
                 value['automatic_actuation'] is not False or canonical(value)!=self.content or
                 value['inputs_id']!=identity({k:v for k,v in value.items() if k!='inputs_id'})):
             raise ValueError('closed original forecast intake required')
@@ -63,6 +65,12 @@ class FrozenForecastIntake:
         elif (set(native)!={'origin','forecast_sha256'} or not isinstance(ref,dict) or ref.get('schema')!='earthship-retained-weather-inputs/v1' or
                   ref.get('receipt_id')!=identity({k:v for k,v in ref.items() if k!='receipt_id'}) or clock(ref['retained_at'])>captured):
             raise ValueError('pre-existing weather input retention required')
+        thermal=value.get('thermal_retention')
+        if thermal is not None:
+            from .weather_originals import _thermal_input_receipt
+            _thermal_input_receipt(thermal)
+            if clock(thermal['retained_at'])>captured:
+                raise ValueError('pre-existing thermal input retention required')
         selection=value['component_selection']
         if selection is not None:
             if set(selection)!=set('profile_path profile_raw model_raw sources runtime_manifest'.split()):raise ValueError('closed selected component originals required')
@@ -111,6 +119,37 @@ class FrozenForecastIntake:
             raise ValueError('original independent weather/energy intake parents differ')
         if value['geometry'] is not None:self.positions(weather)
         return True
+
+    def validate_thermal(self,thermal,weather=None):
+        value=self.to_dict();reference=value.get('thermal_retention')
+        if reference is None:
+            if thermal is not None:raise ValueError('thermal inputs absent from original common intake')
+            return True
+        from .thermal_inputs import FrozenThermalInputs
+        from .weather_originals import validate_thermal_retention
+        if type(thermal) is not FrozenThermalInputs:raise ValueError('original frozen thermal parent required')
+        validate_thermal_retention(reference,thermal);self.validate_weather(weather)
+        native=value['native_forecast'] if weather is None else weather.to_dict()['native_forecast']
+        original=thermal.to_dict();receipt=value['handoff']['sources']['power_receipt']
+        selected=original['selected_model'];producer=value['handoff']['producer']
+        if (selected['stage']!=producer['stage'] or selected['deployment_sha256']!=producer['deployment_sha256'] or
+                original['issue']!=native['origin'] or
+                original['input_snapshot_id']!=value['input_snapshot']['snapshot_id'] or
+                original['source_receipt_sha256']!=receipt['receipt_sha256'] or
+                clock(original['captured_at'])>clock(value['captured_at']) or
+                canonical(original['inputs']['forecast'])!=canonical(native)):
+            raise ValueError('same original common thermal snapshot, source receipt and native forcing required')
+        return True
+
+    def bind_thermal(self,thermal,reference,*,captured_at,weather=None):
+        """Version the same source intake; no acquisition, inference or grant."""
+        value=self.to_dict()
+        if value['schema']!=FORECAST_INTAKE_SCHEMA:raise ValueError('one original common thermal input binding required')
+        if clock(captured_at)<clock(value['captured_at']):raise ValueError('common capture clock cannot regress')
+        value.update(schema=FORECAST_INTAKE_SCHEMA_V2,thermal_retention=loads(canonical(reference)),captured_at=captured_at)
+        value.pop('inputs_id');value['inputs_id']=identity(value)
+        frozen=FrozenForecastIntake(canonical(value));frozen.validate_weather(weather);frozen.validate_thermal(thermal,weather)
+        return frozen
 
     def positions(self,weather=None):
         value=self.to_dict();geometry=value['geometry']
