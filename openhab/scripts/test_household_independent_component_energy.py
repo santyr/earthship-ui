@@ -155,6 +155,21 @@ def test_supported_demand_survives_missing_geometry_and_reuses_original_projecti
     assert actual['trajectory']==expected['trajectory']
     assert actual['modeled_captured_pv_kwh']==expected['modeled_captured_pv_kwh']
     assert len(calls)==1
+    from household.state_sources import snapshot_from_legacy
+    from household.state_cycle import bundle_from_independent_energy
+    private=args['snapshot'];original=private.source_receipt['snapshot']
+    public=snapshot_from_legacy(original,known_at=original['created_at'],code_revision='e'*40,include_unavailable=True,source_only=True).to_dict()
+    forecast=bundle_from_independent_energy(snapshot=public,energy_snapshot=private,energy=with_geometry,available_at=(NOW+timedelta(seconds=2)).isoformat())
+    products={p['target']:p for p in forecast['products']}
+    assert {'potential_pv','household_demand','reported_soc','captured_pv'}<=set(products)
+    assert sum(row['value'] for row in products['household_demand']['intervals'])==result['load_forecast']['total_ac_kwh']
+    assert [row['value'] for row in products['reported_soc']['intervals']]==[row['nominal_soc_pct'] for row in actual['trajectory']]
+    assert sum(row['value'] for row in products['captured_pv']['intervals'])==actual['modeled_captured_pv_kwh']
+    assert products['reported_soc']['initial_value']==actual['initial_soc_pct']
+    from household.state_publication import assemble_household_state
+    from household.codec import canonical
+    state=assemble_household_state(snapshot=public,forecast=forecast,advisories=None,history={},applicability={},previous_state=None,now=forecast['available_at'])
+    (tmp_path/'common-energy-state.json').write_bytes(canonical(state))
 
 
 @pytest.mark.parametrize('damage',['empty_geometry','deadline','profile','guard'])

@@ -79,6 +79,15 @@ def project_independent_inputs(owner,*,snapshot,forecast,positions,topology_sour
         owner.verify();current=utc(owner.clock())
         if not origin<=now<=current<=origin+timedelta(seconds=85):raise ValueError('independent energy publication opportunity elapsed or future')
     check();initial=initial_conditions(snapshot,topology_source=topology_source,origin=origin)
+    completions=getattr(owner,'_independent_energy_completions',None)
+    if completions is None:completions=owner._independent_energy_completions={}
+    numerical_completed_at={}
+    def completed(name,value):
+        key=identity(dict(domain=name,value=value))
+        if key not in completions:
+            if len(completions)>=1024:raise ValueError('bounded independent completion cache exhausted')
+            completions[key]=utc(owner.clock()).isoformat()
+        numerical_completed_at[name]=completions[key]
     load=None;load_reason='load_model_unavailable'
     if load_source is not None:
         try:
@@ -90,7 +99,9 @@ def project_independent_inputs(owner,*,snapshot,forecast,positions,topology_sour
                 models={'independent_load':dict(model_id='existing_independent_load_projection/v1',runtime_id=identity(load_runtime()),
                     dependencies=['load_profile','load_origin'],evaluate=lambda d:project_load(d['load_profile'],origin=instant(d['load_origin']),now=now))},
                 cache=owner.numerical_cache,guard=check)['baseline']['independent_load']
-            if node['status']=='available':load=node['value'];load_reason=load['reason']
+            if node['status']=='available':
+                load=node['value'];load_reason=load['reason']
+                if load['status']=='projected':completed('load',load)
             else:load_reason='retained_load_projection_unavailable'
     check();component=None;forcing=None;pv_reason='native_geometry_unavailable'
     if positions is not None:
@@ -102,6 +113,8 @@ def project_independent_inputs(owner,*,snapshot,forecast,positions,topology_sour
         if forcing is not None:
             check()
             component=project(owner,forecast=forcing,positions=positions,storage_inputs=initial,load_forecast=load)
+            completed('pv',component['component_window'])
+            if component['profiled_storage']['status']=='conditional_nominal_simulation':completed('storage',component['profiled_storage'])
             pv_reason=None
     check()
     storage=None if component is None else component['profiled_storage']
@@ -114,6 +127,9 @@ def project_independent_inputs(owner,*,snapshot,forecast,positions,topology_sour
         original_native_forecast_id=forecast['forecast_sha256'],native_forecast=forcing,
         load_source_id=None if load_source is None else load_source.get('source_sha256'),
         storage_initial_conditions=initial,load_forecast=load,component=component,component_status=statuses,
+        numerical_completed_at=numerical_completed_at,
+        pv_valid_until=min(origin+timedelta(minutes=15),instant(owner.body['expires_at'])).isoformat()
+            if component is not None and component['calibration_mode']=='experimental_production' else (origin+timedelta(minutes=15)).isoformat(),
         model_selection_id=identity(dict(profile=owner.profile,calibration=owner.body)),
         status='projected' if all(row['available'] for row in statuses.values()) else 'partial',automatic_actuation=False)
     result['receipt_sha256']=identity(result)

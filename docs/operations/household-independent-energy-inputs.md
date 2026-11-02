@@ -49,8 +49,8 @@ Evidence is retained under
 `CONFIG_LOAD_FINAL.log`, alongside original iteration logs. All runs used the
 existing 256–768 MiB, 24-task, 90-second resource admission.
 
-Remaining work includes binding these private outputs to the common public
-snapshot and partial bundle, pre-issue capture/retention of all selected source
+Remaining work includes live binding of these private outputs to the common
+public snapshot and partial bundle, pre-issue capture/retention of all selected source
 and geometry authority, source-decoder qualification, the existing sole-writer
 and cadence integration, compatible cold packages/configurations, actual
 fault/recovery and ordinary operation. The existing component receipt path
@@ -58,3 +58,49 @@ still aborts its emission on a numerical kernel refusal; source/deadline guard
 refusals must never be converted to domain unavailability while implementing
 coordinator fault isolation. No deployment or full S00–S22/Q01–Q34/G0–G7
 acceptance is established by these software tests.
+
+## Common bundle composition
+
+`bundle_from_independent_energy` now composes identified independent energy
+results into the existing public bundle contract. It rederives the public typed
+snapshot from the same original power receipt, preserves its source time and
+knowledge cutoff, and binds the private bank/topology interpretation through
+feature and configuration identities. A completed thermal plan is unnecessary.
+The composer neither runs numerical models nor validates a producer by hash
+alone; those remain responsibilities of the selected coordinator and retained
+original replay. Public bundle/state schemas and the 512-KiB limit are unchanged.
+
+Available PV, remaining-day PV, demand, nominal SoC and captured-PV products
+retain the established targets, physical scopes, units and interval semantics.
+Only the selected profiled-storage hypothesis supplies SoC and captured PV.
+Weather joins the same input snapshot and issue only when its original native
+forecast parent matches. Missing thermal preparation is explicit; no old-issue
+energy product is mixed into a fresh weather bundle.
+
+The energy adapter retains first numerical completion clocks in the existing
+owner's bounded lifetime, independently of a later composition clock. Reused
+numerics keep those clocks while new product lineage can identify a new wrapper.
+PV expiry is capped by the selected fitted artifact when calibration is applied;
+demand and storage retain the original demand-model expiry. A product that
+expires before publication is withheld independently, without erasing valid
+weather or renewing the original issue/deadline.
+
+Source checks passed in three batches: 25 independent adapter/bundle cases in
+15.79 seconds, eight legacy cycle cases in 13.51 seconds, and 28 existing selected
+weather/component cases plus 14 subtests in 11.58 seconds. Literal generated
+Python states were also accepted by selected UI revision
+`de742965229b57022afcf29a0f9fa210173bdb4e`: a five-product energy state (75,907
+bytes) and a two-product PV state with ten weather dates (108,964 bytes). Both
+honored product expiry and preserved their original bytes. This directly checks
+the selected parser/selectors at the synthetic original clocks; it is not a
+browser, genuine source, private numerical-original custody, installed package,
+live publication or physical qualification claim.
+
+Evidence is `COMMON_BUNDLE_FINAL_2.log`, `COMMON_BUNDLE_LEGACY_CYCLE.log`,
+`COMMON_BUNDLE_LEGACY_WEATHER_COMPONENT.log`, `COMMON_UI_FIXTURES.log` and
+`COMMON_UI_VERIFICATION.json` under the same private artifact directory.
+Pre-issue energy/geometry custody, actual decoder qualification, complete
+numerical-original replay, numerical domain failure isolation, sole-owner/cadence
+wiring, cold compatibility and genuine fault/recovery/ordinary-operation gates
+remain open. No production selector, service, model or equipment state was
+changed by this source qualification.
