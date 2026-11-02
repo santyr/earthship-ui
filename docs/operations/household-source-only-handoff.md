@@ -346,3 +346,19 @@ handoff/install checks then passed in 30.72 seconds. These fixtures qualify rout
 and refusal; production cache preparation, actual reader selection, source/writer
 installation, recurring-family observation and ordinary paired recovery remain
 separate gates. No production cache or live selection changed in this work.
+
+The gated native candidate `9be2635404affd7e48f4519e237ad056bc8bd477` passed all
+13 focused source-upgrade checks. It was restaged through the actual same-model
+family builder in 22.28 seconds with all 479 sources/41 historical scoring stages,
+unchanged fitted sources/configuration/receipt/interpreter and the 1 GiB policy.
+`native-staging-gated/STAGING_REPORT.json` records deployment
+`4c5be21214a63ecb47870217f08cc07f003e31a3589a3598eee37cac425f8710`.
+The earlier ungated draft is retained and unselected.
+
+`CURRENT_READER_VERIFICATION.json` verifies the exact absolute-path command used
+by the UI under its original 256–512 MiB/24-task/15-second reader profile. Its
+entire daylight result matches the live endpoint except assessment time, with
+identical horizon bytes. An initial relative-path qualification command refused;
+the supported absolute-path command and its output are retained separately.
+This qualifies the replacement reader against the currently selected v1 cache;
+it does not select that reader or create the proposed production namespace.
