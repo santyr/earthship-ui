@@ -34,8 +34,8 @@ supply a synthetic unit-selection reader; that is not live bus qualification.
 - [x] Implement a fresh read-only query without caching ownership values.
 - [x] Compare actual property reads against the original live command.
 - [x] Verify changed ownership, bus failure, cleanup and affected worker tests.
-- [ ] Package cold source and reverify original model/runtime/profile custody.
-- [ ] Qualify a new genuine issue, exact numerical replay, deployed consumer
+- [x] Package cold source and reverify original model/runtime/profile custody.
+- [x] Qualify a new genuine issue, exact numerical replay, deployed consumer
   acceptance and actual process-death recovery within the original limits.
 - [ ] Finish every remaining original revision-4 task and gate.
 
@@ -54,3 +54,12 @@ New-issue execution/fresh-process reuse and explicit numerical audit will run
 in separate existing bounded jobs. This keeps replay work outside the operational
 forecast budget. Neither job increases the original resource/clock limits or
 retries the interrupted 19:05 preparation.
+
+The immutable focused package `91a5f13c3c0b` passed actual unchanged-release
+construction, cold affected checks, genuine 19:25 publication/fresh-process reuse,
+exact numerical replay and deployed consumer parsing. The 19:40 actual SIGKILL
+case restored and published the retained forecast without ten monitored kernels
+running, followed by exact replay/parser acceptance. This single harness used
+89.593 of 90 seconds; sustained headroom remains open. Full evidence, failed
+attempts and remaining full-plan work are recorded in
+`weather-energy-private-qualification-2026-11-02.md`.

@@ -1265,3 +1265,20 @@ operational, scientific or physical qualification.
 - [x] Pass 170 affected cold-package checks across legacy worker/publication, numerical originals, checkpoint/recovery and storage/independence/horizon groups; preserve earlier failures and exact source/model/profile/index evidence separately.
 - [ ] Implement and qualify the released-weather-owner/coordinator boundary described in `weather-coordinator-runtime-boundary.md`, preserving actual original model/runtime/gate authority without constructor bypass or copied approval claims.
 - [ ] Complete independent thermal preparation, genuine interruption/recovery and paired operational migration, sustained capacity and complete ownership/retention, scenarios/advice/learning/consumer retirement, and all remaining full revision-4 acceptance/handoff requirements. The independent writer is not operationally selected; production remains on the documented temporary completed-input mode.
+
+## Genuine independent weather/energy custody and recovery
+
+- [x] Preserve the released weather owner byte-for-byte; construct the real coordinated owner against unchanged configuration, release gates and eight registered models.
+- [x] Reuse validated input decoding within the original intake lease while re-reading actual bytes/signatures on every access; verify genuine preissue checkpoint retention.
+- [x] Replace per-point systemctl subprocesses with fresh read-only unit-property queries; latch changed ownership/disconnection and preserve all original limits.
+- [x] Pass 84 affected source and cold-package reader/worker/intake checks plus 19 source restart/opportunity checks; verify actual live reader parity and descriptor cleanup.
+- [x] Observe the genuine 19:25 issue publishing five energy products and ten weather days privately; verify fresh-process coalescing, exact separate numerical replay and deployed parser acceptance.
+- [x] Kill the actual private 19:40 child after durable preparation and before forecast publication; restore the exact retained forecast/physical snapshot with zero calls to ten monitored numerical kernels; verify exact cold replay and deployed parser acceptance.
+- [ ] Provide sustained resource/recovery headroom and complete capacity, retention and ownership qualification.
+- [ ] Integrate independent thermal preparation with the existing selected model and original inputs, then complete the full graph/migration and all remaining revision-4 acceptance work.
+
+Evidence and distinctions are in `weather-energy-private-qualification-2026-11-02.md`.
+The successful kill/recovery harness used 89.593 of its original 90 seconds; it is
+one successful sample, not sustained resource acceptance. Earlier refused and
+timed-out attempts remain retained. Production is unchanged, the registry's final
+slot is unused, and none of the complete S00–S22 task boxes is closed by this slice.
