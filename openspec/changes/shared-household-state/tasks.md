@@ -1069,3 +1069,10 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Observe the first natural prospective candidate endpoint: one BMS acquisition, actual 96.0% versus 96.298872% nominal and 98.0% hold-initial; preserve first-load-window exclusion and later horizons not mature. Independently replay exact report bytes/clocks from its complete original bundle/113 loaded project modules; bind all five originals/7,066,510 bytes with zero collection.
 - [x] Update current private Q30/Q34 evidence references while preserving the previous requirements ledger and leaving full acceptance explicitly unproven.
 - [ ] Complete continuing owner/runtime/database/consumer/lease and lifecycle/report admission work, chronological/horizon/scenario/advice qualification and every remaining S00–S22 requirement. One endpoint and a component recovery do not close full-plan gates.
+
+## System-manager and native/API declaration census
+
+- [x] Capture 350 installed/loaded non-template system unit names through two bounded property batches; independently resolve all names to 333 canonical units with exact original aliases and ordered multi-command properties retained.
+- [x] Review eight selected candidates and declared trigger closure; retain 16 definition/environment files, two explicit sources and a 21-file/152,661-byte non-executing launcher/WSGI/local-source supplement. Revalidate all original/live source/definition pins and preserve both parser-refusal captures.
+- [x] Record native OpenHAB, weather/Item gateway, radio/project export, MQTT and inactive Dooya owner boundaries without target execution, commissioning, commands or retirement. Add a dated current private owner-map entry while preserving the previous map.
+- [ ] Trace actual generic Item API clients, native/loaded-object/broker and unmatched-unit transitive consumers, cron/ad-hoc callers and complete module resolution; migrate or explicitly bound remaining compatibility readers before retirement. Full S00/S19/S21 and S22 acceptance remains open.
