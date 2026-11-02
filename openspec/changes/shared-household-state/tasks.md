@@ -1373,3 +1373,17 @@ unchanged. No original S00–S22 or acceptance gate is closed by this slice.
 Evidence: `artifacts/shared-common-thermal-capture-20261102T2230.local/initial-tests.log`.
 These checks do not establish live capture, numerical parity, production selection
 or complete shared ownership. Full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 remain active.
+
+- Additional verification: 25 common capture/restart/deadline checks passed.
+  The all-in-one thermal group exceeded its original 90-second cap; split runs
+  passed five original graph/publication/conditioned/segmented cases and eight
+  authority/recovery/fault cases. No cap was raised and the timed-out log remains.
+- The first actual 22:35:15 private capture was refused at the original
+  10-second common source lease, with no forecast or live configuration change.
+  The new point adapter had passed the full parent source/lock callback directly
+  into every original codec scalar check. Reuse the original `_SegmentedGuard`
+  cadence and original binding reader: every point retains local expiry, full
+  checks occur at least every 64 calls/5 ms, None-returning guards remain
+  unbatched, and terminal file custody follows the last callback. Twenty-one
+  raw/common capture checks pass after this correction; separately verify
+  terminal expiry/mutation and repeat genuine acquisition before claiming it.
