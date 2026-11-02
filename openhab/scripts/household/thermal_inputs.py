@@ -28,35 +28,43 @@ def shared_temperature_points(source, *, guard):
     No model mass initialization or new database query participates here.
     """
     import weather_temperature_source_segments as codec
+    from weather_temperature_segmented_binding import _SegmentedGuard
     from weather_temperature_sources import build_temperature_source,replay_temperature_source
     from weather_temperature_evidence import TemperaturePolicy
-    grid=codec.replay_shared_temperature_source(source,guard=guard)
+    # Use the original segmented adapter's bounded cadence: every codec point
+    # still checks local expiry, while full source/lock checks keep their
+    # original 64-call / 5-ms maximum interval. A None-returning guard remains
+    # unbatched. Running the full outer collector guard for every JSON scalar
+    # can otherwise exhaust the unchanged physical collection lease.
+    checked=_SegmentedGuard(guard)
+    grid=codec.replay_shared_temperature_source(source,guard=checked)
     manifest=codec._parse_manifest(source.manifest_bytes)
     context=manifest['context'];target=clock(context['targets'][-1])
     if clock(context['assessed_at'])!=target:
         raise ValueError('current shared query must end at its assessment cutoff')
     start=target-timedelta(seconds=120);rows=[];carry=None
     for index,descriptor in enumerate(manifest['segments']):
-        guard()
+        checked()
         if source._files:
             stored,_=codec._read_checked(source._files[index+1],codec.MAX_STORED_SEGMENT_BYTES,
-                guard,source._fingerprints[index+1])
+                checked,source._fingerprints[index+1])
         else:stored=source._chunks[index]
-        for row,_ in codec._decode_segment(stored,descriptor,manifest['context_sha256'],guard):
+        for row,_ in codec._decode_segment(stored,descriptor,manifest['context_sha256'],checked):
             at=clock(row[0])
             if at<start:carry=(at,row[1])
             else:rows.append((at,row[1]))
     if carry is not None:rows.insert(0,carry)
     packets={}
     for role,binding in context['contexts'].items():
-        guard()
+        checked()
         packet=build_temperature_source(rows=rows,targets=[target],assessed_at=target,
             stream=binding['stream'],policy=TemperaturePolicy(**binding['policy']),
             sensor_epoch=binding['sensor_epoch'])
         if canonical(replay_temperature_source(packet))!=canonical([grid[role][-1]]):
             raise ValueError('measured point differs from original shared history')
         packets[role]=packet
-    codec._verify_files(source._files,source._fingerprints,guard)
+    checked.finish()
+    codec._verify_files(source._files,source._fingerprints,checked.local)
     return packets
 
 
@@ -81,7 +89,7 @@ class SharedThermalCollection:
         from dataclasses import asdict
         from thermal_model.temperature_history import STREAMS
         from weather_temperature_reader import _utc
-        from weather_temperature_source_segments import read_shared_temperature_source
+        from weather_temperature_segmented_binding import read_shared_temperature_source
         cutoff=_utc(assessed_at)
         role=next((role for role,identity in STREAMS.items() if identity[0]==stream),None)
         if (role is None or list(map(_utc,targets))!=[cutoff] or

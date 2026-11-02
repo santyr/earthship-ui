@@ -121,3 +121,21 @@ def test_common_collector_uses_supplied_history_without_native_database_queries(
     assert {row['stream'] for row in calls}=={row[0] for row in STREAMS.values()}
     assert result['power_receipt']['snapshot']['domains']['energy']['charger_phase']['value']=='float'
     assert all(connection.closed for connection in connections)
+
+
+@pytest.mark.parametrize('damage',['expiry','mutation'])
+def test_projection_final_numeric_checkpoint_preserves_expiry_and_file_custody(tmp_path,monkeypatch,damage):
+    import weather_temperature_sources as points
+    source=codec.build_shared_temperature_source(**fixture.request([(fixture.AT,fixture.envelope(fixture.AT))]))
+    path,source=fixture.retain(codec,tmp_path/'raw',source)
+    calls=[];build=points.build_temperature_source
+    def packet(**kwargs):
+        value=build(**kwargs);calls.append(1);return value
+    monkeypatch.setattr(points,'build_temperature_source',packet)
+    def guard():
+        if len(calls)==3:
+            if damage=='expiry':return 0.
+            path.write_bytes(path.read_bytes()+b' ')
+        return 6.
+    with pytest.raises(ValueError):shared_temperature_points(source,guard=guard)
+    assert len(calls)==3
