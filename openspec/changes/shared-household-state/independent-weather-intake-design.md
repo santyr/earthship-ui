@@ -54,3 +54,43 @@ pins with the registered fitted artifacts unchanged, exercise retained original
 replay and guard failure/recovery, prove ordinary partial-domain publication,
 and complete the remaining full-plan acceptance. Do not close S08 or the full
 plan from the new preparation API or synthetic tests.
+
+## Retained input and original custody contracts
+
+The next source implementation retains a frozen capsule as a generic immutable
+weather blob in the existing shared store. It uses the publication lock, object
+count and byte quota; it creates neither a forecast pointer nor another store.
+Retention must finish before issue. Its versioned receipt records actual
+readback time and file device/inode/size/mtime/ctime. File times must precede the
+receipt and issue, and later reads must match the original file signature.
+Publication refuses missing or changed retained inputs rather than creating
+them after issue. A missed deadline may leave an uncommitted immutable original;
+it never returns a successful receipt or authorizes collection of that original.
+
+Private weather-original v2 replaces the thermal-plan reference with the source
+receipt, exact typed input snapshot, frozen inputs and their retention receipt.
+The typed snapshot is rederived from the original legacy interpretation with its
+original known-at clock. Existing physical temperature fields keep their missing
+physical event time. The local weather model can separately use the existing
+receipt-based `OriginContext`, bound to the original native query, persistence
+row, receiver metadata, hardware epoch and original acquisition completion.
+Unused temperature context is not parsed to decide independent wind/weather
+availability. Qualifying the actual original producer/decoder remains the
+coordinator's gate, not a claim inferred from matching checksums.
+
+Private storage capsule v3 permits the source-receipt, input-snapshot and whole
+frozen-input blob references. The last reference reuses the pre-issue blob
+literally. The old original v1 and storage v1/v2 paths remain supported. Archive
+catalog/dependency resolution recognizes v3 and the same existing aggregate
+bounds; numerical replay remains explicit and separate from custody validation.
+The public state and forecast bundle schemas do not change.
+
+Software checks publish a private geometry-unavailable weather-only bundle and
+confirm its exact committed bytes through the existing publication mechanism.
+That is not permission to mix old energy products into a new weather issue or
+to declare independently capable PV unavailable. The actual coordinator must
+compute every capable domain from the frozen dependency set, expose explicit
+missing-dependency status, preserve the earlier archived issue, and continue
+fast source-only updates independently of numerical work. Cold packaging,
+compatible selected configuration, genuine-input qualification, recovery and
+ordinary operation remain separate, unfinished gates.

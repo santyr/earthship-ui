@@ -13,18 +13,200 @@ from household_observation import _private_file,_directory
 
 MAX_ORIGINAL=16*1024**2
 FIELDS=set('schema evidence_id weather_id input_snapshot_id plan_receipt_sha256 native_forecast provider production production_available_by configuration_originals configuration_sha256s numerical_policy runtime_manifest automatic_actuation'.split())
+FIELDS_V2=(FIELDS-{'plan_receipt_sha256'})|{'source_receipt_sha256','source_receipt','input_snapshot','frozen_inputs','input_retention'}
+
+
+def _input_blob_signature(path):
+    info=Path(path).lstat()
+    return [info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns]
+
+
+def validate_input_retention(reference,frozen):
+    value=frozen.to_dict()
+    if (not isinstance(reference,dict) or set(reference)!=set('schema inputs_id blob_sha256 blob_signature retained_at receipt_id'.split()) or
+            reference['schema']!='earthship-retained-weather-inputs/v1' or
+            reference['receipt_id']!=identity({k:v for k,v in reference.items() if k!='receipt_id'}) or
+            reference['inputs_id']!=value['inputs_id'] or reference['blob_sha256']!=sha256(frozen.content).hexdigest()):
+        raise ValueError('original retained weather inputs receipt differs')
+    if not clock(value['captured_at'])<=clock(reference['retained_at'])<=clock(value['native_forecast']['origin']):
+        raise ValueError('weather inputs were not retained before issue')
+    signature=reference['blob_signature']
+    if not isinstance(signature,list) or len(signature)!=5 or any(type(v) is not int or v<0 for v in signature):
+        raise ValueError('original retained blob signature required')
+    if max(signature[-2:])>int(clock(reference['retained_at']).timestamp()*1_000_000_000):
+        raise ValueError('weather input file was created or changed after retention receipt')
+    return reference
+
+
+def retain_weather_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*1024**2):
+    """Retain pre-issue inputs under the existing publication lock and quota.
+
+    No pointer, source selection or inference runs here. The returned receipt
+    records actual immutable readback, independently of input acquisition time.
+    """
+    from .cycle_weather import FrozenWeatherInputs
+    from .weather_blob_storage import _pack
+    if not isinstance(frozen,FrozenWeatherInputs):raise ValueError('original frozen weather inputs required')
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
+    value=frozen.to_dict();origin=clock(value['native_forecast']['origin'])
+    def check():
+        guard()
+        if not clock(value['captured_at'])<=clock(clock_now().isoformat())<=origin:raise ValueError('pre-issue weather retention opportunity elapsed or future')
+    check();pin=sha256(frozen.content).hexdigest()
+    encoded=canonical(dict(schema='earthship-weather-original-blob/v1',bytes_sha256=pin,
+        uncompressed_bytes=len(frozen.content),gzip_base64=_pack(frozen.content)))
+    if len(encoded)>MAX_ORIGINAL:raise ValueError('bounded weather input blob required')
+    root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
+    blobs=root/'weather-blobs';blobs.mkdir(mode=0o700,exist_ok=True);_directory(blobs)
+    fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
+        recover_pending_links(blobs,maximum=MAX_ORIGINAL)
+        target=blobs/(pin+'.json')
+        try:old=_private_file(target,MAX_ORIGINAL)[0]
+        except FileNotFoundError:old=None
+        if old is not None and old!=encoded:raise ValueError('immutable weather input blob differs')
+        additional=0 if old is not None else len(encoded)
+        if sum(size for _,size in archive_inventory(root,reserve=int(old is None)))+additional>maximum_store_bytes:
+            raise ValueError('state retention budget exhausted; retain replay originals')
+        check();retain_under_lock(target,encoded);check()
+        if _private_file(target,MAX_ORIGINAL)[0]!=encoded:raise ValueError('weather input readback differs')
+        reference=dict(schema='earthship-retained-weather-inputs/v1',inputs_id=value['inputs_id'],
+            blob_sha256=pin,blob_signature=_input_blob_signature(target),retained_at=clock_now().isoformat())
+        reference['receipt_id']=identity(reference);validate_input_retention(reference,frozen);check()
+        return reference
+    finally:os.close(fd)
+
+
+def read_weather_inputs(store,reference):
+    from .cycle_weather import FrozenWeatherInputs
+    from .weather_blob_storage import _unpack
+    if not isinstance(reference,dict) or not isinstance(reference.get('blob_sha256'),str) or not DIGEST.fullmatch(reference['blob_sha256']):
+        raise ValueError('original weather input blob reference required')
+    pin=reference['blob_sha256'];path=Path(store)/'weather-blobs'/(pin+'.json')
+    before=_input_blob_signature(path);blob=loads(_private_file(path,MAX_ORIGINAL)[0])
+    if before!=_input_blob_signature(path) or before!=reference.get('blob_signature'):raise ValueError('retained weather input file changed')
+    if (not isinstance(blob,dict) or set(blob)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()) or
+            blob['schema']!='earthship-weather-original-blob/v1' or blob['bytes_sha256']!=pin or
+            type(blob['uncompressed_bytes']) is not int or not 1<=blob['uncompressed_bytes']<=MAX_ORIGINAL):
+        raise ValueError('original weather input blob differs')
+    raw=_unpack(blob['gzip_base64'])
+    if len(raw)!=blob['uncompressed_bytes'] or sha256(raw).hexdigest()!=pin:raise ValueError('original weather input bytes differ')
+    frozen=FrozenWeatherInputs(raw);validate_input_retention(reference,frozen)
+    return frozen
+
+
+def source_temperature_contexts(receipt):
+    """Reuse the retained native query; never substitute storage for event time.
+
+    The existing temperature model's context uses explicitly named receipt
+    metadata. Physical measurement fields still retain observed_at=None.
+    The source consumer must qualify the original decoder before publication.
+    """
+    try:return _source_temperature_contexts(receipt)
+    except (KeyError,TypeError,AttributeError,IndexError) as error:
+        raise ValueError('malformed original outdoor receipt context') from error
+
+
+def _source_temperature_contexts(receipt):
+    from weather_learning.probabilistic_issue import temperature_context
+    refrow=receipt['snapshot']['domains'].get('weather',{}).get('outdoor_temperature')
+    if refrow is None or refrow.get('value') is None or refrow.get('reason') is not None:return {}
+    ref=refrow.get('evidence')
+    if ref is None or ref.get('quality')!='qualified' or len(ref.get('parent_digests',[]))!=1:return {}
+    sources=receipt['inputs']['bundle']['base_inputs']['sources']
+    originals=[s for s in sources if s['kind']=='native_temperature' and s['source_role']=='outdoor_temperature']
+    if len(originals)!=1:raise ValueError('one original outdoor query required')
+    original=originals[0]
+    if (original['source_identity']!='Weather_Temperature_Evidence_JSON:outdoor' or
+            ref['source_identity']!=original['source_identity'] or original['expected_epoch']!=ref['hardware_epoch'] or
+            original['expected_sha256']!=ref['digest'] or not isinstance(original['raw'],str) or
+            sha256(original['raw'].encode()).hexdigest()!=original['expected_sha256']):
+        raise ValueError('original outdoor query digest differs')
+    query=loads(original['raw'])
+    from daily_temperature_runtime import SOURCE_POLICY
+    if (query.get('schema')!='earthship-native-temperature-query-sources/v1' or query.get('release_authority') is not False or
+            query.get('stream')!='outdoor' or query.get('policy')!=SOURCE_POLICY or query.get('sensor_epoch')!=ref['hardware_epoch'] or
+            len(query.get('targets',[]))!=1):raise ValueError('original outdoor target required')
+    originals=[raw for at,raw in query.get('native_rows',[]) if at==ref['available_at'] and isinstance(raw,str)
+        and sha256(raw.encode()).hexdigest()==ref['parent_digests'][0]]
+    if len(originals)!=1:raise ValueError('original outdoor persistence row differs')
+    envelope=loads(originals[0]);record=envelope.get('records',{}).get('outdoor',{})
+    if (envelope.get('version')!=2 or envelope.get('streamEpoch')!=ref['source_epoch'] or
+            record.get('version')!=2 or record.get('streamEpoch')!=ref['source_epoch'] or
+            record.get('sensorEpoch')!=ref['hardware_epoch'] or record.get('model')!=SOURCE_POLICY['model'] or
+            record.get('sensorId')!=SOURCE_POLICY['sensor_id'] or record.get('field')!='tempf' or
+            record.get('status')!='valid' or record.get('reason')!='accepted' or
+            record.get('recordedAt')!=ref['received_at'] or record.get('receivedAt')!=ref['received_at'] or
+            record.get('validUntil')!=ref['valid_until'] or record.get('temperatureF')!=refrow['value']):
+        raise ValueError('original outdoor receipt metadata differs')
+    metadata=dict(temperatureF=refrow['value'],receivedAt=ref['received_at'],storedAt=ref['available_at'],
+        validUntil=ref['valid_until'],streamEpoch=ref['source_epoch'],sensorEpoch=ref['hardware_epoch'],
+        snapshotSha256=ref['parent_digests'][0],receiptVersion=2)
+    acquired=clock(receipt['inputs']['bundle']['base_inputs']['created_at'])
+    return {'temperature':temperature_context(metadata,sampled_at=clock(query['targets'][0]),
+        acquired_at=acquired,sensor_epoch=ref['hardware_epoch'])}
+
+
+def validate_independent_inputs(value):
+    """Bind original receipt interpretation and context; no decoder inference."""
+    try:return _validate_independent_inputs(value)
+    except (KeyError,TypeError,AttributeError,IndexError) as error:
+        raise ValueError('malformed independent weather input custody') from error
+
+
+def _validate_independent_inputs(value):
+    from .cycle_weather import FrozenWeatherInputs
+    from .state_fields import restore_shared_snapshot
+    from .state_sources import snapshot_from_legacy
+    from .power_snapshot import RECEIPT_FIELDS,MAX_BYTES
+    original_frozen=FrozenWeatherInputs(canonical(value['frozen_inputs']));frozen=original_frozen.to_dict()
+    validate_input_retention(value['input_retention'],original_frozen)
+    receipt=value['source_receipt'];snapshot=value['input_snapshot']
+    if (not isinstance(receipt,dict) or set(receipt)!=RECEIPT_FIELDS or
+            receipt['schema']!='earthship-household-power-snapshot-receipt/v1' or receipt['automatic_actuation'] is not False or
+            len(canonical(receipt))>MAX_BYTES or
+            receipt['receipt_sha256']!=identity({k:v for k,v in receipt.items() if k!='receipt_sha256'})):
+        raise ValueError('original independent source receipt required')
+    if any(frozen[k]!=value[k] for k in ('input_snapshot_id','source_receipt_sha256','native_forecast','provider')):
+        raise ValueError('frozen weather original dependencies differ')
+    if receipt['receipt_sha256']!=value['source_receipt_sha256']:raise ValueError('independent source receipt identity differs')
+    if value['production_available_by']!=frozen['inputs_available_by']:raise ValueError('independent input cutoff differs')
+    if snapshot['snapshot_id']!=value['input_snapshot_id']:raise ValueError('original independent snapshot identity differs')
+    restore_shared_snapshot(snapshot)
+    if not clock(snapshot['as_of'])<=clock(snapshot['known_at'])<=clock(frozen['captured_at']):raise ValueError('independent snapshot unavailable before freeze')
+    rebuilt=snapshot_from_legacy(receipt['snapshot'],known_at=snapshot['known_at'],code_revision=snapshot['code_revision'],
+        include_unavailable=True,source_only=True).to_dict()
+    if rebuilt!=snapshot:raise ValueError('independent source snapshot interpretation differs')
+    # Explicit omission is the existing named raw fallback, never a fabricated
+    # successful local measurement. Supplied contexts must match the originals.
+    if frozen['origin_contexts']:
+        expected={k:v.to_dict() for k,v in source_temperature_contexts(receipt).items()}
+        if any(expected.get(k)!=v for k,v in frozen['origin_contexts'].items()):raise ValueError('independent temperature context differs from source receipt')
+    authority=frozen['authority']
+    if (authority['configuration_sha256s']!=value['configuration_sha256s'] or
+            authority['runtime_manifest']!=value['runtime_manifest']):raise ValueError('independent weather authority differs')
+    models=value['production']['model_originals'];admissions=value['production']['admissions']
+    actual={(pin,admissions[pin]['admission_sha256']) for pin in models}
+    if len(authority['models'])!=len(actual) or actual!={(m['bundle_sha256'],m['admission_sha256']) for m in authority['models']}:
+        raise ValueError('independent selected model membership differs')
+    original_contexts=value['production']['origin_contexts']
+    if {k:v for k,v in original_contexts.items() if k!='wind'}!=frozen['origin_contexts']:
+        raise ValueError('independent production context differs')
 
 
 def validate_weather_original(value,weather):
     from .weather_view import build_weather_view
     from weather_learning.provider import ProviderSnapshot
     from weather_learning.production_forecast import ProductionForecast
-    if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!='earthship-cycle-weather-original/v1' or
+    independent=isinstance(value,dict) and value.get('schema')=='earthship-cycle-weather-original/v2'
+    parent_key='source_receipt_sha256' if independent else 'plan_receipt_sha256'
+    if (not isinstance(value,dict) or set(value)!=(FIELDS_V2 if independent else FIELDS) or value['schema'] not in ('earthship-cycle-weather-original/v1','earthship-cycle-weather-original/v2') or
             len(canonical(value))>MAX_ORIGINAL or value['automatic_actuation'] is not False or
             identity({k:v for k,v in value.items() if k!='evidence_id'})!=value['evidence_id'] or
             any(value[k]!=weather[k] for k in ('weather_id','input_snapshot_id'))):
         raise ValueError('original shared weather custody differs')
-    if any(not isinstance(value[k],str) or not DIGEST.fullmatch(value[k]) for k in ('evidence_id','weather_id','input_snapshot_id','plan_receipt_sha256')):
+    if any(not isinstance(value[k],str) or not DIGEST.fullmatch(value[k]) for k in ('evidence_id','weather_id','input_snapshot_id',parent_key)):
         raise ValueError('original weather dependency identities required')
     originals=value['configuration_originals'];pins=value['configuration_sha256s']
     if not isinstance(originals,dict) or not isinstance(pins,dict) or len(originals)!=3 or set(originals)!=set(pins):raise ValueError('three exact selected configuration originals required')
@@ -62,6 +244,12 @@ def validate_weather_original(value,weather):
                 identity({k:v for k,v in admission.items() if k!='admission_sha256'})!=m['admission_sha256'] or admission['model_sha256']!=m['model_sha256'] or
                 body['policy_sha256']!=policy['policy_sha256'] or admission['training_policy_sha256']!=policy['policy_sha256']):
             raise ValueError('original registered production model or admission differs')
+    if independent:
+        validate_independent_inputs(value)
+        if value['frozen_inputs']['authority']['selected_profile_sha256']!=config['selected_profile_sha256']:
+            raise ValueError('independent selected profile differs')
+        if value['frozen_inputs']['authority']['models']!=[dict(bundle_sha256=m['bundle_sha256'],admission_sha256=m['admission_sha256']) for m in profile['models']]:
+            raise ValueError('independent selected model order differs')
     p=object.__new__(ProviderSnapshot);object.__setattr__(p,'_raw',canonical(provider))
     model=object.__new__(ProductionForecast);object.__setattr__(model,'_raw',canonical(product))
     rebuilt=build_weather_view(provider=p,native_forecast=value['native_forecast'],production=model,
@@ -105,7 +293,7 @@ def encode_weather_original(value,weather):
 
 def read_weather_original(root,weather):
     raw=_private_file(Path(root)/'weather-originals'/(weather['weather_id']+'.json'),MAX_ORIGINAL)[0];v=loads(raw)
-    if isinstance(v,dict) and v.get('schema')=='earthship-cycle-weather-capsule/v2':
+    if isinstance(v,dict) and v.get('schema') in ('earthship-cycle-weather-capsule/v2','earthship-cycle-weather-capsule/v3'):
         from .weather_blob_storage import decode
         if v.get('weather_id')!=weather['weather_id']:raise ValueError('original weather capsule differs')
         value=decode(v,lambda pin:_private_file(Path(root)/'weather-blobs'/(pin+'.json'),MAX_ORIGINAL)[0])

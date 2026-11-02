@@ -255,6 +255,30 @@ class CycleWeather:
         self._prepared_inputs=loads(canonical(prepared))
         return loads(canonical(prepared))
 
+    def original_inputs(self,frozen,prepared,*,input_snapshot,source_receipt,input_retention):
+        """Build original custody for this owner's independent preparation.
+
+        This neither writes storage nor confirms a publication. The common
+        writer retains and publishes it only after its source replay/lease gate.
+        """
+        from .weather_originals import validate_weather_original
+        if not isinstance(frozen,FrozenWeatherInputs):raise ValueError('original frozen weather inputs required')
+        self.verify();value=frozen.to_dict()
+        if not isinstance(prepared,dict) or prepared!=getattr(self,'_prepared_inputs',None) or prepared['inputs_id']!=value['inputs_id']:
+            raise ValueError('this owner original weather preparation required')
+        view=prepared['weather']
+        evidence=dict(schema='earthship-cycle-weather-original/v2',weather_id=view['weather_id'],
+            input_snapshot_id=value['input_snapshot_id'],source_receipt_sha256=value['source_receipt_sha256'],
+            source_receipt=source_receipt,input_snapshot=input_snapshot,frozen_inputs=value,input_retention=input_retention,
+            native_forecast=value['native_forecast'],provider=value['provider'],production=prepared['production'],
+            production_available_by=value['inputs_available_by'],
+            configuration_originals={str(p):original[0].decode() for p,(original,_) in self.files.items()},
+            configuration_sha256s={str(p):sha256(original[0]).hexdigest() for p,(original,_) in self.files.items()},
+            numerical_policy=self.owner.policy,runtime_manifest=cycle_weather_runtime(),automatic_actuation=False)
+        evidence['evidence_id']=identity(evidence)
+        validate_weather_original(evidence,view);self.verify()
+        return loads(canonical(evidence))
+
     def prepare(self,record,*,producer_revision):
         self.verify();doc=record['inputs']['snapshot']
         context=record['inputs']['source_contexts'][doc['snapshot_id']]['weather_inputs']
