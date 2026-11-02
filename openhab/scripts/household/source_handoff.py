@@ -43,6 +43,9 @@ class FrozenForecastIntake:
                 value['inputs_id']!=identity({k:v for k,v in value.items() if k!='inputs_id'})):
             raise ValueError('closed original forecast intake required')
         handoff=validate(value['handoff']);native=value['native_forecast'];captured=clock(value['captured_at'])
+        load=handoff['sources']['ac_load_source']
+        if load is not None and clock(load['available_at'])>clock(handoff['sources']['captured_at']):
+            raise ValueError('original demand model unavailable at source capture')
         if (not isinstance(native,dict) or
                 not DIGEST.fullmatch(native['forecast_sha256']) or native['origin']!=handoff['sources']['issue'] or
                 not clock(handoff['published_at'])<=captured<=clock(native['origin'])):

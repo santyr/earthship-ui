@@ -118,12 +118,19 @@ def test_changed_selected_model_authority_cannot_replace_frozen_selection(cycle)
     assert cycle.calls==[]
 
 
-def test_guard_refusal_aborts_and_cached_result_cannot_renew_opportunity(cycle):
+def test_guard_refusal_aborts_and_cannot_be_cleared_in_the_same_owner(cycle):
     frozen=cycle.owner.capture_inputs(**cycle.arguments);cycle.now[0]=NOW
     cycle.fault[0]=True
     with pytest.raises(ValueError,match='source changed'):cycle.owner.prepare_inputs(frozen)
     assert cycle.calls==[]
-    cycle.fault[0]=False;prepared=cycle.owner.prepare_inputs(frozen)
+    cycle.fault[0]=False
+    with pytest.raises(ValueError,match='source changed'):cycle.owner.prepare_inputs(frozen)
+    assert cycle.calls==[]
+
+
+def test_cached_result_cannot_renew_opportunity(cycle):
+    frozen=cycle.owner.capture_inputs(**cycle.arguments);cycle.now[0]=NOW
+    prepared=cycle.owner.prepare_inputs(frozen)
     cycle.now[0]=NOW+timedelta(seconds=85)
     with pytest.raises(ValueError,match='opportunity'):cycle.owner.prepare_inputs(frozen)
     assert cycle.calls==['inference'] and prepared['weather']['computed_at']==NOW.isoformat()

@@ -1,0 +1,184 @@
+"""Actual kernels after retained-input/source gates; native admission is synthetic."""
+from datetime import datetime,timedelta
+from pathlib import Path
+from hashlib import sha256
+from types import SimpleNamespace
+import pytest
+from test_production_pv_runtime import owner_files
+from test_household_independent_component_energy import supported_inputs
+from test_household_forecast_intake import intake
+from household.codec import canonical,identity
+from household.forecast_graph import ForecastOpportunity
+from household.source_handoff_worker import ForecastIntakePreparation,QualifiedForecastIntake,capture_forecast_inputs,consume
+from test_independent_weather_custody import retained_weather,serving,selected
+
+
+def geometry(c):
+    from test_native_calendar_geometry import packet,PRODUCER
+    from site_daylight import CALENDAR_SCHEMA
+    from zoneinfo import ZoneInfo
+    zone=ZoneInfo('America/Denver');at=c.now[0];origin=c.origin
+    first=origin.astimezone(zone).date();last=(origin+timedelta(hours=24)).astimezone(zone).date()
+    root=c.store.parent/'geometry';root.mkdir(mode=0o700)
+    refs=[]
+    for i in range((last-first).days+1):
+        day=(first+timedelta(days=i)).isoformat();series=packet(day,now=at);body=series.to_dict()
+        value=dict(schema=CALENDAR_SCHEMA,day=day,artifact_sha256='a'*64,runtime_sha256='b'*64,producer_sources=PRODUCER,
+            geometry=body,geometry_sha256=series.sha256,geometry_bytes_sha256=sha256(canonical(body)).hexdigest(),prepared_at=at.isoformat(),custody_kind='native_prepared')
+        value['preparation_sha256']=identity(value);raw=canonical(value);path=root/(day+'.json');path.write_bytes(raw);path.chmod(0o600)
+        refs.append(dict(day=day,path=str(path),original_file_sha256=sha256(raw).hexdigest(),preparation_sha256=value['preparation_sha256'],
+            geometry_sha256=series.sha256,geometry_bytes_sha256=value['geometry_bytes_sha256'],requested_at=body['request']['requested_at'],
+            available_at=series.descriptor()['available_at'],prepared_at=value['prepared_at']))
+    source=dict(schema='earthship-selected-native-calendar-input/v1',requested_at=at.isoformat(),selection=c.document['producer'],
+        cycle_sha256='c'*64,config_path=str(c.store.parent/'native-config'),config_sha256='d'*64,artifact_sha256='a'*64,
+        runtime_sha256='b'*64,producer_sources=PRODUCER,packets=refs,automatic_actuation=False)
+    source['source_id']=identity(source);return dict(source=source)
+
+
+def consumer(c,session,capture,monkeypatch,*,events=None,after_publication=None,decoder_failure=False):
+    import household.source_handoff_worker as worker
+    import household.power_snapshot as decoder
+    import household.state_publication as publication
+    events=events if events is not None else []
+    monkeypatch.setattr(worker,'verified_runtime',lambda *a,**kw:c.document['sources']['power_receipt']['runtime_manifest'])
+    monkeypatch.setattr(worker,'verify_runtime_files',lambda *a,**kw:None)
+    decode=decoder.replay_power_snapshot
+    def replay(*a,**kw):
+        events.append('decode')
+        if decoder_failure:raise ValueError('original decoder refused')
+        return decode(*a,**kw)
+    monkeypatch.setattr(decoder,'replay_power_snapshot',replay)
+    publish=publication.publish_household_state
+    def commit(*a,**kw):
+        result=publish(*a,**kw);events.append('physical_publication');c.now[0]=c.origin+timedelta(seconds=1)
+        if after_publication is not None:after_publication()
+        return result
+    monkeypatch.setattr(publication,'publish_household_state',commit)
+    return consume(store=c.source,selected=c.document['producer'],shared_state_store=c.store,producer_revision='e'*40,
+        maximum_store_bytes=16*1024**2,history_store=None,project_openhab=False,clock_now=c.args['clock_now'],guard=session.publication_owner.verify,
+        capture_inputs=capture,preparation=session)
+
+
+@pytest.fixture
+def energy_case(supported_inputs,tmp_path,monkeypatch):
+    from weather_learning.native_forecast import make_native_component_forecast,_snapshot,_decode
+    from weather_learning.config import Site
+    from test_household_power_flows import declaration
+    owner,load,issue,native=supported_inputs
+    native=make_native_component_forecast(_snapshot(_decode(native['source_original'])),origin=issue,available_by=issue-timedelta(seconds=1),horizon_hours=24,site=Site(**native['site']))
+    c=intake(tmp_path,monkeypatch,native=native,source_overrides=dict(ac_load_source=load,load_topology_source=declaration(issue)))
+    owner.clock=c.args['clock_now'];common=ForecastOpportunity(clock=c.args['clock_now'],guard=lambda:None)
+    session=ForecastIntakePreparation(publication_owner=common,clock_now=c.args['clock_now']);calendar=geometry(c)
+    def capture(item):
+        captured=capture_forecast_inputs(item,**(c.args|dict(component_owner=owner,calendar=calendar)))
+        session.adopt(captured,component_owner=owner,weather_owner=None)
+        return captured
+    return SimpleNamespace(c=c,owner=owner,session=session,capture=capture)
+
+
+def test_qualification_is_not_a_caller_boolean_and_unqualified_inputs_cannot_run(energy_case):
+    case=energy_case
+    with pytest.raises(TypeError):QualifiedForecastIntake()
+    with pytest.raises(ValueError):case.session.prepare(True)
+    assert case.session.prepared is None and case.session.publication_owner.numerical_cache=={}
+
+
+def test_real_admitted_demand_source_cannot_enter_an_earlier_capture(supported_inputs,tmp_path,monkeypatch):
+    from weather_learning.native_forecast import make_native_component_forecast,_snapshot,_decode
+    from weather_learning.config import Site
+    _,load,issue,native=supported_inputs
+    forcing=make_native_component_forecast(_snapshot(_decode(native['source_original'])),origin=issue,
+        available_by=issue-timedelta(minutes=3),horizon_hours=24,site=Site(**native['site']))
+    c=intake(tmp_path,monkeypatch,native=forcing,source_at=issue-timedelta(minutes=2),source_overrides=dict(ac_load_source=load))
+    with pytest.raises(ValueError,match='demand model unavailable at source capture'):
+        capture_forecast_inputs(c.item,**c.args)
+    assert not (c.store/'current.json').exists()
+
+
+def test_actual_demand_pv_storage_wait_for_original_decode_and_physical_commit(energy_case,monkeypatch):
+    import household_ac_load_model as load
+    case=energy_case;events=[];project=case.owner.project;demand=load.project_load
+    def pv(**kw):events.append('pv');return project(**kw)
+    def ac(*a,**kw):events.append('load');return demand(*a,**kw)
+    monkeypatch.setattr(case.owner,'project',pv);monkeypatch.setattr(load,'project_load',ac)
+    def capture(item):events.append('capture');return case.capture(item)
+    result=consumer(case.c,case.session,capture,monkeypatch,events=events)
+    assert events[:3]==['capture','decode','physical_publication']
+    assert events.count('pv')==events.count('load')==1
+    assert result['independent_forecast_preparation']['status']=='prepared'
+    assert result['models_executed'] is True and result['forecast_reissued'] is False
+    value=case.session.prepared;asserted={p['target']:p for p in case.session.bundle['products']}
+    assert {'potential_pv','household_demand','reported_soc','captured_pv'}<=set(asserted)
+    assert sum(r['value'] for r in asserted['household_demand']['intervals'])==value['energy']['load_forecast']['total_ac_kwh']
+    assert value['source_qualification']['source_receipt_sha256']==case.c.document['sources']['power_receipt']['receipt_sha256']
+    assert result['independent_forecast_preparation']['forecast_published'] is False
+    from household.state_publication import read_current
+    assert read_current(case.c.store)['forecast'] is None
+    before=case.session.prepared;bundle=case.session.bundle;calls=list(events)
+    case.c.now[0]+=timedelta(seconds=1)
+    assert case.session.prepare(case.session._qualified)==before
+    assert case.session.bundle==bundle and events==calls
+
+
+def test_failed_original_decode_never_runs_any_model(energy_case,monkeypatch):
+    case=energy_case
+    def forbidden(**kw):pytest.fail('model before original decoding succeeded')
+    monkeypatch.setattr(case.owner,'project',forbidden)
+    with pytest.raises(ValueError,match='original decoder refused'):
+        consumer(case.c,case.session,case.capture,monkeypatch,decoder_failure=True)
+    assert case.session.prepared is None and not (case.c.store/'current.json').exists()
+
+
+def test_post_capture_model_change_preserves_confirmed_physical_publication(energy_case,monkeypatch):
+    case=energy_case
+    result=consumer(case.c,case.session,case.capture,monkeypatch,
+        after_publication=lambda:case.owner.path.write_bytes(case.owner.raw+b'\n'))
+    assert result['status']=='source_state_published' and result['production_states_written'] is True
+    assert result['independent_forecast_preparation']['status']=='failed_after_source_publication'
+    assert result['forecast_reissued'] is False and case.session.prepared is None
+    from household.state_publication import read_current
+    assert read_current(case.c.store)['forecast'] is None
+
+
+@pytest.mark.parametrize('failure',[None,'numerical','authority','cycle_authority','source_authority'])
+def test_retained_weather_prepares_without_archive_reads_and_preserves_refusals(retained_weather,tmp_path,monkeypatch,failure):
+    retained=retained_weather;owner=retained['owner'];native=retained['frozen'].to_dict()['native_forecast']
+    c=intake(tmp_path,monkeypatch,native=native,source_overrides=dict(power_receipt=retained['receipt']))
+    c.args['producer_revision']=retained['snapshot']['code_revision']
+    owner.clock=c.args['clock_now'];owner.owner.clock=owner.clock
+    session=ForecastIntakePreparation(publication_owner=ForecastOpportunity(clock=owner.clock,guard=lambda:None),clock_now=owner.clock)
+    def forbidden(*args,**kwargs):pytest.fail('mutable archive read after original input capture')
+    def capture(item):
+        try:captured=capture_forecast_inputs(item,**(c.args|dict(weather_owner=owner)))
+        except (OSError,ValueError,TimeoutError) as error:raise AssertionError('weather fixture must pass pre-issue capture') from error
+        session.adopt(captured,weather_owner=owner,component_owner=None)
+        monkeypatch.setattr(owner.archive,'read',forbidden)
+        monkeypatch.setattr(owner.archive,'eligible_snapshot',forbidden)
+        if failure=='numerical':
+            def prepare(*a,**kw):raise ArithmeticError('local weather calculation failed')
+            monkeypatch.setattr(owner,'prepare_inputs',prepare)
+        elif failure in ('authority','cycle_authority','source_authority'):
+            error=ValueError('one shot selected weather authority refusal');calls=[]
+            def guard():
+                calls.append(True)
+                if len(calls)==1:raise error
+            prepare=owner.owner.prepare if failure=='source_authority' else owner.prepare_inputs
+            def failed_prepare(*a,**kw):
+                if failure=='authority':owner.owner.guard=guard
+                else:owner.guard=guard
+                return prepare(*a,**kw)
+            if failure=='source_authority':monkeypatch.setattr(owner.owner,'prepare',failed_prepare)
+            else:monkeypatch.setattr(owner,'prepare_inputs',failed_prepare)
+        return captured
+    result=consumer(c,session,capture,monkeypatch)
+    status=result['independent_forecast_preparation']['status']
+    assert result['production_states_written'] is True
+    if failure in ('authority','cycle_authority','source_authority'):
+        assert status=='failed_after_source_publication' and session.prepared is None
+    else:
+        assert status=='prepared'
+        assert session.prepared['weather_status']['available'] is (failure is None)
+        if failure is None:
+            assert session.weather_evidence['schema']=='earthship-cycle-weather-original/v2'
+            assert session.bundle['weather']==session.prepared['weather']
+        else:assert session.weather_evidence is None

@@ -1,12 +1,167 @@
-"""Source-only mode of the existing component writer; no model execution."""
+"""Original source intake and optional qualified forecast preparation."""
 from datetime import timedelta
 import time
 from .state_fields import clock
 from .source_handoff import read, unchanged, lease, ExecutionRuntimeMismatch, verified_runtime, verify_runtime_files, source_snapshot
 
 
+class QualifiedForecastIntake:
+    """Consumer-created source qualification, never a caller-supplied boolean."""
+    __slots__=('_frozen','_reference','_source_check','_full_check','_evidence','_store')
+    def __init__(self,*a,**kw):raise TypeError('only the source consumer can qualify forecast intake')
+    def __setattr__(self,*a):raise AttributeError('immutable source qualification')
+
+    @property
+    def frozen(self):return self._frozen
+
+    @property
+    def reference(self):
+        from .codec import loads
+        return loads(self._reference)
+
+    def evidence(self):
+        from .codec import loads
+        return loads(self._evidence)
+
+    def verify_source(self):
+        from pathlib import Path
+        from .weather_originals import _input_blob_signature
+        self._source_check()
+        value=self._frozen.to_dict();refs=[self.reference]
+        if value['weather_retention'] is not None:refs.append(value['weather_retention'])
+        for ref in refs:
+            if _input_blob_signature(Path(self._store)/'weather-blobs'/(ref['blob_sha256']+'.json'))!=ref['blob_signature']:
+                raise ValueError('qualified pre-issue inputs changed')
+        return True
+
+    def verify(self):
+        self._full_check();return self.verify_source()
+
+
+def _qualified_intake(frozen,reference,*,store,snapshot,runtime,original_replay,source_check,full_check,now):
+    from .codec import canonical,identity
+    from .weather_originals import read_forecast_inputs
+    if read_forecast_inputs(store,reference).content!=frozen.content:raise ValueError('qualified retained intake differs')
+    value=object.__new__(QualifiedForecastIntake)
+    for key,content in dict(_frozen=frozen,_reference=canonical(reference),_store=store,_source_check=source_check,_full_check=full_check).items():
+        object.__setattr__(value,key,content)
+    body=frozen.to_dict();receipt=body['handoff']['sources']['power_receipt']
+    evidence=dict(schema='earthship-qualified-forecast-intake/v1',inputs_id=body['inputs_id'],input_retention=reference,
+        handoff_id=body['handoff']['handoff_id'],source_receipt_sha256=receipt['receipt_sha256'],
+        decoded_snapshot_id=snapshot.snapshot_id,runtime_manifest=runtime,qualified_at=now,
+        original_replay=None if original_replay is None else original_replay.evidence(),automatic_actuation=False)
+    evidence['qualification_id']=identity(evidence);object.__setattr__(value,'_evidence',canonical(evidence));value.verify()
+    return value
+
+
+class ForecastIntakePreparation:
+    """One existing writer opportunity over pre-issue selections and originals."""
+    def __init__(self,*,publication_owner,clock_now):
+        from .forecast_graph import ForecastOpportunity
+        if not isinstance(publication_owner,ForecastOpportunity):raise ValueError('common forecast opportunity required')
+        self.publication_owner=publication_owner;self.clock=clock_now;self._capture=None;self._selections={}
+        self._prepared=None;self._bundle=None;self._weather_evidence=None;self._qualified=None
+
+    def capture(self,item,**arguments):
+        if self._capture is not None:
+            if self._capture[0].to_dict()['handoff']!=item['document']:raise ValueError('one original forecast intake required')
+            return self._capture
+        self._capture=capture_selected_inputs(item,selection_context=self._selections,**arguments)
+        return self._capture
+
+    def adopt(self,captured,*,weather_owner,component_owner,verify_bindings=lambda:None):
+        """Bind the exact captured owners; this does not qualify the source."""
+        if self._capture is not None:raise ValueError('one original forecast intake required')
+        frozen,_,weather=captured;frozen.validate_weather(weather)
+        self._capture=captured
+        self._selections=dict(weather_owner=weather_owner,component_owner=component_owner,verify_bindings=verify_bindings)
+
+    @property
+    def prepared(self):
+        from .codec import canonical,loads
+        return None if self._prepared is None else loads(canonical(self._prepared))
+
+    @property
+    def bundle(self):
+        from .codec import canonical,loads
+        return None if self._bundle is None else loads(canonical(self._bundle))
+
+    @property
+    def weather_evidence(self):
+        from .codec import canonical,loads
+        return None if self._weather_evidence is None else loads(canonical(self._weather_evidence))
+
+    def prepare(self,qualified):
+        from .codec import canonical,loads,identity
+        from .energy_configuration import PreparedEnergyConfiguration
+        from .energy_source_snapshot import bind_independent_energy_snapshot
+        from household_component_energy import project_independent_inputs
+        from .state_cycle import bundle_from_independent_energy
+        from .weather_originals import read_forecast_inputs
+        if not isinstance(qualified,QualifiedForecastIntake) or self._capture is None:
+            raise ValueError('consumer-qualified original forecast intake required')
+        frozen,reference,weather=self._capture
+        if qualified.frozen.content!=frozen.content or qualified.reference!=reference:
+            raise ValueError('same captured and qualified forecast intake required')
+        qualified.verify()
+        if read_forecast_inputs(qualified._store,reference).content!=frozen.content:raise ValueError('original retained inputs changed')
+        data=frozen.to_dict();origin=clock(data['native_forecast']['origin'])
+        # Existing exclusion and caller budget remain in force during this wait.
+        # No second service, wakeup, acquisition or new deadline is introduced.
+        while clock(self.clock().isoformat())<origin:
+            qualified.verify();time.sleep(min(.05,(origin-clock(self.clock().isoformat())).total_seconds()))
+        common=self.publication_owner
+        if self._qualified is not None and self._qualified is not qualified:raise ValueError('one original source qualification required')
+        if self._qualified is None:
+            original_guard=common.guard
+            def guard():
+                original_guard();qualified.verify_source();self._selections['verify_bindings']()
+            common.guard=guard
+            self._qualified=qualified
+        common.bind(origin)
+        component=self._selections['component_owner'];weather_owner=self._selections['weather_owner']
+        selection=data['component_selection']
+        if ((component is None)!=(selection is None) or
+                component is not None and (component.raw.decode()!=selection['profile_raw'] or component.model_raw.decode()!=selection['model_raw'])):
+            raise ValueError('exact pre-issue selected component owner required')
+        if (weather_owner is None)!=(weather is None):raise ValueError('exact pre-issue selected weather owner required')
+        if component is not None:component.verify()
+        if weather_owner is not None:weather_owner.verify()
+        if self._prepared is not None:
+            common.verify();return self.prepared
+        source=data['handoff']['sources'];now=self.clock()
+        private=bind_independent_energy_snapshot(source_receipt=source['power_receipt'],
+            energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),
+            issue=origin.isoformat(),created_at=now.isoformat(),code_revision=data['input_snapshot']['code_revision'])
+        native=data['native_forecast'] if weather is None else weather.to_dict()['native_forecast']
+        energy=project_independent_inputs(component,snapshot=private,forecast=native,positions=frozen.positions(weather),
+            topology_source=source['load_topology_source'],load_source=source['ac_load_source'],now=now,publication_owner=common)
+        common.verify();weather_prepared=None;weather_evidence=None
+        if weather_owner is not None:
+            try:
+                weather_prepared=weather_owner.prepare_inputs(weather)
+                weather_evidence=weather_owner.original_inputs(weather,weather_prepared,input_snapshot=data['input_snapshot'],
+                    source_receipt=source['power_receipt'],input_retention=data['weather_retention'])
+            except (ValueError,ArithmeticError):
+                common.verify();weather_owner.verify()
+                weather_prepared=None;weather_evidence=None
+        common.verify();completed=self.clock().isoformat()
+        view=None if weather_prepared is None else weather_prepared['weather']
+        bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
+            available_at=completed,weather_view=view)
+        value=dict(schema='earthship-independent-forecast-preparation/v1',inputs_id=data['inputs_id'],input_retention=reference,
+            source_qualification=qualified.evidence(),prepared_at=completed,energy_snapshot=private.to_dict(),energy=energy,
+            weather=view,weather_evidence_id=None if weather_evidence is None else weather_evidence['evidence_id'],
+            weather_status=dict(attempted=weather_owner is not None,available=view is not None,
+                reason=None if view is not None else 'selected_weather_owner_unavailable' if weather_owner is None else 'selected_weather_numerical_preparation_unavailable'),
+            automatic_actuation=False)
+        value['preparation_id']=identity(value);common.verify()
+        self._prepared=loads(canonical(value));self._bundle=bundle;self._weather_evidence=weather_evidence
+        return self.prepared
+
+
 def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_config,producer_revision,
-                            store,maximum_store_bytes,clock_now,guard):
+                            store,maximum_store_bytes,clock_now,guard,selection_context=None):
     """Resolve the existing native archive and specialist owners before issue.
 
     This is called only by the existing writer under the intake lease. Optional
@@ -28,10 +183,14 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
     bindings={}
     def original(path,maximum):
         path=Path(path);raw=_private_file(path,maximum);bindings[path]=(raw,maximum);return loads(raw[0])
-    def check():
-        guard();unchanged(item)
-        if clock(clock_now().isoformat())>origin:raise ValueError('selected intake capture completed after issue')
+    def verify_bindings():
         if any(_private_file(p,maximum)!=raw for p,(raw,maximum) in bindings.items()):raise ValueError('selected intake configuration changed')
+    def continuous_guard():
+        guard();unchanged(item)
+        verify_bindings()
+    def check():
+        continuous_guard()
+        if clock(clock_now().isoformat())>origin:raise ValueError('selected intake capture completed after issue')
     check();stage=Path(selected['stage'])
     deployment=original(stage/'deployment.json',262144)
     if sha256(bindings[stage/'deployment.json'][0][0]).hexdigest()!=selected['deployment_sha256']:
@@ -45,12 +204,12 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
     root,site=native_source(settings['weather_source'])
     weather_owner=None
     if weather_config is not None:
-        try:weather_owner=CycleWeather(weather_config,clock=clock_now,guard=check)
+        try:weather_owner=CycleWeather(weather_config,clock=clock_now,guard=continuous_guard)
         except (OSError,ValueError,TimeoutError):check()
         if weather_owner is not None and (Path(weather_owner.config['archive'])!=root or weather_owner.owner.site!=site):
             raise ValueError('same native and weather archive/site authority required')
     component_owner=None
-    try:component_owner=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock_now,guard=check)
+    try:component_owner=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock_now,guard=continuous_guard)
     except (OSError,ValueError,TimeoutError):check()
     check();native=load_native_forecast(Archive.open_readonly(root),origin=origin,available_by=clock_now(),horizon_hours=24,site=site)
     if native is None:raise ValueError('original native archive forcing unavailable')
@@ -63,8 +222,12 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
                 expected_site=dict(latitude=site.latitude,longitude=site.longitude,altitude_m=None))
         except (OSError,ValueError,TimeoutError):check()
     check()
-    return capture_forecast_inputs(item,native_forecast=native,weather_owner=weather_owner,component_owner=component_owner,calendar=calendar,
+    result=capture_forecast_inputs(item,native_forecast=native,weather_owner=weather_owner,component_owner=component_owner,calendar=calendar,
         producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,clock_now=clock_now,guard=check)
+    if selection_context is not None:
+        if not isinstance(selection_context,dict) or selection_context:raise ValueError('one original intake selection context required')
+        selection_context.update(weather_owner=weather_owner,component_owner=component_owner,verify_bindings=verify_bindings)
+    return result
 
 
 def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner,calendar,
@@ -130,14 +293,15 @@ def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner
 
 
 def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_bytes,
-            history_store,project_openhab,clock_now,guard,replay_deadline=None,capture_inputs=None):
+            history_store,project_openhab,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None):
     if capture_inputs is not None and not callable(capture_inputs):raise ValueError('explicit pre-issue capture callback required')
+    if preparation is not None and (not isinstance(preparation,ForecastIntakePreparation) or capture_inputs is None):raise ValueError('captured intake preparation session required')
     item=read(store)
     if item is None:return None
     with lease(item):
         result=_consume_locked(item=item,selected=selected,shared_state_store=shared_state_store,
             producer_revision=producer_revision,maximum_store_bytes=maximum_store_bytes,
-            history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline,capture_inputs=capture_inputs)
+            history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline,capture_inputs=capture_inputs,preparation=preparation)
     if result is not None and project_openhab:
         from .state_projection_transport import publish_committed_projection
         try:
@@ -150,7 +314,7 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
 
 
 def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum_store_bytes,
-                    history_store,clock_now,guard,replay_deadline=None,capture_inputs=None):
+                    history_store,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None):
     from .state_publication import read_current,assemble_household_state,publish_household_state
     document=item['document'];now=clock_now().isoformat()
     if document['producer']!=selected:return None  # A prior family cannot replace current inputs.
@@ -158,7 +322,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     previous=read_current(shared_state_store)
     physical_at=clock(document['sources']['power_receipt']['snapshot']['as_of'])
     if previous is not None and clock(previous['snapshot']['as_of'])>=physical_at:return None
-    capture_status=None
+    capture_status=None;captured=None
     if capture_inputs is not None:
         try:
             frozen,reference,_=capture_inputs(item)
@@ -169,6 +333,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                 raise ValueError('same original retained forecast intake required')
             capture_status=dict(status='inputs_retained',inputs_id=frozen.to_dict()['inputs_id'],retention_id=reference['receipt_id'],
                 retention=reference,models_executed=False)
+            captured=(frozen,reference)
         except (OSError,ValueError,TimeoutError):
             # A missed capture opportunity must not suppress fresh facts. A
             # shared source/resource refusal remains fatal on the recheck.
@@ -182,10 +347,11 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         opportunity=time.monotonic()+max(0,remaining)
         original_replay=prepare(document,guard=guard,deadline=opportunity if replay_deadline is None else min(opportunity,replay_deadline))
         runtime=original_replay.receipt_for(document)['runtime_manifest']
-    def check():
-        guard();unchanged(item);verify_runtime_files(runtime,stage=selected['stage'],deployment_sha256=selected['deployment_sha256'])
+    def verify_source():
+        unchanged(item);verify_runtime_files(runtime,stage=selected['stage'],deployment_sha256=selected['deployment_sha256'])
         if not clock(document['published_at'])<=clock(clock_now().isoformat())<clock(document['sources']['captured_at'])+timedelta(seconds=85):
             raise ValueError('source handoff opportunity expired or future')
+    def check():guard();verify_source()
     check()
     now=clock_now().isoformat()  # Decoding time cannot keep an expired field or bundle fresh.
     snapshot=source_snapshot(document,runtime_manifest=runtime,code_revision=producer_revision,now=now,original_replay=original_replay)
@@ -212,4 +378,25 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     result['shared_state']={'status':'published','state_id':state['state_id'],'source_only':True}
     if original_replay is not None:result['original_power_replay']=original_replay.evidence()
     if capture_status is not None:result['independent_forecast_inputs']=capture_status
+    if preparation is not None:
+        if captured is None:
+            result['independent_forecast_preparation']=dict(status='unavailable',reason='preissue_inputs_unavailable',forecast_published=False)
+        else:
+            attempted=False
+            try:
+                frozen,reference=captured
+                qualified=_qualified_intake(frozen,reference,store=shared_state_store,snapshot=snapshot,runtime=runtime,
+                    original_replay=original_replay,source_check=verify_source,full_check=check,now=clock_now().isoformat())
+                attempted=True;prepared=preparation.prepare(qualified)
+                energy=prepared['energy']
+                result['models_executed']=(prepared['weather_status']['attempted'] or energy['load_forecast'] is not None or
+                    energy['component'] is not None or energy['component_status']['pv']['reason']=='selected_pv_evaluation_unavailable')
+                result['independent_forecast_preparation']=dict(status='prepared',preparation_id=prepared['preparation_id'],
+                    candidate_bundle_id=preparation.bundle['bundle_id'],qualification_id=qualified.evidence()['qualification_id'],
+                    numerical_originals_retained=False,forecast_published=False)
+            except Exception as error:
+                # Physical publication is already confirmed. A later numerical
+                # refusal cannot relabel it as absent or emit an unsafe bundle.
+                result['models_executed']=None if attempted else False
+                result['independent_forecast_preparation']=dict(status='failed_after_source_publication',reason=type(error).__name__,forecast_published=False)
     return result

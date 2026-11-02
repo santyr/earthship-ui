@@ -124,7 +124,7 @@ def supported_inputs(owner_files,tmp_path,monkeypatch):
         return packet(start=start,end=end,rows=rows)[1]
     monkeypatch.setattr(store,'capture_day',capture)
     root=tmp_path/'load';root.mkdir(mode=0o700)
-    store.refresh_profile(root=root,connect=None,cutoff=CUTOFF,clock=lambda:NOW,remaining=lambda:10.,guard=lambda:None)
+    store.refresh_profile(root=root,connect=None,cutoff=CUTOFF,clock=lambda:NOW-timedelta(minutes=1),remaining=lambda:10.,guard=lambda:None)
     source=store.read_current(root,assessed_at=NOW,guard=lambda:None)
     assert source['artifact']['profile']['status']=='profiled'
     owner,_,_,_=owner_files;owner.clock=lambda:NOW

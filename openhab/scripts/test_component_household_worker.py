@@ -59,6 +59,13 @@ def test_independent_capture_requires_explicit_published_intake_owner(cycle,flag
   worker.run(**args,shared_independent_capture=flag)
 
 
+@pytest.mark.parametrize('flag',[True,1,None])
+def test_independent_preparation_requires_explicit_capture(cycle,flag):
+ worker,args,_=cycle
+ with pytest.raises(ValueError,match='independent prepar'):
+  worker.run(**args,shared_independent_prepare=flag)
+
+
 def test_optional_weather_cannot_absorb_a_shared_source_guard_refusal(cycle,monkeypatch,tmp_path):
  worker,args,_=cycle
  import household.cycle_weather as weather

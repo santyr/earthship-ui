@@ -63,8 +63,24 @@ def test_changed_profile_or_model_capsule_is_refused_before_transport(serving,se
  old=path.read_bytes();path.write_bytes(old+b'\n')
  with pytest.raises(ValueError,match='selection|profile'):runtime.verify(product)
  path.write_bytes(old)
+ with pytest.raises(ValueError,match='selection|profile'):runtime.verify(product)
+ runtime=load(serving,selected)
  artifact=next((state.root/'production-models').glob('*.json'));artifact.write_bytes(artifact.read_bytes()+b'\n')
- with pytest.raises(ValueError,match='artifact|model'):runtime.verify(product)
+ with pytest.raises(ValueError,match='artifact|model'):runtime.verify()
+
+
+def test_one_shot_guard_refusal_is_latched_inside_context_preparation(serving,selected):
+ runtime=load(serving,selected);failure=ValueError('one shot source refusal');calls=[];armed=[False]
+ def guard():
+  if armed[0]:
+   armed[0]=False;calls.append(True);raise failure
+ def reader(at,policy,epoch):
+  armed[0]=True;return receipt(at,epoch=epoch)
+ runtime.guard=guard
+ with pytest.raises(ValueError) as first:runtime.capture_contexts(temperature_reader=reader)
+ with pytest.raises(ValueError) as second:runtime.verify()
+ assert first.value is second.value is failure and len(calls)==1
+ assert load(serving,selected).verify() is True
 
 
 def test_unavailable_current_temperature_metadata_keeps_valid_wind_and_names_raw_temperature(serving,selected):

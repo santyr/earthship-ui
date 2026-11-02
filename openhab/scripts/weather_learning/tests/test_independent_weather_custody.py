@@ -25,7 +25,7 @@ from household_observation import _private_file
 
 
 @pytest.fixture
-def independent(serving,selected,tmp_path,monkeypatch,request):
+def retained_weather(serving,selected,tmp_path,monkeypatch,request):
     from weather_temperature_evidence import temperature_receipt,TemperaturePolicy
     from weather_temperature_sources import build_temperature_source
     from daily_temperature_runtime import SOURCE_POLICY
@@ -64,7 +64,8 @@ def independent(serving,selected,tmp_path,monkeypatch,request):
     owner.owner=load(serving,selected);owner.owner.clock=owner.clock;owner.config=config
     owner.archive=archive;owner.product=None;owner.gates={}
     owner.files={p:(_private_file(p,131072),131072) for p in (profile_path,release_path,config_path)}
-    contexts=source_temperature_contexts(receipt) if getattr(request,'param',True) else {}
+    parameters=getattr(getattr(request.node,'callspec',None),'params',{})
+    contexts=source_temperature_contexts(receipt) if getattr(request,'param',parameters.get('independent',True)) else {}
     frozen=owner.capture_inputs(native_forecast=native,origin_contexts=contexts,
         inputs_available_by=now[0].isoformat(),input_snapshot_id=snapshot['snapshot_id'],source_receipt_sha256=receipt['receipt_sha256'])
     import household.weather_originals as module
@@ -78,6 +79,13 @@ def independent(serving,selected,tmp_path,monkeypatch,request):
     monkeypatch.setattr(module,'_input_blob_signature',signature)
     owner._input_store=tmp_path/'shared'
     retention=retain_weather_inputs(frozen,store=owner._input_store,clock_now=owner.clock,guard=owner.guard)
+    return dict(owner=owner,frozen=frozen,retention=retention,snapshot=snapshot,receipt=receipt,now=now)
+
+
+@pytest.fixture
+def independent(retained_weather):
+    owner=retained_weather['owner'];frozen=retained_weather['frozen'];retention=retained_weather['retention']
+    snapshot=retained_weather['snapshot'];receipt=retained_weather['receipt'];now=retained_weather['now']
     now[0]=NOW+timedelta(seconds=1);prepared=owner.prepare_inputs(frozen)
     evidence=owner.original_inputs(frozen,prepared,input_snapshot=snapshot,source_receipt=receipt,input_retention=retention)
     view=prepared['weather']
