@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
+from math import isfinite
 import gzip
 import io
 import zlib
@@ -438,6 +439,8 @@ def freeze_thermal_inputs(*,model,inputs,geometry,issue,inputs_available_by,inpu
     def check():
         nonlocal remaining
         remaining=guard();now=clock(clock_now().isoformat())
+        if type(remaining) in (int,float) and (not isfinite(remaining) or remaining<=0):
+            raise ValueError('original thermal source budget unavailable')
         if not available<=now<=issue:raise ValueError('original thermal capture opportunity elapsed or future')
         return now
     def check_budget():
