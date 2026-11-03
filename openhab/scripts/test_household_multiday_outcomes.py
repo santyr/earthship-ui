@@ -47,6 +47,20 @@ def score(args):
     return seal_multiday_outcomes(**args,runtime_manifest=outcome_runtime_manifest())
 
 
+def test_v2_outcome_replay_uses_retained_forecast_snapshot():
+    from test_household_multiday_receipt import newer_snapshot_state
+    from household.multiday_outcomes import replay_multiday_outcomes,outcome_runtime_manifest
+    args=setup();original=deepcopy(args['state']['snapshot']);args['state']=newer_snapshot_state(args['state'])
+    args['forecast_snapshot']=original
+    args['candidate']=evaluate_multiday_energy(state=args['state'],load_source=args['load_source'],forecast_snapshot=original,
+        now=args['state']['published_at'],runtime_id=args['forecast_runtime_id'],cache={},guard=lambda:None,cutoff_soc_pct=10.)
+    args['availability']['candidate_id']=args['candidate']['candidate_id'];observed(args,48)
+    result=score(args)
+    assert result['output']['by_horizon']['48']['load']['status']=='scored'
+    assert replay_multiday_outcomes(result,**{k:args[k] for k in ('candidate','state','load_source','forecast_runtime_id','forecast_snapshot')},
+        runtime_manifest=outcome_runtime_manifest())==result
+
+
 def test_matching_48_and_72_hour_outcomes_report_separate_errors_and_hold_reference():
     args=setup();observed(args,48);observed(args,72,soc=25);before=deepcopy(args)
     result=score(args)

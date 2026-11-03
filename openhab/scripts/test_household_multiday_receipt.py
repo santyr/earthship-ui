@@ -8,6 +8,53 @@ from household.state_fields import clock
 from test_household_state_horizons import case
 
 
+def newer_snapshot_state(state):
+    from household.state_fields import build_household_snapshot
+    value=deepcopy(state);old=value['snapshot'];at=clock(old['as_of'])+timedelta(seconds=1)
+    value['snapshot']=build_household_snapshot(observations=list(old['fields'].values()),estimates=[],
+        entity_registry=old['entity_registry'],operating_context=old['operating_context'],as_of=at.isoformat(),known_at=at.isoformat(),
+        temporal_policy=old['temporal_policy'],code_revision=old['code_revision'],config_revision=old['config_revision']).to_dict()
+    value['state_id']=identity({k:v for k,v in value.items() if k!='state_id'})
+    return value
+
+
+def test_v2_retains_original_forecast_snapshot_and_current_root_separately(tmp_path):
+    from household.multiday_receipt import retain,validate_retention
+    from household.codec import canonical,loads
+    from household.state_archive_multiday import bind_multiday_candidates
+    from pathlib import Path
+    from hashlib import sha256
+    state,source=case();current=newer_snapshot_state(state);at=clock(current['published_at'])
+    legacy=prepare(state=current,load_source=source,clock=lambda:at)
+    assert legacy['candidate']['reason']=='selected_baseline_unavailable'
+    original=prepare(state=state,load_source=source,clock=lambda:at)
+    value=prepare(state=current,load_source=source,forecast_snapshot=state['snapshot'],clock=lambda:at)
+    assert value['schema']=='earthship-multiday-energy-receipt/v2'
+    assert value['candidate']['schema']=='earthship-multiday-energy-candidate/v2'
+    assert value['candidate']['snapshot_id']==current['snapshot']['snapshot_id']
+    assert value['candidate']['forecast_input_snapshot_id']==state['snapshot']['snapshot_id']
+    assert value['candidate']['storage']==original['candidate']['storage']
+    assert value['candidate']['near_term_parity_verified'] and replay(value)==value
+    owner=tmp_path/'retained';marker=retain(value,store=owner,clock=lambda:at,reserve=lambda n:None)
+    assert marker['receipt_path'].endswith('.multiday-energy-v2.json')
+    package=loads(Path(marker['runtime_source_path']).read_bytes())
+    assert validate_retention(marker,receipt=value,package=package,store=owner)==marker
+    path=owner/'forecasts'/(marker['receipt_id']+'.multiday-retention-v2.json')
+    bound=bind_multiday_candidates(owner_store=owner,markers=[dict(path=str(path),bytes_sha256=sha256(canonical(marker)).hexdigest())])
+    assert bound['original_bytes_verified']
+    for change in ('foreign','missing','bank'):
+        modified=deepcopy(value)
+        if change=='foreign':
+            snap=modified['inputs']['forecast_snapshot'];snap['operating_context']['original_snapshot_id']='f'*64
+            snap['snapshot_id']=identity({k:v for k,v in snap.items() if k!='snapshot_id'})
+        elif change=='missing':modified['inputs']['forecast_snapshot']=None
+        else:
+            s=modified['inputs']['state'];snap=s['snapshot'];snap['operating_context']['bank_configuration']['source_ref']='f'*64
+            snap['snapshot_id']=identity({k:v for k,v in snap.items() if k!='snapshot_id'});s['state_id']=identity({k:v for k,v in s.items() if k!='state_id'})
+        modified['receipt_id']=identity({k:v for k,v in modified.items() if k!='receipt_id'})
+        with pytest.raises(ValueError):replay(modified)
+
+
 def receipt(hours=72):
     state,source=case(hours=hours);at=clock(state['published_at'])
     times=iter([at,at+timedelta(seconds=1)])

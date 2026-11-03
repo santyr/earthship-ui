@@ -139,7 +139,7 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
       computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses,
       **({} if weather_view is None else {'weather':weather_view})))
 
-def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_at,weather_view=None,thermal=None,thermal_status=None):
+def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_at,weather_view=None,thermal=None,thermal_status=None,extended_pv=None,extended_pv_status=None):
     """Bind existing independent kernels to the original common public snapshot.
 
     This composes retained results only. Producer/decoder qualification, frozen
@@ -192,6 +192,16 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
         if derived[name] and available>=expiry[name]:
             derived[name]=False;statuses[name]=dict(available=False,reason='independent_product_expired_before_publication')
     products=[];parents=[energy['receipt_sha256'],source['receipt_sha256']]
+    if extended_pv_status is not None:
+        if (not isinstance(extended_pv_status,dict) or set(extended_pv_status)!={'available','reason'} or
+                type(extended_pv_status['available']) is not bool or extended_pv_status['available']!=(extended_pv is not None) or
+                extended_pv_status['available']!=(extended_pv_status['reason'] is None)):
+            raise ValueError('explicit independent extended PV availability required')
+        statuses['extended_pv']=loads(canonical(extended_pv_status))
+    if extended_pv is not None:
+        if not derived['pv'] or clock(extended_pv['output']['computed_at'])>available:
+            raise ValueError('available original near and extended PV required')
+        times['pv']=max(clock(times['pv']),clock(extended_pv['output']['computed_at'])).isoformat()
     feature=identity(dict(independent_energy_snapshot_id=energy_snapshot.snapshot_id))
     configuration=identity(dict(public_configuration=snapshot['config_revision'],energy_configuration=private['energy_configuration_sha256']))
     def product(target,entity,scope,unit,kind,rows,domain,model,*,initial=None,assumptions=None,product_parents=None,product_feature=None,product_configuration=None,product_available_at=None):
@@ -202,7 +212,10 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
             uncertainty=dict(qualification='provisional',assumptions=assumptions or {}),initial_value=initial)))
     if derived['pv']:
         rows=[dict(start=r['start'],end=r['end'],value=r['potential_pv_kwh']) for r in component['steps']]
-        product('potential_pv','pv_array','array_dc','kWh','interval_total',rows,'pv',component['calibration_model_sha256'])
+        pv_parents=parents
+        if extended_pv is not None:
+            rows+=extended_pv['output']['intervals'];pv_parents=[*parents,extended_pv['receipt_sha256']]
+        product('potential_pv','pv_array','array_dc','kWh','interval_total',rows,'pv',component['calibration_model_sha256'],product_parents=pv_parents)
         from .forecast_views import remaining_local_day_intervals
         remaining=remaining_local_day_intervals(rows,origin=origin,timezone='America/Denver',distribution='uniform_within_native_step')
         if remaining is not None:product('remaining_day_potential_pv','pv_array','array_dc','kWh','interval_total',remaining,'pv',component['calibration_model_sha256'],product_parents=[products[-1]['product_id']])
@@ -275,6 +288,8 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
     selection=dict(policy='selected_independent_cycle/v1',energy=energy['model_selection_id'],energy_receipt=energy['receipt_sha256'],
         weather=None if weather_view is None else weather_view['weather_id'])
     if thermal is not None:selection['thermal']=thermal['thermal_id']
+    if extended_pv is not None:
+        selection['extended_pv']=extended_pv['receipt_sha256'];computed=max(clock(computed),clock(extended_pv['output']['computed_at'])).isoformat()
     return seal_bundle(dict(input_snapshot_id=snapshot['snapshot_id'],selection_id=identity(selection),scenario_id='baseline',origin=origin,
         computed_at=computed,available_at=available_at,valid_until=until,products=products,component_status=statuses,
         **({} if weather_view is None else dict(weather=weather_view))))

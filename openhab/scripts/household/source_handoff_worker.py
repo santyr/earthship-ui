@@ -140,11 +140,16 @@ def _advice_confirmation_status(store,state):
 
 class ForecastIntakePreparation:
     """One existing writer opportunity over pre-issue selections and originals."""
-    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False):
+    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False):
         from .forecast_graph import ForecastOpportunity
         if not isinstance(publication_owner,ForecastOpportunity):raise ValueError('common forecast opportunity required')
         if type(require_captured) is not bool:raise ValueError('explicit retained capture requirement required')
         if type(baseline_advice) is not bool:raise ValueError('explicit baseline advice selection required')
+        if type(multiday_candidates) is not bool:raise ValueError('explicit multiday candidate selection required')
+        self.multiday_candidates=multiday_candidates;self._multiday_attempted=False
+        if (extended_store is None)!=(extended_reserve is None) or extended_reserve is not None and not callable(extended_reserve):
+            raise ValueError('existing extended PV store and capacity owner required')
+        self._extended_store=extended_store;self._extended_reserve=extended_reserve;self._extension_binding=None
         self.require_captured=require_captured
         self.baseline_advice=baseline_advice
         self.publication_owner=publication_owner;self.clock=clock_now;self._capture=None;self._selections={}
@@ -231,6 +236,8 @@ class ForecastIntakePreparation:
             if (candidate['previous_state_id']!=record['physical_state_id'] or candidate['forecast']['bundle_id']!=record['candidate_bundle_id'] or
                     candidate['forecast']['selection_id']!=record['numerical_original']):raise ValueError('original recovered numerical candidate differs')
             self._prepared=read_original(arguments['store'],candidate['forecast']);self._bundle=candidate['forecast']
+            if self._prepared.get('extended_pv') is not None:
+                self._bind_extension(self._prepared['extended_pv'])
             self._candidate_state=candidate
             if candidate['advisories'] is not None:
                 from .state_advice_originals import read_advice_original
@@ -243,6 +250,10 @@ class ForecastIntakePreparation:
                 component._origin=clock(self._prepared['energy']['issued_at'])
                 original=self._prepared['energy']['component']
                 component._used=original is not None and original['component_window']['projection']['calibrated_segments']>0
+                if self._prepared.get('extended_pv') is not None:
+                    from .independent_extended_pv import read_record
+                    backbone=read_record(self._prepared['extended_pv']['inputs']['backbone'])['backbone']
+                    component._used=component._used or backbone['window']['projection']['calibrated_segments']>0
                 component.verify()
             if self._weather_evidence is not None:
                 weather_owner.product=weather_owner.owner.restore_preparation(self._weather_evidence['production'])
@@ -271,6 +282,21 @@ class ForecastIntakePreparation:
     def weather_evidence(self):
         from .codec import canonical,loads
         return None if self._weather_evidence is None else loads(canonical(self._weather_evidence))
+
+    def _bind_extension(self,extension):
+        from .independent_extended_pv import read_record
+        reference=extension['inputs']['backbone']
+        self._extension_binding=_UnchangedSources([reference['path']],lambda:read_record(reference))
+
+    def retain_multiday(self,state,*,store):
+        if not self.multiday_candidates:raise ValueError('explicit multiday candidate selection required')
+        if self._multiday_attempted:raise ValueError('one original multiday candidate attempt required')
+        self._multiday_attempted=True
+        if self._extended_store is None:raise ValueError('existing candidate capacity owner required')
+        from pathlib import Path
+        from .independent_multiday import retain_from_independent
+        return retain_from_independent(state=state,preparation=self.prepared,frozen=self._capture[0],shared_store=store,
+            owner_store=Path(self._extended_store).parent,clock=self.clock,reserve=self._extended_reserve,guard=self.publication_owner.verify)
 
     def prepare(self,qualified):
         from .codec import canonical,loads,identity
@@ -367,11 +393,29 @@ class ForecastIntakePreparation:
             except (ValueError,ArithmeticError):
                 common.verify();weather_owner.verify()
                 weather_prepared=None;weather_evidence=None
+        extension=None;extension_status=None
+        if data['schema']=='earthship-frozen-forecast-intake/v3':
+            extension_status=dict(available=False,reason='selected_independent_extended_pv_unavailable')
+            try:
+                if self._extended_store is None or component is None or weather_evidence is None:
+                    raise ValueError('selected independent future PV support unavailable')
+                from .independent_extended_pv import prepare as prepare_extension
+                extension=prepare_extension(frozen=frozen,input_retention=reference,weather=weather,weather_evidence=weather_evidence,
+                    weather_view=weather_prepared['weather'],energy=energy,owner=component,store=self._extended_store,
+                    shared_store=qualified._store,reserve=self._extended_reserve,clock_now=self.clock,guard=common.verify)
+                self._bind_extension(extension)
+            except (OSError,ValueError,ArithmeticError,KeyError,TypeError):
+                common.verify()
+                if component is not None:component.verify()
+                if weather_owner is not None:weather_owner.verify()
+                extension=None
+            if extension is not None:extension_status=dict(available=True,reason=None)
         common.verify();completed=self.clock().isoformat()
         view=None if weather_prepared is None else weather_prepared['weather']
         bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
             available_at=completed,weather_view=view,thermal=thermal,
-            thermal_status=thermal_status if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3') else None)
+            thermal_status=thermal_status if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3') else None,
+            extended_pv=extension,extended_pv_status=extension_status)
         value=dict(schema='earthship-independent-forecast-preparation/v1',inputs_id=data['inputs_id'],input_retention=reference,
             runtime_manifest=self._runtime,
             source_qualification=qualified.evidence(),prepared_at=completed,energy_snapshot=private.to_dict(),energy=energy,
@@ -381,6 +425,8 @@ class ForecastIntakePreparation:
             automatic_actuation=False)
         if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3'):
             value.update(schema='earthship-independent-forecast-preparation/v2',thermal=thermal,thermal_status=thermal_status)
+        if data['schema']=='earthship-frozen-forecast-intake/v3':
+            value.update(schema='earthship-independent-forecast-preparation/v3',extended_pv=extension,extended_pv_status=extension_status)
         value['preparation_id']=identity(value);common.verify()
         self._prepared=loads(canonical(value));self._bundle=bundle;self._weather_evidence=weather_evidence
         return self.prepared
@@ -398,6 +444,7 @@ class ForecastIntakePreparation:
         def check():
             self._qualified.verify();self.publication_owner.verify()
             policy_guard()
+            if self._extension_binding is not None:self._extension_binding.verify()
             for name in ('component_owner','weather_owner'):
                 owner=self._selections[name]
                 if owner is not None:owner.verify()
@@ -1071,6 +1118,13 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                     result['shared_state']=dict(status='published',state_id=committed['state_id'],source_only=False,
                         **_advice_confirmation_status(shared_state_store,committed))
                     result['independent_forecast_preparation'].update(status='published',numerical_originals_retained=True,forecast_published=True)
+                    if preparation.multiday_candidates:
+                        try:
+                            marker=preparation.retain_multiday(committed,store=shared_state_store)
+                            result['shared_state']['multiday_candidate']=dict(status='retained',
+                                **{k:marker[k] for k in ('candidate_id','retention_id','available_at','available_while_fresh','operationally_selected')})
+                        except (OSError,ValueError,TimeoutError,KeyError,TypeError):
+                            result['shared_state']['multiday_candidate']=dict(status='unavailable',reason='original_multiday_candidate_retention_refused',operationally_selected=False)
             except Exception as error:
                 # Physical publication is already confirmed. A later numerical
                 # refusal cannot relabel it as absent or emit an unsafe bundle.

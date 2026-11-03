@@ -56,7 +56,8 @@ def seal_retained_outcomes(*,owner_store,marker_path,marker_sha256,interpreter,s
         available_at=marker['available_at'],source_ref=marker_sha256,population=marker['population'])
     score=seal_multiday_outcomes(candidate=candidate,state=receipt['inputs']['state'],load_source=receipt['inputs']['load_source'],
         forecast_runtime_id=candidate['runtime_id'],availability=availability,outcome_configuration=outcome_configuration,hour_sources=hour_sources,
-        endpoint_sources=endpoint_sources,assessed_at=assessed_at,runtime_manifest=outcome_runtime_manifest(),guard=unchanged)
+        endpoint_sources=endpoint_sources,assessed_at=assessed_at,runtime_manifest=outcome_runtime_manifest(),guard=unchanged,
+        forecast_snapshot=receipt['inputs'].get('forecast_snapshot'))
     result=dict(schema=SCHEMA,inputs=dict(owner_store=str(owner_store),marker_path=str(marker_path),marker_sha256=marker_sha256,
         interpreter=str(interpreter)),retention_id=marker['retention_id'],forecast_replay=replay,dispatch_runtime_manifest=runtime,score=score,
         predictive_qualification='not_established',promotion_allowed=False,automatic_actuation=False)

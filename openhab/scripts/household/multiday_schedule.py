@@ -67,7 +67,7 @@ def run(*,owner_store,scratch,interpreter,clock_now,guard,remaining,reserve,conn
         index['cursor']=name
         if key in index['origins']:continue
         receipt_path=Path(marker['receipt_path'])
-        if receipt_path.parent!=owner/'forecasts' or receipt_path.name!=marker['receipt_bytes_sha256']+'.multiday-energy-v1.json':raise ValueError('literal original candidate receipt required')
+        if receipt_path.parent!=owner/'forecasts' or receipt_path.name not in tuple(marker['receipt_bytes_sha256']+suffix for suffix in ('.multiday-energy-v1.json','.multiday-energy-v2.json')):raise ValueError('literal original candidate receipt required')
         receipt=loads(_private_file(receipt_path,2*1024**2)[0]);origin=clock(receipt['candidate']['origin'])
         if origin.minute!=0 or marker['available_while_fresh'] is not True or receipt['candidate']['status']!='conditional':continue
         ref=dict(marker_path=str(path),marker_sha256=sha256(raw).hexdigest(),report_path=None,report_sha256=None)

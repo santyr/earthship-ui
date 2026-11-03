@@ -52,17 +52,17 @@ def _epoch(state,key):
 
 
 def seal_multiday_outcomes(*,candidate,state,load_source,forecast_runtime_id,availability,outcome_configuration,
-                          hour_sources,endpoint_sources,assessed_at,runtime_manifest,guard=lambda:None):
+                          hour_sources,endpoint_sources,assessed_at,runtime_manifest,guard=lambda:None,forecast_snapshot=None):
     guard();actual_runtime=outcome_runtime_manifest()
     if runtime_manifest!=actual_runtime:raise ValueError('actual multiday outcome runtime differs')
-    if (not isinstance(candidate,dict) or len(canonical(candidate))>1024**2 or candidate.get('schema')!='earthship-multiday-energy-candidate/v1'
+    if (not isinstance(candidate,dict) or len(canonical(candidate))>1024**2 or candidate.get('schema') not in ('earthship-multiday-energy-candidate/v1','earthship-multiday-energy-candidate/v2')
             or candidate.get('candidate_id')!=identity({k:v for k,v in candidate.items() if k!='candidate_id'})):
         raise ValueError('bounded original identified multiday candidate required')
     if not isinstance(forecast_runtime_id,str) or not DIGEST.fullmatch(forecast_runtime_id) or candidate.get('runtime_id')!=forecast_runtime_id:
         raise ValueError('original multiday forecast runtime differs')
     assessed=utc(assessed_at)
     repeated=evaluate_multiday_energy(state=state,load_source=load_source,now=candidate['evaluated_at'],runtime_id=forecast_runtime_id,
-        cache={},guard=guard,cutoff_soc_pct=candidate['cutoff_soc_pct'])
+        cache={},guard=guard,cutoff_soc_pct=candidate['cutoff_soc_pct'],forecast_snapshot=forecast_snapshot)
     if canonical(repeated)!=canonical(candidate):raise ValueError('original multiday candidate replay differs')
     fields={'schema','candidate_id','available_at','source_ref','population'}
     if (not isinstance(availability,dict) or set(availability)!=fields or availability['schema']!='earthship-multiday-candidate-availability/v1'
@@ -143,12 +143,12 @@ def seal_multiday_outcomes(*,candidate,state,load_source,forecast_runtime_id,ava
     return loads(canonical(result))
 
 
-def replay_multiday_outcomes(value,*,candidate,state,load_source,forecast_runtime_id,runtime_manifest,guard=lambda:None):
+def replay_multiday_outcomes(value,*,candidate,state,load_source,forecast_runtime_id,runtime_manifest,guard=lambda:None,forecast_snapshot=None):
     if not isinstance(value,dict) or len(canonical(value))>MAX_BYTES or value.get('schema')!=SCHEMA or value.get('score_id')!=identity({k:v for k,v in value.items() if k!='score_id'}):
         raise ValueError('original identified multiday outcome required')
     inputs=value['inputs']
     repeated=seal_multiday_outcomes(candidate=candidate,state=state,load_source=load_source,forecast_runtime_id=forecast_runtime_id,
         availability=inputs['availability'],outcome_configuration=inputs['outcome_configuration'],hour_sources=inputs['hour_sources'],endpoint_sources=inputs['endpoint_sources'],
-        assessed_at=clock(inputs['assessed_at']),runtime_manifest=runtime_manifest,guard=guard)
+        assessed_at=clock(inputs['assessed_at']),runtime_manifest=runtime_manifest,guard=guard,forecast_snapshot=forecast_snapshot)
     if canonical(repeated)!=canonical(value):raise ValueError('original multiday outcome differs')
     return repeated
