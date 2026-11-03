@@ -2762,3 +2762,21 @@ existing 256–768 MiB/24-task/600-second operator profile and preserves the fit
 model, retry allowance and equipment authority. Poll this same handle until
 terminal; reverse selection, ordinary fallback operation and forward return
 remain unproven at this point.
+
+At 22:35:15 the reverse activation owner
+`8531cc568fc3468dba7ccc0bdae799c0` started; its actual PID 1603436 remained
+running at the 22:36 readback. Parent session 1538 remains live. Read-only
+observer 91416 waits for reverse activation and then an actual subsequent
+scheduled writer result, immutable state confirmation and exact UI response.
+It does not trigger inference or alter production. Retain both handles until
+terminal; successful selection alone does not qualify fallback operation.
+
+Separately, tested integration 0c81091 was frozen as unselected release d56850c
+at `.worktrees/shared-conditioning-owner-20261103`. The release-only commit
+preserves the exact reviewed WeatherNext timer bytes, matching f78624f rather
+than changing the pinned production profile. All tracked sources are clean and
+not group/world writable; all four tested source/test file pins match. Relative
+to f78624f, the only changed script files are `source_handoff_worker.py` and its
+common-capture regression file. `shared-conditioning-dependency-20261103.local/RELEASE.json`
+records full identities. No native stage or production selection was created
+for this new candidate while the rollback rehearsal runs.
