@@ -1466,3 +1466,23 @@ selection/configuration drift, direct-reader fresh queries and sticky failures,
 and common capture opportunity behavior. The adapter repair is source-only;
 a fresh immutable package and an actual scheduled capture are still required.
 The automated final verification timeout remains unresolved.
+
+## Final-only verification budget repair
+
+Read-only measurement under the existing 256-MiB/24-task admission ran the two
+complete family validations plus the intermediate stage validation in 8.270s
+(4.112s, 0.098s, 4.055s), before effective-unit checks. The unchanged eight-second
+worker budget therefore cannot cover the verified current historical closure.
+`FINAL_CHECK_WORKLOAD_TIMING.json` retains the selected stage and measured steps;
+it makes no effective-unit or activation claim.
+
+The final effective verification now has a nonrenewable 20-second internal
+budget and 24-second admitted/kernel bound, below the existing 30-second cleanup
+acknowledgement wait. Pre-handoff verification retains 8/10 seconds. All complete
+validators, source/request/result binding checks, 256-MiB/24-task leaf limits,
+external-owner CPU/memory limits, activation retry counts, and model/capture
+budgets remain unchanged. This is a scoped verification-time increase, not
+qualification of automatic resumption. Tests cover exact expiry at both worker
+boundaries; the existing stale handoff, mutation, independent owner and timer
+recovery suites remain included. Managed suite: 81 passed in 57.90s. A packaged
+controller and actual coordinated activation are still required.
