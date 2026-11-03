@@ -89,6 +89,16 @@ def _summary(bucket,v,stem):
             thermal=retained.get('thermal')
             if thermal is not None:
                 external.extend(('thermal_execution_source',pin) for pin in thermal['execution_runtime'].values())
+                if thermal.get('handoff') is not None:dep('weather-blobs',thermal['handoff']['blob_sha256'])
+        elif retained.get('schema')=='earthship-independent-thermal-preparation/v1':
+            _identified(retained,'thermal_id')
+            external.append(('thermal_inputs',retained['inputs_id']))
+            external.extend(('thermal_execution_source',pin) for pin in retained['execution_runtime'].values())
+        elif retained.get('schema')=='earthship-thermal-result-original/v1':
+            if (set(retained)!=set('schema input_capsule_sha256 thermal_id inputs_id input_snapshot_id source_receipt_sha256 execution_runtime capture_sha256 issued_at capture_published_at computed_at output automatic_actuation'.split())
+                    or retained['automatic_actuation'] is not False):raise ValueError('closed original thermal result required')
+            dep('weather-blobs',retained['input_capsule_sha256'])
+            external.extend(('thermal_execution_source',pin) for pin in retained['execution_runtime'].values())
         elif retained.get('schema')=='earthship-frozen-native-thermal-inputs/v1':
             from .thermal_inputs import FIELDS
             if set(retained)!=FIELDS:raise ValueError('closed thermal input custody required')
