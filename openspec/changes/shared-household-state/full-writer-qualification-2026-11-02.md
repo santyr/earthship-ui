@@ -261,3 +261,56 @@ passed. These are source regressions, not new genuine operational observations.
 This remains private qualification. Operational producer selection, retention,
 ownership consolidation, learning, retirement and every original S00–S22 /
 Q01–Q34 / G0–G7 / H01–H06 requirement remain in scope and unclosed.
+
+## Repeated acquisition headroom and genuine process recovery
+
+Integration `9b17923` was composed as signed cold source
+`1a364b1ca7571a4fa7e2fa3b0b3ce1435666c05c`. The complete immutable package
+passed all original weather/PV/native constructor gates, original decoder replay
+and four cold coupled/publication cases. The previous model files, production
+selections, UTC timer definitions and dirty main index stayed unchanged.
+
+Two genuine private issues, 02:40:15 and 02:45:15 UTC on November 3, acquired
+history in 4.387857 and 4.365485 seconds respectively under the unchanged
+ten-second limit. Late physical acquisition took 1.611955 and 1.628126 seconds.
+Each used one shared history query, zero legacy point queries and zero capture
+inference calls, with positive monitoring controls. The original query budget
+was expired before late acquisition; original inverter evidence remained valid
+at issue, and the complete input capsules were retained before issue. Each graph
+entered the actual native numerical kernel once and published all required
+weather, PV, load, storage and thermal domains. These two issues establish
+repeated private headroom, not sustained operational capacity acceptance.
+
+For the 02:40 issue, the harness observed the actual prepared checkpoint at
+02:40:57.856728 immediately before forecast pointer replacement, verified its
+live private child, sent SIGKILL and observed return code -9. A fresh owner
+recovered the original forecast/snapshot with zero numerical kernel calls and
+one monitoring control. Original immutable files stayed byte-identical.
+Recovery verified at 02:41:20.359330, 69.516118 seconds after the opportunity
+started, within the original 80-second opportunity and 90-second managed job.
+Root publication generations may differ after recovery; the exact original
+forecast and snapshot are what the comparison establishes.
+
+Independent all-domain numerical replay then matched in 27.902775 seconds,
+preserving original completion clocks and every private store byte. The actual
+selected UI parser accepted the recovered state
+`eaa5c0691427af01def092f0dbfa5124bac48a6007b4e619c6230e1b864c1863`.
+The 02:45 ordinary issue completed preparation/publication in 51.112690 seconds
+and verified state
+`8bf37b8f1d7515ea3d05d42309f9ca2376a93128aaccc9c4a9dc37fc4b8815b4`
+at 02:46:02.697509. Early thermal handoff, original receipt expiry, computation,
+root metadata and observed completion clocks remain distinct.
+
+Exact originals, observer scripts, source package and sealed report are under
+`artifacts/shared-full-graph-decoding-20261103T0236.local/`. The machine-readable
+v2 report preserves the earlier successful 01:40 qualification as well as these
+new gates. No private producer was added to the operational numerical registry.
+
+The next required change is operational integration: the deployed component
+worker still consumes completed native predictions, and its independent intake
+path does not yet acquire the full common raw context. Migrate the qualified
+acquisition/preparation path into the existing coordinator, preserve the selected
+source/model authority and original gates, and qualify its normal operation and
+rollback before retiring duplicate numerical producers. Extended products,
+advice/scenarios, features/experiments, retention, monitoring and every remaining
+original acceptance criterion remain part of the full goal.

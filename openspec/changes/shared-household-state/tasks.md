@@ -1557,3 +1557,29 @@ The earlier combined handoff gate stays open because real interruption recovery,
 sustained capacity, retention and operational migration are not yet proven. See
 `full-writer-qualification-2026-11-02.md` and the machine-readable
 `reports/shared-household-state/FULL_GRAPH_INTAKE_QUALIFICATION.json`.
+
+## Genuine full-graph interruption recovery and repeated headroom
+
+- [x] Pass all 14 affected handoff/recovery and seven coupled/publication cases,
+  strict OpenSpec validation, complete cold packaging, original constructors and
+  four cold coupled/publication cases under unchanged limits.
+- [x] Observe two fresh complete private graph issues with original history
+  acquisition at 4.388/4.365 seconds of ten, one history query and no inference
+  during acquisition. Preserve expired query budgets, source clocks and preissue
+  retention; observe exactly one original native numerical call per graph.
+- [x] Kill an actual live private writer at its durable prepared checkpoint,
+  observe SIGKILL return -9, recover the exact original forecast/snapshot without
+  inference and preserve all immutable original files within existing limits.
+- [x] Independently replay the recovered all-domain numerical output exactly,
+  verify the actual deployed UI parser and observe a separate ordinary complete
+  publication. Seal machine-readable v2 evidence preserving the earlier case.
+- [ ] Integrate this qualified raw-input path into the actual existing numerical
+  coordinator and qualify normal operation, selection authority, extended
+  products, publication consumers, sustained resource/retention and rollback;
+  retire duplicate numerical producers and complete all remaining S00–S22 /
+  Q01–Q34 / G0–G7 / H01–H06 requirements.
+
+The earlier combined gates remain open because operational consolidation,
+sustained capacity and retention are not implied by private qualification.
+Source, tests, private runtime and unselected operational status are separated in
+`full-writer-qualification-2026-11-02.md`.
