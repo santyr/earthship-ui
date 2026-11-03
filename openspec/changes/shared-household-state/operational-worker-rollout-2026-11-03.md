@@ -503,3 +503,24 @@ inventory exceeded`. Evidence is retained at
 No model fitting, activation or archive mutation occurs. Traceback locals name
 an earlier visited path and are not proof that this file caused the time limit.
 The next required work is bounded audit-cost qualification before deployment.
+
+
+### Bounded history JSON validation reuse
+
+Read-only profiling of the 48-reference audit identified repeated JSON parsing
+as a major cost (15.92 seconds cumulative in an instrumented run). The audit now
+remembers successfully validated JSON hashes only within its current Inventory.
+Checks that need just an original plan hash still reread stable owned bytes,
+check permissions and record current identity; they skip parsing only if that
+exact content hash has already passed JSON validation in this invocation.
+Decoded objects are not cached. Clocks, file limits and the 30-second bound stay
+unchanged. New tests cover changed and malformed bytes, unsafe permissions and
+new invocation boundaries. All 59 history tests pass in 55.38 seconds.
+
+The actual 48-reference read-only audit at 14:39:17 UTC passes, records 5,106
+files and retains all 48 references. Report write follows the frozen assessment
+by 24.20 seconds; this is an observed end-to-end timestamp delta, not a CPU
+profile. Evidence and the unchanged-limit failed profile remain under
+`artifacts/shared-history-cost-20261103.local/`, with the successful proof under
+`validation-reuse/`. No training, activation or original archive modification
+occurs. This proves one bounded actual inventory, not sustained learning success.

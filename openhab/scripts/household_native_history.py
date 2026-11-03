@@ -60,7 +60,7 @@ def index_dependencies(index,*,store,now):
 
 
 class Inventory:
-    def __init__(self,guard):self.guard=guard;self.files={};self.directories={};self.absent=[];self.memberships={};self.deadline=time.monotonic()+30
+    def __init__(self,guard):self.guard=guard;self.files={};self.directories={};self.absent=[];self.memberships={};self.validated_json=set();self.deadline=time.monotonic()+30
     def check(self):
         self.guard()
         if time.monotonic()>=self.deadline or len(self.files)>100000:raise ValueError('bounded history proof inventory exceeded')
@@ -74,13 +74,21 @@ class Inventory:
             raise ValueError('owned history directory required')
         self.directories[str(path)]=[info.st_dev,info.st_ino,info.st_mode,info.st_uid]
         return path
-    def read(self,path,maximum=262144,*,optional=False,decode=True):
+    def read(self,path,maximum=262144,*,optional=False,decode=True,validate_only=False):
         from thermal_model.runtime_bundle import _owned_bytes
         self.check();path=Path(path);self.directory(path.parent)
         if not path.exists() and not path.is_symlink() and optional:self.absent.append(str(path));return None
         raw=_owned_bytes(path,maximum);info=path.lstat()
         self.files[str(path)]=dict(sha256=sha256(raw).hexdigest(),identity=[info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_nlink,info.st_size,info.st_mtime_ns,info.st_ctime_ns])
-        return loads(raw) if decode else raw
+        if not decode:
+            if validate_only:raise ValueError('JSON validation requires decoding')
+            return raw
+        pin=self.files[str(path)]['sha256']
+        # Every call still rereads stable owned bytes and records their identity.
+        # Only repeated JSON parsing is omitted, within this bounded invocation.
+        if validate_only and pin in self.validated_json:return None
+        value=loads(raw);self.validated_json.add(pin)
+        return None if validate_only else value
     def entries(self,path,maximum):
         directory=self.directory(path)
         result=[]
@@ -133,7 +141,7 @@ def assess(references,*,now,guard,state_root=None):
             # Continue checking every original dependency below.
             if suffix!='.household-model-plan-v6.json':
                 energy=value if suffix=='.household-energy-forecast-v1.json' else energy
-                pin=digest(energy['inputs']['plan_document_sha256']);plan_path=path.parent/(pin+'.household-model-plan-v6.json');inv.read(plan_path,2097152)
+                pin=digest(energy['inputs']['plan_document_sha256']);plan_path=path.parent/(pin+'.household-model-plan-v6.json');inv.read(plan_path,2097152,validate_only=True)
                 if inv.files[str(plan_path)]['sha256']!=pin:raise ValueError('original auxiliary plan differs')
             if max(issue,stamp)>=now-timedelta(days=7):needed.add(str(stage))
     if not roots:
@@ -196,7 +204,7 @@ def assess(references,*,now,guard,state_root=None):
                 energy_path=path.parent/(pin+'.household-energy-forecast-v1.json');energy=inv.read(energy_path)
                 if inv.files[str(energy_path)]['sha256']!=pin or energy['receipt_sha256']!=value['inputs']['original_energy_receipt_sha256']:raise ValueError('indexed profiled energy dependency differs')
             if name!='battery-outcomes':
-                pin=digest(energy['inputs']['plan_document_sha256']);plan_path=path.parent/(pin+'.household-model-plan-v6.json');inv.read(plan_path,2097152)
+                pin=digest(energy['inputs']['plan_document_sha256']);plan_path=path.parent/(pin+'.household-model-plan-v6.json');inv.read(plan_path,2097152,validate_only=True)
                 if inv.files[str(plan_path)]['sha256']!=pin:raise ValueError('indexed original plan dependency differs')
             if 'score_path' in ref and ref['score_path'] is not None:inv.read(ref['score_path'],2097152)
             if ref.get('sample_sha256') is not None:

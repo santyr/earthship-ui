@@ -387,3 +387,36 @@ def test_future_energy_candidate_still_requires_original_plan(tmp_path,monkeypat
     path.write_bytes(raw);path.chmod(0o600)
     with pytest.raises((ValueError,FileNotFoundError)):
         history.assess(refs,now=now,guard=lambda:None)
+
+
+def test_inventory_reuses_only_json_validation_and_rereads_changed_bytes(tmp_path,monkeypatch):
+    import household_native_history as history
+    path=tmp_path/'original.json';save(path,{'original':True})
+    inv=history.Inventory(lambda:None);calls=[];decode=history.loads
+    def counted(raw):
+        calls.append(raw)
+        return decode(raw)
+    monkeypatch.setattr(history,'loads',counted)
+    assert inv.read(path)=={'original':True}
+    first=dict(inv.files[str(path)])
+    assert inv.read(path,validate_only=True) is None
+    assert len(calls)==1 and inv.files[str(path)]==first
+    path.write_bytes(b'{"changed":true}')
+    assert inv.read(path,validate_only=True) is None
+    assert len(calls)==2 and inv.files[str(path)]!=first
+    path.write_bytes(b'{broken')
+    with pytest.raises(ValueError):inv.read(path,validate_only=True)
+    assert len(calls)==3
+    path.chmod(0o666)
+    with pytest.raises(ValueError):inv.read(path,validate_only=True)
+    assert len(calls)==3
+
+
+def test_json_validation_reuse_never_crosses_inventory_boundary(tmp_path,monkeypatch):
+    import household_native_history as history
+    path=tmp_path/'original.json';save(path,{'original':True})
+    calls=[];decode=history.loads
+    def counted(raw):calls.append(raw);return decode(raw)
+    monkeypatch.setattr(history,'loads',counted)
+    for _ in range(2):history.Inventory(lambda:None).read(path,validate_only=True)
+    assert len(calls)==2
