@@ -1404,3 +1404,27 @@ in 2.425s, and the unselected common-capture/shared-scoring family prepared in
 artifacts/shared-lifecycle-rollout-20261103.local. No repaired controller or
 forecast family selection has yet been installed. Prepare its paired writer and
 history-preserving fallback before the next guarded cutover.
+
+
+## Repaired cutover preparation and registry evidence
+
+The failed proposal's 2dbc21b producer occupied the 32nd registry slot. A bounded
+read-only audit scanned 6,683 retained calibrated forecasts, packages and owners
+(1,466,216,045 bytes) for its exact source root and complete adapter identity;
+there were no matches. UNUSED_PRODUCER_AUDIT.json retains the registry pin and
+scope. The ce659a3 proposal replaces only that unused slot, preserves all 31
+earlier entries/aliases and does not expand the registry limit. Its source files
+and all failed-stage evidence remain retained.
+
+The repaired fallback deployment is
+e5765b7230901c9ebdac0e09ea015db707fcfbaf7bbafe53d346da04b031e714,
+with 49 historical stages including the repaired primary. Its legacy forecast
+family prepared successfully in 15.040s. The idle external owner and scheduled
+learner now select the ce659a3 release worktree; only source paths changed, with
+resource/retry properties verified unchanged and no manual training.
+
+The paired cutover is running under the established 256/512 MiB, 24-task,
+600-second operator envelope. Its writer/path/registry originals and proposed
+bytes, primary/fallback activation inputs, and operator log are retained under
+artifacts/shared-lifecycle-rollout-20261103.local. Actual native selection and
+scheduled common operation are pending; do not count this preparation as either.
