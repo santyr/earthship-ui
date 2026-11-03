@@ -1,0 +1,107 @@
+{
+  "automatic_actuation": false,
+  "by_horizon": {
+    "1": {
+      "attempted_count": 1,
+      "models": {
+        "model": {
+          "bias_f": 0.739923886118433,
+          "count": 1,
+          "mae_f": 0.739923886118433
+        },
+        "persistence": {
+          "bias_f": -1.4399999999999977,
+          "count": 1,
+          "mae_f": 1.4399999999999977
+        },
+        "recent_cycle": {
+          "bias_f": -1.6200000000000045,
+          "count": 1,
+          "mae_f": 1.6200000000000045
+        }
+      },
+      "pending_count": 0,
+      "scored_count": 1
+    },
+    "12": {
+      "attempted_count": 0,
+      "models": {
+        "model": {
+          "bias_f": null,
+          "count": 0,
+          "mae_f": null
+        },
+        "persistence": {
+          "bias_f": null,
+          "count": 0,
+          "mae_f": null
+        },
+        "recent_cycle": {
+          "bias_f": null,
+          "count": 0,
+          "mae_f": null
+        }
+      },
+      "pending_count": 0,
+      "scored_count": 0
+    },
+    "24": {
+      "attempted_count": 0,
+      "models": {
+        "model": {
+          "bias_f": null,
+          "count": 0,
+          "mae_f": null
+        },
+        "persistence": {
+          "bias_f": null,
+          "count": 0,
+          "mae_f": null
+        },
+        "recent_cycle": {
+          "bias_f": null,
+          "count": 0,
+          "mae_f": null
+        }
+      },
+      "pending_count": 0,
+      "scored_count": 0
+    },
+    "6": {
+      "attempted_count": 0,
+      "models": {
+        "model": {
+          "bias_f": null,
+          "count": 0,
+          "mae_f": null
+        },
+        "persistence": {
+          "bias_f": null,
+          "count": 0,
+          "mae_f": null
+        },
+        "recent_cycle": {
+          "bias_f": null,
+          "count": 0,
+          "mae_f": null
+        }
+      },
+      "pending_count": 0,
+      "scored_count": 0
+    }
+  },
+  "checked_at": "2026-11-03T16:28:46.993310+00:00",
+  "cohort_id": "2c772e1d4a2b7cf1c14a2cc9f1594534a7d659f6bd3bf37bd285b572c76574cb",
+  "evidence_directory": "/home/sat/earthship-ui/artifacts/shared-thermal-performance-20261103.local",
+  "forecast_inference": 0,
+  "original_bytes_preserved": true,
+  "original_files_verified": 51,
+  "production_modified": false,
+  "production_scheduled_run_verified": false,
+  "scope": "private_report_from_actual_retained_shared_score",
+  "score_sha256": "6dea6abc4cbab82186d98b17f5565d5721fa90c757b1053a2f96afed5daf3c4a",
+  "seconds": 5.601232583983801,
+  "source_queries": 0,
+  "source_revision": "4b0e883aba0bce5ab1d27d22e2bcbbe423b11a69",
+  "view_sha256": "f1d8491e33629c379a45fd2c32dc1b00f8199f7c98ad0c80c8863c5a0284df78"
+}
