@@ -2368,3 +2368,10 @@ Scope, exact evidence and remaining gates:
   the naturally confirmed 22:55 shared publication, OpenHAB projection and live
   UI readback. Record the missed 22:50 capture and actual no-forecast availability
   sample during recovery; do not claim an uninterrupted handoff.
+
+- [x] Add exact-sample resource-admission refusal diagnostics, preserving the
+  decision and fixed failure reason and excluding command arguments; verify
+  no resampling or spawn on refusal and preserve refusal on a broken log pipe.
+- [ ] Deploy the resource diagnostic with the next qualified source package;
+  resolve conditioning-rollout headroom and verify its natural shared thermal
+  inputs before claiming removal of the compatibility dependency in production.

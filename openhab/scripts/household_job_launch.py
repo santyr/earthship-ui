@@ -1,6 +1,7 @@
 """Serialize RAM admission until systemd exposes the new scope's commitment."""
 from contextlib import contextmanager
 import fcntl
+import json
 import os
 from pathlib import Path
 import stat
@@ -132,8 +133,22 @@ def launch_job(command, *, pool_path, lock_path, minimum_bytes, preferred_bytes,
         try:
             health()
             snapshot = read_pool(pool_path)
-            memory = admit_memory(available_bytes=available(), **snapshot,
-                minimum_bytes=minimum_bytes, preferred_bytes=preferred_bytes, reserve_bytes=reserve_bytes)
+            available_bytes = available()
+            try:
+                memory = admit_memory(available_bytes=available_bytes, **snapshot,
+                    minimum_bytes=minimum_bytes, preferred_bytes=preferred_bytes, reserve_bytes=reserve_bytes)
+            except AdmissionDeferred:
+                # Preserve the exact admission inputs, not a later memory sample.
+                # Only bounded counters and unit identities cross this boundary.
+                report = dict(event='household_job_admission_deferred',
+                    available_bytes=available_bytes, **snapshot,
+                    minimum_bytes=minimum_bytes, preferred_bytes=preferred_bytes,
+                    reserve_bytes=reserve_bytes)
+                try:
+                    print(json.dumps(report, sort_keys=True), file=sys.stderr, flush=True)
+                except OSError:
+                    pass  # Diagnostic delivery must not replace the refusal.
+                raise
             verify()
             process = spawn(command, unit=unit, memory_bytes=memory,
                 production=production, tasks=tasks, seconds=seconds, **({'collection':True} if collection else {}))

@@ -2936,3 +2936,29 @@ Conditioning candidate activation and natural input qualification remain open.
 Next action is to resolve actual admission headroom without raising limits,
 resetting learner retries, changing models or automatically repeating this
 one-shot controller.
+
+### Admission evidence improvement after refused conditioning rollout
+
+A read-only 23:08:21 snapshot found 2,608,644,096 bytes charged to the 6 GiB
+pool, 536,870,912 bytes of current child commitments, 2,527,821,824 bytes of
+parent charges and 5,999,583,232 host MemAvailable. Both admission boundaries
+then allowed another 256 MiB. This later sample cannot reconstruct the refusal.
+Evidence is B9 `POST_REFUSAL_MEMORY.json`. Journal measurements put the failed
+primary scope 859f17c9 at 220 MiB peak and the owner at 58.7 MiB; neither is a
+proof that its configured maximum can safely be reduced in all phases.
+
+Source now reports a bounded JSON event when memory admission defers, retaining
+the exact validated host/pool/job sample used by the decision, requested minimum
+and preferred bytes, and host reserve. It does not take a new sample or change
+admission math, exception reason, timers, retry allowances or limits. Command
+arguments are omitted. A broken diagnostic pipe does not mask the original
+refusal. This supplies S20 resource evidence on future deployment; existing
+immutable runtime stages are unchanged and do not yet emit this diagnostic.
+
+Validation: the first managed run passed 41 checks but three existing socket
+handshake tests failed because the long evidence-directory TMPDIR exceeded
+AF_UNIX pathname length. Repeating under short disk-backed
+`/home/sat/.cache/earthship-tests` passed all 44 budget/pool/launcher checks in
+1.46 seconds. The production socket path and implementation were not changed
+to accommodate the fixture. Strict OpenSpec and whitespace checks passed.
+Both test handles (25822, 43851) are terminal; no rollout was retried.
