@@ -17,6 +17,7 @@ MAX_ORIGINAL=16*1024**2
 THERMAL_RESULT_HANDOFF='earthship-retained-thermal-result/v1'
 THERMAL_RESULT_HANDOFF_V2='earthship-retained-thermal-result/v2'
 _INPUT_READS=ContextVar('household_retained_input_reads',default=None)
+_ORIGINAL_VALIDATIONS=ContextVar('household_original_validations',default=None)
 FIELDS=set('schema evidence_id weather_id input_snapshot_id plan_receipt_sha256 native_forecast provider production production_available_by configuration_originals configuration_sha256s numerical_policy runtime_manifest automatic_actuation'.split())
 FIELDS_V2=(FIELDS-{'plan_receipt_sha256'})|{'source_receipt_sha256','source_receipt','input_snapshot','frozen_inputs','input_retention'}
 
@@ -238,10 +239,11 @@ def retained_input_reads():
         return
     from .source_handoff import retained_geometry_reads
     from .cycle_weather import retained_weather_projections
-    token=_INPUT_READS.set({})
+    token=_INPUT_READS.set({});validation_token=_ORIGINAL_VALIDATIONS.set({})
     try:
         with retained_geometry_reads(),retained_weather_projections():yield
-    finally:_INPUT_READS.reset(token)
+    finally:
+        _ORIGINAL_VALIDATIONS.reset(validation_token);_INPUT_READS.reset(token)
 
 
 def _input_read_key(store,reference,kind):return kind,str(Path(store)),canonical(reference)
@@ -409,7 +411,44 @@ def _validate_independent_inputs(value):
         raise ValueError('independent production context differs')
 
 
+def _original_validation_input(kind,value):
+    if kind not in ('weather_original','extended_pv_descriptor'):
+        raise ValueError('explicit pure original validation kind required')
+    if _ORIGINAL_VALIDATIONS.get() is None:return None,value
+    raw=canonical({'inputs':value})
+    if len(raw)>2*MAX_ORIGINAL:return None,value
+    # Key and validation consume one detached snapshot of caller-owned input.
+    return (kind,sha256(raw).digest()),loads(raw)['inputs']
+
+
+def _original_validation_key(kind,value):
+    return _original_validation_input(kind,value)[0]
+
+
+def _original_validation_result(key):
+    cache=_ORIGINAL_VALIDATIONS.get()
+    return None if key is None or cache is None else cache.get(key)
+
+
+def _remember_original_validation(key,encoded):
+    if type(encoded) is not bytes:raise ValueError('immutable validation result required')
+    cache=_ORIGINAL_VALIDATIONS.get()
+    # Only pure successful validation/results; no file admission or model run.
+    # Inputs are hashed in full. Small detached results share a 64-KiB bound.
+    if key is not None and cache is not None and len(cache)<16 and sum(map(len,cache.values()))+len(encoded)<=65536:
+        cache[key]=encoded
+
+
 def validate_weather_original(value,weather):
+    key,originals=_original_validation_input('weather_original',[value,weather])
+    value,weather=originals
+    if _original_validation_result(key) is not None:return value
+    result=_validate_weather_original(value,weather)
+    _remember_original_validation(key,b'true')
+    return result
+
+
+def _validate_weather_original(value,weather):
     from .weather_view import build_weather_view
     from weather_learning.provider import ProviderSnapshot
     from weather_learning.production_forecast import ProductionForecast

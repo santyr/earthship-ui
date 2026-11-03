@@ -76,6 +76,17 @@ def regime(selection,forecast):
 
 
 def descriptor(selection,forecast,positions,native_runtime,start,end):
+    from .weather_originals import _original_validation_input,_original_validation_result,_remember_original_validation
+    start,end=instant(start),instant(end)
+    key,originals=_original_validation_input('extended_pv_descriptor',[selection,forecast,positions,native_runtime,start.isoformat(),end.isoformat()])
+    encoded=_original_validation_result(key)
+    if encoded is not None:return loads(encoded)
+    result=_descriptor(*originals)
+    _remember_original_validation(key,canonical(result))
+    return result
+
+
+def _descriptor(selection,forecast,positions,native_runtime,start,end):
     """Point brackets and native hourly energies actually consumed by this window."""
     from weather_learning.native_forecast import validate_native_forecast
     from weather_learning.native_solar_forecast import SCHEMA as FORCING_SCHEMA
