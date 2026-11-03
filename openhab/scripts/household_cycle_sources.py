@@ -43,6 +43,7 @@ def load_cycle_settings(path):
 from datetime import datetime,timedelta,timezone
 from hashlib import sha256
 import math,signal,threading,urllib.request
+import time
 from household.codec import canonical
 from household.evidence import utc
 from household_capture import _connection
@@ -58,6 +59,62 @@ PRIVATE_PATHS={
     'native_db':Path('/home/sat/.config/hex/weather-temperature-db.json'),
     'native_policy':Path('/home/sat/.config/hex/weather-temperature-policy-v2.json'),
 }
+
+
+def collect_retained_physical_points(*,collector,points_path,issue,remaining,guard):
+    """Collect late physical receipts using the exact earlier raw point packets.
+
+    This is the original collector, not a forecast or another temperature query.
+    Its configured policy/epochs, original packet replay and cutoff/skew rules
+    remain authoritative. The caller owns the original observation alarm.
+    """
+    from dataclasses import asdict
+    from thermal_model.temperature_history import STREAMS
+    from weather_temperature_sources import replay_temperature_source
+    started=time.monotonic();allowance=remaining()
+    if type(allowance) not in (int,float) or not math.isfinite(allowance) or not 0<allowance<=MAX_OBSERVATION_SECONDS:
+        raise ValueError('original bounded physical collection lease required')
+    def check():
+        guard();external=remaining()
+        if type(external) not in (int,float) or not math.isfinite(external) or not 0<external<=MAX_OBSERVATION_SECONDS:
+            raise ValueError('original bounded physical collection lease required')
+        left=min(external,allowance-(time.monotonic()-started))
+        if not math.isfinite(left) or not 0<left<=MAX_OBSERVATION_SECONDS:
+            raise ValueError('original physical collection lease expired')
+        return left
+    check();path=Path(points_path);original=_private_file(path,1048576);packets=loads(original[0])
+    if not isinstance(packets,dict) or set(packets)!=set(STREAMS):
+        raise ValueError('complete original native point roles required')
+    cutoff=None;by_stream={}
+    for role,(stream,_,_) in STREAMS.items():
+        packet=packets[role];check();replay_temperature_source(packet)
+        if (packet['stream']!=stream or packet['policy']!=asdict(collector.policies[stream]) or
+                packet['sensor_epoch']!=collector.phases[stream] or len(packet['targets'])!=1 or
+                packet['targets']!=[packet['assessed_at']]):
+            raise ValueError('same original native point policy, epoch and cutoff required')
+        at=utc(datetime.fromisoformat(packet['assessed_at']))
+        if cutoff is not None and cutoff!=at:raise ValueError('one original temperature cutoff required')
+        cutoff=at;by_stream[stream]=packet
+    now=utc(collector.clock())
+    if not cutoff<=now<utc(issue) or now-cutoff>timedelta(seconds=60):
+        raise ValueError('original preissue temperature cutoff outside skew policy')
+    requested=set()
+    def native_reader(**request):
+        check()
+        if (set(request)!=set('stream policy sensor_epoch targets assessed_at remaining_timeout'.split()) or
+                request['stream'] not in by_stream or request['stream'] in requested):
+            raise ValueError('one original request per temperature role required')
+        stream=request['stream'];packet=by_stream[stream]
+        if (request['policy']!=collector.policies[stream] or request['sensor_epoch']!=packet['sensor_epoch'] or
+                request['targets']!=[cutoff] or request['assessed_at']!=cutoff):
+            raise ValueError('original retained point request differs')
+        request['remaining_timeout']();requested.add(stream)
+        return loads(canonical(packet))
+    result=collector(issue=issue,remaining=check,guard=check,native_reader=native_reader,native_cutoff=cutoff)
+    check()
+    if requested!=set(by_stream):raise ValueError('complete original physical point requests required')
+    if _private_file(path,1048576)!=original:raise ValueError('original retained physical points changed')
+    return result
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

@@ -726,6 +726,59 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
             return result
 
 
+def collect_source_points(config_path,*,forecast_config,code_revision,stage,deployment_sha256,points_path,issue,
+                          clock=lambda:datetime.now(timezone.utc)):
+    """Original selected-stage physical acquisition for the common coordinator.
+
+    No native forecast, model fit, publication or Item command occurs here.
+    The whole operation, including admission and final custody checks, shares
+    the original ten-second physical collection allowance.
+    """
+    started=time.monotonic();deadline=started+MAX_COLLECTION_SECONDS
+    from pathlib import Path
+    from household_observation import _private_file
+    from household_cycle_deploy import verify_stage
+    from household_cycle_sources import load_cycle_settings,CycleSourceCollector,collect_retained_physical_points
+    from household_cycle_resources import publication_resource_preflight
+    from household_cycle_pressure import PublicationHeadroom
+    from native_thermal_live import load_settings
+    from thermal_model.native_operational_io import _next_issue
+    stage=Path(stage);config_path=Path(config_path);forecast_config=Path(forecast_config);issue=utc(issue)
+    if (Path(__file__).resolve()!=stage/'sources/openhab/scripts/household_cycle.py' or
+            config_path!=stage/'cycle.json'):
+        raise ValueError('original selected-stage physical driver required')
+    def remaining():
+        left=deadline-time.monotonic()
+        if not 0<left<=MAX_COLLECTION_SECONDS:raise ValueError('original physical collection deadline exceeded')
+        return left
+    with observation_deadline(remaining()):
+        publication_resource_preflight();pressure=PublicationHeadroom();pressure.check()
+        record=verify_stage(stage,expected_deployment_sha256=deployment_sha256)
+        if record['code_revision']!=code_revision:raise ValueError('original selected-stage revision required')
+        original=_private_file(config_path,8192);cycle=load_cycle_settings(config_path)
+        if Path(cycle['forecast_config'])!=forecast_config:raise ValueError('original selected forecast configuration required')
+        forecast_original=_private_file(forecast_config,8192);settings=load_settings(forecast_config)
+        if _next_issue(clock())!=issue:raise ValueError('current original physical collection issue required')
+        def check():
+            remaining();pressure.check()
+            if clock()>=issue:raise ValueError('original physical collection arrived after issue')
+            if (_private_file(config_path,8192)!=original or _private_file(forecast_config,8192)!=forecast_original):
+                raise ValueError('original physical collection configuration changed')
+            return remaining()
+        check()
+        collector=CycleSourceCollector(token_file=settings['token_file'],openhab_base=settings['openhab_base'],
+            code_revision=code_revision,clock=clock)
+        sources=collect_retained_physical_points(collector=collector,points_path=points_path,issue=issue,remaining=check,guard=check)
+        check();verify_stage(stage,expected_deployment_sha256=deployment_sha256);check()
+        result=dict(sources=sources,producer=dict(stage=str(stage),deployment_sha256=deployment_sha256),code_revision=code_revision,
+            collector_module=str(Path(__file__).resolve().with_name('household_cycle_sources.py')),
+            shared_current_point_queries=0,retained_history_points_reused=True,
+            source_scope='current physical points only; no thermal prediction',seconds=time.monotonic()-started)
+        if len(canonical(result))>MAX_SOURCE_BYTES:raise ValueError('bounded original physical capture reply required')
+        check()
+        return result
+
+
 def main(argv=None):
     import argparse,json,sys
     from pathlib import Path
@@ -733,8 +786,16 @@ def main(argv=None):
     parser.add_argument('--config',required=True,type=Path);parser.add_argument('--code-revision',required=True)
     parser.add_argument('--forecast-config',required=True,type=Path)
     parser.add_argument('--stage',type=Path);parser.add_argument('--deployment-sha256');parser.add_argument('--source-handoff-store',type=Path)
+    parser.add_argument('--source-points',type=Path);parser.add_argument('--source-issue')
     args=parser.parse_args(argv)
     try:
+        if args.source_points is not None or args.source_issue is not None:
+            if args.source_points is None or args.source_issue is None or args.stage is None or args.deployment_sha256 is None or args.source_handoff_store is not None:
+                raise ValueError('complete selected physical source invocation required')
+            result=collect_source_points(args.config,forecast_config=args.forecast_config,code_revision=args.code_revision,
+                stage=args.stage,deployment_sha256=args.deployment_sha256,points_path=args.source_points,
+                issue=datetime.fromisoformat(args.source_issue))
+            print(canonical(result).decode());return 0
         selected={} if args.stage is None and args.deployment_sha256 is None else dict(stage=args.stage,deployment_sha256=args.deployment_sha256)
         result=run_cycle(args.config,code_revision=args.code_revision,forecast_config=args.forecast_config,source_handoff_store=args.source_handoff_store,**selected)
     except BlockingIOError as error:
