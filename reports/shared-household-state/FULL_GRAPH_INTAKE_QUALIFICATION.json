@@ -1,0 +1,92 @@
+{
+  "schema": "earthship-complete-private-graph-qualification/v1",
+  "checked_at": "2026-11-03T02:12:24.270Z",
+  "source_revision": "e7e9795c7fd97e43d92907ac015ba706172e3d79",
+  "integration_revision": "df27ad8ce1edc7dbb5eb2cd9c3ea780b9505a21a",
+  "package_files": 3092,
+  "state_id": "0b3984e1ca57a856886494b9232caf35b3bcdbd9debeec29d43d2f29150fd166",
+  "origin": "2026-11-03T01:40:15+00:00",
+  "source_inputs_id": "b07741bc5f60ade63cee7b16fd3265302d95f140b9a3be7aa7ab61a23012cebe",
+  "original_constructors": {
+    "weather": true,
+    "pv": true,
+    "native": true
+  },
+  "native_artifact_sha256": "fd31c55620427315286ce1fcf4fad7b6f286efe77d9c9e54477dd1e92edc2c7f",
+  "native_runtime_sha256": "88cb3fb10ea74643ae9f00248ba58b830bd3e9eb9008683c45a4232551f1388b",
+  "pv_model_file_sha256": "05b611406b1c4043f437084699e89bdc2c9114bb4d6fe5efe12b413fb3ac4224",
+  "original_model_bytes_and_gates_preserved": true,
+  "preissue_retention_at": "2026-11-03T01:40:09.509129+00:00",
+  "shared_history_queries": 1,
+  "legacy_point_queries": 0,
+  "capture_native_forecast_calls": 0,
+  "production_native_forecast_calls": 1,
+  "early_capture_seconds": 9.923441063961945,
+  "early_capture_allowance_seconds": 10,
+  "late_capture_seconds": 1.6174404410412535,
+  "consumer_seconds": 62.64773544296622,
+  "thermal_computed_at": "2026-11-03T01:40:32.273526+00:00",
+  "thermal_first_available_at": "2026-11-03T01:40:32.377427+00:00",
+  "thermal_initial_valid_until": {
+    "air": "2026-11-03T01:40:55.098167+00:00",
+    "mass": "2026-11-03T01:41:27.600980+00:00",
+    "outdoor": "2026-11-03T01:41:15.024797+00:00"
+  },
+  "thermal_product_valid_until": "2026-11-03T01:55:15+00:00",
+  "component_status": {
+    "forecast_original": {
+      "available": true,
+      "reason": null
+    },
+    "load": {
+      "available": true,
+      "reason": null
+    },
+    "pv": {
+      "available": true,
+      "reason": null
+    },
+    "storage": {
+      "available": true,
+      "reason": null
+    },
+    "thermal": {
+      "available": true,
+      "reason": null
+    },
+    "weather_detail": {
+      "available": true,
+      "reason": null
+    }
+  },
+  "numerical_replay": {
+    "verified": true,
+    "independent_cache": true,
+    "seconds": 28.032278761966154,
+    "completion_clocks_substituted": false,
+    "all_store_bytes_preserved": true
+  },
+  "deployed_ui_parser": {
+    "accepted": true,
+    "revision": "de742965229b"
+  },
+  "production_selected": false,
+  "new_model_admission": false,
+  "automatic_actuation": false,
+  "real_interruption_recovery_qualified": false,
+  "sustained_capture_headroom_qualified": false,
+  "operational_retention_qualified": false,
+  "complete_operational_consolidation": false,
+  "full_revision_4_complete": false,
+  "evidence_root": "artifacts/shared-full-graph-handoff-qualified-20261103T0131.local/genuine-0140",
+  "limitations": [
+    "One genuine complete private issue and independent replay; no production selection.",
+    "Early acquisition nearly exhausted its ten-second allowance; a later issue hit the unchanged cutoff.",
+    "Real process interruption recovery remains open; setup and acquisition refusals are retained.",
+    "Operational migration/retirement, sustained resource and retention gates and the full S00-S22 scope remain open."
+  ],
+  "root_declared_published_at": "2026-11-03T01:40:59.442349+00:00",
+  "root_publish_call_returned_at": "2026-11-03T01:41:10.851135+00:00",
+  "root_publication_verified_at": "2026-11-03T01:41:15.491612+00:00",
+  "publication_clock_note": "State publication metadata, actual publish-call return and later original-record readback are distinct clocks."
+}
