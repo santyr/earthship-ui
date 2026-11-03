@@ -97,6 +97,22 @@ required extended flag; the test now exercises the valid existing flag contract.
 One managed test admission deferred for shared headroom; the two active bounded
 jobs completed before requesting that test again. No limit or reserve changed.
 
+## Signed cold qualification
+
+Signed source `ef66a19f72764c9be89e8c15bafccc0614789f6c` passed 212 checks from
+a separate clean checkout in eight original bounded jobs. The complete 3,128
+tracked-file inventory and literal log hashes are retained in
+`reports/shared-household-state/COMMON_EXTENDED_PRODUCTS_QUALIFICATION.json`.
+The groups comprise foundation 129, v1/v2 multiday 55, four independent actual
+extended/common/corruption/72-hour cases, 23 original recovery/child-replay/outcome
+dispatch cases, and the existing v3-capture weather/thermal/advice case. Every
+job remained under its original 90-second limit; strict OpenSpec validation
+passed. PV/backbone, native thermal/weather, load/storage numerical kernels,
+advice algorithms and job resource sources remain byte-identical to the prior
+source. The component runtime file only adds two pinned source paths. The dirty
+main index remains unchanged. Source verification does not select this writer,
+promote a model or establish genuine full-worker timing/operational qualification.
+
 ## Remaining full-plan work
 
 Cold source qualification and genuine full common-worker timing/operation remain
