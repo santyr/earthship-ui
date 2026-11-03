@@ -10,7 +10,7 @@ from household.forecast_originals import read_original, replay_original
 from household.state_publication import assemble_household_state, publish_household_state
 
 
-def prepare(originals, tmp_path, monkeypatch, request, *, failure=None):
+def prepare(originals, tmp_path, monkeypatch, request, *, failure=None,baseline_advice=False):
     model, thermal, c, frozen, reference, weather, owner = weather_thermal_case(originals, tmp_path, monkeypatch, request)
     def failed(*args, **kwargs): raise ArithmeticError('synthetic specialist numerical fault')
     if failure == 'remainder': monkeypatch.setattr(owner, 'prepare_inputs', failed)
@@ -39,7 +39,7 @@ def prepare(originals, tmp_path, monkeypatch, request, *, failure=None):
             c.thermal_failures.append(traceback.format_exc())
             raise
     monkeypatch.setattr(ThermalForecastOwner, 'prepare', observed)
-    session = ForecastIntakePreparation(publication_owner=ForecastOpportunity(clock=c.args['clock_now'], guard=lambda: None), clock_now=c.args['clock_now'])
+    session = ForecastIntakePreparation(publication_owner=ForecastOpportunity(clock=c.args['clock_now'], guard=lambda: None), clock_now=c.args['clock_now'],baseline_advice=baseline_advice)
     session.adopt((frozen, reference, weather), weather_owner=owner, component_owner=None)
     body = frozen.to_dict()
     qualified = _qualified_intake(frozen, reference, store=c.store, snapshot=HouseholdSnapshot(canonical(body['input_snapshot'])),
@@ -105,6 +105,27 @@ def test_common_thermal_uses_same_weather_parent_and_replays(originals, tmp_path
     assert c.rollout_calls == [1,1]
     assert session.prepare(qualified) == value
     assert c.rollout_calls == [1,1]
+
+
+def test_common_numerical_original_preserves_enabled_advice(originals,tmp_path,monkeypatch,request):
+    import json
+    from household.advisories import coordinate_advice
+    from household.source_handoff_worker import _advice_policy
+    from household.state_advice_originals import read_confirmed_advice
+    model,thermal,c,frozen,weather,owner,session,qualified,physical,value=prepare(
+        originals,tmp_path,monkeypatch,request,baseline_advice=True)
+    path=c.store.parent/'advice-provisional-preferences.json'
+    path.write_text(json.dumps(dict(schema='earthship-provisional-advice-preferences/v1',enabled=True,
+        comfort_min_f=70,comfort_max_f=76,timezone='America/Denver')));path.chmod(0o600)
+    calls=list(c.rollout_calls);weather_calls=list(c.weather_evaluation_keys)
+    state=session.publish(physical_state=physical,store=c.store,maximum_store_bytes=16*1024**2)
+    policy,_,_=_advice_policy(c.store,now=state['advisories']['evaluated_at'])
+    assert state['advisories']==coordinate_advice(snapshot=physical['snapshot'],forecast_bundle=state['forecast'],
+        candidate_scenarios=[],capability_registry={},policy=policy,previous_report=None,
+        now=state['advisories']['evaluated_at'],baseline_thermal_enabled=True)
+    assert read_confirmed_advice(c.store,state['state_id'])[1]==state['advisories']
+    assert read_original(c.store,state['forecast'])==value
+    assert c.rollout_calls==calls and c.weather_evaluation_keys==weather_calls
 
 
 @pytest.mark.parametrize('failure',['remainder','thermal','prefix'])

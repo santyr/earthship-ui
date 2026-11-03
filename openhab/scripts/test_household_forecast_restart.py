@@ -39,6 +39,8 @@ def restart_case(supported_inputs,tmp_path,monkeypatch):
     monkeypatch.setattr(site_daylight,'read_selected_calendar_window',lambda *a,**kw:calendar)
     monkeypatch.setattr(worker,'verified_runtime',lambda *a,**kw:c.document['sources']['power_receipt']['runtime_manifest'])
     monkeypatch.setattr(worker,'verify_runtime_files',lambda *a,**kw:None)
+    from test_household_source_runtime_custody import synthetic_decoder_boundary
+    synthetic_decoder_boundary(monkeypatch,worker)
     publish=publication.publish_household_state
     def commit(state,**kw):
         result=publish(state,**kw)
@@ -115,6 +117,7 @@ def test_retained_outputs_survive_new_owner_without_any_inference(restart_case,m
     monkeypatch.setattr(publication.os,'replace',stop)
     with pytest.raises(Interrupted):case.run(case.session())
     head=read_head(case.c.store);assert head[1]['phase']=='prepared'
+    candidate=loads((case.c.store/'objects'/(head[1]['candidate_state_id']+'.json')).read_bytes())
     counts=dict(case.counts);physical=read_current(case.c.store)
     monkeypatch.setattr(publication.os,'replace',replace);case.forbid_selection();case.c.now[0]+=timedelta(seconds=3)
     fresh=case.session();result=case.run(fresh)
@@ -123,6 +126,9 @@ def test_retained_outputs_survive_new_owner_without_any_inference(restart_case,m
     assert result['models_executed'] is False
     assert read_current(case.c.store)['previous_state_id']==physical['state_id']
     assert read_current(case.c.store)['forecast']['bundle_id']==head[1]['candidate_bundle_id']
+    assert read_current(case.c.store)==candidate
+    from household.state_advice_originals import read_confirmed_advice
+    assert read_confirmed_advice(case.c.store,candidate['state_id'])[1]==candidate['advisories']
     assert fresh.prepared['prepared_at']<case.c.now[0].isoformat()
     before=(case.c.store/'current.json').read_bytes();again=case.run(case.session())
     assert again['status']=='independent_forecast_already_published' and again['models_executed'] is False

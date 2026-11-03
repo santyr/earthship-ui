@@ -1875,3 +1875,20 @@ Source, tests, private runtime and unselected operational status are separated i
   source-family/retraining/triggers, and finish all learning/retention/paired
   rollback/retirement and original revision-4 requirements. No qualification
   here grants model promotion, scientific improvement or equipment authority.
+
+## Preserve active advice in common preparation
+
+- [x] Forward the explicit baseline-advice selection through the actual common
+  worker branch. Reuse the existing coordinator over retained numerical products,
+  original policy bytes and preceding reports, without a second model rollout.
+- [x] Retain original advice through existing publication quota/readback custody;
+  recover the literal prepared root and original advice clocks, refuse changed
+  policy bytes/selection, and expose confirmation separately from publication.
+- [x] Pass 18 final advice/original checks, 69 source/worker checks, one genuine
+  common-kernel check and three fresh-owner recovery cases within existing job
+  limits. Preserve initial harness failures and synthetic-admission scope in
+  common-advice-preservation-20261103.md and private original logs.
+- [ ] Freeze/qualify cold source, preserve all extended-PV/multiday/projection
+  capabilities, qualify unavailable/expiry transitions and actual worker/service
+  operation, and complete every remaining original revision-4 requirement before
+  cutover or full-plan closure.

@@ -108,18 +108,51 @@ def _qualified_intake(frozen,reference,*,store,snapshot,runtime,original_replay,
     return value
 
 
+def _advice_policy(store,*,now):
+    from pathlib import Path
+    from .state_policy import read_effective_advice_policy_context
+    try:
+        return read_effective_advice_policy_context(Path(store).parent/'shared-state-policy.json',
+            thermal_preferences_path=Path(store).parent/'advice-provisional-preferences.json',now=now)
+    except (OSError,ValueError):return {'approved':False,'reason':'policy_unavailable'},None,lambda:None
+
+
+def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baseline_advice):
+    """Reuse selected trajectories and the preceding report, without inference."""
+    from .advisories import coordinate_advice
+    from .state_publication import assemble_household_state
+    advice=None if forecast is None else coordinate_advice(snapshot=snapshot,forecast_bundle=forecast,
+        candidate_scenarios=[],capability_registry={},policy=policy,
+        previous_report=None if previous_state is None else previous_state.get('advisories'),now=now,
+        baseline_thermal_enabled=baseline_advice)
+    return assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=advice,
+        history=history,applicability={},previous_state=previous_state,now=now)
+
+
+def _advice_confirmation_status(store,state):
+    if state['advisories'] is None:return {}
+    from .state_advice_originals import read_confirmed_advice
+    try:
+        marker,_=read_confirmed_advice(store,state['state_id'])
+        return dict(advice_retention_status='CONFIRMED',advice_confirmation_id=marker['confirmation_id'])
+    except (OSError,ValueError,TimeoutError):return dict(advice_retention_status='FAILED_AFTER_PUBLICATION')
+
+
 class ForecastIntakePreparation:
     """One existing writer opportunity over pre-issue selections and originals."""
-    def __init__(self,*,publication_owner,clock_now,require_captured=False):
+    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False):
         from .forecast_graph import ForecastOpportunity
         if not isinstance(publication_owner,ForecastOpportunity):raise ValueError('common forecast opportunity required')
         if type(require_captured) is not bool:raise ValueError('explicit retained capture requirement required')
+        if type(baseline_advice) is not bool:raise ValueError('explicit baseline advice selection required')
         self.require_captured=require_captured
+        self.baseline_advice=baseline_advice
         self.publication_owner=publication_owner;self.clock=clock_now;self._capture=None;self._selections={}
         self._runtime=None
         self._prepared=None;self._bundle=None;self._weather_evidence=None;self._qualified=None
         self._checkpoint=None;self._physical_state_id=None;self._store=None;self._maximum=None
         self.recovered_preparation=False;self._thermal_owner=None
+        self._candidate_state=None;self._advice_context=None
 
     def capture(self,item,**arguments):
         if self._capture is not None:
@@ -194,6 +227,13 @@ class ForecastIntakePreparation:
             if (candidate['previous_state_id']!=record['physical_state_id'] or candidate['forecast']['bundle_id']!=record['candidate_bundle_id'] or
                     candidate['forecast']['selection_id']!=record['numerical_original']):raise ValueError('original recovered numerical candidate differs')
             self._prepared=read_original(arguments['store'],candidate['forecast']);self._bundle=candidate['forecast']
+            self._candidate_state=candidate
+            if candidate['advisories'] is not None:
+                from .state_advice_originals import read_advice_original
+                advice,_=read_advice_original(arguments['store'],candidate['state_id'])
+                if advice['inputs']['baseline_thermal_enabled']!=self.baseline_advice:
+                    raise ValueError('original recovered advice selection differs')
+                self._advice_context=advice['inputs']['policy_context']
             self._weather_evidence=None if self._prepared['weather'] is None else read_weather_original(arguments['store'],self._prepared['weather'])
             if component is not None:
                 component._origin=clock(self._prepared['energy']['issued_at'])
@@ -348,10 +388,12 @@ class ForecastIntakePreparation:
         concurrent newer state is never rebased onto this forecast opportunity.
         """
         from .forecast_originals import original_bundle,read_original
-        from .state_publication import assemble_household_state,publish_household_state,read_current
+        from .state_publication import publish_household_state,read_current
         if self._qualified is None or self._prepared is None:raise ValueError('qualified numerical preparation required')
+        policy_guard=lambda:None
         def check():
             self._qualified.verify();self.publication_owner.verify()
+            policy_guard()
             for name in ('component_owner','weather_owner'):
                 owner=self._selections[name]
                 if owner is not None:owner.verify()
@@ -360,17 +402,32 @@ class ForecastIntakePreparation:
         current=read_current(store)
         if current is not None and current['forecast']==bundle:
             read_original(store,bundle);check();return current
-        state=assemble_household_state(snapshot=physical_state['snapshot'],forecast=bundle,advisories=None,
-            history=physical_state['history'],applicability={},previous_state=physical_state,now=self.clock().isoformat())
+        policy,context,policy_guard=_advice_policy(store,now=self.clock().isoformat())
+        if self._candidate_state is not None:
+            state=self._candidate_state
+            if state['previous_state_id']!=physical_state['state_id'] or state['forecast']!=bundle:
+                raise ValueError('original recovered advisory candidate differs')
+            if self._advice_context is not None:
+                # Check current sources without renewing the retained policy's
+                # original read/evaluation clocks or changing its advice.
+                if context is None or any(context[k]!=self._advice_context[k] for k in ('shared_original','thermal_original','thermal_access')):
+                    raise ValueError('original recovered advice policy changed')
+            context=self._advice_context
+        else:
+            now=self.clock().isoformat()
+            state=_advised_state(snapshot=physical_state['snapshot'],forecast=bundle,history=physical_state['history'],
+                previous_state=physical_state,now=now,policy=policy,baseline_advice=self.baseline_advice)
         def checkpoint(candidate):
             if self._checkpoint is not None:
                 from .forecast_opportunity import transition
                 self._checkpoint=transition(store=store,phase='prepared',frozen=self._capture[0],reference=self._capture[1],
                     runtime_manifest=self._runtime,clock_now=self.clock,guard=check,maximum_store_bytes=maximum_store_bytes,
                     physical_state_id=physical_state['state_id'],candidate_state=candidate,under_lock=True)
+            self._candidate_state=candidate;self._advice_context=context
         try:
             return publish_household_state(state,store=store,expected_current_id=physical_state['state_id'],guard=check,
-                maximum_store_bytes=maximum_store_bytes,weather_evidence=self._weather_evidence,forecast_evidence=self._prepared,before_pointer=checkpoint)
+                maximum_store_bytes=maximum_store_bytes,weather_evidence=self._weather_evidence,forecast_evidence=self._prepared,
+                advice_context=context,advice_baseline_enabled=self.baseline_advice,before_pointer=checkpoint)
         except Exception:
             # A failure after the atomic swap must preserve the actual commit.
             # If the read itself refuses, propagate an explicitly unknown result
@@ -882,7 +939,8 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
             guard();unchanged(item);read_original(shared_state_store,previous['forecast'])
             return dict(status='independent_forecast_already_published',state_id=previous['state_id'],handoff_id=document['handoff_id'],
                 forecast_bundle_id=previous['forecast']['bundle_id'],production_states_written=False,forecast_reissued=False,
-                models_executed=False,automatic_actuation=False,shared_state=dict(status='already_published',state_id=previous['state_id'],source_only=False))
+                models_executed=False,automatic_actuation=False,shared_state=dict(status='already_published',state_id=previous['state_id'],source_only=False,
+                    **_advice_confirmation_status(shared_state_store,previous)))
         if record['physical_state_id'] is not None and record['physical_state_id']!=previous['state_id']:return None
         recovering=True
     capture_status=None;captured=None
@@ -933,12 +991,21 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     else:
         forecast=None if previous is None else previous['forecast']
         if forecast is not None and clock(forecast['valid_until'])<=clock(now):forecast=None
-        state=assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=None,
-            history=history,applicability={},previous_state=previous,now=now)
+        advice_context=None;advice_guard=lambda:None
+        if preparation is None:
+            state=assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=None,
+                history=history,applicability={},previous_state=previous,now=now)
+        else:
+            policy,advice_context,advice_guard=_advice_policy(shared_state_store,now=now)
+            state=_advised_state(snapshot=snapshot.to_dict(),forecast=forecast,history=history,
+                previous_state=previous,now=now,policy=policy,baseline_advice=preparation.baseline_advice)
+        def physical_guard():check();advice_guard()
         # Physical facts advance before the independent numerical opportunity.
         publish_household_state(state,store=shared_state_store,
             expected_current_id=None if previous is None else previous['state_id'],
-            guard=check,maximum_store_bytes=maximum_store_bytes)
+            guard=physical_guard,maximum_store_bytes=maximum_store_bytes,
+            advice_context=advice_context if state['advisories'] is not None else None,
+            advice_baseline_enabled=False if preparation is None else preparation.baseline_advice)
     result=dict(status='source_state_already_published' if recovering else 'source_state_published',state_id=state['state_id'],
         handoff_id=document['handoff_id'],forecast_bundle_id=None if forecast is None else forecast['bundle_id'],
         production_states_written=not recovering,history_available=not history_failed and bool(history),
@@ -971,7 +1038,8 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                     result['state_id']=committed['state_id'];result['forecast_bundle_id']=committed['forecast']['bundle_id']
                     result['production_states_written']=True
                     result['forecast_reissued']=True
-                    result['shared_state']=dict(status='published',state_id=committed['state_id'],source_only=False)
+                    result['shared_state']=dict(status='published',state_id=committed['state_id'],source_only=False,
+                        **_advice_confirmation_status(shared_state_store,committed))
                     result['independent_forecast_preparation'].update(status='published',numerical_originals_retained=True,forecast_published=True)
             except Exception as error:
                 # Physical publication is already confirmed. A later numerical
