@@ -230,3 +230,55 @@ continues to use its original live-family role, as do existing model/serving
 gates. One hundred and two source/phase/worker checks passed after this targeted
 role correction. Fresh genuine qualification is required before claiming that
 the coordinator now meets its preissue deadline.
+
+## Genuine coordinator capture and complete numerical publication
+
+Complete cold source `6d5eccd4b778d93a26bb4bf0de037de442b8cf39` (integration
+`1cb7452`) passed original weather/PV/native constructors, the original live-role
+physical decoder and four cold coupled/publication cases. It preserved original
+model/scientific bytes and gates. It retains the old weather timer only as
+admission metadata; that historical timer was never installed.
+
+For the genuine November 3 04:40:15 UTC private issue, the actual production
+capture API selected owners at 04:39:27.329787–29.900970, acquired history in
+5.625629 seconds and acquired late physical originals in 2.493004 seconds.
+Thermal freezing completed at 04:40:06.293612; the complete input capsule was
+retained at 04:40:08.251896 and the durable captured checkpoint completed at
+04:40:08.933461. This is more than six seconds before issue, with original
+ten-second phase allowances and 80/90-second opportunity/job limits unchanged.
+The complete capture phase took 41.944334 seconds including its original wait.
+It wrote no public state, made no monitored numerical calls and passed the
+positive monitoring control. It called the actual selected driver's physical
+entry point rather than the earlier private collector implementation.
+
+The later existing numerical intake restored that exact capsule and published
+all required weather/PV/load/storage/thermal domains. Preparation/publication
+took 51.053341 seconds. State is
+`7bb3cc15d16dfb610feef3ab6511223cddf905c75a919585a03f74b7d1855bd1`.
+Exactly one original native numerical call was observed. Actual early thermal
+handoff preceded all original initial receipt expiries. The sealed report keeps
+that first availability, the root's declared publication clock, actual publish
+return at 04:40:56.792496 and later verification at 04:41:01.449342 distinct.
+
+Independent all-domain numerical replay completed in 27.992500 seconds with
+identical values, original completion clocks, a separate numerical cache and
+every private store byte preserved. The actual selected UI parser `de742965229b`
+accepted the complete result at 04:42:52.771. Original model constructors and
+full package file hashes were checked separately. The original checkout index,
+source selectors, production configuration and numerical registry were preserved.
+
+Exact capture phases, original data, checkpoints, numerical events, publication,
+independent replay and UI readback are retained under
+`artifacts/shared-common-coordinator-physical-role-20261103T0435.local/`.
+`COORDINATOR_CAPTURE_QUALIFICATION.json` seals those original checks; its copy is
+`reports/shared-household-state/COORDINATOR_CAPTURE_QUALIFICATION.json`.
+
+This is a genuine private invocation of the production capture function plus
+numerical intake, with actual worker routing separately source-tested. It is
+not a live worker/service selection or normal installed operation. One successful
+current-source issue is not sustained capacity or current-source process-kill
+qualification. The earlier successful process kill remains evidence only for
+its original source. Normal specialist/geometry absence, coherent common weather
+conditioning, extended products/advice/projections, source-family/retraining and
+trigger migration, operational retention, rollback and producer retirement remain
+required before the full operational change and original plan can be complete.
