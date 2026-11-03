@@ -2132,3 +2132,38 @@ f643bc884cce487da23631cb5b4248e2 and is packaging its fit; do not alter its acti
 controller or manually run another fit. Its final source/profile coherence must
 be checked before claiming operational activation; the later paired release
 must preserve whichever new model is actually selected.
+
+
+### Normal retry terminal evidence and final source release, 20:14 UTC
+
+The same 20:05:47 automatic retry terminated at 20:10:23Z. Its recovery owner
+reached restored, exited successfully and is inactive. Independent effective
+selection readback at 20:13:59Z equals the original c532421 stage/deployment.
+NORMAL_RETRY_2005_TERMINAL.json and NORMAL_RETRY_2005_RESTORATION.json preserve
+these facts. The managed child journal records two fixed "Job deferred: shared
+resource headroom is currently reserved." messages during activation
+qualification, followed by CalledProcessError/native_refresh_failed. The exact
+admission constraint/counters were not recorded, so do not assert a specific
+RAM/pool/pressure cause from the generic deferral. The parent scope peaked at
+932.7 MiB. No manual fit, retry, promotion or limit change was performed.
+The retained fit and native retry checkpoint remain immutable. Any source-only
+cutover must account for the checkpoint's exact previous-selection/revision
+guards rather than silently relabeling it or resetting its retry allowance.
+
+The diagnostics-only 8a4be94 attempt remains UNSELECTED; its active-learner
+precheck failed before any production file replacement. Learner/controller
+sources therefore remain 58e50b1. The attempted diagnostics-only release must
+not be substituted casually now: retained retry requires an ancestor revision
+and tightly constrained controller-only changes. The common capture profile
+coupling documented above also remains to be resolved by coordinated packaging,
+not by modifying the frozen normal-fit package.
+
+Complete capture-reuse release 5d70013 is clean and immutable at
+.worktrees/shared-capture-reuse-20261103. Eight current weather models verified
+in 2.45 seconds. Its preparation helpers and WEATHER_OWNER_VERIFICATION.json
+are under shared-capture-reuse-rollout-20261103.local. No native model stage has
+yet been prepared from that release. The earlier 58e50b1 primary/profile/family
+artifacts are retained as unselected evidence, not final operational acceptance.
+The running writer/capture still use c532421. Full paired rollout, sustained
+capture/publication, normal learner activation, retention, reverse rollback and
+all original acceptance gates remain open.
