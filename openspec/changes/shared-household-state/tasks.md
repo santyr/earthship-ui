@@ -1954,3 +1954,23 @@ Source, tests, private runtime and unselected operational status are separated i
   active capability/consumer, source-family/retraining/trigger, resource,
   interruption, retention, learning, paired rollback and retirement gate in the
   full revision-4 plan before operational cutover or closure.
+
+## Bind common thermal advice to original forecast inputs
+
+- [x] Add explicit original forecast-snapshot input to the existing thermal
+  comparison/coordinator, preserving the old implicit same-snapshot contract.
+  Require original identity/clocks, current code/configuration/sensor applicability
+  and unchanged product/policy expiry; retain fresh critical-battery priority.
+- [x] Add v3 original advice custody/replay, source-lock verification against the
+  actual retained independent input capsule, catalog support and exact prepared
+  recovery. Pass the reference for complete common forecasts and physical updates
+  carrying a valid original common forecast, without running another predictor.
+- [x] Pass 49 advice, 93 recovery/archive/worker and one actual common
+  weather/thermal publication case within existing limits. Verify original
+  reference refusal before pointer advancement, confirmed thermal advice,
+  unchanged numerical originals and no additional forecast execution; retain
+  initial software-fixture failures and explicit synthetic-admission scope.
+- [ ] Finish cold source qualification and genuine whole-worker timing/operation,
+  then every remaining capability, consumer, source-family/retraining/trigger,
+  resource/refusal/interruption, retention, learning, paired rollback and
+  retirement requirement in the original full revision-4 plan.

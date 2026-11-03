@@ -41,7 +41,7 @@ def _write(path,encoded):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
-def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None):
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None):
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
@@ -50,6 +50,8 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     weather=None if v['forecast'] is None else v['forecast'].get('weather')
     from .forecast_originals import STATUS,original_bundle,encode_original,read_original
     independent=v['forecast'] is not None and STATUS in v['forecast']['component_status']
+    if advice_forecast_snapshot is not None and (not independent or advice_context is None):
+        raise ValueError('retained independent forecast and advice context required')
     if forecast_evidence is not None and not independent:raise ValueError('numerical original requires its selected independent bundle')
     if weather_evidence is not None and weather is None:raise ValueError('weather original requires the selected weather view')
     if advice_context is None and v['advisories'] is not None and 'retained_baseline_comfort_comparison' in v['advisories']['reasons']:
@@ -70,8 +72,9 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         previous=read_current(root)
         forecast_blob=None
         if independent:
-            if forecast_evidence is None:read_original(root,v['forecast'])
+            if forecast_evidence is None:original_preparation=read_original(root,v['forecast'])
             else:
+                original_preparation=forecast_evidence
                 from .weather_originals import read_forecast_inputs
                 frozen=read_forecast_inputs(root,forecast_evidence['input_retention'])
                 if original_bundle(forecast_evidence,frozen,store=root)!=v['forecast']:raise ValueError('numerical original differs from publication')
@@ -79,6 +82,11 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
                     original=weather_evidence if weather_evidence is not None else read_weather_original(root,weather)
                     if original['evidence_id']!=forecast_evidence['weather_evidence_id']:raise ValueError('numerical and weather originals differ')
                 forecast_blob=encode_original(forecast_evidence,frozen,store=root)
+            if advice_forecast_snapshot is not None:
+                from .weather_originals import read_forecast_inputs
+                original_inputs=read_forecast_inputs(root,original_preparation['input_retention'])
+                if original_inputs.to_dict()['input_snapshot']!=advice_forecast_snapshot:
+                    raise ValueError('advice differs from retained original forecast snapshot')
         if weather_evidence is not None and weather_evidence.get('schema')=='earthship-cycle-weather-original/v2':
             from .weather_originals import read_weather_inputs
             retained=read_weather_inputs(root,weather_evidence['input_retention'])
@@ -91,7 +99,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         if advice_context is not None:
             from .state_advice_originals import prepare_advice_original,advice_confirmation
             advice_original=prepare_advice_original(v,policy_context=advice_context,previous_state=previous,
-                candidate_scenarios=advice_scenarios,capability_registry=advice_capabilities,baseline_thermal_enabled=advice_baseline_enabled)
+                candidate_scenarios=advice_scenarios,capability_registry=advice_capabilities,baseline_thermal_enabled=advice_baseline_enabled,forecast_snapshot=advice_forecast_snapshot)
             advice_raw=canonical(advice_original);advice_path=root/'advice-originals'/(v['state_id']+'.json')
             try:prior_advice=_private_file(advice_path,128*1024)[0]
             except FileNotFoundError:pass

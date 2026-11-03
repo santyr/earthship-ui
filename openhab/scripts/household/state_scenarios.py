@@ -10,7 +10,7 @@ from .state_fields import clock,DIGEST
 from .forecast_contracts import validate_forecast_bundle
 
 
-def retained_thermal_baseline(*,snapshot,forecast_bundle,policy,now):
+def retained_thermal_baseline(*,snapshot,forecast_bundle,policy,now,forecast_snapshot=None):
     validate_forecast_bundle(forecast_bundle)
     bundle=forecast_bundle;t=clock(now)
     result=dict(schema='earthship-retained-thermal-baseline/v1',status='unavailable',reason=None,
@@ -21,7 +21,26 @@ def retained_thermal_baseline(*,snapshot,forecast_bundle,policy,now):
     def unavailable(reason):
         body={**result,'reason':reason};return {**body,'comparison_id':identity(body)}
     if bundle['scenario_id']!='baseline':return unavailable('selected_scenario_not_baseline')
-    if snapshot['snapshot_id']!=bundle['input_snapshot_id']:return unavailable('current_snapshot_differs_from_forecast')
+    if forecast_snapshot is None:
+        if snapshot['snapshot_id']!=bundle['input_snapshot_id']:return unavailable('current_snapshot_differs_from_forecast')
+    else:
+        from .state_fields import restore_shared_snapshot
+        restore_shared_snapshot(forecast_snapshot);restore_shared_snapshot(snapshot)
+        result.update(schema='earthship-retained-thermal-baseline/v2',current_snapshot_id=snapshot['snapshot_id'])
+        if forecast_snapshot['snapshot_id']!=bundle['input_snapshot_id']:
+            return unavailable('original_forecast_snapshot_differs')
+        if (clock(forecast_snapshot['known_at'])>clock(bundle['origin']) or
+                clock(snapshot['as_of'])<clock(forecast_snapshot['as_of']) or
+                clock(snapshot['known_at'])<clock(forecast_snapshot['known_at'])):
+            return unavailable('original_forecast_snapshot_clock_differs')
+        if any(snapshot[k]!=forecast_snapshot[k] for k in ('code_revision','config_revision')):
+            return unavailable('thermal_forecast_configuration_changed')
+        for key in ('thermal/hallway/air_temperature/sensor_location','thermal/mass_proxy/temperature/sensor_location',
+                    'weather/outdoor/air_temperature/sensor_location'):
+            old=forecast_snapshot['fields'].get(key);current=snapshot['fields'].get(key)
+            if old is not None and current is not None and any(current.get(k) is not None and old.get(k)!=current[k]
+                    for k in ('source_id','source_epoch','hardware_epoch','mapping_epoch','transform_version')):
+                return unavailable('thermal_forecast_sensor_identity_changed')
     if not clock(bundle['available_at'])<=t<clock(bundle['valid_until']):return unavailable('selected_bundle_unavailable')
     pref=policy.get('existing_thermal_preferences')
     if (not isinstance(pref,dict) or pref.get('enabled') is not True or

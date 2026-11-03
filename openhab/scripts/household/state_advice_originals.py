@@ -23,7 +23,7 @@ def runtime_manifest():
     return {name:sha256(_read(root/name,262144)).hexdigest() for name in RUNTIME_FILES}
 
 
-def prepare_advice_original(state,*,policy_context,previous_state,candidate_scenarios=None,capability_registry=None,baseline_thermal_enabled=True):
+def prepare_advice_original(state,*,policy_context,previous_state,candidate_scenarios=None,capability_registry=None,baseline_thermal_enabled=True,forecast_snapshot=None):
     validate_household_state(state,now=state['published_at'])
     if state['advisories'] is None or state['forecast'] is None:raise ValueError('issued advice and original forecast required')
     if state['previous_state_id']!=(None if previous_state is None else previous_state['state_id']):raise ValueError('original advisory predecessor differs')
@@ -34,6 +34,8 @@ def prepare_advice_original(state,*,policy_context,previous_state,candidate_scen
               bundle_id=state['forecast']['bundle_id'],input_snapshot_id=state['forecast']['input_snapshot_id'],
               advisory_id=state['advisories']['advisory_id'],producer_revision=state['producer_revision'],inputs=inputs,
               runtime_manifest=runtime_manifest(),issued=False,automatic_actuation=False)
+    if forecast_snapshot is not None:
+        body.update(schema='earthship-household-advice-original/v3');inputs['forecast_snapshot']=forecast_snapshot
     value={**body,'evidence_id':identity(body)}
     replay_advice_original(value,state=state)
     return loads(canonical(value))
@@ -41,7 +43,7 @@ def prepare_advice_original(state,*,policy_context,previous_state,candidate_scen
 
 def replay_advice_original(value,*,state):
     validate_household_state(state,now=state['published_at'])
-    if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!='earthship-household-advice-original/v2' or
+    if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema'] not in ('earthship-household-advice-original/v2','earthship-household-advice-original/v3') or
         value['automatic_actuation'] is not False or value['issued'] is not False or len(canonical(value))>MAX_BYTES or
         identity({k:v for k,v in value.items() if k!='evidence_id'})!=value['evidence_id'] or
         value['runtime_manifest']!=runtime_manifest()):raise ValueError('original advice context/runtime differs')
@@ -51,15 +53,21 @@ def replay_advice_original(value,*,state):
         value['input_snapshot_id']!=b['input_snapshot_id'] or value['advisory_id']!=a['advisory_id']):
         raise ValueError('original advisory state/bundle differs')
     inputs=value['inputs']
-    if not isinstance(inputs,dict) or set(inputs)!={'policy_context','previous_report','candidate_scenarios','capability_registry','baseline_thermal_enabled'}:
+    expected={'policy_context','previous_report','candidate_scenarios','capability_registry','baseline_thermal_enabled'}
+    if value['schema']=='earthship-household-advice-original/v3':expected|={'forecast_snapshot'}
+    if not isinstance(inputs,dict) or set(inputs)!=expected:
         raise ValueError('closed advisory input context required')
+    if value['schema']=='earthship-household-advice-original/v3':
+        from .state_fields import restore_shared_snapshot
+        original=inputs['forecast_snapshot'];restore_shared_snapshot(original)
+        if original['snapshot_id']!=b['input_snapshot_id']:raise ValueError('original advisory forecast snapshot differs')
     if not isinstance(inputs['capability_registry'],dict) or len(inputs['capability_registry'])>256:
         raise ValueError('bounded original advisory capabilities required')
     policy=replay_effective_advice_policy(inputs['policy_context'])
     if clock(inputs['policy_context']['read_at'])>clock(a['evaluated_at']):raise ValueError('policy context was not available for original advice')
     report=coordinate_advice(snapshot=state['snapshot'],forecast_bundle=b,policy=policy,
         candidate_scenarios=inputs['candidate_scenarios'],capability_registry=inputs['capability_registry'],
-        previous_report=inputs['previous_report'],now=a['evaluated_at'],baseline_thermal_enabled=inputs['baseline_thermal_enabled'])
+        previous_report=inputs['previous_report'],now=a['evaluated_at'],baseline_thermal_enabled=inputs['baseline_thermal_enabled'],forecast_snapshot=inputs.get('forecast_snapshot'))
     if canonical(report)!=canonical(a):raise ValueError('original advisory replay differs')
     return report
 
