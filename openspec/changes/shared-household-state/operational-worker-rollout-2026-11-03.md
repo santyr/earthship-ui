@@ -1981,3 +1981,23 @@ lineage/retention design; they do not authorize removing predecessor edges or
 purging originals. Model, scoring, pending-outcome, explanation and rollback
 roots still require complete live inventory and lifecycle policy. No retained
 production evidence was modified or deleted.
+
+
+The second observer cycle (19:45:18 start, observed terminal at 19:46:37Z)
+also refused with source_opportunity_expired, this time in preparation.
+FOLLOWING_CYCLES_SUMMARY.json is terminal with two cycles and
+all_forecasts_confirmed=false. No observer remains running.
+
+The read-only sampler completed successfully at 19:46:12Z: 837 recorded samples
+and 150 sampling errors over 50 seconds. WRITER_PROFILE.json, writer-stacks.txt
+and WRITER_PROFILE_SUMMARY.json retain the evidence and sampling limitation.
+Of the recorded samples, 436 were inside preparation and 103 inside physical
+publication. Numerical environment verification appears in 130 inclusive
+samples (including binary read frames). The selected weather path calls
+predict_production for each target; each call performs _validate -> _bundle ->
+load_production_bundle -> numerical_environment, hashing Python/NumPy/SciPy
+binaries again. This is a measured optimization candidate, not yet a fix or
+proof that it alone explains every missed deadline. Any batching must preserve
+current owner authorization, exact bundle/policy identity, actual runtime
+verification and refusal semantics. No production limit or source deadline was
+increased. The normal learner timer was independently confirmed for 19:50 UTC.
