@@ -1352,3 +1352,43 @@ retained. No native activation success, new common scheduled cycle or full
 rollback qualification is claimed. The selected controller/learner source paths
 and additive producer registry entry remain deployed; the operational native
 forecast and writer are the original selections. Full goal remains incomplete.
+
+
+## Lifecycle repair after the real timer-transition failure
+
+Lifecycle target inventories now include the optional forecast timer override,
+with explicit absence for legacy families. Missing targets are fingerprinted as
+absent; dangling symlinks do not count as absence. Complete-family recovery
+therefore includes creation/removal of the sixth file. Old saved reservations
+retain their original target maps.
+
+The paused-timer check permits only the sealed forecast override transition
+after a new family has been selected for handoff. Active state, unit identity,
+fragment and every transition timestamp/invocation remain unchanged; exact new
+drop-in path/calendar and known original/new target bytes are required. Mixed
+original/new bytes may exist during installation or undo, but recovery still
+requires a complete old or complete new family before resuming schedules.
+Foreign drop-ins, calendar edits, source changes and restart/epoch changes are
+not accepted. No deadline, retry count or resource bound was expanded.
+
+Installer rollback now runs inside the existing cleanup cancellation boundary,
+so SIGTERM/SIGINT cannot interrupt its own file restoration after a failed
+post-install check. Tests cover both timer directions, restoration to either
+complete family after reload, independent owner death, foreign edits, absence
+and dangling links, and signals delivered during actual installer undo.
+
+Initial existing process tests refused a group-writable integration lifecycle
+source file; its mode was corrected without changing ownership checks. A later
+test poll hit a concurrent atomic status replacement; the test-only wait helper
+now retries only that named read race within its existing eight-second bound.
+Final combined managed suite: 106 passed in 70.80s using supported Python,
+256/768 MiB preference, 24 tasks and 90 seconds.
+
+A separate real-systemd experiment used an isolated future-only timer, observed
+adding/removing the override change exactly DropInPaths and TimersCalendar,
+verified its inactive epoch remained unchanged, and removed all temporary units.
+Evidence: artifacts/shared-lifecycle-timer-repair-20261103.local/REAL_TIMER_RELOAD.json.
+This is manager semantics and test evidence, not a successful native handoff.
+The restored native forecast and writer subsequently completed naturally at
+10:25:44 and 10:26:30 MST respectively. The repair is not deployed; rebuild the
+controller/stage/family packages and repeat coordinated rollout and rollback.

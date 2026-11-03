@@ -275,25 +275,27 @@ def _reload_handoff(output,*,guard,_activate_preparer=False,_reservation=None):
                 preparer_lease=_enable_preparer(root,guard=checked)
                 checked()
         except BaseException as error:
-            uncertain=isinstance(error,PreparerReconciliationRequired)
-            if preparer_lease is not None:
-                try:_undo_preparer_enable(preparer_lease)
-                except Exception as cleanup_error:
-                    uncertain=True
-                    error.add_note('Preparer cleanup unproven; installed definitions retained: '+type(cleanup_error).__name__)
-            if uncertain:
-                restoration['safe']=False
-                error.add_note('Native definitions retained and original schedules remain quiescent for preparer reconciliation')
-            if installed and not uncertain:
-                pending=_undo(changes)
-                if pending:
+            from household_native_lifecycle import cleanup_boundary
+            with cleanup_boundary():
+                uncertain=isinstance(error,PreparerReconciliationRequired)
+                if preparer_lease is not None:
+                    try:_undo_preparer_enable(preparer_lease)
+                    except Exception as cleanup_error:
+                        uncertain=True
+                        error.add_note('Preparer cleanup unproven; installed definitions retained: '+type(cleanup_error).__name__)
+                if uncertain:
                     restoration['safe']=False
-                    error.add_note('Concurrent unit edits preserved; schedules remain quiescent for roles: '+','.join(pending))
-                try:deploy._systemctl('daemon-reload')
-                except Exception as reload_error:
-                    restoration['safe']=False
-                    error.add_note('Restored definition reload failed; schedules remain quiescent: '+type(reload_error).__name__)
-            raise
+                    error.add_note('Native definitions retained and original schedules remain quiescent for preparer reconciliation')
+                if installed and not uncertain:
+                    pending=_undo(changes)
+                    if pending:
+                        restoration['safe']=False
+                        error.add_note('Concurrent unit edits preserved; schedules remain quiescent for roles: '+','.join(pending))
+                    try:deploy._systemctl('daemon-reload')
+                    except Exception as reload_error:
+                        restoration['safe']=False
+                        error.add_note('Restored definition reload failed; schedules remain quiescent: '+type(reload_error).__name__)
+                raise
     return dict(status='native_family_activated' if _activate_preparer else 'native_definitions_verified',handoff_sha256=result['handoff_sha256'],
         effective_definition_status=effective['status'],unit_manager_reloaded=True,
         new_preparer_timer_enabled=_activate_preparer and not upgrade,existing_preparer_timer_preserved=upgrade,
