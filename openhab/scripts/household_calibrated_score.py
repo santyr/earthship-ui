@@ -109,7 +109,7 @@ def _read_sample(store,ref):
 
 def run(*,state,view,multiday_candidates=False,shared_state_store=None,clock=lambda:datetime.now(timezone.utc)):
     if shared_state_store is not None:
-        return _run_shared(state=state,shared_store=shared_state_store,multiday_candidates=multiday_candidates,clock=clock)
+        return _run_shared(state=state,view=view,shared_store=shared_state_store,multiday_candidates=multiday_candidates,clock=clock)
     from household_cycle_pressure import PublicationHeadroom
     from household_forecast_score import read_score_dispatch
     if type(multiday_candidates) is not bool:raise ValueError('explicit candidate outcome mode required')
@@ -245,7 +245,7 @@ def _candidate_work(*,state,clock,guard,deadline,source_reads):
                 reserve=lambda size:capacity(state,size,guard=guard),connect=connect,capture_hour=capture_hour,fetch_endpoint=fetch_endpoint,collect_configuration=collect_configuration)
         except Exception as error:return {'status':'deferred_candidate_outcome','reason':type(error).__name__,'automatic_actuation':False}
 
-def _run_shared(*,state,shared_store,multiday_candidates,clock):
+def _run_shared(*,state,view,shared_store,multiday_candidates,clock):
     from household.shared_energy_schedule import run as shared_schedule
     from household_cycle_pressure import PublicationHeadroom
     from component_household_worker import capacity
@@ -266,7 +266,7 @@ def _run_shared(*,state,shared_store,multiday_candidates,clock):
         nonlocal connect
         if connect is None:connect=_connection(str(Path.home()/'.config/hex/energy-power-reader.jdbc'),'energy_power_reader')
         return connect(**kwargs)
-    result=shared_schedule(owner_store=state,shared_store=shared_store,clock_now=clock,guard=guard,
+    result=shared_schedule(owner_store=state,view=view,shared_store=shared_store,clock_now=clock,guard=guard,
         reserve=lambda size:capacity(state,size,guard=guard),
         hour_reader=lambda **kw:capture_hour(connect=connection,clock=clock,remaining=remaining,**kw),
         endpoint_reader=lambda **kw:fetch_endpoint(lambda:connection(remaining=remaining),remaining=remaining,clock=clock,**kw))

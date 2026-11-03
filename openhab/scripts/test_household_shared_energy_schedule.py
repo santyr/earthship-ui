@@ -17,7 +17,7 @@ def setup(case,monkeypatch,tmp_path):
     save(store/'index.json',{'legacy':'untouched'});calls=[];reserved=[]
     def hour(**kw):calls.append(('hour',kw));return obs['hour_sources']['1']
     def endpoint(**kw):calls.append(('endpoint',kw));return obs['endpoint_sources']['1']
-    args=dict(owner_store=owner,shared_store=case.c.store,clock_now=lambda:obs['assessed_at'],guard=lambda:None,
+    args=dict(owner_store=owner,view=tmp_path/'performance.json',shared_store=case.c.store,clock_now=lambda:obs['assessed_at'],guard=lambda:None,
         reserve=reserved.append,hour_reader=hour,endpoint_reader=endpoint)
     return state,source,obs,owner,store,calls,reserved,args
 
@@ -30,6 +30,8 @@ def test_original_selection_maturity_queries_retention_and_no_duplicate_read(ene
     early=dict(args,clock_now=lambda:clock(source['publication_confirmed_at']))
     result=run(**early)
     assert result['source_queries']==0 and not calls and result['selected_state_id']==state['state_id']
+    report=json.loads(args['view'].read_bytes())
+    assert report['schema'].endswith('/v4') and report['by_horizon']['1']['soc']['attempted_count']==0
     result=run(**args)
     assert result['source_queries']==2 and result['selected_state_id'] is None
     assert [kind for kind,_ in calls]==['hour','endpoint']
@@ -39,6 +41,10 @@ def test_original_selection_maturity_queries_retention_and_no_duplicate_read(ene
     assert score['inputs']['forecast_origin']==source
     assert score['output']['by_horizon']['1']['soc']['status']=='scored'
     assert score['output']['by_horizon']['1']['load']['actual_known_ac_kwh']==pytest.approx(1)
+    report=json.loads(args['view'].read_bytes())
+    assert report['forecast_population']==source['forecast_population']
+    assert report['by_horizon']['1']['soc']['count']==report['by_horizon']['1']['soc']['attempted_count']==1
+    assert report['by_horizon']['1']['load']['mae_kwh']['learned_ac']==pytest.approx(score['output']['by_horizon']['1']['load']['absolute_errors_kwh']['learned_ac'])
     before={p:p.read_bytes() for p in store.glob('*.gz')}
     again=run(**args)
     assert again['source_queries']==0 and len(calls)==2

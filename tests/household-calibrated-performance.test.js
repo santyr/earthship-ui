@@ -26,3 +26,29 @@ it('keeps a versioned policy on the public accuracy report',()=>{
  const v=calibratedPerformance();v.schema='earthship-household-calibrated-energy-performance/v2';v.calibration_policy_sha256='b'.repeat(64);
  expect(parseCalibratedPerformance(JSON.stringify(v),{nowMs:CALIBRATED_NOW})?.calibration_policy_sha256).toBe('b'.repeat(64));
 });
+
+function sharedPerformance() {
+ return {...calibratedPerformance(),schema:'earthship-household-calibrated-energy-performance/v4',
+  forecast_population:'confirmed_shared_independent_energy/v1',sampling_policy:'first_confirmed_independent_origin_per_utc_hour/v1'};
+}
+it('accepts separately identified shared performance and preserves expiry',()=>{
+ const v=sharedPerformance(),raw=JSON.stringify(v);
+ expect(parseCalibratedPerformance(raw,{nowMs:CALIBRATED_NOW})?.forecast_population).toBe(v.forecast_population);
+ expect(parseCalibratedPerformance(raw,{nowMs:CALIBRATED_NOW+3600000})?.expired).toBe(true);
+});
+it('accepts missing shared storage calibration without manufacturing SoC errors',()=>{
+ const v=sharedPerformance();v.calibration_model_sha256=null;
+ v.by_horizon['1'].soc={attempted_count:1,count:0,mae_soc_pct:{calibrated_pv:null,raw_pv:null,hold_soc:null}};
+ expect(parseCalibratedPerformance(JSON.stringify(v),{nowMs:CALIBRATED_NOW})).not.toBeNull();
+ v.by_horizon['1'].soc.mae_soc_pct.hold_soc=0;
+ expect(parseCalibratedPerformance(JSON.stringify(v),{nowMs:CALIBRATED_NOW})).toBeNull();
+});
+it.each(['population','policy','legacy_fields','unknown_calibration','missing_load_model'])('refuses inconsistent shared %s',damage=>{
+ const v=sharedPerformance();
+ if(damage==='population')v.forecast_population='legacy';
+ if(damage==='policy')v.sampling_policy='best_score';
+ if(damage==='legacy_fields')v.calibration_policy_sha256='a'.repeat(64);
+ if(damage==='unknown_calibration')v.calibration_model_sha256=null;
+ if(damage==='missing_load_model')v.model_version_count=0;
+ expect(parseCalibratedPerformance(JSON.stringify(v),{nowMs:CALIBRATED_NOW})).toBeNull();
+});
