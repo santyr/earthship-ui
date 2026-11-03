@@ -173,7 +173,7 @@ def capture(store,*,guard=lambda:None):
         if path.name in BUCKETS:
             _directory(path);directories[path.name]=signature(path)
             for child in sorted(entries(path)):read(child,path.name)
-        elif path.is_file() or path.is_symlink():read(path,'pointer' if path.name=='current.json' else 'opportunity' if path.name in ('forecast-opportunity.json','forecast-capture-ready.json') else 'root')
+        elif path.is_file() or path.is_symlink():read(path,'pointer' if path.name=='current.json' else 'opportunity' if path.name in ('forecast-opportunity.json','forecast-capture-ready.json','forecast-capture-request.json') else 'root')
         else:raise ValueError('unexpected archive directory refused')
     by_path={r['path']:r for r in rows}
     if 'current.json' not in by_path:raise ValueError('actual current pointer required')

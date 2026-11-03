@@ -10,10 +10,11 @@ from datetime import timedelta
 import os,fcntl,secrets,shutil
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
-from household_observation import _private_file,_directory
+from .state_storage import read_private_file as _private_file,require_private_directory as _directory
 
 HEAD='forecast-opportunity.json'
 READY='forecast-capture-ready.json'
+REQUEST='forecast-capture-request.json'
 SCHEMA='earthship-forecast-opportunity/v1'
 POINTER='earthship-forecast-opportunity-pointer/v1'
 MAX_BYTES=131072
@@ -185,16 +186,55 @@ def _read_for_input(store,document,*,captured_only=False):
 
 def read_capture_ready(store):
     """One immutable captured checkpoint, independent of later numerical phases."""
-    from .weather_originals import read_forecast_inputs,_input_blob_signature
     result=_read_pointer(store,READY)
     if result is None:return None
-    pin,value=result;frozen=read_forecast_inputs(store,value['input_retention'])
+    return _captured_value(store,*result)
+
+
+def read_capture_checkpoint(store,pin):
+    """Validate the exact claimed checkpoint inside the admitted worker."""
+    return _captured_value(store,pin,read_checkpoint(store,pin))
+
+
+def _captured_value(store,pin,value):
+    from .weather_originals import read_forecast_inputs,_input_blob_signature
+    frozen=read_forecast_inputs(store,value['input_retention'])
     document=frozen.to_dict()['handoff'];issue=clock(document['sources']['issue'])
     if (value['phase']!='captured' or value['handoff_id']!=document['handoff_id'] or
             not clock(frozen.to_dict()['captured_at'])<=clock(value['recorded_at'])<=issue or
             max(_input_blob_signature(Path(store)/'weather-blobs'/(pin+'.json'))[-2:])>int(issue.timestamp()*1_000_000_000)):
         raise ValueError('original preissue captured dispatch required')
     return pin,value,frozen
+
+
+def claim_capture_ready(*,store,guard):
+    """Claim one signal before admission, without inference or input decoding.
+
+    The admitted worker independently qualifies the exact immutable checkpoint.
+    Moving the operational pointer prevents admission refusal or a supervisor
+    crash from creating a PathExists retry loop. The last request remains for
+    explicit restart/recovery; no scientific checkpoint or input is removed.
+    """
+    root=Path(store);_directory(root)
+    fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);guard()
+        pending=_read_pointer(root,READY);previous=_read_pointer(root,REQUEST)
+        if any(row is not None and row[1]['phase']!='captured' for row in (pending,previous)):
+            raise ValueError('original captured dispatch request required')
+        if pending is None:
+            return None if previous is None else dict(status='recovered_request',checkpoint_sha256=previous[0])
+        if previous is not None and clock(previous[1]['recorded_at'])>clock(pending[1]['recorded_at']):
+            raise ValueError('older captured dispatch request refused')
+        before=_private_file(root/READY,4096);guard()
+        if _private_file(root/READY,4096)!=before:raise ValueError('capture signal changed before claim')
+        os.replace(root/READY,root/REQUEST)
+        directory=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(directory)
+        finally:os.close(directory)
+        if _read_pointer(root,REQUEST)!=pending:raise ValueError('capture request readback differs')
+        return dict(status='claimed',checkpoint_sha256=pending[0])
+    finally:os.close(fd)
 
 
 def mark_capture_ready(*,store,document,clock_now,guard,maximum_store_bytes):

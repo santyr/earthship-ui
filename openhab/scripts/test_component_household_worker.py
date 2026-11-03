@@ -133,7 +133,7 @@ def test_common_numerical_mode_requires_explicit_separate_retained_input_phase(c
   worker.run(**args,shared_common_prepare=flag)
 
 
-@pytest.mark.parametrize('phase',['missing','raw_only','different','ready','expired'])
+@pytest.mark.parametrize('phase',['missing','raw_only','different','ready','expired','claimed'])
 def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(cycle,monkeypatch,phase):
  worker,args,_=cycle
  import household.native_selection_reader as selected
@@ -149,6 +149,10 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
  document={'handoff_id':'a'*64,'producer':selection}
  ready=('b'*64,{'handoff_id':'c'*64 if phase=='different' else 'a'*64},SimpleNamespace(to_dict=lambda:{'handoff':document}))
  monkeypatch.setattr(opportunities,'read_capture_ready',lambda path:None if phase in ('missing','raw_only') else ready)
+ def claimed(store,pin):
+  assert phase=='claimed' and pin=='d'*64
+  return ready
+ monkeypatch.setattr(opportunities,'read_capture_checkpoint',claimed)
  monkeypatch.setattr(opportunities,'acknowledge_capture_ready',lambda **kw:{'status':'acknowledged'})
  monkeypatch.setattr(handoff,'read',lambda path:None if phase=='missing' else {'document':document})
  monkeypatch.setattr(worker,'read_current_originals',lambda *a,**kw:pytest.fail('common numerical fallback read native predictions'))
@@ -157,9 +161,10 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
   return None if phase=='expired' else {'status':'published_common'}
  monkeypatch.setattr(source,'consume',consume)
  result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
-  source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_independent_prepare=True,shared_common_prepare=True)
- assert calls==(['consume'] if phase in ('ready','expired') else [])
- assert result['status']==('published_common' if phase=='ready' else 'awaiting_fresh_common_capture' if phase=='expired' else 'awaiting_completed_common_capture')
+  source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_independent_prepare=True,shared_common_prepare=True,
+  shared_common_request_checkpoint='d'*64 if phase=='claimed' else None)
+ assert calls==(['consume'] if phase in ('ready','expired','claimed') else [])
+ assert result['status']==('published_common' if phase in ('ready','claimed') else 'awaiting_fresh_common_capture' if phase=='expired' else 'awaiting_completed_common_capture')
  assert not args['view'].exists()
 
 

@@ -429,3 +429,56 @@ retry behaviour, normal crash recovery or the original full revision-4 release.
 The installed path and services remain unchanged; the new path template remains
 uninstalled. Preserve the original retry/start-limit/resource settings while
 completing those migration gates and every remaining full-plan requirement.
+
+## One claimed request per admission attempt
+
+Real installed-systemd testing reproduced the admission gap: a synthetic
+exit-75 consumer left its ready signal present and started five times before
+the existing start limit stopped the path. Nothing was changed in production;
+the temporary units and exact negative report are retained under
+`artifacts/shared-capture-admission-20261103.local/`.
+
+The existing coordinator now has an early
+`--shared-dispatch-common-prepare` lifecycle entry. Before numerical imports or
+admission, it atomically moves the operational ready pointer to
+`forecast-capture-request.json` under the publication lock. The pointer still
+names the original immutable captured checkpoint. The last request remains for
+explicit restart/recovery; later signals remain independent. It calls the
+unchanged resource launcher's main exactly once with the installed writer's
+original 256–768 MiB / 24-task / 90-second production profile. It adds no timer,
+daemon, retry budget, source acquisition, fitting or equipment operation.
+
+The admitted child receives `--shared-common-request-checkpoint` and independently
+validates original preissue input custody, current selected source, model gates,
+expiry and unknown-started phase rules. Claiming a signal grants no numerical
+or publication authority. Launcher results retain unknown model/publication
+status: exit 75 can represent a post-start pressure cancellation as well as an
+initial refusal. Neither case starts another attempt here. A same-checkpoint
+explicit restart can reuse its retained request; expired or mismatched inputs
+cannot fall back to completed native predictions.
+
+The first prototype still imported NumPy indirectly through the legacy file
+reader and hit its unchanged task limit before claiming. The existing storage
+owner now provides equivalent strict file/directory primitives without loading
+the numerical owner. The historical household_observation reader remains
+unchanged. Compatibility tests preserve ownership, 0600/0700 modes, single-link,
+resolved path, size and before/after metadata semantics. Both lifecycle and
+storage modules are explicit current runtime dependencies. Writable source
+modes were correctly refused, then corrected only in the isolated checkout;
+source guards and limits were not weakened.
+
+The 123-case lifecycle/worker/custody group passes. A separate real systemd
+test of the actual claim function and an injected exit-75 launcher observed
+exactly two attempts for two signals, no duplicate refusal activation and a path
+that remained waiting. Both original checkpoint/input bytes and original
+start-limit/restart settings were preserved; temporary units were stopped.
+Its captures, clocks and refusal are synthetic fixtures, not actual RAM pressure
+or physical/numerical qualification. Frozen source, forced supervisor death,
+original numerical recovery and whole real-worker qualification remain separate.
+
+The new path template must invoke the lifecycle entry **before** its resource
+launcher; pairing it with the old outer launcher would reintroduce the gap.
+The template is still uninstalled. Family/retraining integration, coherent common
+conditioning, selected extended products/advice/projections, remaining domain
+availability, capacity/retention, rollback, retirement and every original full-plan
+gate remain required before operational cutover or full completion.
