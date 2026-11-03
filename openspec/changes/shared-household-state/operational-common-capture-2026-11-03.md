@@ -161,3 +161,23 @@ clocks or replacing unknown-started work. A newer checkpoint supersedes older
 acquisition. One hundred final phase, process-boundary, worker and raw/staged
 checks passed; fourteen affected numerical handoff/recovery cases passed in a
 separate bounded job. The original failing tests remain retained.
+
+The complete cold coordinator package `1e23d1d` passed original constructors,
+sealed physical decoder replay and four cold coupled/publication cases. Its
+genuine 03:50:15 UTC private acquisition reached late power and input freezing,
+then refused the original issue deadline during segmented thermal validation.
+There was no captured checkpoint, public state or numerical execution; the
+positive monitoring control passed. Original sources and failed evidence remain
+under `artifacts/shared-common-coordinator-capture-20261103T0340.local/`.
+
+The follow-up keeps the original bounded publication temperature scope across
+both early acquisition and later capsule freezing. Inner acquisition borrows
+that same original frame with its own original guard/lease; after it exits,
+later accesses use their fresh guard rather than the expired early lease. The
+existing 16/8-MiB and entry limits are unchanged, all original files are reread,
+and changed bytes still refuse a cache hit. The existing retained-input decoding
+scope also surrounds capsule/checkpoint retention. Seventy-one original-scope,
+phase, driver and staged cases passed, including an explicit expired-inner-guard
+test. This is an efficiency change; original scientific functions, query budgets,
+input lifetimes, issue deadline and retry policy remain unchanged. Fresh genuine
+qualification remains required for the follow-up.

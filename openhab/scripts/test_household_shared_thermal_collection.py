@@ -15,8 +15,10 @@ import weather_temperature_source_segments as codec
 import test_weather_temperature_source_segments as fixture
 
 
-def test_original_publication_scope_reuses_decode_but_reads_every_original(tmp_path):
+@pytest.mark.parametrize('borrowed',[False,True])
+def test_original_publication_scope_reuses_decode_but_reads_every_original(tmp_path,borrowed):
     import sys
+    from contextlib import nullcontext
     import weather_temperature_segmented_binding as binding
     from household_cycle import publication_temperature_reads
     source=codec.build_shared_temperature_source(**fixture.request([(fixture.AT,fixture.envelope(fixture.AT))]))
@@ -32,7 +34,13 @@ def test_original_publication_scope_reuses_decode_but_reads_every_original(tmp_p
         for code in labels:sys.monitoring.set_local_events(tool,code,sys.monitoring.events.PY_START)
         control()
         with publication_temperature_reads(lambda:6.):
-            retained=binding.read_shared_temperature_source(path.parent,path,guard=lambda:6.)
+            active=[True]
+            def early():
+                if not active[0]:raise ValueError('original early query lease expired')
+                return 3.
+            with publication_temperature_reads(early,reuse_job=True) if borrowed else nullcontext():
+                retained=binding.read_shared_temperature_source(path.parent,path,guard=early)
+            active[0]=False
             first=counts['read']
             expected=binding.replay_shared_temperature_source(retained,guard=lambda:6.)
             assert binding.replay_shared_temperature_source(retained,guard=lambda:6.)==expected
@@ -46,6 +54,16 @@ def test_original_publication_scope_reuses_decode_but_reads_every_original(tmp_p
     finally:
         for code in labels:sys.monitoring.set_local_events(tool,code,0)
         sys.monitoring.register_callback(tool,sys.monitoring.events.PY_START,None);sys.monitoring.free_tool_id(tool)
+
+
+@pytest.mark.parametrize('option',[1,None,'yes'])
+def test_borrowed_temperature_scope_requires_explicit_boolean(option):
+    import weather_temperature_segmented_binding as binding
+    from household_cycle import publication_temperature_reads
+    original=binding._source_operation
+    with pytest.raises(ValueError):
+        with publication_temperature_reads(lambda:6.,reuse_job=option):pytest.fail('invalid scope entered')
+    assert binding._source_operation is original
 
 
 @pytest.mark.parametrize('barrier',[None,'null','invalid','epoch'])
