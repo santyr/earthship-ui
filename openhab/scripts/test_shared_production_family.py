@@ -102,7 +102,7 @@ def test_daily_activation_uses_the_verified_family_interpreter(tmp_path,monkeypa
     monkeypatch.setattr(lifecycle,'run_activation_child',run)
     runner=object.__new__(training.NativeTraining);runner.guard=lambda:None
     runner.learner_lock=SimpleNamespace(fd=42,verify=lambda:None)
-    runner.reservation=SimpleNamespace(directory=tmp_path/'reservation',check=lambda:None)
+    runner.reservation=SimpleNamespace(directory=tmp_path/('a'*32),check=lambda:None)
     if not retained:
         with pytest.raises(ValueError,match='retained verified'):runner.activate(dict(stage=str(stage),deployment_sha256='a'*64),{})
         assert calls==[]

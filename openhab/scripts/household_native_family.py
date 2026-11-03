@@ -4,7 +4,7 @@ from hashlib import sha256
 import json,os,stat
 
 
-def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=None):
+def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=None,shared_state_store=None):
     import household_cycle_deploy as deploy
     from household_native_geometry_prepare import _library_paths
     from astro_geometry_worker import runtime_identity
@@ -26,14 +26,14 @@ def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=No
     if serving:
         from household_forecast_score import read_score_dispatch
         read_score_dispatch(stage,deployment_sha256=deployment_sha256,guard=guard)
-    files=_render(stage,config,libraries,deployment_sha256=deployment_sha256 if serving else None,interpreter=interpreter)
+    files=_render(stage,config,libraries,deployment_sha256=deployment_sha256 if serving else None,interpreter=interpreter,shared_state_store=shared_state_store)
     guard()
     if deploy._bytes(libraries,private=True)!=original or _stage_record(stage,deployment_sha256)!=record:
         raise ValueError('native family original configuration changed')
     if output.exists() or output.is_symlink():raise ValueError('distinct private native family output required')
     deploy._directory(output.parent);output.mkdir(mode=0o700)
     for name,raw in files.items():deploy._write(output/name,raw)
-    family=_metadata(stage,libraries,original,actual,record,files,interpreter=interpreter)
+    family=_metadata(stage,libraries,original,actual,record,files,interpreter=interpreter,shared_state_store=shared_state_store)
     deploy._write(output/'family.json',deploy._encode(family));guard()
     if (_interpreter_reference(interpreter)!=interpreter or deploy._bytes(libraries,private=True)!=original or _stage_record(stage,deployment_sha256)!=record or
         any(deploy._bytes(output/name,private=True)!=raw for name,raw in files.items())):
@@ -130,10 +130,35 @@ def _model_interpreter(settings,interpreter,*,serving):
         raise ValueError('retained interpreter differs from admitted model')
 
 
-def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None):
+def _shared_score_store(stage,value,pin):
+    if value is None:return None
+    import household_cycle_deploy as deploy
+    if pin is None:raise ValueError('owned serving deployment required for shared scoring')
+    path=deploy._path(value);scripts=stage/'sources/openhab/scripts'
+    raw=b'\n'+deploy._bytes(scripts/'household_forecast_score.py')
+    if b'\nSHARED_THERMAL_SCORE = True\n' not in raw:
+        raise ValueError('staged shared thermal scoring capability required')
+    for name in ('shared_thermal_origin','shared_thermal_outcomes','shared_thermal_schedule','shared_thermal_performance','shared_thermal_retention'):
+        deploy._bytes(scripts/'household'/(name+'.py'))
+    return str(path)
+
+
+def selected_shared_state_store(stage,*,deployment_sha256,guard):
+    """Carry the verified owner's explicit scoring selection into retraining."""
+    import household_cycle_deploy as deploy
+    stage=deploy._path(stage);root=stage.parent/'family'
+    if not (root/'family.json').exists():return None
+    family=verify(root,guard=guard)
+    if family['stage']!=str(stage) or family['deployment_sha256']!=deployment_sha256:
+        raise ValueError('selected shared scoring family stage differs')
+    return family.get('shared_state_store')
+
+
+def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,shared_state_store=None):
     import household_cycle_deploy as deploy
     interpreter=_interpreter_reference(interpreter)
     scripts=stage/'sources/openhab/scripts'
+    shared_state_store=_shared_score_store(stage,shared_state_store,deployment_sha256)
     pin='' if deployment_sha256 is None else ' --deployment-sha256 '+deployment_sha256
     environment='Environment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n'
     caps='\n'.join(key+'='+value for key,value in deploy.LIMITS.items())+'\n'
@@ -146,7 +171,7 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None):
         'OnCalendar=*-*-* *:03/5:05 UTC\nAccuracySec=1s\nRandomizedDelaySec=0\nPersistent=false\n'
         'Unit=thermal-native-geometry-prepare.service\n\n[Install]\nWantedBy=timers.target\n')
     score=('[Service]\n'+environment+'ExecStart=\nExecStart=/usr/bin/python3 '+str(scripts/'household_forecast_score.py')+
-        ' --config '+str(config)+' --stage '+str(stage)+pin+'\n')
+        ' --config '+str(config)+' --stage '+str(stage)+pin+('' if shared_state_store is None else ' --shared-state-store '+shared_state_store)+'\n')
     score_timer=('[Timer]\nOnCalendar=\nOnCalendar=*-*-* *:01/5:00 UTC\nOnCalendar=*-*-* *:02/5:00 UTC\n')
     forecast=deploy._bytes(stage/'service.conf',private=True)
     if deployment_sha256 is not None:
@@ -185,7 +210,7 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None):
     return files
 
 
-def _metadata(stage,libraries,original,actual,record,files,*,interpreter=None):
+def _metadata(stage,libraries,original,actual,record,files,*,interpreter=None,shared_state_store=None):
     import household_cycle_deploy as deploy
     result=dict(schema='earthship-native-thermal-service-family/v1',stage=str(stage),
         deployment_sha256=sha256(deploy._bytes(stage/'deployment.json',private=True)).hexdigest(),
@@ -217,6 +242,9 @@ def _metadata(stage,libraries,original,actual,record,files,*,interpreter=None):
     if interpreter is not None:
         if record['schema']!='earthship-household-cycle-deployment/v3':raise ValueError('receipt-serving retained interpreter family required')
         result.update(schema='earthship-native-thermal-service-family/v3',interpreter=_interpreter_reference(interpreter))
+    if shared_state_store is not None:
+        if record['schema']!='earthship-household-cycle-deployment/v3':raise ValueError('owned serving shared scoring family required')
+        result['shared_state_store']=str(deploy._path(shared_state_store))
     return result
 
 
@@ -298,8 +326,8 @@ def _verify(output,*,guard,baseline_deployment_sha256=None,retained_serving=Fals
         from household_forecast_score import read_score_dispatch
         read_score_dispatch(stage,deployment_sha256=pin,guard=guard)
     _model_interpreter(settings,interpreter,serving=record['schema']=='earthship-household-cycle-deployment/v3')
-    files=_render(stage,config,libraries,deployment_sha256=pin,interpreter=interpreter)
-    expected=_metadata(stage,libraries,original,library_runtime,record,files,interpreter=interpreter)
+    files=_render(stage,config,libraries,deployment_sha256=pin,interpreter=interpreter,shared_state_store=family.get('shared_state_store'))
+    expected=_metadata(stage,libraries,original,library_runtime,record,files,interpreter=interpreter,shared_state_store=family.get('shared_state_store'))
     if family!=expected or {path.name for path in output.iterdir()}!=set(files)|{'family.json'}:
         raise ValueError('native family metadata or membership differs')
     if any(deploy._bytes(output/name,private=True)!=content for name,content in files.items()):

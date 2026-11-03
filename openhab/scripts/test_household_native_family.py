@@ -138,3 +138,72 @@ def test_retained_serving_family_uses_frozen_geometry_and_exact_external_selecti
     assert m.verify_retained_serving_family(out,expected_deployment_sha256=pin,guard=lambda:None)['interpreter']==interpreter
     with pytest.raises(ValueError,match='current geometry'):m.verify(out,guard=lambda:None)
     with pytest.raises(ValueError):m.verify_retained_serving_family(out,expected_deployment_sha256='f'*64,guard=lambda:None)
+
+
+def shared_fixture(tmp_path,monkeypatch):
+    """Metadata-only serving family; numerical admission is separate."""
+    from hashlib import sha256
+    m,args,settings,record,libraries,out=fixture(tmp_path,monkeypatch)
+    stage=args['stage'];pin=sha256((stage/'deployment.json').read_bytes()).hexdigest()
+    record=dict(record,schema='earthship-household-cycle-deployment/v3',model_verification={},score_dispatch={})
+    def selected(actual,expected_deployment_sha256=None):
+        if actual!=stage or expected_deployment_sha256!=pin:raise ValueError('external stage pin differs')
+        return record
+    monkeypatch.setattr(m,'_stage_record',selected)
+    import household_forecast_score
+    monkeypatch.setattr(household_forecast_score,'read_score_dispatch',lambda *a,**kw:{})
+    scripts=stage/'sources/openhab/scripts'
+    write(scripts/'household_forecast_score.py',b'SHARED_THERMAL_SCORE = True\n',0o644)
+    for name in ('shared_thermal_origin','shared_thermal_outcomes','shared_thermal_schedule','shared_thermal_performance','shared_thermal_retention'):
+        write(scripts/'household'/(name+'.py'),b'# metadata fixture\n',0o644)
+    template=(stage/'service.conf').read_text()
+    write(stage/'service.conf',template.replace('--code-revision','--stage '+str(stage)+' --code-revision').encode())
+    return m,args,libraries,out,pin
+
+
+def test_shared_score_family_roundtrip_preserves_other_units_and_selected_store(tmp_path,monkeypatch):
+    m,args,libraries,out,pin=shared_fixture(tmp_path,monkeypatch)
+    store=tmp_path/'shared-state';stage=args['stage'];plain=tmp_path/'plain-family'
+    m.prepare(stage,libraries,plain,guard=lambda:None,deployment_sha256=pin)
+    m.prepare(stage,libraries,out,guard=lambda:None,deployment_sha256=pin,shared_state_store=store)
+    family=m.verify(out,guard=lambda:None)
+    assert family['shared_state_store']==str(store)
+    assert m.selected_shared_state_store(stage,deployment_sha256=pin,guard=lambda:None)==str(store)
+    assert (out/'score.conf').read_text().count('--shared-state-store '+str(store))==1
+    for name in ('forecast.conf','score-timer.conf','thermal-native-geometry-prepare.service','thermal-native-geometry-prepare.timer'):
+        assert (out/name).read_bytes()==(plain/name).read_bytes()
+    assert family['schedule']==m.verify(plain,guard=lambda:None)['schedule']
+    with pytest.raises(ValueError,match='stage differs'):
+        m.selected_shared_state_store(stage,deployment_sha256='f'*64,guard=lambda:None)
+
+
+@pytest.mark.parametrize('damage',['flag','helper','path','metadata'])
+def test_unqualified_or_changed_shared_family_refused(tmp_path,monkeypatch,damage):
+    m,args,libraries,out,pin=shared_fixture(tmp_path,monkeypatch)
+    stage=args['stage'];store=tmp_path/'shared-state'
+    if damage=='flag':write(stage/'sources/openhab/scripts/household_forecast_score.py',b'# old scorer\n',0o644)
+    elif damage=='helper':(stage/'sources/openhab/scripts/household/shared_thermal_performance.py').unlink()
+    elif damage=='path':store=tmp_path/'unsafe path'
+    if damage!='metadata':
+        with pytest.raises(ValueError):m.prepare(stage,libraries,out,guard=lambda:None,deployment_sha256=pin,shared_state_store=store)
+        assert not out.exists();return
+    m.prepare(stage,libraries,out,guard=lambda:None,deployment_sha256=pin,shared_state_store=store)
+    value=json.loads((out/'family.json').read_bytes());value['shared_state_store']=str(tmp_path/'other')
+    write(out/'family.json',encode(value))
+    with pytest.raises(ValueError,match='metadata|contract'):m.verify(out,guard=lambda:None)
+
+
+@pytest.mark.parametrize('shared',[False,True])
+def test_training_successor_preserves_verified_shared_selection_without_inference(tmp_path,monkeypatch,shared):
+    from household_native_training import prepare_successor_family
+    m,args,libraries,out,pin=shared_fixture(tmp_path,monkeypatch)
+    store=tmp_path/'shared-state' if shared else None;stage=args['stage']
+    m.prepare(stage,libraries,out,guard=lambda:None,deployment_sha256=pin,shared_state_store=store)
+    before={p:p.read_bytes() for p in out.iterdir()}
+    successor=tmp_path/'successor-family'
+    result=prepare_successor_family(stage,libraries,successor,previous=dict(stage=str(stage),deployment_sha256=pin),
+        deployment_sha256=pin,guard=lambda:None)
+    assert result['live_units_changed'] is False
+    assert m.verify(successor,guard=lambda:None).get('shared_state_store')==(None if store is None else str(store))
+    assert (successor/'score.conf').read_bytes()==(out/'score.conf').read_bytes()
+    assert all(p.read_bytes()==raw for p,raw in before.items())
