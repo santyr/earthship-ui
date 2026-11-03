@@ -48,7 +48,7 @@ def wait_for_capture_window(*,guard,clock=None,sleep=None,monotonic=None):
 
 def run(config_path,config_sha256,*,stage,deployment_sha256,cycle_config,forecast_config,code_revision):
     import household_cycle_deploy as deploy
-    from household_native_training import effective_selection
+    from household.native_selection_reader import NativeSelectionReader
     from component_household_worker import run as capture
     stage=deploy._path(stage);settings,raw=read_config(config_path,config_sha256)
     deployment=deploy._bytes(stage/'deployment.json',private=True,maximum=262144)
@@ -60,17 +60,19 @@ def run(config_path,config_sha256,*,stage,deployment_sha256,cycle_config,forecas
             cycle['forecast_config']!=str(deploy._path(forecast_config)) or sha256(cycle_raw).hexdigest()!=record['cycle_sha256']):
         raise ValueError('same staged common capture owner required')
     expected=dict(stage=str(stage),deployment_sha256=deployment_sha256)
-    def guard():
-        if read_config(config_path,config_sha256)!=(settings,raw):raise ValueError('common capture selection changed')
-        if effective_selection()!=expected:raise ValueError('effective common capture stage differs')
-    if effective_selection()!=expected:raise ValueError('effective common capture stage differs')
-    wait_for_capture_window(guard=guard)
-    result=capture(state=Path(settings['state']),view=Path(settings['view']),
-        observation_path=Path(settings['observation_path']),profile_path=Path(settings['profile_path']),profile_sha256=settings['profile_sha256'],
-        publish=True,shared_state_store=Path(settings['shared_state_store']),shared_state_revision=code_revision,
-        shared_state_max_bytes=settings['maximum_store_bytes'],shared_weather_config=Path(settings['weather_config']),
-        shared_extended_pv=settings['extended_pv'],source_handoff_store=Path(settings['source_handoff_store']),
-        shared_independent_capture=True,shared_common_capture=True,shared_thermal_weather_selection=Path(settings['conditioning_selection']),guard=guard)
-    guard()
-    if effective_selection()!=expected:raise ValueError('common capture owner changed')
-    return result
+    # Keep each selection check fresh without spawning systemctl per source checkpoint.
+    with NativeSelectionReader(expected=expected) as read_selection:
+        def guard():
+            if read_config(config_path,config_sha256)!=(settings,raw):raise ValueError('common capture selection changed')
+            if read_selection()!=expected:raise ValueError('effective common capture stage differs')
+        if read_selection()!=expected:raise ValueError('effective common capture stage differs')
+        wait_for_capture_window(guard=guard)
+        result=capture(state=Path(settings['state']),view=Path(settings['view']),
+            observation_path=Path(settings['observation_path']),profile_path=Path(settings['profile_path']),profile_sha256=settings['profile_sha256'],
+            publish=True,shared_state_store=Path(settings['shared_state_store']),shared_state_revision=code_revision,
+            shared_state_max_bytes=settings['maximum_store_bytes'],shared_weather_config=Path(settings['weather_config']),
+            shared_extended_pv=settings['extended_pv'],source_handoff_store=Path(settings['source_handoff_store']),
+            shared_independent_capture=True,shared_common_capture=True,shared_thermal_weather_selection=Path(settings['conditioning_selection']),guard=guard)
+        guard()
+        if read_selection()!=expected:raise ValueError('common capture owner changed')
+        return result
