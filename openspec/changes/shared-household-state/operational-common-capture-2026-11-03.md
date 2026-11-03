@@ -482,3 +482,40 @@ The template is still uninstalled. Family/retraining integration, coherent commo
 conditioning, selected extended products/advice/projections, remaining domain
 availability, capacity/retention, rollback, retirement and every original full-plan
 gate remain required before operational cutover or full completion.
+
+### Frozen admission lifecycle results
+
+Signed source `520c68a7c4441615ccf1d9e49debccd44094b2d3` passed 166
+lifecycle, launcher/cancellation, storage/custody and numerical checks in
+40.39 seconds. Five original thermal restore/coupled-publication cases passed
+in 57.24 seconds. Two real installed-systemd lifecycle cases passed in
+2.78 seconds, over synthetic source clocks/capsules and injected launcher
+behaviour. All original managed-job limits remain unchanged.
+
+The first frozen systemd case verified two signals/two injected exit-75 attempts,
+no duplicate activation, a still-waiting path and preservation of source bytes
+and original five-per-ten-seconds/no-restart settings. The second killed the
+actual temporary claim supervisor with SIGKILL, observed status 9, verified
+no automatic reactivation after the claim, then explicitly restarted it and
+recovered the exact original checkpoint without reacquisition. This is a real
+supervisor interruption, not a kill of a running numerical kernel or proof of
+real host-memory refusal. Existing numerical tests separately cover original
+completed-checkpoint restoration and unknown-started refusal.
+
+The sealer verified all 3,105 signed source-file hashes, exact unchanged bytes
+for the original admission/launch code, original thermal kernels, original
+weather production code and historical household_observation reader, plus the
+main index and unchanged native/writer/UI selections. All temporary units were
+stopped and observed inactive. Initial failures and source-mode refusals remain
+retained; neither task limits nor source guards were weakened. Pytest's `current`
+directory aliases are resolved before counting the two distinct experiments.
+
+Exact evidence and `ADMISSION_SOURCE_QUALIFICATION.json` are under
+`artifacts/shared-capture-admission-20261103.local/`; its tracked copy is
+`reports/shared-household-state/CAPTURE_ADMISSION_SOURCE_QUALIFICATION.json`.
+The report explicitly keeps whole real-worker operation, actual host-pressure
+refusal, numerical-worker interruption and full revision-4 completion unproven.
+Production remains on its existing services/path. Complete those gates along
+with coherent common conditioning, domain localization, selected extended
+products/advice/projections, family/retraining migration, retention, rollback,
+retirement and every original acceptance requirement before final cutover.
