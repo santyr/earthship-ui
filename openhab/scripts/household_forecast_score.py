@@ -210,7 +210,7 @@ def production_report_replay(scores):
     return _production_report_reuse.wrap_report(scores)
 
 
-RETAINED_COORDINATOR_SHA256 = 'a8bf2e95ccb58af7aea7f0efa3d448543de5309b38d037cdd0e29f3857741849'
+RETAINED_COORDINATOR_SHA256 = '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
 
 
 def production_retained_runner():
@@ -291,7 +291,35 @@ def score_with_report(settings,*,guard,clock=lambda:datetime.now(timezone.utc),q
     raise ValueError('Google-only native score configuration required')
 
 
-def run(config,*,stage=None,deployment_sha256=None,retained_native=False,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def score_shared_thermal(settings,*,shared_store,guard,clock):
+    """Current native owner slot; no legacy delivery conversion or model run."""
+    from household.shared_thermal_schedule import run as schedule,acquire
+    from household_native_score_queries import RecentCycleWindowReader
+    from thermal_model.installed_shade_score_inputs import COMPRESSED_SOURCE_SCHEMA
+    from thermal_model.native_operational_io import _phase_directory
+    from thermal_model.forcing_capture import _private_directory
+    from thermal_model.replay_budget import shared_replay_budget
+    from component_household_worker import capacity
+    root=_private_directory(Path(settings['evidence_directory']))
+    reader=None
+    def outcome(**kwargs):
+        nonlocal reader
+        guard()
+        folder=_phase_directory(root,'scores',clock())
+        config={key:settings[key] for key in ('token_file','native_db_config','native_policy','openhab_base')}
+        config.update(schema=COMPRESSED_SOURCE_SCHEMA,output_directory=str(folder))
+        reader=RecentCycleWindowReader(config,shared_lock_guard=guard)
+        return acquire(reader=reader,**kwargs)
+    with shared_replay_budget(guard):
+        result=schedule(owner_store=root,shared_store=shared_store,clock_now=clock,guard=guard,
+            reserve=lambda size:capacity(root/'shared-thermal-outcomes',size,guard=guard),acquire_outcome=outcome)
+        if reader is not None:reader.verify_unchanged()
+        guard()
+    return dict(status='scored' if result['scored'] is not None else 'waiting',scored=int(result['scored'] is not None),
+        shared_thermal=result,automatic_actuation=False)
+
+
+def run(config,*,stage=None,deployment_sha256=None,retained_native=False,shared_state_store=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
     started=monotonic()
     import os
     _resource_preflight=production_resource_preflight
@@ -320,6 +348,8 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,clock=l
     if _private_file(config,8192)!=original:
         raise ValueError('score source or configuration changed')
     receipt_profile=settings.get('schema') in SERVING_SCHEMAS
+    if shared_state_store is not None and (not receipt_profile or retained_native):
+        raise ValueError('shared thermal scoring requires current owned serving profile')
     if retained_native and not receipt_profile:raise ValueError('retained native execution requires explicit serving profile')
     if receipt_profile and (stage is None or deployment_sha256 is None):raise ValueError('external serving score stage pin required')
     own=Path(__file__).read_bytes();now=clock();issue=_next_issue(now)
@@ -372,7 +402,12 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,clock=l
             if monotonic()>=deadline or clock()>=issue-timedelta(seconds=135):raise ValueError('score lifetime elapsed')
             if selection_read()!=original or settings!=original_settings or Path(__file__).read_bytes()!=own:
                 raise ValueError('score source or configuration changed')
-        if receipt_profile:
+            return min(deadline-monotonic(),(issue-timedelta(seconds=135)-clock()).total_seconds())
+        if shared_state_store is not None and role=='current':
+            pressure.check(force=True)
+            with production_score_policy(temperature_guard=guard):
+                result=score_shared_thermal(settings,shared_store=shared_state_store,guard=guard,clock=clock)
+        elif receipt_profile:
             from native_model_serving_receipt import load_serving_selection,read_serving_model
             selected=load_serving_selection(stage,expected_deployment_sha256=deployment_sha256,assessed_at=clock(),guard=guard)
             model=read_serving_model(selected,assessed_at=clock(),guard=guard)
@@ -610,10 +645,14 @@ def main(argv=None):
     parser.add_argument('--config',required=True,type=Path);parser.add_argument('--stage',type=Path);parser.add_argument('--deployment-sha256');parser.add_argument('--retained-native',action='store_true')
     parser.add_argument('--worker-script',type=Path);parser.add_argument('--worker-deployment-sha256')
     parser.add_argument('--worker-deadline-monotonic',type=float)
+    parser.add_argument('--shared-state-store',type=Path)
     args=parser.parse_args(argv)
     try:
         selected={} if args.deployment_sha256 is None else dict(deployment_sha256=args.deployment_sha256)
         if args.retained_native:selected['retained_native']=True
+        if args.shared_state_store is not None:
+            if args.worker_script is not None:raise ValueError('shared thermal selection cannot enter retained worker')
+            selected['shared_state_store']=args.shared_state_store
         if args.worker_script is not None:
             result=run_retained_worker(args.worker_script,args.config,stage=args.stage,
                 deployment_sha256=args.worker_deployment_sha256,retained_native=args.retained_native,deadline=args.worker_deadline_monotonic)

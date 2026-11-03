@@ -2204,3 +2204,12 @@ Scope, exact evidence and remaining gates:
   indoor outcome, exact replay and unchanged forecast bytes under existing guards.
 - [ ] Integrate shared thermal outcomes into the existing scheduled owner,
   performance readers and external retention roots; finish the full rollout.
+
+- [x] Add fixed hourly shared thermal scheduling to the existing native owner's
+  current slot, with one due horizon per invocation, independent horizon retries,
+  exact original-query acquisition and separate immutable outcome history.
+- [x] Verify 25 scheduler/coordinator regressions and 57 retained-reader/query
+  regressions; repair the stale historical reader source pin left by 94e362d.
+- [ ] Qualify the shared thermal scheduled path with an actual frozen package,
+  add performance and retention consumers, and select it through the owned native
+  family lifecycle; no new thermal production selection has occurred.

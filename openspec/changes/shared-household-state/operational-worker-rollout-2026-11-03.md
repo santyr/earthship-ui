@@ -873,3 +873,57 @@ performance readers or external retention roots. That integration, normal native
 learning/family handoff, independent writer selection, sustained capacity,
 retention, rollback and all remaining S/Q/G/H obligations remain open. Sealed
 report: reports/shared-household-state/SHARED_THERMAL_SCORE_QUALIFICATION.json.
+
+### Shared thermal scheduling source integration (09:13 MST)
+
+The prior goal continuation supplied source/runtime evidence; the intervening
+resource-status reply did not change the rollout. This continuation adds actual
+source integration rather than another deployment-status restatement.
+
+`household/shared_thermal_schedule.py` now retains a separate private closed index
+and immutable compressed thermal outcomes beneath the existing native evidence
+owner. It selects the first confirmed independent thermal origin per UTC issue
+hour, discovers at most one new hourly origin per invocation within 36 hours,
+and processes one due horizon. The 1/6/12/24-hour jobs each have their own retry
+clock; unavailable endpoints back off 15 minutes without inventing an error or
+blocking every other horizon. The index retains seven days, at most 512 origins;
+pruning the index does not delete scientific originals. Original query containers
+and recent-cycle comparisons use the native reader and original issue clock.
+
+The existing `household_forecast_score` accepts explicit `--shared-state-store`
+selection only for the owned serving profile. Its current slot enters the new
+queue under the same native lock, pressure checks and preparation deadline;
+historical and battery slots retain their existing dispatch. Retained-worker
+mode refuses the new selection. The guard now exposes its existing remaining
+seconds to the nested replay budget, without renewing either clock. The separate
+flat score folder uses the existing capacity checker; query acquisition remains
+in the native scores directory. No service, timer or family configuration has
+been changed. The family renderer still needs coherent selection integration.
+
+Validation: four initial queue tests passed in 21.36 seconds. The expanded first
+run found a missing numeric remaining-budget return in the new wrapper, a fixture
+expecting unsanitized CLI text, and a pre-existing stale historical source pin.
+The next run identified fixture directory permissions and the pin's stale reader
+dependency. Source history showed that 94e362d changed only the UTC receipt adapter
+binding in `household_native_score_queries.py`; its actual digest is
+87e41650ae65918fb8e251766db5d9dc2599d506b2a24fcae1e87a5dbdc3ae42.
+The retained helper now requires that reviewed source, and the coordinator and
+explicit hash test require the resulting helper
+9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7.
+No source check was removed or generalized to accept arbitrary digests.
+
+Final managed runs: scheduler/coordinator **25 passed in 23.91 seconds**;
+retained native scorer/query reader **57 passed in 23.68 seconds**, using the
+supported Python 3.12 environment, 256/768 MiB, 24 tasks and 90-second limit.
+Tests cover original forecast/query custody, no duplicate read, maturity and
+per-horizon backoff, capacity refusal, origin substitution, legacy preservation,
+exact replay, lazy reader creation, CLI routing, original deadline/configuration
+checks, and historical reader/source/endpoint-window safeguards. This is source
+qualification, not a real scheduled shared thermal publication or physical skill
+claim. The original main index SHA remains
+96eaefdcca2b03f751aa9561e0edc88edebda403a7c63ac1cf322a007a92aa09.
+
+Remaining: actual frozen scheduled-path qualification, thermal performance and
+retention roots, owned family/retraining continuity, independent writer and
+consumer deployment, sustained capacity, paired rollback, and the full S/Q/G/H
+acceptance audit. The shared state goal remains active and incomplete.
