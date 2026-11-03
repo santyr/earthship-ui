@@ -3025,3 +3025,15 @@ checks now compare weather-config, profile and profile hash against the actual
 native common-capture configuration, in addition to previous selection/model/
 registry/schedule checks. They all passed. The first physical-only result remains
 retained; the next scheduled cycle must establish corrected natural behavior.
+
+Natural observer 95442 exited zero after the 23:30:15 issue. State f357e6b6,
+bundle 3b82968e was confirmed at 23:31:06.869312 and matched the live HTTP-200 UI.
+All eight component-status entries are available with no reason, and all nine
+products are present. A bounded retained-input check at 23:31:29 verified
+`weather_conditioning` is absent and the thermal preparation is the common
+v4 form. `NATURAL_DEPENDENCY_QUALIFICATION.json` binds the exact cycle and input
+inspection reports. This is actual deployed dependency-removal evidence, not a
+new numerical replay, indefinite reliability or full producer-retirement proof.
+All handles in this rollout are terminal. The full plan remains open for normal
+learner activation, longer outcomes/scientific gates, retention and remaining
+consumer retirement/acceptance.

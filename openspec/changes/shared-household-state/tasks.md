@@ -2353,7 +2353,7 @@ Scope, exact evidence and remaining gates:
 - [x] Complete four-cycle observation of f78624f, verify all three exact
   valid-prior transitions, and read back the fourth confirmed state from the
   live UI with HTTP 200. Preserve full remaining rollback/lifecycle acceptance.
-- [ ] Remove the unused compatibility-weather conditioning dependency when the
+- [x] Remove the unused compatibility-weather conditioning dependency when the
   common weather owner is selected; verify source and retained numerical paths,
   then qualify deployment separately before retiring any old producer.
 - [x] Implement the common-owner capture branch and preserve optional legacy
@@ -2372,6 +2372,6 @@ Scope, exact evidence and remaining gates:
 - [x] Add exact-sample resource-admission refusal diagnostics, preserving the
   decision and fixed failure reason and excluding command arguments; verify
   no resampling or spawn on refusal and preserve refusal on a broken log pipe.
-- [ ] Deploy the resource diagnostic with the next qualified source package;
+- [x] Deploy the resource diagnostic with the next qualified source package;
   resolve conditioning-rollout headroom and verify its natural shared thermal
   inputs before claiming removal of the compatibility dependency in production.

@@ -459,7 +459,7 @@
     ]
   },
   "current_shared_selection_observation": {
-    "checked_at": "2026-11-03T23:24:40.627689+00:00",
+    "checked_at": "2026-11-03T23:32:11.650500+00:00",
     "source_revision": "7b57367be77c3b41cd52f54e298ab96eb336f53a",
     "native_selection": {
       "stage": "/home/sat/.local/state/earthship-weather/audit-rollout-8f3747-20261020-native/native-state/shared-native-complete-7b57367-20261103T231134Z/final",
@@ -471,8 +471,13 @@
     "resource_limits_changed": false,
     "manual_learner_start": false,
     "normal_learner_activation_verified": false,
-    "confirmed_forecast": null,
-    "natural_publication_verified": false,
+    "confirmed_forecast": {
+      "state_id": "f357e6b6fd1b5a0615fcf335670145cfc5eac9119121e37d1b5a1ecef6976898",
+      "origin": "2026-11-03T23:30:15+00:00",
+      "bundle_id": "3b82968ece87233cfbd0a3dde58110c15aaa28966e4a9d6d789c0675deb4955b",
+      "confirmed_at": "2026-11-03T23:31:06.869312+00:00"
+    },
+    "natural_publication_verified": true,
     "retention_lifecycle_qualified": false,
     "full_plan_complete": false,
     "automatic_actuation": false,
@@ -484,11 +489,15 @@
       "thermal-provisional-forecast.timer": "active",
       "thermal-native-six-hourly.timer": "active"
     },
-    "historical_entries_scope": "Previous selection proofs remain historical; natural output of this source still pending.",
+    "historical_entries_scope": "Prior release proofs remain historical; this release has one verified natural nine-product cycle after writer alignment.",
     "writer_weather_config_aligned_at": "2026-11-03T23:26:39.060115+00:00",
     "weather_and_profile_bindings_match": true,
     "first_post_selection_forecast_status": "preissue_inputs_unavailable",
-    "aligned_readback_evidence": "artifacts/shared-admission-observability-20261103.local/writer-rollout-v2/ALIGNED_SELECTION_READBACK.json"
+    "aligned_readback_evidence": "artifacts/shared-admission-observability-20261103.local/writer-rollout-v2/ALIGNED_SELECTION_READBACK.json",
+    "ui_http_status": 200,
+    "ui_exact_state_readback": true,
+    "common_thermal_conditioning_dependency_removed": true,
+    "dependency_evidence": "artifacts/shared-admission-observability-20261103.local/NATURAL_DEPENDENCY_QUALIFICATION.json"
   },
   "mature_shared_thermal_observation": {
     "evidence": "artifacts/shared-backbone-cache-rollout-20261103.local/MATURE_THERMAL_ORIGINAL_REPLAY.json",
