@@ -2342,3 +2342,10 @@ Scope, exact evidence and remaining gates:
 - [x] Verify the first ordinary 22:15 forecast from f78624f is confirmed at
   22:16:08 UTC. Four-cycle observation remains running; this first cycle alone
   does not resolve the sustained valid-prior publication requirement.
+- [x] Verify the 22:20 successor confirmation and exact retention of the 22:15
+  forecast through its physical predecessor, with original validity extending
+  beyond successor confirmation. Verify live UI HTTP 200 and exact first-cycle
+  state/bundle readback; four-cycle qualification remains pending.
+- [x] Replay the actual mature 20:40 one-hour shared thermal score through its
+  original c1fce16 scorer code and eight retained query originals. Receipt and
+  arithmetic match exactly; no new query, model run or skill claim follows.

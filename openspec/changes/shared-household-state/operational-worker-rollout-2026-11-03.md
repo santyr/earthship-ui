@@ -2704,3 +2704,36 @@ bound to that fallback. Read-only reverse preflight verified current selection,
 writer/path/registry bytes and both predecessor contexts. The first attempt
 lacked sandbox user-bus access; the permitted read-only recheck passed. Neither
 reverse nor forward activation has been executed.
+
+### Second natural confirmation and mature thermal replay, 22:22 UTC
+
+The deployed UI returned HTTP 200 at 22:19:25 with the exact first-cycle state
+and bundle, model authority `none` and automatic actuation false. The next
+ordinary writer ran 22:20:11–22:21:22 and succeeded. State
+70d2f3a7d5289d08535ef7b52863796915e56c8e56878378c286aeadd675d902
+was confirmed at 22:21:15.019309. Its physical predecessor be63c9ac retains
+the entire 22:15 forecast exactly and points to the first state; that forecast's
+original validity ends at 22:30:15, after the successor confirmation. Literal
+state/forecast hashes and clocks are in `VALID_PRIOR_PUBLICATION_PROOF.json`.
+Observer 98783 remains live for two additional scheduled cycles. The earlier
+c1fce16 third-cycle failure means this successful pair alone is insufficient.
+
+The actual native shared-thermal index now contains three completed one-hour
+scores. The latest retained score originates at 20:40:15, targets 21:40:15 and
+was assessed at 21:51:13.918886. A bounded read-only replay under its exact
+c1fce16 runtime verified all eight original query files, confirmed forecast
+origin and complete receipt/arithmetic equality in 7.740 seconds. Actual air
+temperature was 83.84 F; prediction errors were +1.592146 F for the model,
+-0.54 F for persistence and +0.54 F for the recent-cycle comparator. This one
+case does not establish predictive skill. No source acquisition or model run
+occurred. Session 46469 exited zero; evidence is
+`MATURE_THERMAL_ORIGINAL_REPLAY.json`. The latest dashboard cohort remains
+separate from these historical source cohorts, so its zero-score view is not
+evidence that the older score originals are absent.
+
+The source retention review confirms that forecast recovery follows the bounded
+within-opportunity checkpoint chain, whereas state predecessor IDs are checked
+for publication/advice consistency without recursive reads in the inspected
+production callers. The catalog currently treats both as hard dependencies,
+and all lifetimes remain unknown. No dependency was removed, lifetime invented
+or collector enabled; complete consumer/lifecycle qualification is still needed.

@@ -459,19 +459,19 @@
     ]
   },
   "current_shared_selection_observation": {
-    "checked_at": "2026-11-03T21:23:27.534979+00:00",
-    "source_revision": "c1fce16889654f5f545129b068886ed01d6a5e11",
+    "checked_at": "2026-11-03T22:21:45.158280+00:00",
+    "source_revision": "f78624f9d70b6904fe74b643fd5301f544d37b3a",
     "native_selection": {
-      "stage": "/home/sat/.local/state/earthship-weather/audit-rollout-8f3747-20261020-native/native-state/shared-native-complete-c1fce16-20261103T210340Z/final",
-      "deployment_sha256": "6e744a58955273b7a49bfb681426e162d7c4dec3bb5d5e5af8d3624bed5e78a9"
+      "stage": "/home/sat/.local/state/earthship-weather/audit-rollout-8f3747-20261020-native/native-state/shared-native-complete-f78624f-20261103T220132Z/final",
+      "deployment_sha256": "d963aec4d662c2489822f96b64792b8cf569d4d1baa8b624b46e79a5e3bc54c2"
     },
-    "paired_selected_at": "2026-11-03T21:19:14.536472+00:00",
-    "lifecycle_source_aligned_at": "2026-11-03T21:19:38.332219+00:00",
+    "paired_selected_at": "2026-11-03T22:14:19.130610+00:00",
+    "lifecycle_source_aligned_at": "2026-11-03T22:14:31.547755+00:00",
     "confirmed_forecast": {
-      "state_id": "9f013423e63e329d9d4808e37e15271f6421a38e96e42283a93251cfdfaf6680",
-      "origin": "2026-11-03T21:20:15+00:00",
-      "bundle_id": "79196929d86e6beda2790aed79d63f6c6e8c82bcaa0de8a0445c43503d70dd10",
-      "confirmed_at": "2026-11-03T21:21:08.581668+00:00"
+      "state_id": "70d2f3a7d5289d08535ef7b52863796915e56c8e56878378c286aeadd675d902",
+      "origin": "2026-11-03T22:20:15+00:00",
+      "bundle_id": "695ecd3af1c2fc2c928b219cb23acbcd400f7d22cf21532231e29edfe69d8b84",
+      "confirmed_at": "2026-11-03T22:21:15.019309+00:00"
     },
     "ui_http_status": 200,
     "ui_exact_state_readback": true,
@@ -484,10 +484,23 @@
     "retention_lifecycle_qualified": false,
     "full_plan_complete": false,
     "automatic_actuation": false,
-    "evidence": "artifacts/shared-original-validation-rollout-20261103.local",
+    "evidence": "artifacts/shared-backbone-cache-rollout-20261103.local",
     "historical_entries_scope": "Other dated entries remain historical evidence, not current selection claims.",
-    "valid_prior_publication_proof": "artifacts/shared-original-validation-rollout-20261103.local/VALID_PRIOR_PUBLICATION_PROOF.json",
+    "valid_prior_publication_proof": "artifacts/shared-backbone-cache-rollout-20261103.local/VALID_PRIOR_PUBLICATION_PROOF.json",
     "sustained_publication_verified": false,
-    "later_publication_failure_evidence": "artifacts/shared-original-validation-rollout-20261103.local/THIRD_CYCLE_FAILURE.json"
+    "ui_readback_state_id": "aca3b9fbc36c834e11299efd67ba8b07493646fbc6781d46b6c4e26d926103ba",
+    "ui_readback_at": "2026-11-03T22:19:25.692151+00:00",
+    "observation_cycles_required": 4,
+    "observation_cycles_completed": 2,
+    "prior_release_failure_evidence": "artifacts/shared-original-validation-rollout-20261103.local/THIRD_CYCLE_FAILURE.json"
+  },
+  "mature_shared_thermal_observation": {
+    "evidence": "artifacts/shared-backbone-cache-rollout-20261103.local/MATURE_THERMAL_ORIGINAL_REPLAY.json",
+    "issued_at": "2026-11-03T20:40:15+00:00",
+    "horizon_hours": 1,
+    "exact_original_query_replay": true,
+    "model_run": false,
+    "scientific_skill_qualified": false,
+    "longer_horizons_qualified": false
   }
 }
