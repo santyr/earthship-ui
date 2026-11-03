@@ -2066,10 +2066,32 @@ Scope, exact evidence and remaining gates:
   redirecting live UI or claiming deployed common-writer operation.
 - [x] Compare actual old/new product inventories and identify the omitted
   outdoor-temperature and solar-radiation selected-thermal-forcing products.
-- [ ] Restore both original 288-step forcing products and weather-domain status
+- [x] Restore both original 288-step forcing products and weather-domain status
   from literal retained forcing inputs/common parent, with unchanged kernels,
   no repeated rollout/acquisition, preserved source/availability semantics and
   versioned original/projection contracts for historical bundle compatibility.
+- [x] Implement the explicit v4 forcing projection contract in signed source
+  `8373f06`; pass exact coupled forcing, thermal-gap, capture/opportunity/original,
+  extended-PV prefix/catalog/replay and 74 frozen-custody/catalog checks.
+- [x] Read the genuine retained v3 seven-product bundle through the new reader
+  byte-identically and recover its 288 original forcing samples without numerical
+  reexecution, source acquisition or changed store bytes.
+- [x] Package signed cold integration `328b7c0`; verify unchanged eight-model
+  weather admission, unchanged fitted PV bytes and private runtime-only profile.
+- [x] Preserve actual 12:50 and 12:55 successful partial publications and the
+  failed strict complete-product gates. Record the exact 12:50 thermal receipt
+  expiry exception; do not extend original source clocks or label either partial
+  result a full product parity qualification.
+- [x] Complete actual nine-product publication, independent original numerical
+  replay and deployed-reader acceptance at 13:05 UTC under unchanged gates.
+  Preserve both earlier partial cases and the passive source-expiry evidence;
+  a single passing slot does not establish sustained serving capacity.
+- [x] Qualify actual owned-worker SIGKILL after numerical work begins and the
+  subsequent unknown-outcome recovery without numerical reexecution, changing
+  original scientific evidence or replacing confirmed physical observations.
+  The genuine 13:00 worker was killed after ten weather-prediction entries;
+  recovery retained the same preparing checkpoint and physical root, made zero
+  kernel calls and removed only the acknowledged operational ready signal.
 - [ ] Complete actual writer/trigger/projection/scorer migration, normal training
   recovery, numerical OS-interruption recovery, sustainable retention/external
   root inventory, paired rollback, H01–H06 learning artifacts and all original
