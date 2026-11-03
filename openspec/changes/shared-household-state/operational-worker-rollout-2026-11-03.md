@@ -1658,3 +1658,36 @@ The source-compatible energy scorer completed naturally at 18:31:27Z and its
 retained result reports calibrated_outcomes_published at 18:31:26.732975Z.
 `energy-score-selection/NATURAL_SCORE_RESULT.json` preserves that result. This
 restores the existing scorer; migration to shared-origin scoring remains open.
+
+## Dispatch lock repair package and failed-path recovery preparation
+
+Integration 3819e00 is frozen with approved weather metadata as a84c753 in
+`.worktrees/shared-native-dispatch-lock-20261103`. The primary stage
+`shared-native-complete-a84c753-20261103T183634Z/final` has SHA
+0d37069a8e0c36e16c07e7d96b6042d6637ab8a0687128f5af36664e47f6d8ec,
+585 sources and 51 historical stages. The fallback stage
+`shared-native-complete-a84c753-20261103T183802Z/final` has SHA
+a07283e3fbd7f65c426e18ff304a2c9c90e78cddc119d80cc7197be143754b6b
+and 52 historical stages including the primary. Both families verified, as did
+the component profile and complete eight-model weather owner. The model artifact,
+fitted runtime, forecast configuration and interpreter remain unchanged.
+
+Evidence is under `artifacts/shared-dispatch-lock-rollout-20261103.local`.
+A fresh bounded registry audit found no calibrated output references to the
+b91f76a producer; the other 31 rows/aliases remain unchanged. The energy scorer
+continues using its already successful b91f76a source with legacy score flags.
+
+The fallback's old release-60caccabf064 writer also predated the complete native
+manifest. Its prepared replacement now uses the registered a84c753 source and
+verified profile, retaining its legacy behavior flags and original 256/768-MiB,
+24-task, 90-second admission. This corrects fallback source compatibility; no
+actual reverse cutover is claimed by preparation.
+
+The controller/idle learner source paths were selected at 18:40:28Z without a
+training run or service-budget change. The paired cutover is running. It accepts
+the observed failed writer path as its starting state, keeps that path stopped,
+and after successful native activation will retain any demonstrably expired
+ready signal as REQUEST without executing its models. Immutable inputs are kept.
+Only then will it clear the writer/path failure state and resume the path. This
+operator recovery step is distinct from the dispatcher source fix. Actual
+activation, failed-path recovery and complete publication remain pending.
