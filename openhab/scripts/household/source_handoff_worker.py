@@ -458,7 +458,11 @@ def collect_selected_physical(*,selected,points,issue,guard):
     if sha256(deployment[0]).hexdigest()!=selected['deployment_sha256']:raise ValueError('original physical deployment differs')
     record=loads(deployment[0]);cycle_file=stage/'cycle.json';cycle_raw=_private_file(cycle_file,8192);cycle=loads(cycle_raw[0])
     if sha256(cycle_raw[0]).hexdigest()!=record['cycle_sha256']:raise ValueError('original physical cycle differs')
-    interpreter=selected_interpreter(stage,deployment_sha256=selected['deployment_sha256'],guard=check)
+    # Physical collection needs the original executable/stage ownership, not a
+    # reconstruction of live geometry and historical scoring. The original
+    # retained-serving verifier still checks stage/model/configuration/source
+    # custody and the exact interpreter. Numerical admission keeps its live role.
+    interpreter=selected_interpreter(stage,deployment_sha256=selected['deployment_sha256'],guard=check,retained=True)
     if interpreter is None:raise ValueError('original physical interpreter required')
     # This file is transport only. The actual raw packets enter the immutable
     # power receipt; the full query files remain in their original owner store.
@@ -487,7 +491,7 @@ def collect_selected_physical(*,selected,points,issue,guard):
         points.verify(guard=check);check()
         if (_private_file(path,1048576)!=original or _private_file(stage/'deployment.json',262144)!=deployment or
                 _private_file(cycle_file,8192)!=cycle_raw):raise ValueError('original physical driver custody changed')
-        if selected_interpreter(stage,deployment_sha256=selected['deployment_sha256'],guard=check)!=interpreter:
+        if selected_interpreter(stage,deployment_sha256=selected['deployment_sha256'],guard=check,retained=True)!=interpreter:
             raise ValueError('original physical interpreter changed')
         check();return result['sources']
     finally:
