@@ -1579,3 +1579,26 @@ Managed tests: 73 passed in 21.01s. Coverage includes identical/distinct/arbitra
 guards, refusal propagation, immutable guard binding, exact nonrenewable expiry,
 original query/custody failures and opportunity boundaries. This is source-level
 qualification; a new immutable release and scheduled operation remain required.
+
+## Collection guard repair package and paired activation
+
+Integration 775d8a5 (including the exact-parity suffix projection) is frozen with
+approved weather metadata as b91f76a in
+`.worktrees/shared-native-collection-guard-20261103`. The 585-source primary stage
+`shared-native-complete-b91f76a-20261103T181928Z/final` has SHA
+71a0ea7b49d3deb1d564e85fe542dd7b8f4c1f39c908080d3435c0e1246c3dee
+and retains 50 historical stages. Its model/configuration, fitted runtime and
+interpreter are unchanged. Component verification, all eight weather models and
+family preparation passed. The legacy-behavior fallback stage
+`shared-native-complete-b91f76a-20261103T182029Z/final` has SHA
+8a77ff04e8bd487e8b7a668c4ff7e35d09230dbfeed665c5fbccecedfd0b73b5
+and 51 historical stages including the primary; its family also verified.
+
+Evidence: `artifacts/shared-collection-guard-rollout-20261103.local`. A fresh audit
+of 6,688 retained calibrated files found no references to the failed baa9ec3
+producer root or adapter. The replacement preserves the other 31 registry rows
+and aliases. At 18:21:36Z the idle lifecycle controller and scheduled learner
+source paths were selected to b91f76a, with resource/retry properties unchanged
+and no learner start. The paired native/writer activation is running under the
+existing bounded operator envelope. Actual activation and natural capture remain
+pending; package checks alone do not close those obligations.
