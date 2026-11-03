@@ -2135,3 +2135,10 @@ Scope, exact evidence and remaining gates:
 - [ ] Qualify actual bounded history inventory and normal scheduled retraining
   after the timestamp fix, then complete remaining scorer/owner/retention rollout
   and every original S/Q/G/H requirement. Source tests do not close these gates.
+
+- [x] Remove duplicate JSON parsing within one history audit while rereading and
+  hashing every original; qualify real 48-reference archives inside the unchanged
+  bound and the exact cold controller branch (59 tests). Select signed f2f6199
+  for the idle normal learner under its existing lock, without triggering a run.
+- [ ] Verify the next normal scheduled learner completes packaging and guarded
+  activation; retain all remaining shared-state rollout and S/Q/G/H obligations.

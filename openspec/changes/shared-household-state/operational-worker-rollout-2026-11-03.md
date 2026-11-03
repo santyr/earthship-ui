@@ -524,3 +524,29 @@ profile. Evidence and the unchanged-limit failed profile remain under
 `artifacts/shared-history-cost-20261103.local/`, with the successful proof under
 `validation-reuse/`. No training, activation or original archive modification
 occurs. This proves one bounded actual inventory, not sustained learning success.
+
+
+Cold controller branch `f2f619983a4978a3c4327b802ee82a888d905b06` derives
+from the actual F1 retraining authority and changes only the history controller
+and its tests. Initial cold tests correctly refused group-writable source modes
+in the newly created checkout (10 failed, 49 passed); tracked modes were restored
+in that disposable checkout and the same suite passed all 59 tests in 55.27 s.
+No validation guard was relaxed. Actual stage preflight verifies that only the
+history controller differs among the 479 selected source pins. The cold branch's
+real 14:42:39 UTC audit also passes: 5,112 files, all 48 stages retained.
+
+At 14:43:20 UTC the clean, idle retraining checkout was fast-forwarded from F1
+to signed `f2f6199` under its existing daily lock. The old revision remains on
+`backup/native-before-history-controller-20261103`. The source selection verifies
+MainPID 0, unchanged service/retry configuration and six-hourly timer, unchanged
+actual model selection, registry and main index. No reset-failed, service start,
+fit or activation was performed. The service had exhausted its configured retry
+sequence and is failed; the next normal timer opportunity is 12:50 MST. A
+successful future learner/package/activation is still unproven. The existing
+serving stage remains F1 until a normal guarded activation changes it.
+
+`reports/shared-household-state/HISTORY_CONTROLLER_QUALIFICATION.json` binds
+these actual results and preserved failed/corrected evidence. This closes the
+source correction and idle learner-source selection only; normal learning,
+shared scorer migration, whole-owner rollout, retention, rollback and all other
+original full-plan gates remain open.
