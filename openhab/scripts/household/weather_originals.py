@@ -296,7 +296,11 @@ def read_forecast_inputs(store,reference):
     value=frozen.to_dict();weather=None if value['weather_retention'] is None else read_weather_inputs(store,value['weather_retention'])
     if frozen is not previous:frozen.validate_weather(weather)
     if value.get('thermal_retention') is not None:
-        frozen.validate_thermal(read_thermal_inputs(store,value['thermal_retention']),weather)
+        thermal=read_thermal_inputs(store,value['thermal_retention'])
+        # The cached forecast was admitted only after this exact parent binding
+        # passed. Restore every referenced original above/below on every access;
+        # reuse only the pure relationship check for identical immutable bytes.
+        if frozen is not previous:frozen.validate_thermal(thermal,weather)
     _remember_input(key,frozen)
     return frozen
 

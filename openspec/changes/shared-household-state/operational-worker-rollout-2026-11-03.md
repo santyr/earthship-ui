@@ -2001,3 +2001,26 @@ proof that it alone explains every missed deadline. Any batching must preserve
 current owner authorization, exact bundle/policy identity, actual runtime
 verification and refusal semantics. No production limit or source deadline was
 increased. The normal learner timer was independently confirmed for 19:50 UTC.
+
+
+### Lease-scoped thermal lineage reuse (source only)
+
+The numerical-library hash hotspot is in the selected weather model's pinned
+production manifest. Changing that validator requires coherent model/runtime
+migration; it is not silently replaced to obtain a faster writer.
+
+Instead, read_forecast_inputs now reuses its already validated thermal parent
+relationship when the identical forecast capsule is in the current intake
+lease. It still restores and validates all actual forecast/weather/thermal
+blobs on every call, including thermal source buffers and file signatures.
+Cache insertion remains after successful lineage validation, and scope exit
+clears reuse. The independent weather parent check already follows this pattern.
+
+42 thermal/forecast intake tests passed in 43.31 seconds, including new tests
+that prove each retained blob is still reopened and both capsule/source changes
+are refused after a cache hit. A read-only five-access probe of the actual
+confirmed 19:35 forecast measured 2.8691 seconds before versus 2.2164 seconds
+with reuse. Both performed 30 blob reads and returned identical input identity.
+THERMAL_LINEAGE_PROBE.json and probe-thermal-lineage.py retain the comparison.
+This modest saving is source/test evidence only; it is not yet deployed and
+cannot alone establish that full scheduled publication meets its deadline.
