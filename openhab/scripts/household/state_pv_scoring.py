@@ -131,3 +131,23 @@ def read_confirmed_pv_scoring_inputs(store, *, state_id, emission_id, start, end
         publication_confirmed_at=marker['confirmed_at'],
         publication_custody='existing_full_state_readback_weather_emission')
     return {**result,'inputs_id':identity(result)}
+
+
+def read_confirmed_state_pv_scoring_inputs(store,*,state_id,confirmation_id,start,end,guard):
+    """PV admission from domain-independent actual root readback custody."""
+    from .state_confirmation import read_confirmed_state
+    marker,state=read_confirmed_state(store,state_id,guard=guard)
+    if marker['confirmation_id']!=confirmation_id:raise ValueError('fixed original root confirmation required')
+    result=selected_pv_scoring_inputs(state,start=start,end=end)
+    if (marker['bundle_id']!=result['bundle_id'] or
+            not clock(result['published_at'])<=clock(marker['confirmed_at'])<=clock(start) or
+            clock(marker['confirmed_at'])>=clock(result['original_valid_until'])):
+        raise ValueError('PV root confirmation must precede outcome and expiry')
+    if read_confirmed_state(store,state_id,guard=guard)!=(marker,state):raise ValueError('original PV root custody changed')
+    result.pop('inputs_id')
+    # Retain the public identifier field used by the existing scoring envelope.
+    # Version/custody explicitly identify the new marker type; no weather marker
+    # is manufactured or backdated.
+    result.update(schema='earthship-selected-pv-score-inputs/v2',publication_emission_id=confirmation_id,
+        publication_confirmed_at=marker['confirmed_at'],publication_custody='domain_independent_full_state_readback')
+    return {**result,'inputs_id':identity(result)}

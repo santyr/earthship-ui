@@ -162,3 +162,51 @@ def test_existing_cli_keeps_legacy_coverage_until_the_fixed_handoff_hour(monkeyp
     assert monitor.main(['--forecasts',str(tmp_path),'--state',str(tmp_path),
         '--shared-state-store',str(tmp_path),'--shared-score-from',effective.isoformat()])==0
     assert calls==(['legacy'] if before_boundary else ['selected'])
+
+
+def generic_archive(tmp_path,*,keep_weather=False):
+    from household.state_publication import publish_household_state
+    from household.state_confirmation import read_confirmed_state
+    s,m=archive(tmp_path)
+    publish_household_state(s,store=tmp_path,expected_current_id=None,guard=lambda:None,
+        confirm_publication=True,clock_now=lambda:datetime.fromisoformat(m['confirmed_at']))
+    if not keep_weather:
+        (tmp_path/'weather-emissions'/(m['emission_id']+'.json')).unlink()
+        (tmp_path/'weather-emissions').rmdir()
+    marker,_=read_confirmed_state(tmp_path,s['state_id'],guard=lambda:None)
+    return s,marker
+
+
+def test_domain_independent_confirmation_supplies_same_pv_without_weather_marker(tmp_path,monkeypatch):
+    s,m=generic_archive(tmp_path)
+    inputs=choose_inputs(tmp_path,START,guard=lambda:None)
+    assert inputs['schema']=='earthship-selected-pv-score-inputs/v2'
+    assert inputs['publication_emission_id']==m['confirmation_id']
+    assert inputs['publication_custody']=='domain_independent_full_state_readback'
+    score=score_hour(inputs,power(monkeypatch),assessed_at=END+timedelta(minutes=6))
+    assert score['eligible_bins']==12 and score['candidate_mae_w']==pytest.approx(0)
+    assert score['baseline_mae_w'] is None and not score['physical_calibration_qualified']
+
+
+def test_newer_generic_withdrawal_cannot_fall_back_to_weather_root(tmp_path):
+    from household.state_publication import publish_household_state
+    s,m=generic_archive(tmp_path,keep_weather=True)
+    newer=deepcopy(s);newer.update(previous_state_id=s['state_id'],generation_sequence=s['generation_sequence']+1)
+    newer['applicability']={'products':{'potential_pv':{'available':False}}}
+    newer['state_id']=identity({k:v for k,v in newer.items() if k!='state_id'})
+    publish_household_state(newer,store=tmp_path,expected_current_id=s['state_id'],guard=lambda:None,
+        confirm_publication=True,clock_now=lambda:datetime.fromisoformat(m['confirmed_at'])+timedelta(seconds=1))
+    assert choose_inputs(tmp_path,START,guard=lambda:None) is None
+
+
+def test_generic_full_worker_replays_retained_outcome_without_new_queries(tmp_path,monkeypatch):
+    import gzip
+    shared=tmp_path/'shared';shared.mkdir(mode=0o700);generic_archive(shared)
+    state=tmp_path/'scores';state.mkdir(mode=0o700);(state/'originals').mkdir(mode=0o700)
+    source=power(monkeypatch);path=state/'originals'/(START.strftime('%Y%m%dT%H')+'.energy.json.gz')
+    path.write_bytes(gzip.compress(canonical(source),mtime=0));path.chmod(0o600)
+    calls=[]
+    def reader(start):calls.append(start);return source,path
+    args=dict(shared_state_store=shared,state_root=state,score_from=START.isoformat(),clock_now=lambda:END+timedelta(minutes=6),hour_reader=reader)
+    first=run(**args);assert first['status']=='scored' and len(calls)==1
+    second=run(**args);assert second['score_sha256']==first['score_sha256'] and len(calls)==1
