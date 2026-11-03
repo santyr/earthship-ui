@@ -2156,3 +2156,9 @@ Scope, exact evidence and remaining gates:
   output while preserving original archive bytes and expiry.
 - [ ] Finish shared-score retention roots and mature actual outcomes; qualify
   and select the complete scorer/UI runtime, then verify ordinary operation.
+
+- [x] Connect actual shared-score and pending-origin roots to the archive planner,
+  including unindexed retained revisions; qualify mutation refusals, actual
+  index replacement/reinventory and the immutable 896591d scorer package.
+- [ ] Qualify real mature shared outcomes and complete production writer/scorer/
+  reader selection plus global retention/capacity and remaining full-plan gates.
