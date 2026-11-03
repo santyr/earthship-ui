@@ -93,7 +93,8 @@ def read_score(folder,row,horizon):
             source['origin']['cohort_id']!=row['cohort_id'] or source['origin']['issued_at']!=row['issued_at'] or
             score['inputs']['horizon_hours']!=horizon or score['output']['horizon_hours']!=horizon):
         raise ValueError('same thermal index and score origin required')
-    return score
+    from .shared_thermal_performance import validate_score
+    return validate_score(score)
 
 
 def acquire(*,source,horizon,reader,assessed_at,guard):
@@ -120,7 +121,7 @@ def acquire(*,source,horizon,reader,assessed_at,guard):
     return dict(outcome=rows[0][1],recent_cycle_grid=[[k,v] for k,v in sorted(grid.items())],source_paths=list(reader.native_source_paths))
 
 
-def run(*,owner_store,shared_store,clock_now,guard,reserve,acquire_outcome):
+def run(*,owner_store,shared_store,clock_now,guard,reserve,acquire_outcome,view=None):
     """Caller must hold its existing native shared lock for this whole call."""
     guard();folder=directory(Path(owner_store)/'shared-thermal-outcomes');store=Path(shared_store)
     require_private_directory(store);now=clock_now();path=folder/'index.json';index=_index(path,store,now)
@@ -152,9 +153,24 @@ def run(*,owner_store,shared_store,clock_now,guard,reserve,acquire_outcome):
             job.update(score_file_sha256=pin,retry_after=None)
             if read_score(folder,row,h)!=score:raise ValueError('thermal score readback differs')
             scored=attempted
+    report=None
+    if view is not None and rows:
+        from .shared_thermal_performance import performance,SCHEMA as REPORT_SCHEMA,MAX_REPORT
+        latest=max(rows.values(),key=lambda row:clock(row['issued_at']))
+        source=read_shared_thermal_origin(store,latest['state_id'],guard=guard)
+        if source['origin_id']!=latest['origin_id']:raise ValueError('thermal report origin changed')
+        report=performance(rows.values(),source=source,read_score=lambda row,h:read_score(folder,row,h),generated_at=clock_now(),guard=guard)
+        view=Path(view)
+        if view!=folder/'performance.json':raise ValueError('owned shared thermal performance path required')
+        try:old=loads(read_private_file(view,MAX_REPORT)[0])
+        except FileNotFoundError:old=None
+        if old is not None and old.get('schema')!=REPORT_SCHEMA:raise ValueError('thermal view belongs to another producer')
     index['origins']=rows;raw=canonical(index)
     if len(rows)>512 or len(raw)>INDEX_MAX:raise ValueError('bounded shared thermal index required')
-    guard();reserve(2*len(raw)+16384);guard();save(path,index)
+    guard();reserve(2*(len(raw)+(0 if report is None else len(canonical(report))))+16384);guard();save(path,index)
     if read_private_file(path,INDEX_MAX)[0]!=raw:raise ValueError('thermal index readback differs')
-    return dict(status='shared_thermal_outcomes_retained',forecast_population=POPULATION,sampling_policy=POLICY,
+    if report is not None:
+        guard();save(view,report)
+        if read_private_file(view,MAX_REPORT)[0]!=canonical(report):raise ValueError('thermal performance readback differs')
+    return dict(performance_published=report is not None,status='shared_thermal_outcomes_retained',forecast_population=POPULATION,sampling_policy=POLICY,
         sampled_origins=len(rows),selected_state_id=selected,attempted=attempted,scored=scored,automatic_actuation=False)

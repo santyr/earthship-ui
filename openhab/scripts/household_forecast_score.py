@@ -312,6 +312,7 @@ def score_shared_thermal(settings,*,shared_store,guard,clock):
         return acquire(reader=reader,**kwargs)
     with shared_replay_budget(guard):
         result=schedule(owner_store=root,shared_store=shared_store,clock_now=clock,guard=guard,
+            view=root/'shared-thermal-outcomes/performance.json',
             reserve=lambda size:capacity(root/'shared-thermal-outcomes',size,guard=guard),acquire_outcome=outcome)
         if reader is not None:reader.verify_unchanged()
         guard()

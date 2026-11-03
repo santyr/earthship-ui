@@ -43,3 +43,14 @@ def test_missing_recent_cycles_keep_null_baseline_errors(case,tmp_path,monkeypat
     assert score['output']['recent_cycle']['status']=='insufficient_qualified_history'
     assert score['output']['predictions_f']['recent_cycle'] is None
     assert score['output']['errors_f']['recent_cycle'] is None
+
+    from household.shared_thermal_performance import validate_score,performance
+    assert validate_score(score)==score
+    source=score['inputs']['forecast_origin']
+    row={k:source[k] for k in ('state_id','origin_id')}
+    row.update(cohort_id=source['origin']['cohort_id'],issued_at=source['origin']['issued_at'],
+        horizons={str(h):dict(score_file_sha256='a'*64 if h==1 else None) for h in (1,6,12,24)})
+    report=performance([row],source=source,read_score=lambda row,h:score,generated_at=args['assessed_at'],guard=lambda:None)
+    assert report['by_horizon']['1']['scored_count']==1
+    assert report['by_horizon']['1']['models']['model']['count']==1
+    assert report['by_horizon']['1']['models']['recent_cycle']==dict(count=0,mae_f=None,bias_f=None)

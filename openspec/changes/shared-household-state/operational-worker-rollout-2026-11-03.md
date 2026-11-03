@@ -995,3 +995,36 @@ Thermal performance readers, native cleanup roots, owned selection/retraining,
 other consumers, sustained operation, rollback and the full acceptance audit
 remain open. No retraining, activation, equipment action or production deployment
 was performed by this qualification.
+
+### Shared thermal performance source (09:27 MST)
+
+The prior continuation completed source and actual private scoring/retention
+qualification. This continuation adds shared thermal report generation to the
+existing owner's optional shared path. The separate owned
+`shared-thermal-outcomes/performance.json` contains 1/6/12/24-hour attempted,
+scored and pending counts; each model/persistence/recent-cycle comparator has its
+own sample count, MAE and signed bias in degF. Missing baseline history produces
+null metrics. The report uses one UTC-hour origin, seven days, explicit latest
+cohort selection and America/Denver day counts; repeated local DST hours remain
+distinct UTC samples. Its freshness is one hour, and all physical/causal/action
+qualification flags remain false. It does not overwrite the legacy native report
+or qualify a model for promotion.
+
+Retained score reads now revalidate original receipt shape, origin/cohort
+identities, mature target, native sensor receipt, historical comparator and
+signed-error arithmetic without running a forecast or source query. Exact
+raw-query replay remains separate. The original outcome runtime and frozen
+previous score packages are unchanged. The current-owner wrapper publishes the
+report within its existing lock/deadline and fixed flat-folder capacity checker;
+report writes reserve their bytes and verify readback. Explicit query-free
+report refresh changes report generation time, not the forecast's original clocks.
+
+First tests found a new local-variable shadowing error in score validation;
+renaming that local fixed it. Final combined performance, scheduler and retention
+run: 21 passed in 62.44 seconds. Explicit missing-history report case: 1 passed
+in 6.00 seconds. Both used supported Python 3.12 with managed 256/768 MiB, 24 tasks
+and 90 seconds. Coverage includes forged resealed arithmetic, cohort separation,
+future/old/duplicate/bounded samples, DST day accounting, pending maturity,
+legacy preservation, missing history and immutable retained dependency checks.
+No production deployment or native-family activation occurred. Actual aggregate
+qualification and operational consumption remain distinct next steps.
