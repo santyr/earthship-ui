@@ -1503,6 +1503,23 @@ gate; the full goal remains active.
 Evidence, limitations and the retained failure are described in
 `full-writer-qualification-2026-11-02.md`.
 
+## Existing-driver physical capture boundary
+
+- [x] Replace the private-only late point collector operation with an opt-in
+  entry point in the existing selected native driver. Require original stage,
+  deployment, revision, config, current issue, stream/policy/epoch and file custody;
+  keep the original ten-second allowance and reply bound and exclude forecasting.
+- [x] Verify actual original collector reuse of measured temperature points and
+  late power without another history query, request/cutoff/custody refusal cases,
+  driver dispatch and unchanged cycle behavior: 64 focused and 128 existing checks.
+- [ ] Complete final deadline/reply regressions, same-model immutable staging and
+  genuine CLI acquisition/decoder replay; wire the complete raw capture into the
+  existing coordinator and qualify actual operation, consumers and rollback.
+  Retire duplicate numerical producers and complete the entire original plan.
+
+See `operational-common-capture-2026-11-03.md`. The entry point is source work;
+no operational selection, model admission or equipment action is implied.
+
 - [x] Reproduce missing numeric deadline propagation through the actual segmented
   builder; retain the failing regression and implement the original source/issue
   budget in the common thermal adapter. Pass eighteen preparation/replay/recovery
