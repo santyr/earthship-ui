@@ -1696,7 +1696,12 @@ Source, tests, private runtime and unselected operational status are separated i
 - [x] Acknowledge only the handled signal under the publication lock; preserve a
   newer signal, every immutable input/checkpoint and guard/mutation refusals.
   Pass 103 custody/worker/archive checks and 31 capture/numerical checks.
-- [ ] Complete frozen-source qualification, real common-worker capture/restore,
+- [x] Freeze signed source `a795617`; pass all 134 dispatch/capture/numerical
+  checks and five original thermal restore/coupled-publication cases. Seal 3,102
+  source-file hashes, both installed-systemd experiments, temporary-unit cleanup
+  and unchanged live selectors/main index. Keep scientific qualification,
+  whole-worker execution and operational selection separate from these checks.
+- [ ] Complete real common-worker capture/restore,
   admission-refusal and crash/unknown-started recovery behaviour without expanding
   retry/resource limits, family/retraining/trigger selection and exact rollback.
   Keep the new path template uninstalled until those gates and preservation of

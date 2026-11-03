@@ -406,3 +406,26 @@ preparation/capture cases. Final frozen-source checks and genuine whole-worker
 execution remain separate, as do coherent conditioning, extended products,
 advice/projections, family/retraining migration, capacity/retention, rollback,
 retirement and every original full-plan gate.
+
+### Frozen dispatch source qualification
+
+Signed source `a795617116042008d392db605b86c0c596d0f471` passed all 134
+dispatch/capture/custody/archive/numerical checks in 37.27 seconds. Five separate
+original thermal checkpoint-restore and coupled-publication cases passed in
+57.44 seconds, using the actual kernel over synthetic source/admission fixtures.
+Both jobs retained their original 90-second and resource limits. Strict OpenSpec
+validation passed. No inference source was edited during these frozen checks.
+
+The sealer verified the clean signed checkout, 3,102 literal source-file hashes,
+both installed-systemd experiment reports and their stopped temporary units,
+original main index and unchanged native/writer/UI selectors. Exact original
+failure logs are retained. `DISPATCH_SOURCE_QUALIFICATION.json` in the private
+evidence root is copied to
+`reports/shared-household-state/CAPTURE_DISPATCH_SOURCE_QUALIFICATION.json`.
+
+This qualifies committed source and the observed private path mechanics only.
+It explicitly does not qualify a real installed common worker, admission-refusal
+retry behaviour, normal crash recovery or the original full revision-4 release.
+The installed path and services remain unchanged; the new path template remains
+uninstalled. Preserve the original retry/start-limit/resource settings while
+completing those migration gates and every remaining full-plan requirement.
