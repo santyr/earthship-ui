@@ -18,7 +18,8 @@ def case(tmp_path,monkeypatch,request):
     import test_production_forecast as production
     import test_production_selection as selection
     import test_independent_weather_custody as custody
-    multiday=getattr(request,'param',False)=='multiday'
+    mode=getattr(request,'param',False)
+    multiday=mode in ('multiday','multiday_expired','multiday_private_error')
     if multiday:
         import test_extended_pv_backbone as future_module
         import test_production_pv as pv
@@ -80,6 +81,10 @@ def case(tmp_path,monkeypatch,request):
     session=ForecastIntakePreparation(publication_owner=ForecastOpportunity(clock=c.args['clock_now'],guard=lambda:None),clock_now=c.args['clock_now'],
         multiday_candidates=multiday,
         **(dict(extended_store=future['store'],extended_reserve=lambda n:None) if getattr(request,'param',False) else {}))
+    if mode in ('multiday_expired','multiday_private_error'):
+        def refused_multiday(*args,**kw):
+            raise ValueError('source handoff opportunity expired or future' if mode=='multiday_expired' else 'private endpoint token=fixture-secret')
+        monkeypatch.setattr(session,'retain_multiday',refused_multiday)
     captured=[];failures=[];original_prepare=session.prepare
     def observed(*args,**kw):
         try:return original_prepare(*args,**kw)
@@ -99,7 +104,7 @@ def case(tmp_path,monkeypatch,request):
     value=session.prepared
     assert value['energy']['component'] is not None and value['weather_status']['available']
     frozen,reference,weather=captured[0]
-    return dict(c=c,owner=owner,frozen=frozen,reference=reference,weather=weather,value=value,session=session,store=future['store'],result=result)
+    return dict(mode=mode,c=c,owner=owner,frozen=frozen,reference=reference,weather=weather,value=value,session=session,store=future['store'],result=result)
 
 
 def prepare(case,**kw):
@@ -231,3 +236,19 @@ def test_literal_extended_context_reuse_preserves_clock_and_caller_isolation(cas
     assert len(calls)==2
     assert canonical(extended.context(case['frozen'],case['weather'],assessed_at=assessed))==expected
     assert len(calls)==3
+
+
+@pytest.mark.parametrize('case',['multiday_expired','multiday_private_error'],indirect=True)
+def test_multiday_refusal_keeps_confirmed_forecast_and_bounded_diagnostic(case):
+    from household.state_publication import read_current
+    result=case['result'];status=result['shared_state']['multiday_candidate']
+    assert result['independent_forecast_preparation']['forecast_published'] is True
+    assert read_current(case['c'].store)['state_id']==result['state_id']
+    assert status['status']=='unavailable' and status['operationally_selected'] is False
+    diagnostic=status['failure']
+    assert diagnostic['phase']=='multiday_retention'
+    assert diagnostic['code']==('source_opportunity_expired' if case['mode']=='multiday_expired' else 'unclassified')
+    assert 1<=len(diagnostic['frames'])<=4
+    assert diagnostic['frames'][-1]['function']=='refused_multiday'
+    assert all('/' not in frame['module'] for frame in diagnostic['frames'])
+    assert b'fixture-secret' not in canonical(result)

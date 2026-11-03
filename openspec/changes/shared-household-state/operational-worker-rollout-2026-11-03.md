@@ -2283,3 +2283,42 @@ files there, consistent with a likely contributor to the pool's1.50GB shmem
 charge. File ownership of that charge is not proven by directory sizes. Nothing
 was removed. Further managed test runs should explicitly use an owned disk-backed
 scratch directory to avoid adding retained test files to the RAM-backed pool.
+
+### First regular capture/publication confirmed; candidate diagnostics, 20:41 UTC
+
+Restoring timers at20:34:27 triggered an immediate forecast invocation outside
+the original52-to46-second preissue capture window; it refused at
+source_handoff_worker.py:705. The simultaneously restored preparer encountered
+the existing lock. These were real failed invocations, not successful cycles.
+The regular20:38:05 geometry preparation then completed successfully.
+
+The scheduled20:39:18 capture succeeded for20:40:15, retaining inputs at
+20:40:10.474405Z. FIRST_SCHEDULED_CAPTURE.json records its original result;
+early/late acquisition times were8.2473/2.6840 seconds. The writer began at
+20:40:15, published state f32b5a84dcfa14078f2755d80754b533be3caffedd5dddc1b3f5029c53c80146
+at20:41:16.599888Z, and confirmed bundle
+cb83240ee7e6422ecbd857e9c790015864cc79a63b7ceb747ed81eb225daffb0 at20:41:24.927469Z.
+OpenHAB projection readback succeeded at20:41:33.308132Z and the service exited
+successfully. FOLLOWING_CYCLE_1.json includes the full result and independent
+confirmed-state read. This proves one cycle only; observer12037 remains running
+for the next valid-prior cycle.
+
+The optional multiday candidate was unavailable with only a generic retention
+refusal. Integration source now retains the existing bounded failure code and
+four-frame source location for that optional path, preserving successful
+near-term publication and excluding raw exception text/locals/absolute paths.
+Three actual common-worker tests passed in52.11s: successful multiday retention,
+expiry classification, and private-text redaction with forecast preservation.
+The existing256/768MiB,24-task,90-second profile was used with disk-backed
+scratch. MULTIDAY_DIAGNOSTIC_TESTS.json pins the tested source. This diagnostic
+change is NOT deployed; the actual candidate refusal cause remains unproven.
+
+At20:40:39 systemd refused the automatic learner restart under its existing
+start limit. No new invocation/fit began; the last actual invocation remains
+20:25:23–20:25:39. The native attempt count remains2 and neither native nor
+systemd counters were reset. Next scheduled six-hour timer remains active.
+
+The live archive metadata snapshot measured7010 files/1000295277 bytes. The
+operations guide now explicitly withdraws the old state-object-only28-day
+capacity estimate for the complete graph. Strict OpenSpec validation passed;
+no lifecycle/collection authorization is inferred from available quota.

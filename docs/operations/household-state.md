@@ -104,10 +104,21 @@ pruning. The existing worker accepts `--shared-state-max-bytes` up to 2 GiB;
 both partial and complete issues use the same budget. Publication also preserves
 32 MiB of free disk plus space for the immutable object and current pointer.
 It refuses optional writes rather than deleting originals or disturbing legacy
-publication. At roughly two states per five-minute issue, 16,384 objects cover
-about 28 days; actual byte cadence must be measured before display activation.
-This is a finite evidence budget, not indefinite retention. Original model,
-forecast, scoring and rollback artifacts remain in their existing owner stores.
+publication. The original estimate of about 28 days counted only two state
+objects per five-minute issue; it does not size the complete archive. Weather,
+advice, confirmation and forecast-opportunity originals also consume capacity.
+A metadata-only live snapshot at 2026-11-03 20:39:42 UTC measured 7,010 files and
+1,000,295,277 bytes across the shared store, including 1,644 state objects. The
+selected capture/publication configuration allows 2 GiB. This snapshot was not
+atomic and establishes neither complete custody nor a collection decision;
+its evidence is `artifacts/shared-capture-reuse-rollout-20261103.local/ARCHIVE_CAPACITY_SNAPSHOT.json`.
+
+This is a finite evidence budget, not indefinite retention. The current catalog
+retains unknown lifecycles and follows predecessor links; a successful catalog
+or zero collection candidates does not establish sustainable cleanup. Complete
+consumer roots, reader coordination, explicit lifecycle policy and recovery must
+be qualified before collection. Original model, forecast, scoring and rollback
+artifacts remain in their existing owner stores.
 Capacity and missing fresh shared publication require operator attention; the
 display expires the previous issue and never refreshes its clocks on refusal.
 
