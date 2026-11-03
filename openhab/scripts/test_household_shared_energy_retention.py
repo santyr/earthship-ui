@@ -1,0 +1,64 @@
+from datetime import timedelta
+import json
+import pytest
+from test_household_forecast_preparation import energy_case,supported_inputs,owner_files,consumer,retained_weather,serving,selected,intake
+from test_household_shared_energy_schedule import setup
+from household.shared_energy_schedule import run
+from household.shared_energy_retention import capture,revalidate
+from household.state_archive_catalog import capture as catalog_capture,protected_plan
+from household.state_fields import clock
+from household_native_training import save
+
+
+def test_pending_index_resolves_to_actual_custody_nodes_without_writes(energy_case,monkeypatch,tmp_path):
+    state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)
+    now=clock(source['publication_confirmed_at']);run(**dict(args,clock_now=lambda:now))
+    catalog=catalog_capture(energy_case.c.store)
+    before={p:p.read_bytes() for root in (owner,energy_case.c.store) for p in root.rglob('*') if p.is_file()}
+    proof=capture(owner,catalog=catalog,now=now.isoformat())
+    assert proof['indexed_origins']==1 and proof['retained_score_revisions']==0
+    assert len(proof['roots']['pending_outcome'])==2 and proof['roots']['score']==[]
+    assert proof['referenced_state_ids']==[state['state_id']]
+    plan=protected_plan(catalog,now=now.isoformat(),shared_score_owner=owner)
+    assert plan['shared_score_consumer_proof_id']==proof['proof_id']
+    assert set(proof['roots']['pending_outcome'])<=set(plan['retained'])
+    assert not plan['execution_authorized'] and not plan['external_consumer_inventory_qualified']
+    assert all(p.read_bytes()==raw for p,raw in before.items())
+
+
+def test_old_unindexed_score_revision_keeps_its_original_archive(energy_case,monkeypatch,tmp_path):
+    state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)
+    run(**args);index_path=store/'shared-index.json';index=json.loads(index_path.read_bytes())
+    index['origins']={};save(index_path,index)
+    catalog=catalog_capture(energy_case.c.store);now=obs['assessed_at']+timedelta(days=8)
+    proof=capture(owner,catalog=catalog,now=now.isoformat())
+    assert proof['indexed_origins']==0 and proof['retained_score_revisions']==1
+    assert len(proof['roots']['score'])==2 and proof['roots']['pending_outcome']==[]
+    assert proof['referenced_state_ids']==[state['state_id']]
+    assert proof['consumer_inventory_complete'] and not proof['global_consumer_roots_qualified']
+
+
+@pytest.mark.parametrize('damage',['missing_score','changed_score','missing_confirmation','index_binding'])
+def test_missing_or_changed_originals_refuse_consumer_inventory(energy_case,monkeypatch,tmp_path,damage):
+    state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)
+    run(**args);catalog=catalog_capture(energy_case.c.store)
+    score=next(store.glob('*.shared-energy-outcome-v1.json.gz'))
+    if damage=='missing_score':score.unlink()
+    elif damage=='changed_score':score.write_bytes(score.read_bytes()+b'changed')
+    elif damage=='missing_confirmation':(energy_case.c.store/'state-emissions'/(state['state_id']+'.json')).unlink()
+    else:
+        path=store/'shared-index.json';index=json.loads(path.read_bytes())
+        next(iter(index['origins'].values()))['origin_id']='f'*64;save(path,index)
+    with pytest.raises((ValueError,FileNotFoundError)):capture(owner,catalog=catalog,now=obs['assessed_at'].isoformat())
+
+
+@pytest.mark.parametrize('change',['new_file','index_rewrite','owner_mode'])
+def test_consumer_proof_cannot_survive_a_concurrent_change(energy_case,monkeypatch,tmp_path,change):
+    state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)
+    run(**dict(args,clock_now=lambda:clock(source['publication_confirmed_at'])))
+    catalog=catalog_capture(energy_case.c.store);proof=capture(owner,catalog=catalog,now=obs['assessed_at'].isoformat())
+    if change=='new_file':save(store/'later.json',{})
+    elif change=='owner_mode':owner.chmod(0o750)
+    else:
+        path=store/'shared-index.json';raw=path.read_bytes();path.write_bytes(raw+b' ')
+    with pytest.raises(ValueError):revalidate(proof,catalog=catalog)

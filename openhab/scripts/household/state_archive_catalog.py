@@ -235,11 +235,21 @@ def revalidate(catalog,*,guard=lambda:None):
     return True
 
 
-def protected_plan(catalog,*,now,consumer_roots=None):
-    revalidate(catalog)
+def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,guard=lambda:None):
+    revalidate(catalog,guard=guard)
     # No publication expiry is silently promoted into an evidence-retention TTL.
     rows=[dict(id=r['id'],bytes=r['bytes'],dependencies=r['dependencies'],retain_until=None) for r in catalog['objects']]
-    roots={} if consumer_roots is None else dict(consumer_roots)
+    roots={} if consumer_roots is None else {k:list(v) for k,v in consumer_roots.items()}
+    shared_proof=None
+    if shared_score_owner is not None:
+        from .shared_energy_retention import capture as capture_scores
+        shared_proof=capture_scores(shared_score_owner,catalog=catalog,now=now,guard=guard)
+        for kind,values in shared_proof['roots'].items():
+            roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
     roots['current_state']=list(dict.fromkeys([catalog['current_id'],*roots.get('current_state',[])]))
     result=plan_retention(rows,roots=roots,now=now);result.update(catalog_id=catalog['catalog_id'],external_consumer_inventory_qualified=False)
+    if shared_proof is not None:
+        from .shared_energy_retention import revalidate as revalidate_scores
+        revalidate_scores(shared_proof,catalog=catalog,guard=guard)
+        result['shared_score_consumer_proof_id']=shared_proof['proof_id']
     result.pop('plan_id');result['plan_id']=identity(result);return result
