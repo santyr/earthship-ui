@@ -1718,3 +1718,27 @@ and the original worker deadline still refuses delivery. Worker, projection, and
 in 3.86 seconds under the existing 90-second managed budget. The integration
 tests preserve a published state when the operational transport guard refuses.
 Deployment and subsequent live proof remain open.
+
+### Scheduled writer profile and release preparation
+
+Guard correction is signed as `c4a81da`. The 18:55 scheduled writer was sampled
+nonblocking at 20 Hz for 50 seconds: 846 samples, 148 sampling errors. Evidence:
+`artifacts/shared-postcommit-guard-rollout-20261103.local/WRITER_PROFILE.json`,
+`writer-stacks.txt`, and `WRITER_RESOURCE_SNAPSHOT.json`. At 18:55:51Z the
+actual numerical child had no CPU quota or throttling, 178900992-byte peak
+memory, zero memory events, and one task of 24. The common pool cap was eight
+cores and 6 GiB. A CPU/memory limit increase is not supported by these observations.
+The run ended at 18:56:28Z with source expiry during preparation. Inclusive
+samples include 205 in prior-original validation/readback and 150 in retained
+thermal-input construction; serialization, parsing, source scalar validation,
+and binary environment hashing dominate leaves. Counts overlap and sampling
+errors limit precision. No model work or restart was triggered by profiling.
+
+The first unselected source stage (`c4a81da`, 10bd48a89bac42a63e5d2f6de6b85c6245406fad6f023ebfc886a58daca47312)
+preserved the fitted model and staged all 585 sources/52 historical stages,
+but preflight rejected its weather runtime because the integration branch's UTC
+publisher timer differed from the currently admitted timer bytes. The release
+branch preserves those exact admitted bytes in signed `15af025`; this changes
+no live timer and does not remove the integration branch's intended migration.
+The first stage is retained as unselected evidence and must not be activated.
+A replacement stage and coordinated activation remain pending.
