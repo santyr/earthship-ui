@@ -1,0 +1,236 @@
+{
+  "actual_deployed_ui_parser": {
+    "actualDeployedParserAccepted": true,
+    "checkedAt": "2026-11-03T12:21:44.423Z",
+    "deployedUiRevision": "de742965229b",
+    "origin": "2026-11-03T12:10:15+00:00",
+    "privateStateId": "6027a94358de264a1b67ada6e0d186e43f2f2c31fd8d81fd11aed77c9a2b5ea6",
+    "productionModified": false,
+    "targets": [
+      "potential_pv",
+      "remaining_day_potential_pv",
+      "household_demand",
+      "reported_soc",
+      "captured_pv",
+      "air_temperature",
+      "mass_temperature"
+    ]
+  },
+  "actual_os_kill_recovery_qualified": false,
+  "actual_private_available_domains": {
+    "advice_confirmed": true,
+    "advice_schema": "earthship-household-advice-original/v3",
+    "all_store_bytes_preserved": true,
+    "automatic_actuation": false,
+    "bundle_id": "c924f1f8410ab8e70452c9a4b3a66325b9a86b1cdb6c6d4d60d54b53628a2bce",
+    "checked_at": "2026-11-03T12:13:31.973761+00:00",
+    "declared_published_at": "2026-11-03T12:11:08.645917+00:00",
+    "exact_native_prefix_preserved": true,
+    "head_recorded_at": "2026-11-03T12:11:19.245689+00:00",
+    "issue": "2026-11-03T12:10:15+00:00",
+    "multiday_72_hour_parity_and_replay": true,
+    "multiday_candidate_id": "a9470c02a48efafeb1a3a8116cfe2bc8ebbda289656fa60610c747104e3a58fb",
+    "operational_writer_selected": false,
+    "production_projection_executed": false,
+    "products": 7,
+    "publication_returned_at": "2026-11-03T12:11:19.913372+00:00",
+    "pv_horizon_end": "2026-11-13T07:00:00+00:00",
+    "pv_intervals": 500,
+    "scope": "actual selected-stage worker CLI, genuine raw inputs and private publication; not OpenHAB or UI delivery",
+    "source_opportunity_deadline": "2026-11-03T12:11:27.201791+00:00",
+    "state_id": "6027a94358de264a1b67ada6e0d186e43f2f2c31fd8d81fd11aed77c9a2b5ea6",
+    "suggestions": [
+      {
+        "domains": [
+          "thermal"
+        ],
+        "text": "Plan for forecast hallway temperatures below 70\u00b0F around Tue 6:10 AM MST; then above 76\u00b0F around Tue 10:10 AM MST."
+      }
+    ]
+  },
+  "application_revision": "0511fa22624334803dcecebf5e94da37fd4453e7",
+  "application_runtime_source_sha256s": {
+    "openhab/scripts/household/cycle_weather.py": "dd5fc204a4cd4f3caf0663337b8455939eac3392b1838dc796e83d7940869d95",
+    "openhab/scripts/household/independent_extended_pv.py": "3386f706386ff6062d35575c9c3d8e7859c6e2ac75014071ceca9b9c9e46cf74",
+    "openhab/scripts/household/source_handoff.py": "23190bb16b121ed7067914f84d8ba9ea6b19eafb37fb31a98f2125aff73a5a49",
+    "openhab/scripts/household/source_handoff_worker.py": "065feee1b543087b41cb102032eda7de7325b1271f6eeeee4d521cdb5fbb1e47",
+    "openhab/scripts/household/weather_originals.py": "5a899eaa3771fed50cc9c6b687223e33eff28bfe8991dde09969036141622e73"
+  },
+  "equipment_actuation_enabled": false,
+  "evidence_sha256s": {
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-20261103.local/NATIVE_PREFLIGHT.json": "3b1a87fb5b66d07cc128b98dd4ccb48e47df37d7cc27497416b0b8814596511f",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-20261103.local/NATURAL_RECOVERY_VERIFICATION.json": "e37101eab943065a925ff105d2aa30952ded8329aad80b62b674477b420554b0",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-20261103.local/RETRAINING_SOURCE_AUTHORITY.json": "7caa73d11ed9c6daf4f41c9486596de2575f5f2eca52c00317ba1778d70b2272",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-20261103.local/SOURCE_ACTIVATION_READBACK.json": "04b43e35cb847239b9aa548378141745d75cecc597a887867d8e3b16d7e29c82",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-projections-20261103.local/COMPONENT_PROFILE_VERIFICATION.json": "c96598d02782e8e232e2c09d17f3b2be4df56c82bbf8b6b47317eea37c21c3f4",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-projections-20261103.local/LIVE_CONSTRUCTOR_QUALIFICATION.json": "94073160c261ca2de68daadd6a36c1cd04e748a7d24093c508a3a9057da3aaf6",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-projections-20261103.local/PACKAGE.json": "6dbba7bc2d4e30a9d155a17e329ceabfd07a84aa66a822ee1ced8d6bf59b6f48",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-thermal-observation-v2-20261103.local/genuine-1210/COLD_FULL_REPLAY_VERIFICATION.json": "05708a6c1cef40344ed46237e6717a2d3411962c961192b7e42205617b1073c6",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-thermal-observation-v2-20261103.local/genuine-1210/DEPLOYED_UI_ACCEPTANCE.json": "f8847c07745ab9fb7c1f7c3e341db4f551244b20dee3abf678ab08940b3c8781",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-thermal-observation-v2-20261103.local/genuine-1210/PHASE_RESULTS.json": "5d9dd7803f05e0a1544accefebca9d50ad7928a99c943f488e1cfd5ac0fbb9c6",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-thermal-observation-v2-20261103.local/genuine-1210/WHOLE_WORKER_VERIFICATION.json": "e2b75c2cf6bf1ac725cc23753990a1a464c6661d845bb6673995cd50545767cf",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-thermal-observation-v2-20261103.local/genuine-1210/capture-monitor.json": "ae32ba1bf860811200e0807d4e3fa553a505f3a77c8f805359be66e8a27ffcc4",
+    "/home/sat/earthship-ui/artifacts/shared-operational-worker-thermal-observation-v2-20261103.local/genuine-1210/prepare-monitor.json": "e6c169806b9fdc8dc75707e1e9561147717e050024031cb396f340e1b96ba0cb"
+  },
+  "existing_registry_entries": 31,
+  "final_dispatcher_recovery_checks": {
+    "log": "/home/sat/earthship-ui/artifacts/shared-operational-worker-thermal-observation-v2-20261103.local/final-dispatch-recovery.log",
+    "passed": 44,
+    "scope": "dispatcher admission/import ordering, opportunity recovery/storage and runtime-file custody; not actual OS-kill qualification",
+    "seconds": 10.18,
+    "sha256": "bb3d0b27f11a4b38beb659e56db78e3287f88940ac4509cf629c06453701af2c"
+  },
+  "full_plan_complete": false,
+  "independent_numerical_replay": {
+    "all_store_bytes_preserved": true,
+    "automatic_actuation": false,
+    "checked_at": "2026-11-03T12:16:17.465203+00:00",
+    "original_numerical_replay_verified": true,
+    "original_origin": "2026-11-03T12:10:15+00:00",
+    "production_modified": false,
+    "replay": {
+      "automatic_actuation": false,
+      "independent_cache": true,
+      "numerical_values_identical": true,
+      "original_completion_clocks_validated": true,
+      "original_energy_receipt_sha256": "207ee50904644aaf131de3ecc8ea850b7086c98dc56ddd20ab7ad8df98fe1286",
+      "preparation_id": "6168b57a751a7a8b1642acd8c25b980d62a39e861f71bd6ae438a215ed67836a",
+      "replay_completion_clocks_substituted": false,
+      "schema": "earthship-independent-forecast-replay/v1"
+    },
+    "schema": "earthship-genuine-full-graph-cold-replay/v1",
+    "seconds": 32.47875535604544,
+    "source_revision": "3c79c60618ad26437126eaed095781ee6bee02f4",
+    "state_id": "6027a94358de264a1b67ada6e0d186e43f2f2c31fd8d81fd11aed77c9a2b5ea6"
+  },
+  "live_common_writer_selected": false,
+  "native_model_unchanged": true,
+  "native_selected": {
+    "deployment_sha256": "f53affa30abd66874fe633fa17f585c1c05aeabb0e7468c041f36e29c4d9241e",
+    "stage": "/home/sat/.local/state/earthship-weather/audit-rollout-8f3747-20261020-native/native-state/shared-physical-driver-f1ea6c6-20261103T030014Z/final"
+  },
+  "natural_legacy_writer_path_verified": {
+    "actual_persisted_states_match_original": true,
+    "actual_selected_physical_driver_verified": true,
+    "automatic_actuation": false,
+    "available_calendar_dates": 10,
+    "bundle_id": "84cc3c87e0f385f4a46f3192528bf3cd96be2de0e37dac67328259e2fce65edc",
+    "capture_sha256": "69211654da59e4b03fdddbf8d8c943a80f8739a4ebdb210d86d4125ac234d4f7",
+    "checked_at": "2026-11-03T11:02:21.337204+00:00",
+    "daily_api_same_bundle": true,
+    "delivery_sha256": "7dce2ac09cf369b2840b5348fa1ad24956155228b4025e103483c73f8546720f",
+    "http_state_matches": true,
+    "issue": "2026-11-03T11:00:15+00:00",
+    "model_changed_by_repair": false,
+    "products": 9,
+    "receipts": {
+      "Thermal_Model_JSON": {
+        "state_sha256": "4e3275282018f41c04d1516d01f7a2ed8799e7d4b006b6678cd51b0314b172f0",
+        "time_ms": 1793703620939
+      },
+      "Thermal_OriginalForecast_JSON": {
+        "state_sha256": "f7e0889d15ab50b0d6214ba45ab49a6e8433d994a30c523fb99e7892d568e973",
+        "time_ms": 1793703617943
+      }
+    },
+    "source_revision": "f1ea6c67968ed2e9bcac585ce4d15eef498fc175",
+    "state_id": "c3a2bd94f566f7a8818db1c589858eb6c0bc469de03e9e58f2fcefde10fe9e10",
+    "units": {
+      "household-calibrated-energy.service": {
+        "ActiveState": "inactive",
+        "ExecMainExitTimestamp": "Tue 2026-11-03 04:01:30 MST",
+        "ExecMainStartTimestamp": "Tue 2026-11-03 04:00:33 MST",
+        "ExecMainStatus": "0",
+        "Result": "success"
+      },
+      "thermal-provisional-forecast.service": {
+        "ActiveState": "inactive",
+        "ExecMainExitTimestamp": "Tue 2026-11-03 04:00:43 MST",
+        "ExecMainStartTimestamp": "Tue 2026-11-03 03:59:45 MST",
+        "ExecMainStatus": "0",
+        "Result": "success"
+      }
+    }
+  },
+  "openhab_projection_qualified": false,
+  "paired_operational_rollback_qualified": false,
+  "partial_domain_case": {
+    "advice_confirmed": true,
+    "advice_schema": "earthship-household-advice-original/v3",
+    "all_store_bytes_preserved": true,
+    "automatic_actuation": false,
+    "bundle_id": "289698672ab65b5d374c1123b04c56562261dc4ccd030db05081727d08d272bf",
+    "checked_at": "2026-11-03T12:01:13.018314+00:00",
+    "declared_published_at": "2026-11-03T11:51:03.260903+00:00",
+    "exact_native_prefix_preserved": true,
+    "head_recorded_at": "2026-11-03T11:51:12.559845+00:00",
+    "issue": "2026-11-03T11:50:15+00:00",
+    "multiday_72_hour_parity_and_replay": true,
+    "multiday_candidate_id": "f57be6e95106de3f02863e3c71862889cea8ea62662c36462873a18db86ed74b",
+    "operational_writer_selected": false,
+    "production_projection_executed": false,
+    "products": 5,
+    "publication_returned_at": "2026-11-03T11:51:13.220865+00:00",
+    "pv_horizon_end": "2026-11-13T07:00:00+00:00",
+    "pv_intervals": 501,
+    "scope": "partial-domain actual worker CLI; thermal unavailable and no thermal suggestion; not a complete graph, OpenHAB or UI delivery",
+    "source_opportunity_deadline": "2026-11-03T11:51:27.180341+00:00",
+    "state_id": "daac1022a5273787b1465f81fade7f18c2dea8ea7883485c04f850da21e66ea6",
+    "suggestions": [],
+    "thermal_available": false,
+    "thermal_reason": "selected_thermal_numerical_preparation_unavailable"
+  },
+  "product_inventory": {
+    "common_count": 7,
+    "legacy_count": 9,
+    "missing_roles": [
+      {
+        "entity_id": "outdoor",
+        "physical_scope": "selected_thermal_forcing",
+        "target": "outdoor_temperature",
+        "temporal_kind": "point",
+        "unit": "degF"
+      },
+      {
+        "entity_id": "outdoor",
+        "physical_scope": "selected_thermal_forcing",
+        "target": "solar_radiation",
+        "temporal_kind": "point",
+        "unit": "W/m2"
+      }
+    ],
+    "parity_qualified": false
+  },
+  "qualification_package_files": 3132,
+  "qualification_revision": "3c79c60618ad26437126eaed095781ee6bee02f4",
+  "remaining_full_plan": [
+    "restore two selected-thermal-forcing products with versioned originals and preserved historical bundles",
+    "actual dispatcher/writer/projection/scorer migrations",
+    "normal retraining recovery and recurring source integration",
+    "actual numerical OS-interruption and unknown-started recovery",
+    "complete external-root inventory and sustainable race-safe retention",
+    "same-scoped paired rollback",
+    "H01-H06 comparative-learning artifacts and all original retirement/acceptance gates"
+  ],
+  "retraining_source_authority": {
+    "automatic_actuation": false,
+    "backup_branch": "backup/native-before-physical-driver-20261103",
+    "checked_at": "2026-11-03T10:59:27.842998+00:00",
+    "previous_revision": "d2d5ca47b6acead75c3907e7054969985acda5bc",
+    "retraining_started": false,
+    "selected_revision": "f1ea6c67968ed2e9bcac585ce4d15eef498fc175",
+    "service_restarted": false,
+    "source_only_fast_forward": true,
+    "stage_source_pins_matched": 479,
+    "working_directory": "/home/sat/earthship-ui/.worktrees/shared-native-preissue-handoff-20261102"
+  },
+  "schema": "earthship-actual-common-worker-qualification/v1",
+  "scope": "full revision-4 plan remains S00-S22/Q01-Q34/G0-G7/H01-H06; this is selected native source rollout and bounded private worker qualification, not full plan acceptance",
+  "sealed_at": "2026-11-03T12:26:08.998957+00:00",
+  "sustained_retention_qualified": false,
+  "unchanged_preexisting_pins": {
+    "/home/sat/.config/earthship-weather/calibrated-producers.json": "e68135df510cd03fec5816131be609b7fe67a9aee0588da66fcd48c8211a7b2b",
+    "/home/sat/earthship-ui/.git/index": "96eaefdcca2b03f751aa9561e0edc88edebda403a7c63ac1cf322a007a92aa09",
+    "/home/sat/earthship-ui/artifacts/shared-source-capacity-20261102.local/writer-package/component-profile.json": "8921ea71973d6c61bcb9c181304f32646783d5d06da0ff9d06f3c8a87a1881a4"
+  }
+}
