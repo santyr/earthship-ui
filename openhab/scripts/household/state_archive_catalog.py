@@ -81,9 +81,13 @@ def _summary(bucket,v,stem):
                 for row in thermal['sources']:dep('weather-blobs',row['blob']['blob_sha256'])
             external.append(('source_handoff',intake['handoff']['handoff_id']))
             external.append(('producer_revision',intake['input_snapshot']['code_revision']))
-        elif retained.get('schema') in ('earthship-independent-forecast-preparation/v1','earthship-independent-forecast-preparation/v2'):
+        elif retained.get('schema') in ('earthship-independent-forecast-preparation/v1','earthship-independent-forecast-preparation/v2','earthship-independent-forecast-preparation/v3'):
             _identified(retained,'preparation_id')
             dep('weather-blobs',retained['input_retention']['blob_sha256'])
+            extension=retained.get('extended_pv')
+            if extension is not None:
+                dep('weather-blobs',extension['inputs']['backbone_input_retention']['blob_sha256'])
+                external.append(('independent_future_pv_original',identity(extension['inputs']['backbone'])))
             if retained['weather'] is not None:dep('weather-originals',retained['weather']['weather_id'])
             external.append(('source_qualification',retained['source_qualification']['qualification_id']))
             thermal=retained.get('thermal')

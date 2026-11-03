@@ -13,6 +13,7 @@ from .state_fields import clock as instant
 from .multiday_energy import evaluate_multiday_energy
 
 SCHEMA='earthship-multiday-energy-receipt/v1'
+SCHEMA_V2='earthship-multiday-energy-receipt/v2'
 MAX_BYTES=2*1024**2
 
 
@@ -35,7 +36,7 @@ def runtime_manifest():
     return result
 
 
-def _seal(*,state,load_source,evaluated_at,completed_at,manifest,cutoff_soc_pct,candidate,guard):
+def _seal(*,state,load_source,evaluated_at,completed_at,manifest,cutoff_soc_pct,candidate,guard,forecast_snapshot=None):
     guard()
     if manifest!=runtime_manifest():raise ValueError('original multiday receipt runtime required')
     completed=instant(completed_at);evaluated=instant(evaluated_at)
@@ -44,6 +45,8 @@ def _seal(*,state,load_source,evaluated_at,completed_at,manifest,cutoff_soc_pct,
     result=dict(schema=SCHEMA,inputs=dict(state=state,load_source=load_source,evaluated_at=evaluated_at,
         completed_at=completed_at,cutoff_soc_pct=cutoff_soc_pct),runtime_manifest=manifest,candidate=candidate,
         issued=False,prospective_available_at=None,promotion_allowed=False,automatic_actuation=False)
+    if forecast_snapshot is not None:
+        result.update(schema=SCHEMA_V2);result['inputs']['forecast_snapshot']=forecast_snapshot
     result['receipt_id']=identity(result)
     if len(canonical(result))>MAX_BYTES:raise ValueError('bounded multiday receipt required')
     guard()
@@ -51,29 +54,32 @@ def _seal(*,state,load_source,evaluated_at,completed_at,manifest,cutoff_soc_pct,
     return loads(canonical(result))
 
 
-def prepare(*,state,load_source,clock,guard=lambda:None,cutoff_soc_pct=None):
+def prepare(*,state,load_source,clock,guard=lambda:None,cutoff_soc_pct=None,forecast_snapshot=None):
     """Compute once; the completion clock is taken after the actual kernel."""
     evaluated=clock().isoformat();manifest=runtime_manifest();guard()
     candidate=evaluate_multiday_energy(state=state,load_source=load_source,now=evaluated,
-        runtime_id=identity(manifest),cache={},guard=guard,cutoff_soc_pct=cutoff_soc_pct)
+        runtime_id=identity(manifest),cache={},guard=guard,cutoff_soc_pct=cutoff_soc_pct,forecast_snapshot=forecast_snapshot)
     completed=clock().isoformat()
     receipt=_seal(state=state,load_source=load_source,evaluated_at=evaluated,completed_at=completed,
-        manifest=manifest,cutoff_soc_pct=cutoff_soc_pct,candidate=candidate,guard=guard)
+        manifest=manifest,cutoff_soc_pct=cutoff_soc_pct,candidate=candidate,guard=guard,forecast_snapshot=forecast_snapshot)
     if receipt['candidate']!=candidate:raise ValueError('multiday receipt computation differs')
     return receipt
 
 
 def replay(receipt,*,guard=lambda:None):
-    if (not isinstance(receipt,dict) or len(canonical(receipt))>MAX_BYTES or receipt.get('schema')!=SCHEMA
+    if (not isinstance(receipt,dict) or len(canonical(receipt))>MAX_BYTES or receipt.get('schema') not in (SCHEMA,SCHEMA_V2)
             or receipt.get('receipt_id')!=identity({k:v for k,v in receipt.items() if k!='receipt_id'})):
         raise ValueError('original identified multiday receipt required')
     guard()
     if receipt['runtime_manifest']!=runtime_manifest():raise ValueError('original multiday receipt runtime required')
     inputs=receipt['inputs']
+    expected={'state','load_source','evaluated_at','completed_at','cutoff_soc_pct'}|({'forecast_snapshot'} if receipt['schema']==SCHEMA_V2 else set())
+    if set(inputs)!=expected or receipt['schema']==SCHEMA_V2 and inputs['forecast_snapshot'] is None:
+        raise ValueError('closed original multiday receipt inputs required')
     candidate=evaluate_multiday_energy(state=inputs['state'],load_source=inputs['load_source'],now=inputs['evaluated_at'],
-        runtime_id=identity(receipt['runtime_manifest']),cache={},guard=guard,cutoff_soc_pct=inputs['cutoff_soc_pct'])
+        runtime_id=identity(receipt['runtime_manifest']),cache={},guard=guard,cutoff_soc_pct=inputs['cutoff_soc_pct'],forecast_snapshot=inputs.get('forecast_snapshot'))
     result=_seal(state=inputs['state'],load_source=inputs['load_source'],evaluated_at=inputs['evaluated_at'],
-        completed_at=inputs['completed_at'],manifest=receipt['runtime_manifest'],cutoff_soc_pct=inputs['cutoff_soc_pct'],candidate=candidate,guard=guard)
+        completed_at=inputs['completed_at'],manifest=receipt['runtime_manifest'],cutoff_soc_pct=inputs['cutoff_soc_pct'],candidate=candidate,guard=guard,forecast_snapshot=inputs.get('forecast_snapshot'))
     if canonical(result)!=canonical(receipt):raise ValueError('original multiday receipt differs')
     return result
 
@@ -103,7 +109,8 @@ def retain(receipt,*,store,clock,reserve,guard=lambda:None):
     if len(package_raw)>16*1024**2:raise ValueError('bounded multiday runtime source package required')
     base=Path(store);packages=base/'packages';forecasts=base/'forecasts'
     package_path=packages/(sha256(package_raw).hexdigest()+'.multiday-source-v1.json')
-    receipt_path=forecasts/(sha256(raw).hexdigest()+'.multiday-energy-v1.json')
+    suffix='.multiday-energy-v2.json' if receipt['schema']==SCHEMA_V2 else '.multiday-energy-v1.json'
+    receipt_path=forecasts/(sha256(raw).hexdigest()+suffix)
     marker_path=forecasts/(receipt['receipt_id']+'.multiday-retention-v2.json')
     try:prior_raw=_private_file(marker_path,32768)[0]
     except FileNotFoundError:prior_raw=None
@@ -158,13 +165,21 @@ def validate_retention(marker,*,receipt,package,store):
             or marker['retention_id']!=identity({k:v for k,v in marker.items() if k!='retention_id'})
             or marker['population']!='prospective_candidate' or marker['operationally_selected'] is not False or marker['automatic_actuation'] is not False):
         raise ValueError('original identified multiday retention marker required')
-    if (not isinstance(receipt,dict) or len(canonical(receipt))>MAX_BYTES or receipt.get('schema')!=SCHEMA
+    if (not isinstance(receipt,dict) or len(canonical(receipt))>MAX_BYTES or receipt.get('schema') not in (SCHEMA,SCHEMA_V2)
             or receipt.get('receipt_id')!=identity({k:v for k,v in receipt.items() if k!='receipt_id'})
             or receipt.get('issued') is not False or receipt.get('prospective_available_at') is not None
             or receipt.get('promotion_allowed') is not False or receipt.get('automatic_actuation') is not False):
         raise ValueError('original retained multiday receipt required')
     candidate=receipt['candidate']
     if candidate.get('candidate_id')!=identity({k:v for k,v in candidate.items() if k!='candidate_id'}):raise ValueError('original retained candidate differs')
+    if receipt['schema']==SCHEMA_V2:
+        original=receipt['inputs'].get('forecast_snapshot')
+        from .state_fields import restore_shared_snapshot
+        restore_shared_snapshot(original)
+        if (candidate.get('schema')!='earthship-multiday-energy-candidate/v2' or
+                candidate.get('forecast_input_snapshot_id')!=original['snapshot_id'] or
+                original['snapshot_id']!=receipt['inputs']['state']['forecast']['input_snapshot_id']):
+            raise ValueError('original multiday forecast snapshot differs')
     if (not isinstance(package,dict) or set(package)!={'schema','runtime_manifest','sources'} or package['schema']!='earthship-multiday-runtime-source/v1'
             or len(canonical(package))>16*1024**2 or package['runtime_manifest']!=receipt['runtime_manifest']
             or not isinstance(package['sources'],dict) or len(package['sources'])>128):raise ValueError('original multiday source package differs')
@@ -177,8 +192,9 @@ def validate_retention(marker,*,receipt,package,store):
                 or Path(name).is_absolute() or '..' in Path(name).parts or not name.startswith(('openhab/scripts/','companion/earthship_energy/'))):
             raise ValueError('literal retained multiday source bytes differ')
     base=Path(store);raw=canonical(receipt);source_raw=canonical(package)
+    suffix='.multiday-energy-v2.json' if receipt['schema']==SCHEMA_V2 else '.multiday-energy-v1.json'
     expected=dict(receipt_id=receipt['receipt_id'],candidate_id=candidate['candidate_id'],receipt_bytes_sha256=sha256(raw).hexdigest(),
-        runtime_source_bytes_sha256=sha256(source_raw).hexdigest(),receipt_path=str(base/'forecasts'/(sha256(raw).hexdigest()+'.multiday-energy-v1.json')),
+        runtime_source_bytes_sha256=sha256(source_raw).hexdigest(),receipt_path=str(base/'forecasts'/(sha256(raw).hexdigest()+suffix)),
         runtime_source_path=str(base/'packages'/(sha256(source_raw).hexdigest()+'.multiday-source-v1.json')))
     if any(marker[k]!=v for k,v in expected.items()):raise ValueError('retained multiday custody binding differs')
     at=instant(marker['available_at']);completed=instant(receipt['inputs']['completed_at']);until=candidate['valid_until']

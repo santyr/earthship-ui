@@ -30,7 +30,7 @@ def _summaries(storage,origin,cutoff):
     return result
 
 
-def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cutoff_soc_pct=None):
+def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cutoff_soc_pct=None,forecast_snapshot=None):
     from household_ac_load_model import project_load,replay_profile
     from household_ac_load_extension import project_load as project_extended_load
     from household_profiled_storage import simulate_profiled_storage
@@ -39,6 +39,14 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
     if cutoff_soc_pct is not None and (type(cutoff_soc_pct) not in (int,float) or not isfinite(cutoff_soc_pct) or not 0<=cutoff_soc_pct<=100):
         raise ValueError('explicit bounded cutoff threshold required')
     guard();s=validate_household_state(state,now=now);bundle=s['forecast']
+    reference_snapshot=s['snapshot']
+    if forecast_snapshot is not None:
+        from .state_fields import restore_shared_snapshot
+        restore_shared_snapshot(forecast_snapshot);reference_snapshot=forecast_snapshot
+        if (bundle is None or reference_snapshot['snapshot_id']!=bundle['input_snapshot_id'] or
+                clock(reference_snapshot['known_at'])>clock(bundle['origin']) or clock(reference_snapshot['as_of'])>clock(s['snapshot']['as_of']) or
+                any(reference_snapshot[k]!=s['snapshot'][k] for k in ('code_revision','config_revision'))):
+            raise ValueError('original forecast snapshot and current state lineage required')
     result=dict(schema=SCHEMA,state_id=s['state_id'],snapshot_id=s['snapshot']['snapshot_id'],
         bundle_id=None if bundle is None else bundle['bundle_id'],scenario_id='baseline',
         origin=None if bundle is None else bundle['origin'],evaluated_at=now,valid_until=None if bundle is None else bundle['valid_until'],
@@ -47,9 +55,11 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
         cutoff_soc_pct=cutoff_soc_pct,initial_charge_context=None,future_charge_phase='unknown',charge_completion_modeled=False,
         thermal_horizon_extended=False,physical_calibration_qualified=False,action_effects_qualified=False,
         predictive_qualification='not_established',promotion_allowed=False,automatic_actuation=False)
+    if forecast_snapshot is not None:
+        result.update(schema='earthship-multiday-energy-candidate/v2',forecast_input_snapshot_id=reference_snapshot['snapshot_id'])
     def finish(reason=None,**values):
         guard();out={**result,**values,'reason':reason};out['candidate_id']=identity(out);return loads(canonical(out))
-    if bundle is None or bundle['scenario_id']!='baseline' or bundle['input_snapshot_id']!=s['snapshot']['snapshot_id']:
+    if bundle is None or bundle['scenario_id']!='baseline' or bundle['input_snapshot_id']!=reference_snapshot['snapshot_id']:
         return finish('selected_baseline_unavailable')
     products={name:select_state_product(s,target=name,now=now) for name in ['potential_pv','reported_soc','household_demand','captured_pv']}
     if any(p is None or clock(p['available_at'])>clock(now) for p in products.values()):return finish('selected_energy_product_unavailable')
@@ -76,7 +86,7 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
     result['load_source_id']=identity(source)
     configuration=PreparedEnergyConfiguration(canonical(source['configuration']))
     config=configuration.to_dict()
-    if clock(config['as_of'])>clock(s['snapshot']['as_of']) or clock(config['created_at'])>clock(s['snapshot']['known_at']):
+    if clock(config['as_of'])>clock(reference_snapshot['as_of']) or clock(config['created_at'])>clock(reference_snapshot['known_at']):
         raise ValueError('original snapshot configuration clocks differ')
     projected=project_energy_configuration(configuration,as_of=origin)
     bank=projected['bank'];topology=projected['load_topology'];context=s['snapshot']['operating_context'].get('bank_configuration',{})
@@ -91,7 +101,7 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
         return finish('configuration_does_not_cover_requested_horizon')
     result['configuration_id']=config['configuration_sha256']
     if soc['initial_value'] is None:return finish('selected_initial_soc_unavailable')
-    phases=[v for k,v in s['snapshot']['fields'].items() if k=='energy/charge_controller/phase/source_update_context']
+    phases=[v for k,v in reference_snapshot['fields'].items() if k=='energy/charge_controller/phase/source_update_context']
     result['initial_charge_context']=None if not phases else phases[0]
     steps=storage_steps(pv['intervals'],origin=origin,hours=72)
     selected=dict(profile=profile,original_load_assessment=near['assessed_at'],origin=bundle['origin'],pv_steps=steps,

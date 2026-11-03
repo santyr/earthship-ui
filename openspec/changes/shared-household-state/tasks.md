@@ -1923,3 +1923,28 @@ Source, tests, private runtime and unselected operational status are separated i
   extended results and same-bundle multiday retention, qualify all active
   capabilities and actual worker/source-family lifecycle, then finish every
   remaining original revision-4 acceptance, learning and rollout requirement.
+
+## Common independent extended PV and multiday source integration
+
+- [x] Implement typed common extended-PV originals over captured v3 inputs and
+  the existing future-PV numerical kernels. Preserve consumed-value cache keys,
+  literal near prefix, native suffix energy, original clocks and model/source
+  guards. Retain the old input capsule through the independent backbone wrapper.
+- [x] Publish extended PV in a v3 numerical preparation/common bundle while
+  preserving old preparation readers and independent near-domain horizons.
+  Restore extended model-use admission on prepared-state recovery and retain
+  current/backbone original-input dependency edges.
+- [x] Adapt the existing prospective multiday owner to committed common state,
+  original load/configuration and the existing component archive capacity owner.
+  Add explicit v2 original forecast-snapshot custody with v1 behavior preserved;
+  support retention, archive binding, scheduling and original outcome replay.
+- [x] Verify actual independent PV reuse/suffix/replay, common bundle publication,
+  original 72-hour retention/parity/replay and rehashed numerical-corruption
+  refusal. Pass 55 v1/v2 multiday checks, ten recovery cases and the existing
+  common weather/thermal/advice case under unchanged managed limits; preserve
+  all original failures and their scope in common-extended-products-20261103.md.
+- [ ] Finish cold source qualification and actual common-worker operation;
+  resolve original/current snapshot thermal-advice behavior and complete every
+  active capability/consumer, source-family/retraining/trigger, resource,
+  interruption, retention, learning, paired rollback and retirement gate in the
+  full revision-4 plan before operational cutover or closure.

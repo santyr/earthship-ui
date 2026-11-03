@@ -57,7 +57,7 @@ def consumer(c,session,capture,monkeypatch,*,events=None,after_publication=None,
         if after_publication is not None:after_publication()
         return result
     monkeypatch.setattr(publication,'publish_household_state',commit)
-    return consume(store=c.source,selected=c.document['producer'],shared_state_store=c.store,producer_revision='e'*40,
+    return consume(store=c.source,selected=c.document['producer'],shared_state_store=c.store,producer_revision=c.args['producer_revision'],
         maximum_store_bytes=16*1024**2,history_store=None,project_openhab=False,clock_now=c.args['clock_now'],guard=session.publication_owner.verify,
         capture_inputs=capture,preparation=session,publish_forecast=publish_forecast)
 

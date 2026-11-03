@@ -11,6 +11,7 @@ from .state_fields import clock,DIGEST
 
 SCHEMA='earthship-independent-forecast-preparation/v1'
 SCHEMA_V2='earthship-independent-forecast-preparation/v2'
+SCHEMA_V3='earthship-independent-forecast-preparation/v3'
 STATUS='forecast_original'
 MAX_BYTES=16*1024**2
 FIELDS=set('schema inputs_id input_retention source_qualification runtime_manifest prepared_at energy_snapshot energy weather weather_evidence_id weather_status automatic_actuation preparation_id'.split())
@@ -32,14 +33,16 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
     from .energy_source_snapshot import bind_independent_energy_snapshot
     from .energy_configuration import PreparedEnergyConfiguration
     from .state_cycle import bundle_from_independent_energy
-    fields=FIELDS|({'thermal','thermal_status'} if isinstance(value,dict) and value.get('schema')==SCHEMA_V2 else set())
-    if (not isinstance(value,dict) or set(value)!=fields or value['schema'] not in (SCHEMA,SCHEMA_V2) or
+    fields=FIELDS|({'thermal','thermal_status'} if isinstance(value,dict) and value.get('schema') in (SCHEMA_V2,SCHEMA_V3) else set())
+    if isinstance(value,dict) and value.get('schema')==SCHEMA_V3:fields|={'extended_pv','extended_pv_status'}
+    if (not isinstance(value,dict) or set(value)!=fields or value['schema'] not in (SCHEMA,SCHEMA_V2,SCHEMA_V3) or
             value['automatic_actuation'] is not False or len(canonical(value))>MAX_BYTES or
             value['preparation_id']!=identity({k:v for k,v in value.items() if k!='preparation_id'}) or
             not isinstance(frozen,FrozenForecastIntake)):
         raise ValueError('closed original independent preparation required')
     data=frozen.to_dict();source=data['handoff']['sources'];q=value['source_qualification']
-    if (value['schema']==SCHEMA_V2)!=(data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3')):
+    if ((value['schema'] in (SCHEMA_V2,SCHEMA_V3))!=(data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3')) or
+            value['schema']==SCHEMA_V3 and data['schema']!='earthship-frozen-forecast-intake/v3'):
         raise ValueError('original input and numerical preparation versions differ')
     runtime=value['runtime_manifest']
     if (not isinstance(runtime,dict) or not 1<=len(runtime)<=4096 or
@@ -77,7 +80,7 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
             weather is not None and not DIGEST.fullmatch(value['weather_evidence_id'])):
         raise ValueError('original weather preparation status differs')
     thermal=value.get('thermal');thermal_status=value.get('thermal_status')
-    if value['schema']==SCHEMA_V2:
+    if value['schema'] in (SCHEMA_V2,SCHEMA_V3):
         from .weather_originals import read_thermal_inputs,read_weather_inputs
         if (not isinstance(thermal_status,dict) or set(thermal_status)!={'attempted','available','reason'} or
                 type(thermal_status['attempted']) is not bool or type(thermal_status['available']) is not bool or
@@ -101,8 +104,23 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
                 read_thermal_result_handoff(store,thermal)
             if not clock(q['qualified_at'])<=clock(thermal['capture']['published_at'])<=clock(thermal['computed_at'])<=clock(value['prepared_at']):
                 raise ValueError('original thermal qualification/completion chronology differs')
+    extension=value.get('extended_pv');extension_status=value.get('extended_pv_status')
+    if value['schema']==SCHEMA_V3:
+        if (not isinstance(extension_status,dict) or set(extension_status)!={'available','reason'} or
+                type(extension_status['available']) is not bool or extension_status['available']!=(extension is not None) or
+                extension_status['available']!=(extension_status['reason'] is None)):
+            raise ValueError('original independent extension status differs')
+        if extension is not None:
+            from .weather_originals import read_weather_inputs
+            from .independent_extended_pv import validate as validate_extension
+            if weather_inputs is None:
+                if store is None:raise ValueError('original retained extended weather required')
+                weather_inputs=read_weather_inputs(store,data['weather_retention'])
+            validate_extension(extension,frozen=frozen,weather=weather_inputs,energy=energy,store=store,weather_evidence_id=value['weather_evidence_id'])
+            if clock(extension['output']['computed_at'])>clock(value['prepared_at']):raise ValueError('independent extension completed after root preparation')
     bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=snapshot,energy=energy,
-        available_at=value['prepared_at'],weather_view=weather,thermal=thermal,thermal_status=thermal_status)
+        available_at=value['prepared_at'],weather_view=weather,thermal=thermal,thermal_status=thermal_status,
+        extended_pv=extension,extended_pv_status=extension_status)
     return bundle
 
 
@@ -197,6 +215,10 @@ def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,the
             thermal_inputs=read_thermal_inputs(store,data['thermal_retention'],guard=guard)
         if thermal_model is None:thermal_model=serving_model_for_inputs(thermal_inputs,assessed_at=clock(value['prepared_at']),guard=guard)
         replay_thermal_preparation(value['thermal'],thermal_inputs,model=thermal_model,weather=weather,guard=guard)
+    if value.get('extended_pv') is not None:
+        from .independent_extended_pv import replay as replay_extension
+        replay_extension(value['extended_pv'],frozen=frozen,weather=weather,energy=value['energy'],store=store,
+            weather_evidence_id=value['weather_evidence_id'],guard=guard)
     guard()
     return dict(schema='earthship-independent-forecast-replay/v1',preparation_id=value['preparation_id'],
         original_energy_receipt_sha256=original['receipt_sha256'],numerical_values_identical=True,

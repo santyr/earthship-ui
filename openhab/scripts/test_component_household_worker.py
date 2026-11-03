@@ -160,11 +160,12 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
  def consume(**kw):
   calls.append('consume');assert kw['preparation'].require_captured is True
   assert kw['preparation'].baseline_advice is True
+  assert kw['preparation'].multiday_candidates is True
   return None if phase=='expired' else {'status':'published_common'}
  monkeypatch.setattr(source,'consume',consume)
  result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
   source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_independent_prepare=True,shared_common_prepare=True,
-  shared_common_request_checkpoint='d'*64 if phase=='claimed' else None,shared_baseline_advice=True)
+  shared_common_request_checkpoint='d'*64 if phase=='claimed' else None,shared_baseline_advice=True,shared_multiday_candidates=True,shared_extended_pv=True)
  assert calls==(['consume'] if phase in ('ready','expired','claimed') else [])
  assert result['status']==('published_common' if phase in ('ready','claimed') else 'awaiting_fresh_common_capture' if phase=='expired' else 'awaiting_completed_common_capture')
  assert not args['view'].exists()

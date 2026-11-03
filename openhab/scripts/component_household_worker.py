@@ -176,7 +176,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     capture_inputs=None;preparation=None
     if shared_independent_capture:
      from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
-     if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock,require_captured=shared_common_prepare,baseline_advice=shared_baseline_advice)
+     if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock,require_captured=shared_common_prepare,baseline_advice=shared_baseline_advice,
+         extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,guard=source_guard),multiday_candidates=shared_multiday_candidates)
      def capture_inputs(item):
       capture=capture_selected_inputs if preparation is None else preparation.capture
       return capture(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
