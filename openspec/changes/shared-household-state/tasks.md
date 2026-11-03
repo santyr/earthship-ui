@@ -1943,7 +1943,13 @@ Source, tests, private runtime and unselected operational status are separated i
   refusal. Pass 55 v1/v2 multiday checks, ten recovery cases and the existing
   common weather/thermal/advice case under unchanged managed limits; preserve
   all original failures and their scope in common-extended-products-20261103.md.
-- [ ] Finish cold source qualification and actual common-worker operation;
+- [x] Freeze signed `ef66a19`, seal 3,128 tracked hashes and pass 212 cold
+  foundation, v1/v2 multiday, actual extended/common/72-hour, corruption,
+  recovery/child-replay/outcome and existing common cases in eight bounded jobs.
+  Pass strict OpenSpec validation; preserve original numerical/advice/resource
+  bytes and main index. Retain COMMON_EXTENDED_PRODUCTS_QUALIFICATION.json with
+  explicit synthetic source-admission and uninstalled scope.
+- [ ] Qualify actual common-worker operation;
   resolve original/current snapshot thermal-advice behavior and complete every
   active capability/consumer, source-family/retraining/trigger, resource,
   interruption, retention, learning, paired rollback and retirement gate in the
