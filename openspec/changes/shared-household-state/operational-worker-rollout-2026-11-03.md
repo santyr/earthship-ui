@@ -2641,3 +2641,66 @@ the result. This restores observed admission headroom, not a sustainable
 retention policy or proof of the next activation. Combined source selection,
 ordinary publication, normal learning, bounded retention, retirement, actual
 reverse/forward rehearsal and complete S/Q/G/H acceptance remain open.
+
+### Combined result/cache release prepared; guarded handoff, 22:12 UTC
+
+The immutable f78624f release combines the acknowledgement reporting fix and
+nine-slot input/projection reuse, retaining the original byte budgets and all
+original validation. Evidence is
+`artifacts/shared-backbone-cache-rollout-20261103.local/`. All nine preparation
+steps passed. Primary deployment d963aec4 contains 585 sources and 56 historical
+stages; qualified c1fce16 fallback 894d59b9 contains 57 historical stages and
+passes the actual changed-source/same-model guard. Regression qualification
+binds frozen source bytes to the previously recorded 96 worker/dispatch tests,
+30 thermal-storage tests, two projection tests and one extended-context check.
+
+The post-drain calibrated producer audit read 6,710 retained files totaling
+1,486,286,816 bytes in 3.106 seconds, finding no references to the replaced
+c1fce16 producer root/adapter. The proposed registry preserves the other 31
+entries and aliases. This is neither global consumer retirement nor deletion
+authority.
+
+The earlier idle reclaim freed 576,368,640 bytes. Because the final producer
+audit rereads approximately 1.5 GB, the operator also performs a bounded clean
+inactive-file reclaim after that audit, waiting until only its own managed
+scope remains and dirty/writeback bytes are zero. That reclaim reduced pool
+usage from 4,458,815,488 to 3,915,747,328 bytes. Limits and memory-event counters
+were unchanged. No files, clocks, model selections or retry counters changed.
+
+At 22:12 UTC paired-cutover session 58723 remained live and reported
+`guarded_source_only_handoff_started`; the fitted model is unchanged. Read-only
+RAM observer 55466 remained live, recording actual cgroup charges and original
+admission calculations. These handles must be polled to terminal rather than
+restarted. Successful selection, lifecycle source alignment and the following
+four natural forecast confirmations remain unproven at this point.
+
+The paired procedure subsequently completed successfully at 22:14:19 UTC;
+session 58723 exited zero. Deployment d963aec4/f78624f is selected, and the
+writer path is active. At 22:14:31 the idle learner/controller source paths were
+aligned to the same immutable release, without starting learning or changing
+resource/retry policy. Independent 22:16:18 readback verified exact writer,
+path and registry bytes plus active capture, writer-path and six-hourly learner
+schedules. An initial readback used the inactive daily timer name; the corrected
+check uses the actual installed `thermal-native-six-hourly.timer` and did not
+change either timer.
+
+RAM observer 55466 finished normally: 301 samples, eleven hypothetical admission
+deferrals and zero snapshot errors. A successful activation does not imply that
+all sampled moments had spare admission capacity. Four-cycle observer 98783 is
+running against exact immutable forecast confirmations. Forward-return staging
+controller 19334 is waiting for an idle preparation slot; its output remains
+unselected. No rollback rehearsal or sustained publication claim follows yet.
+
+The first ordinary writer ran 22:15:11–22:16:16 and exited successfully.
+State aca3b9fbc36c834e11299efd67ba8b07493646fbc6781d46b6c4e26d926103ba
+at origin 22:15:15 was confirmed at 22:16:08.760110; the observer verified its
+immutable confirmation and bundle. `FOLLOWING_CYCLE_1.json` retains the actual
+result. The next three scheduled cycles remain required by this observation.
+
+Forward-return controller 19334 exited zero at 22:17:00. Unselected return
+deployment 5dbfa4df preserves the same f78624f source/model and 58 historical
+stages, including the qualified fallback. Its original activation context is
+bound to that fallback. Read-only reverse preflight verified current selection,
+writer/path/registry bytes and both predecessor contexts. The first attempt
+lacked sandbox user-bus access; the permitted read-only recheck passed. Neither
+reverse nor forward activation has been executed.

@@ -2335,3 +2335,10 @@ Scope, exact evidence and remaining gates:
   72 original-blob reads preserved; this is not whole-worker timing proof.
 - [ ] Select the combined result/cache fixes after the refused 48071d6 cutover;
   verify sustained valid-prior publication and normal lifecycle headroom.
+- [x] Select combined f78624f result/cache fixes through guarded paired deployment
+  d963aec4 at 22:14:19 UTC; independently verify exact writer/path/registry bytes
+  and restored schedules. Align idle lifecycle sources without retraining,
+  model changes, resource increases or retry resets.
+- [x] Verify the first ordinary 22:15 forecast from f78624f is confirmed at
+  22:16:08 UTC. Four-cycle observation remains running; this first cycle alone
+  does not resolve the sustained valid-prior publication requirement.
