@@ -1,7 +1,7 @@
 {
   "schema": "earthship-household-state-retirement/v1",
   "installed_changes": true,
-  "shared_state_writer": "household-calibrated-energy.service (selected operational owner; immutable source e98b5e088a3e)",
+  "shared_state_writer": "household-calibrated-energy.service (selected operational owner; immutable source c1fce16889654f5f545129b068886ed01d6a5e11)",
   "entries": [
     {
       "surface": "raw energy observation",
@@ -457,5 +457,35 @@
       "ui/live-ui-before-publisher/home-1280.png",
       "ui/built-preview-extended/energy-1280.png"
     ]
+  },
+  "current_shared_selection_observation": {
+    "checked_at": "2026-11-03T21:23:27.534979+00:00",
+    "source_revision": "c1fce16889654f5f545129b068886ed01d6a5e11",
+    "native_selection": {
+      "stage": "/home/sat/.local/state/earthship-weather/audit-rollout-8f3747-20261020-native/native-state/shared-native-complete-c1fce16-20261103T210340Z/final",
+      "deployment_sha256": "6e744a58955273b7a49bfb681426e162d7c4dec3bb5d5e5af8d3624bed5e78a9"
+    },
+    "paired_selected_at": "2026-11-03T21:19:14.536472+00:00",
+    "lifecycle_source_aligned_at": "2026-11-03T21:19:38.332219+00:00",
+    "confirmed_forecast": {
+      "state_id": "9f013423e63e329d9d4808e37e15271f6421a38e96e42283a93251cfdfaf6680",
+      "origin": "2026-11-03T21:20:15+00:00",
+      "bundle_id": "79196929d86e6beda2790aed79d63f6c6e8c82bcaa0de8a0445c43503d70dd10",
+      "confirmed_at": "2026-11-03T21:21:08.581668+00:00"
+    },
+    "ui_http_status": 200,
+    "ui_exact_state_readback": true,
+    "fitted_model_changed": false,
+    "resource_limits_changed": false,
+    "manual_learner_start": false,
+    "normal_learner_activation_verified": false,
+    "consecutive_valid_prior_publication_verified": true,
+    "actual_reverse_rollback_verified": false,
+    "retention_lifecycle_qualified": false,
+    "full_plan_complete": false,
+    "automatic_actuation": false,
+    "evidence": "artifacts/shared-original-validation-rollout-20261103.local",
+    "historical_entries_scope": "Other dated entries remain historical evidence, not current selection claims.",
+    "valid_prior_publication_proof": "artifacts/shared-original-validation-rollout-20261103.local/VALID_PRIOR_PUBLICATION_PROOF.json"
   }
 }

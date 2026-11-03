@@ -2287,7 +2287,7 @@ Scope, exact evidence and remaining gates:
   retained weather/advice evidence; no pruning or bounded-lifetime claim follows
   from its 2-GiB admission ceiling alone.
 
-- [ ] Repair the verified 19:40 publication deadline failure while the prior
+- [x] Repair the verified 19:40 publication deadline failure while the prior
   forecast is valid; require consecutive actual scheduled confirmations.
 - [ ] Resolve transitive predecessor retention and unknown lifecycle expiry
   with explicit replay/consumer/rollback roots before enabling collection.
@@ -2304,3 +2304,13 @@ Scope, exact evidence and remaining gates:
   This is preflight evidence; execute and verify reverse rollback separately.
 - [ ] Complete the prepared paired capture-reuse rollout while preserving the
   normal learner/retry ownership and original fitted-model authority.
+
+- [x] Select the successor c1fce16 original-validation release through the paired
+  native/writer cutover; align idle learner/controller source paths without
+  fitting or changing retry counters. Verify consecutive 21:20/21:25 scheduled
+  confirmations, exact prior preservation, valid prior through the second
+  confirmation, and deployed UI readback. Evidence:
+  `artifacts/shared-original-validation-rollout-20261103.local/`.
+- [x] Cold-replay the retained 21:00 multiday candidate with its pinned original
+  source/interpreter and exact receipt/clocks; retain separate evidence without
+  claiming horizon accuracy or selecting the candidate.
