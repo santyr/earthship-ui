@@ -258,3 +258,46 @@ def test_later_snapshot_keeps_original_weather_inputs_without_inference(tmp_path
     assert actual['forecast']==state['forecast'] and actual['applicability']['same_snapshot'] is False
     assert actual['forecast']['input_snapshot_id']==original['snapshot_id']
     assert read_weather_original(store,actual['forecast']['weather'])==evidence
+
+
+def test_weather_validation_scope_reuses_only_identical_bytes_and_still_reads_files(independent,tmp_path,monkeypatch):
+    from household import weather_originals as module
+    state,evidence,_,_,_=independent;weather=state['forecast']['weather'];store=tmp_path/'shared'
+    publish_household_state(state,store=store,expected_current_id=None,guard=lambda:None,weather_evidence=evidence)
+    calls=[];reads=[];validate=module._validate_weather_original;read=module._private_file
+    def counted(*args,**kw):calls.append(1);return validate(*args,**kw)
+    def opened(*args,**kw):reads.append(str(args[0]));return read(*args,**kw)
+    monkeypatch.setattr(module,'_validate_weather_original',counted);monkeypatch.setattr(module,'_private_file',opened)
+    with module.retained_input_reads():
+        assert module.read_weather_original(store,weather)==evidence
+        first_reads=len(reads)
+        with module.retained_input_reads():
+            assert module.read_weather_original(store,weather)==evidence
+        assert calls==[1] and len(reads)==2*first_reads and first_reads>1
+        changed=deepcopy(evidence);changed['production_available_by']=weather['valid_until']
+        changed['evidence_id']=identity({k:v for k,v in changed.items() if k!='evidence_id'})
+        for _ in range(2):
+            with pytest.raises(ValueError):module.validate_weather_original(changed,weather)
+        assert len(calls)==3  # Failed validation is never remembered.
+        capsule=store/'weather-originals'/(weather['weather_id']+'.json')
+        capsule.write_bytes(b'{}')
+        with pytest.raises(ValueError):module.read_weather_original(store,weather)
+    assert module._ORIGINAL_VALIDATIONS.get() is None
+    module.validate_weather_original(evidence,weather)
+    assert len(calls)==4
+
+
+def test_original_validation_scope_is_bounded_and_clears_after_exception():
+    from household import weather_originals as module
+    with pytest.raises(RuntimeError):
+        with module.retained_input_reads():
+            for i in range(20):
+                key=module._original_validation_key('weather_original',{'fixture':i})
+                module._remember_original_validation(key,b'valid')
+            assert len(module._ORIGINAL_VALIDATIONS.get())==16
+            raise RuntimeError('scope ended')
+    assert module._ORIGINAL_VALIDATIONS.get() is None
+    with module.retained_input_reads():
+        key=module._original_validation_key('weather_original',{'fixture':0})
+        module._remember_original_validation(key,b'x'*65537)
+        assert module._original_validation_result(key) is None

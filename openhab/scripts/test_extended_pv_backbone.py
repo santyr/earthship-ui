@@ -194,3 +194,25 @@ def test_interrupted_guard_before_persistence_does_not_reserve_or_write(future):
     with pytest.raises(TimeoutError,match='deadline'):
         _backbone(future['current'](),future['owner'](),future['store'],reserved.append,guard)
     assert len(checks)==2 and not reserved and not list(future['store'].iterdir())
+
+
+def test_descriptor_scope_binds_all_originals_and_returns_detached_results(future,monkeypatch):
+    from household import extended_pv_backbone as module
+    from household.weather_originals import retained_input_reads
+    c=future['current']();selection=_selection(future['owner']())
+    start=window_start(c['forecast']['origin'],c['start'].isoformat(),SITE.timezone).isoformat()
+    args=[selection,c['forecast'],c['positions'],c['native_runtime'],start,c['end'].isoformat()]
+    calls=[];real=module._descriptor
+    def counted(*args,**kw):calls.append(1);return real(*args,**kw)
+    monkeypatch.setattr(module,'_descriptor',counted)
+    with retained_input_reads():
+        expected=module.descriptor(*args);changed=module.descriptor(*args)
+        changed['selection']['gain']=-100
+        assert module.descriptor(*args)==expected and len(calls)==1
+        changed_args=deepcopy(args);changed_args[0]['model_body_sha256']='f'*64
+        assert module.descriptor(*changed_args)!=expected and len(calls)==2
+        invalid=deepcopy(args);invalid[1]['rows'][0]['tempF']+=1
+        for _ in range(2):
+            with pytest.raises(ValueError):module.descriptor(*invalid)
+        assert len(calls)==4
+    assert module.descriptor(*args)==expected and len(calls)==5

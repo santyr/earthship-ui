@@ -2322,3 +2322,51 @@ The live archive metadata snapshot measured7010 files/1000295277 bytes. The
 operations guide now explicitly withdraws the old state-object-only28-day
 capacity estimate for the complete graph. Strict OpenSpec validation passed;
 no lifecycle/collection authorization is inferred from available quota.
+
+### Consecutive-cycle refusal and original-validation reuse, 20:46–20:59 UTC
+
+Observer12037 is terminal: FOLLOWING_CYCLES_SUMMARY.json reports two writer
+invocations and all_forecasts_confirmed=false. The second capture succeeded
+for20:45:15, retained at20:45:07.948065Z. Its writer published fresh physical
+state3ae227cabf1efb97b748ef48f4bce91fc0e937fcfdb346cf4a1e623aee97636d
+while preserving the valid20:40 forecast, but the new numerical publication
+expired. FOLLOWING_CYCLE_2.json records source_opportunity_expired in publication,
+forecast_published=null, and successful physical-state OpenHAB readback. The
+latest confirmed forecast therefore cannot be described as sustained operation.
+
+Read-only profiling of three reads of the retained20:40 forecast found20.58s
+under instrumentation, including repeated native-forecast reconstruction and
+weather/extended-PV validation. ORIGINAL_READ_PROFILE.json is a profile, not a
+wall-clock operational baseline. Its process29166 is terminal.
+
+Integration source now scopes pure weather-original validation and future-PV
+descriptor reuse to retained_input_reads. Complete canonical inputs are captured
+as a detached snapshot before validation; keys include every field. Only successful
+results are retained, at most16 entries/64KiB, and scope exit clears them. Actual
+original reads, byte hashes, signatures, source/clock guards and numerical replay
+remain. No model inference or publication authority is cached. Descriptor returns
+are detached and changed inputs revalidate. The live5d70013 release is unchanged.
+
+The first combined regression run reached its existing90-second limit, with
+171.2MiB peak memory; it is incomplete, not a pass. During that batch the20:55
+writer was deferred for reserved shared headroom. A following three-test batch
+exposed use of the strict object-only codec on a list; the snapshot envelope was
+corrected without changing the codec. The corrected three regressions passed
+in9.88s, covering corruption after a warm read, changed inputs, failed-validation
+nonreuse, detached returns, nested scope/exception cleanup and cache limits.
+
+Uninstrumented same-original comparison used the current immutable release and
+then integration source. Baseline reads took7.5507/3.2436/3.2312s; reuse took
+7.3455/1.6850/1.6750s. All129 original-file reads matched in exact sequence and
+all returned preparation hashes were
+fddf4e4e7f6f199bf5931de297d1e7177ff0db9ac55c61cb237cc53363a0b605.
+ORIGINAL_READ_BASELINE.json and ORIGINAL_READ_REUSE.json retain these results.
+This is a measured read-path improvement, not proof of complete writer timing.
+
+Remaining surrounding regressions are scheduled by the read-only controller
+run-validation-regressions.py, tool session75301. It waits for a specific quiet
+minute/second interval and verifies forecast/writer/scorer/learner MainPID0
+before admitting each separate256/384MiB,24-task,60-second test batch. It uses
+disk-backed scratch and existing admission; no production timer is stopped.
+Poll this handle until terminal; no completed regression claim is made yet.
+Source packaging/deployment and consecutive successful publication remain open.
