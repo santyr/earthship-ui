@@ -57,9 +57,11 @@ def retained_parts(rows, cutoff):
 # exceptions can contain private command arguments, payloads or unbounded text.
 FAILURE_REASONS=frozenset(('external activation owner acknowledgment missing',
     'external cleanup acknowledgment missing','activation reservation expired',
-    'native activation child failed','activation child deadline exceeded','native_refresh_failed'))
+    'native activation child failed','activation child deadline exceeded','native_refresh_failed',
+    'another job is being admitted','insufficient shared RAM headroom',
+    'sustained host memory pressure','emergency host RAM reserve reached'))
 FAILURE_TYPES=frozenset(('ValueError','RuntimeError','TimeoutError','CalledProcessError',
-    'OSError','FileNotFoundError','PermissionError','BlockingIOError','KeyboardInterrupt','Exception'))
+    'OSError','FileNotFoundError','PermissionError','BlockingIOError','KeyboardInterrupt','Exception','AdmissionDeferred'))
 
 
 def failure_details(error):

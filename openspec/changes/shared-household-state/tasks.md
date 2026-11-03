@@ -2292,3 +2292,9 @@ Scope, exact evidence and remaining gates:
 - [ ] Resolve transitive predecessor retention and unknown lifecycle expiry
   with explicit replay/consumer/rollback roots before enabling collection.
   The 19:43 structural walk retains 1642 states / 596131597 bytes by ancestry.
+
+- [x] Observe the first mature one-hour shared energy outcome and exact UI API
+  readback (ordinary 19:51 UTC score, November 3); longer horizons and scientific
+  qualification remain unproven.
+- [ ] Complete normal learner activation: 19:50 fit succeeded but activation
+  reservation never armed; retain normal automatic retry and diagnose refusal.

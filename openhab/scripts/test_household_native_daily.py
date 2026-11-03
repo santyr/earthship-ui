@@ -510,3 +510,18 @@ def test_standalone_retry_binds_requested_original_then_activates_derived_candid
     assert module.main(['--activate',str(original)])==0
     assert backend.calls==[('activate',{'stage':str(derived/'final')},backend.current())]
     assert json.loads(capsys.readouterr().out)['status']=='native_family_activated'
+
+
+@pytest.mark.parametrize('reason',[
+    'another job is being admitted','insufficient shared RAM headroom',
+    'sustained host memory pressure','emergency host RAM reserve reached',
+])
+def test_admission_deferral_preserves_only_fixed_operator_reason(reason):
+    from household_job_budget import AdmissionDeferred
+    assert daily().failure_details(AdmissionDeferred(reason))=={'error':'AdmissionDeferred','reason':reason}
+
+
+def test_admission_deferral_does_not_expose_unregistered_exception_text():
+    from household_job_budget import AdmissionDeferred
+    assert daily().failure_details(AdmissionDeferred('private unexpected detail'))=={
+        'error':'AdmissionDeferred','reason':'native_refresh_failed'}
