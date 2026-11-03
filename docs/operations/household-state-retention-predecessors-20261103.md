@@ -92,3 +92,24 @@ future growth is not qualified. `CAPACITY_SCENARIO.json` pins both measurements
 and the calculation. It motivates finishing retention, not raising limits or
 inventing expiry. No collection, model activation or production-source change
 occurred. Both scan and scorer-inventory handles finished successfully.
+
+## Shared-energy score ownership follow-through
+
+The calibrated owner's namespace map omitted the existing
+`.shared-energy-outcome-v1.json.gz` format, leaving correctly retained shared
+scores classified as unknown. It now recognizes that hash-named immutable
+format under `outcomes`. This is namespace recognition only: content validation,
+consumer roots, lifetimes and collection authority remain separate. The mutable
+`shared-index.json`, malformed score names and thermal score files in the wrong
+owner remain protected/unknown. All 18 ownership/inventory checks passed.
+
+At 23:47:42 UTC, all five immutable score files in the pinned energy-consumer
+proof were rehashed, totaling 129,944 bytes. Original file signatures and private
+ownership checks passed, and their composition classified all five as recognized
+immutable archive files. `SHARED_SCORE_FILE_CUSTODY.json`,
+`SHARED_SCORE_OWNERSHIP_COMPOSITION.json`, `SHARED_SCORE_OWNERSHIP.json` and
+`SHARED_SCORE_OWNERSHIP_VERIFICATION.json` retain that proof. It is explicitly
+scoped to those retained revisions, not completeness of a later index or the
+entire owner namespace. Thermal outcome ownership, its external queries and
+other cross-store consumers still require composition. No file was deleted or
+made eligible for collection by recognition alone.

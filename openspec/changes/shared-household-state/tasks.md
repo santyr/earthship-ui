@@ -2386,3 +2386,7 @@ Scope, exact evidence and remaining gates:
   qualify and compose actual shared energy/thermal scorer roots, retaining all
   unknown lifetimes. Record measured headroom and a clearly bounded capacity
   scenario without claiming global consumer or collection qualification.
+- [x] Recognize existing shared-energy score files in the calibrated immutable
+  namespace; keep indexes, malformed names and thermal files protected. Verify
+  all five score originals in the pinned consumer proof by actual byte hashes
+  and ownership checks, without granting lifecycle or collection authority.

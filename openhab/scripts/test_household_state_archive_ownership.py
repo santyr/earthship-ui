@@ -54,3 +54,22 @@ def test_new_unrelated_publication_is_not_claimed_as_complete_inventory(owned):
         checks.append(1)
         if len(checks)==8:write(v['shared']/'objects'/('f'*64+'.json'),b'new publication')
     r=run(v,guard=guard);assert not r['namespace_inventory_complete'] and r['counts']['recognized_immutable_archive']==5
+
+
+@pytest.mark.parametrize('name,expected',[
+    ('a'*64+'.shared-energy-outcome-v1.json.gz','recognized_immutable_archive'),
+    ('shared-index.json','protected_owner_control_or_unknown'),
+    ('a'*64+'.shared-thermal-outcome-v1.json.gz','protected_owner_control_or_unknown'),
+    ('not-a-digest.shared-energy-outcome-v1.json.gz','protected_owner_control_or_unknown'),
+])
+def test_shared_energy_score_namespace_does_not_grant_control_or_thermal_ownership(owned,name,expected):
+    path=write(owned['cal']/'outcomes'/name)
+    pin=sha256(path.read_bytes()).hexdigest()
+    row=dict(id=identity(dict(path=str(path),bytes_sha256=pin)),path=str(path),
+        bytes=path.stat().st_size,bytes_sha256=pin,signature=signature(path),dependencies=[],retain_until=None)
+    artifact=dict(schema='synthetic-custody/v1',objects=[row],roots={})
+    owned['composition']=compose_custody_partitions([dict(authority='fixture',artifact=artifact,artifact_sha256=identity(artifact))])
+    result=run(owned)
+    assert result['classifications'][row['id']]['classification']==expected
+    assert not result['execution_authorized'] and not result['lifecycle_qualified']
+    assert not result['global_consumer_roots_qualified']
