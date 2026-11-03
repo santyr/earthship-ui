@@ -384,3 +384,43 @@ actual deployed-parser acceptance and constructor/profile/source test records.
 Production writer/trigger/projection/scorer migration, further recovery boundaries,
 normal retraining, sustainable retention/external roots, paired rollback,
 H01–H06 artifacts and all remaining full-plan requirements are still open.
+
+
+## Domain-independent publication custody and shared scoring source
+
+The existing independent publisher now opts into a bounded whole-state readback
+confirmation after its atomic pointer commit. `state-emissions` remains inside
+the same lock, 16,384-object/2-GiB maximum and disk reserve. Each record binds the
+exact archived state bytes, selected bundle and original publication clock to an
+actual confirmation clock. Repeated recovery retains the first clock; an
+uncommitted candidate or superseded root cannot mint a confirmation. Missing
+confirmation is separately reported after a successful root commit and never
+relabels confirmed physical publication as absent. The component runtime closure
+pins the helper; the public HouseholdState schema is unchanged.
+
+The new shared-energy origin adapter reads retained independent preparations and
+their confirmed archived root. It preserves the frozen input snapshot and the
+original selected SoC/demand products, paired raw/calibrated/hold simulations,
+bank/source epochs, issue and expiry. Actual confirmation-time product freshness
+is required before first target/expiry; later scoring does not renew it. No
+legacy plan, numerical prediction, model fit or source query is manufactured.
+The matched outcome receipt uses the existing qualified BMS endpoint and covered
+AC-hour accounting, with a distinct `confirmed_shared_independent_energy/v1`
+cohort. Missing labels and unmatured targets stay unavailable; source/lineage/
+error changes refuse replay. Routine scorer/index/performance/reader wiring and
+real publication/outcome qualification remain open.
+
+Source checks: 56 confirmation/publication/catalogue cases, 30 combined custody/
+origin/outcome/monitoring cases, and 44 original/dispatch/recovery cases pass.
+The suspected watts/kWh arithmetic defect was disproved: the original helper's
+covered-seconds/3,600,000 term already performs the SI conversion correctly. All
+proposed arithmetic/schema/index/UI changes were removed; a new independent SI
+regression passes against unchanged scoring code. Failed hypothesis logs are
+retained in `artifacts/shared-score-custody-20261103.local/` as diagnosis, not a
+validated defect or delivered unit correction.
+
+The next extended-PV regression admission returned 75 because shared headroom was
+reserved. The normal six-hourly learner started naturally at 13:50 UTC and was
+observed active with PID 1244533 and its managed job scope. No manual retry, fit,
+activation or resource expansion was initiated. Preserve this actual process
+until authoritative completion; qualification admission is pending availability.

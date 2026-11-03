@@ -522,7 +522,7 @@ def archive_inventory(root,*,reserve=0):
         checkpoint=Path(root)/name
         if checkpoint.exists() or checkpoint.is_symlink():
             raw,_=_private_file(checkpoint,4096);result.append((checkpoint,len(raw)))
-    for name in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals'):
+    for name in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions'):
         directory=Path(root)/name
         if not directory.exists():continue
         _directory(directory)

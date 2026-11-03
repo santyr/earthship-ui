@@ -138,6 +138,15 @@ def _advice_confirmation_status(store,state):
     except (OSError,ValueError,TimeoutError):return dict(advice_retention_status='FAILED_AFTER_PUBLICATION')
 
 
+def _root_confirmation_status(store,state,*,guard):
+    from .state_confirmation import read_confirmed_state
+    try:
+        marker,original=read_confirmed_state(store,state['state_id'],guard=guard)
+        if original!=state:raise ValueError('confirmed current state differs')
+        return dict(publication_retention_status='CONFIRMED',publication_confirmation_id=marker['confirmation_id'])
+    except (OSError,ValueError,TimeoutError):return dict(publication_retention_status='FAILED_AFTER_PUBLICATION')
+
+
 class ForecastIntakePreparation:
     """One existing writer opportunity over pre-issue selections and originals."""
     def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False):
@@ -457,7 +466,10 @@ class ForecastIntakePreparation:
         if not bundle['products'] and bundle.get('weather') is None:raise ValueError('capable independent forecast product required')
         current=read_current(store)
         if current is not None and current['forecast']==bundle:
-            read_original(store,bundle);check();return current
+            read_original(store,bundle);check()
+            from .state_confirmation import confirm_committed_state
+            confirm_committed_state(store,current,clock_now=self.clock,guard=check,maximum_store_bytes=maximum_store_bytes)
+            return current
         policy,context,policy_guard=_advice_policy(store,now=self.clock().isoformat())
         advice_snapshot=None
         if self._candidate_state is not None:
@@ -487,7 +499,8 @@ class ForecastIntakePreparation:
         try:
             return publish_household_state(state,store=store,expected_current_id=physical_state['state_id'],guard=check,
                 maximum_store_bytes=maximum_store_bytes,weather_evidence=self._weather_evidence,forecast_evidence=self._prepared,
-                advice_context=context,advice_baseline_enabled=self.baseline_advice,before_pointer=checkpoint,advice_forecast_snapshot=advice_snapshot)
+                advice_context=context,advice_baseline_enabled=self.baseline_advice,before_pointer=checkpoint,advice_forecast_snapshot=advice_snapshot,
+                confirm_publication=True,clock_now=self.clock)
         except Exception:
             # A failure after the atomic swap must preserve the actual commit.
             # If the read itself refuses, propagate an explicitly unknown result
@@ -1026,10 +1039,13 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         if record['phase']=='prepared' and previous['forecast'] is not None and previous['forecast']['bundle_id']==record['candidate_bundle_id']:
             from .forecast_originals import read_original
             guard();unchanged(item);read_original(shared_state_store,previous['forecast'])
+            from .state_confirmation import confirm_committed_state
+            try:confirm_committed_state(shared_state_store,previous,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes)
+            except (OSError,ValueError,TimeoutError):pass
             return dict(status='independent_forecast_already_published',state_id=previous['state_id'],handoff_id=document['handoff_id'],
                 forecast_bundle_id=previous['forecast']['bundle_id'],production_states_written=False,forecast_reissued=False,
                 models_executed=False,automatic_actuation=False,shared_state=dict(status='already_published',state_id=previous['state_id'],source_only=False,
-                    **_advice_confirmation_status(shared_state_store,previous)))
+                    **_advice_confirmation_status(shared_state_store,previous),**_root_confirmation_status(shared_state_store,previous,guard=guard)))
         if record['physical_state_id'] is not None and record['physical_state_id']!=previous['state_id']:return None
         recovering=True
     capture_status=None;captured=None
@@ -1134,7 +1150,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                     result['production_states_written']=True
                     result['forecast_reissued']=True
                     result['shared_state']=dict(status='published',state_id=committed['state_id'],source_only=False,
-                        **_advice_confirmation_status(shared_state_store,committed))
+                        **_advice_confirmation_status(shared_state_store,committed),**_root_confirmation_status(shared_state_store,committed,guard=check))
                     result['independent_forecast_preparation'].update(status='published',numerical_originals_retained=True,forecast_published=True)
                     if preparation.multiday_candidates:
                         try:
