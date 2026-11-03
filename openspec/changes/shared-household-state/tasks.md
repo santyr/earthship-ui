@@ -1888,7 +1888,11 @@ Source, tests, private runtime and unselected operational status are separated i
   common-kernel check and three fresh-owner recovery cases within existing job
   limits. Preserve initial harness failures and synthetic-admission scope in
   common-advice-preservation-20261103.md and private original logs.
-- [ ] Freeze/qualify cold source, preserve all extended-PV/multiday/projection
+- [x] Freeze signed `30047c1`, seal all 3,120 tracked file hashes and pass 97
+  cold checks in four bounded jobs plus strict OpenSpec validation. Preserve the
+  prior numerical/advice/model-admission/resource bytes and original main index;
+  retain COMMON_ADVICE_SOURCE_QUALIFICATION.json with explicit synthetic scope.
+- [ ] Preserve all extended-PV/multiday/projection
   capabilities, qualify unavailable/expiry transitions and actual worker/service
   operation, and complete every remaining original revision-4 requirement before
   cutover or full-plan closure.

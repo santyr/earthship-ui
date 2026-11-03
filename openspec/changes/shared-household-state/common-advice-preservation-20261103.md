@@ -50,11 +50,26 @@ the separate source-guard cases pass. Original failure logs are retained.
 
 ## Remaining release requirements
 
-This source is not installed. Cold source qualification and normal whole-worker
-publication remain separate. Extended-PV and multiday flags are still not
+This source is not installed. Normal whole-worker publication remains separate.
+Extended-PV and multiday flags are still not
 implemented by the common preparation branch. Full capability parity, expiry
 and unavailable-forecast transitions, source-family/retraining/trigger migration,
 actual resource/interruption behavior, sustained retention, original H01-H06
 learning work, paired rollback and retirement remain required. The full
 revision-4 S/Q/G/H plan stays open. No model promotion, resource change or device
 action is authorized by these software results.
+
+## Signed cold qualification
+
+Signed implementation `30047c17274dcf9e30105a6a427ead7207424007` was checked
+from a separate clean checkout. All 3,120 tracked file hashes were sealed in
+`reports/shared-household-state/COMMON_ADVICE_SOURCE_QUALIFICATION.json`.
+Four jobs passed 97 checks: foundation 82, restart 10, complete common numerical
+cases 2, and weather/thermal failure cases 3. The numerical pair completed in
+69.93 s and failure cases in 65.74 s, within the unchanged 90 s job limit.
+The restart group excludes its separate real-process test; these are injected
+software interruptions, not OS/service interruption qualification. OpenSpec
+strict validation passed. Native/advice numerical algorithms, model-admission
+and resource sources match the prior source byte-for-byte, and the dirty main
+index is unchanged. The original private seal script, all source hashes, logs
+and earlier harness failures remain under the evidence directory above.
