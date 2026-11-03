@@ -229,14 +229,14 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
             raise ValueError('explicit independent thermal status required')
         statuses['thermal']={k:thermal_status[k] for k in ('available','reason')}
     if thermal is not None:
-        from .thermal_inputs import THERMAL_PREPARATION_FIELDS,THERMAL_PREPARATION_SCHEMA,THERMAL_PREPARATION_SCHEMA_V2,thermal_before_handoff
+        from .thermal_inputs import THERMAL_PREPARATION_FIELDS,THERMAL_PREPARATION_SCHEMA,THERMAL_PREPARATION_SCHEMA_V2,THERMAL_PREPARATION_SCHEMA_V3,THERMAL_PREPARATION_SCHEMA_V4,thermal_before_handoff
         from native_thermal_forecast import digest as thermal_digest
-        handed=thermal.get('schema')==THERMAL_PREPARATION_SCHEMA_V2
+        handed=thermal.get('schema') in (THERMAL_PREPARATION_SCHEMA_V2,THERMAL_PREPARATION_SCHEMA_V4)
         if handed:
             from .weather_originals import validate_thermal_result_handoff
             validate_thermal_result_handoff(thermal['handoff'],thermal_before_handoff(thermal))
             if clock(thermal['handoff']['retained_at'])>available:raise ValueError('thermal handoff unavailable at root preparation')
-        if (set(thermal)!=(THERMAL_PREPARATION_FIELDS|({'handoff'} if handed else set())) or thermal['schema'] not in (THERMAL_PREPARATION_SCHEMA,THERMAL_PREPARATION_SCHEMA_V2) or
+        if (set(thermal)!=(THERMAL_PREPARATION_FIELDS|({'handoff'} if handed else set())) or thermal['schema'] not in (THERMAL_PREPARATION_SCHEMA,THERMAL_PREPARATION_SCHEMA_V2,THERMAL_PREPARATION_SCHEMA_V3,THERMAL_PREPARATION_SCHEMA_V4) or
                 thermal['thermal_id']!=identity({k:v for k,v in thermal.items() if k!='thermal_id'}) or
                 thermal['automatic_actuation'] is not False or thermal['input_snapshot_id']!=snapshot['snapshot_id'] or
                 thermal['source_receipt_sha256']!=source['receipt_sha256']):
@@ -247,14 +247,20 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
                 body['horizon_hours']!=24 or len(body['trajectory'])!=24 or body['automatic_actuation'] is not False):
             raise ValueError('original common thermal clocks or horizon differ')
         times['thermal']=thermal['computed_at'];expiry['thermal']=clock(until)
+        thermal_features=dict(thermal_inputs_id=thermal['inputs_id'])
+        thermal_parents=[thermal['thermal_id'],thermal['inputs_id'],source['receipt_sha256']]
+        if thermal['schema'] in (THERMAL_PREPARATION_SCHEMA_V3,THERMAL_PREPARATION_SCHEMA_V4):
+            weather_parent=capture['weather_parent']['parent_id']
+            thermal_features.update(weather_parent_id=weather_parent,transform='common_weather_point_interpolation/v1')
+            thermal_parents.append(weather_parent)
         for target,entity,field in [('air_temperature','hallway','air_f'),('mass_temperature','mass_proxy','mass_f')]:
             rows=[];start=origin
             for row in body['trajectory']:
                 rows.append(dict(start=start,end=row['at'],value=row[field]));start=row['at']
             product(target,entity,'model_state','degF','point',rows,'thermal',body['artifact_sha256'],initial=body['initial'][field],
                 product_available_at=thermal['handoff']['retained_at'] if handed else None,
-                product_parents=[thermal['thermal_id'],thermal['inputs_id'],source['receipt_sha256']],
-                product_feature=identity(dict(thermal_inputs_id=thermal['inputs_id'])),
+                product_parents=thermal_parents,
+                product_feature=identity(thermal_features),
                 product_configuration=identity(dict(public_configuration=snapshot['config_revision'],runtime_sha256=body['runtime_sha256'],model_rule=body['model_rule'])))
         statuses['thermal']=dict(available=True,reason=None);computed=max(clock(computed),clock(thermal['computed_at'])).isoformat()
     statuses['weather_detail']=dict(available=weather_view is not None,reason='selected_weather_preparation_unavailable' if weather_view is None else None)

@@ -134,6 +134,15 @@ def weather_thermal_case(originals,tmp_path,monkeypatch,request):
     import test_production_forecast as production
     import test_production_selection as selection
     import test_independent_weather_custody as custody
+    from test_installed_shade_inputs import EPOCHS
+    # Both fixture families must describe the same physical outdoor sensor.
+    # Set it before weather fitting/admission/source construction; never alter
+    # already-fitted artifacts or bypass the common parent epoch check.
+    for module in (learning,selection,custody):monkeypatch.setattr(module,'EPOCH',EPOCHS['outdoor'])
+    original_receipt=learning.receipt
+    def same_sensor_receipt(target,celsius=12,epoch=EPOCHS['outdoor']):
+        return original_receipt(target,celsius,epoch)
+    monkeypatch.setattr(learning,'receipt',same_sensor_receipt)
     base=ISSUE.replace(hour=0,minute=0,second=0,microsecond=0)-timedelta(days=14)
     now=base+timedelta(days=15,hours=9,minutes=30)
     for module in (learning,marginal,production,selection):monkeypatch.setattr(module,'T',base)

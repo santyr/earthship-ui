@@ -27,6 +27,7 @@ def runtime_manifest():
         'openhab/scripts/household/forecast_opportunity.py',
         'openhab/scripts/household/capture_dispatch.py',
         'openhab/scripts/household/phased_weather.py',
+        'openhab/scripts/household/common_thermal_weather.py',
         'openhab/scripts/household/state_storage.py',
         'openhab/scripts/component_household_receipt.py','openhab/scripts/component_household_worker.py',
         'openhab/scripts/household/extended_pv.py','openhab/scripts/household/extended_pv_backbone.py','openhab/scripts/household/pv_original_capsule.py',

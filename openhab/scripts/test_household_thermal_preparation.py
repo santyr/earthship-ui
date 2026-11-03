@@ -319,7 +319,9 @@ def test_coupled_weather_and_thermal_keep_supported_domains(originals,tmp_path,m
     session.adopt((frozen,reference,weather),weather_owner=weather_owner,component_owner=None)
     def failed(*args,**kwargs):raise ArithmeticError('synthetic specialist failure')
     if failure=='weather':monkeypatch.setattr(weather_owner,'prepare_inputs',failed)
-    if failure=='thermal':monkeypatch.setattr('native_thermal_forecast.build_serving_capture',failed)
+    if failure=='thermal':
+        monkeypatch.setattr('native_thermal_forecast.build_serving_capture',failed)
+        monkeypatch.setattr('household.common_thermal_weather.build_capture',failed)
     body=frozen.to_dict();q=_qualified_intake(frozen,reference,store=c.store,snapshot=HouseholdSnapshot(canonical(body['input_snapshot'])),
         runtime=c.document['sources']['power_receipt']['runtime_manifest'],original_replay=None,source_check=lambda:None,full_check=lambda:None,now=c.now[0].isoformat())
     physical=assemble_household_state(snapshot=body['input_snapshot'],forecast=None,advisories=None,history={},

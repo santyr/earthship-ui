@@ -283,7 +283,7 @@ class ForecastIntakePreparation:
         elif self._thermal_owner is not None:raise ValueError('thermal owner absent from original intake')
         if self._prepared is not None:
             if self._prepared.get('thermal') is not None:
-                self._thermal_owner.verify_result(self._prepared['thermal'],thermal_inputs,guard=common.verify)
+                self._thermal_owner.verify_result(self._prepared['thermal'],thermal_inputs,guard=common.verify,weather=weather)
             common.verify();return self.prepared
         if self._checkpoint is not None:
             from .forecast_opportunity import transition
@@ -299,10 +299,10 @@ class ForecastIntakePreparation:
             reason='selected_thermal_inputs_unavailable' if thermal_inputs is None else 'selected_thermal_numerical_preparation_unavailable')
         if thermal_inputs is not None:
             try:
-                original_thermal=self._thermal_owner.prepare(thermal_inputs,qualified=qualified,common=common,weather=weather)
+                original_thermal=self._thermal_owner.prepare(thermal_inputs,qualified=qualified,common=common,weather=weather,weather_owner=weather_owner)
                 from .weather_originals import retain_thermal_result
                 thermal=retain_thermal_result(original_thermal,thermal_inputs,store=qualified._store,clock_now=self.clock,
-                    guard=common.verify,maximum_store_bytes=self._maximum if self._maximum is not None else 16*1024**2)
+                    guard=common.verify,maximum_store_bytes=self._maximum if self._maximum is not None else 16*1024**2,weather=weather)
             except (OSError,ValueError,ArithmeticError):
                 common.verify();self._thermal_owner.verify(thermal_inputs,guard=common.verify)
             if thermal is not None:thermal_status.update(available=True,reason=None)
