@@ -190,3 +190,20 @@ def test_missing_preparation_runtime_does_not_suppress_physical_facts(energy_cas
     assert result['independent_forecast_inputs']['status']=='unavailable'
     assert result['independent_forecast_preparation']['forecast_published'] is False
     assert c.session.prepared is None and read_current(c.c.store)['forecast'] is None
+
+
+def test_encoding_compares_actual_bundle_with_one_full_validation(energy_case,monkeypatch):
+    import household.forecast_originals as originals
+    c=energy_case;consumer(c.c,c.session,c.capture,monkeypatch,publish_forecast=True)
+    value=c.session.prepared;frozen=c.session._capture[0];bundle=read_current(c.c.store)['forecast']
+    expected=originals.encode_original(value,frozen,store=c.c.store)
+    validate=originals.validate_original;calls=[]
+    def checked(*a,**kw):calls.append(True);return validate(*a,**kw)
+    monkeypatch.setattr(originals,'validate_original',checked)
+    assert originals.encode_original(value,frozen,store=c.c.store,expected_bundle=bundle)==expected
+    assert calls==[True]
+    changed=deepcopy(bundle);changed['selection_id']='0'*64
+    with pytest.raises(ValueError,match='differs from publication'):
+        originals.encode_original(value,frozen,store=c.c.store,expected_bundle=changed)
+    damaged=deepcopy(value);damaged['energy']['assembled_at']='invalid'
+    with pytest.raises(ValueError):originals.encode_original(damaged,frozen,store=c.c.store,expected_bundle=bundle)

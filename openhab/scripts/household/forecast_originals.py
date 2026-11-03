@@ -137,9 +137,14 @@ def original_bundle(value,frozen,**originals):
     return seal_bundle(bundle)
 
 
-def encode_original(value,frozen,**originals):
+def encode_original(value,frozen,*,expected_bundle=None,**originals):
     from .weather_blob_storage import _pack
-    validate_original(value,frozen,**originals);raw=canonical(value);pin=sha256(raw).hexdigest()
+    # Derive the compared bundle and encoded original with one full validation.
+    # No caller-supplied validation result is trusted or cached.
+    if expected_bundle is None:validate_original(value,frozen,**originals)
+    elif original_bundle(value,frozen,**originals)!=expected_bundle:
+        raise ValueError('numerical original differs from publication')
+    raw=canonical(value);pin=sha256(raw).hexdigest()
     blob=canonical(dict(schema='earthship-weather-original-blob/v1',bytes_sha256=pin,
         uncompressed_bytes=len(raw),gzip_base64=_pack(raw)))
     if len(blob)>MAX_BYTES:raise ValueError('bounded independent numerical original required')
