@@ -1742,3 +1742,28 @@ branch preserves those exact admitted bytes in signed `15af025`; this changes
 no live timer and does not remove the integration branch's intended migration.
 The first stage is retained as unselected evidence and must not be activated.
 A replacement stage and coordinated activation remain pending.
+
+### Bounded two-origin input reuse
+
+A read-only probe used the actual confirmed 18:45 input and captured 18:55 input,
+reading new/prior/prior/new through the real immutable readers. The three-slot
+cache decoded each domain three times, despite only two distinct originals.
+Six slots decoded each twice, reducing the probe from 5.642 to 4.423 seconds;
+all 24 original blob reads and all returned content hashes were identical.
+Cache storage grew from 5274783 to 10549978 bytes, within the unchanged
+33554432-byte bound. This is targeted retained-input evidence, not a claim that
+the complete preparation deadline is now met. The probe ran no inference and
+modified no production state. Evidence: `TWO_ORIGIN_CACHE_PROBE.json` and its
+script in `artifacts/shared-postcommit-guard-rollout-20261103.local`.
+
+Source allows six entries (three domains for each of two origins), preserving
+the byte ceiling, per-access original reads/hashes/signatures, and invocation
+scope. Regression checks also prepopulate the prior origin's three slots before
+verifying thermal reuse and changed-byte refusal. Deployment remains pending.
+
+The bounded regression run completed with 84 passes and one stale v3 schema
+assertion (88.23 seconds). The source has already selected the v4 explicit
+thermal-forcing contract; the test now checks both v4 and that exact contract.
+Its previously unreachable numerical replay and archive closure assertions pass
+in the targeted rerun (1 passed, 5.61 seconds). No runtime behavior was changed
+to satisfy that schema assertion.
