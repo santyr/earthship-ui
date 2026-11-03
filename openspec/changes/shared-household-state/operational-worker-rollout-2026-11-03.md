@@ -1887,3 +1887,66 @@ at 19:22:03.798796Z to use that release and `--shared-state-store`. Its original
 768/768-MiB, 24-task, 90-second policy, timer, multiday flag and legacy files remain.
 No manual scorer or learner run occurred. `shared-score-selection/ACTIVATION.json`
 records selection; its next scheduled run is being observed and not yet claimed.
+
+### First natural shared scorer and next publication release
+
+The shared scorer's first scheduled run completed successfully at 19:26:14Z.
+Its v4 view generated at 19:26:07.157488Z matches the live UI API readback at
+19:26:49Z (HTTP 200, view f17eeba82d89ef52da3301b52ce4013e4f7b63550719b4b213b6b74972dd400f).
+One original hourly origin is selected; its first score is due 19:50:15Z.
+`shared-score-selection/NATURAL_RUN.json`, FIRST_SHARED_PERFORMANCE.json and
+PERFORMANCE_API_READBACK.json in the diagnosis root distinguish this real
+consumer migration from still-unavailable mature scores.
+
+The tested publication change is packaged in release c532421, primary
+`shared-native-complete-c532421-20261103T192503Z/final`, deployment
+`a0a0d203c8b854872c598c44d2bf46068fc81bde7fd88344ae570bf6bd688d97`.
+It preserves the current model and 53 historical stages. Compatible fallback
+at 192634Z has deployment 418e17122cf7bc5fbf9f4e3e61904b01695bd90dc2623139b736bf627e768d3f
+and 54 historical stages. Staging/profile/family/eight-model checks passed.
+Evidence root: `artifacts/shared-publication-validation-rollout-20261103.local`.
+
+The first managed cutover stopped before native activation when the publication
+resource guard detected changed host-OOM or leaf-memory counters. Its outer
+scope peaked at its 768-MiB ceiling while scanning 1.48 GB of retained outputs;
+no OOM-kill event appeared in that scope's journal. The refusal and restored
+previous writer are preserved in writer-rollout-v2/FAILED_RESTORED.json. The
+registry was then restored by exact bytes. The corrected attempt isolates the
+post-drain scan in its own managed 256/768-MiB, 24-task, 90-second scope, keeping
+the original activation envelope and production limits. Its separate v3 logs
+show guarded activation running; no activation-success claim is made yet.
+
+The corrected c532421 cutover completed at 19:34:03.719362Z; paired selection,
+effective-family readback, and timer/path restoration are retained in the
+publication-validation rollout's writer-rollout-v3/ACTIVATION.json and
+SOURCE_ACTIVATION_READBACK.json. The model is unchanged and the normal learner
+remains scheduled at 12:50 MST. Actual systemd readback shows the next capture
+started at 19:34:18Z.
+
+The initial release-aware observer has a monitoring bug: checking a newly loaded
+unit definition can associate it with that unit's older terminal invocation.
+It captured the 19:29 start after activation and cannot qualify the new native
+capture. Retain that report as raw observation, not acceptance. The separate
+verify-first-cycle.py requires actual starts after the recorded activation time,
+along with selected command identity and terminal success; run it only after
+both current services terminate. The actual 19:34 start is already verified;
+writer completion and the combined post-activation proof are pending.
+
+The independent post-activation verifier passed at 19:37:16Z: native capture
+actually ran 19:34:18–19:35:17Z and the writer 19:35:14–19:36:28Z, both after
+activation and both successful. `VERIFIED_FIRST_POST_ACTIVATION_CYCLE.json`
+supersedes the initial observer's misclassified capture for acceptance.
+`FIRST_CONFIRMED_WRITER_RESULT.json` and `FIRST_FORECAST_CONFIRMATION.json`
+prove a new nine-product 19:35 forecast: state
+`fdf35b0948bc2f93d754006ac31efc5bbfde8255dd6c57ff05ee5a3b6c5723a5`,
+bundle `edba5567a19c142c087a1ff6734498b3a90e9770dcdf9c3274594015bb9094dd`,
+published 19:36:10.566460Z, confirmed 19:36:18.223976Z, observational projection
+read back 19:36:27.472882Z. This is actual new-release operation, not a fixture.
+
+The next two ordinary cycles are observed by observe-following-cycles-v2.py.
+Its initial read-only observer was stopped before collecting a cycle because
+result-only polling could omit a failed invocation that wrote no result. V2
+keys on actual service starts and records a missing current result as a failure.
+No production service/model work was stopped or restarted. Sustained success
+and mature outcomes remain pending; the native learner remains on its normal
+12:50 MST schedule.
