@@ -542,19 +542,9 @@ def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard,reuse
 
 
 def _collection_lease(remaining,guard):
-    from household_cycle_deadline import MAX_OBSERVATION_SECONDS
-    import math
-    started=time.monotonic();allowance=remaining()
-    if type(allowance) not in (int,float) or not math.isfinite(allowance) or not 0<allowance<=MAX_OBSERVATION_SECONDS:
-        raise ValueError('original common source collection lease required')
-    def check():
-        guard();value=remaining()
-        if type(value) not in (int,float) or not math.isfinite(value) or not 0<value<=MAX_OBSERVATION_SECONDS:
-            raise ValueError('original common source collection lease unavailable')
-        value=min(value,allowance-(time.monotonic()-started))
-        if not 0<value<=MAX_OBSERVATION_SECONDS:raise ValueError('common source collection deadline elapsed')
-        return value
-    return check,allowance
+    from .thermal_inputs import CollectionLease
+    lease=CollectionLease(remaining,guard)
+    return lease,lease.allowance
 
 
 def collect_common_sources(*,collector,native_backend=None,issue,remaining,guard,retained_thermal=None):

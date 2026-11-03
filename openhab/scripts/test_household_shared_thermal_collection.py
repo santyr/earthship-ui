@@ -198,3 +198,37 @@ def test_projection_final_numeric_checkpoint_preserves_expiry_and_file_custody(t
         return 6.
     with pytest.raises(ValueError):shared_temperature_points(source,guard=guard)
     assert len(calls)==3
+
+
+@pytest.mark.parametrize('kind,expected',[
+    ('same',['native']),('different',['native','outer']),('arbitrary',['native','native'])])
+def test_collection_budget_checks_each_distinct_guard_once(tmp_path,monkeypatch,kind,expected):
+    from household.thermal_inputs import CollectionLease
+    from dataclasses import FrozenInstanceError
+    adapter,backend,requests,_=backend_fixture(tmp_path,monkeypatch)
+    events=[];refuse=[False]
+    def native():
+        events.append('native')
+        if refuse[0]:raise ValueError('original guard refused')
+    def outer():events.append('outer')
+    backend.budget.guard=native
+    if kind=='arbitrary':remaining=lambda:(native(),6.)[1]
+    else:
+        remaining=CollectionLease(lambda:6.,native if kind=='same' else outer)
+        with pytest.raises(FrozenInstanceError):remaining.guard=outer
+    adapter(**dict(requests['air'],remaining_timeout=remaining))
+    events.clear();assert 0<backend.budget.remaining()<=6
+    assert events==expected
+    refuse[0]=True
+    with pytest.raises(ValueError,match='original guard refused'):backend.budget.remaining()
+
+
+def test_collection_lease_never_renews_original_deadline(monkeypatch):
+    import time
+    from household.thermal_inputs import CollectionLease
+    now=[100.];monkeypatch.setattr(time,'monotonic',lambda:now[0])
+    calls=[];lease=CollectionLease(lambda:10.,lambda:calls.append(True))
+    now[0]=109.;assert lease()==1.
+    now[0]=110.
+    with pytest.raises(ValueError,match='collection deadline elapsed'):lease()
+    assert calls==[True,True]
