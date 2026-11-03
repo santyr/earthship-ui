@@ -117,6 +117,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   guard();pressure.check()
   if time.monotonic()-started>80:raise TimeoutError('component household publication opportunity elapsed')
  from household.forecast_graph import ForecastOpportunity
+ operational_check=check  # Keep the original worker budget after numerical preparation.
  publication_owner=ForecastOpportunity(clock=clock,guard=check)
  check=publication_owner.verify
  def selected_component_owner():
@@ -158,6 +159,9 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     from household.native_selection_reader import NativeSelectionReader
     selection_context=NativeSelectionReader(expected=selected)
    with selection_context as read_selection:
+    def delivery_guard():
+     operational_check()
+     if read_selection()!=selected:raise ValueError('selected source-only owner changed')
     def source_guard():
      check()
      if read_selection()!=selected:raise ValueError('selected source-only owner changed')
@@ -171,7 +175,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
          ready[2].to_dict()['handoff']['producer']!=selected):
       outcome=dict(status='awaiting_completed_common_capture',models_executed=False,production_states_written=False,automatic_actuation=False)
       if ready is not None:
-       outcome['capture_dispatch']=acknowledge_capture_ready(store=shared_state_store,checkpoint_sha256=ready[0],guard=source_guard)
+       outcome['capture_dispatch']=acknowledge_capture_ready(store=shared_state_store,checkpoint_sha256=ready[0],guard=delivery_guard)
       return outcome
     capture_inputs=None;preparation=None
     if shared_independent_capture:
@@ -185,12 +189,12 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
           maximum_store_bytes=shared_state_max_bytes,clock_now=clock,guard=source_guard,extended_pv=shared_extended_pv)
     update=consume(store=source_handoff_store,selected=selected,shared_state_store=shared_state_store,
         producer_revision=shared_state_revision,maximum_store_bytes=shared_state_max_bytes,
-        history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard,replay_deadline=started+75,
+        history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard,delivery_guard=delivery_guard,replay_deadline=started+75,
         **({} if capture_inputs is None else dict(capture_inputs=capture_inputs)),
         **({} if preparation is None else dict(preparation=preparation,publish_forecast=True)))
     if shared_common_prepare:
      outcome=update if update is not None else dict(status='awaiting_fresh_common_capture',models_executed=False,production_states_written=False,automatic_actuation=False)
-     outcome['capture_dispatch']=acknowledge_capture_ready(store=shared_state_store,checkpoint_sha256=ready[0],guard=source_guard)
+     outcome['capture_dispatch']=acknowledge_capture_ready(store=shared_state_store,checkpoint_sha256=ready[0],guard=delivery_guard)
      return outcome
    if update is not None:return update
   current=read_current_originals(stage,observation_path,guard=check)
