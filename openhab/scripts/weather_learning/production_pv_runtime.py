@@ -25,6 +25,7 @@ def runtime_manifest():
         'openhab/scripts/household/energy_source_snapshot.py','openhab/scripts/household/weather_originals.py',
         'openhab/scripts/household/forecast_originals.py','openhab/scripts/household/state_publication.py',
         'openhab/scripts/household/state_cycle.py',
+        'openhab/scripts/household/state_confirmation.py',
         'openhab/scripts/household/forecast_opportunity.py',
         'openhab/scripts/household/capture_dispatch.py',
         'openhab/scripts/household/phased_weather.py',

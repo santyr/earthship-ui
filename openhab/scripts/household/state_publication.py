@@ -41,7 +41,8 @@ def _write(path,encoded):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
-def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None):
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None,confirm_publication=False,clock_now=None):
+    if type(confirm_publication) is not bool or confirm_publication and not callable(clock_now):raise ValueError('explicit owner confirmation clock required')
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
@@ -67,7 +68,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     try:
         fcntl.flock(lockfd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         recover_pending_links(objects,maximum=MAX_STATE_BYTES)
-        for name in ('weather-originals','weather-emissions','weather-blobs','advice-originals'):
+        for name in ('weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions'):
             if (root/name).exists():recover_pending_links(root/name,maximum=MAX_ORIGINAL)
         previous=read_current(root)
         forecast_blob=None
@@ -110,7 +111,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             except FileNotFoundError:pass
             if prior_confirmation is not None and prior_confirmation!=confirmation_raw:raise ValueError('immutable advice confirmation differs')
         guard()
-        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+(0 if forecast_blob is None else len(forecast_blob[1]))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+32*1024**2:raise ValueError('state publication disk reserve exhausted')
+        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+(0 if forecast_blob is None else len(forecast_blob[1]))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+(4096 if confirm_publication else 0)+32*1024**2:raise ValueError('state publication disk reserve exhausted')
         target=objects/(v['state_id']+'.json')
         try:old=_private_file(target,MAX_STATE_BYTES)[0]
         except FileNotFoundError:old=None
@@ -135,6 +136,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         reserve=int(old is None)+int(weather_raw is not None and prior_weather is None)+len(pending_blobs)+int(advice_raw is not None and prior_advice is None)+int(confirmation_raw is not None and prior_confirmation is None)
         needed=(len(encoded) if old is None else 0)+(len(weather_raw) if weather_raw is not None and prior_weather is None else 0)
         needed+=sum(len(raw) for _,raw in pending_blobs)+(len(advice_raw) if advice_raw is not None and prior_advice is None else 0)+(len(confirmation_raw) if confirmation_raw is not None and prior_confirmation is None else 0)
+        if confirm_publication:reserve+=1;needed+=4096
         if sum(size for _,size in archive_inventory(root,reserve=reserve))+needed>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
         for path,raw in pending_blobs:
             guard();retain_under_lock(path,raw)
@@ -166,6 +168,10 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             # This pointer is already published. Missing confirmation must not
             # relabel it as never published; the owner reports retention separately.
             try:guard();retain_under_lock(confirmation_path,confirmation_raw)
+            except (OSError,ValueError,TimeoutError):pass
+        if confirm_publication:
+            from .state_confirmation import confirm_committed_state
+            try:confirm_committed_state(root,v,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes,under_lock=True)
             except (OSError,ValueError,TimeoutError):pass
         return v
     finally:

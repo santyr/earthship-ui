@@ -12,7 +12,7 @@ from .state_storage import MAX_OBJECTS,entries
 from .state_retention import plan_retention
 from household_observation import _directory,_private_file
 
-BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals')
+BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions')
 MAX_FILE=16*1024**2
 MAX_TOTAL=2*1024**3
 NAME=re.compile(r'[a-f0-9]{64}\.json')
@@ -149,6 +149,11 @@ def _summary(bucket,v,stem):
             if record['physical_state_id'] is not None:dep('objects',record['physical_state_id'])
             if record['candidate_state_id'] is not None:dep('objects',record['candidate_state_id'])
             if record['numerical_original'] is not None:dep('weather-blobs',record['numerical_original'])
+    elif bucket=='state-emissions':
+        from .state_confirmation import validate_marker
+        validate_marker(v)
+        if v['state_id']!=stem:raise ValueError('original state confirmation filename differs')
+        dep('objects',v['state_id'])
     elif bucket=='weather-emissions':
         if schema not in ('earthship-confirmed-shared-weather-emission/v1','earthship-confirmed-shared-weather-emission/v2'):raise ValueError('unsupported weather emission schema')
         _identified(v,'emission_id')

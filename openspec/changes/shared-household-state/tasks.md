@@ -2096,3 +2096,28 @@ Scope, exact evidence and remaining gates:
   recovery, numerical OS-interruption recovery, sustainable retention/external
   root inventory, paired rollback, H01–H06 learning artifacts and all original
   S00–S22 / Q01–Q34 / G0–G7 requirements before claiming the full plan complete.
+
+
+## Shared scorer publication custody and original outcome inputs
+
+- [x] Identify the legacy calibrated scorer's dependence on plan/receipt parents;
+  preserve that path and its historical cohort/index bytes during migration.
+- [x] Add explicit whole-root readback confirmations from the existing publisher,
+  independent of weather/advice. Keep first confirmation clocks immutable; admit
+  the new bucket under the existing object, byte, disk and publication-lock caps.
+- [x] Verify candidate/superseded-root refusal, corruption, quota, post-commit
+  failure, original-byte preservation and catalogue closure (56 source checks).
+- [x] Add confirmed shared energy origins and matched outcome receipts directly
+  from retained independent predictions; preserve actual confirmation-time
+  freshness, original source/issue/expiry and calibrated/raw/hold baselines.
+  Verify no model re-evaluation, missing-source statuses, future-label refusal,
+  consistently rehashed corruption and original outcome replay (30 combined
+  custody/origin/outcome/monitoring checks; 44 original/dispatch/recovery checks).
+- [x] Check the suspected AC unit error against independent SI arithmetic. The
+  original seconds/3,600,000 formula is correct; remove the disproved schema,
+  arithmetic, index and UI edits and keep only the passing dimension regression.
+- [ ] Qualify a cold actual publication with the new root confirmation and exact
+  scoring-origin readback; preserve selected sources and all original deadlines.
+- [ ] Connect these contracts to the existing bounded score lifecycle, retain
+  matched real outcome evidence, migrate performance/readers and complete full
+  scorer/trigger/production migration and every remaining original plan gate.
