@@ -302,7 +302,8 @@ class ForecastIntakePreparation:
                 original_thermal=self._thermal_owner.prepare(thermal_inputs,qualified=qualified,common=common,weather=weather,weather_owner=weather_owner)
                 from .weather_originals import retain_thermal_result
                 thermal=retain_thermal_result(original_thermal,thermal_inputs,store=qualified._store,clock_now=self.clock,
-                    guard=common.verify,maximum_store_bytes=self._maximum if self._maximum is not None else 16*1024**2,weather=weather)
+                    guard=common.verify,maximum_store_bytes=self._maximum if self._maximum is not None else 16*1024**2,weather=weather,
+                    weather_retention=data['weather_retention'] if weather_owner is not None else None)
             except (OSError,ValueError,ArithmeticError):
                 common.verify();self._thermal_owner.verify(thermal_inputs,guard=common.verify)
             if thermal is not None:thermal_status.update(available=True,reason=None)

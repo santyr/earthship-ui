@@ -524,6 +524,9 @@ def validate_thermal_preparation(value,frozen,*,weather=None):
             validate_thermal_result_handoff(value['handoff'],bare)
             if value['handoff']['input_capsule_sha256']!=sha256(frozen.content).hexdigest():
                 raise ValueError('same original thermal input capsule required')
+            if value['handoff'].get('weather_input_retention') is not None:
+                from .weather_originals import validate_input_retention
+                validate_input_retention(value['handoff']['weather_input_retention'],weather)
             return value
         return _validate_thermal_preparation(value,frozen,weather=weather)
     except (KeyError,TypeError,AttributeError,IndexError) as error:

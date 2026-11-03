@@ -15,6 +15,7 @@ from household_observation import _private_file,_directory
 
 MAX_ORIGINAL=16*1024**2
 THERMAL_RESULT_HANDOFF='earthship-retained-thermal-result/v1'
+THERMAL_RESULT_HANDOFF_V2='earthship-retained-thermal-result/v2'
 _INPUT_READS=ContextVar('household_retained_input_reads',default=None)
 FIELDS=set('schema evidence_id weather_id input_snapshot_id plan_receipt_sha256 native_forecast provider production production_available_by configuration_originals configuration_sha256s numerical_policy runtime_manifest automatic_actuation'.split())
 FIELDS_V2=(FIELDS-{'plan_receipt_sha256'})|{'source_receipt_sha256','source_receipt','input_snapshot','frozen_inputs','input_retention'}
@@ -71,11 +72,15 @@ def encode_input_blob(raw):
 
 def validate_thermal_result_handoff(reference,thermal):
     fields=set('schema thermal_id inputs_id input_capsule_sha256 blob_sha256 blob_signature retained_at receipt_id'.split())
-    if (not isinstance(reference,dict) or set(reference)!=fields or reference['schema']!=THERMAL_RESULT_HANDOFF or
+    common=isinstance(reference,dict) and reference.get('schema')==THERMAL_RESULT_HANDOFF_V2
+    if common:fields.add('weather_input_retention')
+    weather=reference.get('weather_input_retention') if common else None
+    if common:_thermal_weather_retention(weather,thermal)
+    if (not isinstance(reference,dict) or set(reference)!=fields or reference['schema'] not in (THERMAL_RESULT_HANDOFF,THERMAL_RESULT_HANDOFF_V2) or
             reference['receipt_id']!=identity({k:v for k,v in reference.items() if k!='receipt_id'}) or
             reference['thermal_id']!=thermal['thermal_id'] or reference['inputs_id']!=thermal['inputs_id'] or
             not isinstance(reference['input_capsule_sha256'],str) or not DIGEST.fullmatch(reference['input_capsule_sha256']) or
-            reference['blob_sha256']!=sha256(canonical(_thermal_result_payload(thermal,reference['input_capsule_sha256']))).hexdigest()):
+            reference['blob_sha256']!=sha256(canonical(_thermal_result_payload(thermal,reference['input_capsule_sha256'],weather_retention=weather))).hexdigest()):
         raise ValueError('same original thermal result handoff required')
     _thermal_blob_reference({k:reference[k] for k in ('blob_sha256','blob_signature')})
     retained=clock(reference['retained_at'])
@@ -89,25 +94,55 @@ def validate_thermal_result_handoff(reference,thermal):
     return reference
 
 
-def _thermal_result_payload(thermal,capsule):
-    # Inputs/model weights are already retained through the capsule. Deliver
-    # actual numerical outputs and their original capture identity once here.
+def _thermal_weather_retention(reference,thermal):
+    """Bind a literal original preissue receipt; never synthesize a new one."""
+    from .common_thermal_weather import CAPTURE_SCHEMA
+    capture=thermal['capture'];parent=capture.get('weather_parent')
+    if (capture['schema']!=CAPTURE_SCHEMA or not isinstance(parent,dict) or
+            not isinstance(reference,dict) or set(reference)!=set('schema inputs_id blob_sha256 blob_signature retained_at receipt_id'.split()) or
+            reference['schema']!='earthship-retained-weather-inputs/v1' or
+            reference['receipt_id']!=identity({k:v for k,v in reference.items() if k!='receipt_id'}) or
+            reference['inputs_id']!=parent['prefix']['inputs_id'] or
+            not clock(reference['retained_at'])<=clock(parent['prefix']['origin'])<=clock(parent['prefix']['computed_at'])):
+        raise ValueError('original preissue weather retention required for thermal handoff')
+    _thermal_blob_reference({k:reference[k] for k in ('blob_sha256','blob_signature')})
+    if max(reference['blob_signature'][-2:])>int(clock(reference['retained_at']).timestamp()*1_000_000_000):
+        raise ValueError('original preissue weather input custody required')
+    return reference
+
+
+def _thermal_result_payload(thermal,capsule,*,weather_retention=None):
+    # V1 preserves legacy bytes. V2 also retains the derived weather parent:
+    # its postissue computation clock cannot be recovered from preissue inputs.
     capture=thermal['capture']
-    return dict(schema='earthship-thermal-result-original/v1',input_capsule_sha256=capsule,
+    value=dict(schema='earthship-thermal-result-original/v1',input_capsule_sha256=capsule,
         thermal_id=thermal['thermal_id'],inputs_id=thermal['inputs_id'],input_snapshot_id=thermal['input_snapshot_id'],
         source_receipt_sha256=thermal['source_receipt_sha256'],execution_runtime=thermal['execution_runtime'],
         capture_sha256=capture['capture_sha256'],issued_at=capture['issued_at'],capture_published_at=capture['published_at'],
         computed_at=thermal['computed_at'],output=capture['output'],automatic_actuation=False)
+    if weather_retention is not None:
+        _thermal_weather_retention(weather_retention,thermal)
+        value.update(schema='earthship-thermal-result-original/v2',weather_parent=capture['weather_parent'],weather_input_retention=weather_retention)
+    return value
 
 
-def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_bytes,weather=None):
+def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_bytes,weather=None,weather_retention=None):
     """Deliver one genuine thermal result before its source receipt expires.
 
     This is an internal immutable domain handoff, not an OpenHAB emission or
     the later combined root commit. It shares the existing bucket/lock/quota.
     """
-    from .thermal_inputs import validate_thermal_preparation,THERMAL_PREPARATION_SCHEMA_V2,THERMAL_PREPARATION_SCHEMA_V3,THERMAL_PREPARATION_SCHEMA_V4
+    from .thermal_inputs import validate_thermal_preparation,THERMAL_PREPARATION_SCHEMA,THERMAL_PREPARATION_SCHEMA_V2,THERMAL_PREPARATION_SCHEMA_V3,THERMAL_PREPARATION_SCHEMA_V4
     validate_thermal_preparation(thermal,frozen,weather=weather)
+    if thermal['schema'] not in (THERMAL_PREPARATION_SCHEMA,THERMAL_PREPARATION_SCHEMA_V3):
+        raise ValueError('unhanded original thermal preparation required')
+    common=thermal['schema']==THERMAL_PREPARATION_SCHEMA_V3
+    if common:
+        _thermal_weather_retention(weather_retention,thermal)
+        validate_input_retention(weather_retention,weather)
+        if read_weather_inputs(store,weather_retention).content!=weather.content:
+            raise ValueError('literal original weather input custody required')
+    elif weather_retention is not None:raise ValueError('weather retention requires a common thermal parent')
     from thermal_model.origin_capture import _temperatures
     capture=thermal['capture']
     def check():
@@ -117,7 +152,7 @@ def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_b
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
         raise ValueError('bounded state retention budget required')
     check();capsule=sha256(frozen.content).hexdigest()
-    raw=canonical(_thermal_result_payload(thermal,capsule));pin=sha256(raw).hexdigest();encoded=encode_input_blob(raw)
+    raw=canonical(_thermal_result_payload(thermal,capsule,weather_retention=weather_retention));pin=sha256(raw).hexdigest();encoded=encode_input_blob(raw)
     root=Path(store);_directory(root);blobs=root/'weather-blobs';_directory(blobs)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
@@ -130,8 +165,9 @@ def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_b
             raise ValueError('state retention budget exhausted; preserve thermal originals')
         check();retain_under_lock(target,encoded);check()
         if _private_file(target,MAX_ORIGINAL)[0]!=encoded:raise ValueError('thermal result readback differs')
-        ref=dict(schema=THERMAL_RESULT_HANDOFF,thermal_id=thermal['thermal_id'],inputs_id=thermal['inputs_id'],
+        ref=dict(schema=THERMAL_RESULT_HANDOFF_V2 if common else THERMAL_RESULT_HANDOFF,thermal_id=thermal['thermal_id'],inputs_id=thermal['inputs_id'],
             input_capsule_sha256=capsule,blob_sha256=pin,blob_signature=_input_blob_signature(target),retained_at=clock_now().isoformat())
+        if common:ref['weather_input_retention']=loads(canonical(weather_retention))
         ref['receipt_id']=identity(ref);validate_thermal_result_handoff(ref,thermal);check()
         handed_schema=THERMAL_PREPARATION_SCHEMA_V4 if thermal['schema']==THERMAL_PREPARATION_SCHEMA_V3 else THERMAL_PREPARATION_SCHEMA_V2
         value=loads(canonical(thermal));value.update(schema=handed_schema,handoff=ref);value.pop('thermal_id')
@@ -144,7 +180,9 @@ def read_thermal_result_handoff(store,thermal):
     from .thermal_inputs import thermal_before_handoff
     bare=thermal_before_handoff(thermal);reference=thermal['handoff']
     validate_thermal_result_handoff(reference,bare)
-    if _read_input_blob(store,reference)!=canonical(_thermal_result_payload(bare,reference['input_capsule_sha256'])):
+    weather_retention=reference.get('weather_input_retention')
+    if weather_retention is not None:read_weather_inputs(store,weather_retention)
+    if _read_input_blob(store,reference)!=canonical(_thermal_result_payload(bare,reference['input_capsule_sha256'],weather_retention=weather_retention)):
         raise ValueError('original thermal handoff bytes differ')
     return bare
 

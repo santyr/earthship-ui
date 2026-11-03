@@ -94,10 +94,29 @@ def _summary(bucket,v,stem):
             _identified(retained,'thermal_id')
             external.append(('thermal_inputs',retained['inputs_id']))
             external.extend(('thermal_execution_source',pin) for pin in retained['execution_runtime'].values())
-        elif retained.get('schema')=='earthship-thermal-result-original/v1':
-            if (set(retained)!=set('schema input_capsule_sha256 thermal_id inputs_id input_snapshot_id source_receipt_sha256 execution_runtime capture_sha256 issued_at capture_published_at computed_at output automatic_actuation'.split())
+        elif retained.get('schema') in ('earthship-thermal-result-original/v1','earthship-thermal-result-original/v2'):
+            common=retained['schema']=='earthship-thermal-result-original/v2'
+            fields=set('schema input_capsule_sha256 thermal_id inputs_id input_snapshot_id source_receipt_sha256 execution_runtime capture_sha256 issued_at capture_published_at computed_at output automatic_actuation'.split())
+            if common:fields.update(('weather_parent','weather_input_retention'))
+            if (set(retained)!=fields
                     or retained['automatic_actuation'] is not False):raise ValueError('closed original thermal result required')
             dep('weather-blobs',retained['input_capsule_sha256'])
+            if common:
+                parent=retained['weather_parent'];ref=retained['weather_input_retention']
+                from .common_thermal_weather import PARENT_FIELDS,PARENT_SCHEMA,PREFIX_FIELDS
+                prefix=parent.get('prefix') if isinstance(parent,dict) else None
+                if (not isinstance(parent,dict) or set(parent)!=PARENT_FIELDS or parent['schema']!=PARENT_SCHEMA or
+                        parent['parent_id']!=identity({k:v for k,v in parent.items() if k!='parent_id'}) or
+                        parent['automatic_actuation'] is not False or not isinstance(prefix,dict) or set(prefix)!=PREFIX_FIELDS or
+                        prefix.get('prefix_id')!=identity({k:v for k,v in prefix.items() if k!='prefix_id'}) or
+                        parent['thermal_inputs_id']!=retained['inputs_id'] or prefix['input_snapshot_id']!=retained['input_snapshot_id'] or
+                        prefix['source_receipt_sha256']!=retained['source_receipt_sha256'] or not isinstance(parent['runtime_manifest'],dict) or
+                        not isinstance(ref,dict) or set(ref)!=set('schema inputs_id blob_sha256 blob_signature retained_at receipt_id'.split()) or
+                        ref.get('schema')!='earthship-retained-weather-inputs/v1' or ref.get('inputs_id')!=parent['prefix']['inputs_id'] or
+                        ref.get('receipt_id')!=identity({k:v for k,v in ref.items() if k!='receipt_id'})):
+                    raise ValueError('original common thermal weather handoff required')
+                dep('weather-blobs',ref['blob_sha256'])
+                external.extend(('thermal_weather_execution_source',pin) for pin in parent['runtime_manifest'].values())
             external.extend(('thermal_execution_source',pin) for pin in retained['execution_runtime'].values())
         elif retained.get('schema')=='earthship-frozen-native-thermal-inputs/v1':
             from .thermal_inputs import FIELDS
