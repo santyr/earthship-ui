@@ -117,14 +117,14 @@ def _advice_policy(store,*,now):
     except (OSError,ValueError):return {'approved':False,'reason':'policy_unavailable'},None,lambda:None
 
 
-def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baseline_advice):
+def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baseline_advice,forecast_snapshot=None):
     """Reuse selected trajectories and the preceding report, without inference."""
     from .advisories import coordinate_advice
     from .state_publication import assemble_household_state
     advice=None if forecast is None else coordinate_advice(snapshot=snapshot,forecast_bundle=forecast,
         candidate_scenarios=[],capability_registry={},policy=policy,
         previous_report=None if previous_state is None else previous_state.get('advisories'),now=now,
-        baseline_thermal_enabled=baseline_advice)
+        baseline_thermal_enabled=baseline_advice,forecast_snapshot=forecast_snapshot)
     return assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=advice,
         history=history,applicability={},previous_state=previous_state,now=now)
 
@@ -157,7 +157,7 @@ class ForecastIntakePreparation:
         self._prepared=None;self._bundle=None;self._weather_evidence=None;self._qualified=None
         self._checkpoint=None;self._physical_state_id=None;self._store=None;self._maximum=None
         self.recovered_preparation=False;self._thermal_owner=None
-        self._candidate_state=None;self._advice_context=None
+        self._candidate_state=None;self._advice_context=None;self._advice_forecast_snapshot=None
 
     def capture(self,item,**arguments):
         if self._capture is not None:
@@ -245,6 +245,7 @@ class ForecastIntakePreparation:
                 if advice['inputs']['baseline_thermal_enabled']!=self.baseline_advice:
                     raise ValueError('original recovered advice selection differs')
                 self._advice_context=advice['inputs']['policy_context']
+                self._advice_forecast_snapshot=advice['inputs'].get('forecast_snapshot')
             self._weather_evidence=None if self._prepared['weather'] is None else read_weather_original(arguments['store'],self._prepared['weather'])
             if component is not None:
                 component._origin=clock(self._prepared['energy']['issued_at'])
@@ -454,6 +455,7 @@ class ForecastIntakePreparation:
         if current is not None and current['forecast']==bundle:
             read_original(store,bundle);check();return current
         policy,context,policy_guard=_advice_policy(store,now=self.clock().isoformat())
+        advice_snapshot=None
         if self._candidate_state is not None:
             state=self._candidate_state
             if state['previous_state_id']!=physical_state['state_id'] or state['forecast']!=bundle:
@@ -464,21 +466,24 @@ class ForecastIntakePreparation:
                 if context is None or any(context[k]!=self._advice_context[k] for k in ('shared_original','thermal_original','thermal_access')):
                     raise ValueError('original recovered advice policy changed')
             context=self._advice_context
+            advice_snapshot=self._advice_forecast_snapshot
         else:
             now=self.clock().isoformat()
+            if context is not None and physical_state['snapshot']['snapshot_id']!=bundle['input_snapshot_id']:
+                advice_snapshot=self._capture[0].to_dict()['input_snapshot']
             state=_advised_state(snapshot=physical_state['snapshot'],forecast=bundle,history=physical_state['history'],
-                previous_state=physical_state,now=now,policy=policy,baseline_advice=self.baseline_advice)
+                previous_state=physical_state,now=now,policy=policy,baseline_advice=self.baseline_advice,forecast_snapshot=advice_snapshot)
         def checkpoint(candidate):
             if self._checkpoint is not None:
                 from .forecast_opportunity import transition
                 self._checkpoint=transition(store=store,phase='prepared',frozen=self._capture[0],reference=self._capture[1],
                     runtime_manifest=self._runtime,clock_now=self.clock,guard=check,maximum_store_bytes=maximum_store_bytes,
                     physical_state_id=physical_state['state_id'],candidate_state=candidate,under_lock=True)
-            self._candidate_state=candidate;self._advice_context=context
+            self._candidate_state=candidate;self._advice_context=context;self._advice_forecast_snapshot=advice_snapshot
         try:
             return publish_household_state(state,store=store,expected_current_id=physical_state['state_id'],guard=check,
                 maximum_store_bytes=maximum_store_bytes,weather_evidence=self._weather_evidence,forecast_evidence=self._prepared,
-                advice_context=context,advice_baseline_enabled=self.baseline_advice,before_pointer=checkpoint)
+                advice_context=context,advice_baseline_enabled=self.baseline_advice,before_pointer=checkpoint,advice_forecast_snapshot=advice_snapshot)
         except Exception:
             # A failure after the atomic swap must preserve the actual commit.
             # If the read itself refuses, propagate an explicitly unknown result
@@ -1068,21 +1073,27 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     else:
         forecast=None if previous is None else previous['forecast']
         if forecast is not None and clock(forecast['valid_until'])<=clock(now):forecast=None
-        advice_context=None;advice_guard=lambda:None
+        advice_context=None;advice_guard=lambda:None;advice_snapshot=None
         if preparation is None:
             state=assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=None,
                 history=history,applicability={},previous_state=previous,now=now)
         else:
             policy,advice_context,advice_guard=_advice_policy(shared_state_store,now=now)
+            if advice_context is not None and forecast is not None and snapshot.snapshot_id!=forecast['input_snapshot_id']:
+                from .forecast_originals import STATUS,read_original
+                from .weather_originals import read_forecast_inputs
+                if STATUS in forecast['component_status']:
+                    original=read_original(shared_state_store,forecast)
+                    advice_snapshot=read_forecast_inputs(shared_state_store,original['input_retention']).to_dict()['input_snapshot']
             state=_advised_state(snapshot=snapshot.to_dict(),forecast=forecast,history=history,
-                previous_state=previous,now=now,policy=policy,baseline_advice=preparation.baseline_advice)
+                previous_state=previous,now=now,policy=policy,baseline_advice=preparation.baseline_advice,forecast_snapshot=advice_snapshot)
         def physical_guard():check();advice_guard()
         # Physical facts advance before the independent numerical opportunity.
         publish_household_state(state,store=shared_state_store,
             expected_current_id=None if previous is None else previous['state_id'],
             guard=physical_guard,maximum_store_bytes=maximum_store_bytes,
             advice_context=advice_context if state['advisories'] is not None else None,
-            advice_baseline_enabled=False if preparation is None else preparation.baseline_advice)
+            advice_baseline_enabled=False if preparation is None else preparation.baseline_advice,advice_forecast_snapshot=advice_snapshot)
     result=dict(status='source_state_already_published' if recovering else 'source_state_published',state_id=state['state_id'],
         handoff_id=document['handoff_id'],forecast_bundle_id=None if forecast is None else forecast['bundle_id'],
         production_states_written=not recovering,history_available=not history_failed and bool(history),

@@ -32,7 +32,7 @@ def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,is
       minimum_at=None if minimum is None else minimum['at'],first_cutoff_at=crossing,valid_until=valid_until,
       improvement_started_at=started,improvement_issues=issues,last_valid_status=(previous.get('last_valid_status',previous['status']) if previous else None) if status=='unavailable' else status,last_valid_issue_id=(previous.get('last_valid_issue_id') if previous else None) if status=='unavailable' else issue_id)
 
-def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True):
+def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None):
     if type(baseline_thermal_enabled) is not bool:raise ValueError('explicit baseline advice selection required')
     if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
     policy_active=policy.get('approved') is True and (not policy.get('valid_until') or clock(now)<clock(policy['valid_until']))
@@ -77,7 +77,7 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
         reasons.append('thermal_baseline_disabled')
     if baseline_thermal_enabled and selected is None and not actual_critical and isinstance(policy.get('existing_thermal_preferences'),dict):
         from .state_scenarios import retained_thermal_baseline
-        comparison=retained_thermal_baseline(snapshot=snapshot,forecast_bundle=forecast_bundle,policy=policy,now=now)
+        comparison=retained_thermal_baseline(snapshot=snapshot,forecast_bundle=forecast_bundle,policy=policy,now=now,forecast_snapshot=forecast_snapshot)
         if comparison['status']=='available':
             thermal_comparison=comparison
             advice_until=min(clock(advice_until),clock(comparison['valid_until'])).isoformat()

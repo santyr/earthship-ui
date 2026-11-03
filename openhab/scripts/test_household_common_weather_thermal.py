@@ -156,3 +156,41 @@ def test_common_weather_thermal_faults_preserve_independent_domains(originals,tm
     if failure == 'remainder':
         assert replay_original(value,frozen,thermal_inputs=thermal,thermal_model=model,store=c.store)['numerical_values_identical']
     assert session.prepare(qualified) == value
+
+
+def test_common_retained_advice_uses_original_forecast_snapshot(originals,tmp_path,monkeypatch,request):
+    import json
+    from test_household_advice_snapshot import snapshot as current_snapshot
+    from household.source_handoff_worker import _advice_policy,_advised_state
+    from household.state_publication import read_current
+    from household.forecast_originals import original_bundle
+    from household.state_advice_originals import read_advice_original,read_confirmed_advice
+    from household.state_archive_catalog import capture
+    model,thermal,c,frozen,weather,owner,session,qualified,physical,value=prepare(
+        originals,tmp_path,monkeypatch,request,baseline_advice=True,extended_capture=True)
+    newer=current_snapshot(physical['snapshot'],advance=1)
+    current=assemble_household_state(snapshot=newer,forecast=None,advisories=None,history={},applicability={},
+        previous_state=physical,now=c.now[0].isoformat())
+    publish_household_state(current,store=c.store,expected_current_id=physical['state_id'],guard=lambda:None)
+    path=c.store.parent/'advice-provisional-preferences.json'
+    path.write_text(json.dumps(dict(schema='earthship-provisional-advice-preferences/v1',enabled=True,
+        comfort_min_f=70,comfort_max_f=76,timezone='America/Denver')));path.chmod(0o600)
+    original=frozen.to_dict()['input_snapshot'];assert current['snapshot']['snapshot_id']!=original['snapshot_id']
+    policy,context,guard=_advice_policy(c.store,now=c.now[0].isoformat())
+    bundle=original_bundle(value,frozen,store=c.store)
+    candidate=_advised_state(snapshot=newer,forecast=bundle,history={},previous_state=current,now=c.now[0].isoformat(),
+        policy=policy,baseline_advice=True,forecast_snapshot=original)
+    with pytest.raises(ValueError,match='retained original forecast snapshot'):
+        publish_household_state(candidate,store=c.store,expected_current_id=current['state_id'],guard=guard,
+            forecast_evidence=value,weather_evidence=session.weather_evidence,advice_context=context,advice_forecast_snapshot=newer)
+    assert read_current(c.store)==current
+    calls=list(c.rollout_calls);weather_calls=list(c.weather_evaluation_keys)
+    state=session.publish(physical_state=current,store=c.store,maximum_store_bytes=16*1024**2)
+    capsule,report=read_advice_original(c.store,state['state_id'])
+    assert capsule['schema']=='earthship-household-advice-original/v3'
+    assert capsule['inputs']['forecast_snapshot']==original
+    assert 'retained_baseline_comfort_comparison' in report['reasons']
+    assert any(s['domains']==['thermal'] for s in report['suggestions'])
+    assert read_confirmed_advice(c.store,state['state_id'])[1]==report
+    assert c.rollout_calls==calls and c.weather_evaluation_keys==weather_calls
+    assert read_original(c.store,state['forecast'])==value and capture(c.store)['internal_paths_closed']

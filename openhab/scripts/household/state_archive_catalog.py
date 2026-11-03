@@ -156,7 +156,7 @@ def _summary(bucket,v,stem):
         dep('objects',v['state_id']);dep('weather-originals',v['weather_id'])
         external.append(('weather_evidence',v['evidence_id']))
     elif bucket=='advice-originals':
-        if schema in ('earthship-household-advice-original/v1','earthship-household-advice-original/v2'):
+        if schema in ('earthship-household-advice-original/v1','earthship-household-advice-original/v2','earthship-household-advice-original/v3'):
             _identified(v,'evidence_id')
             if stem!=v['state_id']:raise ValueError('advice original filename differs')
             external.append(('producer_revision',v['producer_revision']))
