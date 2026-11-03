@@ -1638,3 +1638,20 @@ Source, tests, private runtime and unselected operational status are separated i
   absence, preserve selected extended products/advice/projections and integrate
   source-family/retraining/trigger ownership, sustained capacity/retention and
   complete rollback before operational selection. Finish every original gate.
+
+- [x] Cold-package and genuinely qualify the production common capture API with
+  original owners resolved once early, the actual selected-stage physical CLI,
+  bounded original decoding reuse and complete capsule/checkpoint retention
+  before issue. Preserve actual phase timing, source expiry and zero numerical
+  calls during capture with a positive monitoring control.
+- [x] Restore that exact capsule through original live-role decoder/model gates,
+  publish a complete private weather/PV/load/storage/thermal graph, observe one
+  original native call, independently replay all numerical values exactly and
+  verify acceptance by the actual deployed UI parser. Preserve every original
+  clock and private store byte; seal machine-readable current-source evidence.
+- [ ] Qualify actual installed worker/service execution and current-source
+  interruption/ordinary continuity; implement normal specialist/geometry
+  localization and coherent common conditioning, preserve selected extended
+  products/advice/projections and retraining/source-family/trigger ownership,
+  finish operational retention/rollback/retirement and every original acceptance
+  criterion. Earlier composite full-scope gates remain open.
