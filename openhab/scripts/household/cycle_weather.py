@@ -122,7 +122,7 @@ class FrozenWeatherInputs:
 
 def cycle_weather_runtime():
     root=Path(__file__).resolve().parent.parent
-    names=('household/cycle_weather.py','household/weather_originals.py','household/weather_blob_storage.py','household/weather_score_targets.py','household/weather_production_view.py','household/weather_view.py',
+    names=('household/cycle_weather.py','household/phased_weather.py','household/weather_originals.py','household/weather_blob_storage.py','household/weather_score_targets.py','household/weather_production_view.py','household/weather_view.py',
         'household/state_cycle.py','household/state_publication.py','household/state_storage.py','household/state_fields.py',
         'household/state_sources.py','household/codec.py','component_household_worker.py')
     return {**runtime_manifest(),**{'openhab/scripts/'+n:sha256((root/n).read_bytes()).hexdigest() for n in names}}
@@ -301,6 +301,22 @@ class CycleWeather:
         self._captured_inputs=frozen
         return frozen
 
+    def prepare_near_term_inputs(self,frozen):
+        """Unissued early temperature points from this same captured selection.
+
+        This is numerical preparation after issue, not another source capture.
+        A thermal consumer still needs an explicit derived-product contract.
+        """
+        from .phased_weather import PhasedWeather
+        if not isinstance(frozen,FrozenWeatherInputs):raise ValueError('original frozen weather inputs required')
+        session=getattr(self,'_phased_inputs',None)
+        if session is None:
+            session=PhasedWeather(self,frozen)
+            if getattr(self,'_prepared_inputs',None) is not None:session.adopt_completed(self.product)
+            self._phased_inputs=session
+        elif session.frozen.content!=frozen.content:raise ValueError('one original staged weather input required')
+        return session.near()
+
     def prepare_inputs(self,frozen):
         """Prepare capable weather from frozen inputs without a thermal plan.
 
@@ -321,7 +337,11 @@ class CycleWeather:
             self._guard()
             if pin not in value['source_originals']:raise ValueError('uncaptured weather source refused')
             return loads(canonical(value['source_originals'][pin]))
-        self.product=self.owner.prepare(origin,provider,origin_contexts=contexts,source_reader=source_reader)
+        phased=getattr(self,'_phased_inputs',None)
+        if phased is None:self.product=self.owner.prepare(origin,provider,origin_contexts=contexts,source_reader=source_reader)
+        else:
+            if phased.frozen.content!=frozen.content:raise ValueError('one original staged weather input required')
+            self.product=phased.complete()
         self.verify();computed=self.clock().isoformat()
         view=build_weather_view(provider=provider,native_forecast=value['native_forecast'],production=self.product,
             production_available_by=value['inputs_available_by'],input_snapshot_id=value['input_snapshot_id'],

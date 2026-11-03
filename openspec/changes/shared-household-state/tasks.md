@@ -1744,3 +1744,26 @@ Source, tests, private runtime and unselected operational status are separated i
   templates uninstalled while coherent common conditioning, extended products,
   advice/projections, specialist localization, retention/retirement and every
   original revision-4 requirement remain incomplete.
+
+## Near-first weather preparation for common thermal conditioning
+
+- [x] Add an explicit derived evaluation slice through the original registered
+  weather owner and unchanged numerical kernels. Freeze the original source,
+  context, model/admission and opportunity; evaluate the near temperature
+  brackets first and the remaining unique source/target points once.
+- [x] Preserve the complete original production body and identity after staged
+  evaluation, including overlapping profiles with the same source. Preserve the
+  original default full preparation, and project an already completed prefix
+  without a second inference. Latch started failures and refuse changed source
+  authority, preissue execution and elapsed original opportunities.
+- [x] Pass 15 source checks with real original model constructors/kernels and
+  synthetic source/admission fixtures, including raw-temperature fallback,
+  independent wind, original-body parity and both repeated DST hours. These
+  checks are not live release or thermal-consumption qualification.
+- [ ] Qualify immutable cold source and existing capture/custody compatibility;
+  retain exact source/log identities and original limits.
+- [ ] Bind an explicit versioned derived weather parent into the common thermal
+  rollout and independent replay, with actual postissue computation clocks.
+  Do not disguise newly computed points as an already-published preissue v2
+  thermal context. Qualify genuine initial-source expiry and whole-worker timing
+  before selection. Preserve all remaining original revision-4 gates.
