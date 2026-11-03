@@ -2216,3 +2216,33 @@ measurements or starting work. The earlier handle remains live; do not launch
 a second observer merely because no retry output has appeared. The actual
 13:19 local (20:19 UTC) capture still failed at 20:20:16Z; latest writer run is
 19:45 UTC. No source-package preparation is evidence of restored fresh operation.
+
+### Retained retry refusal and bounded idle-cache reclaim, 20:30 UTC
+
+The existing automatic retry terminated at20:25:39 UTC with AdmissionDeferred:
+insufficient shared RAM headroom. activation-retry.json now has attempts=2;
+the allowance is exhausted and was not reset. The learner has MainPID=0 and
+remains in its existing systemd auto-restart policy. No manual fit was started.
+The read-only resource observer is terminal; its 14 samples are retained under
+shared-lineage-rollout-20261103.local/NEXT_RETRY_RESOURCE_SNAPSHOTS.jsonl.
+At20:25:38 the pool accounting, rather than host reserve or PSI, prevented
+another256-MiB admission:4011MiB used,2048MiB child commitment,79MiB child use.
+
+Direct memory.stat inspection showed substantial inactive file cache and
+reclaimable slab. The first one-shot reclaim helper refused because dirty data
+was present after the pool became idle; it performed no reclaim. The corrected
+helper waited for both idle and clean counters before requesting512MiB through
+memory.reclaim with swappiness=0. At20:30:25 the kernel completed the request:
+4205113344 to3646353408 bytes charged (558759936 bytes released). No processes
+were present in either snapshot, all memory event counters and limits were
+unchanged, and no files were deleted. Evidence:
+shared-capture-reuse-rollout-20261103.local/IDLE_CACHE_RECLAIM.json.
+The kernel interface can over/under-reclaim; this is an observed one-time
+operational result, not a persistent admission policy or learner-success proof.
+Reference: https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files
+
+The paired source-only cutover was launched after reclaim. Its post-drain
+producer audit again found no references in6698 retained files /1483013300
+bytes. At20:31:14 its guarded source-only handoff was running. Completion and
+subsequent scheduled publication remain to be checked. Retry counters, models,
+resource ceilings, source clocks and equipment authority were not changed.
