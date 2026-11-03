@@ -73,3 +73,26 @@ def test_shared_energy_score_namespace_does_not_grant_control_or_thermal_ownersh
     assert result['classifications'][row['id']]['classification']==expected
     assert not result['execution_authorized'] and not result['lifecycle_qualified']
     assert not result['global_consumer_roots_qualified']
+
+
+def test_thermal_owner_recognizes_only_scores_and_preserves_query_and_control_files(owned,tmp_path):
+    thermal=tmp_path/'thermal';thermal.mkdir(mode=0o700)
+    lock=write(tmp_path/'thermal.lock',b'')
+    names=['shared-thermal-outcomes/'+'a'*64+'.shared-thermal-outcome-v1.json.gz',
+        'shared-thermal-outcomes/index.json','scores-20261103/'+'b'*64+'.native-temperature-sources-v2.json.gz']
+    paths=[write(thermal/n) for n in names];rows=[]
+    for p in paths:
+        pin=sha256(p.read_bytes()).hexdigest()
+        rows.append(dict(id=identity(dict(path=str(p),bytes_sha256=pin)),path=str(p),
+            bytes=p.stat().st_size,bytes_sha256=pin,signature=signature(p),dependencies=[],retain_until=None))
+    artifact=dict(schema='synthetic-custody/v1',objects=rows,roots={})
+    composition=compose_custody_partitions([dict(authority='fixture',artifact=artifact,artifact_sha256=identity(artifact))])
+    result=classify_archive_ownership(composition,shared_store=owned['shared'],calibrated_store=owned['cal'],thermal_store=thermal,thermal_lock=lock)
+    assert result['counts']==dict(recognized_immutable_archive=1,protected_owner_control_or_unknown=2)
+    assert all(r['owner']=='thermal' for r in result['classifications'].values())
+    assert result['required_locks']['thermal'][0]['path']==str(lock)
+    assert not result['execution_authorized'] and not result['lifecycle_qualified']
+    with pytest.raises(ValueError,match='paired existing thermal'):
+        classify_archive_ownership(composition,shared_store=owned['shared'],calibrated_store=owned['cal'],thermal_store=thermal)
+    with pytest.raises(ValueError,match='disjoint'):
+        classify_archive_ownership(composition,shared_store=owned['shared'],calibrated_store=owned['cal'],thermal_store=owned['shared'],thermal_lock=lock)

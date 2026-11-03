@@ -113,3 +113,27 @@ scoped to those retained revisions, not completeness of a later index or the
 entire owner namespace. Thermal outcome ownership, its external queries and
 other cross-store consumers still require composition. No file was deleted or
 made eligible for collection by recognition alone.
+
+## Thermal owner and original-query custody
+
+The ownership classifier now accepts an explicit thermal owner and its existing
+shared lock as a required pair. All owner roots must remain disjoint. Recognition
+is limited to hash-named `.shared-thermal-outcome-v1.json.gz` files in that
+owner's `shared-thermal-outcomes` directory. Mutable indexes and query archives
+remain protected/unknown, rather than being implicitly made collectible.
+Existing shared/calibrated callers retain their original two-owner behavior.
+All 19 ownership/inventory checks passed, including missing-lock and overlapping
+owner refusal and score-versus-query/index boundaries.
+
+At 23:49:48 UTC the five thermal score revisions and all 40 original query files
+from the pinned thermal-consumer proof were rehashed under its existing lock.
+The 45 physical nodes total 131,589 bytes, with 40 score-to-query dependency
+edges. Exact score receipt identities and query byte pins matched. Ownership
+recognized the five score files and kept all 40 query files protected. Evidence:
+`THERMAL_SCORE_FILE_CUSTODY.json`, `THERMAL_SCORE_OWNERSHIP_COMPOSITION.json`,
+`THERMAL_SCORE_OWNERSHIP.json`, and `THERMAL_SCORE_OWNERSHIP_VERIFICATION.json`.
+This qualifies the pinned score revision set and its query dependencies, not a
+later index, all thermal files, complete cross-store closure, reader leases,
+expiry policy or collection. No model or query execution, service change or
+file deletion occurred. Shared-state dependencies remain bound by the earlier
+thermal-consumer root proof and must be composed with these physical nodes.

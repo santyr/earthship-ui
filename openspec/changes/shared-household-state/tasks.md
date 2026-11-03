@@ -2390,3 +2390,6 @@ Scope, exact evidence and remaining gates:
   namespace; keep indexes, malformed names and thermal files protected. Verify
   all five score originals in the pinned consumer proof by actual byte hashes
   and ownership checks, without granting lifecycle or collection authority.
+- [x] Add explicit thermal archive-owner/lock recognition without expanding
+  query or index collection authority; qualify the pinned five actual thermal
+  scores, 40 original query files and all 40 dependency edges by byte hashes.

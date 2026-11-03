@@ -19,14 +19,16 @@ CALIBRATED={
 }
 
 
-def classify_archive_ownership(composition,*,shared_store,calibrated_store,guard=lambda:None):
+def classify_archive_ownership(composition,*,shared_store,calibrated_store,thermal_store=None,thermal_lock=None,guard=lambda:None):
     raw=canonical(composition)
     if len(raw)>MAX_FILE or composition.get('composition_id')!=identity({k:v for k,v in composition.items() if k!='composition_id'}):raise ValueError('bounded original custody composition required')
     composition=loads(raw);roots={'shared_state':Path(shared_store),'calibrated_energy':Path(calibrated_store)}
+    if (thermal_store is None)!=(thermal_lock is None):raise ValueError('paired existing thermal owner and lock required')
+    if thermal_store is not None:roots['thermal']=Path(thermal_store)
     for root in roots.values():
         if not root.is_absolute() or root.resolve()!=root:raise ValueError('resolved existing archive owner root required')
         _directory(root)
-    if roots['shared_state'].is_relative_to(roots['calibrated_energy']) or roots['calibrated_energy'].is_relative_to(roots['shared_state']):raise ValueError('disjoint archive owner roots required')
+    if any(a!=b and (roots[a].is_relative_to(roots[b]) or roots[b].is_relative_to(roots[a])) for a in roots for b in roots):raise ValueError('disjoint archive owner roots required')
     directories={};locks={};observed={};result={};counts=Counter();physical_paths={}
     def directory(path):
         guard();_directory(path);sig=signature(path)[:4];name=str(path)
@@ -35,6 +37,7 @@ def classify_archive_ownership(composition,*,shared_store,calibrated_store,guard
     for root in roots.values():directory(root)
     lock_paths={'shared_state':[roots['shared_state']/'publication.lock'],
         'calibrated_energy':[roots['calibrated_energy']/'outcomes/worker.lock',roots['calibrated_energy']/'worker.lock']}
+    if thermal_store is not None:lock_paths['thermal']=[Path(thermal_lock)]
     for owner,paths in lock_paths.items():
         locks[owner]=[]
         for path in paths:
@@ -61,8 +64,9 @@ def classify_archive_ownership(composition,*,shared_store,calibrated_store,guard
                 classification='protected_owner_control_or_unknown'
                 if len(parts)==2:
                     bucket,name=parts
-                    allowed=(bucket in BUCKETS and re.fullmatch(HASH+r'\.json',name)) if owner=='shared_state' else (
-                        bucket in CALIBRATED and any(re.fullmatch(HASH+re.escape(suffix),name) for suffix in CALIBRATED[bucket]))
+                    if owner=='shared_state':allowed=bucket in BUCKETS and re.fullmatch(HASH+r'\.json',name)
+                    elif owner=='thermal':allowed=bucket=='shared-thermal-outcomes' and re.fullmatch(HASH+r'\.shared-thermal-outcome-v1\.json\.gz',name)
+                    else:allowed=bucket in CALIBRATED and any(re.fullmatch(HASH+re.escape(suffix),name) for suffix in CALIBRATED[bucket])
                     if allowed:
                         directory(path.parent)
                         if sig[3]!=os.getuid() or stat.S_IMODE(sig[2])!=0o600 or sig[4]!=1:raise ValueError('private single-link immutable owner file required')
