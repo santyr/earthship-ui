@@ -192,7 +192,7 @@ def test_post_capture_model_change_preserves_confirmed_physical_publication(ener
     assert read_current(case.c.store)['forecast'] is None
 
 
-@pytest.mark.parametrize('failure',[None,'numerical','authority','cycle_authority','source_authority'])
+@pytest.mark.parametrize('failure',[None,'numerical','authority','cycle_authority','source_authority','confirmation'])
 def test_retained_weather_prepares_without_archive_reads_and_preserves_refusals(retained_weather,tmp_path,monkeypatch,failure):
     retained=retained_weather;owner=retained['owner'];native=retained['frozen'].to_dict()['native_forecast']
     c=intake(tmp_path,monkeypatch,native=native,source_overrides=dict(power_receipt=retained['receipt']))
@@ -222,21 +222,47 @@ def test_retained_weather_prepares_without_archive_reads_and_preserves_refusals(
             if failure=='source_authority':monkeypatch.setattr(owner.owner,'prepare',failed_prepare)
             else:monkeypatch.setattr(owner,'prepare_inputs',failed_prepare)
         return captured
+    import household.weather_originals as originals
+    confirm=originals.confirm_weather_publication
+    if failure=='confirmation':
+        def unavailable(*a,**kw):raise OSError('weather confirmation unavailable after commit')
+        monkeypatch.setattr(originals,'confirm_weather_publication',unavailable)
     result=consumer(c,session,capture,monkeypatch,publish_forecast=True)
     status=result['independent_forecast_preparation']['status']
     assert result['production_states_written'] is True
     if failure in ('authority','cycle_authority','source_authority'):
         assert status=='failed_after_source_publication' and session.prepared is None
     else:
-        assert status==('published' if failure is None else 'prepared')
-        assert session.prepared['weather_status']['available'] is (failure is None)
-        if failure is None:
+        available=failure in (None,'confirmation')
+        assert status==('published' if available else 'prepared')
+        assert session.prepared['weather_status']['available'] is available
+        if available:
             assert session.weather_evidence['schema']=='earthship-cycle-weather-original/v2'
             assert session.bundle['weather']==session.prepared['weather']
             from household.forecast_originals import read_original
             from household.state_publication import read_current
             current=read_current(c.store)
             assert read_original(c.store,current['forecast'])==session.prepared
+            if failure=='confirmation':
+                assert not (c.store/'weather-emissions').exists()
+                raw=(c.store/'current.json').read_bytes()
+                original_clock=c.now[0];c.now[0]+=timedelta(seconds=3)
+                monkeypatch.setattr(originals,'confirm_weather_publication',confirm)
+                assert session.publish(physical_state=current,store=c.store,maximum_store_bytes=16*1024**2)==current
+                assert (c.store/'current.json').read_bytes()==raw and owner.clock()>original_clock
+            from household.shared_weather_emissions import read_shared_weather_emission
+            from household.shared_weather_queue import SharedWeatherQueue
+            from weather_learning.shadow import ShadowStore
+            markers=list((c.store/'weather-emissions').glob('*.json'))
+            assert len(markers)==1
+            emission,published,original=read_shared_weather_emission(c.store,markers[0].stem)
+            assert published==current and original==session.weather_evidence
+            assert emission['confirmed_at']==owner.clock().isoformat()
+            assert emission['published_rows']
+            queue=SharedWeatherQueue(ShadowStore(tmp_path/'weather-outcomes'),c.store)
+            assert queue.register_shared(emission['emission_id'])
+            with queue.connect() as db:
+                assert db.execute('SELECT COUNT(*) FROM shared_weather_targets').fetchone()[0]==len(emission['score_rows'])
             from household.forecast_originals import replay_original
             assert replay_original(session.prepared,session._capture[0],weather_evidence=session.weather_evidence)['numerical_values_identical']
             # Both immutable bindings must remain guarded, including weather.

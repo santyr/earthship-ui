@@ -464,11 +464,20 @@ class ForecastIntakePreparation:
                 if owner is not None:owner.verify()
         check();bundle=original_bundle(self._prepared,self._capture[0],store=store)
         if not bundle['products'] and bundle.get('weather') is None:raise ValueError('capable independent forecast product required')
+        def confirm_weather(state):
+            # The existing weather queue requires its original target declaration,
+            # not merely proof that the whole state was read back. Use the actual
+            # confirmation clock; never backdate targets during recovery.
+            if bundle.get('weather') is not None:
+                from .weather_originals import confirm_weather_publication
+                confirm_weather_publication(state,store=store,now=self.clock().isoformat(),
+                    guard=check,maximum_store_bytes=maximum_store_bytes)
         current=read_current(store)
         if current is not None and current['forecast']==bundle:
             read_original(store,bundle);check()
             from .state_confirmation import confirm_committed_state
             confirm_committed_state(store,current,clock_now=self.clock,guard=check,maximum_store_bytes=maximum_store_bytes)
+            confirm_weather(current)
             return current
         policy,context,policy_guard=_advice_policy(store,now=self.clock().isoformat())
         advice_snapshot=None
@@ -497,10 +506,12 @@ class ForecastIntakePreparation:
                     physical_state_id=physical_state['state_id'],candidate_state=candidate,under_lock=True)
             self._candidate_state=candidate;self._advice_context=context;self._advice_forecast_snapshot=advice_snapshot
         try:
-            return publish_household_state(state,store=store,expected_current_id=physical_state['state_id'],guard=check,
+            committed=publish_household_state(state,store=store,expected_current_id=physical_state['state_id'],guard=check,
                 maximum_store_bytes=maximum_store_bytes,weather_evidence=self._weather_evidence,forecast_evidence=self._prepared,
                 advice_context=context,advice_baseline_enabled=self.baseline_advice,before_pointer=checkpoint,advice_forecast_snapshot=advice_snapshot,
                 confirm_publication=True,clock_now=self.clock)
+            confirm_weather(committed)
+            return committed
         except Exception:
             # A failure after the atomic swap must preserve the actual commit.
             # If the read itself refuses, propagate an explicitly unknown result
