@@ -2482,3 +2482,50 @@ this evidence. This closes the specific consecutive-publication regression,
 not long-term operation, resource capacity, learning, rollback, retention,
 scientific performance or full-plan acceptance. All observer/replay/cutover
 sessions started in this continuation are terminal.
+
+### Return-path qualification and later timing failure, 21:34 UTC
+
+The next continuation prepared an unselected c1fce16 forward-return stage at
+`shared-native-complete-c1fce16-20261103T212825Z/final`, deployment
+`13a29fff69ea22580ab0314d80c26c0e882ec92acf09b6bc04e38ec7ea7f2dec`.
+Its 585 sources match the selected source manifest; model/configuration and
+protected/native sources remain unchanged. It preserves 57 historical stages,
+including the current selection and prepared 5d70013 fallback. The actual
+changed-source verifier passed from fallback to return. Staging took 21.090 s.
+Family qualification waited until the serving writer stopped, then passed in
+17.661 s under the unchanged managed 256–512 MiB/24-task/90-second limits.
+Both activation contexts have exact predecessor bindings. The paired rehearsal
+helper passed its installed-byte/context check-only path; this is preparation,
+not a reverse/forward runtime rehearsal. No production selection changed.
+Evidence is the `forward-return/` directory and `rehearse-paired-switch.py` in
+`artifacts/shared-original-validation-rollout-20261103.local/`.
+
+The 21:30 scheduled cycle exposed a remaining failure. Capture succeeded with
+inputs retained at 21:30:08.027492. The writer started at 21:30:11 and exited
+one at 21:31:34. Its managed scope used 79.321 CPU seconds over 81.031 wall
+seconds, with 268.4 MiB peak memory. No limit was changed. The actual shared
+root advanced physical observations at 21:30:21.815451 while retaining the
+21:25 forecast; the opportunity checkpoint reached `preparing` at 21:30:40.837515
+but did not publish the new forecast. `THIRD_CYCLE_FAILURE.json` retains the
+bounded diagnostic facts. The file originally named THIRD_CYCLE_RESULT was
+the stale 21:25 result and is correctly retained as
+`STALE_RESULT_OBSERVED_AFTER_THIRD_CYCLE.json`.
+
+The terminal traceback identifies a separate reporting defect: the original
+80-second worker guard raised during `acknowledge_capture_ready` after consume
+had returned. This discarded its physical-publication/numerical-failure result
+and left last-result unchanged. Source now catches bounded acknowledgement
+errors at that post-consume boundary and adds `acknowledgement_failed` plus the
+exception type, preserving the returned result literally. It neither bypasses
+the acknowledgement guard nor claims the signal was removed. Missing/mismatched
+capture gating remains unchanged. Tests exercise actual elapsed-guard refusal,
+I/O and selection refusals, original physical and numerical status preservation,
+and absence of completed-native fallback. All 96 worker/dispatch checks passed
+in 4.13 s under managed 256–384 MiB/24-task/60-second limits with disk scratch.
+The initial focused check passed 24 tests before strengthening status assertions.
+
+This source fix is not deployed and does not resolve the numerical timing
+failure. The two confirmed cycles remain valid evidence, but sustained
+publication acceptance is reopened. The prepared rollback rehearsal was not
+started while investigating this newly observed failure. All preparation and
+test handles in this continuation are terminal. Full scope remains open.

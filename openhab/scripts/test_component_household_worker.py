@@ -135,7 +135,8 @@ def test_common_numerical_mode_requires_explicit_separate_retained_input_phase(c
 
 
 @pytest.mark.parametrize('phase',['missing','raw_only','different','ready','expired','claimed'])
-def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(cycle,monkeypatch,phase):
+@pytest.mark.parametrize('ack_failure',[None,'deadline','io','selection'])
+def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(cycle,monkeypatch,phase,ack_failure):
  worker,args,_=cycle
  import household.native_selection_reader as selected
  import household.forecast_opportunity as opportunities
@@ -155,7 +156,11 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
   return ready
  monkeypatch.setattr(opportunities,'read_capture_checkpoint',claimed)
  def acknowledge(**kw):
+  if phase in ('ready','expired','claimed') and ack_failure=='deadline':
+   monkeypatch.setattr(worker.time,'monotonic',lambda:float('inf'))
   kw['guard']()
+  if phase in ('ready','expired','claimed') and ack_failure in ('io','selection'):
+   raise (OSError if ack_failure=='io' else ValueError)('private failure details must not be exposed')
   return {'status':'acknowledged'}
  monkeypatch.setattr(opportunities,'acknowledge_capture_ready',acknowledge)
  monkeypatch.setattr(handoff,'read',lambda path:None if phase=='missing' else {'document':document})
@@ -173,13 +178,20 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
    bounded.setattr(worker.time,'monotonic',lambda:float('inf'))
    with pytest.raises(TimeoutError,match='publication opportunity elapsed'):kw['delivery_guard']()
   kw['delivery_guard']()
-  return None if phase=='expired' else {'status':'published_common'}
+  return None if phase=='expired' else dict(status='published_common',state_id='e'*64,
+   production_states_written=True,independent_forecast_preparation=dict(
+    status='failed_after_source_publication',forecast_published=False,reason='TimeoutError'))
  monkeypatch.setattr(source,'consume',consume)
  result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
   source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_independent_prepare=True,shared_common_prepare=True,
   shared_common_request_checkpoint='d'*64 if phase=='claimed' else None,shared_baseline_advice=True,shared_multiday_candidates=True,shared_extended_pv=True)
  assert calls==(['consume'] if phase in ('ready','expired','claimed') else [])
  assert result['status']==('published_common' if phase in ('ready','claimed') else 'awaiting_fresh_common_capture' if phase=='expired' else 'awaiting_completed_common_capture')
+ if phase in ('ready','expired','claimed') and ack_failure is not None:
+  assert result['capture_dispatch']==dict(status='acknowledgement_failed',reason={'deadline':'TimeoutError','io':'OSError','selection':'ValueError'}[ack_failure])
+ if phase in ('ready','claimed'):
+  assert result['state_id']=='e'*64 and result['production_states_written'] is True
+  assert result['independent_forecast_preparation']==dict(status='failed_after_source_publication',forecast_published=False,reason='TimeoutError')
  assert not args['view'].exists()
 
 

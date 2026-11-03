@@ -486,6 +486,8 @@
     "automatic_actuation": false,
     "evidence": "artifacts/shared-original-validation-rollout-20261103.local",
     "historical_entries_scope": "Other dated entries remain historical evidence, not current selection claims.",
-    "valid_prior_publication_proof": "artifacts/shared-original-validation-rollout-20261103.local/VALID_PRIOR_PUBLICATION_PROOF.json"
+    "valid_prior_publication_proof": "artifacts/shared-original-validation-rollout-20261103.local/VALID_PRIOR_PUBLICATION_PROOF.json",
+    "sustained_publication_verified": false,
+    "later_publication_failure_evidence": "artifacts/shared-original-validation-rollout-20261103.local/THIRD_CYCLE_FAILURE.json"
   }
 }
