@@ -1669,8 +1669,14 @@ Source, tests, private runtime and unselected operational status are separated i
   independently replay the actual energy values. Preserve captured weather
   originals and no-actuation authority; keep synthetic admission/source fixtures
   distinct from live qualification.
-- [ ] Complete final frozen-source regression, genuine current-source full and
-  partial qualification, actual worker/service integration, general specialist
+- [x] Freeze signed source `5070035`; preserve all 3,100 source-file bytes while
+  correcting only the disposable checkout's inherited writable modes. Pass 122
+  custody/worker/checkpoint checks, 50 cold capture/publication checks, 15 cold
+  thermal/recovery checks and four cold coupled/publication checks in separate
+  unchanged bounded jobs. Seal exact logs, source identities and the unchanged
+  main index/live selectors; retain all earlier refusals separately.
+- [ ] Complete genuine current-source full and partial qualification, actual
+  worker/service integration, general specialist
   localization and coherent common conditioning. Preserve selected extended
   products, advice/projections and original family/retraining/triggers; finish
   retention, rollback, retirement and the entire original revision-4 scope.
