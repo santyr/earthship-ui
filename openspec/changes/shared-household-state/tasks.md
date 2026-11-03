@@ -1655,3 +1655,22 @@ Source, tests, private runtime and unselected operational status are separated i
   products/advice/projections and retraining/source-family/trigger ownership,
   finish operational retention/rollback/retirement and every original acceptance
   criterion. Earlier composite full-scope gates remain open.
+
+## Common capture with initially absent thermal geometry
+
+- [x] Reproduce the all-domain abort for an initially absent prepared thermal
+  geometry. Localize only this exact file's initial absence; preserve failures
+  for corrupt/unreadable geometry, missing dependencies, mid-read removal and
+  common source/resource/clock refusals.
+- [x] Reuse the genuine detached common acquisition's forcing without a second
+  query/archive selection. Keep selected-site/custody/equal-forcing checks and
+  version absent thermal inputs through the existing v2 contract.
+- [x] Publish capable PV/load/storage with explicit thermal unavailability and
+  independently replay the actual energy values. Preserve captured weather
+  originals and no-actuation authority; keep synthetic admission/source fixtures
+  distinct from live qualification.
+- [ ] Complete final frozen-source regression, genuine current-source full and
+  partial qualification, actual worker/service integration, general specialist
+  localization and coherent common conditioning. Preserve selected extended
+  products, advice/projections and original family/retraining/triggers; finish
+  retention, rollback, retirement and the entire original revision-4 scope.

@@ -282,3 +282,40 @@ its original source. Normal specialist/geometry absence, coherent common weather
 conditioning, extended products/advice/projections, source-family/retraining and
 trigger migration, operational retention, rollback and producer retirement remain
 required before the full operational change and original plan can be complete.
+
+## Localize an initially absent prepared thermal geometry
+
+The production capture API previously required the prepared thermal geometry
+before acquiring any common inputs. A focused failing test reproduced that one
+normal thermal-domain gap preventing physical/energy/weather capture.
+
+Initial absence of the exact issue geometry now omits thermal inputs while
+retaining the original common history, measured points and weather forcing. An
+existing geometry still passes the complete original reader. Unreadable or
+invalid geometry, missing dependencies, a file disappearing during its read,
+and sticky common/source/resource refusals remain fatal. Neither a new query nor
+a new archive selection is used to compensate for missing geometry.
+
+The selected-input adapter accepts only an actual detached
+`RetainedThermalCollection` for this forcing reuse, rechecks its original custody
+and selected site, and checks equality with any complete thermal forcing. The
+existing v2 intake represents absent thermal inputs explicitly. This also fixes
+its binding method's erroneous object-only JSON decode of a null reference.
+
+The real energy kernels publish PV/load/storage while the thermal status names
+`selected_thermal_inputs_unavailable`; no thermal trajectory is invented.
+Independent cold-cache numerical replay reproduces that partial graph exactly.
+Weather retention also supports this explicit absent-thermal representation.
+These checks use synthetic source/model admission fixtures; they are not physical
+or deployed qualification. The previous full genuine graph report remains tied
+to its original source and has not been relabelled as evidence for this change.
+
+Retained development evidence is under
+`artifacts/shared-common-geometry-localization-20261103T0509.local/`.
+The first 48-case capture/publication group and 112-case boundary/worker group
+passed, plus the independent partial numerical replay. Preserve the initial
+failures, combined-group managed timeout and correctly refused concurrent source
+edit separately; final frozen-source checks are recorded after their terminal
+results. Source, model, runtime selection, timers and physical equipment were not
+changed in production. General missing-specialist localization, coherent common
+conditioning and every remaining operational/release/full-plan gate stay open.

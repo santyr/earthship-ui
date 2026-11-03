@@ -102,10 +102,13 @@ def test_failed_lease_cannot_leave_validated_decoding_in_next_opportunity(tmp_pa
     with custody.retained_input_reads():assert read_forecast_inputs(c.store,reference) is not first
 
 
-def test_weather_parent_is_retained_once_without_later_archive_reads(tmp_path,monkeypatch,cycle):
+@pytest.mark.parametrize('thermal_capture',[False,True])
+def test_weather_parent_is_retained_once_without_later_archive_reads(tmp_path,monkeypatch,cycle,thermal_capture):
     c=intake(tmp_path,monkeypatch,native=cycle.arguments['native_forecast'])
     cycle.owner.clock=c.args['clock_now']
-    frozen,reference,weather=capture_forecast_inputs(c.item,**(c.args|dict(weather_owner=cycle.owner)))
+    frozen,reference,weather=capture_forecast_inputs(c.item,**(c.args|dict(weather_owner=cycle.owner,thermal_capture=thermal_capture)))
+    assert frozen.to_dict()['schema']==f'earthship-frozen-forecast-intake/v{2 if thermal_capture else 1}'
+    if thermal_capture:assert frozen.to_dict()['thermal_retention'] is None
     assert cycle.calls==[] and frozen.to_dict()['native_forecast']==dict(origin=c.origin.isoformat(),forecast_sha256=c.args['native_forecast']['forecast_sha256'])
     assert b'source_originals' not in frozen.content
     def forbidden(*a,**kw):pytest.fail('later archive selection or read')
