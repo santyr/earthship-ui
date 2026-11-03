@@ -2169,3 +2169,9 @@ Scope, exact evidence and remaining gates:
   generic independent confirmations in daily PV scoring; qualify regressions.
 - [ ] Resolve the installed daily PV scorer's intermittent ValueError with
   observed evidence; complete frozen consumer selection and ordinary operation.
+
+- [x] Cold-qualify and select the independent-compatible daily PV scorer, retain
+  old-score replay and all 46 affected regressions, and increase only its memory
+  allocation to 768 MiB based on the actual failed scope's 512 MiB peak.
+- [ ] Observe the next normal daily PV scorer run on release 28c10a5; keep the
+  independent writer, energy scorer/UI, capacity, rollback and full-plan gates open.
