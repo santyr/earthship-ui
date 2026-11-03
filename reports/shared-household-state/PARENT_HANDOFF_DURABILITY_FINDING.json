@@ -1,0 +1,13 @@
+{
+  "schema": "earthship-common-parent-handoff-durability-finding/v1",
+  "qualified_core_revision": "e2216606387851ac866ed56c3dfb2318381e938f",
+  "scope": "real kernels with synthetic original-source custody; injected post-handoff boundary, not process SIGKILL",
+  "test_sha256": "c027abf4112fec1503664b9047a1a9e587b1a5a97988d7669a49e71b6e253faa",
+  "log_sha256": "7fe5439ca8fb251912f29927ef82a2b05f704fcfbc76c9d88c98a64f46af7d8e",
+  "observed": "thermal-result-original/v1 preserves output and capture hash but omits the derived weather parent before the combined root commit",
+  "required": "retain the complete derived parent and original weather-input dependency in the early handoff, preserving legacy payload replay",
+  "genuine_complete_root_replay_passed": true,
+  "post_handoff_recovery_qualified": false,
+  "production_selected": false,
+  "full_revision_4_complete": false
+}

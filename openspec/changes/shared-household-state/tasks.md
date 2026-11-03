@@ -1766,11 +1766,11 @@ Source, tests, private runtime and unselected operational status are separated i
   custody/selection and five coupled-thermal/recovery checks in separate jobs
   under the original limits. Retain source qualification and thermal supplement
   with literal log digests; keep genuine timing and operational claims open.
-- [ ] Bind an explicit versioned derived weather parent into the common thermal
+- [x] Bind an explicit versioned derived weather parent into the common thermal
   rollout and independent replay, with actual postissue computation clocks.
-  Do not disguise newly computed points as an already-published preissue v2
-  thermal context. Qualify genuine initial-source expiry and whole-worker timing
-  before selection. Preserve all remaining original revision-4 gates.
+  Verify genuine common-input temperature parity and thermal-source expiry in
+  a private API run; newly computed points remain distinct from already-issued
+  preissue v2 contexts. Whole-worker timing/selection gates remain open below.
 
 ## Derived common weather parent in the existing thermal owner
 
@@ -1798,3 +1798,39 @@ Source, tests, private runtime and unselected operational status are separated i
   source-family/retraining propagation, then rollback/retirement and every
   original S00–S22 / Q01–Q34 / G0–G7 / H01–H06 requirement. This source work
   does not qualify scientific improvement, physical effects or deployment.
+
+## Genuine common weather-to-thermal issue
+
+- [x] Package signed integration `fe8bff1` with the exact qualified `e221660`
+  application sources. Retain the historical weather timer only as original
+  model-admission metadata; do not install it. Verify all 3,113 package hashes,
+  eight genuine weather models, the original PV artifact/native constructor
+  and original retained decoder custody without new model admission.
+- [x] Preserve two private driver refusals outside the unchanged acquisition
+  window, both before acquisition/inference/checkpoint creation. Move only the
+  private driver's real-clock wait after imports; do not widen production gates.
+- [x] Capture genuine `07:35:15 UTC` inputs before issue: raw history 5.675 s,
+  physical phase 2.495 s under their original ten-second leases; checkpoint
+  recorded at `07:35:08.287354`. Observe zero forecast-kernel calls with an
+  actual monitor control, preserving source, model and clock guards.
+- [x] Compute the prefix at `07:35:19.258608`, execute one original thermal
+  rollout, and hand off thermal at `07:35:28.087060` with 27.239386 s remaining
+  on its required initial receipts. Verify all 25 consumed temperature points
+  exactly match the completed selected weather. Keep unrelated energy-fact
+  eligibility at the original issue rather than inventing a global expiry.
+- [x] Publish the complete private weather/load/PV/storage/thermal graph in
+  60.845 s under unchanged source/job bounds. Independently replay all numerical
+  values in 32.488 s with original clocks and store bytes unchanged. The actual
+  selected UI parser accepts this private state; no live selection or rendering
+  claim follows from that parser check.
+- [x] Reproduce missing derived-parent custody with a real-kernel synthetic
+  source test interrupted after the durable thermal handoff and before sibling
+  work. The v1 handoff payload retains output/capture hash but no weather parent;
+  retain the failing regression and exact log separately from the successful
+  genuine full-root qualification. This is an injected boundary, not SIGKILL.
+- [ ] Retain complete derived-parent custody and original weather-input
+  dependencies in the early thermal handoff; preserve old payload readers and
+  qualify post-handoff interruption/replay. Complete actual whole-worker/service and
+  refusal/recovery qualification, active extended products/advice/projections,
+  source-family/retraining/trigger propagation, retention, paired rollback,
+  retirement and every original revision-4 requirement before closure.
