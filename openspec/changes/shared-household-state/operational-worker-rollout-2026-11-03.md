@@ -2246,3 +2246,40 @@ producer audit again found no references in6698 retained files /1483013300
 bytes. At20:31:14 its guarded source-only handoff was running. Completion and
 subsequent scheduled publication remain to be checked. Retry counters, models,
 resource ceilings, source clocks and equipment authority were not changed.
+
+### Capture-reuse paired rollout selected, 20:34–20:35 UTC
+
+The existing paired-cutover process completed successfully at20:34:27.965561Z.
+Selected stage is shared-native-complete-5d70013-20261103T201544Z/final,
+deployment1a5a91cc09c3f596d855bd630dcdc36442d92736a1d911dc530e4907b924091e.
+The same-model source-only activation and writer selection are recorded in
+shared-capture-reuse-rollout-20261103.local/writer-rollout-v2/ACTIVATION.json
+and SOURCE_ACTIVATION_READBACK.json. Actual reverse fallback remains unexercised.
+A nonblocking stack snapshot during the long activation showed historical
+score-dispatch source verification in effective-family readback; this was not a
+stuck process and no duplicate activation was started.
+
+At20:34:53 the inactive learner/controller source paths were moved from58e50b1
+to the matching immutable5d70013 release. Exact before/after service settings
+are retained under lifecycle-selection/. Only source paths changed; no fit was
+started and the native retained retry allowance was not reset.
+
+Independent effective-selection readback at20:35:17 matched the selected stage.
+Forecast timer, writer path, preparer timer and six-hour learner timer are active.
+The activation owner b7a4c1b849a8450ea102e3db674a45d7 is inactive/MainPID0 with
+Result=success. activation-retry.json still records attempts=2. This confirms
+selection/restoration, not fresh publication or normal model activation.
+
+A bounded read-only observer is running as tool session12037. It watches two
+natural post-activation writer invocations and checks their confirmed shared
+forecast records. Its deadline is780 seconds from launch, allowing the next
+20:39:18 capture and the following scheduled opportunity; no forecast is
+manually started. Preserve and poll this handle until terminal. No missing
+writer event may be interpreted as a successful capture. First natural capture,
+consecutive valid-prior publication and remaining full-plan gates remain open.
+
+The host /tmp is tmpfs; read-only inventory found about1.4GiB of pytest scratch
+files there, consistent with a likely contributor to the pool's1.50GB shmem
+charge. File ownership of that charge is not proven by directory sizes. Nothing
+was removed. Further managed test runs should explicitly use an owned disk-backed
+scratch directory to avoid adding retained test files to the RAM-backed pool.
