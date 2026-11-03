@@ -2364,5 +2364,7 @@ Scope, exact evidence and remaining gates:
   894d59b9, independently verify the selected native family and exact legacy
   writer/path, and verify its natural 22:40 publication using its original
   component/weather/advice confirmations plus OpenHAB and live UI readbacks.
-- [ ] Complete the already-running forward return to f78624f deployment
-  5dbfa4df and verify a subsequent naturally confirmed shared publication.
+- [x] Complete the forward return to f78624f deployment 5dbfa4df and verify
+  the naturally confirmed 22:55 shared publication, OpenHAB projection and live
+  UI readback. Record the missed 22:50 capture and actual no-forecast availability
+  sample during recovery; do not claim an uninterrupted handoff.
