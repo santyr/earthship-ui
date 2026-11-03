@@ -1,0 +1,165 @@
+"""Phase integration with real raw query custody, synthetic model admission."""
+from datetime import datetime,timedelta,timezone
+from pathlib import Path
+from types import SimpleNamespace
+from contextlib import contextmanager
+import pytest
+from household.codec import canonical
+from test_household_shared_thermal_collection import backend_fixture
+
+
+@pytest.fixture
+def case(tmp_path,monkeypatch):
+    import household.source_handoff_worker as api
+    import household.source_handoff as handoff
+    import native_thermal_live as live
+    import native_model_serving_receipt as serving
+    import thermal_model.capture_guard as locks
+    import native_thermal_forecast as forecasts
+    from test_household_cycle_sources import config
+    issue=datetime(2026,11,3,3,30,15,tzinfo=timezone.utc);now=[issue-timedelta(seconds=49)];events=[]
+    early=tmp_path/'early';early.mkdir()
+    adapter,backend,requests,query=backend_fixture(early,monkeypatch,at=now[0])
+    def collect(**kw):
+        assert kw==dict(issue=issue,known_at=now[0]);backend.calls+=1;backend.budget.remaining()
+        return dict(native_source_paths={role:str(query) for role in ('air','mass','outdoor')},
+            current={'mass':{'value':99}},forecast={'origin':issue.isoformat()})
+    backend.collect=collect
+    stage=tmp_path/'stage';stage.mkdir(mode=0o700)
+    settings=stage/'forecast.json';settings.write_bytes(canonical({'synthetic':'original settings'}));settings.chmod(0o600)
+    body=config(stage);body['forecast_config']=str(settings)
+    path=stage/'cycle.json';path.write_bytes(canonical(body));path.chmod(0o600)
+    evidence=tmp_path/'evidence';evidence.mkdir(mode=0o700)
+    runtime_settings=dict(shared_lock=str(tmp_path/'native.lock'),evidence_directory=str(evidence),artifact_sha256='a'*64)
+    model=SimpleNamespace(candidate={'fit':{'sensor_epochs':{'outdoor':backend.epochs['outdoor']}}});geometry=object()
+    monkeypatch.setattr(live,'load_settings',lambda path:runtime_settings)
+    monkeypatch.setattr(serving,'load_serving_selection',lambda *a,**kw:kw['guard']() or None)
+    monkeypatch.setattr(serving,'read_serving_model',lambda *a,**kw:model)
+    monkeypatch.setattr(live,'read_geometry',lambda *a,**kw:geometry)
+    monkeypatch.setattr(live,'make_forecast_backend',lambda *a,**kw:backend)
+    monkeypatch.setattr(live,'_read_monitoring_report',lambda *a:None)
+    class Lock:
+        def __init__(self,path):pass
+        def __enter__(self):events.append('lock');return self
+        def verify(self):pass
+        def __exit__(self,*a):events.append('unlock')
+    monkeypatch.setattr(locks,'SharedScoreLock',Lock)
+    def sleep(seconds):now[0]+=timedelta(seconds=seconds)
+    monkeypatch.setattr(api.time,'sleep',sleep)
+    original=api.collect_common_thermal
+    def detached(**kw):
+        result=original(**kw);backend.budget.deadline=backend.budget.clock()-1;return result
+    monkeypatch.setattr(api,'collect_common_thermal',detached)
+    sources=dict(power_receipt=dict(snapshot=dict(code_revision='c'*40,domains={'energy':{'inverter_output_w':{
+        'value':1000,'evidence':{'valid_until':(issue+timedelta(seconds=10)).isoformat()}}}}),runtime_manifest={'synthetic':'d'*64}))
+    def physical(**kw):
+        kw['guard']();kw['points'].verify(guard=kw['guard'])
+        assert now[0]==issue-timedelta(seconds=15) and backend.budget.deadline<backend.budget.clock()
+        assert backend.calls==1 and events[-1]=='unlock';events.append('physical');return sources
+    monkeypatch.setattr(api,'collect_selected_physical',physical)
+    document={'handoff_id':'a'*64};item={'document':document}
+    def retain(result,**kw):
+        kw['guard']();assert result['originals'] is sources;events.append('handoff')
+    monkeypatch.setattr(handoff,'retain_collection',retain)
+    monkeypatch.setattr(api,'read',lambda path:item)
+    @contextmanager
+    def lease(value):
+        assert value is item;events.append('lease');yield;events.append('unlease')
+    monkeypatch.setattr(api,'lease',lease)
+    frozen=SimpleNamespace(to_dict=lambda:{'inputs_id':'e'*64});reference={'original':'retention'}
+    def capture(value,**kw):
+        kw['guard']();assert value is item and kw['thermal_sources']['model'] is model
+        assert kw['thermal_sources']['inputs']['current']['mass']['value']==99
+        assert kw['thermal_sources']['inputs']['forecast']['origin']==issue.isoformat()
+        kw['selection_context'].update(weather_owner=None,component_owner=None,verify_bindings=lambda:None)
+        events.append('capture');return frozen,reference,None
+    monkeypatch.setattr(api,'capture_selected_inputs',capture)
+    class Session:
+        def __init__(self,**kw):pass
+        def adopt(self,value,**kw):assert value==(frozen,reference,None);events.append('adopt')
+        def retain_capture(self,**kw):kw['guard']();events.append('checkpoint')
+    monkeypatch.setattr(api,'ForecastIntakePreparation',Session)
+    monkeypatch.setattr(forecasts,'_numeric',lambda *a,**kw:pytest.fail('capture ran a forecast'))
+    args=dict(selected={'stage':str(stage),'deployment_sha256':'f'*64},profile_path=tmp_path/'profile.json',profile_sha256='b'*64,
+        weather_config=None,conditioning_selection=None,producer_revision='b'*40,store=tmp_path/'shared',handoff_store=tmp_path/'handoff',
+        maximum_store_bytes=16*1024**2,publication_owner=object(),clock_now=lambda:now[0],guard=lambda:None)
+    return SimpleNamespace(api=api,args=args,issue=issue,now=now,events=events,backend=backend,sources=sources,settings=settings)
+
+
+def test_capture_phase_detaches_original_budget_and_retains_only_inputs(case):
+    result=case.api.capture_common_opportunity(**case.args)
+    assert result['status']=='common_forecast_inputs_captured' and result['models_executed'] is False
+    assert result['production_states_written'] is False and result['input_retention']=={'original':'retention'}
+    assert case.events==['lock','unlock','physical','handoff','lease','capture','adopt','checkpoint','unlease']
+    assert case.backend.calls==1 and not (case.args['store']/'current.json').exists()
+
+
+@pytest.mark.parametrize('offset',[-53,-45])
+def test_outside_original_preissue_window_cannot_acquire(case,offset):
+    case.now[0]=case.issue+timedelta(seconds=offset)
+    with pytest.raises(ValueError,match='preissue acquisition window'):case.api.capture_common_opportunity(**case.args)
+    assert case.events==[] and case.backend.calls==0
+
+
+def test_late_power_expiring_before_issue_cannot_become_captured_intake(case):
+    case.sources['power_receipt']['snapshot']['domains']['energy']['inverter_output_w']['evidence']['valid_until']=case.issue.isoformat()
+    with pytest.raises(ValueError,match='late inverter evidence'):case.api.capture_common_opportunity(**case.args)
+    assert 'handoff' not in case.events and 'checkpoint' not in case.events
+
+
+def test_source_configuration_changed_after_query_cannot_reach_late_collection(case,monkeypatch):
+    def sleep(seconds):
+        case.now[0]+=timedelta(seconds=seconds);case.settings.write_bytes(b'changed original settings')
+    monkeypatch.setattr(case.api.time,'sleep',sleep)
+    with pytest.raises(ValueError,match='capture configuration changed'):case.api.capture_common_opportunity(**case.args)
+    assert case.backend.calls==1 and 'physical' not in case.events and 'checkpoint' not in case.events
+
+
+def test_runtime_drift_during_capture_cannot_be_recorded_as_one_release(case,monkeypatch,tmp_path):
+    from hashlib import sha256
+    import weather_learning.production_pv_runtime as runtime
+    source=tmp_path/'runtime.py';source.write_bytes(b'original runtime');source.chmod(0o644)
+    monkeypatch.setattr(runtime,'ROOT',tmp_path)
+    monkeypatch.setattr(runtime,'runtime_manifest',lambda:{'runtime.py':sha256(source.read_bytes()).hexdigest()})
+    def sleep(seconds):
+        case.now[0]+=timedelta(seconds=seconds);source.write_bytes(b'changed runtime')
+    monkeypatch.setattr(case.api.time,'sleep',sleep)
+    with pytest.raises(ValueError,match='runtime|source files changed'):case.api.capture_common_opportunity(**case.args)
+    assert 'physical' not in case.events and 'checkpoint' not in case.events
+
+
+@pytest.mark.parametrize('phase',['captured','preparing','prepared'])
+def test_existing_same_issue_never_reacquires_or_replaces_unknown_started_inputs(case,monkeypatch,phase):
+    import household.forecast_opportunity as opportunity
+    import household.weather_originals as originals
+    document={'producer':case.args['selected'],'handoff_id':'a'*64,'sources':{'issue':case.issue.isoformat()}}
+    frozen=SimpleNamespace(to_dict=lambda:{'inputs_id':'e'*64,'handoff':document})
+    checkpoint={'phase':phase,'input_retention':{'original':'existing receipt'}}
+    monkeypatch.setattr(opportunity,'read_head',lambda store:('f'*64,checkpoint))
+    monkeypatch.setattr(originals,'read_forecast_inputs',lambda *a:frozen)
+    monkeypatch.setattr(opportunity,'read_for_input',lambda store,value:('f'*64,checkpoint,frozen))
+    result=case.api.capture_common_opportunity(**case.args)
+    assert result['status']=='common_forecast_inputs_already_captured'
+    assert result['input_retention']==checkpoint['input_retention']
+    assert case.backend.calls==0 and case.events==[]
+
+
+def test_optional_weather_absence_keeps_original_raw_capture(case,monkeypatch):
+    import thermal_weather_source as weather
+    case.args['conditioning_selection']=case.settings.parent/'missing-selection.json'
+    monkeypatch.setattr(weather,'collect_context',lambda **kw:(_ for _ in ()).throw(ValueError('optional original context unavailable')))
+    result=case.api.capture_common_opportunity(**case.args)
+    assert result['status']=='common_forecast_inputs_captured' and case.backend.calls==1
+
+
+def test_optional_weather_cannot_absorb_one_shot_shared_guard_failure(case,monkeypatch):
+    import thermal_weather_source as weather
+    case.args['conditioning_selection']=case.settings.parent/'selection.json';armed=[False]
+    error=ValueError('original shared source guard refused')
+    def guard():
+        if armed[0]:armed[0]=False;raise error
+    case.args['guard']=guard
+    def context(**kw):armed[0]=True;kw['guard']()
+    monkeypatch.setattr(weather,'collect_context',context)
+    with pytest.raises(ValueError) as caught:case.api.capture_common_opportunity(**case.args)
+    assert caught.value is error and 'physical' not in case.events and 'checkpoint' not in case.events
