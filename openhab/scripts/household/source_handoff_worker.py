@@ -1181,8 +1181,9 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                             marker=preparation.retain_multiday(committed,store=shared_state_store)
                             result['shared_state']['multiday_candidate']=dict(status='retained',
                                 **{k:marker[k] for k in ('candidate_id','retention_id','available_at','available_while_fresh','operationally_selected')})
-                        except (OSError,ValueError,TimeoutError,KeyError,TypeError):
-                            result['shared_state']['multiday_candidate']=dict(status='unavailable',reason='original_multiday_candidate_retention_refused',operationally_selected=False)
+                        except (OSError,ValueError,TimeoutError,KeyError,TypeError) as error:
+                            result['shared_state']['multiday_candidate']=dict(status='unavailable',reason='original_multiday_candidate_retention_refused',
+                                failure=_preparation_failure(error,'multiday_retention'),operationally_selected=False)
             except Exception as error:
                 # Physical publication is already confirmed. A later numerical
                 # refusal cannot relabel it as absent or emit an unsafe bundle.
