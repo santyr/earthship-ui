@@ -181,3 +181,24 @@ phase, driver and staged cases passed, including an explicit expired-inner-guard
 test. This is an efficiency change; original scientific functions, query budgets,
 input lifetimes, issue deadline and retry policy remain unchanged. Fresh genuine
 qualification remains required for the follow-up.
+
+The next complete cold package `9ebc6b7` passed its original constructors and
+four coupled/publication cases. Genuine 04:05:15 UTC capture progressed through
+segmented binding and frozen thermal input construction, then refused the
+unchanged issue boundary at final dependency validation (04:05:15.639063).
+Again, no captured checkpoint, public state or numerical call was produced;
+the positive control passed. Evidence remains under
+`artifacts/shared-common-coordinator-reuse-20261103T0400.local/`.
+
+Weather/PV constructors and native calendar selection were still happening
+after late power. The source now resolves those original owners once before raw
+acquisition and passes an immutable, argument-bound selection into late capture.
+Original stage/cycle/configuration, archive/site, model/expiry and source checks
+are unchanged. This avoids another selection or constructor pass while leaving
+late physical collection and all original clocks/windows unchanged. Its binding
+callback retains the original byte-custody semantics, so numerical preparation
+can continue after issue; it does not acquire a capture-only time restriction.
+The 100-case phase/process/worker group and 49 real intake/preparation cases pass,
+including a real early-owner case that forbids reselection and another forcing
+archive lookup. New cold/genuine qualification and the full remaining operational
+and acceptance scope are still required.

@@ -88,8 +88,10 @@ def test_common_raw_collection_refuses_expired_outer_lease_before_query(tmp_path
     assert backend.calls==0
 
 
-def test_selected_intake_reuses_collected_forcing_without_an_archive_selection(source_context,monkeypatch):
-    from household.source_handoff_worker import capture_selected_inputs
+@pytest.mark.parametrize('early_owners',[False,True])
+def test_selected_intake_reuses_collected_forcing_without_an_archive_selection(source_context,monkeypatch,early_owners):
+    from household.source_handoff_worker import capture_selected_inputs,select_capture_inputs
+    import household.source_handoff_worker as api
     from weather_learning.config import Site
     import weather_learning.native_backend as backend
     import weather_learning.native_forecast as forecasts
@@ -97,11 +99,18 @@ def test_selected_intake_reuses_collected_forcing_without_an_archive_selection(s
     monkeypatch.setattr(backend,'native_source',lambda value:(c[3]/'archive',Site(**c[1]['forecast']['site'])))
     def duplicate(*a,**kw):pytest.fail('selected common intake selected a second native forcing')
     monkeypatch.setattr(forecasts,'load_native_forecast',duplicate)
+    owners=None
+    if early_owners:
+        owners=select_capture_inputs(selected=common.document['producer'],origin=ISSUE,
+            profile_path=c[3]/'missing-profile.json',profile_sha256='a'*64,weather_config=None,
+            clock_now=common.args['clock_now'],guard=lambda:None)
+        monkeypatch.setattr(api,'select_capture_inputs',duplicate)
+        monkeypatch.setattr(backend,'native_source',duplicate)
     selections={}
     frozen,ref,weather=capture_selected_inputs(common.item,selected=common.document['producer'],
         profile_path=c[3]/'missing-profile.json',profile_sha256='a'*64,weather_config=None,
         producer_revision=common.args['producer_revision'],store=common.store,maximum_store_bytes=16*1024**2,
-        clock_now=common.args['clock_now'],guard=lambda:None,selection_context=selections,thermal_sources=source)
+        clock_now=common.args['clock_now'],guard=lambda:None,selection_context=selections,thermal_sources=source,preselected=owners)
     assert frozen.to_dict()['native_forecast']==c[1]['forecast']
     assert frozen.to_dict()['thermal_retention'] is not None
     assert selections['weather_owner'] is None and selections['component_owner'] is None

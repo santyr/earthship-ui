@@ -557,6 +557,8 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
     from household_cycle import publication_temperature_reads
     from .weather_originals import retained_input_reads
     with publication_temperature_reads(check):
+        owners=select_capture_inputs(selected=selected,origin=issue,profile_path=profile_path,profile_sha256=profile_sha256,
+            weather_config=weather_config,clock_now=clock_now,guard=check)
         with SharedScoreLock(settings['shared_lock']) as lock:
             def early():
                 lock.verify();left=check()
@@ -600,7 +602,7 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
         with lease(item),retained_input_reads():
             captured=capture_selected_inputs(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
                 weather_config=weather_config,producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,
-                clock_now=clock_now,guard=check,selection_context=selections,thermal_sources=thermal)
+                clock_now=clock_now,guard=check,selection_context=selections,thermal_sources=thermal,preselected=owners)
             session=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock_now)
             session.adopt(captured,**selections);session.retain_capture(store=store,maximum_store_bytes=maximum_store_bytes,guard=check)
         check()
@@ -618,13 +620,20 @@ def _thermal_sources(value):
     return value
 
 
-def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_config,producer_revision,
-                            store,maximum_store_bytes,clock_now,guard,selection_context=None,thermal_sources=None):
-    """Resolve the existing native archive and specialist owners before issue.
+class _CaptureSelections:
+    __slots__=('key','root','site','weather_owner','component_owner','calendar','verify_bindings')
+    def __init__(self,*a,**kw):raise TypeError('capture selections come from the original selected owners')
+    def __setattr__(self,*a):raise AttributeError('immutable capture selections')
 
-    This is called only by the existing writer under the intake lease. Optional
-    specialist absence is frozen explicitly; no provider call or model runs.
-    """
+
+def _capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config):
+    from .codec import canonical
+    return canonical(dict(selected=selected,origin=origin.isoformat(),profile_path=str(profile_path),
+        profile_sha256=profile_sha256,weather_config=None if weather_config is None else str(weather_config)))
+
+
+def select_capture_inputs(*,selected,origin,profile_path,profile_sha256,weather_config,clock_now,guard):
+    """Resolve existing owners once before acquisition; no inference or source fetch."""
     from pathlib import Path
     from hashlib import sha256
     from .codec import loads
@@ -632,20 +641,15 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
     from .cycle_weather import CycleWeather
     from weather_learning.production_pv_runtime import ComponentOwner
     from weather_learning.native_backend import native_source
-    from weather_learning.archive import Archive
-    from weather_learning.native_forecast import load_native_forecast
     from site_daylight import read_selected_calendar_window
     from zoneinfo import ZoneInfo
-    if item['document']['producer']!=selected:raise ValueError('same selected intake producer required')
-    origin=clock(item['document']['sources']['issue'])
     bindings={}
     def original(path,maximum):
         path=Path(path);raw=_private_file(path,maximum);bindings[path]=(raw,maximum);return loads(raw[0])
     def verify_bindings():
         if any(_private_file(p,maximum)!=raw for p,(raw,maximum) in bindings.items()):raise ValueError('selected intake configuration changed')
     def continuous_guard():
-        guard();unchanged(item)
-        verify_bindings()
+        guard();verify_bindings()
     def check():
         continuous_guard()
         if clock(clock_now().isoformat())>origin:raise ValueError('selected intake capture completed after issue')
@@ -669,18 +673,6 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
     component_owner=None
     try:component_owner=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock_now,guard=continuous_guard)
     except (OSError,ValueError,TimeoutError):check()
-    check();_thermal_sources(thermal_sources)
-    if thermal_sources is None:
-        native=load_native_forecast(Archive.open_readonly(root),origin=origin,available_by=clock_now(),horizon_hours=24,site=site)
-    else:
-        # The common collector already selected this literal forcing at the
-        # temperature-history cutoff. A second archive read could select newer
-        # weather and detach PV/weather from the raw thermal parents.
-        from .codec import canonical
-        native=loads(canonical(thermal_sources['inputs']['forecast']))
-        if native['site']!=dict(latitude=site.latitude,longitude=site.longitude,timezone=site.timezone):
-            raise ValueError('same original native forcing site required')
-    if native is None:raise ValueError('original native archive forcing unavailable')
     calendar=None
     if component_owner is not None:
         zone=ZoneInfo(site.timezone);day=origin.astimezone(zone).date();end=(origin+timedelta(hours=24)).astimezone(zone).date()
@@ -690,12 +682,47 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
                 expected_site=dict(latitude=site.latitude,longitude=site.longitude,altitude_m=None))
         except (OSError,ValueError,TimeoutError):check()
     check()
-    result=capture_forecast_inputs(item,native_forecast=native,weather_owner=weather_owner,component_owner=component_owner,calendar=calendar,
-        producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,clock_now=clock_now,guard=check,
-        thermal_sources=thermal_sources)
+    result=object.__new__(_CaptureSelections)
+    for name,value in dict(key=_capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config),
+            root=root,site=site,weather_owner=weather_owner,component_owner=component_owner,calendar=calendar,
+            verify_bindings=verify_bindings).items():object.__setattr__(result,name,value)
+    return result
+
+
+def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_config,producer_revision,
+                            store,maximum_store_bytes,clock_now,guard,selection_context=None,thermal_sources=None,preselected=None):
+    """Freeze one selected owner set and the original forcing before issue."""
+    from .codec import canonical,loads
+    from weather_learning.archive import Archive
+    from weather_learning.native_forecast import load_native_forecast
+    if item['document']['producer']!=selected:raise ValueError('same selected intake producer required')
+    origin=clock(item['document']['sources']['issue'])
+    def original_guard():guard();unchanged(item)
+    owners=preselected
+    if owners is None:
+        owners=select_capture_inputs(selected=selected,origin=origin,profile_path=profile_path,profile_sha256=profile_sha256,
+            weather_config=weather_config,clock_now=clock_now,guard=original_guard)
+    if (type(owners) is not _CaptureSelections or
+            owners.key!=_capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config)):
+        raise ValueError('same original preselected capture owners required')
+    def check():
+        original_guard();owners.verify_bindings()
+        if clock(clock_now().isoformat())>origin:raise ValueError('selected intake capture completed after issue')
+    check();_thermal_sources(thermal_sources)
+    if thermal_sources is None:
+        native=load_native_forecast(Archive.open_readonly(owners.root),origin=origin,available_by=clock_now(),horizon_hours=24,site=owners.site)
+    else:
+        native=loads(canonical(thermal_sources['inputs']['forecast']))
+        if native['site']!=dict(latitude=owners.site.latitude,longitude=owners.site.longitude,timezone=owners.site.timezone):
+            raise ValueError('same original native forcing site required')
+    if native is None:raise ValueError('original native archive forcing unavailable')
+    check()
+    result=capture_forecast_inputs(item,native_forecast=native,weather_owner=owners.weather_owner,component_owner=owners.component_owner,
+        calendar=owners.calendar,producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,
+        clock_now=clock_now,guard=check,thermal_sources=thermal_sources)
     if selection_context is not None:
         if not isinstance(selection_context,dict) or selection_context:raise ValueError('one original intake selection context required')
-        selection_context.update(weather_owner=weather_owner,component_owner=component_owner,verify_bindings=verify_bindings)
+        selection_context.update(weather_owner=owners.weather_owner,component_owner=owners.component_owner,verify_bindings=owners.verify_bindings)
     return result
 
 
