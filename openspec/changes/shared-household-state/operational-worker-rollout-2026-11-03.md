@@ -2883,3 +2883,30 @@ Activation remains pending recovery review: the inherited bounded parent could
 expire during fallback after a slow primary handoff. Resolve or demonstrate the
 recovery budget before executing this operator; do not increase resource limits
 or rely on an untested automatic restoration claim.
+
+### Separately bounded operator recovery and live conditioning rollout
+
+The operator recovery review found that inline fallback shared the primary's
+600-second scope. The candidate controller now performs exactly one primary
+attempt in the original 256/768 MiB, 24-task, 600-second managed profile. Only
+after that launcher is terminal may it admit a 90-second writer quiesce,
+one separately admitted 600-second qualified native fallback if the candidate
+is actually selected, and a 90-second exact-writer restoration. Each phase
+retains admission checks. Unknown selections, failed quiescence or failed
+fallback require reconciliation; there is no retry or resource-limit renewal.
+The controller is lightweight orchestration outside the work scopes, like the
+preparation controller. It does not reset the learner's exhausted retry budget.
+
+Eight fault-sequencing checks passed, covering primary success, timeout before
+and after selection, failed fallback admission, concurrent selection, quiesce
+failure/change and failed writer restoration. These simulate orchestration, not
+native transactions. Phase scripts parsed successfully. Exact tested pins and
+bounds are in B9 `OPERATOR_VERIFICATION.json`. No registry replacement or cache
+reclamation is part of this rollout.
+
+Live preflight found forecast/writer/learner PIDs all zero, forecast and
+six-hourly timers active, and the writer path active. Controller session 45457
+then started its primary scope. The writer is paused and candidate writer
+prepared; native activation is waiting for its original bounded handoff window.
+Keep polling this exact handle to terminal. Source selection and natural
+candidate publication remain unproven at this entry.
