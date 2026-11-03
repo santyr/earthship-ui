@@ -1767,3 +1767,48 @@ thermal-forcing contract; the test now checks both v4 and that exact contract.
 Its previously unreachable numerical replay and archive closure assertions pass
 in the targeted rerun (1 passed, 5.61 seconds). No runtime behavior was changed
 to satisfy that schema assertion.
+
+### Combined guard/cache release prepared; managed cutover running
+
+Release `5e90a08cb95953d0e902283fda643639957c3fd5` contains the guard correction,
+two-origin cache change, and exact admitted weather timer bytes. Primary stage:
+`shared-native-complete-5e90a08-20261103T190222Z/final`, deployment
+`3ff37e9d14f150555b6de5941edcc40592ee18092171e14f792e08dce91589ad`.
+The same model artifact/runtime and 585 sources were verified; 52 historical
+stages remain. Profiles, complete family, and eight weather models passed
+preflight. Compatible legacy fallback stage at `190347Z` has deployment
+`ab3198bf0c6b05b0364efe662b29ad20d46d3fc08b2b91e243d9bedc066b66fc`
+and preserves the proposed primary in its 53 historical stages.
+
+Evidence root: `artifacts/shared-two-origin-rollout-20261103.local`.
+The bounded producer audit scanned 6693 files / 1475293829 bytes without a
+reference to the replaceable registry slot; all other 31 rows/aliases remain.
+The audit is repeated after the writer drains, before replacing the registry.
+At 19:04:36Z only idle controller/learner source paths were selected; scheduling,
+resources, retries, model selection, and training execution were unchanged.
+
+The first cutover invocation was incorrectly launched without the managed
+resource runner and terminated at the resource preflight before native mutation.
+Its terminal evidence is in `writer-rollout-v2/FAILED_RESTORED.json`. The previous
+writer was restored, its known-failing path left stopped, and the original
+registry was then restored by exact byte comparison. No failed attempt was
+relabelled successful or overwritten.
+
+The corrected attempt uses the existing managed 256/768-MiB, 24-task, 600-second
+operator envelope. Its separate `cutover-v3.py`, `writer-rollout-v3`, and
+`operator-activation-v3.log` preserve the first attempt. The guarded native
+activation is running; owner `ced721188b4a4e9caba6a0906f3ca934` and its activation
+child were verified live at 19:08Z. The read-only first-cycle observer started
+before the next scheduled capture. Activation and scheduled publication remain
+unproven until terminal readbacks are inspected. Main checkout index remains
+`96eaefdcca2b03f751aa9561e0edc88edebda403a7c63ac1cf322a007a92aa09`.
+
+The managed paired cutover completed successfully at 19:09:17.740808Z.
+`writer-rollout-v3/ACTIVATION.json` and `SOURCE_ACTIVATION_READBACK.json` prove
+new native/writer selection and effective-family verification. The lifecycle
+owner terminated inactive, and the writer path and forecast timer are active.
+The first scheduled capture started naturally at 19:09:18Z, after restoration.
+The actual learner timer is `thermal-native-six-hourly.timer`, still scheduled
+for 12:50 MST; the obsolete daily timer is inactive. No manual learner run was
+started. The first-cycle observer is still running; publication is not yet
+claimed from activation alone.
