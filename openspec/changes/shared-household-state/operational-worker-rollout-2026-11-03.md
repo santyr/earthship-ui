@@ -2990,3 +2990,14 @@ Three boundary checks passed (parent-only capacity, exact full capacity, and
 parent cache plus sibling growth), along with the eight recovery-sequencing
 checks. Activation has not started. No prior controller or learner retry budget
 was reset.
+
+Continuation 94248 completed all remaining preparation at 23:17:27.897128 UTC.
+The primary contains 585 sources and preserves 59 historical stages; its model,
+protected runtime and native numerical sources match the selected family.
+Composite preflight at 23:17:51 passed using literal 3,215,958,016-byte pool
+charges, no active child commitments, and 6,005,018,624 host MemAvailable.
+It admitted the hypothetical verifier after accounting for both planned owners;
+this remains a point-in-time check, not a future reservation. Controller 30008
+is now live in the primary phase. A separate read-only natural-cycle observer
+has started. Selection and natural output remain unproven until their terminal
+reports and independent readback.
