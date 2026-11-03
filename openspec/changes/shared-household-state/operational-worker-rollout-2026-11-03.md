@@ -2962,3 +2962,31 @@ AF_UNIX pathname length. Repeating under short disk-backed
 1.46 seconds. The production socket path and implementation were not changed
 to accommodate the fixture. Strict OpenSpec and whitespace checks passed.
 Both test handles (25822, 43851) are terminal; no rollout was retried.
+
+### Fresh admission-observability package, 23:14 UTC
+
+Frozen release 7b57367 (`shared-admission-observability-20261103`) adds only the
+reviewed admission diagnostic and its tests to d56850c's conditioning change,
+with the original weather timer bytes preserved. Staging passed under the
+original limits. Weather verification then correctly refused the old runtime
+manifest because it pins `household_job_launch.py`; no production changed.
+Evidence is `shared-admission-observability-20261103.local` (B10).
+
+A dated runtime-only common-reader review now binds the changed launcher in a
+new private configuration, release record and profile. The first configuration
+attempt correctly refused the still-old profile runtime pin; its unselected
+files remain retained. The v2 copy verifies all eight original model/admission
+rows unchanged, all original scientific gate files unchanged, and no numerical
+source changes. This does not remeasure those scientific gates or alter the
+independent weather publisher. `WEATHER_CONTEXT_REVIEW.json` records the exact
+old/new identities and qualification scope. Controller 67953 is terminal;
+continuation 94248 resumes only unfinished preparation steps and remains live.
+
+The fresh paired controller now performs a read-only composite preflight for
+768 MiB operator, 256 MiB external owner and 256 MiB verifier commitments before
+pausing the writer. It uses the unchanged admission calculation and 3 GiB host
+reserve; actual phase admission still applies because this is not a reservation.
+Three boundary checks passed (parent-only capacity, exact full capacity, and
+parent cache plus sibling growth), along with the eight recovery-sequencing
+checks. Activation has not started. No prior controller or learner retry budget
+was reset.
