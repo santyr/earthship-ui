@@ -209,3 +209,32 @@ def test_resealed_other_producer_cannot_supply_thermal_owner(case):
     different=reseal(value)
     with pytest.raises(ValueError,match='common thermal'):
         different.bind_thermal(case[4],case[5],captured_at=ISSUE.isoformat())
+
+
+@pytest.mark.parametrize('damage',[None,'capsule','source'])
+def test_lease_reuses_thermal_lineage_but_reopens_every_original(case,monkeypatch,damage):
+    import household.weather_originals as custody
+    frozen=bind(case);reference=retain(case,frozen);root=case[1].store
+    counts={'lineage':0,'reads':0}
+    validate=FrozenForecastIntake.validate_thermal;read=custody._read_input_blob
+    def checked(self,*args,**kwargs):
+        counts['lineage']+=1
+        return validate(self,*args,**kwargs)
+    def reopened(*args,**kwargs):
+        counts['reads']+=1
+        return read(*args,**kwargs)
+    monkeypatch.setattr(FrozenForecastIntake,'validate_thermal',checked)
+    monkeypatch.setattr(custody,'_read_input_blob',reopened)
+    with retained_input_reads():
+        first=read_forecast_inputs(root,reference);reads=counts['reads']
+        assert read_forecast_inputs(root,reference) is first
+        assert counts=={'lineage':1,'reads':2*reads}
+        if damage:
+            thermal=first.to_dict()['thermal_retention']
+            ref=thermal['capsule'] if damage=='capsule' else thermal['sources'][0]['blob']
+            path=root/'weather-blobs'/(ref['blob_sha256']+'.json')
+            path.write_bytes(path.read_bytes()+b' ')
+            with pytest.raises(ValueError,match='changed'):read_forecast_inputs(root,reference)
+    if damage is None:
+        assert read_forecast_inputs(root,reference)==first
+        assert counts['lineage']==2
