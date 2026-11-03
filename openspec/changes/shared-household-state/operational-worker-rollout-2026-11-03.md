@@ -751,3 +751,74 @@ is active, next opportunity 08:55:07 MST; no scoring service was manually starte
 Normal production verification is pending. This selection does not deploy the
 independent whole writer, shared energy scorer or new UI reader. The full plan
 remains open. Report: reports/shared-household-state/PV_CONSUMER_ROLLOUT_20261103.json.
+
+
+### Actual common dispatch and independent weather scoring handoff
+
+The genuine 15:40:15 private opportunity used the real capture dispatcher and
+original managed launcher, rather than manually invoking the preparation phase.
+Both CLI phases exited zero. All nine products and six required domain statuses
+were available, whole-root confirmation was retained, and the ready signal was
+consumed. Terminal time 15:41:27.157268 preceded the original source deadline
+15:41:27.197237 by only 0.039969 seconds. This single run does not qualify
+sustained serving capacity and does not justify production writer selection.
+
+The first two verification-harness attempts had incorrect assumptions: explicit
+recovery uses the retained request (rather than returning an empty-dispatch
+result), and it updates component/last-result.json. The corrected check recorded
+actual recovered_request / awaiting_fresh_common_capture with models_executed
+and production_states_written both false. Every scientific archive file was
+byte-identical; only that operational result changed. Original failed harnesses
+remain retained. This is not a claim that explicit recovery starts no child.
+
+Inspection found that the independent publisher omitted the existing weather
+scoring declaration. Signed aff322d calls the existing confirmed-weather path
+after actual whole-root publication and on explicit recovery, using actual
+confirmation time. No generic confirmation is converted into a fictitious
+historical weather emission. A failed weather confirmation preserves the actual
+committed state; recovery uses its later clock. The existing weather queue,
+metric population and prospective target declaration are reused. Thirty-five
+publication/replay/queue tests passed in 89.77 seconds, followed by six focused
+weather/refusal/recovery cases in 35.34 seconds. This source is not selected in
+production.
+
+A read-only profile identified repeated decoding of complete forecast inputs.
+The existing two-entry lease held weather and thermal capsules, excluding the
+third forecast capsule. Signed b513523 admits all three within the unchanged
+32-MiB decoded-byte budget. Every original file read, hash, signature and
+lineage check remains. Seven scope/corruption/budget tests passed in 8.73 seconds.
+On identical retained real bytes, repeated original reads changed from
+3.026/2.999 seconds to 2.674/2.695 seconds; cached bytes rose from 3,796,214 to
+5,266,301. Values and archive bytes were unchanged. These read measurements do
+not establish end-to-end deadline headroom.
+
+Cold package a934d7a contains both changes plus only the fitted weather model's
+required historical timer metadata; that timer is never installed. It preserves
+all fitted model bytes and the original checkout index. Its actual private
+15:50:15 capture/dispatch opportunity is in progress. The live writer, source
+family and registry are unchanged. Remaining migration work includes native
+family/retraining continuity, thermal scoring consumers, writer/scorer/UI
+selection, sustainable retention, paired rollback and all other unclosed
+S/Q/G/H obligations. Sealed evidence:
+reports/shared-household-state/DISPATCH_WEATHER_HANDOFF_QUALIFICATION.json.
+
+
+The actual a934d7a 15:50:15 opportunity subsequently completed both phases.
+It published nine products, retained actual whole-root confirmation at
+15:51:18.226649 and weather confirmation at 15:51:18.525635. The existing weather
+queue accepted its 461 published rows and deduplicated repeated registration.
+No score targets were invented for this minute-50 issue: the unchanged scoring
+policy samples minute-30 origins. The full CLI returned at 15:51:25.164946,
+2.020183 seconds before the original deadline. All scientific archive bytes
+were preserved during qualification. This remains a private single-opportunity
+result, not sustained serving or mature weather-outcome evidence. Cold numerical
+replay is being checked separately. No production writer selection changed.
+
+
+At 15:52:51 UTC the exact immutable a934d7a package independently reproduced
+all original numerical values in 31.50 seconds. Original completion clocks were
+validated, not substituted; every shared-store file remained byte-identical.
+This qualifies the candidate's cold replay separately from actual publication.
+OpenSpec strict validation passes. Neither this result nor two private dispatch
+observations closes sustained capacity, operational ownership, family/retraining,
+thermal scoring, retention, rollback or remaining original acceptance gates.
