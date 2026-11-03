@@ -241,3 +241,27 @@ def test_original_provider_rederivation_reused_only_for_identical_scoped_bytes(c
     assert cycle.calls==[]
     api._frozen_provider(value)
     assert len(calls)==3
+def test_three_origin_projection_slots_keep_byte_bound_and_scope_cleanup(monkeypatch):
+    from household import cycle_weather as api
+    monkeypatch.setattr(api,'FROZEN_MAX_BYTES',100)
+    with pytest.raises(RuntimeError):
+        with api.retained_weather_projections():
+            for origin in range(3):
+                for kind in ('provider','extended_context','thermal_forcing'):
+                    api._remember_projection(kind,str(origin).encode(),b'{}')
+            with api.retained_weather_projections():
+                for origin in range(3):
+                    for kind in ('provider','extended_context','thermal_forcing'):
+                        assert api._read_projection(kind,str(origin).encode())==b'{}'
+            api._remember_projection('provider',b'extra',b'{}')
+            assert api._read_projection('provider',b'extra') is None
+            raise RuntimeError('scope ends')
+    assert api._ORIGINAL_PROJECTIONS.get() is None
+    monkeypatch.setattr(api,'FROZEN_MAX_BYTES',18)
+    with api.retained_weather_projections():
+        api._remember_projection('provider',b'oversize',b'x'*19)
+        assert api._read_projection('provider',b'oversize') is None
+        api._remember_projection('provider',b'exact',b'x'*18)
+        api._remember_projection('provider',b'extra',b'x')
+        assert api._read_projection('provider',b'exact')==b'x'*18
+        assert api._read_projection('provider',b'extra') is None

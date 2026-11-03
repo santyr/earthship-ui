@@ -32,7 +32,7 @@ def reseal(value):
     value.pop('receipt_id');value['receipt_id']=identity(value);return value
 
 
-@pytest.mark.parametrize('prior_entries',[0,3])
+@pytest.mark.parametrize('prior_entries',[0,3,6,8])
 def test_lease_reuses_only_pure_thermal_decoding_and_still_reads_every_blob(case,prior_entries):
     from household.thermal_inputs import FrozenThermalInputs
     c,root,monkeypatch=case;frozen=freeze(c);reference=retain(frozen,root)
@@ -53,7 +53,7 @@ def test_lease_reuses_only_pure_thermal_decoding_and_still_reads_every_blob(case
     assert storage._INPUT_READS.get() is None
 
 
-def test_two_origin_cache_keeps_original_byte_limit_including_source_buffers(monkeypatch):
+def test_backbone_origin_cache_keeps_original_byte_limit_including_source_buffers(monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(storage,'MAX_ORIGINAL',10)
     with storage.retained_input_reads():
@@ -63,7 +63,7 @@ def test_two_origin_cache_keeps_original_byte_limit_including_source_buffers(mon
         storage._remember_input('extra',SimpleNamespace(content=b'x'))
         assert list(storage._INPUT_READS.get())==['exact']
     with storage.retained_input_reads():
-        names=[(origin,domain) for origin in ('prior','current') for domain in ('forecast','weather','thermal')]
+        names=[(origin,domain) for origin in ('prior','current','backbone') for domain in ('forecast','weather','thermal')]
         for name in [*names,'extra']:storage._remember_input(name,SimpleNamespace(content=b'x'))
         assert list(storage._INPUT_READS.get())==names
 
@@ -125,7 +125,11 @@ def test_changed_resealed_or_incomplete_retention_refused(case,damage):
     elif damage=='bytes':
         raw=path.read_bytes();path.write_bytes(b'!'+raw[1:])
     elif damage=='replace':
-        raw=path.read_bytes();path.unlink();path.write_bytes(raw);path.chmod(0o600)
+        # Keep the old inode allocated until replacement. This fixture masks
+        # clocks, so unlink/create can accidentally reuse its entire signature.
+        replacement=path.with_suffix('.replacement')
+        replacement.write_bytes(path.read_bytes());replacement.chmod(0o600)
+        replacement.replace(path)
     elif damage=='signature':child['blob_signature'][1]+=1;reseal(reference)
     elif damage=='clock':reference['retained_at']=(ISSUE+timedelta(seconds=1)).isoformat();reseal(reference)
     elif damage=='inventory':reference['sources'].pop();reseal(reference)
