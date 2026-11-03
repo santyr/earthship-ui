@@ -1312,3 +1312,43 @@ separately. No generic recovery validator was weakened.
 Manager readback confirms the score timer and original writer path active. A
 third managed paired cutover is now in progress; completion and actual new
 scheduled operation are not yet established.
+
+
+## Third cutover: lifecycle timer mismatch and verified restoration
+
+The third managed attempt entered actual guarded native installation. The
+external owner rejected the owned forecast-timer change as timer-ownership drift
+while post-install family verification was running. Cancellation interrupted
+installer undo, leaving known original/new bytes mixed. The prepared fallback
+correctly refused the unresolved reservation rather than starting another
+handoff. Original forecast, score, geometry and writer triggers remained
+quiescent during reconciliation.
+
+Reservation 9590ebff76a24a328a7e1daf7c014b4a and both activation logs are retained.
+The defect is in household_native_lifecycle: `_targets` still covers only five
+files, and `same_pause` is applied without an explicit expected owned timer
+transition after quiescence/reload. The native family/handoff/installer six-file
+support does not by itself complete the external recovery contract. Fix and
+exercise that contract before another activation; do not expand deadlines or
+replace the timer-ownership guard with a blanket exemption.
+
+After both activation processes were terminal, explicit recovery held the
+learner and serving locks, accepted only original/candidate file bytes from the
+sealed handoff, restored the original native definitions and verified the
+original effective family while all timers were inactive. Writer restoration
+initially refused its pre-existing owned mode-775 parent (the native private
+file helper requires mode700); the operator restore preserved that directory,
+checked ownership/resolution and exact expected bytes, and atomically restored
+the original writer. It removed only the known new path override. The original
+forecast, score, geometry and writer schedules were then resumed. No fitted model
+changed and the new forecast service never started.
+
+At 17:22:58Z, partial-install-recovery-v3/RECOVERY.json recorded successful
+restoration and marked the reservation restored with an explicit evidence
+reference. Independent manager readback confirms all four triggers active;
+writer/path bytes match the retained originals and both new path and forecast
+capture timer overrides are absent. Earlier failed recovery preflights remain
+retained. No native activation success, new common scheduled cycle or full
+rollback qualification is claimed. The selected controller/learner source paths
+and additive producer registry entry remain deployed; the operational native
+forecast and writer are the original selections. Full goal remains incomplete.
