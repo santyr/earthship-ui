@@ -124,3 +124,51 @@ def test_extended_originals_preserve_actual_near_term_kernels_and_archive_edges(
     assert all(state['forecast']['component_status'][key]['available'] for key in ('pv','load','storage'))
     assert replay_original(original,originals[0][0],store=c.store)['numerical_values_identical']
     assert catalog(c.store)['internal_paths_closed']
+
+
+def test_literal_geometry_validation_reused_only_inside_original_scope(tmp_path,monkeypatch):
+    from household.source_handoff import retained_geometry_reads
+    from household import extended_pv
+    c,near,extended,frozen,reference=captured(tmp_path,monkeypatch)
+    original=extended_pv._calendar_positions;calls=[]
+    def observe(*args,**kwargs):
+        calls.append(True);return original(*args,**kwargs)
+    monkeypatch.setattr(extended_pv,'_calendar_positions',observe)
+    with retained_geometry_reads():
+        frozen.positions();points=frozen.positions(extended=True);first=points[0]['at']
+        points[0]['at']='caller mutation'
+        with retained_geometry_reads():
+            assert frozen.positions(extended=True)[0]['at']==first
+            frozen.positions()
+        assert len(calls)==2
+    frozen.positions(extended=True)
+    assert len(calls)==3
+    with pytest.raises(RuntimeError):
+        with retained_geometry_reads():
+            frozen.positions(extended=True)
+            raise RuntimeError('end original scope')
+    with retained_geometry_reads():frozen.positions(extended=True)
+    assert len(calls)==5
+
+
+def test_warm_geometry_validation_refuses_rehashed_foreign_runtime(tmp_path,monkeypatch):
+    from household.source_handoff import retained_geometry_reads
+    c,near,extended,frozen,reference=captured(tmp_path,monkeypatch)
+    with retained_geometry_reads():
+        assert frozen.positions(extended=True)
+        value=frozen.to_dict();source=value['extended_geometry']['source']
+        source['runtime_sha256']='f'*64
+        source['source_id']=identity({k:v for k,v in source.items() if k!='source_id'})
+        value['inputs_id']=identity({k:v for k,v in value.items() if k!='inputs_id'})
+        with pytest.raises(ValueError):FrozenForecastIntake(canonical(value))
+
+
+def test_geometry_reuse_keeps_actual_retained_blob_custody_checks(tmp_path,monkeypatch):
+    from household.weather_originals import retained_input_reads
+    c,near,extended,frozen,reference=captured(tmp_path,monkeypatch)
+    with retained_input_reads():
+        again=read_forecast_inputs(c.store,reference)
+        assert again.positions(extended=True)
+        path=c.store/'weather-blobs'/(reference['blob_sha256']+'.json')
+        path.write_bytes(path.read_bytes()+b' ')
+        with pytest.raises(ValueError):read_forecast_inputs(c.store,reference)
