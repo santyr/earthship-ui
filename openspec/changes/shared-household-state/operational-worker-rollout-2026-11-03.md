@@ -1275,3 +1275,40 @@ Next: execute the coordinated native/writer selection with the paired recovery
 path, exercise actual adapter dispatch and rollback, then finish the remaining
 consumer migration, scheduled-learning continuity, sustained operation and full
 original acceptance scope. Production selection is unchanged at this checkpoint.
+
+
+## Lifecycle selection and pre-handoff recovery
+
+Selected the prepared release worktree for the idle external activation owner
+and normal learner by replacing only source paths in their existing definitions.
+Effective learner resource, retry and timeout properties compare exactly after
+normalizing the root path. No learner was manually started, and its timer was
+unchanged. lifecycle-selection/ retains original/selected definitions and manager
+readback. These two controller selections are deployed; the native forecast and
+writer remain subject to the paired handoff.
+
+The first paired attempt refused before native mutation because its operator
+process was outside managed resource admission. Exact previous writer/path bytes
+were restored. The second attempt used the managed 256/512 MiB, 24-task,
+600-second operator envelope, but found a prior unreconciled reservation. It
+also restored the previous writer/path; both failure records and logs remain.
+The additive producer registry entry is retained (32 roots).
+
+Reservation 6daac29c39b6403ba2ab853aaba39280 belonged to a dead earlier learner
+and external owner. It had paused only the score timer, never selected a new
+family, and failed recovery with EAGAIN on the shared lock. Operator recovery
+verified live stage/pin, original target hashes and identities, dependency and
+lock identities, exact paused timer ownership, and original effective service
+commands/calendars. The sole source drift was household_native_history.py from
+committed f1ea6c6 to f2f6199; both exact versions were retained and the original
+hash matched the reservation. All other source identities were unchanged. The
+changed history helper was not used in recovery. Under the normal learner and
+shared serving locks, recovery restored only the originally active score timer
+and recorded phase=restored with an explicit operator-reconciliation evidence
+reference. prior-reservation-reconciliation-v4/ retains the complete old request,
+old status, source versions and RECOVERY.json. Earlier failed checks are retained
+separately. No generic recovery validator was weakened.
+
+Manager readback confirms the score timer and original writer path active. A
+third managed paired cutover is now in progress; completion and actual new
+scheduled operation are not yet established.
