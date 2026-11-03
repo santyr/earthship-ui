@@ -49,7 +49,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     from .weather_originals import validate_weather_original,read_weather_original,archive_inventory,retain_under_lock,MAX_ORIGINAL
     from .weather_blob_storage import encode as encode_weather_storage
     weather=None if v['forecast'] is None else v['forecast'].get('weather')
-    from .forecast_originals import STATUS,original_bundle,encode_original,read_original
+    from .forecast_originals import STATUS,encode_original,read_original
     independent=v['forecast'] is not None and STATUS in v['forecast']['component_status']
     if advice_forecast_snapshot is not None and (not independent or advice_context is None):
         raise ValueError('retained independent forecast and advice context required')
@@ -78,11 +78,10 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
                 original_preparation=forecast_evidence
                 from .weather_originals import read_forecast_inputs
                 frozen=read_forecast_inputs(root,forecast_evidence['input_retention'])
-                if original_bundle(forecast_evidence,frozen,store=root)!=v['forecast']:raise ValueError('numerical original differs from publication')
                 if weather is not None:
                     original=weather_evidence if weather_evidence is not None else read_weather_original(root,weather)
                     if original['evidence_id']!=forecast_evidence['weather_evidence_id']:raise ValueError('numerical and weather originals differ')
-                forecast_blob=encode_original(forecast_evidence,frozen,store=root)
+                forecast_blob=encode_original(forecast_evidence,frozen,store=root,expected_bundle=v['forecast'])
             if advice_forecast_snapshot is not None:
                 from .weather_originals import read_forecast_inputs
                 original_inputs=read_forecast_inputs(root,original_preparation['input_retention'])

@@ -247,6 +247,10 @@ def signature(path):
 custody._input_blob_signature=signature
 worker.verified_runtime=lambda *a,**kw:document['sources']['power_receipt']['runtime_manifest']
 worker.verify_runtime_files=lambda *a,**kw:None
+# Match the parent's explicit synthetic decoder boundary in the fresh process.
+from types import SimpleNamespace
+from test_household_source_runtime_custody import synthetic_decoder_boundary
+synthetic_decoder_boundary(SimpleNamespace(setattr=setattr),worker)
 decode=decoder.replay_power_snapshot
 def replay(*a,**kw):event('decoder');return decode(*a,**kw)
 decoder.replay_power_snapshot=replay

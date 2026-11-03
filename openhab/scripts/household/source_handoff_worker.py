@@ -5,6 +5,23 @@ from .state_fields import clock
 from .source_handoff import read, unchanged, lease, ExecutionRuntimeMismatch, verified_runtime, verify_runtime_files, source_snapshot
 
 
+def _preparation_failure(error,phase):
+    """Bounded operator diagnostics, without exception text, locals or paths."""
+    from pathlib import Path
+    codes={
+        'source handoff opportunity expired or future':'source_opportunity_expired',
+        'shared forecast opportunity expired or future':'forecast_opportunity_expired',
+        'original forecast checkpoint opportunity elapsed or future':'checkpoint_opportunity_expired',
+        'component household publication opportunity elapsed':'worker_opportunity_expired',
+    }
+    frames=[];trace=error.__traceback__
+    while trace is not None:
+        code=trace.tb_frame.f_code
+        frames.append(dict(module=Path(code.co_filename).name[:128],function=code.co_name[:128],line=trace.tb_lineno))
+        frames=frames[-4:];trace=trace.tb_next
+    return dict(phase=phase,code=codes.get(str(error),'unclassified'),frames=frames)
+
+
 class _UnchangedSources:
     """One full original byte qualification, then fresh file custody checks.
 
@@ -1130,13 +1147,13 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         if captured is None:
             result['independent_forecast_preparation']=dict(status='unavailable',reason='preissue_inputs_unavailable',forecast_published=False)
         else:
-            attempted=False;publication_attempted=False
+            attempted=False;publication_attempted=False;failure_phase='qualification'
             try:
                 frozen,reference=captured
                 preparation._physical_state_id=state['state_id']
                 qualified=_qualified_intake(frozen,reference,store=shared_state_store,snapshot=snapshot,runtime=runtime,
                     original_replay=original_replay,source_check=verify_source,full_check=check,now=clock_now().isoformat())
-                attempted=True;prepared=preparation.prepare(qualified)
+                attempted=True;failure_phase='preparation';prepared=preparation.prepare(qualified)
                 energy=prepared['energy']
                 executed=(prepared.get('thermal') is not None or prepared['weather_status']['available'] or energy['load_forecast'] is not None or
                     energy['component'] is not None or energy['component_status']['pv']['reason']=='selected_pv_evaluation_unavailable' or
@@ -1146,11 +1163,12 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                     candidate_bundle_id=preparation.bundle['bundle_id'],qualification_id=qualified.evidence()['qualification_id'],
                     numerical_originals_retained=False,forecast_published=False)
                 if publish_forecast and (preparation.bundle['products'] or preparation.bundle.get('weather') is not None):
-                    publication_attempted=True
+                    publication_attempted=True;failure_phase='publication'
                     committed=preparation.publish(physical_state=state,store=shared_state_store,maximum_store_bytes=maximum_store_bytes)
                     result['state_id']=committed['state_id'];result['forecast_bundle_id']=committed['forecast']['bundle_id']
                     result['production_states_written']=True
                     result['forecast_reissued']=True
+                    failure_phase='confirmation'
                     result['shared_state']=dict(status='published',state_id=committed['state_id'],source_only=False,
                         **_advice_confirmation_status(shared_state_store,committed),**_root_confirmation_status(shared_state_store,committed,guard=check))
                     result['independent_forecast_preparation'].update(status='published',numerical_originals_retained=True,forecast_published=True)
@@ -1167,5 +1185,5 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                 result['models_executed']=None if attempted else False
                 if publication_attempted:result['forecast_reissued']=None
                 result['independent_forecast_preparation']=dict(status='failed_after_source_publication',reason=type(error).__name__,
-                    forecast_published=None if publication_attempted else False)
+                    failure=_preparation_failure(error,failure_phase),forecast_published=None if publication_attempted else False)
     return result

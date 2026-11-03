@@ -1840,3 +1840,50 @@ before execution. Correcting to an absolute Node path produced terminal exit
 250 without test output. Neither attempt counts as UI validation; investigate
 the bounded Node launcher before retrying or migrating the UI. No UI production
 change was made. Both process handles are terminal.
+
+### Publication validation correction and consumer migration
+
+Read-only retained-data comparison found the publication path fully validated
+the same forecast evidence once to compare the bundle and again to encode it.
+The new encoder option derives and compares the actual bundle during that same
+full validation; it accepts no cached validation claim. Real retained 18:45
+originals produced identical pins and 2039347 encoded bytes: separate work
+6.305 seconds, combined work 4.567 seconds. Actual readback validation remains.
+Evidence: `artifacts/shared-publication-diagnosis-20261103.local/PUBLICATION_VALIDATION_PROBE.json`.
+Source tests: 17 original/publication tests passed in 39.90 seconds. Failure
+results now also retain bounded phase/code/module/function/line diagnostics,
+without exception text, private paths, or locals. The preparation/restart run
+had 26 passes and one subprocess fixture failure: its synthetic fixture.py
+runtime lacked the explicit decoder boundary already present in its parent.
+Matching that fixture setup in the child passed the actual exit/resume test and
+nine genuine custody checks (10 passed, 5.86 seconds). Production source gates
+were not weakened. These publication changes are not yet deployed.
+
+The deployed 5e90a08 scheduled 19:15 cycle did publish a complete nine-product
+forecast, state `e520f11dae4e893278a7abdd316c815d01abc12cd69a51787b546d0081b3e72c`,
+at 19:16:12.021598Z, confirmed at 19:16:21.615405Z, with OpenHAB readback at
+19:16:30.330031Z. Original validity ends 19:30:15Z. The result/confirmation are
+retained as SCHEDULED_1915_* in the diagnosis evidence root. This is a complete
+ordinary cycle, not sustained success: prior-forecast cycles still failed.
+
+UI testing's terminal abort was diagnosed from actual cgroup counters: 12 task
+limit events at 24 tasks and no memory event. A 48-task test allocation with
+bounded V8/UV/Go/Rayon pools passed 36 reader/server tests across four files,
+with zero task/memory events and 219521024-byte peak. The first build hit a
+verified 768-MiB OOM; a bounded 1536-MiB build allocation passed, peaking at
+1121021952 bytes with zero events. These are test/build allocations, not
+production service changes. Both failures remain retained.
+
+UI release `ui-e091e7c8a318` was selected at 19:19:35.701504Z. Its only src/public
+change against deployed de742965229b is `src/lib/household/calibratedEnergy.js`.
+Exact public config and runtime limits were preserved, v4-capable reader delivery
+was checked, four application routes returned 200, and the actual performance
+API still accepted the current v3 report. The package, logs, resource counters,
+rollback bytes, and UI_ACTIVATION.json are retained in the diagnosis root.
+
+After 14 shared scorer origin/schedule/performance tests passed (22.32 seconds)
+on the selected immutable release, the existing calibrated scorer was selected
+at 19:22:03.798796Z to use that release and `--shared-state-store`. Its original
+768/768-MiB, 24-task, 90-second policy, timer, multiday flag and legacy files remain.
+No manual scorer or learner run occurred. `shared-score-selection/ACTIVATION.json`
+records selection; its next scheduled run is being observed and not yet claimed.

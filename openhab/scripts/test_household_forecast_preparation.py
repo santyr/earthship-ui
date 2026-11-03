@@ -272,3 +272,21 @@ def test_retained_weather_prepares_without_archive_reads_and_preserves_refusals(
         else:
             assert session.weather_evidence is None
             assert result['models_executed'] is None  # Failure before a product does not prove kernel execution.
+
+
+@pytest.mark.parametrize('message,code',[
+    ('source handoff opportunity expired or future','source_opportunity_expired'),
+    ('private token and /private/config/path','unclassified'),
+])
+def test_publication_failure_keeps_bounded_operator_location_without_private_text(energy_case,monkeypatch,message,code):
+    case=energy_case
+    def refused(**kw):raise ValueError(message)
+    monkeypatch.setattr(case.session,'publish',refused)
+    result=consumer(case.c,case.session,case.capture,monkeypatch,publish_forecast=True)
+    failure=result['independent_forecast_preparation']['failure']
+    assert failure['phase']=='publication' and failure['code']==code
+    assert 1<=len(failure['frames'])<=4
+    assert failure['frames'][-1]['function']=='refused'
+    assert all('/' not in frame['module'] for frame in failure['frames'])
+    assert message not in str(failure)
+    assert result['production_states_written'] is True
