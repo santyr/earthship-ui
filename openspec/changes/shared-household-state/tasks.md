@@ -2222,3 +2222,10 @@ Scope, exact evidence and remaining gates:
   report output. This does not qualify global collection or native cleanup.
 - [ ] Freeze and qualify the scheduled thermal entry point with actual queries;
   complete performance readers, native cleanup protection and owned deployment.
+
+- [x] Freeze ae6521b and qualify the native shared thermal scoring entry point
+  with actual read-only temperature queries, exact replay, repeat suppression,
+  and shared/external retention dependencies under the original native lock and
+  before-preparation deadline (09:21 MST, private evidence owner).
+- [ ] Complete thermal performance consumption, full family/CLI selection and
+  native cleanup protection; private entry-point success is not deployment.
