@@ -474,3 +474,32 @@ resource telemetry and unresolved normal-learning evidence. The production
 writer/registry/index remain unchanged. Scheduled scorer/index/performance wiring,
 real mature outcomes, normal retraining, sustained retention/external roots,
 paired rollback, H01–H06 and all remaining original full-plan gates stay open.
+
+
+### Conservative retention for candidates newer than the history assessment
+
+The source history audit no longer treats a candidate issue time or filesystem
+mtime after its frozen assessment clock as proof failure. Such a candidate
+cannot prove expiry and therefore keeps its stage retained through the existing
+inclusive seven-day test. This changes retirement only: forecast admission,
+original issue times, assessment time, dependency validation, final snapshot
+guards and the 30-second inventory limit remain unchanged. No archived bytes
+are changed and no future candidate is used as a measured outcome.
+
+Three regression cases first reproduced the old rejection, covering a concurrent
+write, a preissued candidate and both together. After the fix, the full history
+retirement and active-score-history suites pass: 57 tests in 55.80 seconds under
+the existing managed limits. A missing original plan still refuses a future
+energy candidate. The learner is independently observed waiting in auto-restart
+with MainPID 0 after its 07:25:16 MST exit; no manual retry or fit is initiated.
+This is source verification, not production activation or recovery of normal
+learning. The separate history inventory cost remains an open rollout issue.
+
+
+A read-only audit using the changed source at 14:35:53 UTC against the actual
+48 selected history references still refuses with `bounded history proof
+inventory exceeded`. Evidence is retained at
+`artifacts/shared-history-clock-20261103.local/NATIVE_HISTORY_DIAGNOSIS_DETAIL.json`.
+No model fitting, activation or archive mutation occurs. Traceback locals name
+an earlier visited path and are not proof that this file caused the time limit.
+The next required work is bounded audit-cost qualification before deployment.

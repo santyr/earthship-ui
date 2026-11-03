@@ -2127,3 +2127,11 @@ Scope, exact evidence and remaining gates:
 - [ ] Connect these contracts to the existing bounded score lifecycle, retain
   matched real outcome evidence, migrate performance/readers and complete full
   scorer/trigger/production migration and every remaining original plan gate.
+
+
+- [x] Reproduce and fix retirement rejection for auxiliary candidates newer than
+  the frozen assessment time: conservatively retain their stages, preserve clocks
+  and complete original dependency checks; 57 history regression tests pass.
+- [ ] Qualify actual bounded history inventory and normal scheduled retraining
+  after the timestamp fix, then complete remaining scorer/owner/retention rollout
+  and every original S/Q/G/H requirement. Source tests do not close these gates.

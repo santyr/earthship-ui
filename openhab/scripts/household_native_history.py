@@ -127,7 +127,10 @@ def assess(references,*,now,guard,state_root=None):
                 if energy['receipt_sha256']!=value['inputs']['original_energy_receipt_sha256']:raise ValueError('profile original energy differs')
                 issue=instant(energy['output']['array_pv']['origin'])
             stamp=datetime.fromtimestamp(path.stat().st_mtime,timezone.utc)
-            if issue>now or stamp>now:raise ValueError('future original auxiliary candidate')
+            # This is a retirement proof, not forecast admission. A preissued
+            # candidate or a concurrent write after the assessment clock cannot
+            # establish expiry; retain its stage without moving that clock.
+            # Continue checking every original dependency below.
             if suffix!='.household-model-plan-v6.json':
                 energy=value if suffix=='.household-energy-forecast-v1.json' else energy
                 pin=digest(energy['inputs']['plan_document_sha256']);plan_path=path.parent/(pin+'.household-model-plan-v6.json');inv.read(plan_path,2097152)

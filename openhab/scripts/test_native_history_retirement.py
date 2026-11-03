@@ -351,3 +351,39 @@ def test_final_history_rejects_superseded_score_change(tmp_path,monkeypatch,stor
     with pytest.raises((ValueError,OSError)):
         if phase=='revalidate':case.history.revalidate(fresh,now=case.now,guard=lambda:None)
         else:check()
+
+
+@pytest.mark.parametrize('issue_offset,mtime_offset',[(0,1),(60,0),(60,1)])
+def test_candidate_newer_than_assessment_retains_stage_without_renewing_clock(tmp_path,monkeypatch,issue_offset,mtime_offset):
+    from test_native_active_score_history import fixture
+    import household_native_history as history
+    import os
+    from hashlib import sha256
+    _,refs,_,now=fixture(tmp_path,monkeypatch)
+    issue=now+timedelta(seconds=issue_offset)
+    stamp=now+timedelta(seconds=mtime_offset)
+    value={'inputs':{'snapshot':{'as_of':issue.isoformat()}}}
+    raw=json.dumps(value).encode()
+    path=Path(refs[0]['stage'])/'evidence'/(sha256(raw).hexdigest()+'.household-model-plan-v6.json')
+    path.write_bytes(raw);path.chmod(0o600);os.utime(path,(stamp.timestamp(),stamp.timestamp()))
+    proof=history.assess(refs,now=now,guard=lambda:None)
+    assert refs[0] in proof['retained'] and refs[0] not in proof['retired']
+    assert proof['assessed_at']==now.isoformat()
+    assert path.read_bytes()==raw
+    assert proof['files'][str(path)]['identity'][6]==path.stat().st_mtime_ns
+    history.validate_partition(proof)
+    history.snapshot_guard(proof)()
+
+
+def test_future_energy_candidate_still_requires_original_plan(tmp_path,monkeypatch):
+    from test_native_active_score_history import fixture
+    import household_native_history as history
+    from hashlib import sha256
+    _,refs,_,now=fixture(tmp_path,monkeypatch)
+    value={'output':{'array_pv':{'origin':(now+timedelta(seconds=60)).isoformat()}},
+           'inputs':{'plan_document_sha256':'f'*64}}
+    raw=json.dumps(value).encode()
+    path=Path(refs[0]['stage'])/'evidence'/(sha256(raw).hexdigest()+'.household-energy-forecast-v1.json')
+    path.write_bytes(raw);path.chmod(0o600)
+    with pytest.raises((ValueError,FileNotFoundError)):
+        history.assess(refs,now=now,guard=lambda:None)
