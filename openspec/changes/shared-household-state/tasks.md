@@ -2325,3 +2325,13 @@ Scope, exact evidence and remaining gates:
 - [ ] Deploy the acknowledgement result fix and diagnose the remaining 21:30
   numerical deadline failure; execute paired reverse/forward rehearsal and
   verify ordinary operation in both directions.
+- [x] Bind the failed 21:30 working set to current, prior and reused-backbone
+  origins: nine input entries / 15,822,510 content-and-buffer bytes exceed the
+  six-slot cache but fit its unchanged 32 MiB byte bound.
+- [x] Extend input and pure-projection slot counts to nine while preserving
+  their respective 32/16 MiB byte bounds, original reads, identity checks,
+  exception cleanup and explicit cold replay. Verify the same retained read
+  sequence improves from 18.55 to 12.99 seconds with identical outputs and all
+  72 original-blob reads preserved; this is not whole-worker timing proof.
+- [ ] Select the combined result/cache fixes after the refused 48071d6 cutover;
+  verify sustained valid-prior publication and normal lifecycle headroom.

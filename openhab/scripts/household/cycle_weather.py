@@ -35,7 +35,8 @@ def retained_weather_projections():
     """Scope pure projections of literal originals, never live file admission.
 
     Every caller still owns its original reads, clocks, runtime and source
-    checks. At most four projections share the existing 16-MiB bound. Only
+    checks. Up to three projection kinds for each of the current, prior and
+    reused backbone origins share the existing 16-MiB bound. Only
     fully validated results enter; callers receive separate decoded objects.
     """
     if _ORIGINAL_PROJECTIONS.get() is not None:
@@ -58,7 +59,7 @@ def _read_projection(kind,raw):
 
 def _remember_projection(kind,key_raw,encoded):
     cache=_ORIGINAL_PROJECTIONS.get()
-    if cache is not None and len(cache)<4 and sum(map(len,cache.values()))+len(encoded)<=FROZEN_MAX_BYTES:
+    if cache is not None and len(cache)<9 and sum(map(len,cache.values()))+len(encoded)<=FROZEN_MAX_BYTES:
         cache[_projection_key(kind,key_raw)]=encoded
 
 

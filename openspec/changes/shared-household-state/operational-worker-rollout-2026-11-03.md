@@ -2579,3 +2579,65 @@ and its native helper is waiting for the existing handoff window as of 21:43:31.
 Preserve and poll this handle until terminal; do not restart activation merely
 because it is quiet. Selection, lifecycle-path alignment, natural results and
 the remaining full-plan acceptance are not yet proven by this in-progress record.
+
+### Refused activation restored; three-origin working set measured, 21:57 UTC
+
+Session 72014 terminated with exit one. The activation owner
+`5a2cba5a05b049708074f072bdeded1b` exited after `AdmissionDeferred: insufficient
+shared RAM headroom` during quiescence. The child was cancelled; source selection
+never advanced. The paired procedure restored the original writer and registry
+at 21:46:01.552282. Independent readback at 21:51:08 confirmed exact original
+writer/registry/path bytes, c1fce16 deployment 6e744a58, and active writer,
+capture and six-hourly timers. This exercises preselection failure restoration,
+not the planned native reverse/forward rehearsal. No learner was manually
+started, fitted model selected or retry counter reset. B7's reporting fix is
+still unselected. `RESTORATION_READBACK.json` and
+`writer-rollout-v2/FAILED_RESTORED.json` retain the evidence.
+
+Literal custody inspection of the failed 21:30 inputs found three distinct
+origin sets: current 21:30, prior 21:25, and the prior forecast's reused PV
+backbone at 21:20. Each includes forecast/weather/thermal inputs. The nine
+entries total 15,822,510 content-and-buffer bytes, below the existing 33,554,432
+byte cap but above six slots. The four-slot pure projection cache also refused
+repeated extended-context and thermal-forcing projections. This explains a
+specific repeated-validation cost; it does not by itself prove the entire
+deadline failure is resolved.
+
+Input slots now cover those three origin/domain sets (nine). Projection slots
+cover the three existing pure kinds over those origins (nine). Their original
+32 MiB and 16 MiB byte caps are unchanged. No cache escapes its scope, and every
+original read/signature/hash check still runs; numerical inference, clocks,
+source/model admission and explicit cold replay are unchanged.
+
+A quiet-slot comparison used the exact retained 21:30 inputs and confirmed
+21:25 forecast. The five-step sequence loads current inputs, reads the prior
+original three times, then rereads current inputs. Baseline c1fce16 took
+18.547 s and declined twelve input-cache insertions. Input-only reuse took
+14.820 s with none declined. Both cache changes took 12.987 s (about 30% less),
+with nine input entries, six projections and no declined insertion. Every
+output digest and all 72 original-blob reads were identical. The two later
+prior reads fell from 4.089/4.079 s to 1.366/1.367 s. These are uninstrumented
+read-path measurements, not a scheduled whole-worker or model-accuracy claim.
+
+Evidence in `artifacts/shared-dispatch-result-rollout-20261103.local/` includes
+`INPUT_WORKING_SET.json`, the three `WORKING_SET_*.json` measurements,
+`WORKING_SET_PARITY.json`, exact input-only source copies/pins and private logs.
+The initial thermal storage suite exposed a fixture artifact: unlink/recreate
+could recycle the inode while synthetic clocks were deliberately masked. The
+test now creates a separate inode before atomic replacement, preserving its
+refusal assertion. Production validation was unchanged. The corrected input
+suite passed 30 tests; final projection checks passed 2 in 2.82 s and the real
+extended-context clock/caller-isolation case passed in 14.92 s. The final combined
+thermal storage recheck (session 63313) passed all 30 tests in 35.13 s. All
+activation, comparison, regression and reclaim handles from this continuation
+are terminal.
+
+At 21:57:22 the existing bounded idle-cache helper found no pool processes and
+zero dirty/writeback bytes, then requested 512 MiB clean-file reclaim with
+swappiness zero. Pool usage fell from 4,000,620,544 to 3,446,476,800 bytes,
+freeing 554,143,744 bytes (about 528 MiB). Limits and memory-event counters were
+identical before/after; no files were deleted. `IDLE_CACHE_RECLAIM.json` records
+the result. This restores observed admission headroom, not a sustainable
+retention policy or proof of the next activation. Combined source selection,
+ordinary publication, normal learning, bounded retention, retirement, actual
+reverse/forward rehearsal and complete S/Q/G/H acceptance remain open.
