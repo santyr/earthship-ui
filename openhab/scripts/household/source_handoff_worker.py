@@ -5,6 +5,52 @@ from .state_fields import clock
 from .source_handoff import read, unchanged, lease, ExecutionRuntimeMismatch, verified_runtime, verify_runtime_files, source_snapshot
 
 
+class _UnchangedSources:
+    """One full original byte qualification, then fresh file custody checks.
+
+    Like the retained-input and thermal-execution bindings, this records inode,
+    ownership, mode, links, size, mtime and ctime. Clock, selection, budget and
+    configuration callbacks remain separate and run on every original check.
+    """
+    def __init__(self,paths,validate):
+        from pathlib import Path
+        paths=tuple(dict.fromkeys(Path(p) for p in paths))
+        if not 1<=len(paths)<=4096 or any(not p.is_absolute() or p.resolve()!=p for p in paths):
+            raise ValueError('bounded resolved original source files required')
+        self._failure=None;self._validate=validate
+        self._bindings=tuple((p,self._signature(p)) for p in paths)
+        validate()  # The original complete byte validator remains authoritative.
+        self.verify()
+
+    @staticmethod
+    def _signature(path):
+        s=path.lstat()
+        return (s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_nlink,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+
+    def verify(self):
+        if self._failure is not None:raise self._failure
+        try:
+            if any(self._signature(path)!=signature for path,signature in self._bindings):
+                # Preserve original byte-gate diagnostics. Even if original
+                # bytes have returned, changed custody still cannot be reused.
+                self._validate()
+                raise ValueError('qualified original source files changed')
+        except Exception as error:
+            self._failure=error
+            raise
+
+
+def _source_runtime_binding(runtime,selected):
+    from pathlib import Path
+    paths=[Path(selected['stage'])/'deployment.json']
+    for name in runtime:
+        if name.startswith('openhab/'):paths.append(Path(selected['stage'])/'sources'/name)
+        elif name.startswith('companion/earthship_energy/'):
+            paths.append(Path('/home/sat/Solar_PV/analytics/src')/name.removeprefix('companion/'))
+        else:raise ValueError('unrecognized original runtime namespace')
+    return _UnchangedSources(paths,lambda:verify_runtime_files(runtime,stage=selected['stage'],deployment_sha256=selected['deployment_sha256']))
+
+
 class QualifiedForecastIntake:
     """Consumer-created source qualification, never a caller-supplied boolean."""
     __slots__=('_frozen','_reference','_source_check','_full_check','_evidence','_store','_input_bindings')
@@ -201,11 +247,14 @@ class ForecastIntakePreparation:
         common=self.publication_owner
         if self._qualified is not None and self._qualified is not qualified:raise ValueError('one original source qualification required')
         if self._qualified is None:
+            from weather_learning.production_pv_runtime import ROOT,runtime_manifest
+            def validate_runtime():
+                if runtime_manifest()!=self._runtime:raise ValueError('original independent preparation runtime changed')
+            runtime_sources=_UnchangedSources((ROOT/name for name in self._runtime),validate_runtime)
             original_guard=common.guard
             def guard():
                 original_guard();qualified.verify_source();self._selections['verify_bindings']()
-                from weather_learning.production_pv_runtime import runtime_manifest
-                if runtime_manifest()!=self._runtime:raise ValueError('original independent preparation runtime changed')
+                runtime_sources.verify()
             common.guard=guard
             self._qualified=qualified
         common.bind(origin)
@@ -626,8 +675,9 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         opportunity=time.monotonic()+max(0,remaining)
         original_replay=prepare(document,guard=guard,deadline=opportunity if replay_deadline is None else min(opportunity,replay_deadline))
         runtime=original_replay.receipt_for(document)['runtime_manifest']
+    source_files=_source_runtime_binding(runtime,selected)
     def verify_source():
-        unchanged(item);verify_runtime_files(runtime,stage=selected['stage'],deployment_sha256=selected['deployment_sha256'])
+        unchanged(item);source_files.verify()
         if not clock(document['published_at'])<=clock(clock_now().isoformat())<clock(document['sources']['captured_at'])+timedelta(seconds=85):
             raise ValueError('source handoff opportunity expired or future')
     def check():guard();verify_source()

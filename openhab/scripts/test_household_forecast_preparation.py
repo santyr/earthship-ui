@@ -42,6 +42,8 @@ def consumer(c,session,capture,monkeypatch,*,events=None,after_publication=None,
     events=events if events is not None else []
     monkeypatch.setattr(worker,'verified_runtime',lambda *a,**kw:c.document['sources']['power_receipt']['runtime_manifest'])
     monkeypatch.setattr(worker,'verify_runtime_files',lambda *a,**kw:None)
+    from test_household_source_runtime_custody import synthetic_decoder_boundary
+    synthetic_decoder_boundary(monkeypatch,worker)
     decode=decoder.replay_power_snapshot
     def replay(*a,**kw):
         events.append('decode')

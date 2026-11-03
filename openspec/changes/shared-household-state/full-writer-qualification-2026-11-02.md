@@ -100,3 +100,52 @@ deadlines into that unchanged factory. It does not renew source evidence,
 raise a resource cap, change native fitted/scientific source, or alter direct
 factory callers' None-returning guard semantics. Source validation, original
 replay and a fresh cold-package combined run remain separate checks.
+
+## Numeric-budget repair qualification and remaining callback cost
+
+The numeric-budget adapter is committed as integration `1785819` and composed
+with retained weather admission source as `36c724d`. The complete new package is
+`artifacts/shared-full-graph-budget-20261103T0042.local/` (3,090 files,
+50,104,320-byte archive). Actual weather/PV/native constructors and original
+decoder replay passed again. Eighteen affected thermal preparation checks passed
+in bounded groups of six, nine and three, the last group in the cold package.
+Earlier oversized groups reached the unchanged 90-second cap; their logs are
+retained rather than represented as successful test runs.
+
+Fresh `genuine-0045` retained inputs before 00:45:15 UTC and started the consumer
+at 00:45:12.986638 UTC without a manual launch gap. Weather preparation completed
+at 00:45:50.188051 UTC. Thermal validation again reached the original source
+deadline, at 00:46:26.569192 UTC, before any native numerical entry. No forecast
+was committed. This confirms that numeric-budget propagation alone is
+insufficient. The failed issue must not be recomputed.
+
+`STATIC_CUSTODY_TIMINGS.json` measures actual checks without executing or
+requalifying the expired issue: median 1.475 ms per original decoder source set,
+2.304 ms per common runtime set, 0.149 ms per handoff byte read and 0.070 ms per
+fresh native-selection call. The nested thermal callback checks the decoder
+twice plus the runtime and configuration. Its own work therefore exceeds the
+original factory's five-millisecond checkpoint interval, defeating its fast path.
+
+The follow-up consumer adapter performs the original complete byte validator
+once between two sets of file identities, then checks inode, owner, mode,
+hardlink count, size, mtime and ctime afresh at each point. Original clocks,
+selection, configuration, resource and retained-input callbacks still execute.
+Changed custody is terminal, including original-byte restoration; the original
+byte validator supplies its existing diagnostic when content changed. Native
+scientific/model sources and the original segmented cadence remain unchanged.
+
+`BOUND_CUSTODY_TIMINGS.json` is a static benchmark of the working source only,
+bound by exact source-worker SHA. It measured 0.121 ms per decoder source set and
+0.080 ms per execution source set over 100 checks each. It is not package,
+forecast, deployment or sustained-capacity qualification. The follow-up's 57
+custody/handoff/intake tests passed in 12.56 seconds. They include original byte
+gate refusals, preserved-mtime edits, replacement, permissions, hardlinks,
+deletion, symlinks and sticky failure. Existing invented-decoder fixtures remain
+explicitly synthetic; real decoder tests retain their actual byte gates.
+
+The first-UTC-hour real-clock fixture also exposed its missing lower weather
+bracket after midnight. Only that synthetic fixture's start was corrected to
+include the previous hour; native derivation and completeness rules are intact.
+Initial fixture/diagnostic failures are retained in the evidence root. Broader
+preparation/recovery, fresh cold packaging, genuine publication/parity,
+interruption recovery and every complete revision-4 gate remain open.
