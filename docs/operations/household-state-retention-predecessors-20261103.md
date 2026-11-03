@@ -137,3 +137,25 @@ later index, all thermal files, complete cross-store closure, reader leases,
 expiry policy or collection. No model or query execution, service change or
 file deletion occurred. Shared-state dependencies remain bound by the earlier
 thermal-consumer root proof and must be composed with these physical nodes.
+
+## Recorded shared-state and score graph composition
+
+The pinned v2 catalog, energy/thermal score custody and original-query custody
+were composed at 23:51:20 UTC. A separately pinned binding artifact attaches
+each of the ten score originals to its exact shared state and confirmation,
+adding 20 cross-store edges while preserving the 40 thermal query edges and
+all original graph metadata/provenance. Nothing was omitted to satisfy a bound.
+
+The result has 7,614 nodes, 25,850 dependencies and 1,147,780,052 physical bytes.
+All 1,743 historical links remain recorded. The largest local partition contains
+7,564 nodes; output metadata is 11,244,269 bytes, below the unchanged 16-MiB cap.
+The partitioned plan retains all 7,614 nodes and yields zero collection
+candidates. Qualification took 0.92 seconds within the existing managed profile.
+Evidence: `SCORE_STATE_BINDINGS.json`, `RECORDED_SCORE_STATE_COMPOSITION.json`,
+`RECORDED_SCORE_STATE_PLAN.json`, and `RECORDED_SCORE_STATE_VERIFICATION.json`.
+
+This is closure of the supplied recorded graphs, not a fresh lease on mutable
+pointers or complete live consumer inventory. The former current pointer in the
+catalog is a snapshot; ordinary publication has advanced it. Complete consumer
+coverage, lifetimes, current revalidation, ownership composition and collection/
+recovery remain required before any deletion.

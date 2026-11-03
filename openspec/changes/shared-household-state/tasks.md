@@ -2393,3 +2393,10 @@ Scope, exact evidence and remaining gates:
 - [x] Add explicit thermal archive-owner/lock recognition without expanding
   query or index collection authority; qualify the pinned five actual thermal
   scores, 40 original query files and all 40 dependency edges by byte hashes.
+- [x] Compose pinned shared-state, energy/thermal score and query custody with
+  all ten exact score-to-state/confirmation bindings, preserving 7,614 nodes,
+  25,850 dependencies and original bounds; keep current-pointer/global-consumer
+  and collection qualification separate from recorded graph closure.
+- [x] Verify five consecutive 7b57367 issues (23:30–23:50), all nine products
+  available, four exact valid-prior transitions, and the latest live UI state.
+  This is a bounded observation window, not indefinite reliability.
