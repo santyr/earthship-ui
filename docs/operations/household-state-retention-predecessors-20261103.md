@@ -58,3 +58,37 @@ batch passed 57 checks before the additional explicit-lifecycle regression.
 `SOURCE_VERIFICATION.json` pins the source and actual-original probe. Strict
 OpenSpec and whitespace checks passed. No runtime release or collector was
 selected by this change.
+
+## Live catalog and scorer-root qualification
+
+The v2 read-only scan completed at 2026-11-03T23:42:38 UTC in 71.99 seconds,
+within the existing 90-second managed job. It began after the scheduled writer
+became idle, with time remaining before the next capture. Original signatures
+revalidated. The actual archive contained 7,564 objects / 1,147,518,519 bytes,
+25,790 required replay edges and 1,743 historical links; all historical targets
+were present. The unchanged limits are 16,384 objects / 2,147,483,648 bytes.
+Every unknown lifetime remained protected, yielding zero collection candidates.
+Evidence: `LIVE_CATALOG_V2.json`, `LIVE_PROTECTED_PLAN_V2.json`, and
+`LIVE_CATALOG_VERIFICATION.json` in the evidence directory above.
+
+The existing shared energy and thermal retention readers both qualified against
+that catalog. Each references six forecast states and has five retained score
+revisions across six indexed origins. The thermal proof also retains 40 raw
+query-file references. Revalidation and composition at 23:44:43 produced 14
+score roots and 16 pending-outcome roots (these sets can overlap). These are
+physical object/confirmation roots, not counts of independent predictions.
+`ENERGY_CONSUMER_ROOTS_V2.json`, `THERMAL_CONSUMER_ROOTS_V2.json`,
+`SCORE_PROTECTED_PLAN_V2.json` and `SCORE_ROOT_COMPOSITION.json` preserve exact
+identities. Scorer inventories qualify those consumers only; current/rollback,
+legacy weather/component scoring, fit, experiment, explanation, feature and
+analytics consumers still need complete cross-store composition and lifetimes.
+
+The byte cap is 53.4% used, leaving 999,965,129 bytes; 8,820 object slots remain.
+Comparing the verified 2026-11-01T15:02:55 snapshot with this one gives mean
+observed growth of 16.34 MB/hour over 56.66 hours. Holding that rate constant
+would reach the byte cap in 61.2 hours and the object cap in 82.2 hours. This is
+a two-snapshot capacity scenario, not a forecast: the producer mix changed and
+future growth is not qualified. `CAPACITY_SCENARIO.json` pins both measurements
+and the calculation. It motivates finishing retention, not raising limits or
+inventing expiry. No collection, model activation or production-source change
+occurred. Both scan and scorer-inventory handles finished successfully.

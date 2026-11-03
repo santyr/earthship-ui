@@ -2382,3 +2382,7 @@ Scope, exact evidence and remaining gates:
 - [ ] Qualify a complete consumer-root and lifecycle policy for catalog v2,
   then implement and verify bounded collection/recovery without deriving
   evidence expiry from display validity or dropping unknown consumers.
+- [x] Capture and revalidate the actual v2 archive within original limits;
+  qualify and compose actual shared energy/thermal scorer roots, retaining all
+  unknown lifetimes. Record measured headroom and a clearly bounded capacity
+  scenario without claiming global consumer or collection qualification.
