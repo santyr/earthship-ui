@@ -1812,3 +1812,31 @@ The actual learner timer is `thermal-native-six-hourly.timer`, still scheduled
 for 12:50 MST; the obsolete daily timer is inactive. No manual learner run was
 started. The first-cycle observer is still running; publication is not yet
 claimed from activation alone.
+
+### First scheduled combined-release cycle
+
+`FIRST_SCHEDULED_CYCLE.json` records capture success (19:09:18–19:10:17Z)
+and writer success (19:10:14–19:11:35Z). `FIRST_WRITER_RESULT.json` proves
+observational OpenHAB delivery and exact readback at 19:11:34.401180Z for state
+`046dad53aa8d4fdf794c526fd1dc86e8c1ee740afa0d4a25911b28fa15d0a90c`
+and projection `7510cd11086a5db8de5542a60230d8bca220f3fefadae69c47566f3ddd33807c`.
+Operational acknowledgment completed, rather than rethrowing a latched numerical
+refusal. This verifies the deployed post-publication guard correction.
+
+The numerical result is still incomplete: `failed_after_source_publication`,
+reason ValueError, forecast_published=null, while the physical state retained
+the 19:00 forecast (original expiry 19:15:15Z). The returned publication-attempt
+flag and current pointer are distinct evidence; a successful service exit is
+not a new-forecast claim. Captured checkpoint
+`497c0984c9f0b400c3938d90605a32d52332ae449a6efb5159f716826fbd1b53`
+advanced to preparing checkpoint
+`9b94b07d9a4a46a76e90a85db18a9136d5b9e952a42980e3d994e328ef21faae`
+at 19:10:45.313330Z, with no prepared candidate retained. The numerical failure
+still needs diagnosis; its exact exception message was not retained by this
+catch. Do not infer its exact failing line from the earlier timeout trace.
+
+An independent UI-reader test launch with a relative executable was rejected
+before execution. Correcting to an absolute Node path produced terminal exit
+250 without test output. Neither attempt counts as UI validation; investigate
+the bounded Node launcher before retrying or migrating the UI. No UI production
+change was made. Both process handles are terminal.
