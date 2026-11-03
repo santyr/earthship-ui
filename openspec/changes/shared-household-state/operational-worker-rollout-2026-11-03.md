@@ -2780,3 +2780,36 @@ to f78624f, the only changed script files are `source_handoff_worker.py` and its
 common-capture regression file. `shared-conditioning-dependency-20261103.local/RELEASE.json`
 records full identities. No native stage or production selection was created
 for this new candidate while the rollback rehearsal runs.
+
+### Reverse selection and natural fallback verified; forward return, 22:43 UTC
+
+Reverse parent 1538 exited zero at 22:39:20.323678. Actual native selection is
+c1fce16 fallback deployment 894d59b9; the legacy writer bytes and original path
+were restored exactly and the producer registry was unchanged. Independent
+22:39:47 readback verified active writer/forecast/six-hourly schedules and the
+same fitted artifact fd31c556/runtime 88cb3fb1. No learning or retry reset ran.
+
+The first natural fallback wake at 22:40:09 correctly awaited original energy
+while the native producer was still active. The subsequent writer starting
+22:40:33 published state 77e293d8 at origin 22:40:15 and completed at 22:41:32.
+Observer 91416 then exited one because it incorrectly required the independent
+path's general state-emission marker. The legacy writer does not request that
+marker; this is an observation-method failure, not proof that its publication
+failed. No new marker was manufactured.
+
+The corrected read-only verification used the legacy contracts themselves:
+original component receipt/emission, advice confirmation, and weather emission
+a84d8e89 binding the exact complete state bytes and bundle. Weather root readback
+was confirmed at 22:41:27.665657. OpenHAB projection readback was confirmed at
+22:41:32.717180. At 22:42:56 the live UI returned HTTP 200 and the exact archived
+state. Component parent receipt membership, original origin/confirmation clocks,
+unchanged selected fallback and terminal successful service state all matched.
+Evidence is B8 `rehearsal-reverse/LEGACY_NATURAL_CYCLE.json`,
+`NATURAL_CYCLE_SUMMARY.json` and `SELECTION_READBACK.json`; the initial awaiting
+result and observer source remain retained separately.
+
+Forward parent session 74915 started after that proof, with read-only observer
+24018. The target is the prequalified f78624f return deployment 5dbfa4df, retaining
+58 historical stages including the fallback. Both handles remain live; preserve
+and poll them until terminal. Forward selection and natural post-return output
+remain unproven. The d56850c conditioning candidate is still unselected.
