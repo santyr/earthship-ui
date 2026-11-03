@@ -44,7 +44,14 @@ def shared_temperature_points(source, *, guard):
     if clock(context['assessed_at'])!=target:
         raise ValueError('current shared query must end at its assessment cutoff')
     start=target-timedelta(seconds=120);rows=[];carry=None
-    for index,descriptor in enumerate(manifest['segments']):
+    # The complete replay above validates every segment. For the measured
+    # point, only the last segment starting before the 120-second window and
+    # its successors can contain the final carry row or an in-window row.
+    # Keep that whole segment so NULL/invalid carry barriers remain literal.
+    segments=manifest['segments']
+    first=max((i for i,d in enumerate(segments) if clock(d['first_stored_at'])<start),default=0)
+    for index in range(first,len(segments)):
+        descriptor=segments[index]
         checked()
         if source._files:
             stored,_=codec._read_checked(source._files[index+1],codec.MAX_STORED_SEGMENT_BYTES,
