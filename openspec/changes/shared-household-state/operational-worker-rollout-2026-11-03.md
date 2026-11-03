@@ -2167,3 +2167,52 @@ artifacts are retained as unselected evidence, not final operational acceptance.
 The running writer/capture still use c532421. Full paired rollout, sustained
 capture/publication, normal learner activation, retention, reverse rollback and
 all original acceptance gates remain open.
+
+
+### Coordinated capture package and corrected fallback, 20:23 UTC
+
+Final 5d70013 source staging completed with unchanged selected model/runtime/
+receipt, 585 source files and 54 historical stages:
+shared-native-complete-5d70013-20261103T201544Z/final,
+deployment 1a5a91cc09c3f596d855bd630dcdc36442d92736a1d911dc530e4907b924091e.
+Current profiles and the common-capture family are prepared. The existing owner
+reference audit scanned 6698 retained files / 1483013300 bytes and found no
+legacy calibrated-owner references to the root proposed for replacement. Its
+scope is forecasts/packages/owners, not a global evidence-pruning authorization.
+The writer preparation preserves all 31 other registry rows/aliases and the
+original 256/768-MiB, 24-task, 90-second worker envelope. Re-audit after draining
+the active writer is still required at actual cutover.
+
+Review found a real rollback preflight bug: the originally prepared fallback
+copied the exact same source manifest as the new primary. verify_same_model
+requires an explicit changed source package, so it would refuse the reverse
+transition. REJECTED_SAME_SOURCE_FALLBACK.json records the unselected rejected
+artifact; do not use rollback/ as the operator fallback.
+
+The corrected rollback-qualified/ package instead uses the currently selected
+c532421 source and explicitly passes verify_same_model against the 5d70013
+primary while preserving the exact model/config/runtime/receipt. It contains
+585 sources and 55 historical stages, including the proposed primary:
+shared-native-complete-c532421-20261103T201945Z/final,
+deployment 63eb7780026d27727c31684493b66fe672e7c954aaeb89b5c84e756b1144268a.
+Its original interpreter and legacy native family are prepared. Its compatible
+legacy writer uses the registered 5d70013 component source/profile and preserves
+all baseline advice, OpenHAB projection, extended-PV and multiday arguments.
+Reverse runtime/physical execution remains unproven.
+
+paired-cutover.py is prepared but NOT EXECUTED. It uses the current matching
+58e50b1 lifecycle controller, separately admits the final post-drain reference
+audit, preserves exact original registry/writer/watch restoration on a failure
+before native selection, and refuses concurrent file replacement. On a failure
+after selection it uses rollback-qualified/, never the identical-source fallback.
+The primary/fallback activation contexts are prepared. All resource ceilings,
+model pins and actual source/issue clocks remain unchanged.
+
+The next ordinary learner retry has a read-only bounded resource observer:
+shared-lineage-rollout-20261103.local/observe-retry-resources.py, tool session
+46263. It waits for the existing automatic invocation and samples live pool/
+host commitments once per second while it runs, without claiming atomic admission
+measurements or starting work. The earlier handle remains live; do not launch
+a second observer merely because no retry output has appeared. The actual
+13:19 local (20:19 UTC) capture still failed at 20:20:16Z; latest writer run is
+19:45 UTC. No source-package preparation is evidence of restored fresh operation.

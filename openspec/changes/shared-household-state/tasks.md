@@ -2298,3 +2298,9 @@ Scope, exact evidence and remaining gates:
   qualification remain unproven.
 - [ ] Complete normal learner activation: 19:50 fit succeeded but activation
   reservation never armed; retain normal automatic retry and diagnose refusal.
+
+- [x] Reject the identical-source fallback and prepare a same-model reverse
+  package that actually passes the changed-source guard against 5d70013.
+  This is preflight evidence; execute and verify reverse rollback separately.
+- [ ] Complete the prepared paired capture-reuse rollout while preserving the
+  normal learner/retry ownership and original fitted-model authority.
