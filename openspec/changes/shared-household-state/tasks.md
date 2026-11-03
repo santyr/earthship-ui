@@ -1896,3 +1896,25 @@ Source, tests, private runtime and unselected operational status are separated i
   capabilities, qualify unavailable/expiry transitions and actual worker/service
   operation, and complete every remaining original revision-4 requirement before
   cutover or full-plan closure.
+
+## Capture original extended-PV inputs in the common owner
+
+- [x] Introduce a separate v3 intake with ten original extended calendar dates,
+  unchanged v1/v2 and near-term bounds, original thermal/weather references,
+  literal overlap and matching selected-native authority. Read retained packets
+  only; do not calculate geometry, acquire weather or execute a forecast.
+- [x] Forward the explicit extended selection through preselection/capture and
+  reject same-issue changed selections without reacquiring across checkpoint
+  phases. Local missing/disappearing extended files preserve near-term inputs;
+  original shared-source/clock refusals remain fatal.
+- [x] Preserve v2 near-term numerical preparation over the v3 capsule and add
+  catalog support. Pass actual-kernel near-term publication/original replay and
+  archive dependency checks, with synthetic original-source admission explicit.
+- [x] Pass 125 capture/routing/checkpoint/catalog checks and the actual combined
+  weather/thermal v3-capture case, including original replay and confirmed advice,
+  within existing limits. Retain fixture cutoff/site/schema failures explicitly;
+  no production clock/site/byte/model-admission guard was relaxed.
+- [ ] Complete cold source/capture qualification, implement original independent
+  extended results and same-bundle multiday retention, qualify all active
+  capabilities and actual worker/source-family lifecycle, then finish every
+  remaining original revision-4 acceptance, learning and rollout requirement.

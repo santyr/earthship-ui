@@ -39,7 +39,7 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
             not isinstance(frozen,FrozenForecastIntake)):
         raise ValueError('closed original independent preparation required')
     data=frozen.to_dict();source=data['handoff']['sources'];q=value['source_qualification']
-    if (value['schema']==SCHEMA_V2)!=(data['schema']=='earthship-frozen-forecast-intake/v2'):
+    if (value['schema']==SCHEMA_V2)!=(data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3')):
         raise ValueError('original input and numerical preparation versions differ')
     runtime=value['runtime_manifest']
     if (not isinstance(runtime,dict) or not 1<=len(runtime)<=4096 or

@@ -13,16 +13,17 @@ from household.source_handoff_worker import ForecastIntakePreparation,QualifiedF
 from test_independent_weather_custody import retained_weather,serving,selected
 
 
-def geometry(c):
+def geometry(c,*,days=None,prepared_at=None,site=None):
     from test_native_calendar_geometry import packet,PRODUCER
     from site_daylight import CALENDAR_SCHEMA
     from zoneinfo import ZoneInfo
-    zone=ZoneInfo('America/Denver');at=c.now[0];origin=c.origin
+    zone=ZoneInfo('America/Denver');at=c.now[0] if prepared_at is None else prepared_at;origin=c.origin
     first=origin.astimezone(zone).date();last=(origin+timedelta(hours=24)).astimezone(zone).date()
-    root=c.store.parent/'geometry';root.mkdir(mode=0o700)
+    if days is not None:last=first+timedelta(days=days-1)
+    root=c.store.parent/('geometry' if days is None else 'geometry-'+str(days));root.mkdir(mode=0o700)
     refs=[]
     for i in range((last-first).days+1):
-        day=(first+timedelta(days=i)).isoformat();series=packet(day,now=at);body=series.to_dict()
+        day=(first+timedelta(days=i)).isoformat();series=packet(day,now=at,site=site);body=series.to_dict()
         value=dict(schema=CALENDAR_SCHEMA,day=day,artifact_sha256='a'*64,runtime_sha256='b'*64,producer_sources=PRODUCER,
             geometry=body,geometry_sha256=series.sha256,geometry_bytes_sha256=sha256(canonical(body)).hexdigest(),prepared_at=at.isoformat(),custody_kind='native_prepared')
         value['preparation_sha256']=identity(value);raw=canonical(value);path=root/(day+'.json');path.write_bytes(raw);path.chmod(0o600)

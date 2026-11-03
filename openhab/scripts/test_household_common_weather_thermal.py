@@ -10,8 +10,19 @@ from household.forecast_originals import read_original, replay_original
 from household.state_publication import assemble_household_state, publish_household_state
 
 
-def prepare(originals, tmp_path, monkeypatch, request, *, failure=None,baseline_advice=False):
+def prepare(originals, tmp_path, monkeypatch, request, *, failure=None,baseline_advice=False,extended_capture=False):
     model, thermal, c, frozen, reference, weather, owner = weather_thermal_case(originals, tmp_path, monkeypatch, request)
+    if extended_capture:
+        from pathlib import Path
+        from test_household_forecast_preparation import geometry
+        from household.weather_originals import retain_forecast_inputs
+        from household.state_fields import clock
+        native=weather.to_dict()['native_forecast']
+        source=geometry(c,days=10,prepared_at=clock(native['available_by']),
+            site={**{k:native['site'][k] for k in ('latitude','longitude')},'altitude_m':None})['source']
+        frozen=frozen.bind_extended_geometry(dict(source=source,originals={r['path']:Path(r['path']).read_text() for r in source['packets']}),
+            captured_at=c.now[0].isoformat(),weather=weather)
+        reference=retain_forecast_inputs(frozen,store=c.store,clock_now=c.args['clock_now'],guard=lambda:None,maximum_store_bytes=16*1024**2)
     def failed(*args, **kwargs): raise ArithmeticError('synthetic specialist numerical fault')
     if failure == 'remainder': monkeypatch.setattr(owner, 'prepare_inputs', failed)
     if failure == 'thermal': monkeypatch.setattr('household.common_thermal_weather.build_capture', failed)
@@ -107,13 +118,14 @@ def test_common_thermal_uses_same_weather_parent_and_replays(originals, tmp_path
     assert c.rollout_calls == [1,1]
 
 
-def test_common_numerical_original_preserves_enabled_advice(originals,tmp_path,monkeypatch,request):
+@pytest.mark.parametrize('extended_capture',[False,True])
+def test_common_numerical_original_preserves_enabled_advice(originals,tmp_path,monkeypatch,request,extended_capture):
     import json
     from household.advisories import coordinate_advice
     from household.source_handoff_worker import _advice_policy
     from household.state_advice_originals import read_confirmed_advice
     model,thermal,c,frozen,weather,owner,session,qualified,physical,value=prepare(
-        originals,tmp_path,monkeypatch,request,baseline_advice=True)
+        originals,tmp_path,monkeypatch,request,baseline_advice=True,extended_capture=extended_capture)
     path=c.store.parent/'advice-provisional-preferences.json'
     path.write_text(json.dumps(dict(schema='earthship-provisional-advice-preferences/v1',enabled=True,
         comfort_min_f=70,comfort_max_f=76,timezone='America/Denver')));path.chmod(0o600)
@@ -126,6 +138,11 @@ def test_common_numerical_original_preserves_enabled_advice(originals,tmp_path,m
     assert read_confirmed_advice(c.store,state['state_id'])[1]==state['advisories']
     assert read_original(c.store,state['forecast'])==value
     assert c.rollout_calls==calls and c.weather_evaluation_keys==weather_calls
+    if extended_capture:
+        assert frozen.to_dict()['schema']=='earthship-frozen-forecast-intake/v3'
+        assert value['thermal_status']['available'] and value['weather_status']['available']
+        assert replay_original(value,frozen,weather_evidence=session.weather_evidence,weather_inputs=weather,
+            thermal_inputs=thermal,thermal_model=model,store=c.store)['numerical_values_identical']
 
 
 @pytest.mark.parametrize('failure',['remainder','thermal','prefix'])

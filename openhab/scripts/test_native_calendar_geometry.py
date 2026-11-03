@@ -21,13 +21,14 @@ def capture(request,source,**kw):
     return build_cache(request,source,native_output=output,computed_at=kw['clock']())
 
 
-def packet(day,now=NOW):
+def packet(day,now=NOW,*,site=None):
+    site=SITE if site is None else site
     request=build_series_request(calendar_points(day),requested_at=now,
-        latitude=SITE['latitude'],longitude=SITE['longitude'],timezone_name='America/Denver')
+        latitude=site['latitude'],longitude=site['longitude'],timezone_name='America/Denver')
     caches=[]
     for chunk in split_series_request(request):
         source=build_source(chunk,observed_at=now,native_runtime=NATIVE,source_status='ONLINE',
-            **SITE,timezone_name='America/Denver')
+            **site,timezone_name='America/Denver')
         caches.append(capture(chunk,source,clock=lambda:now))
     return build_series(request,caches,expected_native_runtime=NATIVE)
 

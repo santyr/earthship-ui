@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 FORECAST_INTAKE_SCHEMA='earthship-frozen-forecast-intake/v1'
 FORECAST_INTAKE_SCHEMA_V2='earthship-frozen-forecast-intake/v2'
+FORECAST_INTAKE_SCHEMA_V3='earthship-frozen-forecast-intake/v3'
 FORECAST_INTAKE_MAX_BYTES=16*1024**2
 FORECAST_INTAKE_FIELDS=set('schema inputs_id native_forecast captured_at handoff input_snapshot weather_retention component_selection geometry automatic_actuation'.split())
 
@@ -39,8 +40,9 @@ class FrozenForecastIntake:
 
     def _validate(self):
         value=loads(self.content)
-        fields=FORECAST_INTAKE_FIELDS|({'thermal_retention'} if value.get('schema')==FORECAST_INTAKE_SCHEMA_V2 else set())
-        if (set(value)!=fields or value['schema'] not in (FORECAST_INTAKE_SCHEMA,FORECAST_INTAKE_SCHEMA_V2) or
+        fields=FORECAST_INTAKE_FIELDS|({'thermal_retention'} if value.get('schema') in (FORECAST_INTAKE_SCHEMA_V2,FORECAST_INTAKE_SCHEMA_V3) else set())
+        if value.get('schema')==FORECAST_INTAKE_SCHEMA_V3:fields|={'extended_geometry'}
+        if (set(value)!=fields or value['schema'] not in (FORECAST_INTAKE_SCHEMA,FORECAST_INTAKE_SCHEMA_V2,FORECAST_INTAKE_SCHEMA_V3) or
                 value['automatic_actuation'] is not False or canonical(value)!=self.content or
                 value['inputs_id']!=identity({k:v for k,v in value.items() if k!='inputs_id'})):
             raise ValueError('closed original forecast intake required')
@@ -89,19 +91,29 @@ class FrozenForecastIntake:
                 if (set(original)!={'path','raw'} or original['path']!=profile[field] or
                         sha256(original['raw'].encode()).hexdigest()!=model['context'][pin]):
                     raise ValueError('original component physical context differs')
-        geometry=value['geometry']
-        if geometry is not None:
+        for extended,geometry,maximum in ((False,value['geometry'],3),(True,value.get('extended_geometry'),10)):
+          if geometry is not None:
             if set(geometry)!={'source','originals'}:raise ValueError('closed retained native geometry required')
             source=geometry['source'];refs=source['packets'];originals=geometry['originals']
+            if extended and value['geometry'] is not None and any(source[k]!=value['geometry']['source'][k]
+                    for k in ('selection','artifact_sha256','runtime_sha256','producer_sources')):
+                raise ValueError('same original near and extended geometry authority required')
+            if extended and value['geometry'] is not None:
+                near=value['geometry'];overlap={r['day']:r for r in near['source']['packets']}
+                for ref in refs:
+                    prior=overlap.get(ref['day'])
+                    if prior is not None and (ref['original_file_sha256']!=prior['original_file_sha256'] or
+                            originals[ref['path']]!=near['originals'][prior['path']]):
+                        raise ValueError('literal near and extended calendar overlap differs')
             if (source.get('source_id')!=identity({k:v for k,v in source.items() if k!='source_id'}) or
                     source.get('schema')!='earthship-selected-native-calendar-input/v1' or source.get('automatic_actuation') is not False or
-                    source['selection']!=handoff['producer'] or not isinstance(refs,list) or not 1<=len(refs)<=3 or
+                    source['selection']!=handoff['producer'] or not isinstance(refs,list) or not 1<=len(refs)<=maximum or
                     set(originals)!={r['path'] for r in refs} or clock(source['requested_at'])>captured):
                 raise ValueError('same original native geometry owner required')
             for ref in refs:
                 if sha256(originals[ref['path']].encode()).hexdigest()!=ref['original_file_sha256']:
                     raise ValueError('literal original calendar bytes differ')
-            if value['weather_retention'] is None:self.positions()
+            if value['weather_retention'] is None:self.positions(extended=extended)
 
     def to_dict(self):return loads(self.content)
 
@@ -118,6 +130,7 @@ class FrozenForecastIntake:
                 clock(value['captured_at'])<clock(w['captured_at'])):
             raise ValueError('original independent weather/energy intake parents differ')
         if value['geometry'] is not None:self.positions(weather)
+        if value.get('extended_geometry') is not None:self.positions(weather,extended=True)
         return True
 
     def validate_thermal(self,thermal,weather=None):
@@ -152,8 +165,21 @@ class FrozenForecastIntake:
         frozen=FrozenForecastIntake(canonical(value));frozen.validate_weather(weather);frozen.validate_thermal(thermal,weather)
         return frozen
 
-    def positions(self,weather=None):
-        value=self.to_dict();geometry=value['geometry']
+    def bind_extended_geometry(self,geometry,*,captured_at,weather=None):
+        """Retain a separate extended calendar without relabeling the near input."""
+        value=self.to_dict()
+        if value['schema'] not in (FORECAST_INTAKE_SCHEMA,FORECAST_INTAKE_SCHEMA_V2):
+            raise ValueError('one original extended geometry binding required')
+        if clock(captured_at)<clock(value['captured_at']):raise ValueError('extended capture clock cannot regress')
+        value.update(schema=FORECAST_INTAKE_SCHEMA_V3,thermal_retention=value.get('thermal_retention'),
+            extended_geometry=None if geometry is None else loads(canonical(geometry)),captured_at=captured_at)
+        value.pop('inputs_id');value['inputs_id']=identity(value)
+        frozen=FrozenForecastIntake(canonical(value));frozen.validate_weather(weather)
+        return frozen
+
+    def positions(self,weather=None,*,extended=False):
+        if type(extended) is not bool:raise ValueError('explicit geometry horizon required')
+        value=self.to_dict();geometry=value.get('extended_geometry') if extended else value['geometry']
         if geometry is None:return None
         if value['weather_retention'] is not None:
             from .cycle_weather import FrozenWeatherInputs
@@ -167,6 +193,12 @@ class FrozenForecastIntake:
             if len(raw)>maximum:raise ValueError('bounded original calendar bytes required')
             return raw
         native=value['native_forecast'] if value['weather_retention'] is None else weather.to_dict()['native_forecast']
+        if extended:
+            from zoneinfo import ZoneInfo
+            from datetime import timedelta
+            day=clock(native['origin']).astimezone(ZoneInfo(native['site']['timezone'])).date()
+            if [r['day'] for r in geometry['source']['packets']]!=[(day+timedelta(days=i)).isoformat() for i in range(10)]:
+                raise ValueError('ten original consecutive local calendar dates required')
         return _calendar_positions(geometry['source'],forecast=native,read_original=read_original)
 
 SCHEMA = 'earthship-household-source-handoff/v1'

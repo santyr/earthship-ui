@@ -95,6 +95,7 @@ def test_common_capture_uses_existing_worker_lock_and_skips_completed_prediction
   assert kw['selected']==selection and kw['store']==args['state']/'shared'
   assert kw['handoff_store']==args['state']/'handoff'
   assert kw['conditioning_selection']==args['state']/'conditioning.json'
+  assert kw['extended_pv'] is True
   assert (args['state']/'worker.lock').exists()
   fd=os.open(args['state']/'worker.lock',os.O_RDWR)
   try:
@@ -112,7 +113,7 @@ def test_common_capture_uses_existing_worker_lock_and_skips_completed_prediction
  monkeypatch.setattr(opportunities,'mark_capture_ready',ready)
  result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
   source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_common_capture=True,
-  shared_thermal_weather_selection=args['state']/'conditioning.json')
+  shared_thermal_weather_selection=args['state']/'conditioning.json',shared_extended_pv=True)
  assert result['status']=='common_forecast_inputs_captured'
  assert calls==['selection_open','raw_capture','capture_ready','selection_closed']
  assert not args['view'].exists()
