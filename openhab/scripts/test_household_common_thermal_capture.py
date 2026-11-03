@@ -89,13 +89,32 @@ def test_common_raw_collection_refuses_expired_outer_lease_before_query(tmp_path
 
 
 @pytest.mark.parametrize('early_owners',[False,True])
-def test_selected_intake_reuses_collected_forcing_without_an_archive_selection(source_context,monkeypatch,early_owners):
+@pytest.mark.parametrize('collection',['thermal','retained_thermal','retained_without_geometry'])
+def test_selected_intake_reuses_collected_forcing_without_an_archive_selection(source_context,monkeypatch,early_owners,collection):
     from household.source_handoff_worker import capture_selected_inputs,select_capture_inputs
     import household.source_handoff_worker as api
     from weather_learning.config import Site
     import weather_learning.native_backend as backend
     import weather_learning.native_forecast as forecasts
     c=source_context;common,source=capture_case(c,monkeypatch)
+    retained=None
+    if collection!='thermal':
+        from test_household_shared_thermal_collection import backend_fixture
+        from household.source_handoff_worker import collect_common_thermal
+        cutoff=ISSUE-timedelta(seconds=1)
+        root=c[3]/'common-query';root.mkdir(mode=0o700)
+        _,raw_backend,_,query=backend_fixture(root,monkeypatch,at=cutoff)
+        def collect(**kw):
+            assert kw==dict(issue=ISSUE,known_at=cutoff)
+            raw_backend.calls+=1;raw_backend.budget.remaining()
+            return dict(source['inputs'],native_source_paths={role:str(query) for role in ('air','mass','outdoor')})
+        raw_backend.collect=collect
+        retained=collect_common_thermal(native_backend=raw_backend,issue=ISSUE,known_at=cutoff,remaining=lambda:8.,guard=lambda:None)
+        raw_backend.budget.deadline=raw_backend.budget.clock()-1
+        if collection=='retained_thermal':
+            # The real admitted thermal fixture retains its own source grid;
+            # only the forcing must be exactly the same common original.
+            assert retained.inputs(guard=lambda:None)['forecast']==source['inputs']['forecast']
     monkeypatch.setattr(backend,'native_source',lambda value:(c[3]/'archive',Site(**c[1]['forecast']['site'])))
     def duplicate(*a,**kw):pytest.fail('selected common intake selected a second native forcing')
     monkeypatch.setattr(forecasts,'load_native_forecast',duplicate)
@@ -110,9 +129,12 @@ def test_selected_intake_reuses_collected_forcing_without_an_archive_selection(s
     frozen,ref,weather=capture_selected_inputs(common.item,selected=common.document['producer'],
         profile_path=c[3]/'missing-profile.json',profile_sha256='a'*64,weather_config=None,
         producer_revision=common.args['producer_revision'],store=common.store,maximum_store_bytes=16*1024**2,
-        clock_now=common.args['clock_now'],guard=lambda:None,selection_context=selections,thermal_sources=source,preselected=owners)
+        clock_now=common.args['clock_now'],guard=lambda:None,selection_context=selections,
+        thermal_sources=None if collection=='retained_without_geometry' else source,preselected=owners,retained_thermal=retained)
     assert frozen.to_dict()['native_forecast']==c[1]['forecast']
-    assert frozen.to_dict()['thermal_retention'] is not None
+    assert frozen.to_dict()['schema']=='earthship-frozen-forecast-intake/v2'
+    assert (frozen.to_dict()['thermal_retention'] is not None)==(collection!='retained_without_geometry')
+    if retained is not None:assert raw_backend.calls==1
     assert selections['weather_owner'] is None and selections['component_owner'] is None
     assert selections['verify_bindings']() is None
     assert read_forecast_inputs(common.store,ref).content==frozen.content

@@ -85,6 +85,31 @@ def test_qualification_is_not_a_caller_boolean_and_unqualified_inputs_cannot_run
     assert case.session.prepared is None and case.session.publication_owner.numerical_cache=={}
 
 
+def test_missing_thermal_inputs_publish_capable_energy_with_explicit_thermal_unavailability(energy_case,monkeypatch):
+    from household.state_publication import read_current
+    from household.forecast_originals import read_original
+    case=energy_case;case.c.args['thermal_capture']=True
+    result=consumer(case.c,case.session,case.capture,monkeypatch,publish_forecast=True)
+    assert result['independent_forecast_preparation']['forecast_published'] is True
+    original=case.session.prepared
+    assert original['schema']=='earthship-independent-forecast-preparation/v2'
+    assert original['thermal'] is None
+    assert original['thermal_status']==dict(attempted=False,available=False,reason='selected_thermal_inputs_unavailable')
+    state=read_current(case.c.store)
+    assert state['forecast']['component_status']['thermal']==dict(available=False,reason='selected_thermal_inputs_unavailable')
+    assert all(state['forecast']['component_status'][key]['available'] for key in ('pv','load','storage'))
+    targets={product['target'] for product in state['forecast']['products']}
+    assert {'potential_pv','household_demand','reported_soc','captured_pv'}<=targets
+    assert not {'air_temperature','mass_temperature'}&targets
+    assert read_original(case.c.store,state['forecast'])==original
+    from household.forecast_originals import replay_original
+    from household.weather_originals import read_forecast_inputs
+    frozen=read_forecast_inputs(case.c.store,original['input_retention'])
+    replay=replay_original(original,frozen,store=case.c.store)
+    assert replay['numerical_values_identical'] is True and replay['independent_cache'] is True
+    assert read_current(case.c.store)==state
+
+
 @pytest.mark.parametrize('damage',['bytes','replacement'])
 def test_point_checks_keep_live_source_and_file_checks_without_decoding_capsule(energy_case,monkeypatch,damage):
     import os

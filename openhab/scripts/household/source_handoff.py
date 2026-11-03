@@ -146,7 +146,8 @@ class FrozenForecastIntake:
         value=self.to_dict()
         if value['schema']!=FORECAST_INTAKE_SCHEMA:raise ValueError('one original common thermal input binding required')
         if clock(captured_at)<clock(value['captured_at']):raise ValueError('common capture clock cannot regress')
-        value.update(schema=FORECAST_INTAKE_SCHEMA_V2,thermal_retention=loads(canonical(reference)),captured_at=captured_at)
+        value.update(schema=FORECAST_INTAKE_SCHEMA_V2,
+            thermal_retention=None if reference is None else loads(canonical(reference)),captured_at=captured_at)
         value.pop('inputs_id');value['inputs_id']=identity(value)
         frozen=FrozenForecastIntake(canonical(value));frozen.validate_weather(weather);frozen.validate_thermal(thermal,weather)
         return frozen

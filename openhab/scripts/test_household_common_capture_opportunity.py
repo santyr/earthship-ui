@@ -36,6 +36,8 @@ def case(tmp_path,monkeypatch):
     monkeypatch.setattr(serving,'load_serving_selection',lambda *a,**kw:kw['guard']() or None)
     monkeypatch.setattr(serving,'read_serving_model',lambda *a,**kw:model)
     monkeypatch.setattr(live,'read_geometry',lambda *a,**kw:geometry)
+    (stage/'issue-geometry.json').write_bytes(b'synthetic prepared geometry')
+    monkeypatch.setattr(live,'geometry_path',lambda *a,**kw:stage/'issue-geometry.json')
     monkeypatch.setattr(live,'make_forecast_backend',lambda *a,**kw:backend)
     monkeypatch.setattr(live,'_read_monitoring_report',lambda *a:None)
     class Lock:
@@ -67,10 +69,14 @@ def case(tmp_path,monkeypatch):
         assert value is item;events.append('lease');yield;events.append('unlease')
     monkeypatch.setattr(api,'lease',lease)
     frozen=SimpleNamespace(to_dict=lambda:{'inputs_id':'e'*64});reference={'original':'retention'}
+    captures=[]
     def capture(value,**kw):
-        kw['guard']();assert value is item and kw['thermal_sources']['model'] is model
-        assert kw['thermal_sources']['inputs']['current']['mass']['value']==99
-        assert kw['thermal_sources']['inputs']['forecast']['origin']==issue.isoformat()
+        kw['guard']();assert value is item
+        captures.append(kw)
+        if kw['thermal_sources'] is not None:
+            assert kw['thermal_sources']['model'] is model
+            assert kw['thermal_sources']['inputs']['current']['mass']['value']==99
+            assert kw['thermal_sources']['inputs']['forecast']['origin']==issue.isoformat()
         kw['selection_context'].update(weather_owner=None,component_owner=None,verify_bindings=lambda:None)
         events.append('capture');return frozen,reference,None
     monkeypatch.setattr(api,'capture_selected_inputs',capture)
@@ -86,7 +92,7 @@ def case(tmp_path,monkeypatch):
     args=dict(selected={'stage':str(stage),'deployment_sha256':'f'*64},profile_path=tmp_path/'profile.json',profile_sha256='b'*64,
         weather_config=None,conditioning_selection=None,producer_revision='b'*40,store=tmp_path/'shared',handoff_store=tmp_path/'handoff',
         maximum_store_bytes=16*1024**2,publication_owner=object(),clock_now=lambda:now[0],guard=lambda:None)
-    return SimpleNamespace(api=api,args=args,issue=issue,now=now,events=events,backend=backend,sources=sources,settings=settings)
+    return SimpleNamespace(api=api,args=args,issue=issue,now=now,events=events,backend=backend,sources=sources,settings=settings,captures=captures)
 
 
 def test_capture_phase_detaches_original_budget_and_retains_only_inputs(case):
@@ -166,3 +172,55 @@ def test_optional_weather_cannot_absorb_one_shot_shared_guard_failure(case,monke
     monkeypatch.setattr(weather,'collect_context',context)
     with pytest.raises(ValueError) as caught:case.api.capture_common_opportunity(**case.args)
     assert caught.value is error and 'physical' not in case.events and 'checkpoint' not in case.events
+
+
+def test_absent_prepared_thermal_geometry_keeps_common_physical_and_forcing_capture(case,monkeypatch):
+    import native_thermal_live as live
+    import thermal_weather_source as weather
+    (case.settings.parent/'issue-geometry.json').unlink()
+    monkeypatch.setattr(live,'read_geometry',lambda *a,**kw:pytest.fail('missing geometry was read'))
+    monkeypatch.setattr(weather,'collect_context',lambda **kw:pytest.fail('conditioning without geometry'))
+    case.args['conditioning_selection']=case.settings.parent/'selection.json'
+    result=case.api.capture_common_opportunity(**case.args)
+    assert result['status']=='common_forecast_inputs_captured' and case.backend.calls==1
+    assert case.captures[0]['thermal_sources'] is None
+    retained=case.captures[0]['retained_thermal']
+    assert retained.inputs(guard=lambda:None)['forecast']['origin']==case.issue.isoformat()
+    assert 'checkpoint' in case.events and result['models_executed'] is False
+
+
+@pytest.mark.parametrize('error',[ValueError('geometry custody changed'),PermissionError('geometry not readable'),
+    FileNotFoundError(2,'geometry dependency missing','/missing/dependency.json')])
+def test_invalid_or_unreadable_geometry_is_not_normal_absence(case,monkeypatch,error):
+    import native_thermal_live as live
+    def refused(*a,**kw):raise error
+    monkeypatch.setattr(live,'read_geometry',refused)
+    with pytest.raises(type(error)) as caught:case.api.capture_common_opportunity(**case.args)
+    assert caught.value is error and case.backend.calls==0 and 'checkpoint' not in case.events
+
+
+@pytest.mark.parametrize('missing_error',[False,True])
+def test_missing_geometry_cannot_absorb_shared_guard_failure(case,monkeypatch,missing_error):
+    import native_thermal_live as live
+    armed=[False]
+    error=(FileNotFoundError(2,'original shared source refused',str(case.settings.parent/'issue-geometry.json'))
+        if missing_error else ValueError('original shared source refused'))
+    def guard():
+        if armed[0]:armed[0]=False;raise error
+    case.args['guard']=guard
+    path=case.settings.parent/'issue-geometry.json';path.unlink()
+    def selected(*a,**kw):
+        armed[0]=True;return path
+    monkeypatch.setattr(live,'geometry_path',selected)
+    with pytest.raises(type(error)) as caught:case.api.capture_common_opportunity(**case.args)
+    assert caught.value is error and case.backend.calls==0
+
+
+def test_geometry_removed_during_qualified_read_is_drift_not_normal_absence(case,monkeypatch):
+    import native_thermal_live as live
+    path=case.settings.parent/'issue-geometry.json'
+    def removed(*a,**kw):
+        path.unlink();path.read_bytes()
+    monkeypatch.setattr(live,'read_geometry',removed)
+    with pytest.raises(FileNotFoundError):case.api.capture_common_opportunity(**case.args)
+    assert case.backend.calls==0 and 'checkpoint' not in case.events
