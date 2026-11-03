@@ -2813,3 +2813,73 @@ Forward parent session 74915 started after that proof, with read-only observer
 58 historical stages including the fallback. Both handles remain live; preserve
 and poll them until terminal. Forward selection and natural post-return output
 remain unproven. The d56850c conditioning candidate is still unselected.
+
+### Forward selected; missed capture window and registry boundary, 22:54 UTC
+
+Forward parent 74915 exited zero at 22:49:53.161072, selecting f78624f return
+deployment 5dbfa4df. Independent 22:50:46 readback confirmed the exact common
+writer/path, unchanged registry, active schedules and unchanged fitted
+artifact/runtime. The timer's immediate 22:49:50 capture was too late for its
+original pre-issue window and refused at `household_native_common_capture.py:44`
+in cycle admission. No capture was backdated, retried manually or given a
+larger budget. Its next normal 22:54:18 invocation was observed running for
+the 22:55 issue. Forward observer 24018 remains live; post-return publication
+and continuous availability are not yet established by source selection.
+
+The successful reverse component receipt now references the registered B8
+source, so that registry row cannot be replaced as unused. The new common-only
+rollout instead preserves all 32 legacy registry rows and aliases. A read-only
+probe under d56850c trapped `_producer_records`, `producer_roots`,
+`producer_interpreter`, `select_source_root` and `model_operation` to fail on use.
+Both shared energy and thermal score-origin readers reconstructed the exact
+confirmed 22:30 original with zero calls to those legacy routes; registry bytes
+were unchanged. It took 15.755 seconds within the existing managed profile.
+This proves those readers' boundary, not every legacy consumer or new deployment.
+Evidence: `shared-conditioning-dependency-20261103.local/SHARED_ORIGIN_REGISTRY_BOUNDARY.json`.
+Probe session 76191 is terminal and successful.
+
+Candidate preparation helpers now preserve the registry exactly and prepare a
+common-mode f78624f fallback using its existing capture configuration and writer,
+instead of manufacturing a new legacy replay authority. Staging controller
+96485 is live but gated on the forward observer's verified natural-cycle report.
+It has not begun staging at this observation. Model fitting/activation remains
+outside these helpers; actual source activation is a separate later operation.
+
+Forward observer 24018 subsequently exited zero. The normal capture beginning
+22:54:18 succeeded; the writer starting 22:55:11 published and completed at
+22:56:17. Its immutable general confirmation and exact live UI response were
+verified in `rehearsal-forward/FOLLOWING_CYCLE_1.json`. Both directions now have
+actual scheduled publication evidence, not merely successful source switches.
+This remains one rehearsal, not whole G7 retirement/closure acceptance.
+
+Availability was not continuous: the read-only 22:55:56 sample returned HTTP 200
+with new physical state df399f34, published at 22:55:21.890717, and no forecast.
+The expired legacy forecast was not extended or presented as current. The
+following confirmed numerical publication restored the forecast. Preserve
+`POST_RETURN_AVAILABILITY_SAMPLE.json` and the missed-window journal reason as
+limits of this rehearsal; no uninterrupted-handoff claim is made.
+
+The verified forward report released staging controller 96485 at 22:56:19. It
+has begun the first unselected d56850c staging step. The controller remains
+live; preparation success and candidate activation are not yet established.
+
+### Conditioning candidate preparation complete; operator recovery review
+
+Controller 96485 exited zero after all eight preparation steps, finishing at
+22:57:51.818473 UTC. Primary and common-mode fallback families, source profiles,
+writer definitions and activation contexts are prepared but unselected. Evidence:
+`shared-conditioning-dependency-20261103.local/PREPARATION_STEPS.json` and
+`PREPARATION_COMPLETE.json`. No fitting, registry mutation or deployment occurred.
+
+The forward-return forecast is state ba21805e, issue 22:55:15, confirmed at
+22:56:10.106953, with exact HTTP-200 UI state verified. Retirement status now
+records this completed rehearsal and its observed availability gap explicitly.
+
+A candidate `paired-cutover.py` now preserves the registry byte-for-byte and
+restores the original common writer for either original or qualified fallback
+family. It removes the previous rollout's unused-producer replacement, cache
+reclamation and legacy path-drop deletion. AST parsing passed; it has not run.
+Activation remains pending recovery review: the inherited bounded parent could
+expire during fallback after a slow primary handoff. Resolve or demonstrate the
+recovery budget before executing this operator; do not increase resource limits
+or rely on an untested automatic restoration claim.
