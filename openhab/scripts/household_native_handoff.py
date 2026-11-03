@@ -160,6 +160,11 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
         'score_timer':base/'thermal-provisional-score.timer.d'/'zzzz-household-native-timer.conf',
         'preparer_service':base/'thermal-native-geometry-prepare.service',
         'preparer_timer':base/'thermal-native-geometry-prepare.timer'}
+    selected_files=dict(FILES);previous_files=dict(FILES)
+    if selected.get('common_capture') is not None:selected_files['forecast_timer']='forecast-timer.conf'
+    if old_selected is not None and old_selected.get('common_capture') is not None:previous_files['forecast_timer']='forecast-timer.conf'
+    if 'forecast_timer' in selected_files or 'forecast_timer' in previous_files:
+        targets['forecast_timer']=base/'thermal-provisional-forecast.timer.d'/'zzzz-household-native-forecast-timer.conf'
     originals={};raws={}
     for role,path,private in (
         ('forecast_service',service,False),('score_service',score_service,False),
@@ -169,14 +174,14 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
     previous_raws=([deploy._bytes(old_family/FILES[role],private=True) for role in ('forecast','score')]
         if upgrade else [deploy._bytes(forecast/'service.conf',private=True),_score_override(score,configs[2])])
     if upgrade:
-        for role in ('score_timer','preparer_service','preparer_timer'):
+        for role in ('score_timer','preparer_service','preparer_timer',*(['forecast_timer'] if 'forecast_timer' in previous_files else [])):
             originals[role+'_override'],raws[role+'_override']=_reference(targets[role],private=True)
-            if raws[role+'_override']!=deploy._bytes(old_family/FILES[role],private=True):
+            if raws[role+'_override']!=deploy._bytes(old_family/previous_files[role],private=True):
                 raise ValueError('exact previous owned native family files required')
     if raws['forecast_override']!=previous_raws[0] or raws['score_override']!=previous_raws[1]:
         raise ValueError('exact previous owned forecast and score overrides required')
     for path,expected_dropins,expected_raw in ((service,[str(targets['forecast'])],previous_raws[0]),
-            (score_service,[str(targets['score'])],previous_raws[1]),(forecast_timer,[],None),
+            (score_service,[str(targets['score'])],previous_raws[1]),(forecast_timer,[str(targets['forecast_timer'])] if 'forecast_timer' in previous_files else [],None),
             (score_timer,[str(targets['score_timer'])] if upgrade else [],None),
             *(((targets['preparer_service'],[],raws['preparer_service_override']),
                (targets['preparer_timer'],[],None)) if upgrade else ())):
@@ -197,14 +202,15 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
         raise ValueError('original forecast warm clock differs')
     if _rows(raws['score_timer'],'OnCalendar')!=['*-*-* *:'+slot+'/5:10 UTC' for slot in ('00','01','02','03')]:
         raise ValueError('original scorer clocks differ')
-    files={'forecast':'forecast.conf','score':'score.conf','score_timer':'score-timer.conf',
-        'preparer_service':'thermal-native-geometry-prepare.service','preparer_timer':'thermal-native-geometry-prepare.timer'}
+    files=selected_files
     changes={}
     for role,target in targets.items():
         target=deploy._path(target)
         previous=originals.get(role+'_override')
         if previous is None and (target.exists() or target.is_symlink()):raise ValueError('new handoff target already exists')
-        desired,_=_reference(family/files[role],private=True)
+        desired=None
+        if role in files:desired,_=_reference(family/files[role],private=True)
+        if desired is None and (role!='forecast_timer' or previous is None):raise ValueError('only owned obsolete capture timer may be removed')
         changes[role]=dict(target=str(target),previous=previous,desired=desired)
     family_ref,_=_reference(family/'family.json',private=True)
     record=dict(schema=SCHEMA,family=str(family),family_sha256=family_ref['sha256'],

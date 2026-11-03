@@ -45,6 +45,9 @@ def _undo(changes):
     pending=[]
     for role,target,previous,replacement in reversed(changes):
         try:
+            if replacement is None:
+                if target.exists() or target.is_symlink():pending.append(role);continue
+                _create(target,previous,target.parent);continue
             if deploy._bytes(target,private=True)!=replacement:
                 pending.append(role);continue
             if previous is None:target.unlink()
@@ -54,7 +57,7 @@ def _undo(changes):
 
 
 def _install_files(output,*,guard,_undo_log=None):
-    """Apply five reconciled files; admission/activation belongs to the caller."""
+    """Apply reconciled family files; admission belongs to the caller."""
     if not callable(guard):raise ValueError('installation epoch guard required')
     if _undo_log is not None and (type(_undo_log) is not list or _undo_log):raise ValueError('empty private undo log required')
     record=handoff_api.verify(output,guard=guard)
@@ -93,19 +96,23 @@ def _install_files(output,*,guard,_undo_log=None):
                 raise ValueError('installation base unit or timer changed')
     try:
         unchanged()
-        for role in ('forecast','score','score_timer','preparer_service','preparer_timer'):
+        for role in ('forecast','score','score_timer','preparer_service','preparer_timer',*(['forecast_timer'] if 'forecast_timer' in record['changes'] else [])):
             row=record['changes'][role];target=deploy._path(row['target'])
-            replacement=deploy._bytes(row['desired']['path'],private=True)
-            if sha256(replacement).hexdigest()!=row['desired']['sha256']:raise ValueError('desired unit file changed')
+            replacement=None if row['desired'] is None else deploy._bytes(row['desired']['path'],private=True)
+            if replacement is not None and sha256(replacement).hexdigest()!=row['desired']['sha256']:raise ValueError('desired unit file changed')
+            if replacement is None and (role!='forecast_timer' or row['previous'] is None):raise ValueError('only obsolete owned capture timer may be removed')
             previous=None
             if row['previous'] is not None:
                 previous=deploy._bytes(target,private=True)
                 if sha256(previous).hexdigest()!=row['previous']['sha256']:raise ValueError('previous owned unit file changed')
             changes.append((role,target,previous,replacement))
-            if previous is None:_create(target,replacement,root)
+            if replacement is None:
+                if deploy._bytes(target,private=True)!=previous:raise ValueError('owned capture timer changed before removal')
+                target.unlink()
+            elif previous is None:_create(target,replacement,root)
             else:deploy._replace_owned(target,previous,replacement)
             unchanged()
-            if any(deploy._bytes(path,private=True)!=raw for _,path,_,raw in changes):
+            if any((path.exists() or path.is_symlink()) if raw is None else deploy._bytes(path,private=True)!=raw for _,path,_,raw in changes):
                 raise ValueError('installed unit files changed')
     except BaseException as error:
         pending=_undo(changes)
@@ -213,7 +220,8 @@ def _verify_effective_family(family,*,guard):
     if serving and selected['score_service_timeout_seconds']==130:
         score_calendars=['*-*-* *:01/5:00 UTC']
         if family_api._independent_battery_slot(stage):score_calendars.append('*-*-* *:08/10:20 UTC')
-    timers=(('thermal-provisional-forecast.timer',[selected['original_forecast_warm_clock']],[]),
+    timers=(('thermal-provisional-forecast.timer',[selected.get('forecast_capture_clock',selected['original_forecast_warm_clock'])],
+        ['zzzz-household-native-forecast-timer.conf'] if selected.get('common_capture') is not None else []),
         ('thermal-provisional-score.timer',score_calendars,['zzzz-household-native-timer.conf']),
         ('thermal-native-geometry-prepare.timer',['*-*-* *:03/5:05 UTC'],[]))
     for name,calendars,dropins in timers:

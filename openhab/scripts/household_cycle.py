@@ -789,8 +789,18 @@ def main(argv=None):
     parser.add_argument('--forecast-config',required=True,type=Path)
     parser.add_argument('--stage',type=Path);parser.add_argument('--deployment-sha256');parser.add_argument('--source-handoff-store',type=Path)
     parser.add_argument('--source-points',type=Path);parser.add_argument('--source-issue')
+    parser.add_argument('--shared-common-capture-config',type=Path);parser.add_argument('--shared-common-capture-sha256')
     args=parser.parse_args(argv)
     try:
+        if args.shared_common_capture_config is not None or args.shared_common_capture_sha256 is not None:
+            if (args.shared_common_capture_config is None or args.shared_common_capture_sha256 is None or args.stage is None or
+                    args.deployment_sha256 is None or args.source_points is not None or args.source_issue is not None):
+                raise ValueError('complete separate common capture invocation required')
+            from household_native_common_capture import run as capture
+            result=capture(args.shared_common_capture_config,args.shared_common_capture_sha256,stage=args.stage,
+                deployment_sha256=args.deployment_sha256,cycle_config=args.config,forecast_config=args.forecast_config,code_revision=args.code_revision)
+            print(canonical(result).decode())
+            return 0 if result['status'] in ('common_forecast_inputs_captured','common_forecast_inputs_already_captured','common_capture_superseded') else 1
         if args.source_points is not None or args.source_issue is not None:
             if args.source_points is None or args.source_issue is None or args.stage is None or args.deployment_sha256 is None or args.source_handoff_store is not None:
                 raise ValueError('complete selected physical source invocation required')

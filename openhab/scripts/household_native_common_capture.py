@@ -1,0 +1,57 @@
+"""Pinned capture-only entry for the existing native forecast service.
+
+The component owner's established preissue path performs all acquisition. This
+adapter adds no publisher, numerical run, model selection or equipment action.
+"""
+from pathlib import Path
+from hashlib import sha256
+from household.codec import loads
+
+SCHEMA='earthship-native-common-capture-config/v1'
+CLOCK='*-*-* *:04/5:18 UTC'
+PATHS=('profile_path','weather_config','conditioning_selection','state','view','observation_path','shared_state_store','source_handoff_store')
+
+
+def read_config(path,pin):
+    import household_cycle_deploy as deploy
+    from thermal_model.graduation_policy import _sha
+    path=deploy._path(path);raw=deploy._bytes(path,private=True,maximum=8192)
+    if sha256(raw).hexdigest()!=_sha(pin):raise ValueError('original common capture configuration differs')
+    value=loads(raw)
+    if (set(value)!={'schema',*PATHS,'profile_sha256','maximum_store_bytes','extended_pv'} or value['schema']!=SCHEMA or
+            type(value['maximum_store_bytes']) is not int or not 1<=value['maximum_store_bytes']<=2*1024**3 or
+            type(value['extended_pv']) is not bool):raise ValueError('closed bounded common capture configuration required')
+    _sha(value['profile_sha256'])
+    for key in PATHS:deploy._path(value[key])
+    if len({value[k] for k in ('state','view','shared_state_store','source_handoff_store')})!=4:
+        raise ValueError('distinct common capture owner outputs required')
+    return value,raw
+
+
+def run(config_path,config_sha256,*,stage,deployment_sha256,cycle_config,forecast_config,code_revision):
+    import household_cycle_deploy as deploy
+    from household_native_training import effective_selection
+    from component_household_worker import run as capture
+    stage=deploy._path(stage);settings,raw=read_config(config_path,config_sha256)
+    deployment=deploy._bytes(stage/'deployment.json',private=True,maximum=262144)
+    if sha256(deployment).hexdigest()!=deployment_sha256:raise ValueError('original common capture stage pin differs')
+    record=loads(deployment);cycle_raw=deploy._bytes(stage/'cycle.json',private=True,maximum=8192);cycle=loads(cycle_raw)
+    own=Path(__file__).resolve();source='openhab/scripts/household_native_common_capture.py'
+    if (own!=stage/'sources'/source or record['source_manifest'].get(source)!=sha256(deploy._bytes(own)).hexdigest() or
+            record['code_revision']!=code_revision or deploy._path(cycle_config)!=stage/'cycle.json' or
+            cycle['forecast_config']!=str(deploy._path(forecast_config)) or sha256(cycle_raw).hexdigest()!=record['cycle_sha256']):
+        raise ValueError('same staged common capture owner required')
+    expected=dict(stage=str(stage),deployment_sha256=deployment_sha256)
+    def guard():
+        if read_config(config_path,config_sha256)!=(settings,raw):raise ValueError('common capture selection changed')
+    if effective_selection()!=expected:raise ValueError('effective common capture stage differs')
+    guard()
+    result=capture(state=Path(settings['state']),view=Path(settings['view']),
+        observation_path=Path(settings['observation_path']),profile_path=Path(settings['profile_path']),profile_sha256=settings['profile_sha256'],
+        publish=True,shared_state_store=Path(settings['shared_state_store']),shared_state_revision=code_revision,
+        shared_state_max_bytes=settings['maximum_store_bytes'],shared_weather_config=Path(settings['weather_config']),
+        shared_extended_pv=settings['extended_pv'],source_handoff_store=Path(settings['source_handoff_store']),
+        shared_independent_capture=True,shared_common_capture=True,shared_thermal_weather_selection=Path(settings['conditioning_selection']),guard=guard)
+    guard()
+    if effective_selection()!=expected:raise ValueError('common capture owner changed')
+    return result

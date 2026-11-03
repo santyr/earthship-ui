@@ -1,0 +1,130 @@
+from pathlib import Path
+from hashlib import sha256
+import json
+import pytest
+from test_household_cycle_deploy import write,encode
+from test_household_native_family import shared_fixture
+from household_native_common_capture import read_config,SCHEMA,CLOCK
+
+
+def capture_configuration(tmp_path):
+    value=dict(schema=SCHEMA,profile_sha256='a'*64,maximum_store_bytes=2*1024**3,extended_pv=True)
+    from household_native_common_capture import PATHS
+    value.update({k:str(tmp_path/k) for k in PATHS})
+    path=tmp_path/'capture.json';write(path,encode(value));return path,sha256(path.read_bytes()).hexdigest(),value
+
+
+def test_closed_configuration_rejects_mutation_and_unbounded_storage(tmp_path):
+    path,pin,value=capture_configuration(tmp_path)
+    assert read_config(path,pin)[0]==value
+    value['maximum_store_bytes']+=1;write(path,encode(value))
+    with pytest.raises(ValueError):read_config(path,sha256(path.read_bytes()).hexdigest())
+    with pytest.raises(ValueError):read_config(path,pin)
+
+
+def configured_family(tmp_path,monkeypatch):
+    m,args,libraries,out,pin=shared_fixture(tmp_path,monkeypatch)
+    scripts=args['stage']/'sources/openhab/scripts'
+    write(scripts/'household_cycle.py',b"# '--shared-common-capture-config' metadata fixture\n",0o644)
+    write(scripts/'household_native_common_capture.py',b'# metadata fixture\n',0o644)
+    path,config_pin,value=capture_configuration(tmp_path)
+    m.prepare(args['stage'],libraries,out,guard=lambda:None,deployment_sha256=pin,shared_state_store=Path(value['shared_state_store']),
+        common_capture=dict(path=str(path),sha256=config_pin))
+    return m,args,libraries,out,pin,value
+
+
+def test_capture_family_owns_earlier_clock_and_successor_selection(tmp_path,monkeypatch):
+    from household_native_training import prepare_successor_family
+    m,args,libraries,out,pin,value=configured_family(tmp_path,monkeypatch)
+    family=m.verify(out,guard=lambda:None)
+    assert family['forecast_capture_clock']==CLOCK and family['original_forecast_warm_clock']=='*-*-* *:04/5:45 UTC'
+    assert family['schedule']['forecast_warm_offset_seconds']==258
+    assert (out/'forecast-timer.conf').read_text()=='[Timer]\nOnCalendar=\nOnCalendar='+CLOCK+'\n'
+    assert '--shared-common-capture-config '+str(tmp_path/'capture.json') in (out/'forecast.conf').read_text()
+    successor=tmp_path/'successor'
+    prepare_successor_family(args['stage'],libraries,successor,previous=dict(stage=str(args['stage']),deployment_sha256=pin),deployment_sha256=pin,guard=lambda:None)
+    assert m.verify(successor,guard=lambda:None)['common_capture']==family['common_capture']
+    assert (successor/'forecast.conf').read_bytes()==(out/'forecast.conf').read_bytes()
+    write(tmp_path/'capture.json',b'{}')
+    with pytest.raises(ValueError):m.verify(out,guard=lambda:None)
+
+
+def test_removed_owned_timer_can_be_rolled_back_and_concurrent_replacement_survives(tmp_path):
+    import household_native_install as install
+    folder=tmp_path/'timer.d';folder.mkdir(mode=0o700);target=folder/'capture.conf';old=b'[Timer]\nOnCalendar=old\n'
+    assert install._undo([('forecast_timer',target,old,None)])==[]
+    assert target.read_bytes()==old
+    target.write_bytes(b'concurrent')
+    assert install._undo([('forecast_timer',target,old,None)])==['forecast_timer']
+    assert target.read_bytes()==b'concurrent'
+
+
+def test_capture_entry_delegates_only_acquisition_and_rechecks_configuration(tmp_path,monkeypatch):
+    import household_native_common_capture as entry
+    import household_native_training as training
+    import component_household_worker as component
+    path,config_pin,value=capture_configuration(tmp_path)
+    stage=tmp_path/'stage';source='openhab/scripts/household_native_common_capture.py'
+    own=stage/'sources'/source;write(own,b'# selected adapter fixture\n',0o644)
+    monkeypatch.setattr(entry,'__file__',str(own))
+    cycle=stage/'cycle.json';forecast=tmp_path/'native.json';write(cycle,encode(dict(forecast_config=str(forecast))))
+    deployment=stage/'deployment.json';revision='b'*40
+    write(deployment,encode(dict(source_manifest={source:sha256(own.read_bytes()).hexdigest()},code_revision=revision,cycle_sha256=sha256(cycle.read_bytes()).hexdigest())))
+    pin=sha256(deployment.read_bytes()).hexdigest()
+    monkeypatch.setattr(training,'effective_selection',lambda:dict(stage=str(stage),deployment_sha256=pin))
+    calls=[]
+    def capture(**kwargs):
+        calls.append(kwargs);kwargs['guard']()
+        assert kwargs['shared_common_capture'] is True and kwargs['shared_independent_capture'] is True
+        assert 'shared_independent_prepare' not in kwargs and 'shared_openhab_projection' not in kwargs
+        return dict(status='common_forecast_inputs_captured',models_executed=False)
+    monkeypatch.setattr(component,'run',capture)
+    args=dict(stage=stage,deployment_sha256=pin,cycle_config=cycle,forecast_config=forecast,code_revision=revision)
+    assert entry.run(path,config_pin,**args)['models_executed'] is False
+    assert len(calls)==1 and calls[0]['shared_state_store']==Path(value['shared_state_store'])
+    def changed(**kwargs):write(path,b'{}');kwargs['guard']()
+    monkeypatch.setattr(component,'run',changed)
+    with pytest.raises(ValueError,match='configuration differs'):entry.run(path,config_pin,**args)
+
+
+def test_handoff_and_install_create_owned_capture_timer(tmp_path,monkeypatch):
+    """Exercise actual file reconciliation with a declared metadata-only family."""
+    from test_household_native_handoff import fixture
+    import household_native_family as family_api
+    import household_native_install as install
+    handoff,args,previous,family,out,base=fixture(tmp_path,monkeypatch)
+    selected=family_api.verify(family,guard=lambda:None)
+    selected.update(common_capture=dict(path='/private/capture.json',sha256='a'*64),forecast_capture_clock=CLOCK)
+    timer=family/'forecast-timer.conf';write(timer,('[Timer]\nOnCalendar=\nOnCalendar='+CLOCK+'\n').encode())
+    monkeypatch.setattr(family_api,'verify',lambda *a,**kw:selected)
+    handoff.prepare(family,previous_forecast_stage=previous,previous_score_stage=previous,output=out,guard=lambda:None)
+    record=handoff.verify(out,guard=lambda:None)
+    assert record['changes']['forecast_timer']['previous'] is None
+    target=base/'thermal-provisional-forecast.timer.d/zzzz-household-native-forecast-timer.conf'
+    assert record['changes']['forecast_timer']['target']==str(target)
+    result=install._install_files(out,guard=lambda:None)
+    assert result['file_count']==6 and target.read_bytes()==timer.read_bytes()
+    # Simulate a verified return-to-legacy file plan; the immutable family and
+    # live-manager contract have independent roundtrip tests.
+    for row in record['changes'].values():
+        p=Path(row['target']);row['previous']=dict(path=str(p),sha256=sha256(p.read_bytes()).hexdigest())
+    record['changes']['forecast_timer']['desired']=None
+    monkeypatch.setattr(handoff,'verify',lambda *a,**kw:record)
+    undo=[];assert install._install_files(out,guard=lambda:None,_undo_log=undo)['file_count']==6
+    assert not target.exists()
+    assert install._undo(undo)==[] and target.read_bytes()==timer.read_bytes()
+
+
+def test_native_cli_selects_capture_without_legacy_forecast_and_refuses_mixed_mode(tmp_path,monkeypatch,capsys):
+    import household_cycle as cycle
+    import household_native_common_capture as entry
+    monkeypatch.setattr(cycle,'run_cycle',lambda *a,**kw:pytest.fail('legacy forecast invoked'))
+    calls=[]
+    def capture(*a,**kw):calls.append((a,kw));return dict(status='common_forecast_inputs_captured',models_executed=False)
+    monkeypatch.setattr(entry,'run',capture)
+    args=['--config',str(tmp_path/'cycle.json'),'--forecast-config',str(tmp_path/'native.json'),
+        '--code-revision','a'*40,'--stage',str(tmp_path/'stage'),'--deployment-sha256','b'*64,
+        '--shared-common-capture-config',str(tmp_path/'capture.json'),'--shared-common-capture-sha256','c'*64]
+    assert cycle.main(args)==0 and len(calls)==1
+    assert cycle.main(args[:-2])==1 and len(calls)==1
+    assert cycle.main(args+['--source-points',str(tmp_path/'points')])==1 and len(calls)==1
