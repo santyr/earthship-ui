@@ -2090,3 +2090,45 @@ capture timer and writer path remain active, next capture 19:59:18Z. This is
 another real deadline failure; do not claim fresh forecast operation from a
 successful scorer or installed source selection. Preserve both capture and
 publication deadline checks in subsequent optimization/rollout.
+
+
+### Pre-issue decode reuse, 20:07 UTC (source/test evidence)
+
+The 19:59 capture also failed at the unchanged issue boundary. A nonblocking
+35-second sample recorded 117 samples and 18 sampling errors before process
+exit. CAPTURE_PROFILE.json and capture-stacks.txt retain the incomplete sample.
+Late input construction and checkpoint retention repeatedly decoded immutable
+weather/thermal capsules. Whole-capture retained_input_reads now includes the
+initial prior-checkpoint read; its nested late scope reuses the same bounded
+cache. Successful weather/thermal retention seeds only exact validated capsule
+types after actual immutable readback and terminal source checks. Forecast
+lineage is not pre-approved by this seeding. All later reads still reopen/hash
+actual blobs and check signatures; acquisition windows, early/late locks,
+source freshness, deadlines, six slots and 32-MiB bound remain unchanged.
+
+The whole-scope change passed 72 tests; combined capture/retention changes passed
+74 tests in 46.50 seconds. Common thermal capture and forecast-original
+reconstruction passed another 36 tests in 56.50 seconds. Added regressions cover
+shared early/late scope, exception cleanup, actual reads on seeded reuse and
+changed weather/thermal source refusal. The isolated actual-original comparison
+measured 1.51345 seconds for decoding versus 0.03376 with seeded objects, with
+five actual blob reads in both. CAPTURED_DECODE_PROBE.json explicitly is not a
+full capture, retention write, or operational publication proof.
+
+The prepared 58e50b1 primary has complete unselected profiles and family metadata.
+It remains unselected and does not include these later capture optimizations.
+Do not activate it as the final fix or overwrite it; prepare a successor after
+the normal learner's actual selected-model outcome is known.
+
+An additional source-selection coupling was identified before the next model
+handoff: the learner's checkout is also used to package its next source family.
+58e50b1 includes an unselected component-runtime change, whereas inherited common
+capture settings still reference the c532421 component profile. A separate
+8a4be94 diagnostics-only release preserves the exact current component runtime;
+its profile equality was checked. Attempting to select it made NO changes:
+the guarded MainPID check found the automatic retry already running (20:05:47Z,
+NRestarts=1). The retry has acquired activation owner
+f643bc884cce487da23631cb5b4248e2 and is packaging its fit; do not alter its active
+controller or manually run another fit. Its final source/profile coherence must
+be checked before claiming operational activation; the later paired release
+must preserve whichever new model is actually selected.

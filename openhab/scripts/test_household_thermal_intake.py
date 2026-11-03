@@ -238,3 +238,18 @@ def test_lease_reuses_thermal_lineage_but_reopens_every_original(case,monkeypatc
     if damage is None:
         assert read_forecast_inputs(root,reference)==first
         assert counts['lineage']==2
+
+
+def test_successful_thermal_retention_seeds_decode_only_after_readback(case,monkeypatch):
+    import household.weather_originals as custody
+    root=case[1].store;thermal=case[4];reads=[];original=custody._read_input_blob
+    def checked(*a,**kw):reads.append(1);return original(*a,**kw)
+    monkeypatch.setattr(custody,'_read_input_blob',checked)
+    with retained_input_reads():
+        ref=retain_thermal_inputs(thermal,store=root,clock_now=lambda:ISSUE,guard=lambda:None)
+        assert custody.read_thermal_inputs(root,ref) is thermal
+        assert len(reads)==1+len(ref['sources'])
+        path=root/'weather-blobs'/(ref['sources'][0]['blob']['blob_sha256']+'.json')
+        path.write_bytes(path.read_bytes()+b' ')
+        with pytest.raises(ValueError,match='changed'):custody.read_thermal_inputs(root,ref)
+    assert custody._INPUT_READS.get() is None

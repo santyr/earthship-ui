@@ -247,3 +247,27 @@ def test_late_boundary_crossed_during_guard_never_requests_negative_sleep(case,m
     assert result['status']=='common_forecast_inputs_captured'
     assert 'physical' in case.events and 'checkpoint' in case.events
     assert all(seconds>=0 for seconds in sleeps)
+
+
+@pytest.mark.parametrize('fail',[False,True])
+def test_prior_checkpoint_and_late_capture_share_one_bounded_input_scope(case,monkeypatch,fail):
+    import household.weather_originals as custody
+    import household.forecast_opportunity as checkpoints
+    scopes=[];capture=case.api.capture_selected_inputs
+    def head(store):
+        scope=custody._INPUT_READS.get();assert scope is not None;scopes.append(scope)
+        if fail:raise ValueError('original checkpoint refused')
+        return None
+    def late(*args,**kwargs):
+        assert custody._INPUT_READS.get() is scopes[0]
+        return capture(*args,**kwargs)
+    monkeypatch.setattr(checkpoints,'read_head',head)
+    monkeypatch.setattr(case.api,'capture_selected_inputs',late)
+    assert custody._INPUT_READS.get() is None
+    if fail:
+        with pytest.raises(ValueError,match='original checkpoint refused'):
+            case.api.capture_common_opportunity(**case.args)
+    else:
+        assert case.api.capture_common_opportunity(**case.args)['status']=='common_forecast_inputs_captured'
+        assert case.events[-1]=='unlease'
+    assert len(scopes)==1 and custody._INPUT_READS.get() is None
