@@ -1202,3 +1202,18 @@ private publication and no OpenHAB projection. Its capture preference is 512 MiB
 the existing preparation dispatcher retains its own resource policy. Results
 are pending. The adapter's effective-stage guard remains unmodified, and this
 private component invocation does not prove activation of the native adapter.
+
+
+## Production adapter warm-start alignment
+
+Review while the genuine 17:00:15Z qualification waits found that its observer
+explicitly waits to issue minus 52 seconds, whereas the new native adapter had
+only the issue-minus-57 timer. Depending on startup speed it could enter the
+existing minus-52 through minus-46 acquisition window too early. The adapter now
+waits at most five nominal seconds with a six-second monotonic bound, repeatedly
+checking the original pinned configuration and effective stage. Early/late starts
+are refused; issue time and the acquisition window are unchanged. Nine focused
+adapter/family tests passed in 1.99s, including clock alignment, selection changes
+and out-of-window rejection. This source fix is not in the immutable 4a9a017
+qualification package; that run measures component capacity only. A fresh stage
+and native adapter qualification remain necessary before activation.
