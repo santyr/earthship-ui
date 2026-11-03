@@ -2238,3 +2238,9 @@ Scope, exact evidence and remaining gates:
   explicit missing-history report test.
 - [ ] Qualify the thermal aggregate from actual retained scores; complete its
   operational consumption, native family selection and remaining rollout gates.
+
+- [x] Freeze 4b0e883 and generate the thermal aggregate from the actual retained
+  shared score: one 1-hour outcome, matching errors, unmatured horizons null,
+  zero acquisition/inference, all 51 original files unchanged.
+- [ ] Select and verify complete native family/common-capture and shared consumer
+  operation, including performance consumption, retraining and retention/rollback.

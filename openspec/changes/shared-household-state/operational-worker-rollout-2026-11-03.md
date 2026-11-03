@@ -1028,3 +1028,30 @@ future/old/duplicate/bounded samples, DST day accounting, pending maturity,
 legacy preservation, missing history and immutable retained dependency checks.
 No production deployment or native-family activation occurred. Actual aggregate
 qualification and operational consumption remain distinct next steps.
+
+### Actual shared thermal performance qualification (09:28 MST)
+
+Signed source 4b0e883aba0bce5ab1d27d22e2bcbbe423b11a69 was frozen into 3,167
+files at artifacts/shared-thermal-performance-20261103.local/release-4b0e883aba0b.
+At 16:28:46.993310 UTC the actual retained ae6521b owner score generated and
+validated the new report in 5.6012 seconds under the existing native lock and
+managed resource envelope. One 1-hour origin was mature and scored: model MAE
+0.7399238861 degF (positive bias), persistence MAE 1.44 degF (negative bias),
+recent-cycle MAE 1.62 degF (negative bias). The 6/12/24-hour samples had not
+matured; their counts were zero and errors null. The values were checked against
+the original retained score, not copied into a fixture. All 51 original shared
+forecast, queue/score and native query files remained byte-identical. There was
+no new source query or forecast execution. This is the same single original
+forecast/target already qualified, not another independent skill sample.
+
+View ID f1d8491e33629c379a45fd2c32dc1b00f8199f7c98ad0c80c8863c5a0284df78
+references score 6dea6abc4cbab82186d98b17f5565d5721fa90c757b1053a2f96afed5daf3c4a.
+Private evidence includes PACKAGE.json, PERFORMANCE.json and
+ACTUAL_REPORT_QUALIFICATION.json; the reviewed summary is
+reports/shared-household-state/SHARED_THERMAL_PERFORMANCE_QUALIFICATION.json.
+The package hash inventory and original main index were verified unchanged.
+
+No operational performance consumer, service/timer or model was selected in this
+turn. Native family/common-capture selection, normal retraining continuity,
+shared consumer deployment and cleanup, sustained capacity, paired rollback and
+all outstanding S/Q/G/H checks remain required. The full goal remains active.
