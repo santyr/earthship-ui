@@ -459,7 +459,7 @@
     ]
   },
   "current_shared_selection_observation": {
-    "checked_at": "2026-11-03T22:21:45.158280+00:00",
+    "checked_at": "2026-11-03T22:31:59.024080+00:00",
     "source_revision": "f78624f9d70b6904fe74b643fd5301f544d37b3a",
     "native_selection": {
       "stage": "/home/sat/.local/state/earthship-weather/audit-rollout-8f3747-20261020-native/native-state/shared-native-complete-f78624f-20261103T220132Z/final",
@@ -468,10 +468,10 @@
     "paired_selected_at": "2026-11-03T22:14:19.130610+00:00",
     "lifecycle_source_aligned_at": "2026-11-03T22:14:31.547755+00:00",
     "confirmed_forecast": {
-      "state_id": "70d2f3a7d5289d08535ef7b52863796915e56c8e56878378c286aeadd675d902",
-      "origin": "2026-11-03T22:20:15+00:00",
-      "bundle_id": "695ecd3af1c2fc2c928b219cb23acbcd400f7d22cf21532231e29edfe69d8b84",
-      "confirmed_at": "2026-11-03T22:21:15.019309+00:00"
+      "state_id": "eb6975983a75b05f09a01f4038756d03ce4a123a166b8d7176f5f2843ca40c04",
+      "origin": "2026-11-03T22:30:15+00:00",
+      "bundle_id": "4ce2cfa64ae68def0ef7247505f0dda745114c52197bdcc32c57a7d347dbf484",
+      "confirmed_at": "2026-11-03T22:31:18.800356+00:00"
     },
     "ui_http_status": 200,
     "ui_exact_state_readback": true,
@@ -487,12 +487,14 @@
     "evidence": "artifacts/shared-backbone-cache-rollout-20261103.local",
     "historical_entries_scope": "Other dated entries remain historical evidence, not current selection claims.",
     "valid_prior_publication_proof": "artifacts/shared-backbone-cache-rollout-20261103.local/VALID_PRIOR_PUBLICATION_PROOF.json",
-    "sustained_publication_verified": false,
-    "ui_readback_state_id": "aca3b9fbc36c834e11299efd67ba8b07493646fbc6781d46b6c4e26d926103ba",
-    "ui_readback_at": "2026-11-03T22:19:25.692151+00:00",
+    "sustained_publication_verified": true,
+    "ui_readback_state_id": "eb6975983a75b05f09a01f4038756d03ce4a123a166b8d7176f5f2843ca40c04",
+    "ui_readback_at": "2026-11-03T22:31:59.024080+00:00",
     "observation_cycles_required": 4,
-    "observation_cycles_completed": 2,
-    "prior_release_failure_evidence": "artifacts/shared-original-validation-rollout-20261103.local/THIRD_CYCLE_FAILURE.json"
+    "observation_cycles_completed": 4,
+    "prior_release_failure_evidence": "artifacts/shared-original-validation-rollout-20261103.local/THIRD_CYCLE_FAILURE.json",
+    "sustained_publication_scope": "four consecutive natural cycles with three exact valid-prior overlaps; not indefinite reliability",
+    "four_cycle_evidence": "artifacts/shared-backbone-cache-rollout-20261103.local/FOUR_CYCLE_QUALIFICATION.json"
   },
   "mature_shared_thermal_observation": {
     "evidence": "artifacts/shared-backbone-cache-rollout-20261103.local/MATURE_THERMAL_ORIGINAL_REPLAY.json",

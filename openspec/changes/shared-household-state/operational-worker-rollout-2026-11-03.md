@@ -2737,3 +2737,28 @@ for publication/advice consistency without recursive reads in the inspected
 production callers. The catalog currently treats both as hard dependencies,
 and all lifetimes remain unknown. No dependency was removed, lifetime invented
 or collector enabled; complete consumer/lifecycle qualification is still needed.
+
+### Four-cycle qualification and reverse rehearsal started, 22:32 UTC
+
+Observer 98783 exited zero at 22:31:30: all four 22:15/22:20/22:25/22:30
+forecast cycles succeeded with immutable confirmations. Independent verification
+checked all three physical predecessor transitions: each retains the preceding
+forecast exactly, whose original expiry remains after successor confirmation.
+The live UI returned HTTP 200 and the exact fourth state eb697598. Full IDs,
+byte hashes and clocks are in `FOUR_CYCLE_QUALIFICATION.json`. This qualifies
+the measured four-cycle sequence, not indefinite reliability or the whole plan.
+
+The producer-dependency review also found a redundant legacy weather context in
+the actual 22:20 pre-issue thermal capsule, despite its common-weather numerical
+result. The source fix and bounded tests are described in
+`docs/operations/household-state-conditioning-dependency-20261103.md`; it is not
+selected. Source test sessions 10401 (combined timeout), 4665 (41 passed) and
+94364 (two separate numerical cases passed) are terminal. No source or model
+was deployed by these tests.
+
+After four-cycle qualification and test completion, the prequalified B8 paired
+reverse rehearsal started as session 1538 at approximately 22:32:40. It uses the
+existing 256–768 MiB/24-task/600-second operator profile and preserves the fitted
+model, retry allowance and equipment authority. Poll this same handle until
+terminal; reverse selection, ordinary fallback operation and forward return
+remain unproven at this point.

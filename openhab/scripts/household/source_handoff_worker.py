@@ -748,7 +748,12 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
                 remaining=lambda:10-(time.monotonic()-phase),guard=early,reuse_temperature_reads=True)
             early_seconds=time.monotonic()-phase
         inputs=retained.inputs(guard=check);conditioning=None
-        if geometry is not None and (conditioning_selection is not None or inputs['forecast'].get('source')=='weathernext3'):
+        # A selected common weather owner supplies thermal's numerical forcing
+        # through make_parent/build_capture later in this same opportunity.
+        # Do not also acquire an older compatibility publication that is never
+        # used by that path but would remain a replay/retirement dependency.
+        # Without a common owner, preserve the existing optional conditioning.
+        if owners.weather_owner is None and geometry is not None and (conditioning_selection is not None or inputs['forecast'].get('source')=='weathernext3'):
             path=Path.home()/'.config/earthship-weather/thermal-weather-selection.json' if conditioning_selection is None else conditioning_selection
             try:
                 conditioning=collect_context(selection=path,forecast=inputs['forecast'],geometry=geometry,issue=issue,
