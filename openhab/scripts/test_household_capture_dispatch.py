@@ -128,3 +128,46 @@ def test_lightweight_private_reader_preserves_frozen_reader_contract(tmp_path,da
         except (ValueError,OSError) as error:return type(error),str(error)
     assert observed(read_private_file)==observed(_private_file)
     assert require_private_directory(root)==_directory(root)
+
+
+def test_signal_visible_before_producer_unlock_waits_then_launches_once(tmp_path,monkeypatch):
+    import fcntl,threading
+    c,args,pin,argv=ready(tmp_path,monkeypatch)
+    fd=os.open(c.store/'publication.lock',os.O_RDWR)
+    fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    released=threading.Event();calls=[]
+    def release():fcntl.flock(fd,fcntl.LOCK_UN);released.set()
+    timer=threading.Timer(.15,release);timer.start()
+    try:
+        def launch(command):
+            assert released.is_set();calls.append(command)
+            assert read_capture_ready(c.store) is None
+            return 75
+        result=dispatch(argv,launch=launch)
+        assert result['exit_code']==75 and len(calls)==1
+        assert result['request']['checkpoint_sha256']==pin
+    finally:
+        timer.join(timeout=2);os.close(fd)
+
+
+@pytest.mark.parametrize('failure',['deadline','guard','interrupt'])
+def test_contended_claim_is_bounded_and_never_consumes_signal(tmp_path,monkeypatch,failure):
+    import fcntl
+    from types import SimpleNamespace
+    import household.forecast_opportunity as opportunity
+    c,args,pin,argv=ready(tmp_path,monkeypatch)
+    fd=os.open(c.store/'publication.lock',os.O_RDWR);fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    now=[0.];checks=[]
+    def guard():
+        checks.append(1)
+        if failure=='guard' and len(checks)>1:raise ValueError('claim source refused')
+    def sleep(seconds):
+        assert 0<seconds<=.025
+        if failure=='interrupt':raise KeyboardInterrupt('claim interrupted')
+        now[0]+=5
+    monkeypatch.setattr(opportunity,'time',SimpleNamespace(monotonic=lambda:now[0],sleep=sleep))
+    try:
+        expected={'deadline':TimeoutError,'guard':ValueError,'interrupt':KeyboardInterrupt}[failure]
+        with pytest.raises(expected):opportunity.claim_capture_ready(store=c.store,guard=guard)
+        assert read_capture_ready(c.store)[0]==pin and not (c.store/REQUEST).exists()
+    finally:os.close(fd)

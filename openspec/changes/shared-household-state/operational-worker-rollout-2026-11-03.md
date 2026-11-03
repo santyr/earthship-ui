@@ -1623,3 +1623,38 @@ and is not counted as a pass. Splitting independent test groups under the same
 bounds gave 40 runtime/contract tests passed in 31.44s and 12 numerical-outcome
 tests passed in 84.08s. Neither service resource limits nor test job time bounds
 were expanded. Actual subsequent scorer operation remains to be verified.
+
+## First successful scheduled capture; dispatch publication-lock race
+
+The b91f76a scheduled capture succeeded for issue 18:30:15Z. Early collection
+completed in 7.611401s under the original ten-second lease; late physical
+collection took 2.630946s. Complete inputs were retained at 18:30:08.853520Z and
+the service exited successfully at 18:30:14Z. FIRST_CAPTURE_RESULT.json records
+input ID 40991e3fa0c76a4774236e51a21fe39348957dda95b2bfdd864c633bb5828ef2,
+handoff eee1791877e8e74f8421d9e3db9035760478982f80cceac3009a71d773c4fd81,
+and ready checkpoint 69ec46d08461fc13ef9e81ef169000c75b3e6bd360fca50667ab7934caaaa869.
+No numerical model ran in capture. This establishes one ordinary capture,
+not publication or sustained capacity.
+
+The paired writer woke at 18:30:11Z but failed with BlockingIOError, retriggered
+five times and left its path unit failed with unit-start-limit-hit. The ready
+pointer is renamed while mark_capture_ready still holds publication.lock for
+its final complete readback. claim_capture_ready previously attempted that lock
+only once. The source repair waits for that metadata lock within the dispatcher's
+existing ten-second claim budget, checking its guard every iteration. It does
+not retry resource admission or numerical work, delete immutable evidence, or
+extend an input/publication clock. The wait has its own ten-second cap even for
+a caller without a timed guard. Interruption/refusal preserves the pending signal.
+
+An initial test command named a nonexistent third test file and ran no tests.
+The corrected dispatch and storage suite passed 32 tests in 4.70s, including a
+real contended flock released after signal visibility, one launch on admission
+refusal, hard timeout, guard failure and interruption. The dispatch repair is
+source-only. A fresh paired package must reset the failed writer/path state and
+handle the retained expired signal before resuming normal operation; no such
+recovery is yet claimed.
+
+The source-compatible energy scorer completed naturally at 18:31:27Z and its
+retained result reports calibrated_outcomes_published at 18:31:26.732975Z.
+`energy-score-selection/NATURAL_SCORE_RESULT.json` preserves that result. This
+restores the existing scorer; migration to shared-origin scoring remains open.

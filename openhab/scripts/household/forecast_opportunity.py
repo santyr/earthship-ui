@@ -7,7 +7,7 @@ and never replaces the public household-state pointer.
 from pathlib import Path
 from hashlib import sha256
 from datetime import timedelta
-import os,fcntl,secrets,shutil
+import os,fcntl,secrets,shutil,time
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
 from .state_storage import read_private_file as _private_file,require_private_directory as _directory
@@ -218,7 +218,21 @@ def claim_capture_ready(*,store,guard):
     root=Path(store);_directory(root)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);guard()
+        # PathExists can wake us as soon as the producer renames READY,
+        # before its final readback releases publication.lock. Wait only for
+        # that metadata lock within the dispatcher's existing claim budget;
+        # this never retries resource admission or numerical execution.
+        deadline=time.monotonic()+10
+        while True:
+            guard()
+            try:
+                fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                remaining=deadline-time.monotonic()
+                if remaining<=0:raise TimeoutError('bounded capture publication lock wait elapsed')
+                time.sleep(min(.025,remaining))
+        guard()
         pending=_read_pointer(root,READY);previous=_read_pointer(root,REQUEST)
         if any(row is not None and row[1]['phase']!='captured' for row in (pending,previous)):
             raise ValueError('original captured dispatch request required')
