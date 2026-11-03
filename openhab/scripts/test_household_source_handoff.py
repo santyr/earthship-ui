@@ -88,6 +88,8 @@ def consume_args(tmp_path,monkeypatch,v):
     store=tmp_path/'handoffs';retain(v,store=store,guard=lambda:None)
     monkeypatch.setattr(consumer,'verified_runtime',lambda *a,**kw:RUNTIME)
     monkeypatch.setattr(consumer,'verify_runtime_files',lambda *a,**kw:None)
+    from test_household_source_runtime_custody import synthetic_decoder_boundary
+    synthetic_decoder_boundary(monkeypatch,consumer)
     return consumer,dict(store=store,selected=v['producer'],shared_state_store=tmp_path/'shared',
         producer_revision='d'*40,maximum_store_bytes=16*1024**2,history_store=tmp_path/'history',
         project_openhab=False,clock_now=lambda:NOW+timedelta(seconds=3),guard=lambda:None)

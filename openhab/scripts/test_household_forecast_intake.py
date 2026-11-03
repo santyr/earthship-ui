@@ -149,7 +149,9 @@ def test_real_filesystem_clock_proves_capture_readback_before_issue(tmp_path,mon
     import native_solar_fixtures as native
     from weather_learning.native_forecast import make_native_component_forecast
     now=datetime.now(timezone.utc);origin=now+timedelta(seconds=30)
-    monkeypatch.setattr(native,'T',now.replace(hour=0,minute=0,second=0,microsecond=0))
+    # The fixture's first trailing-hour endpoint is T+1h. Keep the lower
+    # interpolation bracket even during the first UTC hour of a new day.
+    monkeypatch.setattr(native,'T',now.replace(minute=0,second=0,microsecond=0)-timedelta(hours=1))
     forcing=make_native_component_forecast(native.snapshot(hours=48),origin=origin,available_by=now-timedelta(seconds=1),horizon_hours=24,site=native.SITE)
     c=intake(tmp_path,monkeypatch,native=forcing,source_at=now-timedelta(seconds=2))
     import household.weather_originals as custody
@@ -233,6 +235,8 @@ def test_intake_capture_precedes_original_decode_and_preserves_source_only_publi
     # capture/publication paths below run their actual implementations.
     monkeypatch.setattr(worker,'verified_runtime',lambda *a,**kw:c.document['sources']['power_receipt']['runtime_manifest'])
     monkeypatch.setattr(worker,'verify_runtime_files',lambda *a,**kw:None)
+    from test_household_source_runtime_custody import synthetic_decoder_boundary
+    synthetic_decoder_boundary(monkeypatch,worker)
     def capture(item):events.append('capture');return capture_forecast_inputs(item,**c.args)
     result=consume(store=c.source,selected=c.document['producer'],shared_state_store=c.store,producer_revision='e'*40,
         maximum_store_bytes=16*1024**2,history_store=None,project_openhab=False,clock_now=c.args['clock_now'],guard=lambda:None,capture_inputs=capture)
@@ -248,6 +252,8 @@ def test_capture_miss_does_not_suppress_qualified_physical_facts(tmp_path,monkey
     import household.source_handoff_worker as worker
     monkeypatch.setattr(worker,'verified_runtime',lambda *a,**kw:c.document['sources']['power_receipt']['runtime_manifest'])
     monkeypatch.setattr(worker,'verify_runtime_files',lambda *a,**kw:None)
+    from test_household_source_runtime_custody import synthetic_decoder_boundary
+    synthetic_decoder_boundary(monkeypatch,worker)
     result=consume(store=c.source,selected=c.document['producer'],shared_state_store=c.store,producer_revision='e'*40,
         maximum_store_bytes=16*1024**2,history_store=None,project_openhab=False,clock_now=c.args['clock_now'],guard=lambda:None,
         capture_inputs=lambda item:capture_forecast_inputs(item,**c.args))
@@ -282,6 +288,8 @@ def test_existing_writer_opt_in_uses_selected_archive_and_keeps_models_disabled(
     monkeypatch.setattr(writer,'verify_stage',lambda *a,**kw:None)
     monkeypatch.setattr(consumer,'verified_runtime',lambda *a,**kw:c.document['sources']['power_receipt']['runtime_manifest'])
     monkeypatch.setattr(consumer,'verify_runtime_files',lambda *a,**kw:None)
+    from test_household_source_runtime_custody import synthetic_decoder_boundary
+    synthetic_decoder_boundary(monkeypatch,consumer)
     monkeypatch.setattr(household_cycle_pressure,'PublicationHeadroom',lambda:SimpleNamespace(check=lambda:None))
     def forbidden(*a,**kw):pytest.fail('completed thermal/model path entered during capture')
     monkeypatch.setattr(writer,'read_current_originals',forbidden);monkeypatch.setattr(writer,'seal',forbidden)

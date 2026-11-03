@@ -1502,3 +1502,21 @@ gate; the full goal remains active.
 
 Evidence, limitations and the retained failure are described in
 `full-writer-qualification-2026-11-02.md`.
+
+- [x] Reproduce missing numeric deadline propagation through the actual segmented
+  builder; retain the failing regression and implement the original source/issue
+  budget in the common thermal adapter. Pass eighteen preparation/replay/recovery
+  cases in resource-bounded groups; cold-package the complete writer and accept
+  its actual original model/decoder constructors.
+- [x] Observe a fresh immediate 00:45:15 acquisition/preparation attempt; retain
+  its exact source-deadline refusal and verify zero native kernel entries. Show
+  why numeric propagation alone does not resolve expensive nested callbacks.
+- [x] Measure actual custody callback cost and implement original byte validation
+  followed by fresh immutable-file identities in the consumer. Pass 57 source
+  custody/handoff/intake cases, preserve initial failures and clocks, and measure
+  static callback cost without requalifying expired inputs.
+- [ ] Complete affected preparation/recovery qualification for the custody
+  change, cold-package it, and qualify a genuinely fresh complete graph and its
+  independent numerical replay/real process interruption. Establish sustained
+  acquisition/numerical headroom and retention, then finish the complete original
+  operational consolidation, learning, reporting and retirement requirements.

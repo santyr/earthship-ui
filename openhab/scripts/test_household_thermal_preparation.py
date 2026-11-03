@@ -286,6 +286,8 @@ def test_consumer_reports_real_thermal_only_execution(case,monkeypatch):
     # consumer fixtures. The temperature decoder and thermal kernel stay real.
     monkeypatch.setattr(worker,'verified_runtime',lambda *a,**kw:c.document['sources']['power_receipt']['runtime_manifest'])
     monkeypatch.setattr(worker,'verify_runtime_files',lambda *a,**kw:None)
+    from test_household_source_runtime_custody import synthetic_decoder_boundary
+    synthetic_decoder_boundary(monkeypatch,worker)
     common=ForecastOpportunity(clock=c.args['clock_now'],guard=lambda:None)
     session=ForecastIntakePreparation(publication_owner=common,clock_now=c.args['clock_now'])
     session.adopt((frozen,reference,None),weather_owner=None,component_owner=None)
