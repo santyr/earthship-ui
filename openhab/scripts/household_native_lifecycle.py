@@ -367,7 +367,7 @@ def _verification_worker(request,pin,family,output,*,effective=False):
     if family not in (Path(data['previous']['stage']).parent/'family',Path(data['run'])/'family'):
         raise ValueError('original or candidate family required')
     verify_sources(data)
-    end=time.monotonic()+8
+    end=time.monotonic()+(20 if effective else 8)
     def guard():
         if time.monotonic()>=end:raise TimeoutError('bounded family verification expired')
     if effective:
@@ -385,7 +385,9 @@ def _verification_worker(request,pin,family,output,*,effective=False):
 def _verify_family(directory,family,*,effective=False):
     """Keep full verification off the CPU20% pause owner's control path.
 
-    A separately charged 256MiB/24-task, ten-second shared leaf is read-only.
+    A separately charged 256MiB/24-task shared leaf is read-only. Pre-handoff
+    verification retains ten seconds; final effective verification gets 24
+    seconds for its two complete history checks, below close()'s 30-second wait.
     The original launcher revokes/kills its owned scope on cancellation/failure;
     the kernel runtime bound also applies if the external owner itself is lost.
     """
@@ -399,7 +401,8 @@ def _verify_family(directory,family,*,effective=False):
     relative=_systemctl('show',POOL_NAME,'--value','-p','ControlGroup')
     expected=f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/earthship.slice/'+POOL_NAME
     if relative!=expected:raise ValueError('original shared work pool required')
-    end=time.monotonic()+10
+    seconds=24 if effective else 10
+    end=time.monotonic()+seconds
     def checked():
         check_host_pressure()
         if time.monotonic()>=end:raise TimeoutError('bounded family verification expired')
@@ -410,7 +413,7 @@ def _verify_family(directory,family,*,effective=False):
     if effective:command+=['--verify-effective']
     result=launch_job(command,pool_path=Path('/sys/fs/cgroup')/relative.lstrip('/'),
         lock_path=Path('/run/user')/str(os.getuid())/'earthship-job-admission.lock',
-        minimum_bytes=256*1024**2,preferred_bytes=256*1024**2,production=True,tasks=24,seconds=10,health=checked)
+        minimum_bytes=256*1024**2,preferred_bytes=256*1024**2,production=True,tasks=24,seconds=seconds,health=checked)
     checked();verify_sources(data)
     if result:raise ValueError('external family verification failed')
     value=read(output)
