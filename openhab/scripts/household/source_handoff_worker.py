@@ -3,6 +3,7 @@ from datetime import timedelta
 import time
 from .state_fields import clock
 from .source_handoff import read, unchanged, lease, ExecutionRuntimeMismatch, verified_runtime, verify_runtime_files, source_snapshot
+from .weather_originals import retained_input_reads
 
 
 def _preparation_failure(error,phase):
@@ -653,12 +654,15 @@ def collect_selected_physical(*,selected,points,issue,guard):
         except FileNotFoundError:pass
 
 
+@retained_input_reads()
 def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_config,conditioning_selection,
                                producer_revision,store,handoff_store,maximum_store_bytes,publication_owner,clock_now,guard,query_directory=None,extended_pv=False):
     """Pre-issue phase of the existing coordinator; retain inputs, never infer.
 
     Numerical publication is a later invocation of the same existing worker.
     Source/model selection, original locks and phase allowances are unchanged.
+    The previous checkpoint and late intake share bounded decoded originals;
+    every access still reopens and verifies all referenced source bytes.
     """
     if type(extended_pv) is not bool:raise ValueError('explicit extended geometry selection required')
     from pathlib import Path

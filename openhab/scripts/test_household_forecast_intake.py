@@ -312,3 +312,19 @@ def test_existing_writer_opt_in_uses_selected_archive_and_keeps_models_disabled(
     if prepare:
         assert result['independent_forecast_preparation']['status']=='prepared'
         assert result['independent_forecast_preparation']['forecast_published'] is False
+
+
+def test_successful_weather_capture_reuses_decode_but_reopens_original(tmp_path,monkeypatch,cycle):
+    import household.weather_originals as custody
+    c=intake(tmp_path,monkeypatch,native=cycle.arguments['native_forecast']);cycle.owner.clock=c.args['clock_now']
+    with custody.retained_input_reads():
+        frozen,reference,weather=capture_forecast_inputs(c.item,**(c.args|dict(weather_owner=cycle.owner)))
+        ref=frozen.to_dict()['weather_retention'];reads=[];read=custody._read_input_blob
+        def checked(*a,**kw):reads.append(1);return read(*a,**kw)
+        monkeypatch.setattr(custody,'_read_input_blob',checked)
+        assert custody.read_weather_inputs(c.store,ref) is weather
+        assert len(reads)==1
+        path=c.store/'weather-blobs'/(ref['blob_sha256']+'.json')
+        path.write_bytes(path.read_bytes()+b' ')
+        with pytest.raises(ValueError,match='changed'):custody.read_weather_inputs(c.store,ref)
+    assert custody._INPUT_READS.get() is None

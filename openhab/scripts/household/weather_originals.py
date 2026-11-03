@@ -55,8 +55,13 @@ def retain_weather_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
     """
     from .cycle_weather import FrozenWeatherInputs
     if not isinstance(frozen,FrozenWeatherInputs):raise ValueError('original frozen weather inputs required')
-    return _retain_input_blob(frozen,store=store,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes,
+    reference=_retain_input_blob(frozen,store=store,clock_now=clock_now,guard=guard,maximum_store_bytes=maximum_store_bytes,
         schema='earthship-retained-weather-inputs/v1')
+    # Seed only after actual immutable readback and the terminal guard. Readers
+    # still reopen/hash the blob; they need not reconstruct this exact capsule.
+    if type(frozen) is FrozenWeatherInputs:
+        _remember_input(_input_read_key(store,reference,'weather'),frozen)
+    return reference
 
 
 def encode_input_blob(raw):
@@ -703,6 +708,7 @@ def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
         for path,original in value['native_sources'].items():
             if _signature(path)!=original['signature']:
                 raise ValueError('original thermal query changed at batch boundary')
+        _remember_input(_input_read_key(store,reference,'thermal'),frozen)
         return reference
     finally:os.close(fd)
 
