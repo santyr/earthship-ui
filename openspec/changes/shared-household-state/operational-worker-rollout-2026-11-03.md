@@ -1392,3 +1392,15 @@ This is manager semantics and test evidence, not a successful native handoff.
 The restored native forecast and writer subsequently completed naturally at
 10:25:44 and 10:26:30 MST respectively. The repair is not deployed; rebuild the
 controller/stage/family packages and repeat coordinated rollout and rollback.
+
+
+Repaired integration commit 1344323 is packaged in separate release ce659a3,
+retaining the approved weather timer metadata. The fresh 585-file stage has
+SHA 609831569f9214177be801e2927ce88a4f78d850cb517bf925f1a5e79a05736b,
+48 retained historical stages, and unchanged model/configuration originals.
+Component verification passed, the complete weather owner verified eight models
+in 2.425s, and the unselected common-capture/shared-scoring family prepared in
+14.126s while preserving the interpreter. Evidence resides in
+artifacts/shared-lifecycle-rollout-20261103.local. No repaired controller or
+forecast family selection has yet been installed. Prepare its paired writer and
+history-preserving fallback before the next guarded cutover.
