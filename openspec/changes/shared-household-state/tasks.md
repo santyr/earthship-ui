@@ -1970,7 +1970,13 @@ Source, tests, private runtime and unselected operational status are separated i
   reference refusal before pointer advancement, confirmed thermal advice,
   unchanged numerical originals and no additional forecast execution; retain
   initial software-fixture failures and explicit synthetic-admission scope.
-- [ ] Finish cold source qualification and genuine whole-worker timing/operation,
+- [x] Freeze signed `3a20161`, seal 3,131 tracked hashes and pass 146 cold
+  original/reference/legacy/recovery/archive/worker/common/failure checks plus
+  strict OpenSpec validation within unchanged resource bounds. Verify unchanged
+  numerical kernels, comparison/policy/expiry and energy/critical-priority logic,
+  main index and continued preceding live service selection; retain
+  COMMON_ADVICE_SNAPSHOT_QUALIFICATION.json with explicit synthetic source scope.
+- [ ] Qualify genuine whole-worker timing/operation,
   then every remaining capability, consumer, source-family/retraining/trigger,
   resource/refusal/interruption, retention, learning, paired rollback and
   retirement requirement in the original full revision-4 plan.

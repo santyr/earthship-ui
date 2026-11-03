@@ -67,6 +67,24 @@ identity. One existing fault-test tail was misplaced while adding the integratio
 case; its assertions are restored to the original test. All earlier logs remain;
 no production identity, clock or remaining-day validation was weakened.
 
+## Signed cold qualification
+
+Signed source `3a20161d332580b90573dd63041e6595ffb07503` passed 146 checks from
+a separate clean checkout: 142 original/reference/legacy/recovery/archive/worker
+checks in 19.96 s, the actual common publication case in 41.23 s, and three
+weather/thermal failure cases in 67.44 s. Each job used the unchanged 256-768 MiB,
+24-task, 90-second profile. Strict OpenSpec validation passed. The complete
+3,131 tracked-file inventory, unchanged numerical/resource source hashes and
+literal log hashes are retained in
+`reports/shared-household-state/COMMON_ADVICE_SNAPSHOT_QUALIFICATION.json`.
+The sealer also verifies that the coordinator's scenario/energy/critical blocks
+and the thermal comparison's policy/trajectory/text/expiry logic are byte-identical
+apart from forwarding the explicit reference. The original main index is intact.
+Live service readback still selects the preceding `60cacc` writer and `d2d5ca4`
+native stage; both latest observed runs exited 0. No source/model selection or
+equipment command was performed. These observations do not establish a cutover
+or genuine new whole-worker qualification.
+
 ## Remaining full scope
 
 This source is not selected. Cold source qualification and genuine full-worker
