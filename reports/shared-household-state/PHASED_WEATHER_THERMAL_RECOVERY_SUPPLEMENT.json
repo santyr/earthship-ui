@@ -1,0 +1,20 @@
+{
+  "bounds": {
+    "minimum_mib": 256,
+    "preferred_mib": 768,
+    "seconds": 90,
+    "tasks": 24
+  },
+  "checked_at": "2026-11-03T06:47:59.848197+00:00",
+  "command_selector": "coupled_weather_and_thermal or fresh_owner_restores_completed_checkpoint or unknown_started_thermal_checkpoint",
+  "full_revision_4_complete": false,
+  "production_selected": false,
+  "schema": "earthship-phased-weather-thermal-recovery-supplement/v1",
+  "scope": "existing original thermal checkpoint and coupled publication source tests with synthetic fixtures",
+  "source_qualification_sha256": "14dca3860c902a71f729bdd20121c18ce295ed9fc2958b00fa08233534baaf15",
+  "source_revision": "126741d6c9001912764d5fcab5d07f388d8f037a",
+  "test_log": "cold-thermal-recovery.log",
+  "test_log_sha256": "4222d4e508e6d6759e42803101b30a26fe37c7212ca1c4d5de115c8221c3ddc3",
+  "test_summary": "5 passed, 13 deselected in 57.69s",
+  "thermal_consumes_prefix": false
+}

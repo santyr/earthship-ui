@@ -1760,8 +1760,12 @@ Source, tests, private runtime and unselected operational status are separated i
   synthetic source/admission fixtures, including raw-temperature fallback,
   independent wind, original-body parity and both repeated DST hours. These
   checks are not live release or thermal-consumption qualification.
-- [ ] Qualify immutable cold source and existing capture/custody compatibility;
-  retain exact source/log identities and original limits.
+- [x] Freeze signed source `126741d`; verify 3,108 source hashes, unchanged
+  original numerical/admission/resource files and live selectors/main index.
+  Pass 15 cold staged-weather, 34 frozen-capture/cycle, 22 original
+  custody/selection and five coupled-thermal/recovery checks in separate jobs
+  under the original limits. Retain source qualification and thermal supplement
+  with literal log digests; keep genuine timing and operational claims open.
 - [ ] Bind an explicit versioned derived weather parent into the common thermal
   rollout and independent replay, with actual postissue computation clocks.
   Do not disguise newly computed points as an already-published preissue v2
