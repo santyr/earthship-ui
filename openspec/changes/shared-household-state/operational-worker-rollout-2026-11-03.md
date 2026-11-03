@@ -669,3 +669,47 @@ outcomes become eligible at 15:20:15 UTC (08:20:15 MST); they are still unqualif
 Complete global retention roots/capacity, independent writer selection, mature
 scoring, UI/scorer selection, normal learning, rollback and remaining S/Q/G/H
 requirements stay open.
+
+
+### Mature shared outcome and consumer audit qualification
+
+At 15:21:01 UTC, immutable scorer 896591d scored the genuine 14:15
+independent origin using two actual read-only measurement queries. SoC and load
+both scored; load coverage was 0.9999352777777772. The actual-clock CLI and exact
+replay completed in 23.64 seconds, preserving all 41 original forecast files.
+At 15:26:45, the actual frontend parser accepted one SoC and one load sample;
+the retention inventory resolved one score revision, two score roots and two
+pending roots. Collection remains unauthorized. This is private prospective
+qualification, not installed production or physical-effect evidence. Later
+6/12/24-hour outcomes remain pending.
+
+Signed b36542b exposes the shared scorer consumer through the existing retention
+audit CLI. Fifty-four regressions passed in 30.43 seconds. The actual read-only
+live audit at 15:20:11 counted 6,531 objects and 907,612,205 bytes. Production's
+legacy scorer has zero shared indexed origins/revisions. The plan authorized no
+collection and did not claim global consumer completeness.
+
+Signed 3e4e553 admits independent full-root readback confirmations into the
+existing daily PV scorer, with explicit v2 input custody and no fabricated
+weather emission. Latest withdrawn roots cannot fall back to older favorable
+roots. Thirty-five regressions passed in 1.51 seconds. This source is not yet
+selected in production.
+
+The installed daily PV scorer's 07:55 MST run exited one with only ValueError
+recorded. Exact installed-source diagnostics subsequently passed selection,
+actual read-only historical capture, and (15:30:26 UTC) resource-guarded
+selection plus archive reservation in 8.81 seconds. These later checks do not
+establish the historical failure cause. No production restart or cap increase
+was made. A slightly larger production memory allowance is not supported by
+current evidence: the forecast qualification peaked at 268.29 MiB of 768 MiB;
+the demonstrated development bottleneck was instead the 24-task limit, resolved
+for that test invocation with 48 tasks. All production limits remain unchanged.
+
+The 15:14 filesystem census (not an atomic retention proof) found calibrated
+owner usage of 1,726,108,905 bytes and 8,937 entries against 2 GiB/10,000 limits.
+Capacity and complete consumer retention remain rollout obligations; neither
+blind deletion nor cap inflation is qualified. Evidence and hashes for the
+mature checks and installed PV diagnostics are retained in
+reports/shared-household-state/SHARED_MATURE_CONSUMER_QUALIFICATION.json.
+Full production writer/scorer/UI selection, sustained operation, normal learner
+activation, rollback, global retention and remaining S/Q/G/H gates stay open.

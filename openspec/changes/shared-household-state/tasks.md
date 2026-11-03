@@ -2162,3 +2162,10 @@ Scope, exact evidence and remaining gates:
   index replacement/reinventory and the immutable 896591d scorer package.
 - [ ] Qualify real mature shared outcomes and complete production writer/scorer/
   reader selection plus global retention/capacity and remaining full-plan gates.
+
+- [x] Qualify the real first mature shared SoC/load outcome, exact replay,
+  actual frontend parsing and retained score/pending roots; retain actual clocks.
+- [x] Expose shared consumer roots in the existing archive audit CLI and support
+  generic independent confirmations in daily PV scoring; qualify regressions.
+- [ ] Resolve the installed daily PV scorer's intermittent ValueError with
+  observed evidence; complete frozen consumer selection and ordinary operation.
