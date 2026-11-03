@@ -67,7 +67,9 @@ def test_borrowed_temperature_scope_requires_explicit_boolean(option):
 
 
 @pytest.mark.parametrize('barrier',[None,'null','invalid','epoch'])
-def test_point_projection_preserves_original_raw_selection_and_barriers(tmp_path,barrier):
+@pytest.mark.parametrize('segmented',[False,True])
+def test_point_projection_preserves_original_raw_selection_and_barriers(tmp_path,monkeypatch,barrier,segmented):
+    if segmented:monkeypatch.setattr(codec,'MAX_SEGMENT_BYTES',5000)
     end=fixture.AT+timedelta(hours=24)
     rows=[(fixture.AT,fixture.envelope(fixture.AT)),
           (end-timedelta(seconds=150),fixture.envelope(end-timedelta(seconds=150))),

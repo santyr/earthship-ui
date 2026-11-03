@@ -1525,3 +1525,28 @@ coordinated activation without operator reconciliation. This is not yet a
 successful scheduled capture, sustained operation, reverse rollback, or normal
 learner qualification. The original main index remains byte-identical at SHA
 96eaefdcca2b03f751aa9561e0edc88edebda403a7c63ac1cf322a007a92aa09.
+
+## First repaired scheduled capture and measured projection work
+
+The first naturally scheduled baa9ec3 capture ran at 18:04:18Z and failed at
+18:04:37Z with the same segmented deadline refusal at line 77. The writer did
+not run during the observation window. `FIRST_SCHEDULED_CYCLE.json` records the
+terminal capture and absent writer; activation success does not establish
+common publication. The direct-selection repair alone was insufficient.
+
+That attempt retained a complete shared temperature query at 18:04:30Z:
+803e307d290d71fd86c8e507e60503e72980d453dbc42b4427178223da471907,
+with 8,514 rows in two segments totaling 15,996,687 decoded bytes. The measured
+point projection previously decoded both segments again after complete history
+replay, although only the final carry row and latest 120 seconds are needed.
+The integration change retains the full replay/validation and limits this second
+pass to the last segment starting before the window and its successors. It
+preserves literal NULL/invalid/epoch barriers and final complete source custody.
+
+The actual retained query produced byte-identical packets before/after; point
+projection took 0.491s versus 0.242s. Evidence: POINT_PROJECTION_COMPARISON.json.
+This is a bounded improvement, not proof that the entire collection fits ten
+seconds. The capture lease and early-lock boundary remain unchanged. Managed
+thermal collection/custody/opportunity tests, including segmented barrier cases:
+69 passed in 21.23s. The projection change is not yet deployed. More whole-run
+profiling is needed before claiming the collection deadline issue resolved.
