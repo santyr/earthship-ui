@@ -2529,3 +2529,53 @@ failure. The two confirmed cycles remain valid evidence, but sustained
 publication acceptance is reopened. The prepared rollback rehearsal was not
 started while investigating this newly observed failure. All preparation and
 test handles in this continuation are terminal. Full scope remains open.
+
+### Reporting-fix paired preparation and activation, 21:43 UTC
+
+The 21:35 writer again exited one at 21:36:34 with the same post-consume
+acknowledgement timeout. The 21:40 origin then published successfully, with
+last-result at 21:41:17.243931 and state
+`b46ab251045938f921445f554d01c363e9e867df29aec481430d5103ddb68bd9`.
+The prior forecast had expired for that cycle. This supports investigating
+valid-prior processing cost, but does not isolate the numerical timeout cause.
+
+Frozen release `48071d6d267bcdf2cc43ce180d7529da50b09ed8` contains c10395f's
+tested result-preservation fix and exact admitted weather timer bytes. The only
+runtime source change against selected c1fce16 is the post-consume acknowledgement
+catch in component_household_worker.py. Runtime/test bytes match the 96-test
+qualification. Stage `shared-native-complete-48071d6-20261103T213718Z/final`
+has deployment `b810f8204e66efccde3b29930d0b446f494a409f024b0af153e85b7ac86a1daf`,
+585 sources and 56 historical stages. Staging took 20.467 s; family qualification
+17.292 s; all eight weather models verified in 2.447 s. Model, runtime, receipt,
+configuration, protected sources and operational resource limits are unchanged.
+
+The corrected fallback stage is
+`shared-native-complete-c1fce16-20261103T213836Z/final`, deployment
+`5c3560d1b05e8d134aa175e4e5e4951cb0ac2d4dca9501a207c671cf5d6cefb4`.
+It has 57 historical stages and passed the actual changed-source/same-model
+guard against the new primary. Its family preparation waited for the serving
+cycle and passed in 18.737 s. Primary/fallback activation contexts, writer/path
+bytes and source registrations were prepared before cutover. The separate B6
+forward-return rehearsal package remains unselected historical preparation.
+
+The producer audit read 6,708 retained files / 1,485,750,700 bytes in the three
+calibrated producer namespaces and found no references to the c1fce16 producer
+root or adapter identity. The post-drain audit repeated that result at 21:42:35.
+The registry proposal preserves the other 31 rows and aliases. No source or
+historical original was removed; this is not a global consumer/deletion proof.
+
+A read-only cProfile run of the exact confirmed 21:25 original took
+11.502/1.663/1.696 s over three reads in one retained-input scope. The profile
+attributes substantial cold work to independent extended-PV validation and
+retained-input reconstruction. These are instrumented timings, not operational
+wall-time predictions or an inference benchmark. No original or forecast was
+changed. `ORIGINAL_READ_PROFILE.json` preserves the detailed attribution.
+
+Evidence is `artifacts/shared-dispatch-result-rollout-20261103.local/`, including
+the stages, family/weather/profile verification, regression qualification,
+producer audits, prepared writer plan, activation helpers and profile. The
+paired cutover is currently live as session **72014**. Its writer path is paused
+and its native helper is waiting for the existing handoff window as of 21:43:31.
+Preserve and poll this handle until terminal; do not restart activation merely
+because it is quiet. Selection, lifecycle-path alignment, natural results and
+the remaining full-plan acceptance are not yet proven by this in-progress record.
