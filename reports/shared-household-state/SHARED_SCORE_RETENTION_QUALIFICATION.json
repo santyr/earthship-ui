@@ -1,0 +1,78 @@
+{
+  "schema": "earthship-shared-score-retention-qualification/v1",
+  "evidence_root": "/home/sat/earthship-ui/artifacts/shared-score-retention-20261103.local",
+  "evidence": {
+    "qualify-retention.py": "f46ce0e3bb3851b425c8dd957632c79320e0a955cab39fc6ce760c51933cfab0",
+    "ACTUAL_RETENTION_QUALIFICATION.json": "47162606b39279ce7f6584dae6b0422cf127625c8ecb57c32ad13b1d95fbce11",
+    "CATALOG.json": "21e53512b9ca0a8f14a7a305265d5ef7884dab795999c945c7a23c40f0bdc2f1",
+    "SCORE_ROOTS.json": "e2cb981725fd95c6653475476f8bc743c0ae28129a4b7a92328d14d487c0642e",
+    "RETENTION_PLAN.json": "a747f4a948b93e660ef67bd2294f2928296e0e247644b1f0f69d0f5b10dbdad3",
+    "PACKAGE.json": "4be9e5509830580ea5ff37983e8eba58cd769eeb0a4bb1bcd0623cab6eb1bb56",
+    "package-scorer.py": "4c57db708695de7d3640ae954d54294218b08789439c11349513911a6db8bda0",
+    "qualify-cold-scorer.py": "f3e2c935942dbccf7d34917d9d3ad6c30f727555fbf60e9f7470a841c3faf2a0",
+    "ACTUAL_PERFORMANCE_QUALIFICATION.json": "776c68407743bd4a93fa866bdce33900375ef2c21dcff38a9dbc7e9c4f917af9",
+    "actual-cli.stdout": "0ffe0523fc8ff4240673eef3166c8174c0ba6b1ca9d86de50ef7f2871daa33b5",
+    "actual-cli.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "parser.stdout": "4ab6514cb91c5f563bfccf977e5fa780410f71cb93baf7b3d1b98480a26843f6",
+    "parser.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ACTUAL_PROOF_REFRESH.json": "a52b78685f489afc5c61551dd5454b1e682bb5fc81d3a2868092eedc178d959e",
+    "REFRESHED_SCORE_ROOTS.json": "308f8e2b9b38f72f867ebe40773f4b42fe970ec4e39172006554dfda5da4ddaa",
+    "verify-proof-refresh.py": "3d4ca7002344933006fba1630352e5e0ecf5578c323709f716ad5d027dc7bc7e"
+  },
+  "actual_inventory": {
+    "checked_at": "2026-11-03T15:07:50.161638+00:00",
+    "seconds": 0.4460476239910349,
+    "source_revision": "896591d8410615c19d05ddd8c4fbd20fb21ad732",
+    "indexed_origins": 1,
+    "retained_score_revisions": 0,
+    "pending_root_count": 2,
+    "catalog_objects": 41,
+    "protected_object_count": 41,
+    "files_verified": 44,
+    "all_original_bytes_preserved": true,
+    "global_consumer_inventory_qualified": false,
+    "collection_authorized": false,
+    "production_changed": false
+  },
+  "cold_scorer": {
+    "checked_at": "2026-11-03T15:10:19.568255+00:00",
+    "seconds": 6.400175004033372,
+    "source_revision": "896591d8410615c19d05ddd8c4fbd20fb21ad732",
+    "actual_cli": {
+      "performance_published": true,
+      "status": "shared_energy_outcomes_retained",
+      "forecast_population": "confirmed_shared_independent_energy/v1",
+      "sampling_policy": "first_confirmed_independent_origin_per_utc_hour/v1",
+      "sampled_origins": 1,
+      "selected_state_id": null,
+      "scored_state_id": null,
+      "source_queries": 0,
+      "deferred_source_reasons": [],
+      "automatic_actuation": false
+    },
+    "parser": {
+      "accepted": true,
+      "original_expiry_preserved": true,
+      "population": "confirmed_shared_independent_energy/v1"
+    },
+    "report_sha256": "a1eb3583023c6c860b7cdc24defea3cd1f0182d8cac2a038a1d08e423663611d",
+    "archive_files": 41,
+    "archive_bytes_unchanged": true,
+    "production_scorer_changed": false,
+    "production_ui_changed": false,
+    "actual_mature_outcomes": false
+  },
+  "actual_revalidation": {
+    "old_proof_refused": true,
+    "reason": "shared scorer directory changed after inventory",
+    "same_semantic_roots": true,
+    "new_inventory_qualified": true,
+    "collection_authorized": false
+  },
+  "regression_suite_passed": 53,
+  "final_revalidation_checks_passed": 3,
+  "production_changed": false,
+  "global_consumer_inventory_qualified": false,
+  "collection_authorized": false,
+  "full_plan_complete": false
+}

@@ -623,3 +623,49 @@ is `reports/shared-household-state/SHARED_PERFORMANCE_QUALIFICATION.json`.
 Retention external-root integration, mature outcome qualification, cold/runtime
 packaging and actual production selection remain open, together with every
 other unclosed original full-plan requirement.
+
+
+### Actual shared scorer retention roots and cold package
+
+Signed source `896591d8410615c19d05ddd8c4fbd20fb21ad732` adds an actual
+read-only shared-score consumer inventory to the existing archive planner.
+It takes the scorer's existing lock without creating it, validates the closed
+hourly index, and reads every retained shared-score revision in that owner,
+including files no longer indexed. Completed scores and pending origins resolve
+to their actual state and publication-confirmation nodes in the archive catalog.
+Original score hash/arithmetic, index bindings, confirmation bytes and clocks,
+filesystem signatures and final unchanged inventories are checked. Future or
+missing scores, missing confirmations and changed owner directories refuse the
+proof. No TTL is invented and no file is deleted. This consumer's completeness
+never implies global consumer completeness or collection authority.
+
+The archive planner accepts this owner through `shared_score_owner`, merges its
+score/pending roots with existing roots, and revalidates both inventories before
+returning. Fifty-three archive/retention regressions pass in 24.71 seconds;
+three final revalidation cases pass in 9.34 seconds after adding owner-directory
+permission revalidation. The cases include unindexed eight-day-old score
+revisions, pending origins and byte-preserving reads.
+
+At 15:07:50 UTC, actual qualification resolves the genuine 14:15 forecast and
+its pending scorer index: 41 catalog objects, two pending roots, 44 files
+verified byte-identical. All 41 archive objects remain protected. The original
+catalog, consumer proof and plan are retained privately. Later actual scorer
+index replacement invalidates this old proof as expected. A fresh inventory
+succeeds with the same semantic roots and a new proof identity; it does not
+renew any forecast or authorize collection.
+
+The exact signed source is archived into an immutable 3,151-file scorer package
+under `artifacts/shared-score-retention-20261103.local/release-896591d84106`.
+No historical timer metadata or source substitutions are needed for this reader.
+Its actual scorer CLI and literal public parser pass at 15:10:19 UTC in 6.40
+seconds under the installed scorer's 768-MiB/24-task/90-second envelope. It reuses
+the pinned original, makes zero immature queries and preserves all 41 shared
+archive files. The source package, private view and actual checks are sealed by
+`reports/shared-household-state/SHARED_SCORE_RETENTION_QUALIFICATION.json`.
+
+The installed scorer remains on release 1552478 and its latest observed normal
+run exited zero at 08:06:25 MST. No production selection changes. Real first
+outcomes become eligible at 15:20:15 UTC (08:20:15 MST); they are still unqualified.
+Complete global retention roots/capacity, independent writer selection, mature
+scoring, UI/scorer selection, normal learning, rollback and remaining S/Q/G/H
+requirements stay open.
