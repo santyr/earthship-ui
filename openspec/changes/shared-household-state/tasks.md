@@ -2229,3 +2229,12 @@ Scope, exact evidence and remaining gates:
   before-preparation deadline (09:21 MST, private evidence owner).
 - [ ] Complete thermal performance consumption, full family/CLI selection and
   native cleanup protection; private entry-point success is not deployment.
+
+- [x] Add separate shared thermal performance publication to the current owner
+  path, with mature/pending counts, per-baseline coverage, MAE/bias, explicit
+  cohort separation and UTC sampling with Denver day counts.
+- [x] Validate retained thermal arithmetic and recent-cycle receipts before
+  aggregation; pass 21 combined performance/scheduler/retention tests and one
+  explicit missing-history report test.
+- [ ] Qualify the thermal aggregate from actual retained scores; complete its
+  operational consumption, native family selection and remaining rollout gates.
