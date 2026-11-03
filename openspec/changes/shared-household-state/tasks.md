@@ -1787,10 +1787,12 @@ Source, tests, private runtime and unselected operational status are separated i
   feature identity. Preserve v1/v2 preparation/handoff readers and explicit
   independent replay. Verify ordinary common publication/readback and source
   fault localization with synthetic custody and real numerical kernels.
-- [ ] Freeze and independently qualify the complete source, including original
-  thermal/checkpoint/weather-custody regressions and numerical-tampering
-  refusals. Retain the original 90-second grouped-test timeout and split groups
-  within unchanged budgets.
+- [x] Freeze signed `e221660` and seal 3,112 source hashes. Pass 85 cold
+  integration/native/handoff/recovery/weather-custody/selection/staging checks
+  in eight jobs under original limits, including resealed numerical-tampering
+  refusal. Preserve the first grouped run's exit 241 and systemd's confirmed
+  runtime-limit event; split groups instead of extending 90 seconds. Verify
+  original numerical/admission/resource sources and live selectors/main index.
 - [ ] Qualify genuine current-source prefix/thermal first availability against
   original source expiry, complete whole-worker/service/capability and normal
   source-family/retraining propagation, then rollback/retirement and every
