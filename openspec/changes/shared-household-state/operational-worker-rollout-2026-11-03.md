@@ -1950,3 +1950,34 @@ keys on actual service starts and records a missing current result as a failure.
 No production service/model work was stopped or restarted. Sustained success
 and mature outcomes remain pending; the native learner remains on its normal
 12:50 MST schedule.
+
+
+### Following-cycle deadline and retention audit, 19:44 UTC
+
+`FOLLOWING_CYCLE_1.json` in shared-publication-validation-20261103.local records
+the actual 19:40:14–19:41:32 invocation. Fresh physical state and its OpenHAB
+projection were confirmed, but numerical publication failed with
+`source_opportunity_expired` during publication. The retained 19:35 forecast
+was still valid. Consequently the 19:35 success does not prove sustained
+five-minute publication. A read-only nonblocking stack sample is waiting for
+the next normal writer; no timer, numerical deadline, or resource limit changed.
+
+`PREDECESSOR_RETENTION_CHAIN.json`, observed at 19:43:59Z, walks actual stored
+predecessors from c0af2ea421b5a5233d5442a18018aa9459f635f1dcecb53a7e0ccdc5ae757c16:
+1642 objects, 596131597 bytes, reaching 2026-10-31T18:40:40.196769Z with no missing
+predecessor. This is a structural inventory, not semantic replay qualification.
+The 19:40 worker reports 984326447 total archive bytes within its 2-GiB quota.
+
+Source inspection identifies two blockers to sustainable collection:
+`state_archive_catalog._summary` treats every state predecessor and checkpoint
+predecessor as a hard dependency; `protected_plan` assigns unknown expiry to
+all objects. Thus current-state reachability alone retains the historical state
+chain, and the default plan deliberately authorizes no collection. This is a
+safe inspection baseline but does not complete the bounded-retention rollout.
+Advice replay embeds its previous report; checkpoint recovery traverses only
+within one input opportunity (at most three phases), while a captured checkpoint
+also names the previous input's head. These observations motivate an explicit
+lineage/retention design; they do not authorize removing predecessor edges or
+purging originals. Model, scoring, pending-outcome, explanation and rollback
+roots still require complete live inventory and lifecycle policy. No retained
+production evidence was modified or deleted.

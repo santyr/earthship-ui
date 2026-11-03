@@ -2286,3 +2286,9 @@ Scope, exact evidence and remaining gates:
   audit. The current archive is about 971 MB across 1639 state objects and
   retained weather/advice evidence; no pruning or bounded-lifetime claim follows
   from its 2-GiB admission ceiling alone.
+
+- [ ] Repair the verified 19:40 publication deadline failure while the prior
+  forecast is valid; require consecutive actual scheduled confirmations.
+- [ ] Resolve transitive predecessor retention and unknown lifecycle expiry
+  with explicit replay/consumer/rollback roots before enabling collection.
+  The 19:43 structural walk retains 1642 states / 596131597 bytes by ancestry.
