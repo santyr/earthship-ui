@@ -50,7 +50,7 @@ def test_lease_reuses_only_pure_thermal_decoding_and_still_reads_every_blob(case
     assert storage._INPUT_READS.get() is None
 
 
-def test_cache_keeps_original_entry_and_byte_limits_including_source_buffers(monkeypatch):
+def test_three_domain_cache_keeps_original_byte_limit_including_source_buffers(monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(storage,'MAX_ORIGINAL',10)
     with storage.retained_input_reads():
@@ -60,8 +60,8 @@ def test_cache_keeps_original_entry_and_byte_limits_including_source_buffers(mon
         storage._remember_input('extra',SimpleNamespace(content=b'x'))
         assert list(storage._INPUT_READS.get())==['exact']
     with storage.retained_input_reads():
-        for name in ('one','two','three'):storage._remember_input(name,SimpleNamespace(content=b'x'))
-        assert list(storage._INPUT_READS.get())==['one','two']
+        for name in ('forecast','weather','thermal','extra'):storage._remember_input(name,SimpleNamespace(content=b'x'))
+        assert list(storage._INPUT_READS.get())==['forecast','weather','thermal']
 
 
 @pytest.mark.parametrize('profile',['compressed-v2','segmented-v1'])
