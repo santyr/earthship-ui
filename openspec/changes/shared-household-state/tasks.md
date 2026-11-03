@@ -2116,8 +2116,14 @@ Scope, exact evidence and remaining gates:
 - [x] Check the suspected AC unit error against independent SI arithmetic. The
   original seconds/3,600,000 formula is correct; remove the disproved schema,
   arithmetic, index and UI edits and keep only the passing dimension regression.
-- [ ] Qualify a cold actual publication with the new root confirmation and exact
-  scoring-origin readback; preserve selected sources and all original deadlines.
+- [x] Qualify cold integration `0ffc227` / source `c4d554a` at actual production
+  priority: genuine 14:15 capture/preparation, nine products, original confirmation
+  and score-origin readback, independent 32.16-second replay and deployed parser
+  acceptance; preserve source/model bytes, original clocks and all caps.
+- [ ] Collect the first actual mature matched outcome for retained private state
+  `4737798cff66882ab17e0b3ac89c3ed0f35690ed07325fb4f10b9afaa9816ec6`: its
+  one-hour endpoint is 15:15:15 UTC, with five-minute observation maturity. Keep
+  earlier outcome status not_mature and the original private publication scope.
 - [ ] Connect these contracts to the existing bounded score lifecycle, retain
   matched real outcome evidence, migrate performance/readers and complete full
   scorer/trigger/production migration and every remaining original plan gate.

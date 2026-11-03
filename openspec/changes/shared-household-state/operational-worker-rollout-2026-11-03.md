@@ -424,3 +424,53 @@ reserved. The normal six-hourly learner started naturally at 13:50 UTC and was
 observed active with PID 1244533 and its managed job scope. No manual retry, fit,
 activation or resource expansion was initiated. Preserve this actual process
 until authoritative completion; qualification admission is pending availability.
+
+
+## Actual shared scoring custody and measured production resource role
+
+Signed application `c4d554a`, cold integration `0ffc227`, contains 3,141 exact
+packaged files. Original weather admission and fitted PV artifact bytes pass;
+only the private component runtime descriptor changes. The private 14:15 actual
+worker uses the installed writer's production scheduling role (CPUWeight 100),
+with the original 768-MiB/24-task/90-second cap and original source lease.
+This corrects the earlier private harness's lower priority; no installed service
+priority, global limit, source deadline or model policy changes.
+
+All nine product targets, exact 288-step forcing arrays, one thermal rollout,
+720 weather point predictions, original advice and the unselected 72-hour
+candidate pass. Actual root publication returns at 14:16:20.428223 UTC; the CLI
+returns at 14:16:26.119340, before the original 14:16:27.259537 deadline.
+The new domain-independent root confirmation records 14:16:20.155006. The
+shared score-origin and immature outcome receipt replay against the exact
+confirmed root, with every archive byte preserved. First endpoint is 15:15:15
+UTC and is not yet mature; no measured-error claim is made. Independent full
+numerical replay passes in 32.16 seconds with original clocks/bytes. The actual
+deployed UI parser accepts the private root without redirection. The first
+replay launcher used a mistyped interpreter path and exited before execution;
+its log is retained beside the corrected successful invocation.
+
+The resource question is measured rather than answered from launcher-unit RSS.
+The capture scope peaks at 181.10 MiB and numerical preparation at 268.29 MiB,
+against 768 MiB. Both scopes record zero memory-limit events, OOMs or CPU-quota
+throttles, and peak at two tasks against 24. Recommendation: retain these caps;
+this one case does not prove sustained capacity or the learner's separate peak.
+The global pool was observed near a 5-GiB historical peak under its unchanged
+6-GiB cap; its local boundary records no OOM. Historical descendant OOM counters
+are not attributed to this run. Installed old runners reject a global cap above
+6 GiB, so an uncoordinated increase would break their admission contract.
+
+The natural 13:50 learner terminates at 13:52:07 with ValueError after assembly/
+fit/admission and before activation. Its configured retry starts at 14:07:07
+and terminates at 14:08:09. These terminal workers are not treated as live merely
+because systemd is waiting in auto-restart. Read-only history diagnosis reproduces
+`future original auxiliary candidate`; a separate bounded observation reaches
+`bounded history proof inventory exceeded`. Neither diagnoses a RAM-cap hit.
+No fit, retry or activation is manually initiated. Timestamp consistency and
+history-proof cost remain open and must be fixed, not bypassed by new clocks.
+
+`reports/shared-household-state/SHARED_SCORE_CUSTODY_QUALIFICATION.json` seals the
+exact source, new confirmation/origins, full replay, actual deployed reader,
+resource telemetry and unresolved normal-learning evidence. The production
+writer/registry/index remain unchanged. Scheduled scorer/index/performance wiring,
+real mature outcomes, normal retraining, sustained retention/external roots,
+paired rollback, H01–H06 and all remaining original full-plan gates stay open.
