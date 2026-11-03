@@ -16,7 +16,7 @@ BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advi
 MAX_FILE=16*1024**2
 MAX_TOTAL=2*1024**3
 NAME=re.compile(r'[a-f0-9]{64}\.json')
-SCHEMA='earthship-shared-archive-catalog/v1'
+SCHEMA='earthship-shared-archive-catalog/v2'
 
 
 def signature(path):
@@ -31,7 +31,7 @@ def _identified(v,key):
 
 def _summary(bucket,v,stem):
     """Registered custody edges; domain semantics retain their own validators."""
-    schema=v.get('schema');deps=[];external=[]
+    schema=v.get('schema');deps=[];external=[];historical=[]
     def dep(bucket,pin):
         if not isinstance(pin,str) or not re.fullmatch('[a-f0-9]{64}',pin):raise ValueError('original archive reference required')
         deps.append(bucket+'/'+pin+'.json')
@@ -44,7 +44,10 @@ def _summary(bucket,v,stem):
         validate_household_state(v,now=v['published_at'])
         if bucket=='pointer':dep('objects',v['state_id'])
         elif stem!=v['state_id']:raise ValueError('original state filename differs')
-        if v['previous_state_id'] is not None:dep('objects',v['previous_state_id'])
+        # Publication compares this identity to the current state; replay does
+        # not recursively load its ancestors. Advice retains previous_report.
+        if v['previous_state_id'] is not None:
+            historical.append('objects/'+v['previous_state_id']+'.json')
         f=v['forecast']
         if f:
             if f.get('weather'):dep('weather-originals',f['weather']['weather_id'])
@@ -145,7 +148,12 @@ def _summary(bucket,v,stem):
         elif retained.get('schema')=='earthship-forecast-opportunity/v1':
             from .forecast_opportunity import validate
             record=validate(retained);dep('weather-blobs',record['input_retention']['blob_sha256'])
-            if record['previous_checkpoint'] is not None:dep('weather-blobs',record['previous_checkpoint'])
+            if record['previous_checkpoint'] is not None:
+                # Recovery stops at captured. Its predecessor belongs to an
+                # older opportunity; preparing/prepared still need their chain.
+                if record['phase']=='captured':
+                    historical.append('weather-blobs/'+record['previous_checkpoint']+'.json')
+                else:dep('weather-blobs',record['previous_checkpoint'])
             if record['physical_state_id'] is not None:dep('objects',record['physical_state_id'])
             if record['candidate_state_id'] is not None:dep('objects',record['candidate_state_id'])
             if record['numerical_original'] is not None:dep('weather-blobs',record['numerical_original'])
@@ -171,7 +179,7 @@ def _summary(bucket,v,stem):
             dep('advice-originals',v['state_id'])
         else:raise ValueError('unsupported advice custody schema')
         dep('objects',v['state_id'])
-    return sorted(set(deps)),sorted(set(external))
+    return sorted(set(deps)),sorted(set(external)),sorted(set(historical))
 
 
 def capture(store,*,guard=lambda:None):
@@ -185,15 +193,15 @@ def capture(store,*,guard=lambda:None):
         if metadata!=opened or before!=signature(path) or len(raw)!=before[5]:raise ValueError('archive original changed during read')
         total+=len(raw)
         if len(rows)>=MAX_OBJECTS or total>MAX_TOTAL:raise ValueError('archive catalog budget exhausted')
-        relative=str(path.relative_to(root));pin=sha256(raw).hexdigest();deps=[];external=[];schema=None;state_pin=None
+        relative=str(path.relative_to(root));pin=sha256(raw).hexdigest();deps=[];external=[];historical=[];schema=None;state_pin=None
         if bucket in ('pointer','opportunity') or bucket in BUCKETS and NAME.fullmatch(path.name):
             v=loads(raw)
             if not isinstance(v,dict) or canonical(v)!=raw:raise ValueError('canonical archive original required')
-            deps,external=_summary(bucket,v,path.stem);schema=v['schema'];state_pin=v.get('state_bytes_sha256')
+            deps,external,historical=_summary(bucket,v,path.stem);schema=v['schema'];state_pin=v.get('state_bytes_sha256')
         elif bucket=='root' and path.name=='publication.lock':pass
         elif not re.fullmatch(r'\.(?:pending|interrupted|state)-[a-f0-9]{32}',path.name):raise ValueError('unclassified archive entry refused')
         row=dict(id=identity(dict(path=relative,bytes_sha256=pin)),path=relative,bytes=len(raw),bytes_sha256=pin,
-            signature=before,schema=schema,required_paths=deps,external_references=[dict(kind=k,id=v) for k,v in external],
+            signature=before,schema=schema,required_paths=deps,historical_paths=historical,external_references=[dict(kind=k,id=v) for k,v in external],
             state_bytes_sha256=state_pin,retain_until=None)
         rows.append(row)
     for path in sorted(entries(root)):
@@ -209,6 +217,7 @@ def capture(store,*,guard=lambda:None):
         missing=set(row['required_paths'])-by_path.keys()
         if missing:raise ValueError('missing internal archive dependency: '+sorted(missing)[0])
         row['dependencies']=[by_path[p]['id'] for p in row['required_paths']]
+        row['historical_links']=[dict(path=p,object_id=by_path[p]['id'] if p in by_path else None) for p in row['historical_paths']]
         # Confirmation/original records must retain the exact state bytes, not
         # merely an existing filename with the same claimed semantic identity.
         if row['state_bytes_sha256'] is not None:

@@ -75,3 +75,14 @@ shadow/read-only releases through the current owners. Model/advisory selection
 requires its distinct evidence and policy gate. Retire each old operational
 writer only after its consumers migrate and rollback is exercised. Current
 telemetry, actual alarms and established equipment rules remain independent.
+
+## Retention predecessor semantics
+
+Catalog v2 records historical state predecessors and captured-checkpoint
+predecessors separately from replay dependencies. Current-state pointer and
+within-opportunity preparing/prepared chains remain hard dependencies. Original
+bytes and identity links remain immutable. Unknown lifecycle still protects all
+objects; this distinction alone is neither an expiry policy nor collection
+permission. Actual retained opportunity/advice read-boundary evidence and the
+remaining consumer qualification are recorded in
+`docs/operations/household-state-retention-predecessors-20261103.md`.

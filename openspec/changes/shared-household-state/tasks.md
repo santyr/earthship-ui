@@ -2375,3 +2375,10 @@ Scope, exact evidence and remaining gates:
 - [x] Deploy the resource diagnostic with the next qualified source package;
   resolve conditioning-rollout headroom and verify its natural shared thermal
   inputs before claiming removal of the compatibility dependency in production.
+
+- [x] Distinguish historical predecessor identities from required replay edges
+  in catalog v2; retain current-state and within-opportunity recovery closure.
+  Verify actual retained opportunity/advice replay without historical reads.
+- [ ] Qualify a complete consumer-root and lifecycle policy for catalog v2,
+  then implement and verify bounded collection/recovery without deriving
+  evidence expiry from display validity or dropping unknown consumers.
