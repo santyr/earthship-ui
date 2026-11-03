@@ -1,0 +1,51 @@
+{
+  "checked_at": "2026-11-03T15:02:02.204584+00:00",
+  "seconds": 6.417004353017546,
+  "source_revision": "d52f864974f2ba2ed8836cdabe8b2ab8a8d57f45",
+  "actual_cli": {
+    "performance_published": true,
+    "status": "shared_energy_outcomes_retained",
+    "forecast_population": "confirmed_shared_independent_energy/v1",
+    "sampling_policy": "first_confirmed_independent_origin_per_utc_hour/v1",
+    "sampled_origins": 1,
+    "selected_state_id": null,
+    "scored_state_id": null,
+    "source_queries": 0,
+    "deferred_source_reasons": [],
+    "automatic_actuation": false
+  },
+  "parser": {
+    "accepted": true,
+    "original_expiry_preserved": true,
+    "population": "confirmed_shared_independent_energy/v1"
+  },
+  "report_sha256": "e4fd91e7abd118d5258c5e58b8472f58569a7abd4c731abe6df2241733b21b86",
+  "archive_files": 41,
+  "archive_bytes_unchanged": true,
+  "production_scorer_changed": false,
+  "production_ui_changed": false,
+  "actual_mature_outcomes": false,
+  "schema": "earthship-shared-performance-qualification/v1",
+  "evidence_root": "/home/sat/earthship-ui/artifacts/shared-energy-performance-20261103.local",
+  "evidence": {
+    "ACTUAL_PERFORMANCE_QUALIFICATION.json": "058f7f9df09c1110d16bc37108d7052deb4e8f4e6175449bd64bcff8b7ad83bd",
+    "qualify-performance.py": "393ae3c911c679e6e1fd8c6f81a6c1ef95ff10044aadd9d49067b83bf87593be",
+    "shared-performance.json": "e4fd91e7abd118d5258c5e58b8472f58569a7abd4c731abe6df2241733b21b86",
+    "actual-cli.stdout": "0ffe0523fc8ff4240673eef3166c8174c0ba6b1ca9d86de50ef7f2871daa33b5",
+    "actual-cli.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "parser.stdout": "4ab6514cb91c5f563bfccf977e5fa780410f71cb93baf7b3d1b98480a26843f6",
+    "parser.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "UI_PROCESS_LIMITS.json": "0588adfdc40db255fd2f05b6af5546a492d6e9b6ad00173db97d10e84cae9fd4",
+    "ui-tests-48tasks.log": "15e9568dcdc52662c2c48b8a65c53be24ac0933ad5c8283a20715d9acecaac7f",
+    "ui-tests.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ui-tests-affinity.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ui-tests-isolated.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ui-tests-system-node.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ui-observed.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "backend_tests_passed": 12,
+  "frontend_tests_passed": 35,
+  "development_ui_task_limit": 48,
+  "production_resource_limits_changed": false,
+  "full_plan_complete": false
+}
