@@ -1,0 +1,97 @@
+{
+  "automatic_actuation": false,
+  "checked_at": "2026-11-03T16:21:55.661478+00:00",
+  "evidence_directory": "/home/sat/earthship-ui/artifacts/shared-thermal-owner-20261103.local",
+  "exact_score_replay_verified": true,
+  "original_forecast_bytes_preserved": true,
+  "output": {
+    "actual_air_f": 66.92,
+    "automatic_actuation": false,
+    "causal_benefit_qualified": false,
+    "cohort_id": "2c772e1d4a2b7cf1c14a2cc9f1594534a7d659f6bd3bf37bd285b572c76574cb",
+    "errors_f": {
+      "model": 0.739923886118433,
+      "persistence": -1.4399999999999977,
+      "recent_cycle": -1.6200000000000045
+    },
+    "forecast_population": "confirmed_shared_independent_thermal/v1",
+    "horizon_hours": 1,
+    "physical_calibration_qualified": false,
+    "predictions_f": {
+      "model": 67.65992388611843,
+      "persistence": 65.48,
+      "recent_cycle": 65.3
+    },
+    "recent_cycle": {
+      "evidence_sha256": "1d5076ff3626da14ca1b9fb49f41dd164d535c561ed8204ae037d072bfacfb86",
+      "exclusions": {},
+      "policy": {
+        "clock_policy": "unique_local_clocks_equal_elapsed_duration",
+        "estimator": "current_plus_median_prior_same_clock_changes",
+        "lookback_days": 31,
+        "required_cycles": 7,
+        "timezone": "America/Denver"
+      },
+      "prediction_f": 65.3,
+      "qualified_cycles": 7,
+      "selected_lag_days": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "status": "available"
+    },
+    "target_at": "2026-11-03T15:15:15+00:00"
+  },
+  "plan_id": "760b3dbc12920916ff91b2a649a260fe245909ce549c34817f3ded9781ad4e50",
+  "production_modified": false,
+  "production_scheduled_run_verified": false,
+  "query_containers": 8,
+  "repeat_no_query_or_write": true,
+  "repeat_result": {
+    "automatic_actuation": false,
+    "scored": 0,
+    "shared_thermal": {
+      "attempted": null,
+      "automatic_actuation": false,
+      "forecast_population": "confirmed_shared_independent_thermal/v1",
+      "sampled_origins": 1,
+      "sampling_policy": "first_confirmed_independent_origin_per_utc_hour/v1",
+      "scored": null,
+      "selected_state_id": null,
+      "status": "shared_thermal_outcomes_retained"
+    },
+    "status": "waiting"
+  },
+  "result": {
+    "automatic_actuation": false,
+    "scored": 1,
+    "shared_thermal": {
+      "attempted": {
+        "horizon_hours": 1,
+        "state_id": "4737798cff66882ab17e0b3ac89c3ed0f35690ed07325fb4f10b9afaa9816ec6"
+      },
+      "automatic_actuation": false,
+      "forecast_population": "confirmed_shared_independent_thermal/v1",
+      "sampled_origins": 1,
+      "sampling_policy": "first_confirmed_independent_origin_per_utc_hour/v1",
+      "scored": {
+        "horizon_hours": 1,
+        "state_id": "4737798cff66882ab17e0b3ac89c3ed0f35690ed07325fb4f10b9afaa9816ec6"
+      },
+      "selected_state_id": "4737798cff66882ab17e0b3ac89c3ed0f35690ed07325fb4f10b9afaa9816ec6",
+      "status": "shared_thermal_outcomes_retained"
+    },
+    "status": "scored"
+  },
+  "root_proof_id": "1396dcaacbbf836af022c4734df3113af4b61c2ecbe15264f07635d205e0f46b",
+  "scope": "private_native_owner_entrypoint_with_actual_queries_not_family_deployment",
+  "score_seconds": 44.44380015600473,
+  "score_sha256": "6dea6abc4cbab82186d98b17f5565d5721fa90c757b1053a2f96afed5daf3c4a",
+  "source_revision": "ae6521b1ed293f45f887c859b99d0f95ba03f379",
+  "total_seconds": 49.99900444992818
+}

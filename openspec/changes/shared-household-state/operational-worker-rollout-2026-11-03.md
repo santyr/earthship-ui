@@ -958,3 +958,40 @@ behavior and CLI report isolation. Frozen actual entry-point qualification is
 next; no production selection or new query is claimed by these tests.
 Existing catalog/analytics audit regression tests also passed: 15 in 0.80 seconds.
 Strict OpenSpec validation passed before the source freeze.
+
+### Actual thermal owner entry-point qualification (09:21 MST)
+
+Signed ae6521b1ed293f45f887c859b99d0f95ba03f379 was frozen into 3,164 files at
+`artifacts/shared-thermal-owner-20261103.local/release-ae6521b1ed29` with a complete
+package hash inventory. The qualification process waited until 16:21:05 UTC and
+checked the native forecast service MainPID was zero before entering the existing
+managed worker envelope. It held the actual native shared lock, retained source
+configuration/selection checks, production resource policy, the original
+before-preparation deadline, and a 75-second local bound. Only the evidence
+output directory was redirected to a new private owner; production was unchanged.
+
+The actual `score_shared_thermal` entry point discovered the real confirmed
+14:15:15 forecast, acquired its mature 15:15:15 indoor endpoint and seven qualified
+historical cycle pairs, sealed and retained the 1-hour score, and advanced the
+separate queue. Exact score replay passed. A repeat invocation returned waiting,
+performed no acquisition, and left all owner files byte-identical. Scoring,
+replay and repeat finished in 44.4438 seconds. The following read-only retention
+capture completed the overall qualification in 49.9990 seconds at
+16:21:55.661478 UTC: one indexed origin, one retained score, two score roots,
+two pending-outcome roots, and eight original query containers. All 41 original
+shared forecast archive files and the native production selection/configuration
+were unchanged. Actual air 66.92 degF and the original model error +0.7399238861
+matched the prior real outcome; this is another qualification of that same
+forecast/target, not an additional independent skill sample.
+
+Retained score receipt: 6dea6abc4cbab82186d98b17f5565d5721fa90c757b1053a2f96afed5daf3c4a.
+Dependency proof: 1396dcaacbbf836af022c4734df3113af4b61c2ecbe15264f07635d205e0f46b.
+Evidence includes PACKAGE.json, qualification.log, ACTUAL_OWNER_QUALIFICATION.json,
+CATALOG.json, THERMAL_ROOTS.json, PLAN.json and the private actual queue/query files.
+The reviewable report is reports/shared-household-state/SHARED_THERMAL_OWNER_QUALIFICATION.json.
+This directly exercises the source entry point with actual queries; the full
+staged CLI/family dispatch and ordinary timer execution remain unqualified.
+Thermal performance readers, native cleanup roots, owned selection/retraining,
+other consumers, sustained operation, rollback and the full acceptance audit
+remain open. No retraining, activation, equipment action or production deployment
+was performed by this qualification.
