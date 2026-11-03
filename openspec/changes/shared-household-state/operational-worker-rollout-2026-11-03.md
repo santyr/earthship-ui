@@ -588,3 +588,38 @@ retention external-root inventory, mature actual outcomes, frozen-source rollout
 and ordinary production observation remain required before selection. This
 path currently retains outcomes only and does not update the public performance
 view; production selection must wait for that remaining integration.
+
+
+### Shared energy performance view and existing reader
+
+Source `d52f864974f2ba2ed8836cdabe8b2ab8a8d57f45` publishes a v4 calibrated
+performance view from the separately sampled shared population. The existing
+scorer `--view` output and existing frontend/API parser now support it; legacy
+schemas remain supported. Cohorts never mix. Mature indexed origins count toward
+coverage even if their labels have not been acquired, and missing metrics remain
+null. Reports preserve a one-hour expiry, original issue bounds, explicit
+population/sampling policy and all false actuation/qualification flags. Missing
+storage calibration is permitted only without claimed SoC errors. Aggregation
+streams retained scores and does not load all complete receipts at once.
+
+Twelve backend tests pass, including existing worker publication, pending-label
+coverage, source/capacity failures and the two distinct UTC hours during Denver's
+repeated local 01:00 on November 1. The 35 affected frontend tests pass, including
+all legacy parser cases and the new v4 contract checks. Initial Vitest attempts
+aborted before reporting tests. Actual process observation established task
+exhaustion: `pids.max=24`, `pids.peak=24`, 12 limit events; memory peak 54,964,224
+bytes and no memory-limit/OOM events. Only this development test invocation was
+given 48 task slots within the existing shared pool. The full existing Vite
+configuration then passed both test files in 401 ms. Production limits, global
+pool limits and RAM caps remain unchanged. Failed attempt logs/counters remain
+retained and are not reported as successful checks.
+
+At 15:02:02 UTC, the actual existing scorer CLI updates a private v4 report from
+the previously selected genuine 14:15 shared origin in 6.42 seconds. The actual
+source parser accepts the literal report and honors its original expiry. No
+mature outcomes or new source queries are claimed; all 41 forecast archive files
+are byte-identical. No production UI or scorer selection changes. Sealed evidence
+is `reports/shared-household-state/SHARED_PERFORMANCE_QUALIFICATION.json`.
+Retention external-root integration, mature outcome qualification, cold/runtime
+packaging and actual production selection remain open, together with every
+other unclosed original full-plan requirement.

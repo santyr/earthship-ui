@@ -2150,3 +2150,9 @@ Scope, exact evidence and remaining gates:
 - [ ] Complete shared scorer performance view/readers and external retention
   roots; qualify real mature outcomes and select the complete frozen-source
   scorer through the existing owner. No production scorer change is yet made.
+
+- [x] Integrate a separate v4 shared performance view into the existing scorer
+  and reader; qualify 12 backend/35 frontend checks and actual CLI-to-parser
+  output while preserving original archive bytes and expiry.
+- [ ] Finish shared-score retention roots and mature actual outcomes; qualify
+  and select the complete scorer/UI runtime, then verify ordinary operation.
