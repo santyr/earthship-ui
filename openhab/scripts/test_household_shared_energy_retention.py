@@ -62,3 +62,27 @@ def test_consumer_proof_cannot_survive_a_concurrent_change(energy_case,monkeypat
     else:
         path=store/'shared-index.json';raw=path.read_bytes();path.write_bytes(raw+b' ')
     with pytest.raises(ValueError):revalidate(proof,catalog=catalog)
+
+
+def test_existing_audit_cli_exports_shared_consumer_proof_without_live_writes(energy_case,monkeypatch,tmp_path,capsys):
+    from household_state_audit import main
+    state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)
+    run(**dict(args,clock_now=lambda:clock(source['publication_confirmed_at'])))
+    before={p:p.read_bytes() for root in (owner,energy_case.c.store) for p in root.rglob('*') if p.is_file()}
+    report=tmp_path/'audit-report'
+    assert main(['--retention-store',str(energy_case.c.store),'--shared-score-owner',str(owner),'--retention-report-dir',str(report)])==0
+    summary=json.loads(capsys.readouterr().out)
+    assert summary['schema']=='earthship-state-retention-audit/v2'
+    assert summary['shared_score_indexed_origins']==1 and not summary['global_consumer_inventory_qualified']
+    assert {p.name for p in report.iterdir()}=={'CATALOG.json','PLAN.json','SHARED_SCORE_ROOTS.json'}
+    assert json.loads((report/'PLAN.json').read_bytes())['shared_score_consumer_proof_id']==summary['shared_score_proof_id']
+    assert all(p.read_bytes()==raw for p,raw in before.items())
+    with pytest.raises(ValueError,match='isolated'):
+        main(['--retention-store',str(energy_case.c.store),'--shared-score-owner',str(owner),'--retention-report-dir',str(owner/'audit-report')])
+    assert not (owner/'audit-report').exists()
+
+
+def test_shared_owner_audit_requires_explicit_retention_mode(monkeypatch):
+    from household_state_audit import main
+    with pytest.raises(SystemExit) as error:main(['--shared-score-owner','/tmp/no-owner'])
+    assert error.value.code==2
