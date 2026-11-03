@@ -13,6 +13,7 @@ from .state_fields import clock,DIGEST
 from household_observation import _private_file,_directory
 
 HEAD='forecast-opportunity.json'
+READY='forecast-capture-ready.json'
 SCHEMA='earthship-forecast-opportunity/v1'
 POINTER='earthship-forecast-opportunity-pointer/v1'
 MAX_BYTES=131072
@@ -63,7 +64,11 @@ def read_checkpoint(store,pin):
 
 
 def read_head(store):
-    try:raw=_private_file(Path(store)/HEAD,4096)[0]
+    return _read_pointer(store,HEAD)
+
+
+def _read_pointer(store,name):
+    try:raw=_private_file(Path(store)/name,4096)[0]
     except FileNotFoundError:return None
     value=loads(raw)
     if (not isinstance(value,dict) or set(value)!=set('schema checkpoint_sha256 pointer_id'.split()) or
@@ -148,6 +153,10 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
 
 def read_for_input(store,document):
     """Return only this exact input's opportunity; never choose older forcing."""
+    return _read_for_input(store,document)
+
+
+def _read_for_input(store,document,*,captured_only=False):
     from .weather_originals import read_forecast_inputs,_input_blob_signature
     current=read_head(store)
     if current is None or current[1]['handoff_id']!=document['handoff_id']:return None
@@ -171,4 +180,86 @@ def read_for_input(store,document):
     issue=clock(document['sources']['issue'])
     if clock(cursor['recorded_at'])>issue or max(_input_blob_signature(Path(store)/'weather-blobs'/(capture_pin+'.json'))[-2:])>int(issue.timestamp()*1_000_000_000):
         raise ValueError('original forecast capture checkpoint is not pre-issue')
+    return (capture_pin,cursor,frozen) if captured_only else (pin,value,frozen)
+
+
+def read_capture_ready(store):
+    """One immutable captured checkpoint, independent of later numerical phases."""
+    from .weather_originals import read_forecast_inputs,_input_blob_signature
+    result=_read_pointer(store,READY)
+    if result is None:return None
+    pin,value=result;frozen=read_forecast_inputs(store,value['input_retention'])
+    document=frozen.to_dict()['handoff'];issue=clock(document['sources']['issue'])
+    if (value['phase']!='captured' or value['handoff_id']!=document['handoff_id'] or
+            not clock(frozen.to_dict()['captured_at'])<=clock(value['recorded_at'])<=issue or
+            max(_input_blob_signature(Path(store)/'weather-blobs'/(pin+'.json'))[-2:])>int(issue.timestamp()*1_000_000_000)):
+        raise ValueError('original preissue captured dispatch required')
     return pin,value,frozen
+
+
+def mark_capture_ready(*,store,document,clock_now,guard,maximum_store_bytes):
+    """Dispatch completed inputs after the caller releases its capture lock.
+
+    Reuse the existing pointer/checkpoint schema and total archive quota. The
+    ready pointer always references the original captured phase, so preparation
+    and publication never create another capture wakeup or renew any clock.
+    """
+    from .weather_originals import archive_inventory
+    from .state_publication import _write
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
+        raise ValueError('bounded state retention budget required')
+    root=Path(store);_directory(root)
+    def check():
+        guard()
+        if clock(clock_now().isoformat())>=clock(document['sources']['captured_at'])+timedelta(seconds=85):
+            raise ValueError('original captured dispatch opportunity expired')
+    fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    temp=root/('.pending-'+secrets.token_hex(16))
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
+        captured=_read_for_input(root,document,captured_only=True)
+        if captured is None:raise ValueError('complete captured opportunity required for dispatch')
+        pin,_,_=captured;previous=read_capture_ready(root)
+        if previous is not None:
+            if previous[0]==pin:return dict(checkpoint_sha256=pin,status='already_ready')
+            old=previous[2].to_dict()['handoff']['sources']['issue']
+            if clock(old)>=clock(document['sources']['issue']):raise ValueError('older captured dispatch refused')
+        pointer=dict(schema=POINTER,checkpoint_sha256=pin);pointer['pointer_id']=identity(pointer);raw=canonical(pointer)
+        old_size=0 if previous is None else len(_private_file(root/READY,4096)[0])
+        if sum(size for _,size in archive_inventory(root,reserve=int(previous is None)))+max(0,len(raw)-old_size)>maximum_store_bytes:
+            raise ValueError('state retention budget exhausted')
+        if shutil.disk_usage(root).free<len(raw)+32*1024**2:raise ValueError('captured dispatch disk reserve exhausted')
+        check();_write(temp,raw);check();os.replace(temp,root/READY)
+        directory=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(directory)
+        finally:os.close(directory)
+        if read_capture_ready(root)[0]!=pin:raise ValueError('captured dispatch readback differs')
+        check();return dict(checkpoint_sha256=pin,status='ready')
+    finally:
+        temp.unlink(missing_ok=True);os.close(fd)
+
+
+def acknowledge_capture_ready(*,store,checkpoint_sha256,guard):
+    """Consume only the handled operational signal; retain every checkpoint.
+
+    The publication lock makes this compare/remove atomic with dispatch. A
+    newer signal survives completion of an older invocation and PathExists
+    schedules it after that invocation exits. No scientific original is removed.
+    """
+    if not isinstance(checkpoint_sha256,str) or not DIGEST.fullmatch(checkpoint_sha256):
+        raise ValueError('original handled capture checkpoint required')
+    root=Path(store);_directory(root)
+    fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);guard()
+        ready=_read_pointer(root,READY)
+        if ready is None:return dict(status='already_acknowledged')
+        if ready[0]!=checkpoint_sha256:return dict(status='newer_capture_preserved')
+        before=_private_file(root/READY,4096);guard()
+        if _private_file(root/READY,4096)!=before:raise ValueError('capture signal changed before acknowledgement')
+        (root/READY).unlink()
+        directory=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(directory)
+        finally:os.close(directory)
+        return dict(status='acknowledged',checkpoint_sha256=checkpoint_sha256)
+    finally:os.close(fd)

@@ -363,3 +363,46 @@ limitations; its tracked copy is
 `reports/shared-household-state/COMMON_GEOMETRY_LOCALIZATION_QUALIFICATION.json`.
 This is source/test qualification. It grants no live selection, new model
 admission, physical qualification or full-plan completion.
+
+## Durable completed-input dispatch
+
+The existing worker now signals completed inputs only after releasing its
+actual capture lock. `forecast-capture-ready.json` uses the existing checkpoint
+pointer schema and references the original captured phase, independently of
+later preparing/prepared phases. Readback verifies original preissue checkpoint
+and input custody. The signal shares the existing archive quota, dependency
+catalog, publication lock and source-expiry budget. It introduces no inference,
+new deadline, permanent scheduler or device action.
+
+Explicit `--shared-common-prepare` requires the existing independent preparation
+mode. It restores retained inputs, refuses reacquisition without a checkpoint,
+and returns explicit waiting outcomes for absent/mismatched/expired requests.
+It cannot fall through to completed native predictions. After a handled result,
+conditional acknowledgement removes only that operational signal. A different
+checkpoint signal survives; all immutable input/checkpoint/result bytes remain.
+Guard failures and signal mutation before removal remain refusals.
+
+The installed-systemd experiment found an actual edge-trigger race:
+`PathChanged` lost a readiness change during an active oneshot service. The
+original private report retains the timeout, one successful first invocation and
+terminal inactive service. The corrected experiment uses `PathExists` and a
+consumer that acknowledges only its own signal. Both requests execute, including
+the one arriving while the first service is active, and the service becomes
+inactive without a third activation. Raw input/numerical-phase changes do not
+trigger it; both consumer invocations obtain the released lock. Temporary units
+were stopped and observed inactive. These are real systemd mechanics over
+synthetic private files and a lock-only consumer, not actual model/service
+qualification. Reports and exact scripts are retained in
+`artifacts/shared-capture-dispatch-20261103.local/`.
+
+The new path drop-in is an **uninstalled opt-in template**. It must be paired
+with the qualified common capture/common prepare services. In particular,
+ordinary admission refusal before worker entry, abrupt failure before signal
+acknowledgement and original start-limit behaviour still need qualification;
+do not introduce uncontrolled pending-signal activations or expand retry limits.
+Production native/writer/UI selectors and the installed path remain unchanged.
+Source checks passed 103 custody/worker/archive cases and 31 actual numerical
+preparation/capture cases. Final frozen-source checks and genuine whole-worker
+execution remain separate, as do coherent conditioning, extended products,
+advice/projections, family/retraining migration, capacity/retention, rollback,
+retirement and every original full-plan gate.

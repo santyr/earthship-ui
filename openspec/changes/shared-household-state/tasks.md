@@ -1680,3 +1680,25 @@ Source, tests, private runtime and unselected operational status are separated i
   localization and coherent common conditioning. Preserve selected extended
   products, advice/projections and original family/retraining/triggers; finish
   retention, rollback, retirement and the entire original revision-4 scope.
+
+## Completed-input dispatch in the existing coordinator
+
+- [x] Add a durable ready signal referencing the original captured checkpoint,
+  under the existing archive quota and publication lock. Preserve preissue
+  custody, source expiry, monotonic phase history and all immutable originals.
+- [x] Move ready signalling after actual worker-lock release. Add explicit common
+  numerical mode that restores completed inputs only, refuses reacquisition and
+  never falls back to completed native predictions for missing/stale requests.
+- [x] Reproduce a lost active-service event with installed systemd `PathChanged`.
+  Verify a temporary `PathExists` signal plus conditional acknowledgement runs
+  both requests and terminates without repeated activation; remove temporary
+  units. Label its private files/consumer synthetic, not numerical qualification.
+- [x] Acknowledge only the handled signal under the publication lock; preserve a
+  newer signal, every immutable input/checkpoint and guard/mutation refusals.
+  Pass 103 custody/worker/archive checks and 31 capture/numerical checks.
+- [ ] Complete frozen-source qualification, real common-worker capture/restore,
+  admission-refusal and crash/unknown-started recovery behaviour without expanding
+  retry/resource limits, family/retraining/trigger selection and exact rollback.
+  Keep the new path template uninstalled until those gates and preservation of
+  existing extended products/advice/projections are qualified. Finish every
+  original S00–S22 / Q01–Q34 / G0–G7 / H01–H06 requirement.

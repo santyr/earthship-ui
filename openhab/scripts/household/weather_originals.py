@@ -476,9 +476,10 @@ def read_weather_original(root,weather):
 def archive_inventory(root,*,reserve=0):
     """One existing total object/byte budget, including weather custody."""
     result=[]
-    checkpoint=Path(root)/'forecast-opportunity.json'
-    if checkpoint.exists() or checkpoint.is_symlink():
-        raw,_=_private_file(checkpoint,4096);result.append((checkpoint,len(raw)))
+    for name in ('forecast-opportunity.json','forecast-capture-ready.json'):
+        checkpoint=Path(root)/name
+        if checkpoint.exists() or checkpoint.is_symlink():
+            raw,_=_private_file(checkpoint,4096);result.append((checkpoint,len(raw)))
     for name in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals'):
         directory=Path(root)/name
         if not directory.exists():continue
