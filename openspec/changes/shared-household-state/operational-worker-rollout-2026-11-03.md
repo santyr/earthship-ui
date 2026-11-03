@@ -3001,3 +3001,27 @@ this remains a point-in-time check, not a future reservation. Controller 30008
 is now live in the primary phase. A separate read-only natural-cycle observer
 has started. Selection and natural output remain unproven until their terminal
 reports and independent readback.
+
+Controller 30008 finished successfully at 23:24:28.201434, selecting deployment
+54e9dfe7 from 7b57367. Independent 23:24:40 readback verified the exact native
+family, writer/path, unchanged registry, active schedules and unchanged model
+artifact/runtime. Lifecycle paths were aligned while idle at 23:25:00; no learner
+start, fitting, retry reset or resource change occurred. Owner d4d18bd7 passed
+the previously refused quiescence step. Read-only memory observer 29771 finished
+with 360 samples, six hypothetical 256-MiB verifier refusals, and no read errors;
+preflight therefore does not imply continuous admission headroom. Natural-cycle
+observer 95442 remains live. Retirement metadata now separates the prior f78624f
+four-cycle/rehearsal evidence from the newly selected release, whose natural
+publication and compatibility-dependency removal remain pending.
+
+The first post-selection writer (23:25:10 start) confirmed physical state
+7bf0798b but reported `preissue_inputs_unavailable`; it did not publish a new
+forecast. Review found an operator wiring error: the writer still named the
+original weather configuration although native capture used the verified new
+runtime-bound copy. At 23:26:39 a drained, reversible writer update changed only
+that configuration path. Exact original/selected bytes and activation evidence
+are retained under B10 `writer-weather-alignment/`. Independent 23:27 readback
+checks now compare weather-config, profile and profile hash against the actual
+native common-capture configuration, in addition to previous selection/model/
+registry/schedule checks. They all passed. The first physical-only result remains
+retained; the next scheduled cycle must establish corrected natural behavior.

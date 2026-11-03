@@ -459,6 +459,47 @@
     ]
   },
   "current_shared_selection_observation": {
+    "checked_at": "2026-11-03T23:24:40.627689+00:00",
+    "source_revision": "7b57367be77c3b41cd52f54e298ab96eb336f53a",
+    "native_selection": {
+      "stage": "/home/sat/.local/state/earthship-weather/audit-rollout-8f3747-20261020-native/native-state/shared-native-complete-7b57367-20261103T231134Z/final",
+      "deployment_sha256": "54e9dfe7431d73949c95d10803676230b3bc2611f703a7a62f91669f92150826"
+    },
+    "paired_selected_at": "2026-11-03T23:24:27.459087+00:00",
+    "lifecycle_source_aligned_at": "2026-11-03T23:25:00.395695+00:00",
+    "fitted_model_changed": false,
+    "resource_limits_changed": false,
+    "manual_learner_start": false,
+    "normal_learner_activation_verified": false,
+    "confirmed_forecast": null,
+    "natural_publication_verified": false,
+    "retention_lifecycle_qualified": false,
+    "full_plan_complete": false,
+    "automatic_actuation": false,
+    "evidence": "artifacts/shared-admission-observability-20261103.local",
+    "registry_unchanged": true,
+    "writer_bytes_exact": true,
+    "active_schedules": {
+      "household-calibrated-energy.path": "active",
+      "thermal-provisional-forecast.timer": "active",
+      "thermal-native-six-hourly.timer": "active"
+    },
+    "historical_entries_scope": "Previous selection proofs remain historical; natural output of this source still pending.",
+    "writer_weather_config_aligned_at": "2026-11-03T23:26:39.060115+00:00",
+    "weather_and_profile_bindings_match": true,
+    "first_post_selection_forecast_status": "preissue_inputs_unavailable",
+    "aligned_readback_evidence": "artifacts/shared-admission-observability-20261103.local/writer-rollout-v2/ALIGNED_SELECTION_READBACK.json"
+  },
+  "mature_shared_thermal_observation": {
+    "evidence": "artifacts/shared-backbone-cache-rollout-20261103.local/MATURE_THERMAL_ORIGINAL_REPLAY.json",
+    "issued_at": "2026-11-03T20:40:15+00:00",
+    "horizon_hours": 1,
+    "exact_original_query_replay": true,
+    "model_run": false,
+    "scientific_skill_qualified": false,
+    "longer_horizons_qualified": false
+  },
+  "previous_f78624f_selection_observation": {
     "checked_at": "2026-11-03T22:49:53.161072+00:00",
     "source_revision": "f78624f9d70b6904fe74b643fd5301f544d37b3a",
     "native_selection": {
@@ -468,10 +509,10 @@
     "paired_selected_at": "2026-11-03T22:14:19.130610+00:00",
     "lifecycle_source_aligned_at": "2026-11-03T22:14:31.547755+00:00",
     "confirmed_forecast": {
-      "state_id": "77e293d8a41afa1991405660c8c80cc4aa874199c09428b442bbe5293e5a5da0",
-      "origin": "2026-11-03T22:40:15+00:00",
-      "bundle_id": "bdb65890ce43861f69371335e70b2a1a98aafe430804d0568b906a86a382af6c",
-      "confirmed_at": "2026-11-03T22:41:27.665657+00:00"
+      "state_id": "ba21805e3cf4307f36ae57e5f01ea273a147a0085d2d85fca24d10b4f5d7fd02",
+      "origin": "2026-11-03T22:55:15+00:00",
+      "bundle_id": "bb0b5485fc09c8f828b3d4ad7467cd7e8db0bca7d5abe9b011ae4de3151ca331",
+      "confirmed_at": "2026-11-03T22:56:10.106953+00:00"
     },
     "ui_http_status": 200,
     "ui_exact_state_readback": true,
@@ -507,14 +548,5 @@
     "rehearsal_forward_evidence": "artifacts/shared-backbone-cache-rollout-20261103.local/rehearsal-forward/FOLLOWING_CYCLE_1.json",
     "uninterrupted_rehearsal_availability": false,
     "availability_gap_evidence": "artifacts/shared-backbone-cache-rollout-20261103.local/rehearsal-forward/POST_RETURN_AVAILABILITY_SAMPLE.json"
-  },
-  "mature_shared_thermal_observation": {
-    "evidence": "artifacts/shared-backbone-cache-rollout-20261103.local/MATURE_THERMAL_ORIGINAL_REPLAY.json",
-    "issued_at": "2026-11-03T20:40:15+00:00",
-    "horizon_hours": 1,
-    "exact_original_query_replay": true,
-    "model_run": false,
-    "scientific_skill_qualified": false,
-    "longer_horizons_qualified": false
   }
 }
