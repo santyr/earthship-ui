@@ -382,10 +382,13 @@ def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard):
     from thermal_model.temperature_history import STREAMS,POLICY
     from weather_temperature_evidence import TemperaturePolicy
     from household_cycle_deadline import observation_deadline
+    from household_cycle import publication_temperature_reads
     check,allowance=_collection_lease(remaining,guard)
     stream,model,sensor=STREAMS['air']
     shared=SharedThermalCollection(native_backend,issue=issue)
-    with observation_deadline(allowance):
+    # Use the unchanged native publisher's pinned pure-decoding reuse scope.
+    # All original file reads, guards and terminal source checks still execute.
+    with observation_deadline(allowance),publication_temperature_reads(check):
         check()
         shared(stream=stream,policy=TemperaturePolicy(model,sensor,**POLICY),sensor_epoch=native_backend.epochs['air'],
             targets=[known_at],assessed_at=known_at,remaining_timeout=check)

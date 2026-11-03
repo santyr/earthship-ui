@@ -32,6 +32,38 @@ def reseal(value):
     value.pop('receipt_id');value['receipt_id']=identity(value);return value
 
 
+def test_lease_reuses_only_pure_thermal_decoding_and_still_reads_every_blob(case):
+    from household.thermal_inputs import FrozenThermalInputs
+    c,root,monkeypatch=case;frozen=freeze(c);reference=retain(frozen,root)
+    counts=dict(decoded=0,reads=0);decode=FrozenThermalInputs.__post_init__;read=storage._read_input_blob
+    def decoding(self):counts['decoded']+=1;return decode(self)
+    def reading(*args,**kwargs):counts['reads']+=1;return read(*args,**kwargs)
+    monkeypatch.setattr(FrozenThermalInputs,'__post_init__',decoding)
+    monkeypatch.setattr(storage,'_read_input_blob',reading)
+    with storage.retained_input_reads():
+        first=read_thermal_inputs(root,reference)
+        assert read_thermal_inputs(root,reference) is first
+        assert counts==dict(decoded=1,reads=2*(1+len(frozen.source_buffers)))
+        child=root/'weather-blobs'/(reference['sources'][0]['blob']['blob_sha256']+'.json')
+        child.write_bytes(child.read_bytes()+b' ')
+        with pytest.raises(ValueError):read_thermal_inputs(root,reference)
+    assert storage._INPUT_READS.get() is None
+
+
+def test_cache_keeps_original_entry_and_byte_limits_including_source_buffers(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(storage,'MAX_ORIGINAL',10)
+    with storage.retained_input_reads():
+        storage._remember_input('oversize',SimpleNamespace(content=b'abc',source_buffers=(('raw',b'x'*18),)))
+        assert not storage._INPUT_READS.get()
+        storage._remember_input('exact',SimpleNamespace(content=b'abc',source_buffers=(('raw',b'x'*17),)))
+        storage._remember_input('extra',SimpleNamespace(content=b'x'))
+        assert list(storage._INPUT_READS.get())==['exact']
+    with storage.retained_input_reads():
+        for name in ('one','two','three'):storage._remember_input(name,SimpleNamespace(content=b'x'))
+        assert list(storage._INPUT_READS.get())==['one','two']
+
+
 @pytest.mark.parametrize('profile',['compressed-v2','segmented-v1'])
 def test_restore_literal_batch_without_original_queries_and_reuse(case,profile):
     c,root,monkeypatch=case

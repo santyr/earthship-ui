@@ -200,7 +200,8 @@ def _input_read_key(store,reference,kind):return kind,str(Path(store)),canonical
 
 def _remember_input(key,frozen):
     cache=_INPUT_READS.get()
-    if cache is not None and len(cache)<2 and sum(len(v.content) for v in cache.values())+len(frozen.content)<=2*MAX_ORIGINAL:
+    def size(value):return len(value.content)+sum(len(raw) for _,raw in getattr(value,'source_buffers',()))
+    if cache is not None and len(cache)<2 and sum(size(v) for v in cache.values())+size(frozen)<=2*MAX_ORIGINAL:
         cache[key]=frozen
 
 
@@ -666,10 +667,15 @@ def read_thermal_inputs(store,reference,*,guard=lambda:None):
     buffers=[]
     for row in reference['sources']:
         guard();buffers.append((row['path'],_read_input_blob(store,row['blob'])))
-    frozen=FrozenThermalInputs(content,tuple(buffers));validate_thermal_retention(reference,frozen)
+    key=_input_read_key(store,reference,'thermal');cache=_INPUT_READS.get()
+    frozen=None if cache is None else cache.get(key)
+    if frozen is None or frozen.content!=content or frozen.source_buffers!=tuple(buffers):
+        frozen=FrozenThermalInputs(content,tuple(buffers))
+    validate_thermal_retention(reference,frozen)
     guard()
     for ref in refs:
         path=Path(store)/'weather-blobs'/(ref['blob_sha256']+'.json')
         if _input_blob_signature(path)!=ref['blob_signature']:
             raise ValueError('thermal retained batch changed during restore')
+    _remember_input(key,frozen)
     return frozen

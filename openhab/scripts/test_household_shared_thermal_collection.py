@@ -15,6 +15,39 @@ import weather_temperature_source_segments as codec
 import test_weather_temperature_source_segments as fixture
 
 
+def test_original_publication_scope_reuses_decode_but_reads_every_original(tmp_path):
+    import sys
+    import weather_temperature_segmented_binding as binding
+    from household_cycle import publication_temperature_reads
+    source=codec.build_shared_temperature_source(**fixture.request([(fixture.AT,fixture.envelope(fixture.AT))]))
+    path,source=fixture.retain(codec,tmp_path/'reuse',source)
+    def control():pass
+    labels={codec.replay_shared_temperature_source.__code__:'decode',codec._read_checked.__code__:'read',control.__code__:'control'}
+    counts=dict(decode=0,read=0,control=0);tool=4
+    def event(code,offset):counts[labels[code]]+=1
+    original=binding._source_operation
+    sys.monitoring.use_tool_id(tool,'original-native-collection-reuse')
+    try:
+        sys.monitoring.register_callback(tool,sys.monitoring.events.PY_START,event)
+        for code in labels:sys.monitoring.set_local_events(tool,code,sys.monitoring.events.PY_START)
+        control()
+        with publication_temperature_reads(lambda:6.):
+            retained=binding.read_shared_temperature_source(path.parent,path,guard=lambda:6.)
+            first=counts['read']
+            expected=binding.replay_shared_temperature_source(retained,guard=lambda:6.)
+            assert binding.replay_shared_temperature_source(retained,guard=lambda:6.)==expected
+            assert counts['decode']==1 and counts['read']>first and counts['control']==1
+            packet=shared_temperature_points(retained,guard=lambda:6.)
+            assert counts['decode']==1
+            assert set(packet)=={'air','mass','outdoor'}
+            path.write_bytes(path.read_bytes()+b' ')
+            with pytest.raises(ValueError):binding.replay_shared_temperature_source(retained,guard=lambda:6.)
+        assert binding._source_operation is original
+    finally:
+        for code in labels:sys.monitoring.set_local_events(tool,code,0)
+        sys.monitoring.register_callback(tool,sys.monitoring.events.PY_START,None);sys.monitoring.free_tool_id(tool)
+
+
 @pytest.mark.parametrize('barrier',[None,'null','invalid','epoch'])
 def test_point_projection_preserves_original_raw_selection_and_barriers(tmp_path,barrier):
     end=fixture.AT+timedelta(hours=24)

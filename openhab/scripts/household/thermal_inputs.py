@@ -29,7 +29,7 @@ def shared_temperature_points(source, *, guard):
     No model mass initialization or new database query participates here.
     """
     import weather_temperature_source_segments as codec
-    from weather_temperature_segmented_binding import _SegmentedGuard
+    from weather_temperature_segmented_binding import _SegmentedGuard,replay_shared_temperature_source
     from weather_temperature_sources import build_temperature_source,replay_temperature_source
     from weather_temperature_evidence import TemperaturePolicy
     # Use the original segmented adapter's bounded cadence: every codec point
@@ -38,7 +38,7 @@ def shared_temperature_points(source, *, guard):
     # unbatched. Running the full outer collector guard for every JSON scalar
     # can otherwise exhaust the unchanged physical collection lease.
     checked=_SegmentedGuard(guard)
-    grid=codec.replay_shared_temperature_source(source,guard=checked)
+    grid=replay_shared_temperature_source(source,guard=checked)
     manifest=codec._parse_manifest(source.manifest_bytes)
     context=manifest['context'];target=clock(context['targets'][-1])
     if clock(context['assessed_at'])!=target:

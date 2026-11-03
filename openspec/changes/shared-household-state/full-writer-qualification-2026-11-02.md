@@ -210,3 +210,54 @@ changed for this correction. The prerequisite gate refused the 01:30 capture
 before acquisition or forecast execution; its handle is terminal. Its immutable
 package and failed cold log remain at
 `artifacts/shared-full-graph-thermal-handoff-20261103T0127.local/`.
+
+## Genuine complete private graph and independent replay
+
+Composition `e7e9795c7fd97e43d92907ac015ba706172e3d79` produced a complete
+private graph for the November 3 01:40:15 UTC issue. Inputs were retained at
+01:40:09.509129, before issue. One shared history query supplied the original
+temperature histories; capture made zero legacy point queries and zero native
+forecast calls, with a positive monitoring control. Numerical preparation
+subsequently entered the original native kernel exactly once. Weather, PV,
+demand, storage and thermal were all available in state
+`0b3984e1ca57a856886494b9232caf35b3bcdbd9debeec29d43d2f29150fd166`.
+
+Thermal's durable internal handoff occurred at 01:40:32.377427, before its
+original initial receipts expired. The root's declared publication clock was
+01:40:59.442349; the actual publication call returned at 01:41:10.851135 and
+original-record verification completed at 01:41:15.491612. These are separate
+clocks. Independent numerical replay completed in 28.032 seconds with identical
+all-domain results, original clocks and unchanged private store bytes. The
+actual selected UI parser `de742965229b` accepted the complete payload and its
+seven target types. Original model bytes and constructor gates were preserved.
+
+Evidence is `artifacts/shared-full-graph-handoff-qualified-20261103T0131.local/`,
+including `COMPLETE_PRIVATE_GRAPH_QUALIFICATION_v2.json` and the actual capture,
+publication, independent replay and UI readback under `genuine-0140/`.
+`reports/shared-household-state/FULL_GRAPH_INTAKE_QUALIFICATION.json` retains the
+machine-readable qualification and its explicit remaining gates.
+
+Acquisition consumed 9.923 seconds of its unchanged ten-second allowance. This
+is not sustained headroom acceptance. The 01:50 interruption harness stopped
+before spawning a model child because its own path was not normalized; a new
+version corrected and separately checked that setup. The 01:55 capture then hit
+the unchanged acquisition deadline before preparation or process interruption.
+Neither attempt proves real interruption recovery. All original failed attempts
+remain retained, and no already-executed issue is recomputed.
+
+The follow-up source enters the unchanged native publisher's existing pinned
+pure-decoding reuse scope during common thermal acquisition. Point projection
+uses the original binding so it participates in that same scope. Every actual
+source read, guard and final signature check still runs. Retained thermal input
+reads also reuse only pure capsule decoding within the existing two-entry,
+32-MiB input scope; source buffers now count toward that byte bound. No clock,
+SQL lease, source lifetime, retry allowance or scientific calculation changes.
+The focused collector checks passed 24 cases and thermal-storage/intake checks
+passed 49; genuine headroom and recovery must be qualified on a fresh issue.
+Fourteen affected handoff/recovery checks and seven coupled/publication checks
+also passed in separate jobs under unchanged limits. Strict OpenSpec validation
+passed. These are source regressions, not new genuine operational observations.
+
+This remains private qualification. Operational producer selection, retention,
+ownership consolidation, learning, retirement and every original S00–S22 /
+Q01–Q34 / G0–G7 / H01–H06 requirement remain in scope and unclosed.

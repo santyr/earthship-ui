@@ -1535,3 +1535,25 @@ Evidence, limitations and the retained failure are described in
   combined publication, independent original numerical replay, real process kill
   recovery and deployed UI parsing. Complete sustained resource/retention and
   operational ownership migration plus all original revision-4 requirements.
+
+## Complete private graph qualification and acquisition headroom
+
+- [x] Cold-package the domain handoff, observe a genuine complete private
+  weather/PV/demand/storage/thermal publication, independently replay all numerical
+  domains and verify acceptance by the actual selected UI parser. Preserve actual
+  source, computation, early domain handoff, declared publication and observed
+  completion clocks separately.
+- [x] Retain the real interruption harness setup refusal and subsequent fresh
+  acquisition deadline refusal; neither reached a process-kill qualification.
+- [x] Reuse the original native publisher's pinned decoding scope during common
+  acquisition and bounded retained-input decoding without caching actual reads
+  or freshness. Verify 24 collector and 49 thermal-storage/intake checks.
+- [ ] Complete affected recovery checks, cold-package the revised collector,
+  measure genuine sustained acquisition/numerical headroom and qualify an actual
+  complete-graph process interruption/recovery on a fresh issue. Finish operational
+  migration, retention, learning, retirement and all original revision-4 gates.
+
+The earlier combined handoff gate stays open because real interruption recovery,
+sustained capacity, retention and operational migration are not yet proven. See
+`full-writer-qualification-2026-11-02.md` and the machine-readable
+`reports/shared-household-state/FULL_GRAPH_INTAKE_QUALIFICATION.json`.
