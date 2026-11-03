@@ -1,0 +1,74 @@
+{
+  "actual_common_service_migration_complete": false,
+  "automatic_actuation": false,
+  "checked_at": "2026-11-03T05:14:20.342598+00:00",
+  "cold_source_bytes_preserved": true,
+  "cold_source_file_count": 3100,
+  "common_query_and_forcing_reused": true,
+  "coupled_thermal_weather_and_checkpoint_recovery_source_verified": true,
+  "explicit_v2_absent_thermal_retention": true,
+  "full_revision_4_complete": false,
+  "genuine_current_source_physical_qualification": false,
+  "independent_partial_numerical_replay_verified": true,
+  "invalid_geometry_and_midread_deletion_refused": true,
+  "limits_changed": false,
+  "live_selector_evidence_sha256": "81de93f4b9453f26d9641990897634020d16d4e6cf6fa75ea68583c610927756",
+  "normal_initial_geometry_absence_localized": true,
+  "normal_missing_specialist_localization_complete": false,
+  "original_checkout_index_preserved": true,
+  "original_checkout_index_sha256": "96eaefdcca2b03f751aa9561e0edc88edebda403a7c63ac1cf322a007a92aa09",
+  "original_live_selectors_preserved": true,
+  "partial_pv_load_storage_publication_verified": true,
+  "previous_integration_revision": "526b285",
+  "production_selected": false,
+  "remaining_scope": "S00-S22 / Q01-Q34 / G0-G7 / H01-H06, including coherent conditioning, completed-input triggering, specialist localization, existing extended products/advice, family/retraining, retention, rollback and retirement",
+  "retained_development_refusals": [
+    {
+      "log": "shared-common-geometry-before.log",
+      "reason": "initial missing geometry aborted common capture"
+    },
+    {
+      "log": "shared-common-geometry-after.log",
+      "reason": "explicit null retention was incorrectly object-decoded"
+    },
+    {
+      "log": "shared-common-geometry-thermal-recovery.log",
+      "reason": "combined group reached unchanged managed limit; exit 241"
+    },
+    {
+      "log": "shared-common-geometry-thermal-final.log",
+      "reason": "one original runtime-custody guard caught a concurrent source edit; final frozen verification pending"
+    },
+    {
+      "log": "cold-capture-publication.log",
+      "reason": "fresh checkout group-writable source modes; corrected only disposable modes while preserving all bytes"
+    }
+  ],
+  "schema": "earthship-common-geometry-localization-source-qualification/v1",
+  "scientific_model_changed": false,
+  "scope": "frozen signed source tests; synthetic source/model admission with actual numerical kernels and independent replay",
+  "source_revision": "507003530cfdfeb84eae47baab4fb422b81a91f6",
+  "sticky_source_resource_refusal_preserved": true,
+  "test_groups": [
+    {
+      "path": "shared-common-geometry-custody-final.log",
+      "sha256": "5a773bd765f09ca0f586af1b7f0f9d69cdba0696943baf679843fed08a0bb4d9",
+      "summary": "122 passed in 16.55s"
+    },
+    {
+      "path": "cold-capture-publication-final.log",
+      "sha256": "2c27c4e0d838e67faf913a52438620bd7ce93d5864419a578eed119cb69f1b3e",
+      "summary": "50 passed in 52.63s"
+    },
+    {
+      "path": "cold-thermal-recovery-final.log",
+      "sha256": "abcc672ff0dcb4e246a365fd29ff5f9948dc6ebea327bc839455fdb4004f5176",
+      "summary": "15 passed, 3 deselected in 57.33s"
+    },
+    {
+      "path": "cold-coupled-publication-final.log",
+      "sha256": "56024ecb6af310992b36eceef5b4936d4993f2ac5f8455d5b08b754c427544c2",
+      "summary": "4 passed, 14 deselected in 52.28s"
+    }
+  ]
+}

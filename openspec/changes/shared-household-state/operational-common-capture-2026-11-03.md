@@ -319,3 +319,47 @@ edit separately; final frozen-source checks are recorded after their terminal
 results. Source, model, runtime selection, timers and physical equipment were not
 changed in production. General missing-specialist localization, coherent common
 conditioning and every remaining operational/release/full-plan gate stay open.
+
+### Next operational integration boundary
+
+Read-only inspection confirms that the installed
+`household-calibrated-energy.path` still watches the original observation and
+source-handoff pointers. Common capture writes the physical handoff before the
+complete frozen capsule/checkpoint, and its current worker branch returns from
+inside the existing worker lock. This is not a qualified ready-checkpoint trigger.
+Integrate completed-input dispatch after lock release through the existing
+services/path, retaining crash recovery without treating the changing numerical
+phase head as a new capture request. Reproduce startup/coalescing/lock races
+before selecting this path; the source review alone is not their runtime proof.
+
+The independent intake also still needs the selected extended-PV, multiday and
+advice capabilities currently assembled in the old completed-native branch.
+Those flags must become effective common-graph inputs/outputs with original
+custody and matched consumer contracts, not merely be accepted by the CLI.
+Do not select a narrower writer that silently loses these existing surfaces.
+Complete coherent same-common-weather thermal conditioning and original
+source-family/retraining ownership together with this migration. The previous
+full-plan gates remain authoritative and unchecked where not yet proven.
+
+### Final frozen-source results
+
+Signed source `507003530cfdfeb84eae47baab4fb422b81a91f6` passed the final
+122-case custody/worker/checkpoint group. Its separate cold checkout passed
+50 capture/publication checks in 52.63 seconds, 15 thermal/recovery checks in
+57.33 seconds and four coupled/publication checks in 52.28 seconds. The latter
+two groups cover the actual original native kernel, independent replay, durable
+prepared-result recovery and weather/thermal domain failures. All original job
+limits remain unchanged. Counts overlap and are not a unique-test total.
+
+The first cold run refused inherited group-writable source modes. Only the
+disposable checkout's modes were corrected; all 3,100 file bytes were preserved,
+the signed checkout stayed clean, and original source guards were unchanged.
+The sealer verified the completed test logs, clean signed source, original main
+index and unchanged native/writer/UI selections. The installed writer separately
+completed its ordinary 05:11:29 UTC run successfully.
+
+`SOURCE_QUALIFICATION.json` in the private evidence root records exact hashes and
+limitations; its tracked copy is
+`reports/shared-household-state/COMMON_GEOMETRY_LOCALIZATION_QUALIFICATION.json`.
+This is source/test qualification. It grants no live selection, new model
+admission, physical qualification or full-plan completion.
