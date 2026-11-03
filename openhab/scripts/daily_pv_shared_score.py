@@ -8,7 +8,7 @@ import sqlite3
 import time
 from household.codec import canonical, identity, loads
 from household.state_fields import clock, DIGEST
-from household.state_pv_scoring import read_confirmed_pv_scoring_inputs
+from household.state_pv_scoring import read_confirmed_pv_scoring_inputs,read_confirmed_state_pv_scoring_inputs
 from household_observation import _private_file, _directory
 
 POLICY=dict(schema='earthship-selected-pv-score-policy/v1',
@@ -23,36 +23,58 @@ SCHEMA='earthship-pv-prospective-hour-score/v5'
 
 def choose_inputs(store, start, *, guard):
     """One latest actual root, never an older favorable or available fallback."""
-    root=Path(store); directory=root/'weather-emissions'; _directory(root); _directory(directory); _directory(root/'objects')
-    best=None
-    with os.scandir(directory) as entries:
-        for n, entry in enumerate(entries):
-            guard()
-            if n>=16384:raise ValueError('bounded original root confirmation inventory required')
-            if not entry.name.endswith('.json'):continue
-            pin=entry.name[:-5]
-            if not DIGEST.fullmatch(pin):raise ValueError('fixed original emission filename required')
-            original=_private_file(Path(entry.path),524288); m=loads(original[0])
-            if (m.get('schema') not in ('earthship-confirmed-shared-weather-emission/v1','earthship-confirmed-shared-weather-emission/v2') or
-                m.get('emission_id')!=pin or identity({k:v for k,v in m.items() if k!='emission_id'})!=pin):
-                raise ValueError('original root confirmation identity differs')
-            if m['schema']=='earthship-confirmed-shared-weather-emission/v1':continue
-            published, confirmed=clock(m['root_published_at']),clock(m['confirmed_at'])
-            if not published<=confirmed:raise ValueError('original root confirmation clocks differ')
-            if confirmed>start:continue
-            state_id=m['state_id']
-            if not isinstance(state_id,str) or not DIGEST.fullmatch(state_id):raise ValueError('original selected state identity required')
-            state_raw=_private_file(root/'objects'/(state_id+'.json'),524288)[0];state=loads(state_raw)
-            if (state.get('state_id')!=state_id or sha256(state_raw).hexdigest()!=m['state_bytes_sha256'] or
-                type(state.get('generation_sequence')) is not int or state['generation_sequence']<1):
-                raise ValueError('original selected root generation differs')
-            key=(state['generation_sequence'],published,confirmed,state_id,pin)
-            if best is None or key>best[0]:best=(key,m,original,Path(entry.path))
+    root=Path(store); directory=root/'weather-emissions'; _directory(root); _directory(root/'objects')
+    best=None;count=0
+    if directory.exists() or directory.is_symlink():
+        _directory(directory)
+        with os.scandir(directory) as entries:
+            for n, entry in enumerate(entries):
+                guard()
+                count+=1
+                if count>16384:raise ValueError('bounded original root confirmation inventory required')
+                if not entry.name.endswith('.json'):continue
+                pin=entry.name[:-5]
+                if not DIGEST.fullmatch(pin):raise ValueError('fixed original emission filename required')
+                original=_private_file(Path(entry.path),524288); m=loads(original[0])
+                if (m.get('schema') not in ('earthship-confirmed-shared-weather-emission/v1','earthship-confirmed-shared-weather-emission/v2') or
+                    m.get('emission_id')!=pin or identity({k:v for k,v in m.items() if k!='emission_id'})!=pin):
+                    raise ValueError('original root confirmation identity differs')
+                if m['schema']=='earthship-confirmed-shared-weather-emission/v1':continue
+                published, confirmed=clock(m['root_published_at']),clock(m['confirmed_at'])
+                if not published<=confirmed:raise ValueError('original root confirmation clocks differ')
+                if confirmed>start:continue
+                state_id=m['state_id']
+                if not isinstance(state_id,str) or not DIGEST.fullmatch(state_id):raise ValueError('original selected state identity required')
+                state_raw=_private_file(root/'objects'/(state_id+'.json'),524288)[0];state=loads(state_raw)
+                if (state.get('state_id')!=state_id or sha256(state_raw).hexdigest()!=m['state_bytes_sha256'] or
+                    type(state.get('generation_sequence')) is not int or state['generation_sequence']<1):
+                    raise ValueError('original selected root generation differs')
+                key=(state['generation_sequence'],published,confirmed,state_id,pin)
+                if best is None or key>best[0]:best=(key,m,original,Path(entry.path),False)
+    from household.state_confirmation import BUCKET,MAX_BYTES,validate_marker,read_confirmed_state
+    directory=root/BUCKET
+    if directory.exists() or directory.is_symlink():
+        _directory(directory)
+        with os.scandir(directory) as entries:
+            for n,entry in enumerate(entries):
+                guard()
+                count+=1
+                if count>16384:raise ValueError('bounded original root confirmation inventory required')
+                if not entry.name.endswith('.json'):continue
+                path=Path(entry.path);original=_private_file(path,MAX_BYTES);m=validate_marker(loads(original[0]))
+                if entry.name!=m['state_id']+'.json':raise ValueError('original state confirmation filename differs')
+                published,confirmed=clock(m['root_published_at']),clock(m['confirmed_at'])
+                if confirmed>start:continue
+                _,state=read_confirmed_state(root,m['state_id'],guard=guard)
+                key=(state['generation_sequence'],published,confirmed,m['state_id'],m['confirmation_id'])
+                if best is None or key>best[0]:best=(key,m,original,path,True)
     if best is None:return None
-    _,m,original,path=best
+    _,m,original,path,generic=best
     try:
-        inputs=read_confirmed_pv_scoring_inputs(root,state_id=m['state_id'],emission_id=m['emission_id'],
-            start=start.isoformat(),end=(start+timedelta(hours=1)).isoformat(),guard=guard)
+        inputs=(read_confirmed_state_pv_scoring_inputs(root,state_id=m['state_id'],confirmation_id=m['confirmation_id'],
+            start=start.isoformat(),end=(start+timedelta(hours=1)).isoformat(),guard=guard) if generic else
+            read_confirmed_pv_scoring_inputs(root,state_id=m['state_id'],emission_id=m['emission_id'],
+            start=start.isoformat(),end=(start+timedelta(hours=1)).isoformat(),guard=guard))
     except ValueError as error:
         if str(error)=='selected PV unavailable at original publication':return None
         raise
@@ -66,9 +88,10 @@ def choose_inputs(store, start, *, guard):
 def score_hour(inputs, source, *, assessed_at):
     from weather_learning.energy_history import summarize_hour
     from daily_pv_monitor import bin_accounting
-    if (inputs.get('schema')!='earthship-selected-pv-score-inputs/v1' or
+    if ((inputs.get('schema'),inputs.get('publication_custody')) not in (
+            ('earthship-selected-pv-score-inputs/v1','existing_full_state_readback_weather_emission'),
+            ('earthship-selected-pv-score-inputs/v2','domain_independent_full_state_readback')) or
         inputs.get('inputs_id')!=identity({k:v for k,v in inputs.items() if k!='inputs_id'}) or
-        inputs.get('publication_custody')!='existing_full_state_readback_weather_emission' or
         inputs.get('metric_population')!=POLICY['population'] or inputs.get('baseline_available') is not False or
         inputs.get('automatic_actuation') is not False):
         raise ValueError('original confirmed selected PV inputs required')
@@ -120,7 +143,7 @@ def runtime_sources():
         'household_capture.py','household_native_training.py','household_observation.py','household_cycle_pressure.py',
         'household/codec.py','household/control_contracts.py','household/evidence.py','household/snapshot.py',
         'household/state_fields.py','household/state_contracts.py','household/forecast_contracts.py',
-        'household/forecast_views.py','household/state_calendar_pv.py','household/state_pv_scoring.py',
+        'household/forecast_views.py','household/state_calendar_pv.py','household/state_pv_scoring.py','household/state_confirmation.py',
         'household/weather_view.py','household/weather_production_view.py',
         'household/state_publication.py','household/state_storage.py','household/weather_originals.py')
     sources={name:root/name for name in names}
@@ -238,8 +261,11 @@ def run(*, shared_state_store, state_root, score_from, performance_output=None,
                 score['score_sha256']=identity(score)
                 if any(path.read_bytes()!=originals[name] for name,path in sources.items()):raise ValueError('selected PV scoring runtime changed')
                 # Reopen actual original publication custody before retaining a score.
-                again=read_confirmed_pv_scoring_inputs(shared_state_store,state_id=inputs['state_id'],
-                    emission_id=inputs['publication_emission_id'],start=start.isoformat(),end=end.isoformat(),guard=check)
+                again=(read_confirmed_state_pv_scoring_inputs(shared_state_store,state_id=inputs['state_id'],
+                    confirmation_id=inputs['publication_emission_id'],start=start.isoformat(),end=end.isoformat(),guard=check)
+                    if inputs['schema']=='earthship-selected-pv-score-inputs/v2' else
+                    read_confirmed_pv_scoring_inputs(shared_state_store,state_id=inputs['state_id'],
+                    emission_id=inputs['publication_emission_id'],start=start.isoformat(),end=end.isoformat(),guard=check))
                 if again!=inputs:raise ValueError('original selected PV inputs changed')
                 _reserve(state,guard=check)
                 for raw in originals.values():
