@@ -2287,8 +2287,11 @@ Scope, exact evidence and remaining gates:
   retained weather/advice evidence; no pruning or bounded-lifetime claim follows
   from its 2-GiB admission ceiling alone.
 
-- [x] Repair the verified 19:40 publication deadline failure while the prior
+- [ ] Repair the verified 19:40 publication deadline failure while the prior
   forecast is valid; require consecutive actual scheduled confirmations.
+  The c1fce16 21:20/21:25 pair passed, but 21:30 failed after physical publication;
+  sustained deadline qualification is reopened. Preserve the successful pair
+  as scoped evidence, not proof that the timing problem is fully resolved.
 - [ ] Resolve transitive predecessor retention and unknown lifecycle expiry
   with explicit replay/consumer/rollback roots before enabling collection.
   The 19:43 structural walk retains 1642 states / 596131597 bytes by ancestry.
@@ -2314,3 +2317,11 @@ Scope, exact evidence and remaining gates:
 - [x] Cold-replay the retained 21:00 multiday candidate with its pinned original
   source/interpreter and exact receipt/clocks; retain separate evidence without
   claiming horizon accuracy or selecting the candidate.
+- [x] Prepare and qualify an unselected forward-return family with all 57
+  historical scoring stages and a verified changed-source transition from the
+  retained fallback; preflight both activation predecessor bindings.
+- [x] Fix acknowledgement failures discarding the common worker's completed
+  publication result; pass 96 worker/dispatch tests without relaxing guards.
+- [ ] Deploy the acknowledgement result fix and diagnose the remaining 21:30
+  numerical deadline failure; execute paired reverse/forward rehearsal and
+  verify ordinary operation in both directions.

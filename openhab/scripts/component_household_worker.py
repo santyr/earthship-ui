@@ -194,7 +194,13 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
         **({} if preparation is None else dict(preparation=preparation,publish_forecast=True)))
     if shared_common_prepare:
      outcome=update if update is not None else dict(status='awaiting_fresh_common_capture',models_executed=False,production_states_written=False,automatic_actuation=False)
-     outcome['capture_dispatch']=acknowledge_capture_ready(store=shared_state_store,checkpoint_sha256=ready[0],guard=delivery_guard)
+     try:
+      outcome['capture_dispatch']=acknowledge_capture_ready(store=shared_state_store,checkpoint_sha256=ready[0],guard=delivery_guard)
+     except (OSError,ValueError,TimeoutError) as error:
+      # Dispatch cleanup cannot discard an already returned publication result.
+      # Keep the guarded acknowledgement refused; do not renew its opportunity
+      # or infer whether a signal still exists after the failed operation.
+      outcome['capture_dispatch']=dict(status='acknowledgement_failed',reason=type(error).__name__)
      return outcome
    if update is not None:return update
   current=read_current_originals(stage,observation_path,guard=check)
