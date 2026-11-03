@@ -1217,3 +1217,29 @@ adapter/family tests passed in 1.99s, including clock alignment, selection chang
 and out-of-window rejection. This source fix is not in the immutable 4a9a017
 qualification package; that run measures component capacity only. A fresh stage
 and native adapter qualification remain necessary before activation.
+
+
+## Genuine 17:00:15Z capacity result and aligned family
+
+The immutable 4a9a017 private two-phase run completed both phases with exit zero.
+Capture finished at 17:00:14.127290Z, used 199700480 peak bytes under a 536870912
+byte limit, and recorded zero memory pressure/OOM events and zero numerical
+kernel calls (observer positive control passed). Preparation finished at
+17:01:22.163828Z. Shared state
+`a5cce10ae4f44d42bed2c80ffb38ebe54d39d938a605041ccd47bb04857d1d5c`
+has confirmed publication and advice retention; the multiday candidate remains
+unselected. OpenHAB projection and equipment actuation were disabled. This is one
+successful private component cycle, not sustained operation or native-adapter
+activation. Evidence: shared-native-qualified-20261103.local/genuine-1700/
+CAPACITY_QUALIFICATION.json and its original phase logs/resource report.
+
+Release 2dbc21b carries the tested warm-start fix. Its fresh 585-file stage has
+deployment SHA e7a9d8614cb71536d7fa7fd3ee7bd97449aa3c57f579905a7cb71534aa950f13,
+unchanged model/configuration and 48 retained historical stages. Its component
+profile verified. Family preparation initially refused group-writable checkout
+source files; rerunning from the immutable staged sources succeeded in 14.910s.
+The unselected family pins common capture and shared thermal scoring to the same
+operational shared-state store and retains the selected interpreter. Evidence:
+artifacts/shared-native-aligned-20261103.local/FAMILY_REPORT.json. No live units,
+original model profiles, calendars or production selection changed. Paired
+handoff/rollback and actual adapter operation remain required.
