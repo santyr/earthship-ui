@@ -1620,3 +1620,21 @@ The earlier combined gates remain open because operational consolidation,
 sustained capacity and retention are not implied by private qualification.
 Source, tests, private runtime and unselected operational status are separated in
 `full-writer-qualification-2026-11-02.md`.
+
+## Raw capture in the existing coordinator
+
+- [x] Add an explicit separate raw-capture phase to the actual existing worker,
+  using its original lock, fresh selection reader, resource guard and opportunity.
+  Skip completed native predictions and prohibit numerical execution in that phase.
+- [x] Wire original early raw acquisition, detached query custody, late selected
+  physical CLI/interpreter, actual inverter freshness, original forcing and
+  selected input owners into existing handoff/capsule/checkpoint retention.
+  Preserve clocks, phase limits and original-source transport cleanup ownership.
+- [x] Reproduce mixed-runtime acquisition and fix it with original runtime-byte
+  validation plus continuous fresh custody checks. Pass 71 focused checks, with
+  separate earlier phase/raw/staged checks and retained initial failures.
+- [ ] Cold-package and genuinely qualify this actual coordinator capture function
+  plus numerical restore/publication/replay. Localize normal specialist/geometry
+  absence, preserve selected extended products/advice/projections and integrate
+  source-family/retraining/trigger ownership, sustained capacity/retention and
+  complete rollback before operational selection. Finish every original gate.

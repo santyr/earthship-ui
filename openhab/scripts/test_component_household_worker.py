@@ -66,6 +66,50 @@ def test_independent_preparation_requires_explicit_capture(cycle,flag):
   worker.run(**args,shared_independent_prepare=flag)
 
 
+@pytest.mark.parametrize('flag',[True,1,None])
+def test_common_raw_capture_requires_its_own_explicit_phase(cycle,flag):
+ worker,args,_=cycle
+ with pytest.raises(ValueError,match='common raw capture'):
+  worker.run(**args,shared_common_capture=flag)
+
+
+def test_common_capture_uses_existing_worker_lock_and_skips_completed_predictions(cycle,monkeypatch):
+ worker,args,_=cycle
+ import household.source_handoff_worker as source
+ import household.native_selection_reader as selected
+ calls=[];selection=worker.effective_selection()
+ class Reader:
+  def __init__(self,*,expected):assert expected==selection
+  def __enter__(self):calls.append('selection_open');return lambda:selection
+  def __exit__(self,*a):calls.append('selection_closed')
+ monkeypatch.setattr(selected,'NativeSelectionReader',Reader)
+ def forbidden(*a,**kw):pytest.fail('common capture consumed completed native predictions or inferred')
+ monkeypatch.setattr(worker,'read_current_originals',forbidden)
+ monkeypatch.setattr(source,'consume',forbidden)
+ def capture(**kw):
+  kw['guard']();calls.append('raw_capture')
+  assert kw['selected']==selection and kw['store']==args['state']/'shared'
+  assert kw['handoff_store']==args['state']/'handoff'
+  assert kw['conditioning_selection']==args['state']/'conditioning.json'
+  assert (args['state']/'worker.lock').exists()
+  return dict(status='common_forecast_inputs_captured',models_executed=False,production_states_written=False)
+ monkeypatch.setattr(source,'capture_common_opportunity',capture)
+ result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
+  source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_common_capture=True,
+  shared_thermal_weather_selection=args['state']/'conditioning.json')
+ assert result['status']=='common_forecast_inputs_captured'
+ assert calls==['selection_open','raw_capture','selection_closed']
+ assert not args['view'].exists()
+
+
+def test_common_capture_cannot_share_an_invocation_with_numerical_preparation(cycle):
+ worker,args,_=cycle
+ with pytest.raises(ValueError,match='separate explicit preissue phase'):
+  worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
+   source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_common_capture=True,
+   shared_independent_prepare=True)
+
+
 def test_optional_weather_cannot_absorb_a_shared_source_guard_refusal(cycle,monkeypatch,tmp_path):
  worker,args,_=cycle
  import household.cycle_weather as weather

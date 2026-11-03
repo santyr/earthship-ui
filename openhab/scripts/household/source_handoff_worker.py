@@ -438,6 +438,174 @@ def collect_common_sources(*,collector,native_backend=None,issue,remaining,guard
     return originals,inputs
 
 
+def collect_selected_physical(*,selected,points,issue,guard):
+    """Invoke only the original selected driver's bounded physical entry point."""
+    from pathlib import Path
+    from hashlib import sha256
+    import os,subprocess,tempfile
+    from .codec import canonical,loads
+    from household_observation import _private_file
+    from household_native_family import selected_interpreter
+    from .thermal_inputs import RetainedThermalCollection
+    if type(points) is not RetainedThermalCollection:raise ValueError('completed original raw acquisition required')
+    started=time.monotonic();deadline=started+10
+    def check():
+        guard();left=deadline-time.monotonic()
+        if not 0<left<=10:raise ValueError('original late physical collection deadline expired')
+        return left
+    check();points.verify(guard=check);stage=Path(selected['stage'])
+    deployment=_private_file(stage/'deployment.json',262144)
+    if sha256(deployment[0]).hexdigest()!=selected['deployment_sha256']:raise ValueError('original physical deployment differs')
+    record=loads(deployment[0]);cycle_file=stage/'cycle.json';cycle_raw=_private_file(cycle_file,8192);cycle=loads(cycle_raw[0])
+    if sha256(cycle_raw[0]).hexdigest()!=record['cycle_sha256']:raise ValueError('original physical cycle differs')
+    interpreter=selected_interpreter(stage,deployment_sha256=selected['deployment_sha256'],guard=check)
+    if interpreter is None:raise ValueError('original physical interpreter required')
+    # This file is transport only. The actual raw packets enter the immutable
+    # power receipt; the full query files remain in their original owner store.
+    directory=points.source._files[0].parent
+    fd,name=tempfile.mkstemp(prefix='.common-physical-points-',dir=directory);path=Path(name);owned=os.fstat(fd)
+    try:
+        with os.fdopen(fd,'wb') as stream:stream.write(points.packets);stream.flush();os.fsync(stream.fileno())
+        original=_private_file(path,1048576);check()
+        import earthship_energy.power_evidence as companion
+        env={**os.environ,'PYTHONPATH':str(stage/'sources/openhab/scripts')+':'+str(Path(companion.__file__).resolve().parents[1]),
+            'PYTHONDONTWRITEBYTECODE':'1','OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1','MKL_NUM_THREADS':'1'}
+        run=subprocess.run([interpreter['path'],'-B',str(stage/'sources/openhab/scripts/household_cycle.py'),
+            '--config',str(cycle_file),'--forecast-config',cycle['forecast_config'],'--code-revision',record['code_revision'],
+            '--stage',str(stage),'--deployment-sha256',selected['deployment_sha256'],
+            '--source-points',str(path),'--source-issue',issue.isoformat()],cwd=stage,env=env,capture_output=True,timeout=check())
+        if run.returncode or len(run.stdout)>1048576 or len(run.stderr)>4096:raise ValueError('original physical driver refused')
+        result=loads(run.stdout)
+        fields=set('sources producer code_revision collector_module shared_current_point_queries retained_history_points_reused source_scope seconds'.split())
+        if (not isinstance(result,dict) or set(result)!=fields or result['producer']!=selected or result['code_revision']!=record['code_revision'] or
+                result['collector_module']!=str(stage/'sources/openhab/scripts/household_cycle_sources.py') or
+                type(result['shared_current_point_queries']) is not int or result['shared_current_point_queries']!=0 or
+                result['retained_history_points_reused'] is not True or
+                result['source_scope']!='current physical points only; no thermal prediction' or
+                type(result['seconds']) not in (int,float) or not 0<=result['seconds']<=10):
+            raise ValueError('original physical driver reply differs')
+        points.verify(guard=check);check()
+        if (_private_file(path,1048576)!=original or _private_file(stage/'deployment.json',262144)!=deployment or
+                _private_file(cycle_file,8192)!=cycle_raw):raise ValueError('original physical driver custody changed')
+        if selected_interpreter(stage,deployment_sha256=selected['deployment_sha256'],guard=check)!=interpreter:
+            raise ValueError('original physical interpreter changed')
+        check();return result['sources']
+    finally:
+        try:
+            current=path.lstat()
+            if (current.st_dev,current.st_ino)==(owned.st_dev,owned.st_ino):path.unlink()
+        except FileNotFoundError:pass
+
+
+def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_config,conditioning_selection,
+                               producer_revision,store,handoff_store,maximum_store_bytes,publication_owner,clock_now,guard,query_directory=None):
+    """Pre-issue phase of the existing coordinator; retain inputs, never infer.
+
+    Numerical publication is a later invocation of the same existing worker.
+    Source/model selection, original locks and phase allowances are unchanged.
+    """
+    from pathlib import Path
+    from .codec import loads
+    from .source_handoff import retain_collection
+    from household_observation import _private_file
+    from household_cycle_sources import load_cycle_settings
+    from native_model_serving_receipt import load_serving_selection,read_serving_model
+    from native_thermal_live import load_settings,read_geometry,make_forecast_backend,_read_monitoring_report
+    from thermal_model.native_operational_io import _next_issue,delivery_directory
+    from thermal_model.capture_guard import SharedScoreLock
+    from thermal_weather_source import collect_context
+    from weather_learning.production_pv_runtime import runtime_manifest,ROOT
+    runtime=runtime_manifest()
+    def verify_runtime():
+        if runtime_manifest()!=runtime:raise ValueError('original common capture runtime changed')
+    runtime_binding=_UnchangedSources([ROOT/name for name in runtime],verify_runtime)
+    stage=Path(selected['stage']);cycle_path=stage/'cycle.json';cycle_raw=_private_file(cycle_path,8192)
+    cycle=load_cycle_settings(cycle_path);settings_path=Path(cycle['forecast_config']);settings_raw=_private_file(settings_path,8192)
+    settings=load_settings(settings_path);issue=_next_issue(clock_now())
+    from .forecast_opportunity import read_head,read_for_input
+    from .weather_originals import read_forecast_inputs
+    guard();previous=read_head(store)
+    if previous is not None:
+        frozen=read_forecast_inputs(store,previous[1]['input_retention']);body=frozen.to_dict();document=body['handoff']
+        prior_issue=clock(document['sources']['issue'])
+        if prior_issue>=issue:
+            if document['producer']!=selected:raise ValueError('existing common capture belongs to another selected source')
+            restored=read_for_input(store,document)
+            if restored is None or restored[0]!=previous[0]:raise ValueError('original common capture checkpoint changed')
+            guard();runtime_binding.verify()
+            return dict(status='common_forecast_inputs_already_captured' if prior_issue==issue else 'common_capture_superseded',
+                issue=prior_issue.isoformat(),handoff_id=document['handoff_id'],inputs_id=body['inputs_id'],
+                input_retention=previous[1]['input_retention'],models_executed=False,production_states_written=False,automatic_actuation=False)
+    # The original early lock must be released before the independent publisher
+    # window. Scheduling/selection remains an explicit later rollout decision.
+    if not issue-timedelta(seconds=52)<=clock_now()<=issue-timedelta(seconds=46):
+        raise ValueError('original common preissue acquisition window required')
+    failure=None
+    def check():
+        nonlocal failure
+        if failure is not None:raise failure
+        try:
+            outer=guard();now=clock_now()
+            runtime_binding.verify()
+            if now>=issue:raise ValueError('original common capture completed after issue')
+            if (_private_file(cycle_path,8192)!=cycle_raw or _private_file(settings_path,8192)!=settings_raw):
+                raise ValueError('original common capture configuration changed')
+            return min((issue-now).total_seconds(),outer) if type(outer) in (int,float) else (issue-now).total_seconds()
+        except BaseException as error:
+            failure=error;raise
+    check()
+    with SharedScoreLock(settings['shared_lock']) as lock:
+        def early():
+            lock.verify();left=check()
+            if clock_now()>=issue-timedelta(seconds=32):raise ValueError('original early source lock window expired')
+            return left
+        selection=load_serving_selection(stage,expected_deployment_sha256=selected['deployment_sha256'],assessed_at=clock_now(),guard=early)
+        model=read_serving_model(selection,assessed_at=clock_now(),guard=early)
+        geometry=read_geometry(settings,issue=issue,guard=early)
+        query=delivery_directory(settings,issue) if query_directory is None else Path(query_directory)
+        backend=make_forecast_backend(settings,evidence_directory=query,guard=early)
+        phase=time.monotonic();cutoff=clock_now()
+        retained=collect_common_thermal(native_backend=backend,issue=issue,known_at=cutoff,
+            remaining=lambda:10-(time.monotonic()-phase),guard=early)
+        early_seconds=time.monotonic()-phase
+    inputs=retained.inputs(guard=check);conditioning=None
+    if conditioning_selection is not None or inputs['forecast'].get('source')=='weathernext3':
+        path=Path.home()/'.config/earthship-weather/thermal-weather-selection.json' if conditioning_selection is None else conditioning_selection
+        try:
+            conditioning=collect_context(selection=path,forecast=inputs['forecast'],geometry=geometry,issue=issue,
+                sensor_epoch=model.candidate['fit']['sensor_epochs']['outdoor'],guard=check,clock=clock_now)
+        except (OSError,ValueError,KeyError):
+            # Preserve the original optional-correction policy. A shared
+            # source/resource refusal is sticky and cannot be absorbed here.
+            check()
+    available=clock_now();report=_read_monitoring_report(Path(settings['evidence_directory']),settings['artifact_sha256'],available)
+    target=issue-timedelta(seconds=15)
+    while clock_now()<target:check();time.sleep(min(.1,(target-clock_now()).total_seconds()))
+    phase=time.monotonic();sources=collect_selected_physical(selected=selected,points=retained,issue=issue,guard=check)
+    late_seconds=time.monotonic()-phase
+    from .state_fields import clock as instant
+    inverter=sources['power_receipt']['snapshot']['domains']['energy']['inverter_output_w']
+    if inverter['value'] is None or instant(inverter['evidence']['valid_until'])<=issue:
+        raise ValueError('original late inverter evidence unavailable at issue')
+    check();retain_collection(dict(status='collected',originals=sources),producer=selected,
+        code_revision=sources['power_receipt']['snapshot']['code_revision'],runtime_manifest=sources['power_receipt']['runtime_manifest'],
+        store=handoff_store,guard=check,clock_now=clock_now,storage=cycle.get('source_handoff_storage'))
+    item=read(handoff_store)
+    thermal=dict(model=model,inputs=inputs,geometry=geometry,inputs_available_by=available,source_profile='segmented-v1',
+        monitoring_report=report,weather_conditioning=conditioning)
+    selections={}
+    with lease(item):
+        captured=capture_selected_inputs(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
+            weather_config=weather_config,producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,
+            clock_now=clock_now,guard=check,selection_context=selections,thermal_sources=thermal)
+        session=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock_now)
+        session.adopt(captured,**selections);session.retain_capture(store=store,maximum_store_bytes=maximum_store_bytes,guard=check)
+    check()
+    return dict(status='common_forecast_inputs_captured',issue=issue.isoformat(),handoff_id=item['document']['handoff_id'],
+        inputs_id=captured[0].to_dict()['inputs_id'],input_retention=captured[1],early_capture_seconds=early_seconds,
+        late_capture_seconds=late_seconds,models_executed=False,production_states_written=False,automatic_actuation=False)
+
+
 THERMAL_SOURCE_FIELDS={'model','inputs','geometry','inputs_available_by','source_profile','monitoring_report','weather_conditioning'}
 
 

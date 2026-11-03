@@ -102,3 +102,62 @@ must replace that coordinator's completed-native-prediction dependency with its
 common raw capture, preserve normal retraining/selection and publication gates,
 qualify ordinary operation/rollback and retire duplicate numerical producers.
 All original revision-4 requirements remain the objective.
+
+## Existing coordinator raw-capture phase
+
+The existing component worker now exposes an opt-in `--shared-common-capture`
+phase together with its explicit `--shared-independent-capture` mode. It cannot
+run numerical preparation in that same invocation. The existing worker lock,
+fresh native selection reader, resource/headroom checks and 80-second opportunity
+remain in force. This phase returns before reading completed native predictions.
+It adds no timer, service, provider fetch, numerical fit or equipment command.
+
+The common source adapter loads the original selected model/geometry and raw
+backend under its original early lock. It acquires/detaches the shared thermal
+history within ten seconds, releases that lock before the existing publisher
+window, waits for late power, and invokes the qualified selected-stage physical
+CLI through its original pinned interpreter under a separate ten-second bound.
+That CLI gets the exact detached point packets in an owned temporary transport
+file. The adapter verifies reply identity, original source/config/interpreter
+custody and removes only its own transport inode. It preserves original query
+files and reuses the actual raw forcing, selected weather/PV owners and native
+calendar through the existing input-freezing function. Original optional thermal
+weather selection is explicit; no source clock or runtime pin is rewritten.
+
+The captured phase retains the original handoff and immutable input capsule,
+then the existing durable captured checkpoint. Its later numerical invocation
+restores that exact capsule through the existing original decoder/selection gates.
+The two invocations share the existing coordinator implementation and retention
+mechanisms; this is not a third publication owner. Actual installed entry points
+and triggers have not yet been migrated.
+
+A new regression first demonstrated that runtime drift during acquisition could
+otherwise be recorded under a later source manifest. Capture now binds the
+original numerical-owner runtime closure before acquisition and uses the existing
+full-byte qualification plus fresh file identities throughout the phase. The
+regression passed after that change. Seventy-one focused routing, process-boundary
+and phase cases pass; a separate 29-case phase/raw/staged group passed before the
+added runtime check. Genuine combined capture, cold publication/replay and
+operational selection remain separate qualification gates.
+
+This initial full raw path still requires the thermal serving inputs to construct.
+Normal missing-specialist/geometry failure localization, preservation of selected
+extended products/advice/projections, source-family/retraining integration,
+sustained capacity/retention and complete operational rollback remain explicit
+requirements before switching production. The implementation and private gates
+must not be used to close those remaining full-plan criteria.
+
+The original optional thermal weather-selection behavior is preserved: Google
+forcing uses the original selected correction when available, with the original
+raw fallback when that optional context is absent. Shared guard refusals are
+sticky and cannot be absorbed by this optional path. Coherence between the
+eventual selected common weather product and thermal conditioning remains a
+separate full-graph migration requirement, not a claimed benefit of this adapter.
+
+Three additional regressions reproduced reacquisition over an existing captured,
+preparing or prepared same-issue checkpoint. Capture now returns the exact
+validated original retention reference without acquisition, rewriting input
+clocks or replacing unknown-started work. A newer checkpoint supersedes older
+acquisition. One hundred final phase, process-boundary, worker and raw/staged
+checks passed; fourteen affected numerical handoff/recovery cases passed in a
+separate bounded job. The original failing tests remain retained.
