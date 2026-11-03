@@ -76,6 +76,41 @@ def shared_temperature_points(source, *, guard):
     return packets
 
 
+@dataclass(frozen=True,init=False)
+class CollectionLease:
+    """One original collection deadline, including its explicit source guard.
+
+    A native backend can recognize that this lease already calls the very same
+    guard as its ReadBudget. This avoids running that guard twice in one budget
+    checkpoint, without caching a selection, resource value or source result.
+    """
+    guard:object
+    remaining:object
+    allowance:float
+    started:float
+    clock:object
+
+    def __init__(self,remaining,guard):
+        import time
+        from household_cycle_deadline import MAX_OBSERVATION_SECONDS
+        started=time.monotonic();allowance=remaining()
+        if (not callable(guard) or type(allowance) not in (int,float) or
+                not isfinite(allowance) or not 0<allowance<=MAX_OBSERVATION_SECONDS):
+            raise ValueError('original common source collection lease required')
+        for key,value in dict(guard=guard,remaining=remaining,allowance=allowance,
+                              started=started,clock=time.monotonic).items():
+            object.__setattr__(self,key,value)
+
+    def __call__(self):
+        from household_cycle_deadline import MAX_OBSERVATION_SECONDS
+        self.guard();value=self.remaining()
+        if type(value) not in (int,float) or not isfinite(value) or not 0<value<=MAX_OBSERVATION_SECONDS:
+            raise ValueError('original common source collection lease unavailable')
+        value=min(value,self.allowance-(self.clock()-self.started))
+        if not 0<value<=MAX_OBSERVATION_SECONDS:raise ValueError('common source collection deadline elapsed')
+        return value
+
+
 class SharedThermalCollection:
     """One raw native collection, reusable by the common physical collector.
 
@@ -117,7 +152,10 @@ class SharedThermalCollection:
             # lease, including checks inside shared query replay and SQL reads.
             original_guard=budget.guard
             def held():
-                if original_guard is not None:original_guard()
+                # Only our immutable lease can prove guard coverage. Arbitrary
+                # callbacks and leases with another guard retain both checks.
+                covered=type(remaining_timeout) is CollectionLease and remaining_timeout.guard is original_guard
+                if original_guard is not None and not covered:original_guard()
                 check()
             budget.guard=held
             inputs=self.backend.collect(issue=self.issue,known_at=cutoff)

@@ -1550,3 +1550,32 @@ seconds. The capture lease and early-lock boundary remain unchanged. Managed
 thermal collection/custody/opportunity tests, including segmented barrier cases:
 69 passed in 21.23s. The projection change is not yet deployed. More whole-run
 profiling is needed before claiming the collection deadline issue resolved.
+
+## Whole scheduled capture profile and duplicate guard repair
+
+A nonblocking 50-Hz stack sample of the naturally scheduled 18:14:18Z capture
+completed without changing its service. Unprivileged attachment was refused by
+the kernel; the existing narrow sudo profiler permission succeeded. Both results
+are retained. The privileged sample covers only the first 15 seconds, with 357
+accepted samples and 170 sampling errors; it is not a complete timing trace.
+`SCHEDULED_CAPTURE_PROFILE_SUMMARY.json` records 221 samples in common thermal
+collection, 131 in its held/early guard path, 130 in segmented full checks and
+127 in scalar decoding (inclusive categories overlap). No sampled stack reached
+the later point projection. The retained stacks show repeated full validation
+inside native query writing; caching only later public reads does not eliminate
+that work.
+
+Code inspection also proves a duplicate source/resource check in each native
+ReadBudget callback: SharedThermalCollection invokes the original early guard,
+then invokes a collection lease which calls that exact early guard again. The
+new immutable CollectionLease retains the same original allowance, monotonic
+start, guard and remaining-budget callback. Only when the native budget's guard
+is identical to this known lease's guard is the redundant first call omitted.
+The lease still calls it on every checkpoint. Arbitrary callbacks and leases
+with a distinct guard retain both checks. No value is cached, no cadence or
+source check is removed, and no deadline, request count or resource cap expands.
+
+Managed tests: 73 passed in 21.01s. Coverage includes identical/distinct/arbitrary
+guards, refusal propagation, immutable guard binding, exact nonrenewable expiry,
+original query/custody failures and opportunity boundaries. This is source-level
+qualification; a new immutable release and scheduled operation remain required.
