@@ -138,7 +138,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     result=capture_common_opportunity(selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
         weather_config=shared_weather_config,conditioning_selection=shared_thermal_weather_selection,
         producer_revision=shared_state_revision,store=shared_state_store,handoff_store=source_handoff_store,
-        maximum_store_bytes=shared_state_max_bytes,publication_owner=publication_owner,clock_now=clock,guard=source_guard)
+        maximum_store_bytes=shared_state_max_bytes,publication_owner=publication_owner,clock_now=clock,guard=source_guard,extended_pv=shared_extended_pv)
    # The complete checkpoint is durable and the actual worker lock is released
    # before any path activation can start the numerical invocation.
    if result['status'] in ('common_forecast_inputs_captured','common_forecast_inputs_already_captured'):
@@ -181,7 +181,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       capture=capture_selected_inputs if preparation is None else preparation.capture
       return capture(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
           weather_config=shared_weather_config,producer_revision=shared_state_revision,store=shared_state_store,
-          maximum_store_bytes=shared_state_max_bytes,clock_now=clock,guard=source_guard)
+          maximum_store_bytes=shared_state_max_bytes,clock_now=clock,guard=source_guard,extended_pv=shared_extended_pv)
     update=consume(store=source_handoff_store,selected=selected,shared_state_store=shared_state_store,
         producer_revision=shared_state_revision,maximum_store_bytes=shared_state_max_bytes,
         history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard,replay_deadline=started+75,

@@ -138,15 +138,23 @@ def test_runtime_drift_during_capture_cannot_be_recorded_as_one_release(case,mon
 
 
 @pytest.mark.parametrize('phase',['captured','preparing','prepared'])
-def test_existing_same_issue_never_reacquires_or_replaces_unknown_started_inputs(case,monkeypatch,phase):
+@pytest.mark.parametrize('original_extended,requested_extended',[(False,False),(False,True),(True,False),(True,True)])
+def test_existing_same_issue_never_reacquires_or_replaces_unknown_started_inputs(case,monkeypatch,phase,original_extended,requested_extended):
     import household.forecast_opportunity as opportunity
     import household.weather_originals as originals
     document={'producer':case.args['selected'],'handoff_id':'a'*64,'sources':{'issue':case.issue.isoformat()}}
-    frozen=SimpleNamespace(to_dict=lambda:{'inputs_id':'e'*64,'handoff':document})
+    frozen=SimpleNamespace(to_dict=lambda:{'schema':'earthship-frozen-forecast-intake/v3' if original_extended else 'earthship-frozen-forecast-intake/v2',
+        'inputs_id':'e'*64,'handoff':document})
     checkpoint={'phase':phase,'input_retention':{'original':'existing receipt'}}
     monkeypatch.setattr(opportunity,'read_head',lambda store:('f'*64,checkpoint))
     monkeypatch.setattr(originals,'read_forecast_inputs',lambda *a:frozen)
     monkeypatch.setattr(opportunity,'read_for_input',lambda store,value:('f'*64,checkpoint,frozen))
+    case.args['extended_pv']=requested_extended
+    if original_extended!=requested_extended:
+        with pytest.raises(ValueError,match='another extended geometry selection'):
+            case.api.capture_common_opportunity(**case.args)
+        assert case.backend.calls==0 and case.events==[]
+        return
     result=case.api.capture_common_opportunity(**case.args)
     assert result['status']=='common_forecast_inputs_already_captured'
     assert result['input_retention']==checkpoint['input_retention']

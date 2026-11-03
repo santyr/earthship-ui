@@ -71,7 +71,7 @@ def _summary(bucket,v,stem):
         if type(v['uncompressed_bytes']) is not int or len(raw)!=v['uncompressed_bytes'] or sha256(raw).hexdigest()!=stem or v['bytes_sha256']!=stem:raise ValueError('original weather blob bytes differ')
         try:retained=loads(raw)
         except ValueError:retained={}
-        if retained.get('schema') in ('earthship-frozen-forecast-intake/v1','earthship-frozen-forecast-intake/v2'):
+        if retained.get('schema') in ('earthship-frozen-forecast-intake/v1','earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3'):
             from .source_handoff import FrozenForecastIntake
             intake=FrozenForecastIntake(raw).to_dict();reference=intake['weather_retention']
             if reference is not None:dep('weather-blobs',reference['blob_sha256'])

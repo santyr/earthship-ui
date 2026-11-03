@@ -157,6 +157,8 @@ class ForecastIntakePreparation:
     def capture(self,item,**arguments):
         if self._capture is not None:
             if self._capture[0].to_dict()['handoff']!=item['document']:raise ValueError('one original forecast intake required')
+            if (self._capture[0].to_dict()['schema']=='earthship-frozen-forecast-intake/v3')!=arguments.get('extended_pv',False):
+                raise ValueError('original captured extended geometry selection differs')
             return self._capture
         from weather_learning.production_pv_runtime import runtime_manifest
         from .forecast_opportunity import read_for_input
@@ -190,6 +192,8 @@ class ForecastIntakePreparation:
         from weather_learning.production_pv_runtime import ComponentOwner,runtime_manifest
         from household_observation import _private_file
         pin,record,frozen=checkpoint;data=frozen.to_dict();selected=arguments['selected'];bindings={}
+        if (data['schema']=='earthship-frozen-forecast-intake/v3')!=arguments.get('extended_pv',False):
+            raise ValueError('original recovered extended geometry selection differs')
         if clock(record['recorded_at'])>clock(self.clock().isoformat()):raise ValueError('future recovered forecast checkpoint refused')
         def original(path,maximum):
             path=Path(path);raw=_private_file(path,maximum);bindings[path]=(raw,maximum);return loads(raw[0])
@@ -367,7 +371,7 @@ class ForecastIntakePreparation:
         view=None if weather_prepared is None else weather_prepared['weather']
         bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
             available_at=completed,weather_view=view,thermal=thermal,
-            thermal_status=thermal_status if data['schema']=='earthship-frozen-forecast-intake/v2' else None)
+            thermal_status=thermal_status if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3') else None)
         value=dict(schema='earthship-independent-forecast-preparation/v1',inputs_id=data['inputs_id'],input_retention=reference,
             runtime_manifest=self._runtime,
             source_qualification=qualified.evidence(),prepared_at=completed,energy_snapshot=private.to_dict(),energy=energy,
@@ -375,7 +379,7 @@ class ForecastIntakePreparation:
             weather_status=dict(attempted=weather_owner is not None,available=view is not None,
                 reason=None if view is not None else 'selected_weather_owner_unavailable' if weather_owner is None else 'selected_weather_numerical_preparation_unavailable'),
             automatic_actuation=False)
-        if data['schema']=='earthship-frozen-forecast-intake/v2':
+        if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3'):
             value.update(schema='earthship-independent-forecast-preparation/v2',thermal=thermal,thermal_status=thermal_status)
         value['preparation_id']=identity(value);common.verify()
         self._prepared=loads(canonical(value));self._bundle=bundle;self._weather_evidence=weather_evidence
@@ -563,12 +567,13 @@ def collect_selected_physical(*,selected,points,issue,guard):
 
 
 def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_config,conditioning_selection,
-                               producer_revision,store,handoff_store,maximum_store_bytes,publication_owner,clock_now,guard,query_directory=None):
+                               producer_revision,store,handoff_store,maximum_store_bytes,publication_owner,clock_now,guard,query_directory=None,extended_pv=False):
     """Pre-issue phase of the existing coordinator; retain inputs, never infer.
 
     Numerical publication is a later invocation of the same existing worker.
     Source/model selection, original locks and phase allowances are unchanged.
     """
+    if type(extended_pv) is not bool:raise ValueError('explicit extended geometry selection required')
     from pathlib import Path
     from .codec import loads
     from .source_handoff import retain_collection
@@ -595,6 +600,8 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
         prior_issue=clock(document['sources']['issue'])
         if prior_issue>=issue:
             if document['producer']!=selected:raise ValueError('existing common capture belongs to another selected source')
+            if prior_issue==issue and (body['schema']=='earthship-frozen-forecast-intake/v3')!=extended_pv:
+                raise ValueError('existing common capture has another extended geometry selection')
             restored=read_for_input(store,document)
             if restored is None or restored[0]!=previous[0]:raise ValueError('original common capture checkpoint changed')
             guard();runtime_binding.verify()
@@ -623,7 +630,7 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
     from .weather_originals import retained_input_reads
     with publication_temperature_reads(check):
         owners=select_capture_inputs(selected=selected,origin=issue,profile_path=profile_path,profile_sha256=profile_sha256,
-            weather_config=weather_config,clock_now=clock_now,guard=check)
+            weather_config=weather_config,clock_now=clock_now,guard=check,extended_pv=extended_pv)
         with SharedScoreLock(settings['shared_lock']) as lock:
             def early():
                 lock.verify();left=check()
@@ -678,7 +685,7 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
         with lease(item),retained_input_reads():
             captured=capture_selected_inputs(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
                 weather_config=weather_config,producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,
-                clock_now=clock_now,guard=check,selection_context=selections,thermal_sources=thermal,preselected=owners,retained_thermal=retained)
+                clock_now=clock_now,guard=check,selection_context=selections,thermal_sources=thermal,preselected=owners,retained_thermal=retained,extended_pv=extended_pv)
             session=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock_now)
             session.adopt(captured,**selections);session.retain_capture(store=store,maximum_store_bytes=maximum_store_bytes,guard=check)
         check()
@@ -697,18 +704,18 @@ def _thermal_sources(value):
 
 
 class _CaptureSelections:
-    __slots__=('key','root','site','weather_owner','component_owner','calendar','verify_bindings')
+    __slots__=('key','root','site','weather_owner','component_owner','calendar','extended_calendar','verify_bindings')
     def __init__(self,*a,**kw):raise TypeError('capture selections come from the original selected owners')
     def __setattr__(self,*a):raise AttributeError('immutable capture selections')
 
 
-def _capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config):
+def _capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config,extended_pv=False):
     from .codec import canonical
     return canonical(dict(selected=selected,origin=origin.isoformat(),profile_path=str(profile_path),
-        profile_sha256=profile_sha256,weather_config=None if weather_config is None else str(weather_config)))
+        profile_sha256=profile_sha256,weather_config=None if weather_config is None else str(weather_config),extended_pv=extended_pv))
 
 
-def select_capture_inputs(*,selected,origin,profile_path,profile_sha256,weather_config,clock_now,guard):
+def select_capture_inputs(*,selected,origin,profile_path,profile_sha256,weather_config,clock_now,guard,extended_pv=False):
     """Resolve existing owners once before acquisition; no inference or source fetch."""
     from pathlib import Path
     from hashlib import sha256
@@ -719,6 +726,7 @@ def select_capture_inputs(*,selected,origin,profile_path,profile_sha256,weather_
     from weather_learning.native_backend import native_source
     from site_daylight import read_selected_calendar_window
     from zoneinfo import ZoneInfo
+    if type(extended_pv) is not bool:raise ValueError('explicit extended geometry selection required')
     bindings={}
     def original(path,maximum):
         path=Path(path);raw=_private_file(path,maximum);bindings[path]=(raw,maximum);return loads(raw[0])
@@ -749,7 +757,7 @@ def select_capture_inputs(*,selected,origin,profile_path,profile_sha256,weather_
     component_owner=None
     try:component_owner=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock_now,guard=continuous_guard)
     except (OSError,ValueError,TimeoutError):check()
-    calendar=None
+    calendar=None;extended_calendar=None
     if component_owner is not None:
         zone=ZoneInfo(site.timezone);day=origin.astimezone(zone).date();end=(origin+timedelta(hours=24)).astimezone(zone).date()
         dates=[(day+timedelta(days=i)).isoformat() for i in range((end-day).days+1)]
@@ -757,16 +765,22 @@ def select_capture_inputs(*,selected,origin,profile_path,profile_sha256,weather_
             calendar=read_selected_calendar_window(dates,clock_now(),selection_reader=lambda:(selected['stage'],selected['deployment_sha256']),
                 expected_site=dict(latitude=site.latitude,longitude=site.longitude,altitude_m=None))
         except (OSError,ValueError,TimeoutError):check()
+        if extended_pv:
+            dates=[(day+timedelta(days=i)).isoformat() for i in range(10)]
+            try:
+                extended_calendar=read_selected_calendar_window(dates,clock_now(),selection_reader=lambda:(selected['stage'],selected['deployment_sha256']),
+                    expected_site=dict(latitude=site.latitude,longitude=site.longitude,altitude_m=None))
+            except (OSError,ValueError,TimeoutError):check()
     check()
     result=object.__new__(_CaptureSelections)
-    for name,value in dict(key=_capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config),
+    for name,value in dict(key=_capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config,extended_pv),
             root=root,site=site,weather_owner=weather_owner,component_owner=component_owner,calendar=calendar,
-            verify_bindings=verify_bindings).items():object.__setattr__(result,name,value)
+            extended_calendar=extended_calendar,verify_bindings=verify_bindings).items():object.__setattr__(result,name,value)
     return result
 
 
 def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_config,producer_revision,
-                            store,maximum_store_bytes,clock_now,guard,selection_context=None,thermal_sources=None,preselected=None,retained_thermal=None):
+                            store,maximum_store_bytes,clock_now,guard,selection_context=None,thermal_sources=None,preselected=None,retained_thermal=None,extended_pv=False):
     """Freeze one selected owner set and the original forcing before issue."""
     from .codec import canonical,loads
     from weather_learning.archive import Archive
@@ -777,9 +791,9 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
     owners=preselected
     if owners is None:
         owners=select_capture_inputs(selected=selected,origin=origin,profile_path=profile_path,profile_sha256=profile_sha256,
-            weather_config=weather_config,clock_now=clock_now,guard=original_guard)
+            weather_config=weather_config,clock_now=clock_now,guard=original_guard,extended_pv=extended_pv)
     if (type(owners) is not _CaptureSelections or
-            owners.key!=_capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config)):
+            owners.key!=_capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config,extended_pv)):
         raise ValueError('same original preselected capture owners required')
     def check():
         original_guard();owners.verify_bindings()
@@ -801,7 +815,8 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
     check()
     result=capture_forecast_inputs(item,native_forecast=native,weather_owner=owners.weather_owner,component_owner=owners.component_owner,
         calendar=owners.calendar,producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,
-        clock_now=clock_now,guard=check,thermal_sources=thermal_sources,thermal_capture=retained_thermal is not None)
+        clock_now=clock_now,guard=check,thermal_sources=thermal_sources,thermal_capture=retained_thermal is not None,
+        **(dict(extended_calendar=owners.extended_calendar,extended_pv=True) if extended_pv else {}))
     if selection_context is not None:
         if not isinstance(selection_context,dict) or selection_context:raise ValueError('one original intake selection context required')
         selection_context.update(weather_owner=owners.weather_owner,component_owner=owners.component_owner,verify_bindings=owners.verify_bindings)
@@ -809,7 +824,7 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
 
 
 def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner,calendar,
-                           producer_revision,store,maximum_store_bytes,clock_now,guard,thermal_sources=None,thermal_capture=False):
+                           producer_revision,store,maximum_store_bytes,clock_now,guard,thermal_sources=None,thermal_capture=False,extended_calendar=None,extended_pv=False):
     """Freeze supplied selections under the intake lease before decoder replay.
 
     No source acquisition, model execution or forecast/state pointer is allowed
@@ -827,6 +842,8 @@ def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner
     from .cycle_weather import CycleWeather
     from household_observation import _private_file
     from site_daylight import MAX_BYTES as CALENDAR_BYTES
+    if type(extended_pv) is not bool or not extended_pv and extended_calendar is not None:
+        raise ValueError('explicit extended geometry capture selection required')
     document=validate(item['document']);origin=clock(document['sources']['issue'])
     def check():
         outer=guard();unchanged(item);now=clock(clock_now().isoformat())
@@ -889,6 +906,19 @@ def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner
         # The existing v2 contract explicitly permits absent thermal inputs.
         # Keep this fact through numerical restore and domain status assembly.
         frozen=frozen.bind_thermal(None,None,captured_at=clock_now().isoformat(),weather=weather)
+    if extended_pv:
+        geometry=None
+        try:
+            if extended_calendar is not None:
+                source=loads(canonical(extended_calendar['source']));originals={}
+                for ref in source['packets']:
+                    check();originals[ref['path']]=_private_file(Path(ref['path']),CALENDAR_BYTES)[0].decode()
+                geometry=dict(source=source,originals=originals)
+            extended=frozen.bind_extended_geometry(geometry,captured_at=clock_now().isoformat(),weather=weather)
+        except (OSError,ValueError):
+            check()  # Extended-file refusal cannot hide a shared source/clock refusal.
+            extended=frozen.bind_extended_geometry(None,captured_at=clock_now().isoformat(),weather=weather)
+        frozen=extended
     check();reference=retain_forecast_inputs(frozen,store=store,clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes)
     if read_forecast_inputs(store,reference).content!=frozen.content:raise ValueError('retained forecast intake differs')
     check()
