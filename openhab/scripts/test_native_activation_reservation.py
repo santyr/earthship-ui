@@ -200,7 +200,12 @@ def wait_phase(root,phase):
     end=time.monotonic()+8
     while time.monotonic()<end:
         path=root/'reservation/status.json'
-        if path.exists() and life.read(path)['phase']==phase:return life.read(path)
+        try:
+            record=life.read(path) if path.exists() else None
+        except ValueError as error:
+            if str(error)!='runtime source changed':raise
+            record=None  # The manager atomically replaced its status during this poll.
+        if record is not None and record['phase']==phase:return record
         time.sleep(.02)
     raise AssertionError('external owner missed phase '+phase)
 

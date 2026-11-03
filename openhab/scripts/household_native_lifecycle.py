@@ -168,13 +168,50 @@ def _targets(root,family):
         'preparer_service':root/'thermal-native-geometry-prepare.service',
         'preparer_timer':root/'thermal-native-geometry-prepare.timer'}
     from household_cycle_deploy import _bytes
-    return {str(path):sha256(_bytes(Path(family)/FILES[role],private=True)).hexdigest() for role,path in targets.items()}
+    result={str(path):sha256(_bytes(Path(family)/FILES[role],private=True)).hexdigest() for role,path in targets.items()}
+    capture=Path(family)/'forecast-timer.conf'
+    result[str(root/'thermal-provisional-forecast.timer.d/zzzz-household-native-forecast-timer.conf')]=sha256(_bytes(capture,private=True)).hexdigest() if capture.exists() else None
+    return result
 
 
 def _matches(targets):
     from household_cycle_deploy import _bytes
-    try:return all(sha256(_bytes(path,private=True)).hexdigest()==pin for path,pin in targets.items())
+    try:return all((not Path(path).exists() and not Path(path).is_symlink()) if pin is None else sha256(_bytes(path,private=True)).hexdigest()==pin for path,pin in targets.items())
     except (OSError,ValueError):return False
+
+
+def _target_fingerprint(path):
+    path=Path(path)
+    return None if not path.exists() and not path.is_symlink() else fingerprint(path)
+
+
+def _owned_pause(record,unit,after):
+    """Accept only the sealed forecast override transition, never a timer restart."""
+    before=record['paused'][unit]
+    if same_pause(before,after):return True
+    if unit!=TIMERS[0] or record.get('new_family') is None or not record.get('new_targets'):return False
+    # A reload changes definitions while preserving the original inactive epoch.
+    # During interrupted installation/undo each file may be old or new; recovery
+    # still requires a complete family before it can resume any schedule.
+    keys=('ActiveState','UnitFileState','FragmentPath',*TRANSITIONS)
+    if after.get('ActiveState')!='inactive' or any(before.get(k)!=after.get(k) for k in keys):return False
+    old,new=record['old_targets'],record['new_targets']
+    for path in set(old)|set(new):
+        if not (_matches({path:old.get(path)}) or _matches({path:new.get(path)})):return False
+    target=str(Path(record['request']['root'])/'thermal-provisional-forecast.timer.d/zzzz-household-native-forecast-timer.conf')
+    expected_dropins=target if new.get(target) is not None else ''
+    if after.get('DropInPaths','')!=expected_dropins:return False
+    from household_cycle_deploy import _bytes
+    family=Path(record['new_family'])
+    if new.get(target) is None:
+        calendar=read(family/'family.json')['original_forecast_warm_clock']
+    else:
+        raw=_bytes(family/'forecast-timer.conf',private=True)
+        if sha256(raw).hexdigest()!=new[target]:return False
+        rows=[r.split('=',1)[1] for r in raw.decode().splitlines() if r.startswith('OnCalendar=') and r!='OnCalendar=']
+        if len(rows)!=1:return False
+        calendar=rows[0]
+    return after.get('TimersCalendar')==[calendar]
 
 
 def start_owner(unit,*,before_start=lambda:None):
@@ -407,7 +444,7 @@ def watch(directory):
     record=dict(phase='preparing',manager=process_identity(os.getpid()),manager_binding=manager_binding,original=timers,paused={},dependencies=baseline,
         lock_identity=lock_identity,old_family=str(old),old_targets=_targets(root,old),new_family=None,new_targets=None,request=data)
     if not _matches(record['old_targets']):raise ValueError('original family files changed')
-    record['original_target_identities']={path:fingerprint(path) for path in record['old_targets']}
+    record['original_target_identities']={path:_target_fingerprint(path) for path in record['old_targets']}
     save(status,record)
     # Persist the unchanged baseline before the admitted read-only leaf. A RAM
     # defer, cancellation or dead parent must not leave an uncloseable attempt.
@@ -420,7 +457,7 @@ def watch(directory):
     if latest['phase']!='reserve' or process_identity(data['owner'][0])!=data['owner'] or time.monotonic()>=data['expires']:return
     if (verify_manager_domain(data)!=manager_binding or _dependencies(root)!=baseline or
         any(_timer(unit)!=timers[unit] for unit in TIMERS) or
-        any(fingerprint(path)!=saved for path,saved in record['original_target_identities'].items())):
+        any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items())):
         raise ValueError('pre-arm ownership changed during verification')
     record['phase']='armed';save(status,record)
     def pause(unit):
@@ -443,8 +480,8 @@ def watch(directory):
         if verify_manager_domain(data)!=manager_binding:raise ValueError('external manager binding changed')
         if data['source_sha256']!=sha256(Path(__file__).read_bytes()).hexdigest():raise ValueError('owner source changed')
         if _dependencies(root)!=baseline:raise ValueError('reservation definitions or enablement changed')
-        if any(not same_pause(v,_timer(u)) for u,v in record['paused'].items()):raise ValueError('observable timer ownership changed')
-        if record['new_family'] is None and any(fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
+        if any(not _owned_pause(record,u,_timer(u)) for u in record['paused']):raise ValueError('observable timer ownership changed')
+        if record['new_family'] is None and any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
             raise ValueError('original unit file identity changed before handoff')
         if current['phase']=='release':return
         if process_identity(data['owner'][0])!=data['owner'] or time.monotonic()>=data['expires']:return
@@ -461,7 +498,7 @@ def watch(directory):
                 raise ValueError('handoff ownership changed during verification')
             if any((_timer(u)!=timers[u] if u not in record['paused'] else not same_pause(record['paused'][u],_timer(u))) for u in TIMERS):
                 raise ValueError('timer ownership changed during verification')
-            if any(fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
+            if any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
                 raise ValueError('original files changed during verification')
             record.update(new_family=str(family),new_targets=_targets(root,family));save(status,record)
             for unit in TIMERS:
@@ -489,7 +526,7 @@ def recover(directory):
             # services may run; close only after the exact baseline is re-read.
             if (record['paused'] or record.get('stopping') or record['new_family'] is not None or record['new_targets'] is not None or
                 _dependencies(root)!=record['dependencies'] or
-                any(fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()) or
+                any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()) or
                 any(_timer(unit)!=original for unit,original in record['original'].items())):
                 raise ValueError('pre-arm original state changed')
             info=Path(data['shared_lock']).lstat()
@@ -497,10 +534,10 @@ def recover(directory):
             record.update(phase='restored',restored_family=record['old_family'],prearm_unchanged=True)
             save(path,record);return
         if current['phase']!='release' and process_identity(data['owner'][0])==data['owner']:raise ValueError('live mutation owner requires reconciliation')
-        if record['new_family'] is None and any(fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
+        if record['new_family'] is None and any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
             raise ValueError('original unit file identity changed before handoff')
         if record.get('stopping') or _dependencies(root)!=record['dependencies']:raise ValueError('uncertain stop or changed unit dependencies')
-        if any(not same_pause(v,_timer(u)) for u,v in record['paused'].items()):raise ValueError('timer ownership changed')
+        if any(not _owned_pause(record,u,_timer(u)) for u in record['paused']):raise ValueError('timer ownership changed')
         info=Path(data['shared_lock']).lstat()
         if [info.st_dev,info.st_ino]!=record['lock_identity']:raise ValueError('original serving lock replaced')
         with SharedScoreLock(data['shared_lock']) as lock:
@@ -515,10 +552,10 @@ def recover(directory):
                 targets=record['old_targets'] if family==record['old_family'] else record['new_targets']
                 if not _matches(targets):raise ValueError('family files changed during recovery verification')
             elif family!=record['old_family']:raise ValueError('unknown pre-handoff family')
-            if any(not same_pause(paused,_timer(unit)) for unit,paused in record['paused'].items()):
+            if any(not _owned_pause(record,unit,_timer(unit)) for unit in record['paused']):
                 raise ValueError('timer ownership changed during recovery verification')
             for unit,paused in record['paused'].items():
-                if not same_pause(paused,_timer(unit)):raise ValueError('timer ownership changed during recovery')
+                if not _owned_pause(record,unit,_timer(unit)):raise ValueError('timer ownership changed during recovery')
                 if record['original'][unit]['ActiveState']=='active':_systemctl('start',unit)
             record['phase']='restored';record['restored_family']=family;save(path,record)
     except BaseException as error:
