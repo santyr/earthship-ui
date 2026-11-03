@@ -1243,3 +1243,35 @@ operational shared-state store and retains the selected interpreter. Evidence:
 artifacts/shared-native-aligned-20261103.local/FAMILY_REPORT.json. No live units,
 original model profiles, calendars or production selection changed. Paired
 handoff/rollback and actual adapter operation remain required.
+
+
+## Coordinated writer and rollback preparation
+
+Prepared writer-rollout-v2/INSTALL_PLAN.json beneath the aligned artifact root,
+with exact prior writer/path/registry bytes and the replacement writer command.
+It preserves extended PV, multiday candidates, baseline advice, OpenHAB projection
+and history flags. Common dispatch precedes the unchanged 256/768 MiB, 24-task,
+90-second inner admission. The existing committed PathExists template replaces
+raw-observation triggers with the completed-input signal. The candidate registry
+contains 32 roots and preserves all 31 previous rows and aliases. Its first
+preflight incorrectly compared an implicit current-module string against the
+new explicit interpreter record; the corrected check preserves original rows
+and verifies the new interpreter. The failed candidate is retained separately.
+No registry or unit was installed.
+
+Prepared a distinct fallback stage with deployment SHA
+c4c4802c9868e8cd0c3996893232c3e436108c8cd71bd76e145538dfaca5fb5e,
+retaining all 49 historical stages including the proposed primary. Its family
+omits common capture and shared scoring and restores the original forecast
+calendar through the owned timer-removal path. FAMILY_REPORT.json and
+FALLBACK_PREFLIGHT.json in the rollback evidence directory verify preparation
+and score-history completeness, not manager rollback. Primary and fallback
+activation inputs and guarded activation entry scripts are prepared, unexecuted.
+The isolated release checkout had group-writable source files; 3,170 file modes
+were normalized without changing bytes or Git status. RELEASE_SOURCE_MODES.json
+retains before/after modes and hashes. Original live checkout remains untouched.
+
+Next: execute the coordinated native/writer selection with the paired recovery
+path, exercise actual adapter dispatch and rollback, then finish the remaining
+consumer migration, scheduled-learning continuity, sustained operation and full
+original acceptance scope. Production selection is unchanged at this checkpoint.
