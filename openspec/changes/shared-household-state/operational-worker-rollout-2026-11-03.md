@@ -2421,3 +2421,64 @@ activation owner f7b6a6f302a54c4cb5c7d14ed3ef8ca2 was active and the source-only
 handoff had begun. Preserve and poll this handle until terminal. Installed
 selection, timer restoration, subsequent natural cycles and full-plan closure
 are not yet established by this activation-in-progress record.
+
+### Original-validation selection and first ordinary cycle, 21:22 UTC
+
+Session 84660 completed successfully at 21:19:14.536472 UTC with
+`paired_selection_active`. The selected stage is
+`shared-native-complete-c1fce16-20261103T210340Z/final`, deployment
+`6e744a58955273b7a49bfb681426e162d7c4dec3bb5d5e5af8d3624bed5e78a9`.
+The activation owner was independently observed inactive with MainPID=0.
+The writer path is active/waiting. The actual capture schedule is
+`thermal-provisional-forecast.timer` (active/waiting, next 21:24:18 UTC),
+not the nonexistent `thermal-native-forecast.timer` name used in an initial
+status query. Normal six-hourly learning remains scheduled at 01:50 UTC.
+
+At 21:19:38 the prepared lifecycle selection replaced only the two idle
+learner/controller source paths with c1fce16. Its before/after property check
+passed. No learner was started, retry counter reset, resource limit changed,
+or fitted model replaced. The existing failed learner status remains distinct
+from this successful source selection.
+
+The first ordinary writer ran 21:20:11–21:21:16 and published the 21:20:15
+origin. State `9f013423e63e329d9d4808e37e15271f6421a38e96e42283a93251cfdfaf6680`
+has confirmed bundle
+`79196929d86e6beda2790aed79d63f6c6e8c82bcaa0de8a0445c43503d70dd10`,
+confirmed at 21:21:08.581668 UTC, with OpenHAB readback at 21:21:15.912224.
+The deployed UI API returned HTTP 200 with this exact state ID. Its optional
+multiday candidate was retained while fresh and remains unselected. Archive
+health reported 1,036,016,411 bytes / 7,143 objects; dependency-aware lifecycle
+is still explicitly unqualified.
+
+Separately, the genuine retained 21:00 multiday candidate
+`a3f03efde5557161047df4c320689033fb3c0cb544a815f873cdb30e29547996`
+passed a cold replay in 0.794 seconds under a managed 256–384 MiB, 24-task,
+45-second job. The child used the original pinned interpreter/source package,
+reproduced exact receipt bytes and clocks, verified project import custody,
+and cleaned scratch. No observations were acquired or operational selection
+changed. This proves that candidate's reproducibility, not its future accuracy.
+
+Evidence is in `artifacts/shared-original-validation-rollout-20261103.local/`:
+`writer-rollout-v2/ACTIVATION.json`, `lifecycle-selection/ACTIVATION.json`,
+`FOLLOWING_CYCLE_1.json`, `FIRST_UI_READBACK.json` and
+`RETAINED_MULTIDAY_REPLAY.json`. Observer session 49745 is still running for
+the following cycle. Valid-prior consecutive publication, normal learner
+activation, retention/retirement, actual reverse rollback and the full S/Q/G/H
+acceptance audit remain open.
+
+### Consecutive valid-prior publication verified, 21:26 UTC
+
+Observer 49745 completed normally with two cycles and both forecasts confirmed.
+The second writer ran 21:25:11–21:26:24, published at
+21:26:11.184241, and confirmed at 21:26:16.869172 UTC. The resulting state is
+`983f1f899625367c2f84169e86780ef53eff3dec157cfe89668fe3fe14fd5a96`.
+An independent retained-state check validated both confirmations and the exact
+physical predecessor. That predecessor retained the first forecast literally;
+its validity ends at 21:35:15, after the second confirmation. Both states name
+c1fce16 and the new origin advanced from 21:20:15 to 21:25:15. The second cycle's
+multiday candidate was also retained while fresh and remains unselected.
+`VALID_PRIOR_PUBLICATION_PROOF.json` and `FOLLOWING_CYCLES_SUMMARY.json` retain
+this evidence. This closes the specific consecutive-publication regression,
+not long-term operation, resource capacity, learning, rollback, retention,
+scientific performance or full-plan acceptance. All observer/replay/cutover
+sessions started in this continuation are terminal.
