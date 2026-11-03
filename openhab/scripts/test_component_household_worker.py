@@ -154,13 +154,25 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
   assert phase=='claimed' and pin=='d'*64
   return ready
  monkeypatch.setattr(opportunities,'read_capture_checkpoint',claimed)
- monkeypatch.setattr(opportunities,'acknowledge_capture_ready',lambda **kw:{'status':'acknowledged'})
+ def acknowledge(**kw):
+  kw['guard']()
+  return {'status':'acknowledged'}
+ monkeypatch.setattr(opportunities,'acknowledge_capture_ready',acknowledge)
  monkeypatch.setattr(handoff,'read',lambda path:None if phase=='missing' else {'document':document})
  monkeypatch.setattr(worker,'read_current_originals',lambda *a,**kw:pytest.fail('common numerical fallback read native predictions'))
  def consume(**kw):
   calls.append('consume');assert kw['preparation'].require_captured is True
   assert kw['preparation'].baseline_advice is True
   assert kw['preparation'].multiday_candidates is True
+  # A completed preparation can expire before observational delivery/ack.
+  owner=kw['preparation'].publication_owner
+  owner._verification_refusal=ValueError('original numerical opportunity expired')
+  with pytest.raises(ValueError,match='original numerical opportunity expired'):kw['guard']()
+  kw['delivery_guard']()
+  with monkeypatch.context() as bounded:
+   bounded.setattr(worker.time,'monotonic',lambda:float('inf'))
+   with pytest.raises(TimeoutError,match='publication opportunity elapsed'):kw['delivery_guard']()
+  kw['delivery_guard']()
   return None if phase=='expired' else {'status':'published_common'}
  monkeypatch.setattr(source,'consume',consume)
  result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,

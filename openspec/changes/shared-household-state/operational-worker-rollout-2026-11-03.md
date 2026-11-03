@@ -1691,3 +1691,30 @@ ready signal as REQUEST without executing its models. Immutable inputs are kept.
 Only then will it clear the writer/path failure state and resume the path. This
 operator recovery step is distinct from the dispatcher source fix. Actual
 activation, failed-path recovery and complete publication remain pending.
+
+
+### Post-publication guard correction (source work, not activated)
+
+The a84c753 paired activation completed at 18:44:11Z. The scheduled 18:45
+capture completed and the writer committed state
+`79784f1785342ce2fe83620ed86616591546b6eba6d273802a4691522d9da0cc`
+at 18:46:09.135307Z, with nine products and an actual root confirmation at
+18:46:18.481702Z. Independent read-only OpenHAB readback found that same
+state and projection `17334b9f5c0facba77573fc9079f90a872b51d967810830def528861784cd814`,
+with advice available and original validity ending 19:00:15Z. Delivery happened,
+but the worker failed during readback/acknowledgment using its expired numerical
+source guard. This is not a withheld forecast.
+
+The following 18:50 cycle published a physical snapshot retaining the older
+forecast, then failed during extended PV preparation on original source expiry.
+That distinct capacity/timing issue remains unresolved.
+
+Source now keeps the original 80-second worker/resource/external guard and fresh
+selected-source check for post-commit projection and operational acknowledgment.
+Numerical preparation still uses the original bound and sticky source guard;
+no scientific clock, transport budget, or admission is renewed. Regression
+coverage checks expired numerical guards do not block operational completion,
+and the original worker deadline still refuses delivery. Worker, projection, and actual source-handoff integration tests: 102 passed
+in 3.86 seconds under the existing 90-second managed budget. The integration
+tests preserve a published state when the operational transport guard refuses.
+Deployment and subsequent live proof remain open.

@@ -999,7 +999,8 @@ def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner
 
 
 def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_bytes,
-            history_store,project_openhab,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None,publish_forecast=False):
+            history_store,project_openhab,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None,publish_forecast=False,delivery_guard=None):
+    if delivery_guard is not None and not callable(delivery_guard):raise ValueError('explicit operational delivery guard required')
     if capture_inputs is not None and not callable(capture_inputs):raise ValueError('explicit pre-issue capture callback required')
     if preparation is not None and (not isinstance(preparation,ForecastIntakePreparation) or capture_inputs is None):raise ValueError('captured intake preparation session required')
     if type(publish_forecast) is not bool or publish_forecast and preparation is None:raise ValueError('qualified preparation required for independent publication')
@@ -1013,7 +1014,7 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
     if result is not None and project_openhab:
         from .state_projection_transport import publish_committed_projection
         try:
-            delivery=publish_committed_projection(shared_state_store,guard=guard,
+            delivery=publish_committed_projection(shared_state_store,guard=guard if delivery_guard is None else delivery_guard,
                 clock_now=lambda:clock_now().isoformat())
         except (OSError,ValueError,TimeoutError):
             delivery={'status':'FAILED_AFTER_STATE_PUBLICATION','automatic_actuation':False}

@@ -346,6 +346,29 @@ def test_projection_transport_runs_after_intake_lease_is_released(tmp_path,monke
     assert read(args['store'])['document']==later
 
 
+@pytest.mark.parametrize('operational_refusal',[False,True])
+def test_projection_uses_operational_guard_after_original_preparation_expires(tmp_path,monkeypatch,operational_refusal):
+    import household.state_projection_transport as transport
+    v=packet(tmp_path);consumer,args=consume_args(tmp_path,monkeypatch,v)
+    completed=[False];checks=[]
+    def numerical_guard():
+        if completed[0]:raise ValueError('numerical source expired')
+    def operational_guard():
+        checks.append('operational')
+        if operational_refusal:raise TimeoutError('original worker budget elapsed')
+    args.update(project_openhab=True,guard=numerical_guard,delivery_guard=operational_guard)
+    def projection(*a,**kw):
+        completed[0]=True
+        with pytest.raises(ValueError,match='numerical source expired'):numerical_guard()
+        kw['guard']()
+        return {'status':'confirmed','automatic_actuation':False}
+    monkeypatch.setattr(transport,'publish_committed_projection',projection)
+    result=consumer.consume(**args)
+    assert checks==['operational']
+    assert result['shared_state']['status']=='published'
+    assert result['shared_state']['openhab_projection']['status']==('FAILED_AFTER_STATE_PUBLICATION' if operational_refusal else 'confirmed')
+
+
 def test_quota_counts_preserved_control_and_interrupted_files(tmp_path):
     v=packet(tmp_path);store=tmp_path/'handoffs';store.mkdir(mode=0o700)
     control=store/'.interrupted-pointer';raw=b'x'*16384;control.write_bytes(raw);control.chmod(0o600)
