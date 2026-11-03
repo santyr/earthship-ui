@@ -1771,3 +1771,28 @@ Source, tests, private runtime and unselected operational status are separated i
   Do not disguise newly computed points as an already-published preissue v2
   thermal context. Qualify genuine initial-source expiry and whole-worker timing
   before selection. Preserve all remaining original revision-4 gates.
+
+## Derived common weather parent in the existing thermal owner
+
+- [x] Reproduce the missing common parent with a real-kernel integration case.
+  Add a separate derived parent carrying the actual postissue prefix clock,
+  original selected model/admission/source computation and unchanged solar
+  forcing policy. Reject detached clocks, sensor epochs, providers and points.
+- [x] Extend the existing thermal owner with versioned v3 preparation/v4
+  handoff and a common capture schema. Keep original native fitted/runtime,
+  source-helper, geometry, coefficient and dynamics bytes unchanged; reuse
+  genuine serving admission and source checks. Execute one original thermal
+  rollout and complete remaining weather points without repeated predictions.
+- [x] Bind the derived weather parent into thermal product dependencies and
+  feature identity. Preserve v1/v2 preparation/handoff readers and explicit
+  independent replay. Verify ordinary common publication/readback and source
+  fault localization with synthetic custody and real numerical kernels.
+- [ ] Freeze and independently qualify the complete source, including original
+  thermal/checkpoint/weather-custody regressions and numerical-tampering
+  refusals. Retain the original 90-second grouped-test timeout and split groups
+  within unchanged budgets.
+- [ ] Qualify genuine current-source prefix/thermal first availability against
+  original source expiry, complete whole-worker/service/capability and normal
+  source-family/retraining propagation, then rollback/retirement and every
+  original S00–S22 / Q01–Q34 / G0–G7 / H01–H06 requirement. This source work
+  does not qualify scientific improvement, physical effects or deployment.

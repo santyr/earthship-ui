@@ -94,7 +94,7 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
             frozen.validate_thermal(thermal_inputs,weather_inputs)
         if thermal is not None:
             from .thermal_inputs import validate_thermal_preparation
-            validate_thermal_preparation(thermal,thermal_inputs)
+            validate_thermal_preparation(thermal,thermal_inputs,weather=weather_inputs)
             if thermal.get('handoff') is not None:
                 if store is None:raise ValueError('actual original thermal handoff store required')
                 from .weather_originals import read_thermal_result_handoff
@@ -168,6 +168,9 @@ def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,the
     if data['weather_retention'] is not None:
         weather=weather_inputs
         if weather is None and weather_evidence is not None:weather=FrozenWeatherInputs(canonical(weather_evidence['frozen_inputs']))
+        if weather is None and store is not None:
+            from .weather_originals import read_weather_inputs
+            guard();weather=read_weather_inputs(store,data['weather_retention']);guard()
         if weather is None:raise ValueError('original weather input custody required for replay')
         frozen.validate_weather(weather)
     native=data['native_forecast'] if weather is None else weather.to_dict()['native_forecast']
@@ -193,7 +196,7 @@ def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,the
             if store is None:raise ValueError('original thermal replay custody required')
             thermal_inputs=read_thermal_inputs(store,data['thermal_retention'],guard=guard)
         if thermal_model is None:thermal_model=serving_model_for_inputs(thermal_inputs,assessed_at=clock(value['prepared_at']),guard=guard)
-        replay_thermal_preparation(value['thermal'],thermal_inputs,model=thermal_model,guard=guard)
+        replay_thermal_preparation(value['thermal'],thermal_inputs,model=thermal_model,weather=weather,guard=guard)
     guard()
     return dict(schema='earthship-independent-forecast-replay/v1',preparation_id=value['preparation_id'],
         original_energy_receipt_sha256=original['receipt_sha256'],numerical_values_identical=True,

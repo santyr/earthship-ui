@@ -1,0 +1,120 @@
+"""Common weather/thermal integration: genuine kernels, synthetic source custody."""
+from datetime import timedelta
+import pytest
+from test_household_thermal_intake import originals, retained_weather, serving, selected, weather_thermal_case
+from household.codec import canonical, identity
+from household.forecast_graph import ForecastOpportunity
+from household.source_handoff_worker import ForecastIntakePreparation, _qualified_intake
+from household.snapshot import HouseholdSnapshot
+from household.forecast_originals import read_original, replay_original
+from household.state_publication import assemble_household_state, publish_household_state
+
+
+def prepare(originals, tmp_path, monkeypatch, request, *, failure=None):
+    model, thermal, c, frozen, reference, weather, owner = weather_thermal_case(originals, tmp_path, monkeypatch, request)
+    def failed(*args, **kwargs): raise ArithmeticError('synthetic specialist numerical fault')
+    if failure == 'remainder': monkeypatch.setattr(owner, 'prepare_inputs', failed)
+    if failure == 'thermal': monkeypatch.setattr('household.common_thermal_weather.build_capture', failed)
+    if failure == 'prefix': monkeypatch.setattr(owner, 'prepare_near_term_inputs', failed)
+    from native_thermal_artifact import fit_profile
+    from dataclasses import asdict
+    import weather_learning.production_forecast as production
+    model_type = fit_profile(model.candidate['fit'])['model']
+    rollout = model_type.rollout; predict = production.predict_production
+    c.rollout_calls = []; c.weather_evaluation_keys = []
+    def rolled(self,*args,**kwargs):
+        c.rollout_calls.append(1);return rollout(self,*args,**kwargs)
+    def predicted(bundle,admission,frame,**kwargs):
+        c.weather_evaluation_keys.append((bundle.to_dict()['bundle_sha256'],canonical(asdict(frame))))
+        return predict(bundle,admission,frame,**kwargs)
+    monkeypatch.setattr(model_type,'rollout',rolled)
+    monkeypatch.setattr(production,'predict_production',predicted)
+    from household.thermal_inputs import ThermalForecastOwner
+    original_prepare = ThermalForecastOwner.prepare
+    c.thermal_failures = []
+    def observed(self, *args, **kwargs):
+        try: return original_prepare(self, *args, **kwargs)
+        except Exception as error:
+            import traceback
+            c.thermal_failures.append(traceback.format_exc())
+            raise
+    monkeypatch.setattr(ThermalForecastOwner, 'prepare', observed)
+    session = ForecastIntakePreparation(publication_owner=ForecastOpportunity(clock=c.args['clock_now'], guard=lambda: None), clock_now=c.args['clock_now'])
+    session.adopt((frozen, reference, weather), weather_owner=owner, component_owner=None)
+    body = frozen.to_dict()
+    qualified = _qualified_intake(frozen, reference, store=c.store, snapshot=HouseholdSnapshot(canonical(body['input_snapshot'])),
+        runtime=c.document['sources']['power_receipt']['runtime_manifest'], original_replay=None,
+        source_check=lambda: None, full_check=lambda: None, now=c.now[0].isoformat())
+    physical = assemble_household_state(snapshot=body['input_snapshot'], forecast=None, advisories=None,
+        history={}, applicability={}, previous_state=None, now=c.now[0].isoformat())
+    publish_household_state(physical, store=c.store, expected_current_id=None, guard=lambda: None)
+    value = session.prepare(qualified)
+    return model, thermal, c, frozen, weather, owner, session, qualified, physical, value
+
+
+def test_common_thermal_uses_same_weather_parent_and_replays(originals, tmp_path, monkeypatch, request):
+    model, thermal, c, frozen, weather, owner, session, qualified, physical, value = prepare(originals, tmp_path, monkeypatch, request)
+    assert value['thermal_status']['available'], c.thermal_failures
+    result = value['thermal']
+    assert result['schema'] == 'earthship-independent-thermal-preparation/v4'
+    capture = result['capture']
+    assert capture['schema'] == 'earthship-common-thermal-origin/v1'
+    parent = capture['weather_parent']
+    assert parent['prefix']['inputs_id'] == weather.to_dict()['inputs_id']
+    assert parent['prefix']['computed_at'] >= capture['issued_at']
+    assert parent['prefix']['computed_at'] <= capture['published_at'] <= result['computed_at']
+    assert parent['prefix'] == owner.prepare_near_term_inputs(weather)
+    assert c.rollout_calls == [1]
+    assert len(c.weather_evaluation_keys) == len(set(c.weather_evaluation_keys))
+    from household.thermal_inputs import ThermalForecastOwner
+    restored_owner = ThermalForecastOwner(model,clock_now=c.args['clock_now'])
+    restored_owner.verify_result(result,thermal,weather=weather,guard=lambda:None)
+    assert c.rollout_calls == [1]
+    # Original parent bindings reject detached clocks/sources even after every
+    # outer digest has been recomputed. They grant no historical publication.
+    from copy import deepcopy
+    from household.common_thermal_weather import validate_parent, replay_parent
+    for damage in ('clock','epoch','source','snapshot','point','provider','admission'):
+        modified = deepcopy(parent)
+        if damage == 'clock': modified['prefix']['computed_at'] = (c.now[0]-timedelta(seconds=1)).isoformat()
+        elif damage == 'source': modified['prefix']['points'][0]['source_sha256'] = 'e'*64
+        elif damage == 'snapshot': modified['prefix']['input_snapshot_id'] = 'e'*64
+        elif damage == 'point': modified['prefix']['points'][0]['value_f'] += 1
+        elif damage == 'provider': modified['provider']['evaluation_scope'] = 'different'
+        elif damage == 'admission': next(iter(modified['production']['admissions'].values()))['valid_until'] = c.now[0].isoformat()
+        else: modified['production']['origin_contexts']['temperature']['sensor_epoch'] = '00000000-0000-4000-8000-000000000099'
+        for body, key in ((modified['prefix'],'prefix_id'),(modified['provider'],'provider_snapshot_sha256'),(modified['production'],'issue_sha256'),(modified,'parent_id')):
+            body.pop(key);body[key] = identity(body)
+        with pytest.raises(ValueError): validate_parent(modified, thermal, weather)
+    # A consistent rehash is not numerical evidence. Explicit replay must still
+    # execute the original model and detect changed prediction values.
+    modified = deepcopy(parent)
+    point = next(p for p in modified['prefix']['points'] if p['model_sha256'] is not None)
+    row = next(r for r in modified['production']['rows'] if r['kind']=='temperature' and r['profile']==point['profile'] and r['at']==point['at'])
+    row['prediction']['point_estimate'] += 1
+    point['value_f'] = row['prediction']['point_estimate']*9/5+32
+    for body,key in ((modified['prefix'],'prefix_id'),(modified['production'],'issue_sha256'),(modified,'parent_id')):
+        body.pop(key);body[key] = identity(body)
+    validate_parent(modified,thermal,weather)
+    with pytest.raises(ValueError,match='weather numerical replay differs'):
+        replay_parent(modified,thermal,weather,guard=lambda:None)
+    state = session.publish(physical_state=physical, store=c.store, maximum_store_bytes=16*1024**2)
+    assert read_original(c.store, state['forecast']) == value
+    assert replay_original(value, frozen, weather_evidence=session.weather_evidence, weather_inputs=weather,
+        thermal_inputs=thermal, thermal_model=model, store=c.store)['numerical_values_identical']
+    assert c.rollout_calls == [1,1]
+    assert session.prepare(qualified) == value
+    assert c.rollout_calls == [1,1]
+
+
+@pytest.mark.parametrize('failure',['remainder','thermal','prefix'])
+def test_common_weather_thermal_faults_preserve_independent_domains(originals,tmp_path,monkeypatch,request,failure):
+    model, thermal, c, frozen, weather, owner, session, qualified, physical, value = prepare(originals,tmp_path,monkeypatch,request,failure=failure)
+    assert value['thermal_status']['available'] == (failure == 'remainder')
+    assert value['weather_status']['available'] == (failure != 'remainder')
+    assert value['energy'] is not None
+    state = session.publish(physical_state=physical,store=c.store,maximum_store_bytes=16*1024**2)
+    assert read_original(c.store,state['forecast']) == value
+    if failure == 'remainder':
+        assert replay_original(value,frozen,thermal_inputs=thermal,thermal_model=model,store=c.store)['numerical_values_identical']
+    assert session.prepare(qualified) == value

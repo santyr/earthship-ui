@@ -486,6 +486,7 @@ THERMAL_EXECUTION_SOURCES=('household/thermal_inputs.py','household/codec.py','h
     'household/source_handoff.py','household/source_handoff_worker.py','household/state_cycle.py',
     'household/forecast_originals.py','household/weather_originals.py','household/state_publication.py',
     'native_model_serving_receipt.py','native_thermal_forecast.py')
+COMMON_THERMAL_EXECUTION_SOURCES=THERMAL_EXECUTION_SOURCES+('household/common_thermal_weather.py','household/phased_weather.py','household/cycle_weather.py')
 
 
 def _execution_signature(path):
@@ -493,71 +494,78 @@ def _execution_signature(path):
     return (info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
 
 
-def _thermal_execution_bindings():
+def _thermal_execution_bindings(*,common_weather=False):
     from weather_source_files import _read
     root=Path(__file__).resolve().parents[1];runtime={};bindings=[]
-    for name in THERMAL_EXECUTION_SOURCES:
+    for name in (COMMON_THERMAL_EXECUTION_SOURCES if common_weather else THERMAL_EXECUTION_SOURCES):
         path=root/name;before=_execution_signature(path);raw=_read(path,262144,source=True)
         if _execution_signature(path)!=before:raise ValueError('thermal execution source changed during binding')
         runtime['openhab/scripts/'+name]=sha256(raw).hexdigest();bindings.append((path,before))
     return runtime,tuple(bindings)
 
 
-def thermal_execution_runtime():return _thermal_execution_bindings()[0]
+def thermal_execution_runtime(*,common_weather=False):return _thermal_execution_bindings(common_weather=common_weather)[0]
 
 
 THERMAL_PREPARATION_SCHEMA='earthship-independent-thermal-preparation/v1'
 THERMAL_PREPARATION_SCHEMA_V2='earthship-independent-thermal-preparation/v2'
+THERMAL_PREPARATION_SCHEMA_V3='earthship-independent-thermal-preparation/v3'
+THERMAL_PREPARATION_SCHEMA_V4='earthship-independent-thermal-preparation/v4'
 THERMAL_PREPARATION_FIELDS=set('schema inputs_id input_snapshot_id source_receipt_sha256 execution_runtime capture computed_at automatic_actuation thermal_id'.split())
 
 
-def validate_thermal_preparation(value,frozen):
+def validate_thermal_preparation(value,frozen,*,weather=None):
     """Structural/original binding only; operational restore never infers."""
     try:
-        if isinstance(value,dict) and value.get('schema')==THERMAL_PREPARATION_SCHEMA_V2:
+        if isinstance(value,dict) and value.get('schema') in (THERMAL_PREPARATION_SCHEMA_V2,THERMAL_PREPARATION_SCHEMA_V4):
             bare=thermal_before_handoff(value)
-            validate_thermal_preparation(bare,frozen)
+            validate_thermal_preparation(bare,frozen,weather=weather)
             from .weather_originals import validate_thermal_result_handoff
             validate_thermal_result_handoff(value['handoff'],bare)
             if value['handoff']['input_capsule_sha256']!=sha256(frozen.content).hexdigest():
                 raise ValueError('same original thermal input capsule required')
             return value
-        return _validate_thermal_preparation(value,frozen)
+        return _validate_thermal_preparation(value,frozen,weather=weather)
     except (KeyError,TypeError,AttributeError,IndexError) as error:
         raise ValueError('malformed original thermal preparation') from error
 
 
-def _validate_thermal_preparation(value,frozen):
+def _validate_thermal_preparation(value,frozen,*,weather=None):
     import math
     import native_thermal_forecast as native
     from native_thermal_artifact import fit_profile
     from thermal_model.origin_capture import _temperatures
     from thermal_model.installed_shade_origin import _origin_actions
     if (type(frozen) is not FrozenThermalInputs or not isinstance(value,dict) or
-            set(value)!=THERMAL_PREPARATION_FIELDS or value['schema']!=THERMAL_PREPARATION_SCHEMA or
+            set(value)!=THERMAL_PREPARATION_FIELDS or value['schema'] not in (THERMAL_PREPARATION_SCHEMA,THERMAL_PREPARATION_SCHEMA_V3) or
             value['automatic_actuation'] is not False or value['thermal_id']!=identity({k:v for k,v in value.items() if k!='thermal_id'})):
         raise ValueError('closed original thermal preparation required')
     data=frozen.to_dict();capture=value['capture'];issue=clock(data['issue'])
+    common_weather=value['schema']==THERMAL_PREPARATION_SCHEMA_V3
+    if common_weather:
+        from .common_thermal_weather import CAPTURE_SCHEMA,validate_parent
+        validate_parent(capture['weather_parent'],frozen,weather)
     runtime=value['execution_runtime']
-    if (not isinstance(runtime,dict) or set(runtime)!={'openhab/scripts/'+name for name in THERMAL_EXECUTION_SOURCES} or
+    if (not isinstance(runtime,dict) or set(runtime)!={'openhab/scripts/'+name for name in (COMMON_THERMAL_EXECUTION_SOURCES if common_weather else THERMAL_EXECUTION_SOURCES)} or
             any(not isinstance(pin,str) or not DIGEST.fullmatch(pin) for pin in runtime.values()) or
             runtime['openhab/scripts/native_model_serving_receipt.py']!=data['selected_model']['helper']['sha256'] or
             runtime['openhab/scripts/native_thermal_forecast.py']!=data['model_original']['candidate']['runtime']['native_source_manifest']['openhab/scripts/native_thermal_forecast.py']):
         raise ValueError('original thermal execution closure differs')
     if (value['inputs_id']!=data['inputs_id'] or value['input_snapshot_id']!=data['input_snapshot_id'] or
             value['source_receipt_sha256']!=data['source_receipt_sha256'] or not isinstance(capture,dict) or
-            set(capture)!=native.capture_fields(capture) or len(canonical(capture))>native.MAX_CAPTURE_BYTES or
+            set(capture)!=(native.CAPTURE_FIELDS|{'weather_parent'} if common_weather else native.capture_fields(capture)) or len(canonical(capture))>native.MAX_CAPTURE_BYTES or
             capture['capture_sha256']!=native.digest(capture,'capture_sha256') or
             capture['issued_at']!=data['issue'] or capture['inputs_available_at']!=data['inputs_available_by'] or
             not issue<=clock(capture['published_at'])<=clock(value['computed_at'])<=issue+timedelta(seconds=85)):
         raise ValueError('original thermal capture and completion context differ')
     conditioned=data['weather_conditioning'] is not None;segmented=data['source_profile']=='segmented-v1'
     expected_schema=(native.SEGMENTED_CONDITIONED_CAPTURE_SCHEMA if conditioned else native.SEGMENTED_CAPTURE_SCHEMA) if segmented else (native.CONDITIONED_CAPTURE_SCHEMA if conditioned else native.CAPTURE_SCHEMA)
+    if common_weather:expected_schema=CAPTURE_SCHEMA
     if (capture['schema']!=expected_schema or capture['candidate']!=data['model_original']['candidate'] or
             capture['inputs']!=data['inputs'] or capture['geometry']!=data['geometry'] or
             capture['geometry_series_sha256']!=data['geometry']['series_sha256'] or
             capture['monitoring_report']!=data['monitoring_report'] or
-            capture.get('weather_conditioning')!=data['weather_conditioning']):
+            (not common_weather and capture.get('weather_conditioning')!=data['weather_conditioning'])):
         raise ValueError('original thermal numerical inputs differ')
     proof=data['inputs']['origin_temperatures']
     from thermal_model.installed_shade_raw_score_sources import ORIGIN_SCHEMA
@@ -591,11 +599,11 @@ def _validate_thermal_preparation(value,frozen):
 
 
 def thermal_before_handoff(value):
-    if (set(value)!=THERMAL_PREPARATION_FIELDS|{'handoff'} or value['schema']!=THERMAL_PREPARATION_SCHEMA_V2 or
+    if (set(value)!=THERMAL_PREPARATION_FIELDS|{'handoff'} or value['schema'] not in (THERMAL_PREPARATION_SCHEMA_V2,THERMAL_PREPARATION_SCHEMA_V4) or
             value['thermal_id']!=identity({k:v for k,v in value.items() if k!='thermal_id'})):
         raise ValueError('closed original thermal handoff required')
     bare={k:v for k,v in value.items() if k not in ('handoff','thermal_id')}
-    bare['schema']=THERMAL_PREPARATION_SCHEMA;bare['thermal_id']=identity(bare)
+    bare['schema']=THERMAL_PREPARATION_SCHEMA_V3 if value['schema']==THERMAL_PREPARATION_SCHEMA_V4 else THERMAL_PREPARATION_SCHEMA;bare['thermal_id']=identity(bare)
     return bare
 
 
@@ -617,6 +625,7 @@ class ThermalForecastOwner:
         self.model=model;self.clock=clock_now;self._common=None;self._inputs_id=None
         self._started=False;self._result=None;self._failure=None
         self._runtime,self._execution_bindings=_thermal_execution_bindings()
+        self._common_weather=False
 
     def _verify_execution(self):
         if any(_execution_signature(path)!=signature for path,signature in self._execution_bindings):
@@ -626,12 +635,14 @@ class ThermalForecastOwner:
         self._verify_execution()
         frozen.verify_dependencies(self.model,assessed_at=self.clock(),guard=guard)
 
-    def verify_result(self,value,frozen,*,guard):
-        self.verify(frozen,guard=guard);validate_thermal_preparation(value,frozen)
+    def verify_result(self,value,frozen,*,guard,weather=None):
+        self.verify(frozen,guard=guard);validate_thermal_preparation(value,frozen,weather=weather)
+        if value['schema'] in (THERMAL_PREPARATION_SCHEMA_V3,THERMAL_PREPARATION_SCHEMA_V4) and not self._common_weather:
+            self._runtime,self._execution_bindings=_thermal_execution_bindings(common_weather=True);self._common_weather=True
         if value['execution_runtime']!=self._runtime:
             raise ValueError('original completed thermal execution runtime required')
 
-    def prepare(self,frozen,*,qualified,common,weather=None):
+    def prepare(self,frozen,*,qualified,common,weather=None,weather_owner=None):
         from .source_handoff_worker import QualifiedForecastIntake
         from .forecast_graph import ForecastOpportunity,evaluate_forecast_products
         from .weather_originals import read_thermal_inputs
@@ -660,30 +671,45 @@ class ThermalForecastOwner:
             return remaining
         self.verify(frozen,guard=guard)
         if self._failure is not None:raise self._failure
+        parent=None
+        if weather_owner is not None:
+            from .common_thermal_weather import make_parent
+            parent=make_parent(weather_owner,weather,frozen)
+            if not self._common_weather:
+                self._runtime,self._execution_bindings=_thermal_execution_bindings(common_weather=True);self._common_weather=True
         def execute(dependencies):
-            if dependencies!={'thermal_inputs_id':data['inputs_id']}:raise ValueError('same original thermal node required')
+            expected=dict(thermal_inputs_id=data['inputs_id'])
+            if parent is not None:expected['weather_parent_id']=parent['parent_id']
+            if dependencies!=expected:raise ValueError('same original thermal node required')
             if self._result is not None:return loads(self._result)
             if self._started:raise ValueError('prior thermal execution outcome unknown; recomputation refused')
             self._started=True
             from native_thermal_forecast import build_serving_capture
             try:
                 geometry=_geometry(data)
-                capture=build_serving_capture(self.model,data['inputs'],geometry=geometry,expected_geometry_sha256=geometry.sha256,
-                    issue=clock(data['issue']),available=clock(data['inputs_available_by']),published=self.clock(),check_budget=guard,
-                    monitoring_report=data['monitoring_report'],weather_conditioning=data['weather_conditioning'],source_profile=data['source_profile'])
+                if parent is None:
+                    capture=build_serving_capture(self.model,data['inputs'],geometry=geometry,expected_geometry_sha256=geometry.sha256,
+                        issue=clock(data['issue']),available=clock(data['inputs_available_by']),published=self.clock(),check_budget=guard,
+                        monitoring_report=data['monitoring_report'],weather_conditioning=data['weather_conditioning'],source_profile=data['source_profile'])
+                else:
+                    from .common_thermal_weather import build_capture
+                    capture=build_capture(self.model,frozen,weather,parent,published=self.clock(),guard=guard)
                 guard();self.verify(frozen,guard=guard)
                 value=dict(schema=THERMAL_PREPARATION_SCHEMA,inputs_id=data['inputs_id'],input_snapshot_id=data['input_snapshot_id'],
                     source_receipt_sha256=data['source_receipt_sha256'],execution_runtime=self._runtime,capture=capture,
                     computed_at=self.clock().isoformat(),automatic_actuation=False)
-                value['thermal_id']=identity(value);validate_thermal_preparation(value,frozen);self._result=canonical(value)
+                if parent is not None:value['schema']=THERMAL_PREPARATION_SCHEMA_V3
+                value['thermal_id']=identity(value);validate_thermal_preparation(value,frozen,weather=weather);self._result=canonical(value)
                 return loads(self._result)
             except BaseException as error:
                 self._failure=error
                 raise
         candidate=data['model_original']['candidate']
+        dependencies=['thermal_inputs_id'];selected_inputs=dict(thermal_inputs_id=data['inputs_id'])
+        if parent is not None:dependencies.append('weather_parent_id');selected_inputs['weather_parent_id']=parent['parent_id']
         models=dict(native_thermal=dict(model_id=candidate['artifact_sha256'],runtime_id=identity(dict(native=candidate['runtime_sha256'],execution=self._runtime)),
-            dependencies=['thermal_inputs_id'],evaluate=execute))
-        result=evaluate_forecast_products(selected_inputs={'thermal_inputs_id':data['inputs_id']},initial_state={},configuration={},
+            dependencies=dependencies,evaluate=execute))
+        result=evaluate_forecast_products(selected_inputs=selected_inputs,initial_state={},configuration={},
             scenarios=[dict(scenario_id='baseline',inputs={})],models=models,cache=common.numerical_cache,guard=guard)['baseline']['native_thermal']
         if result['status']!='available':
             self.verify(frozen,guard=guard)
@@ -693,14 +719,20 @@ class ThermalForecastOwner:
         guard();return result['value']
 
 
-def replay_thermal_preparation(value,frozen,*,model,guard=lambda:None):
+def replay_thermal_preparation(value,frozen,*,model,weather=None,guard=lambda:None):
     """Explicit independent inference using recorded clocks; never publication."""
     from native_thermal_forecast import build_serving_capture
-    validate_thermal_preparation(value,frozen);data=frozen.to_dict();capture=value['capture']
-    if thermal_execution_runtime()!=value['execution_runtime']:raise ValueError('original thermal replay execution runtime required')
+    validate_thermal_preparation(value,frozen,weather=weather);data=frozen.to_dict();capture=value['capture']
+    common_weather=value['schema'] in (THERMAL_PREPARATION_SCHEMA_V3,THERMAL_PREPARATION_SCHEMA_V4)
+    if thermal_execution_runtime(common_weather=common_weather)!=value['execution_runtime']:raise ValueError('original thermal replay execution runtime required')
     frozen.verify_model(model,assessed_at=clock(data['issue']),guard=guard);geometry=_geometry(data)
-    actual=build_serving_capture(model,data['inputs'],geometry=geometry,expected_geometry_sha256=geometry.sha256,
-        issue=clock(data['issue']),available=clock(data['inputs_available_by']),published=clock(capture['published_at']),check_budget=guard,
-        monitoring_report=data['monitoring_report'],weather_conditioning=data['weather_conditioning'],source_profile=data['source_profile'])
+    if common_weather:
+        from .common_thermal_weather import replay_parent,build_capture
+        replay_parent(capture['weather_parent'],frozen,weather,guard=guard)
+        actual=build_capture(model,frozen,weather,capture['weather_parent'],published=clock(capture['published_at']),guard=guard)
+    else:
+        actual=build_serving_capture(model,data['inputs'],geometry=geometry,expected_geometry_sha256=geometry.sha256,
+            issue=clock(data['issue']),available=clock(data['inputs_available_by']),published=clock(capture['published_at']),check_budget=guard,
+            monitoring_report=data['monitoring_report'],weather_conditioning=data['weather_conditioning'],source_profile=data['source_profile'])
     if canonical(actual)!=canonical(capture):raise ValueError('original thermal numerical replay differs')
     guard();return True

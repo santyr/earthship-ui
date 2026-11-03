@@ -100,14 +100,14 @@ def _thermal_result_payload(thermal,capsule):
         computed_at=thermal['computed_at'],output=capture['output'],automatic_actuation=False)
 
 
-def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_bytes):
+def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_bytes,weather=None):
     """Deliver one genuine thermal result before its source receipt expires.
 
     This is an internal immutable domain handoff, not an OpenHAB emission or
     the later combined root commit. It shares the existing bucket/lock/quota.
     """
-    from .thermal_inputs import validate_thermal_preparation,THERMAL_PREPARATION_SCHEMA_V2
-    validate_thermal_preparation(thermal,frozen)
+    from .thermal_inputs import validate_thermal_preparation,THERMAL_PREPARATION_SCHEMA_V2,THERMAL_PREPARATION_SCHEMA_V3,THERMAL_PREPARATION_SCHEMA_V4
+    validate_thermal_preparation(thermal,frozen,weather=weather)
     from thermal_model.origin_capture import _temperatures
     capture=thermal['capture']
     def check():
@@ -133,8 +133,9 @@ def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_b
         ref=dict(schema=THERMAL_RESULT_HANDOFF,thermal_id=thermal['thermal_id'],inputs_id=thermal['inputs_id'],
             input_capsule_sha256=capsule,blob_sha256=pin,blob_signature=_input_blob_signature(target),retained_at=clock_now().isoformat())
         ref['receipt_id']=identity(ref);validate_thermal_result_handoff(ref,thermal);check()
-        value=loads(canonical(thermal));value.update(schema=THERMAL_PREPARATION_SCHEMA_V2,handoff=ref);value.pop('thermal_id')
-        value['thermal_id']=identity(value);validate_thermal_preparation(value,frozen)
+        handed_schema=THERMAL_PREPARATION_SCHEMA_V4 if thermal['schema']==THERMAL_PREPARATION_SCHEMA_V3 else THERMAL_PREPARATION_SCHEMA_V2
+        value=loads(canonical(thermal));value.update(schema=handed_schema,handoff=ref);value.pop('thermal_id')
+        value['thermal_id']=identity(value);validate_thermal_preparation(value,frozen,weather=weather)
         return value
     finally:os.close(fd)
 
