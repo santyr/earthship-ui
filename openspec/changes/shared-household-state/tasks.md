@@ -2267,3 +2267,22 @@ Scope, exact evidence and remaining gates:
 - [ ] Build and qualify the complete actual native capture/scorer family under
   its rendered runtime limits; qualify old/new handoff and rollback, then select
   the independent writer and consumers with sustained ordinary operation.
+
+### 2026-11-03 production consumer follow-through
+
+- [x] Select the v4-capable calibrated-performance reader in the actual UI,
+  preserve public config/runtime limits, and verify existing v3 compatibility.
+- [x] Select shared-energy scoring in the existing owner without changing its
+  timer or legacy outcomes; verify its first ordinary run and matching live UI
+  API v4 report (19:26:07Z generation, 19:26:49Z readback).
+- [x] Confirm an actual nine-product shared forecast/advice cycle and OpenHAB
+  readback from the deployed 5e90a08 release (19:15 origin).
+- [ ] Verify mature shared energy/thermal outcomes from their original target
+  observations. The first selected energy origin is due at 19:50:15Z; an
+  unscored v4 report is not predictive-skill evidence.
+- [ ] Complete the publication-validation rollout and demonstrate sustained
+  ordinary publication with both fresh and retained prior forecasts.
+- [ ] Complete retention/retirement/rollback and the original full acceptance
+  audit. The current archive is about 971 MB across 1639 state objects and
+  retained weather/advice evidence; no pruning or bounded-lifetime claim follows
+  from its 2-GiB admission ceiling alone.
