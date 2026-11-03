@@ -1730,9 +1730,17 @@ Source, tests, private runtime and unselected operational status are separated i
   injected refusals: two signals create two attempts, the path stays waiting,
   original inputs/settings survive and temporary units are stopped. Preserve
   the earlier pre-admission NumPy/thread-limit failure separately.
-- [ ] Complete frozen-source, forced supervisor-interruption and original
-  numerical recovery qualification; qualify real resource refusal/whole-worker
-  operation, source-family/retraining/trigger selection and rollback. Keep
+- [x] Freeze signed `520c68a` and pass 166 lifecycle/launcher/numerical checks,
+  five thermal restore/coupled-publication cases and two installed-systemd
+  lifecycle cases. Observe actual supervisor SIGKILL, no automatic reactivation
+  after claiming and explicit recovery of the same immutable request. Preserve
+  synthetic refusal/source scope and original numerical-worker kill limitations.
+- [x] Seal 3,105 source hashes, unchanged original launcher/numerical-reader
+  sources, strict-reader parity, original limits, cleaned temporary units and
+  unchanged live selectors/main index. Keep the path template uninstalled.
+- [ ] Qualify real host-resource refusal, whole numerical-worker interruption
+  and normal operation, source-family/retraining/trigger selection and rollback.
+  Keep
   templates uninstalled while coherent common conditioning, extended products,
   advice/projections, specialist localization, retention/retirement and every
   original revision-4 requirement remain incomplete.
