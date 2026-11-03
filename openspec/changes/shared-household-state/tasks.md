@@ -1828,9 +1828,10 @@ Source, tests, private runtime and unselected operational status are separated i
   work. The v1 handoff payload retains output/capture hash but no weather parent;
   retain the failing regression and exact log separately from the successful
   genuine full-root qualification. This is an injected boundary, not SIGKILL.
-- [ ] Retain complete derived-parent custody and original weather-input
+- [x] Retain complete derived-parent custody and original weather-input
   dependencies in the early thermal handoff; preserve old payload readers and
-  qualify post-handoff interruption/replay. Complete actual whole-worker/service and
+  qualify the injected post-handoff parent-replay boundary as recorded below.
+- [ ] Complete actual whole-worker/service and
   refusal/recovery qualification, active extended products/advice/projections,
   source-family/retraining/trigger propagation, retention, paired rollback,
   retirement and every original revision-4 requirement before closure.
@@ -1850,8 +1851,27 @@ Source, tests, private runtime and unselected operational status are separated i
   replay, original dependency inventory, rehashed forgeries and late-redelivery
   refusal. Preserve four earlier unexecuted review requests (two capacity errors
   and two review deadlines); no approval/resource gate was bypassed or widened.
-- [ ] Freeze source and finish cold original-source/legacy replay regressions,
-  archived v1 compatibility and genuine post-fix timing. Preserve original
-  256–768 MiB / 24-task / 90-second limits. Whole-worker operation, active
-  capabilities, learning/retention/rollback/retirement and full revision-4 gates
-  remain incomplete.
+- [x] Freeze signed `af9fd61` and verify all 3,116 source hashes. Pass 64 cold
+  custody/legacy/common/recovery/catalog/retention checks in four unchanged
+  bounded jobs. Read the literal earlier genuine v1 handoff through current
+  readers and preserve all 38 archived files and original clock/dependency
+  semantics. Respect a separate resource deferral until prior jobs terminate.
+- [x] Package private integration `4d07285` with exact qualified core sources
+  and original weather-admission timer metadata only. Verify the original eight
+  weather models, PV/native artifact and retained decoder constructors; preserve
+  all fitted/numerical/admission/resource source bytes and live selections.
+- [x] Capture genuine `08:35:15 UTC` inputs before issue without inference.
+  Retain the complete v2 parent and literal weather receipt at
+  `08:35:28.293124`, with 26.797011 s before the earliest required thermal
+  expiry. Verify native and weather capsule dependencies and exact agreement of
+  all 25 temperature points with completed selected weather; execute one thermal
+  rollout and publish the complete private graph in 61.883 s.
+- [x] Independently replay the genuine post-fix graph in 32.717 s with all
+  numerical values, clocks and archive bytes preserved. The actual selected UI
+  parser accepts the private state. Seal source, legacy and genuine evidence;
+  this is private API qualification, not a live worker/service cutover.
+- [ ] Complete actual whole-worker/service refusal/interruption and ordinary
+  operation, preserve active extended/advice/projection capabilities, migrate
+  source-family/retraining/triggers, and finish all learning/retention/paired
+  rollback/retirement and original revision-4 requirements. No qualification
+  here grants model promotion, scientific improvement or equipment authority.
