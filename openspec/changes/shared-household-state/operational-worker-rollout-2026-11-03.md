@@ -1513,3 +1513,15 @@ No learner was started. The paired cutover is now running under the existing
 proposed bytes and both activation contexts are retained. This records package
 and controller selection only; final native activation and scheduled common
 publication are still pending.
+
+The paired repair deployment completed successfully at 18:03:47.592727Z.
+`writer-rollout-v2/ACTIVATION.json` records exact native/writer selection;
+`SOURCE_ACTIVATION_READBACK.json` retains the successful native activation.
+Reservation 3669bec43b26412384135491e30bf95b reached `restored` with the new
+family, and its effective verification receipt reports
+`native_effective_family_verified`. All three native timers and the writer path
+read back active. The final-only budget repair therefore passed this actual
+coordinated activation without operator reconciliation. This is not yet a
+successful scheduled capture, sustained operation, reverse rollback, or normal
+learner qualification. The original main index remains byte-identical at SHA
+96eaefdcca2b03f751aa9561e0edc88edebda403a7c63ac1cf322a007a92aa09.
