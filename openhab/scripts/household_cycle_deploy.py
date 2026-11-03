@@ -18,6 +18,12 @@ SHADE_CONTEXT_SOURCE='openhab/thermal-shade-context.json'
 PV_SOURCES=('openhab/household-pv-system.json','openhab/household-solar-horizon.json')
 MAX_BYTES=2*1024*1024
 MAX_STAGED_SOURCES=600
+COMMON_CAPTURE_SOURCE='openhab/scripts/household_native_common_capture.py'
+COMMON_CAPTURE_FILES=('scripts/run-household-job.py','deploy/weathernext-publish.service','deploy/weathernext-publish.timer',
+    'docs/operations/weathernext3-capabilities/deployment-policy.json',
+    'docs/operations/weathernext3-capabilities/production-pv-policy.json',
+    'docs/operations/weathernext3-capabilities/marginal-calibration-protocol.json',
+    'docs/operations/weathernext3-capabilities/scenario-protocol.json')
 
 
 def _encode(value):return json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
@@ -194,12 +200,18 @@ def stage_deployment(*,repo_root,stage,forecast_config,parameters,parameters_sha
     import io,tarfile
     extra_paths=[name for name in (JAVA_SOURCE,LOAD_TOPOLOGY_SOURCE,SHADE_CONTEXT_SOURCE,*PV_SOURCES)
         if _git(repo,'ls-tree','--name-only',code_revision,'--',name).strip()]
+    common_capture=bool(_git(repo,'ls-tree','--name-only',code_revision,'--',COMMON_CAPTURE_SOURCE).strip())
+    if common_capture:
+        for name in COMMON_CAPTURE_FILES:
+            if not _git(repo,'ls-tree','--name-only',code_revision,'--',name).strip():
+                raise ValueError('complete committed common capture policy and launcher closure required')
+        extra_paths.extend(COMMON_CAPTURE_FILES)
     archived=_git(repo,'archive','--format=tar',code_revision,'--','openhab/scripts',*REGISTRY,*extra_paths)
     if len(archived)>32*1024*1024:raise ValueError('bounded committed source archive required')
     sources={}
     with tarfile.open(fileobj=io.BytesIO(archived),mode='r:') as archive:
         for member in archive:
-            wanted=(member.name in (*REGISTRY,JAVA_SOURCE,LOAD_TOPOLOGY_SOURCE,SHADE_CONTEXT_SOURCE,*PV_SOURCES) or member.name.startswith('openhab/scripts/') and member.name.endswith('.py')
+            wanted=(member.name in (*REGISTRY,JAVA_SOURCE,LOAD_TOPOLOGY_SOURCE,SHADE_CONTEXT_SOURCE,*PV_SOURCES,*(COMMON_CAPTURE_FILES if common_capture else ())) or member.name.startswith('openhab/scripts/') and member.name.endswith('.py')
                 and not Path(member.name).name.startswith('test_') and not Path(member.name).name.endswith('_test_support.py'))
             if not wanted:continue
             if member.name in sources or not member.isfile() or member.size>MAX_BYTES:raise ValueError('unique committed regular source required')
@@ -290,6 +302,8 @@ def _verify_stage(stage,*,expected_deployment_sha256=None,baseline_metadata=Fals
         raise ValueError('closed original deployment record required')
     sources=record['source_manifest'];root=_directory(stage/'sources')
     if not isinstance(sources,dict) or not 4<=len(sources)<=MAX_STAGED_SOURCES:raise ValueError('bounded complete staged source set required')
+    if COMMON_CAPTURE_SOURCE in sources and not set(COMMON_CAPTURE_FILES)<=set(sources):
+        raise ValueError('complete staged common capture policy and launcher closure required')
     if NATIVE_WORKER in sources and JAVA_SOURCE not in sources:
         raise ValueError('native geometry worker source closure is incomplete')
     actual={str(path.relative_to(root)) for path in root.rglob('*') if not path.is_dir()}

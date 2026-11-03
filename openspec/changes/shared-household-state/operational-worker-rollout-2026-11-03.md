@@ -1158,3 +1158,19 @@ capture qualification used 768 MiB, so that earlier result cannot establish this
 family's capacity. Independent writer selection, downstream consumers, native
 cleanup protection, sustained observations and all remaining S/Q/G/H acceptance
 requirements remain open. The full goal remains active and incomplete.
+
+
+## Complete-stage non-Python dependencies
+
+The unselected 1c5f64d stage assembled 578 source files and preserved the actual
+model, receipt, configuration and 48 historical stages. Cold component runtime
+verification then failed because production-pv-policy.json was absent. This is
+package failure evidence, not a successful runtime qualification.
+
+Staging now requires the common-capture launcher, WeatherNext service/timer
+admission metadata and four policy/protocol documents when common capture is
+present. Each is retained and hashed under the existing file/archive bounds;
+verification rejects an incomplete closure. Older stages without common capture
+remain supported. Managed supported-Python deployment regression tests: 32 passed
+in 6.11s. No live unit, selection, model or operational clock changed. A fresh
+immutable stage and cold runtime validation remain required.

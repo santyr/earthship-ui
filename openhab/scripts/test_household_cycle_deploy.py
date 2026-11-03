@@ -313,3 +313,31 @@ def test_more_than_600_sources_refuses_before_staging(tmp_path):
     args,_=active_fixture(tmp_path);pad_committed_sources(args,601)
     with pytest.raises(ValueError,match='bounded complete committed source'):api().stage_deployment(**args)
     assert not args['stage'].exists()
+
+
+def capture_closure(args,*,missing=None):
+    m=api();repo=args['repo_root']
+    write(repo/m.COMMON_CAPTURE_SOURCE,b'# common capture entry\n',0o644)
+    for name in m.COMMON_CAPTURE_FILES:
+        if name!=missing:write(repo/name,b'{}\n' if name.endswith('.json') else b'# original selected source\n',0o644)
+    subprocess.run(['git','-C',str(repo),'add','.'],check=True,capture_output=True)
+    subprocess.run(['git','-C',str(repo),'-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','common capture closure'],check=True,capture_output=True)
+    args['code_revision']=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
+
+
+def test_common_capture_stage_retains_non_python_authority_and_detects_changes(tmp_path):
+    args,_=active_fixture(tmp_path);capture_closure(args)
+    api().stage_deployment(**args);record=api().verify_stage(args['stage'])
+    for name in api().COMMON_CAPTURE_FILES:
+        path=args['stage']/'sources'/name
+        assert path.read_bytes()==(args['repo_root']/name).read_bytes()
+        assert record['source_manifest'][name]==sha256(path.read_bytes()).hexdigest()
+    path=args['stage']/'sources'/api().COMMON_CAPTURE_FILES[0];path.write_bytes(b'changed')
+    with pytest.raises(ValueError):api().verify_stage(args['stage'])
+
+
+@pytest.mark.parametrize('missing',['scripts/run-household-job.py','docs/operations/weathernext3-capabilities/production-pv-policy.json'])
+def test_common_capture_missing_policy_or_launcher_refuses_before_staging(tmp_path,missing):
+    args,_=active_fixture(tmp_path);capture_closure(args,missing=missing)
+    with pytest.raises(ValueError,match='complete committed common capture'):api().stage_deployment(**args)
+    assert not args['stage'].exists()
