@@ -507,12 +507,22 @@ def thermal_execution_runtime():return _thermal_execution_bindings()[0]
 
 
 THERMAL_PREPARATION_SCHEMA='earthship-independent-thermal-preparation/v1'
+THERMAL_PREPARATION_SCHEMA_V2='earthship-independent-thermal-preparation/v2'
 THERMAL_PREPARATION_FIELDS=set('schema inputs_id input_snapshot_id source_receipt_sha256 execution_runtime capture computed_at automatic_actuation thermal_id'.split())
 
 
 def validate_thermal_preparation(value,frozen):
     """Structural/original binding only; operational restore never infers."""
-    try:return _validate_thermal_preparation(value,frozen)
+    try:
+        if isinstance(value,dict) and value.get('schema')==THERMAL_PREPARATION_SCHEMA_V2:
+            bare=thermal_before_handoff(value)
+            validate_thermal_preparation(bare,frozen)
+            from .weather_originals import validate_thermal_result_handoff
+            validate_thermal_result_handoff(value['handoff'],bare)
+            if value['handoff']['input_capsule_sha256']!=sha256(frozen.content).hexdigest():
+                raise ValueError('same original thermal input capsule required')
+            return value
+        return _validate_thermal_preparation(value,frozen)
     except (KeyError,TypeError,AttributeError,IndexError) as error:
         raise ValueError('malformed original thermal preparation') from error
 
@@ -578,6 +588,15 @@ def _validate_thermal_preparation(value,frozen):
                 any(type(row[k]) not in (int,float) or not math.isfinite(row[k]) for k in ('air_f','mass_f'))):
             raise ValueError('finite original hourly thermal trajectory required')
     return value
+
+
+def thermal_before_handoff(value):
+    if (set(value)!=THERMAL_PREPARATION_FIELDS|{'handoff'} or value['schema']!=THERMAL_PREPARATION_SCHEMA_V2 or
+            value['thermal_id']!=identity({k:v for k,v in value.items() if k!='thermal_id'})):
+        raise ValueError('closed original thermal handoff required')
+    bare={k:v for k,v in value.items() if k not in ('handoff','thermal_id')}
+    bare['schema']=THERMAL_PREPARATION_SCHEMA;bare['thermal_id']=identity(bare)
+    return bare
 
 
 def serving_model_for_inputs(frozen,*,assessed_at,guard):

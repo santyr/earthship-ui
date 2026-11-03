@@ -69,7 +69,7 @@ def test_actual_native_builder_common_products_cache_and_explicit_replay(case):
         assert session.prepare(q)==value and calls['numeric']==1
         assert replay_thermal_preparation(thermal,case[4],model=case[0][0])
         assert calls['numeric']==2
-        replay_original(value,frozen,thermal_inputs=case[4],thermal_model=case[0][0])
+        replay_original(value,frozen,thermal_inputs=case[4],thermal_model=case[0][0],store=case[1].store)
         assert calls['numeric']==3
 
 
@@ -88,10 +88,13 @@ def test_publication_readback_catalog_and_retry_never_reinfer(case):
             *('weather-blobs/'+r['blob']['blob_sha256']+'.json' for r in thermal['sources'])}
         assert paths<=set(rows[parent]['required_paths'])
         assert set(rows['weather-blobs/'+thermal['capsule']['blob_sha256']+'.json']['required_paths'])==paths-{'weather-blobs/'+thermal['capsule']['blob_sha256']+'.json'}
+        handoff='weather-blobs/'+value['thermal']['handoff']['blob_sha256']+'.json'
+        assert handoff in rows[parent]['required_paths']
+        assert rows[handoff]['required_paths']==['weather-blobs/'+thermal['capsule']['blob_sha256']+'.json']
         assert calls['numeric']==1
 
 
-def test_resealed_prediction_is_only_accepted_as_structure_and_fails_numerical_replay(case):
+def test_resealed_prediction_requires_original_handoff_and_independent_replay(case):
     session,q,frozen,value,physical=prepared(case)
     changed=deepcopy(value);thermal=changed['thermal'];capture=thermal['capture']
     capture['output']['trajectory'][0]['air_f']+=1
@@ -99,9 +102,15 @@ def test_resealed_prediction_is_only_accepted_as_structure_and_fails_numerical_r
     capture['capture_sha256']=digest(capture,'capture_sha256')
     thermal.pop('thermal_id');thermal['thermal_id']=identity(thermal)
     changed.pop('preparation_id');changed['preparation_id']=identity(changed)
-    validate_original(changed,frozen,thermal_inputs=case[4])
+    with pytest.raises(ValueError,match='original thermal result handoff'):
+        validate_original(changed,frozen,thermal_inputs=case[4],store=case[1].store)
+    # Historical v1 records still distinguish structural acceptance from an
+    # explicit independent numerical audit; no fabricated handoff is granted.
+    from household.thermal_inputs import thermal_before_handoff
+    bare=thermal_before_handoff(thermal)
+    validate_thermal_preparation(bare,case[4])
     with pytest.raises(ValueError,match='thermal numerical replay differs'):
-        replay_original(changed,frozen,thermal_inputs=case[4],thermal_model=case[0][0])
+        replay_thermal_preparation(bare,case[4],model=case[0][0])
 
 
 def test_source_change_after_preparation_cannot_reuse_owned_result(case):

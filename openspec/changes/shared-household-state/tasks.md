@@ -1520,3 +1520,18 @@ Evidence, limitations and the retained failure are described in
   independent numerical replay/real process interruption. Establish sustained
   acquisition/numerical headroom and retention, then finish the complete original
   operational consolidation, learning, reporting and retirement requirements.
+
+- [x] Cold-qualify the fresh source-custody writer and observe a genuine private
+  PV/storage/weather publication. Diagnose the independently expired thermal
+  initial receipt; preserve its unavailable status and already-executed issue.
+- [x] Implement earliest-expiry thermal preparation and an actual immutable
+  internal domain handoff under the existing lock/bucket/quota. Preserve original
+  source expiry checks at handoff and first product-availability clocks through
+  later combined assembly; retain historical v1 numerical replay.
+- [x] Verify handoff/recovery, source-expiry/guards, coupled-domain and
+  original-record/energy/catalog behavior in bounded synthetic groups, retaining
+  initial failures. Record the new parent→result→input-capsule dependency edges.
+- [ ] Cold-package the domain handoff and qualify a genuinely complete fresh
+  combined publication, independent original numerical replay, real process kill
+  recovery and deployed UI parsing. Complete sustained resource/retention and
+  operational ownership migration plus all original revision-4 requirements.

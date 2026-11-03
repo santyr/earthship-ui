@@ -95,6 +95,10 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
         if thermal is not None:
             from .thermal_inputs import validate_thermal_preparation
             validate_thermal_preparation(thermal,thermal_inputs)
+            if thermal.get('handoff') is not None:
+                if store is None:raise ValueError('actual original thermal handoff store required')
+                from .weather_originals import read_thermal_result_handoff
+                read_thermal_result_handoff(store,thermal)
             if not clock(q['qualified_at'])<=clock(thermal['capture']['published_at'])<=clock(thermal['computed_at'])<=clock(value['prepared_at']):
                 raise ValueError('original thermal qualification/completion chronology differs')
     bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=snapshot,energy=energy,

@@ -149,3 +149,54 @@ include the previous hour; native derivation and completeness rules are intact.
 Initial fixture/diagnostic failures are retained in the evidence root. Broader
 preparation/recovery, fresh cold packaging, genuine publication/parity,
 interruption recovery and every complete revision-4 gate remain open.
+
+## Fresh source-custody package and thermal domain handoff
+
+Integration `75e9dca` and composition `32f0c25` contain the fresh-file custody
+repair. Evidence: `artifacts/shared-full-graph-fast-20261103T0055.local/`.
+The complete package has 3,091 files and a 50,114,560-byte archive. Original
+weather/PV/native constructors, decoder replay, 57 cold custody/intake cases and
+three cold coupled cases passed. The primary-source affected preparation groups
+also passed (12 energy/weather, nine thermal recovery, six thermal guards and
+three coupled cases). Source and cold groups overlap and are not added together.
+
+The genuine 01:00:15 UTC attempt retained inputs before issue and published a
+private PV/storage/weather bundle. Thermal was correctly withheld: its native
+kernel entered, then refused `current native origin receipt expired before
+publication`. The mass receipt expired at 01:00:47.545007 UTC and the air receipt
+at 01:00:55.409570 UTC. Thermal numerical entry occurred at 01:00:56.940516 UTC,
+after slower weather preparation. The performance repair therefore worked, but
+this run does not qualify a complete graph. Publication finished at
+01:01:10.735898 UTC. Do not recompute its already-executed weather/native issue.
+
+The follow-up source prepares the earliest-expiring thermal branch first and
+performs an actual durable internal domain handoff before its initial receipts
+expire. This is not an OpenHAB emission and does not claim the old Item transport
+ran. The existing original `_temperatures` publication check runs again using
+the real handoff clock before and after file retention/readback. A compact
+output original records numerical output and capture identity, referencing the
+already-retained input capsule rather than duplicating raw histories/weights.
+
+Thermal preparation v2 binds that immutable handoff receipt and file signature;
+historical v1 numerical records remain supported. The final ForecastBundle
+preserves the thermal product's actual first availability, computation, origin
+and expiry rather than relabelling them with the later combined commit. Weather
+and energy still have their own original completion clocks and source/model
+gates. Unknown-started opportunities still refuse recomputation. Parent→handoff
+→input-capsule archive edges retain the exact source ancestry; unclassified
+lifecycles remain conservatively retained by the existing planner.
+
+Targeted synthetic checks passed in groups of eleven handoff/recovery, seven
+guard/expiry and three coupled cases, with a separate 58-case original-record,
+energy and catalog group. Initial fixture binary-decoding and old tamper-test
+expectation failures are retained. A changed handed-off prediction now fails its
+original byte binding before replay; the historical v1 fixture still separately
+demonstrates that structural validation alone cannot establish numerical truth.
+Cold package, genuine complete publication, independent replay, real process
+interruption, source/numerical headroom, retention and all full-plan acceptance
+gates remain unproven for this follow-up until their own evidence exists.
+
+The private qualification harness must test actual independent-bundle contract
+fields: `weather_detail.available` plus a non-null weather view. Its old extra
+`component_status.weather` requirement describes the compatibility bundle, not
+the independent one. Preserve previous reports; correct only a new harness.

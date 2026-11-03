@@ -194,9 +194,9 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
     products=[];parents=[energy['receipt_sha256'],source['receipt_sha256']]
     feature=identity(dict(independent_energy_snapshot_id=energy_snapshot.snapshot_id))
     configuration=identity(dict(public_configuration=snapshot['config_revision'],energy_configuration=private['energy_configuration_sha256']))
-    def product(target,entity,scope,unit,kind,rows,domain,model,*,initial=None,assumptions=None,product_parents=None,product_feature=None,product_configuration=None):
+    def product(target,entity,scope,unit,kind,rows,domain,model,*,initial=None,assumptions=None,product_parents=None,product_feature=None,product_configuration=None,product_available_at=None):
         products.append(seal_product(dict(target=target,entity_id=entity,physical_scope=scope,unit=unit,temporal_kind=kind,
-            origin=origin,computed_at=times[domain],available_at=available_at,valid_until=expiry[domain].isoformat(),horizon_end=rows[-1]['end'] if rows else end,
+            origin=origin,computed_at=times[domain],available_at=available_at if product_available_at is None else product_available_at,valid_until=expiry[domain].isoformat(),horizon_end=rows[-1]['end'] if rows else end,
             input_snapshot_id=snapshot['snapshot_id'],scenario_id='baseline',parent_ids=parents if product_parents is None else product_parents,
             model_id=model,feature_set_id=feature if product_feature is None else product_feature,configuration_id=configuration if product_configuration is None else product_configuration,quality='conditional',reason=None,intervals=rows,
             uncertainty=dict(qualification='provisional',assumptions=assumptions or {}),initial_value=initial)))
@@ -229,9 +229,14 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
             raise ValueError('explicit independent thermal status required')
         statuses['thermal']={k:thermal_status[k] for k in ('available','reason')}
     if thermal is not None:
-        from .thermal_inputs import THERMAL_PREPARATION_FIELDS,THERMAL_PREPARATION_SCHEMA
+        from .thermal_inputs import THERMAL_PREPARATION_FIELDS,THERMAL_PREPARATION_SCHEMA,THERMAL_PREPARATION_SCHEMA_V2,thermal_before_handoff
         from native_thermal_forecast import digest as thermal_digest
-        if (set(thermal)!=THERMAL_PREPARATION_FIELDS or thermal['schema']!=THERMAL_PREPARATION_SCHEMA or
+        handed=thermal.get('schema')==THERMAL_PREPARATION_SCHEMA_V2
+        if handed:
+            from .weather_originals import validate_thermal_result_handoff
+            validate_thermal_result_handoff(thermal['handoff'],thermal_before_handoff(thermal))
+            if clock(thermal['handoff']['retained_at'])>available:raise ValueError('thermal handoff unavailable at root preparation')
+        if (set(thermal)!=(THERMAL_PREPARATION_FIELDS|({'handoff'} if handed else set())) or thermal['schema'] not in (THERMAL_PREPARATION_SCHEMA,THERMAL_PREPARATION_SCHEMA_V2) or
                 thermal['thermal_id']!=identity({k:v for k,v in thermal.items() if k!='thermal_id'}) or
                 thermal['automatic_actuation'] is not False or thermal['input_snapshot_id']!=snapshot['snapshot_id'] or
                 thermal['source_receipt_sha256']!=source['receipt_sha256']):
@@ -247,6 +252,7 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
             for row in body['trajectory']:
                 rows.append(dict(start=start,end=row['at'],value=row[field]));start=row['at']
             product(target,entity,'model_state','degF','point',rows,'thermal',body['artifact_sha256'],initial=body['initial'][field],
+                product_available_at=thermal['handoff']['retained_at'] if handed else None,
                 product_parents=[thermal['thermal_id'],thermal['inputs_id'],source['receipt_sha256']],
                 product_feature=identity(dict(thermal_inputs_id=thermal['inputs_id'])),
                 product_configuration=identity(dict(public_configuration=snapshot['config_revision'],runtime_sha256=body['runtime_sha256'],model_rule=body['model_rule'])))

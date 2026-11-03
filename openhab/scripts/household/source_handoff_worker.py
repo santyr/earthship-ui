@@ -288,6 +288,21 @@ class ForecastIntakePreparation:
             self._checkpoint=transition(store=self._store,phase='preparing',frozen=frozen,reference=reference,
                 runtime_manifest=self._runtime,clock_now=self.clock,guard=common.verify,maximum_store_bytes=self._maximum,
                 physical_state_id=self._physical_state_id)
+        # Thermal's measured initial state has the earliest original expiry.
+        # Deliver its immutable domain result before preparing slower siblings;
+        # later root assembly must preserve this first availability and clocks.
+        thermal=None
+        thermal_status=dict(attempted=thermal_inputs is not None,available=False,
+            reason='selected_thermal_inputs_unavailable' if thermal_inputs is None else 'selected_thermal_numerical_preparation_unavailable')
+        if thermal_inputs is not None:
+            try:
+                original_thermal=self._thermal_owner.prepare(thermal_inputs,qualified=qualified,common=common,weather=weather)
+                from .weather_originals import retain_thermal_result
+                thermal=retain_thermal_result(original_thermal,thermal_inputs,store=qualified._store,clock_now=self.clock,
+                    guard=common.verify,maximum_store_bytes=self._maximum if self._maximum is not None else 16*1024**2)
+            except (OSError,ValueError,ArithmeticError):
+                common.verify();self._thermal_owner.verify(thermal_inputs,guard=common.verify)
+            if thermal is not None:thermal_status.update(available=True,reason=None)
         source=data['handoff']['sources'];now=self.clock()
         private=bind_independent_energy_snapshot(source_receipt=source['power_receipt'],
             energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),
@@ -304,15 +319,6 @@ class ForecastIntakePreparation:
             except (ValueError,ArithmeticError):
                 common.verify();weather_owner.verify()
                 weather_prepared=None;weather_evidence=None
-        thermal=None
-        thermal_status=dict(attempted=thermal_inputs is not None,available=False,
-            reason='selected_thermal_inputs_unavailable' if thermal_inputs is None else 'selected_thermal_numerical_preparation_unavailable')
-        if thermal_inputs is not None:
-            try:thermal=self._thermal_owner.prepare(thermal_inputs,qualified=qualified,common=common,weather=weather)
-            except (ValueError,ArithmeticError):
-                # Original source/model/conditioning refusals remain fatal.
-                common.verify();self._thermal_owner.verify(thermal_inputs,guard=common.verify)
-            if thermal is not None:thermal_status.update(available=True,reason=None)
         common.verify();completed=self.clock().isoformat()
         view=None if weather_prepared is None else weather_prepared['weather']
         bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
