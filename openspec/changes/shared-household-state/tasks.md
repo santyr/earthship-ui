@@ -2213,3 +2213,12 @@ Scope, exact evidence and remaining gates:
 - [ ] Qualify the shared thermal scheduled path with an actual frozen package,
   add performance and retention consumers, and select it through the owned native
   family lifecycle; no new thermal production selection has occurred.
+
+- [x] Bind thermal pending origins and all retained score revisions to shared
+  archive roots, and inventory external raw-temperature query dependencies under
+  the existing native lock; expose this in the existing read-only audit CLI.
+- [x] Pass 18 thermal/energy retention tests, including no-write inventory,
+  missing/changed query refusal, old unindexed score protection and isolated
+  report output. This does not qualify global collection or native cleanup.
+- [ ] Freeze and qualify the scheduled thermal entry point with actual queries;
+  complete performance readers, native cleanup protection and owned deployment.

@@ -927,3 +927,34 @@ Remaining: actual frozen scheduled-path qualification, thermal performance and
 retention roots, owned family/retraining continuity, independent writer and
 consumer deployment, sustained capacity, paired rollback, and the full S/Q/G/H
 acceptance audit. The shared state goal remains active and incomplete.
+
+### Thermal consumer retention source integration (09:18 MST)
+
+Previous goal turn made source/test progress (0210852). The next missing consumer
+boundary is now implemented in `household/shared_thermal_retention.py` and the
+existing catalog/audit entry points. An explicit native serving configuration
+identifies the existing evidence directory and shared lock. Capture acquires
+that existing lock without creating it, reads the closed thermal index, inventories
+all immutable score revisions including old unindexed ones, and resolves their
+actual original thermal forecasts. Both state object and actual confirmation
+become transitive shared archive roots. Each score's original compressed native
+query files is separately hashed and inventoried as an external dependency.
+Config, lock, score/index directory, individual files, query signatures and the
+shared catalog are revalidated. The inventory is bounded and read-only.
+
+The audit CLI accepts `--shared-thermal-config` in explicit retention mode and
+writes `SHARED_THERMAL_ROOTS.json` only into an isolated report namespace. Thermal,
+energy and analytics roots merge without claiming that all consumers are known.
+The proof explicitly reports numerical replay false and external query collection
+unauthorized. This is dependency inventory, not an accuracy/skill assertion or
+permission to delete native query files. Production cleanup selection remains
+unmodified and native cleanup integration remains a rollout gate.
+
+Managed retention tests: 18 passed in 64.95 seconds, 256/768 MiB, 24 tasks,
+90-second envelope, supported Python 3.12. Tests include actual synthetic forecast
+and query custody, pending roots, old unindexed score preservation, source mutation
+refusal, absent-lock refusal without creation, existing energy roots, read-only
+behavior and CLI report isolation. Frozen actual entry-point qualification is
+next; no production selection or new query is claimed by these tests.
+Existing catalog/analytics audit regression tests also passed: 15 in 0.80 seconds.
+Strict OpenSpec validation passed before the source freeze.

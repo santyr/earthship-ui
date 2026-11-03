@@ -12,6 +12,7 @@ def main(argv=None):
     p.add_argument('--producer-revision');p.add_argument('--current-selected',action='store_true');p.add_argument('--shadow-store',type=Path)
     p.add_argument('--retention-store',type=Path)
     p.add_argument('--shared-score-owner',type=Path)
+    p.add_argument('--shared-thermal-config',type=Path)
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
     p.add_argument('--analytics-row-id',type=int,action='append')
     p.add_argument('--retention-report-dir',type=Path)
@@ -32,10 +33,20 @@ def main(argv=None):
             from household.shared_energy_retention import capture as capture_scores,revalidate as revalidate_scores
             score_proof=capture_scores(a.shared_score_owner,catalog=catalog,now=now)
             roots=score_proof['roots']
+        thermal_proof=None
+        if a.shared_thermal_config is not None:
+            from household.shared_thermal_retention import capture as capture_thermal,revalidate as revalidate_thermal
+            thermal_proof=capture_thermal(a.shared_thermal_config,catalog=catalog,now=now)
+            roots={} if roots is None else {k:list(v) for k,v in roots.items()}
+            for kind,values in thermal_proof['roots'].items():roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
         plan=protected_plan(catalog,now=now,consumer_roots=roots) if binding is None else protected_analytics_plan(catalog,binding,now=now,consumer_roots=roots)
         if score_proof is not None:
             revalidate_scores(score_proof,catalog=catalog)
             plan['shared_score_consumer_proof_id']=score_proof['proof_id']
+            plan.pop('plan_id');plan['plan_id']=identity(plan)
+        if thermal_proof is not None:
+            revalidate_thermal(thermal_proof,catalog=catalog)
+            plan['shared_thermal_consumer_proof_id']=thermal_proof['proof_id']
             plan.pop('plan_id');plan['plan_id']=identity(plan)
         if a.retention_report_dir:
             report=a.retention_report_dir.absolute();store=a.retention_store.absolute();live=Path.home()/'.local/state/household-intel'
@@ -44,16 +55,23 @@ def main(argv=None):
             if a.shared_score_owner is not None:
                 owner=a.shared_score_owner.absolute()
                 if report==owner or owner in report.parents or report in owner.parents:raise ValueError('audit reports must be isolated from the scorer owner')
+            if thermal_proof is not None:
+                owner=Path(thermal_proof['owner_store'])
+                protected=[owner,Path(thermal_proof['config_path']).parent,Path(thermal_proof['shared_lock']).parent]
+                protected.extend(Path(name).parent for name in thermal_proof['external_query_files'])
+                if any(report==path or path in report.parents or report in path.parents for path in protected):
+                    raise ValueError('audit report must be isolated from thermal evidence')
             report.mkdir(mode=0o700)
-            for name,value in [('CATALOG.json',catalog),('PLAN.json',plan),*([('ANALYTICS_BINDING.json',binding)] if binding is not None else []),*([('SHARED_SCORE_ROOTS.json',score_proof)] if score_proof is not None else [])]:
+            for name,value in [('CATALOG.json',catalog),('PLAN.json',plan),*([('ANALYTICS_BINDING.json',binding)] if binding is not None else []),*([('SHARED_SCORE_ROOTS.json',score_proof)] if score_proof is not None else []),*([('SHARED_THERMAL_ROOTS.json',thermal_proof)] if thermal_proof is not None else [])]:
                 with (report/name).open('xb') as stream:stream.write(canonical(value))
-        print(json.dumps(dict(schema='earthship-state-retention-audit/v1' if score_proof is None else 'earthship-state-retention-audit/v2',assessed_at=now,catalog_id=catalog['catalog_id'],objects=len(catalog['objects']),bytes=catalog['total_bytes'],
+        print(json.dumps(dict(schema='earthship-state-retention-audit/v3' if thermal_proof is not None else 'earthship-state-retention-audit/v1' if score_proof is None else 'earthship-state-retention-audit/v2',assessed_at=now,catalog_id=catalog['catalog_id'],objects=len(catalog['objects']),bytes=catalog['total_bytes'],
             plan_id=plan['plan_id'],analytics_binding_id=None if binding is None else binding['binding_id'],analytics_snapshot_at=None if binding is None else binding['snapshot_at'],
             analytics_rows=0 if binding is None else len(binding['selected_rows']),analytics_snapshot_claims_complete=False if binding is None else binding['snapshot_claims_complete'],
             **({} if score_proof is None else dict(shared_score_proof_id=score_proof['proof_id'],shared_score_indexed_origins=score_proof['indexed_origins'],shared_score_retained_revisions=score_proof['retained_score_revisions'],global_consumer_inventory_qualified=False)),
+            **({} if thermal_proof is None else dict(shared_thermal_proof_id=thermal_proof['proof_id'],shared_thermal_indexed_origins=thermal_proof['indexed_origins'],shared_thermal_retained_revisions=thermal_proof['retained_score_revisions'],shared_thermal_query_files=len(thermal_proof['external_query_files']),global_thermal_consumer_inventory_qualified=False)),
             collection_candidates=len(plan['collection_candidates']),execution_authorized=False,live_database_inventory_qualified=False,production_changed=False,automatic_actuation=False)))
         return 0
-    if any([a.analytics_snapshot,a.analytics_snapshot_sha256,a.analytics_row_id,a.retention_report_dir,a.shared_score_owner]):p.error('retention options require an explicit retention store')
+    if any([a.analytics_snapshot,a.analytics_snapshot_sha256,a.analytics_row_id,a.retention_report_dir,a.shared_score_owner,a.shared_thermal_config]):p.error('retention options require an explicit retention store')
     if not a.producer_revision or not a.shadow_store:p.error('shadow rehearsal requires producer revision and isolated shadow store')
     from household.state_cycle import assemble_cycle_state
     from household.state_publication import publish_household_state,read_current
