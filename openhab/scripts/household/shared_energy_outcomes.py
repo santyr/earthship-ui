@@ -19,6 +19,7 @@ FIELDS={'schema','inputs','runtime_manifest','output','receipt_sha256'}
 def runtime_manifest():
     root=Path(__file__).resolve().parents[1]
     names=('household/shared_energy_outcomes.py','household/shared_energy_origin.py','household/state_confirmation.py',
+        'household/shared_energy_schedule.py','household_calibrated_score.py',
         'household/codec.py','household/state_fields.py','household/state_contracts.py','household/forecast_contracts.py',
         'household/forecast_views.py','household/forecast_originals.py','household/weather_originals.py',
         'household/state_publication.py','household/state_storage.py','household/control_contracts.py','household/evidence.py',

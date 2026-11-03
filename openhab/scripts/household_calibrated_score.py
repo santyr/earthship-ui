@@ -107,7 +107,9 @@ def _read_sample(store,ref):
     return value
 
 
-def run(*,state,view,multiday_candidates=False,clock=lambda:datetime.now(timezone.utc)):
+def run(*,state,view,multiday_candidates=False,shared_state_store=None,clock=lambda:datetime.now(timezone.utc)):
+    if shared_state_store is not None:
+        return _run_shared(state=state,shared_store=shared_state_store,multiday_candidates=multiday_candidates,clock=clock)
     from household_cycle_pressure import PublicationHeadroom
     from household_forecast_score import read_score_dispatch
     if type(multiday_candidates) is not bool:raise ValueError('explicit candidate outcome mode required')
@@ -243,10 +245,39 @@ def _candidate_work(*,state,clock,guard,deadline,source_reads):
                 reserve=lambda size:capacity(state,size,guard=guard),connect=connect,capture_hour=capture_hour,fetch_endpoint=fetch_endpoint,collect_configuration=collect_configuration)
         except Exception as error:return {'status':'deferred_candidate_outcome','reason':type(error).__name__,'automatic_actuation':False}
 
+def _run_shared(*,state,shared_store,multiday_candidates,clock):
+    from household.shared_energy_schedule import run as shared_schedule
+    from household_cycle_pressure import PublicationHeadroom
+    from component_household_worker import capacity
+    from household_capture import _connection
+    from household_battery_source import fetch_endpoint
+    from household_ac_load_window import capture_hour
+    if type(multiday_candidates) is not bool:raise ValueError('explicit candidate outcome mode required')
+    deadline=time.monotonic()+75;pressure=PublicationHeadroom()
+    def guard():
+        pressure.check()
+        if time.monotonic()>deadline:raise TimeoutError('shared outcome deadline elapsed')
+    def remaining():
+        guard();left=min(12.,deadline-time.monotonic()-10.)
+        if left<1:raise TimeoutError('shared outcome source opportunity elapsed')
+        return left
+    connect=None
+    def connection(**kwargs):
+        nonlocal connect
+        if connect is None:connect=_connection(str(Path.home()/'.config/hex/energy-power-reader.jdbc'),'energy_power_reader')
+        return connect(**kwargs)
+    result=shared_schedule(owner_store=state,shared_store=shared_store,clock_now=clock,guard=guard,
+        reserve=lambda size:capacity(state,size,guard=guard),
+        hour_reader=lambda **kw:capture_hour(connect=connection,clock=clock,remaining=remaining,**kw),
+        endpoint_reader=lambda **kw:fetch_endpoint(lambda:connection(remaining=remaining),remaining=remaining,clock=clock,**kw))
+    if multiday_candidates:result['multiday_candidates']=_candidate_work(state=state,clock=clock,guard=guard,deadline=deadline,source_reads=result['source_queries'])
+    return result
+
+
 def main(argv=None):
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy');p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-performance.json');p.add_argument('--multiday-candidates',action='store_true');a=p.parse_args(argv);os.umask(0o077)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy');p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-performance.json');p.add_argument('--multiday-candidates',action='store_true');p.add_argument('--shared-state-store',type=Path);a=p.parse_args(argv);os.umask(0o077)
     try:
-        result=run(state=a.state,view=a.view,multiday_candidates=a.multiday_candidates);save(a.state/'last-score-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()));print(json.dumps(result),flush=True);return 0
+        result=run(state=a.state,view=a.view,multiday_candidates=a.multiday_candidates,shared_state_store=a.shared_state_store);save(a.state/'last-score-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()));print(json.dumps(result),flush=True);return 0
     except Exception as error:
         directory(a.state);save(a.state/'last-score-error.json',dict(at=datetime.now(timezone.utc).isoformat(),reason=type(error).__name__,traceback=traceback.format_exc()[-8192:]));print(json.dumps(dict(status='calibrated_outcomes_unavailable',reason=type(error).__name__,automatic_actuation=False)),flush=True);return 1
 
