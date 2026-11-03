@@ -415,10 +415,12 @@ class ForecastIntakePreparation:
             if extension is not None:extension_status=dict(available=True,reason=None)
         common.verify();completed=self.clock().isoformat()
         view=None if weather_prepared is None else weather_prepared['weather']
+        from .state_cycle import THERMAL_FORCING_PROJECTION
+        projection_contract=THERMAL_FORCING_PROJECTION if data['schema']=='earthship-frozen-forecast-intake/v3' else None
         bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
             available_at=completed,weather_view=view,thermal=thermal,
             thermal_status=thermal_status if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3') else None,
-            extended_pv=extension,extended_pv_status=extension_status)
+            extended_pv=extension,extended_pv_status=extension_status,projection_contract=projection_contract)
         value=dict(schema='earthship-independent-forecast-preparation/v1',inputs_id=data['inputs_id'],input_retention=reference,
             runtime_manifest=self._runtime,
             source_qualification=qualified.evidence(),prepared_at=completed,energy_snapshot=private.to_dict(),energy=energy,
@@ -429,7 +431,7 @@ class ForecastIntakePreparation:
         if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3'):
             value.update(schema='earthship-independent-forecast-preparation/v2',thermal=thermal,thermal_status=thermal_status)
         if data['schema']=='earthship-frozen-forecast-intake/v3':
-            value.update(schema='earthship-independent-forecast-preparation/v3',extended_pv=extension,extended_pv_status=extension_status)
+            value.update(schema='earthship-independent-forecast-preparation/v4',extended_pv=extension,extended_pv_status=extension_status,projection_contract=projection_contract)
         value['preparation_id']=identity(value);common.verify()
         self._prepared=loads(canonical(value));self._bundle=bundle;self._weather_evidence=weather_evidence
         return self.prepared
