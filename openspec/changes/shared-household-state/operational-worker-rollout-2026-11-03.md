@@ -298,3 +298,89 @@ not numerical reexecution or a forecast reissue. Evidence is retained in
 `artifacts/shared-forcing-products-20261103.local/`. Cold actual-worker nine-product
 publication, original replay, production selection and the full remaining gates
 are still required.
+
+Cold integration `328b7c0` contains signed application `8373f06` and only the
+unchanged historical weather-admission timer metadata. The original eight-model
+weather constructor passed; the fitted PV artifact and live profile bytes remain
+unchanged. The private profile changes only its runtime digest. All 74 additional
+frozen-weather/custody/catalog checks passed in 86.36 seconds under the unchanged
+90-second bound.
+
+The actual 12:50 and 12:55 opportunities completed both CLI phases and published
+the five energy products plus full weather detail, original inputs and unselected
+72-hour candidates. Both strict nine-product gates failed and remain retained.
+At 12:50 the passive trace records `current native origin receipt expired before
+publication`, before any thermal rollout. Its original mass receipt expires at
+12:50:25.486194 UTC. At 12:55 a thermal rollout returned at 12:55:35.054921 UTC,
+after the original mass receipt's 12:55:30.622013 expiry; its subsequent handoff
+was unavailable. No handoff exception was observed in that invocation, so the
+expired receipt supports but does not independently prove that handoff's exact
+refusal path. Additional passive handoff tracing is prepared for the next fresh
+opportunity. Source expiry and the strict full-product gate are not relaxed.
+
+## Actual numerical SIGKILL and unknown-outcome recovery
+
+The same immutable application package ran a separate real 13:00 opportunity in
+private stores, using actual native selection and unchanged two-phase limits.
+Capture completed at 13:00:14.126593 UTC with no numerical calls. A test-only
+local interpreter-entry observer durably recorded the actual `preparing`
+checkpoint and confirmed physical root after ten original weather-prediction
+entries, then sent SIGKILL to its own numerical worker at 13:00:27.460662 UTC.
+The preparation process terminated with launcher result 247. This is an actual
+OS interruption, not an injected Python exception or a private-function fixture.
+
+A separate ordinary invocation then returned exit 0 at approximately 13:00:39
+UTC. Its positive controls passed, zero numerical kernels executed, and the
+observed preparation exception was `prior numerical execution outcome unknown;
+recomputation refused`. The exact original preparing checkpoint and confirmed
+physical state remain selected in that private store; no forecast was published.
+All scientific archive bytes survived unchanged. Only the handled operational
+ready signal was removed. The strict verifier passed. Evidence is in
+`artifacts/shared-worker-interruption-20261103.local/genuine-kill-1300/` and
+`recovery-verification.log`. This closes the named unknown-started interruption
+case, not every interruption boundary, paired live rollback or full-plan gate.
+
+The normal learner's four retained measurement parts also pass the actual
+selected source's context and input-assembly functions under the existing
+256-MiB/24-task/20-percent-CPU collection envelope. A fresh private assembly
+receipt is retained in `shared-worker-interruption-20261103.local/` as
+`NORMAL_ASSEMBLY_DIAGNOSTIC.json`. Fitting, installation, activation and a normal
+retry were not started. This proves current input readability/assembly only;
+the earlier normal workflow failure and next scheduled refresh remain separate
+unresolved operational evidence.
+
+
+## Genuine nine-product qualification
+
+The unchanged cold package's actual 13:05 opportunity completed both CLI phases.
+All nine legacy product targets are available, including both exact 288-step
+selected forcing arrays. Original thermal computation/handoff clocks and common
+weather parents are preserved. The passive monitor records one thermal rollout,
+720 weather point predictions and no observed preparation/handoff exceptions.
+The exact 24-hour native PV prefix is unchanged; 499 PV intervals extend through
+November 13 07:00 UTC. Original-snapshot thermal advice is retained and confirmed,
+and the unselected 72-hour candidate passes its original parity and replay checks.
+
+State `ef0e181ae3a96eb51d12201a5b3c2573cdf9bce473158bf5d3af51315853ea62`
+contains bundle
+`e54568ac96328f1b85108f83b0af26d0fd5896fab536ae4879bc4fd449c36f52`.
+Declared publication is 13:06:08.961491 UTC; actual observed publication return is
+13:06:20.314904, and the actual CLI returns at 13:06:26.124115, before the original
+13:06:27.185296 source deadline. The remaining margin is narrow and is not a
+sustained-capacity qualification. The strict whole-worker verifier passes.
+
+Independent cold numerical replay passes in 31.86 seconds with an independent
+cache, identical values, original completion clocks and all store bytes preserved.
+The actual selected UI parser accepts the 436,456-byte nine-product private root.
+The first UI harness invocation mistakenly applied the existing 24-point thermal
+assertion to the new 288-point forcing products. Its failed log remains intact;
+the corrected harness checks each product's actual declared resolution and passes.
+No deployed application/parser change or UI redirection was needed.
+
+The application source is signed `8373f06`; cold integration is `328b7c0`.
+Evidence remains in `artifacts/shared-forcing-products-20261103.local/`, including
+all three actual slots, failed strict gates, exact original readback, full replay,
+actual deployed-parser acceptance and constructor/profile/source test records.
+Production writer/trigger/projection/scorer migration, further recovery boundaries,
+normal retraining, sustainable retention/external roots, paired rollback,
+H01–H06 artifacts and all remaining full-plan requirements are still open.
