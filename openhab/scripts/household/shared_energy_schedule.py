@@ -85,7 +85,7 @@ def read_score(store,row):
     return score
 
 
-def run(*,owner_store,shared_store,clock_now,guard,reserve,hour_reader,endpoint_reader):
+def run(*,owner_store,shared_store,clock_now,guard,reserve,hour_reader,endpoint_reader,view=None):
     """Callbacks retain the owner's read-only source and resource contracts."""
     owner_store=directory(Path(owner_store));outcomes=directory(owner_store/'outcomes')
     shared_store=Path(shared_store);require_private_directory(shared_store)
@@ -138,10 +138,28 @@ def run(*,owner_store,shared_store,clock_now,guard,reserve,hour_reader,endpoint_
                     pending.append(clock(p['target_at'])+timedelta(minutes=5))
             retry=None if not pending else max(min(pending),clock_now()+timedelta(minutes=15) if deferred else clock_now())
             row.update(score_file_sha256=pin,retry_after=None if retry is None else retry.isoformat());scored=row['state_id']
+        report=None
+        if view is not None and rows:
+            from .shared_energy_performance import performance,SCHEMA as REPORT_SCHEMA
+            latest=max(rows.values(),key=lambda r:clock(r['issued_at']))
+            report_source=read_shared_energy_origin(shared_store,latest['state_id'],guard=guard)
+            if report_source['origin_id']!=latest['origin_id']:raise ValueError('shared report origin changed')
+            report=performance(rows.values(),source=report_source,read_score=lambda row:read_score(outcomes,row),
+                generated_at=clock_now(),guard=guard)
+            view=Path(view);directory(view.parent)
+            try:old=loads(read_private_file(view,32768)[0])
+            except FileNotFoundError:old=None
+            if old is not None and old.get('schema') not in (
+                    'earthship-household-calibrated-energy-performance/v1','earthship-household-calibrated-energy-performance/v2',
+                    'earthship-household-calibrated-energy-performance/v3',REPORT_SCHEMA):
+                raise ValueError('performance view belongs to another producer')
         index['origins']=rows;raw=canonical(index)
         if len(raw)>INDEX_MAX:raise ValueError('bounded shared index bytes required')
-        guard();reserve(2*len(raw)+16384);guard();save(index_path,index)
+        guard();reserve(2*(len(raw)+(0 if report is None else len(canonical(report))))+16384);guard();save(index_path,index)
         if read_private_file(index_path,INDEX_MAX)[0]!=raw:raise ValueError('shared index readback differs')
-        return dict(status='shared_energy_outcomes_retained',forecast_population=POPULATION,sampling_policy=POLICY,
+        if report is not None:
+            guard();save(view,report)
+            if read_private_file(view,32768)[0]!=canonical(report):raise ValueError('shared performance readback differs')
+        return dict(performance_published=report is not None,status='shared_energy_outcomes_retained',forecast_population=POPULATION,sampling_policy=POLICY,
             sampled_origins=len(rows),selected_state_id=selected,scored_state_id=scored,source_queries=queries,
             deferred_source_reasons=deferred,automatic_actuation=False)
