@@ -1520,6 +1520,26 @@ Evidence, limitations and the retained failure are described in
 See `operational-common-capture-2026-11-03.md`. The entry point is source work;
 no operational selection, model admission or equipment action is implied.
 
+- [x] Pass final driver deadline/reply checks and 66 checks in the actual native
+  source context, with original producer-only fixtures; verify the 16 point
+  cases separately in integration and retain all initial failures.
+- [x] Prepare an unselected same-model 479/480-source stage and its original
+  family/interpreter metadata, preserving protected/scientific bytes, model,
+  receipt, configuration, historical scoring stages and live selections.
+- [x] Observe the actual selected-stage physical-only CLI reuse genuine earlier
+  points, retain late inverter validity at issue, exit 0 within ten seconds and
+  make zero forecast/publication/temperature-query calls with a positive control.
+- [x] Diagnose the original harness's file-backed-handle error using immutable
+  original bytes; preserve its refusal and the later missing-interpreter refusal.
+  Independently replay the actual receipt through all 71 original source pins
+  after family preparation, with no reacquisition, changed clocks/files or live
+  replay grant. Retain machine-readable qualification and original evidence.
+- [ ] Wire the full qualified raw acquisition/preparation into the operational
+  coordinator, preserve automatic source/model selection and all original gates,
+  qualify normal execution, projections, horizon/scenario/advice/learning/retention
+  behavior and rollback, retire duplicate numerical producers, and satisfy every
+  remaining original acceptance criterion.
+
 - [x] Reproduce missing numeric deadline propagation through the actual segmented
   builder; retain the failing regression and implement the original source/issue
   budget in the common thermal adapter. Pass eighteen preparation/replay/recovery

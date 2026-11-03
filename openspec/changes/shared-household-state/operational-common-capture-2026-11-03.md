@@ -46,3 +46,59 @@ existing coordinator, and qualify its actual execution/rollback before retiring
 duplicate numerical producers. No permanent forecast service/timer or producer
 registry entry is added by this source change. All original horizons, consumers,
 learning, retention, monitoring and retirement gates remain required.
+
+## Unselected native stage and genuine entry-point qualification
+
+Primary source `b8575cf` was reconciled onto the existing native source authority
+as signed source `f1ea6c67968ed2e9bcac585ce4d15eef498fc175`. Only the two existing
+runtime files and their tests changed in that focused worktree. The final
+producer-context suite passed 66 checks, including deadline consumption and
+reply bounds. The packet fixture now uses original producer source fixtures,
+so it does not depend on integration-only modules; the first focused attempt's
+missing-fixture failure is retained. Its 16 cases also passed in integration.
+Strict OpenSpec validation passed.
+
+The existing staging workflow prepared a 479-source stage under the original
+480 bound, preserving all protected and native scientific sources, fitted
+artifact, model receipt, configuration bytes and 47 historical scoring stages.
+Deployment pin is
+`f53affa30abd66874fe633fa17f585c1c05aeabb0e7468c041f36e29c4d9241e`.
+Original same-model family/interpreter metadata was prepared separately. Neither
+source family nor service was selected or activated, and the numerical producer
+registry was unchanged.
+
+At the actual November 3 03:10:15 UTC opportunity, one original current-point
+query was captured at 03:09:57.082984. The genuine staged driver CLI reused
+those raw point packets and completed at 03:09:59.189456, exit 0. Driver work
+took 1.535898 seconds within its original ten-second allowance; the enclosing
+CLI observer took 1.548504 seconds. Local code-entry monitoring observed zero
+native numerical, forecast publication, shared-temperature query and legacy
+temperature query calls during the CLI, with one positive control. The original
+inverter evidence expired at 03:10:23.374, after issue. The physical handoff was
+sealed at its actual 03:09:59.234668 clock, before issue.
+
+The first acquisition harness confused a retained file-backed handle, whose
+in-memory chunk list is intentionally empty, with an in-memory source. It
+refused before entering the CLI. Correct original-file decoding replayed that
+retained query exactly without another acquisition or changed bytes. The fresh
+03:10 attempt then passed the actual CLI, but its subsequent replay correctly
+refused missing pinned-interpreter family metadata. After preparing that original
+metadata, a separate retrospective replay verified all 71 original physical
+runtime sources and the exact receipt at 03:12:25.965689 in 8.877745 seconds.
+Every original attempt file stayed byte-identical. This explicit retrospective
+receipt has no live handoff grant and does not renew its expired clocks. Neither
+refusal was weakened or retroactively relabelled as a successful live replay.
+
+Evidence is `artifacts/shared-physical-driver-20261103T0300.local/`, including
+original failed attempts, `RETAINED_QUERY_REPLAY.json`, `FAMILY_REPORT.json`,
+the actual source/CLI originals in `genuine-0310/`, and
+`GENUINE_CLI_QUALIFICATION.json`. A copy of the last report is retained at
+`reports/shared-household-state/PHYSICAL_CAPTURE_ENTRY_QUALIFICATION.json`.
+
+This qualifies the existing physical entry point and retrospective decoder
+custody. It does not select a producer, establish another full raw-history graph
+or wire the operational common coordinator. The next required implementation
+must replace that coordinator's completed-native-prediction dependency with its
+common raw capture, preserve normal retraining/selection and publication gates,
+qualify ordinary operation/rollback and retire duplicate numerical producers.
+All original revision-4 requirements remain the objective.

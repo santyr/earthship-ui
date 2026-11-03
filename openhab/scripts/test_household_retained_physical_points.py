@@ -23,14 +23,16 @@ def test_actual_collector_reuses_original_points_without_temperature_query(tmp_p
     def forbidden(**kw):pytest.fail('late physical acquisition queried native history')
     collector.native=forbidden
     cutoff=now-timedelta(seconds=20)
-    from test_household_shared_thermal_collection import backend_fixture
-    from household.source_handoff_worker import collect_common_thermal
-    early=tmp_path/'early';early.mkdir()
-    epochs={role:collector.phases[stream] for role,(stream,_,_) in STREAMS.items()}
-    adapter,backend,_,_=backend_fixture(early,monkeypatch,at=cutoff,epochs=epochs)
-    retained=collect_common_thermal(native_backend=backend,issue=adapter.issue,known_at=cutoff,
-        remaining=lambda:6.,guard=lambda:None)
-    path=tmp_path/'earlier-points.json';path.write_bytes(retained.packets);path.chmod(0o600)
+    import test_weather_temperature_source_segments as fixture
+    contexts={role:dict(stream=stream,policy=collector.policies[stream],sensor_epoch=collector.phases[stream])
+        for role,(stream,_,_) in STREAMS.items()}
+    monkeypatch.setattr(fixture,'contexts',lambda:contexts)
+    def measured(document):
+        for record in document['records'].values():record['temperatureF']=65
+    row=fixture.envelope(cutoff,damage=measured)
+    packets={role:build_temperature_source(rows=[(cutoff,row)],targets=[cutoff],assessed_at=cutoff,**context)
+        for role,context in contexts.items()}
+    path=tmp_path/'earlier-points.json';path.write_bytes(canonical(packets));path.chmod(0o600)
     raw=path.read_bytes()
     result=sources.collect_retained_physical_points(collector=collector,points_path=path,
         issue=now+timedelta(seconds=8),remaining=lambda:6.,guard=lambda:None)
