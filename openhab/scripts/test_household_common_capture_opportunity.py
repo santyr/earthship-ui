@@ -79,6 +79,9 @@ def case(tmp_path,monkeypatch):
         def adopt(self,value,**kw):assert value==(frozen,reference,None);events.append('adopt')
         def retain_capture(self,**kw):kw['guard']();events.append('checkpoint')
     monkeypatch.setattr(api,'ForecastIntakePreparation',Session)
+    def owners(**kw):
+        kw['guard']();events.append('owners');return object()
+    monkeypatch.setattr(api,'select_capture_inputs',owners)
     monkeypatch.setattr(forecasts,'_numeric',lambda *a,**kw:pytest.fail('capture ran a forecast'))
     args=dict(selected={'stage':str(stage),'deployment_sha256':'f'*64},profile_path=tmp_path/'profile.json',profile_sha256='b'*64,
         weather_config=None,conditioning_selection=None,producer_revision='b'*40,store=tmp_path/'shared',handoff_store=tmp_path/'handoff',
@@ -90,7 +93,7 @@ def test_capture_phase_detaches_original_budget_and_retains_only_inputs(case):
     result=case.api.capture_common_opportunity(**case.args)
     assert result['status']=='common_forecast_inputs_captured' and result['models_executed'] is False
     assert result['production_states_written'] is False and result['input_retention']=={'original':'retention'}
-    assert case.events==['lock','unlock','physical','handoff','lease','capture','adopt','checkpoint','unlease']
+    assert case.events==['owners','lock','unlock','physical','handoff','lease','capture','adopt','checkpoint','unlease']
     assert case.backend.calls==1 and not (case.args['store']/'current.json').exists()
 
 
