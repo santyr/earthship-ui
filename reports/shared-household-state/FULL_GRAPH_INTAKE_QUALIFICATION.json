@@ -1,92 +1,377 @@
 {
-  "schema": "earthship-complete-private-graph-qualification/v1",
-  "checked_at": "2026-11-03T02:12:24.270Z",
-  "source_revision": "e7e9795c7fd97e43d92907ac015ba706172e3d79",
-  "integration_revision": "df27ad8ce1edc7dbb5eb2cd9c3ea780b9505a21a",
-  "package_files": 3092,
-  "state_id": "0b3984e1ca57a856886494b9232caf35b3bcdbd9debeec29d43d2f29150fd166",
-  "origin": "2026-11-03T01:40:15+00:00",
-  "source_inputs_id": "b07741bc5f60ade63cee7b16fd3265302d95f140b9a3be7aa7ab61a23012cebe",
-  "original_constructors": {
-    "weather": true,
-    "pv": true,
-    "native": true
-  },
-  "native_artifact_sha256": "fd31c55620427315286ce1fcf4fad7b6f286efe77d9c9e54477dd1e92edc2c7f",
-  "native_runtime_sha256": "88cb3fb10ea74643ae9f00248ba58b830bd3e9eb9008683c45a4232551f1388b",
-  "pv_model_file_sha256": "05b611406b1c4043f437084699e89bdc2c9114bb4d6fe5efe12b413fb3ac4224",
-  "original_model_bytes_and_gates_preserved": true,
-  "preissue_retention_at": "2026-11-03T01:40:09.509129+00:00",
-  "shared_history_queries": 1,
-  "legacy_point_queries": 0,
-  "capture_native_forecast_calls": 0,
-  "production_native_forecast_calls": 1,
-  "early_capture_seconds": 9.923441063961945,
-  "early_capture_allowance_seconds": 10,
-  "late_capture_seconds": 1.6174404410412535,
-  "consumer_seconds": 62.64773544296622,
-  "thermal_computed_at": "2026-11-03T01:40:32.273526+00:00",
-  "thermal_first_available_at": "2026-11-03T01:40:32.377427+00:00",
-  "thermal_initial_valid_until": {
-    "air": "2026-11-03T01:40:55.098167+00:00",
-    "mass": "2026-11-03T01:41:27.600980+00:00",
-    "outdoor": "2026-11-03T01:41:15.024797+00:00"
-  },
-  "thermal_product_valid_until": "2026-11-03T01:55:15+00:00",
-  "component_status": {
-    "forecast_original": {
-      "available": true,
-      "reason": null
+  "schema": "earthship-complete-private-graph-qualification/v2",
+  "checked_at": "2026-11-03T02:46:16.181Z",
+  "source_revision": "1a364b1ca7571a4fa7e2fa3b0b3ce1435666c05c",
+  "integration_revision": "9b17923a47330851976d3a270d0a27aa82814596",
+  "cases": [
+    {
+      "origin": "2026-11-03T02:40:15+00:00",
+      "state_id": "eaa5c0691427af01def092f0dbfa5124bac48a6007b4e619c6230e1b864c1863",
+      "bundle_id": "a280a979f1809bafaf03a03fe8dc15f631c44451d423a3bfc9d8613076726c46",
+      "early_capture_seconds": 4.387856544111855,
+      "late_capture_seconds": 1.6119546410627663,
+      "preissue_retention_at": "2026-11-03T02:40:09.543467+00:00",
+      "source_inputs_id": "3b52c51de265eb77317a6b7396ea254a471260fa1744024efd75410745d42b1f",
+      "thermal_first_available_at": "2026-11-03T02:40:25.828299+00:00",
+      "root_declared_published_at": "2026-11-03T02:41:10.134908+00:00",
+      "component_status": {
+        "forecast_original": {
+          "available": true,
+          "reason": null
+        },
+        "load": {
+          "available": true,
+          "reason": null
+        },
+        "pv": {
+          "available": true,
+          "reason": null
+        },
+        "storage": {
+          "available": true,
+          "reason": null
+        },
+        "thermal": {
+          "available": true,
+          "reason": null
+        },
+        "weather_detail": {
+          "available": true,
+          "reason": null
+        }
+      },
+      "native_forecast_calls": 1,
+      "capture_native_forecast_calls": 0
     },
-    "load": {
-      "available": true,
-      "reason": null
-    },
-    "pv": {
-      "available": true,
-      "reason": null
-    },
-    "storage": {
-      "available": true,
-      "reason": null
-    },
-    "thermal": {
-      "available": true,
-      "reason": null
-    },
-    "weather_detail": {
-      "available": true,
-      "reason": null
+    {
+      "origin": "2026-11-03T02:45:15+00:00",
+      "state_id": "8bf37b8f1d7515ea3d05d42309f9ca2376a93128aaccc9c4a9dc37fc4b8815b4",
+      "bundle_id": "4e249b9ff69623bb0ebfab6b4f6037b07064d7494596ac18d9c92a73cdc143c5",
+      "early_capture_seconds": 4.365484784008004,
+      "late_capture_seconds": 1.628125533927232,
+      "preissue_retention_at": "2026-11-03T02:45:09.659494+00:00",
+      "source_inputs_id": "8f581e7fdbceac0d3f677a71844be925e5f79353f78c98f5d20c35e4a6ebdbd8",
+      "thermal_first_available_at": "2026-11-03T02:45:26.031638+00:00",
+      "root_declared_published_at": "2026-11-03T02:45:52.077738+00:00",
+      "component_status": {
+        "forecast_original": {
+          "available": true,
+          "reason": null
+        },
+        "load": {
+          "available": true,
+          "reason": null
+        },
+        "pv": {
+          "available": true,
+          "reason": null
+        },
+        "storage": {
+          "available": true,
+          "reason": null
+        },
+        "thermal": {
+          "available": true,
+          "reason": null
+        },
+        "weather_detail": {
+          "available": true,
+          "reason": null
+        }
+      },
+      "native_forecast_calls": 1,
+      "capture_native_forecast_calls": 0
     }
+  ],
+  "real_interruption_recovery_qualified": true,
+  "interruption_recovery": {
+    "automatic_actuation": false,
+    "checked_at": "2026-11-03T02:41:20.359330+00:00",
+    "child_returncode": -9,
+    "exact_original_candidate_committed": true,
+    "failure": null,
+    "fault_boundary": "actual prepared checkpoint before forecast pointer replacement",
+    "killed_pid": 902814,
+    "models_executed_during_recovery": [],
+    "monitoring_control_calls": 1,
+    "original_files_preserved": true,
+    "original_issue": "2026-11-03T02:40:15+00:00",
+    "production_modified": false,
+    "result": {
+      "automatic_actuation": false,
+      "forecast_bundle_id": "a280a979f1809bafaf03a03fe8dc15f631c44451d423a3bfc9d8613076726c46",
+      "forecast_reissued": true,
+      "handoff_id": "3b8d292b170e9f17b36b4a7b639d097dc141577473a97326fcd54b6f5e55fe45",
+      "history_available": false,
+      "independent_forecast_inputs": {
+        "inputs_id": "3b52c51de265eb77317a6b7396ea254a471260fa1744024efd75410745d42b1f",
+        "models_executed": false,
+        "retention": {
+          "blob_sha256": "405f44a6817c2fa0e2f69861e4f4bddedc105ab956ce4c301a30f863953e95cc",
+          "blob_signature": [
+            64512,
+            24552373,
+            214910,
+            1793673609540740600,
+            1793673609541215000
+          ],
+          "inputs_id": "3b52c51de265eb77317a6b7396ea254a471260fa1744024efd75410745d42b1f",
+          "receipt_id": "b86c32e71c21fb1fbb63e92b37e0929ee66d7155be2cef0ec4c23ea347985099",
+          "retained_at": "2026-11-03T02:40:09.543467+00:00",
+          "schema": "earthship-retained-forecast-inputs/v1"
+        },
+        "retention_id": "b86c32e71c21fb1fbb63e92b37e0929ee66d7155be2cef0ec4c23ea347985099",
+        "status": "inputs_retained"
+      },
+      "independent_forecast_preparation": {
+        "candidate_bundle_id": "a280a979f1809bafaf03a03fe8dc15f631c44451d423a3bfc9d8613076726c46",
+        "forecast_published": true,
+        "numerical_originals_retained": true,
+        "preparation_id": "c11ca1af69cb6576ccbf95febd4dabed5b24116c9ce0890f062e4f7bdbe4e7f3",
+        "qualification_id": "96e918c9ac8806d7a9c98ada02d8f1a03b2a468dfac5f7a97b26e727bf9f80a5",
+        "status": "published"
+      },
+      "models_executed": false,
+      "production_states_written": true,
+      "shared_state": {
+        "source_only": false,
+        "state_id": "eaa5c0691427af01def092f0dbfa5124bac48a6007b4e619c6230e1b864c1863",
+        "status": "published"
+      },
+      "state_id": "eaa5c0691427af01def092f0dbfa5124bac48a6007b4e619c6230e1b864c1863",
+      "status": "source_state_already_published"
+    },
+    "schema": "earthship-real-full-graph-interruption-recovery/v1",
+    "seconds": 69.51611771201715,
+    "source_revision": "1a364b1ca7571a4fa7e2fa3b0b3ce1435666c05c"
   },
-  "numerical_replay": {
-    "verified": true,
-    "independent_cache": true,
-    "seconds": 28.032278761966154,
-    "completion_clocks_substituted": false,
-    "all_store_bytes_preserved": true
+  "independent_numerical_replay": {
+    "all_store_bytes_preserved": true,
+    "automatic_actuation": false,
+    "checked_at": "2026-11-03T02:42:33.252464+00:00",
+    "original_numerical_replay_verified": true,
+    "original_origin": "2026-11-03T02:40:15+00:00",
+    "production_modified": false,
+    "replay": {
+      "automatic_actuation": false,
+      "independent_cache": true,
+      "numerical_values_identical": true,
+      "original_completion_clocks_validated": true,
+      "original_energy_receipt_sha256": "817a926d54aec12f7422e64493c5baead2590bb98e408f62b4a99eb7413d85d1",
+      "preparation_id": "c11ca1af69cb6576ccbf95febd4dabed5b24116c9ce0890f062e4f7bdbe4e7f3",
+      "replay_completion_clocks_substituted": false,
+      "schema": "earthship-independent-forecast-replay/v1"
+    },
+    "schema": "earthship-genuine-full-graph-cold-replay/v1",
+    "seconds": 27.90277489798609,
+    "source_revision": "1a364b1ca7571a4fa7e2fa3b0b3ce1435666c05c",
+    "state_id": "eaa5c0691427af01def092f0dbfa5124bac48a6007b4e619c6230e1b864c1863"
   },
   "deployed_ui_parser": {
-    "accepted": true,
-    "revision": "de742965229b"
+    "checkedAt": "2026-11-03T02:42:00.837Z",
+    "deployedUiRevision": "de742965229b",
+    "privateStateId": "eaa5c0691427af01def092f0dbfa5124bac48a6007b4e619c6230e1b864c1863",
+    "origin": "2026-11-03T02:40:15+00:00",
+    "targets": [
+      "potential_pv",
+      "remaining_day_potential_pv",
+      "household_demand",
+      "reported_soc",
+      "captured_pv",
+      "air_temperature",
+      "mass_temperature"
+    ],
+    "actualDeployedParserAccepted": true,
+    "productionModified": false
   },
+  "ordinary_publication": {
+    "checked_at": "2026-11-03T02:46:02.697509+00:00",
+    "component_status": {
+      "forecast_original": {
+        "available": true,
+        "reason": null
+      },
+      "load": {
+        "available": true,
+        "reason": null
+      },
+      "pv": {
+        "available": true,
+        "reason": null
+      },
+      "storage": {
+        "available": true,
+        "reason": null
+      },
+      "thermal": {
+        "available": true,
+        "reason": null
+      },
+      "weather_detail": {
+        "available": true,
+        "reason": null
+      }
+    },
+    "forecast_origin": "2026-11-03T02:45:15+00:00",
+    "original_schema": "earthship-independent-forecast-preparation/v2",
+    "production_changed": false,
+    "protected_files_unchanged": true,
+    "result": {
+      "automatic_actuation": false,
+      "forecast_bundle_id": "4e249b9ff69623bb0ebfab6b4f6037b07064d7494596ac18d9c92a73cdc143c5",
+      "forecast_reissued": true,
+      "handoff_id": "ee3f200d6cc5d787848b15a3c1c14743626129beba71f9c6a98f6aaa9e055e72",
+      "history_available": false,
+      "independent_forecast_inputs": {
+        "inputs_id": "8f581e7fdbceac0d3f677a71844be925e5f79353f78c98f5d20c35e4a6ebdbd8",
+        "models_executed": false,
+        "retention": {
+          "blob_sha256": "f9db9d5355d9cda0a257ab6ac6f2bc823545d4ba8739d628ca4ed4a6fa311828",
+          "blob_signature": [
+            64512,
+            24552451,
+            215574,
+            1793673909655678000,
+            1793673909657672000
+          ],
+          "inputs_id": "8f581e7fdbceac0d3f677a71844be925e5f79353f78c98f5d20c35e4a6ebdbd8",
+          "receipt_id": "5eb6067d6e53d2e98571a09c6b1e18e4b702f4f93128e99518ee53b695611dae",
+          "retained_at": "2026-11-03T02:45:09.659494+00:00",
+          "schema": "earthship-retained-forecast-inputs/v1"
+        },
+        "retention_id": "5eb6067d6e53d2e98571a09c6b1e18e4b702f4f93128e99518ee53b695611dae",
+        "status": "inputs_retained"
+      },
+      "independent_forecast_preparation": {
+        "candidate_bundle_id": "53d2cf0982ff30921cd1a2407aa04894aa1cace4bde8b8483161c2e456d121c2",
+        "forecast_published": true,
+        "numerical_originals_retained": true,
+        "preparation_id": "1bd347655f2e69bfa25e5e54629b642d3e7840ad1a682ca3eaf5901f9e1af587",
+        "qualification_id": "a1314c548c6a308a21da5454d2ed1a98522a5d084849059913faeacb6ce4619a",
+        "status": "published"
+      },
+      "models_executed": true,
+      "production_states_written": true,
+      "shared_state": {
+        "source_only": false,
+        "state_id": "8bf37b8f1d7515ea3d05d42309f9ca2376a93128aaccc9c4a9dc37fc4b8815b4",
+        "status": "published"
+      },
+      "state_id": "8bf37b8f1d7515ea3d05d42309f9ca2376a93128aaccc9c4a9dc37fc4b8815b4",
+      "status": "source_state_published"
+    },
+    "scope": "genuine private full graph from retained inputs; no operational selection",
+    "seconds": 51.11268966796342,
+    "source_acquisition": false,
+    "source_revision": "1a364b1ca7571a4fa7e2fa3b0b3ce1435666c05c",
+    "state_id": "8bf37b8f1d7515ea3d05d42309f9ca2376a93128aaccc9c4a9dc37fc4b8815b4"
+  },
+  "previous_complete_qualification": {
+    "schema": "earthship-complete-private-graph-qualification/v1",
+    "checked_at": "2026-11-03T02:12:24.270Z",
+    "source_revision": "e7e9795c7fd97e43d92907ac015ba706172e3d79",
+    "integration_revision": "df27ad8ce1edc7dbb5eb2cd9c3ea780b9505a21a",
+    "package_files": 3092,
+    "state_id": "0b3984e1ca57a856886494b9232caf35b3bcdbd9debeec29d43d2f29150fd166",
+    "origin": "2026-11-03T01:40:15+00:00",
+    "source_inputs_id": "b07741bc5f60ade63cee7b16fd3265302d95f140b9a3be7aa7ab61a23012cebe",
+    "original_constructors": {
+      "weather": true,
+      "pv": true,
+      "native": true
+    },
+    "native_artifact_sha256": "fd31c55620427315286ce1fcf4fad7b6f286efe77d9c9e54477dd1e92edc2c7f",
+    "native_runtime_sha256": "88cb3fb10ea74643ae9f00248ba58b830bd3e9eb9008683c45a4232551f1388b",
+    "pv_model_file_sha256": "05b611406b1c4043f437084699e89bdc2c9114bb4d6fe5efe12b413fb3ac4224",
+    "original_model_bytes_and_gates_preserved": true,
+    "preissue_retention_at": "2026-11-03T01:40:09.509129+00:00",
+    "shared_history_queries": 1,
+    "legacy_point_queries": 0,
+    "capture_native_forecast_calls": 0,
+    "production_native_forecast_calls": 1,
+    "early_capture_seconds": 9.923441063961945,
+    "early_capture_allowance_seconds": 10,
+    "late_capture_seconds": 1.6174404410412535,
+    "consumer_seconds": 62.64773544296622,
+    "thermal_computed_at": "2026-11-03T01:40:32.273526+00:00",
+    "thermal_first_available_at": "2026-11-03T01:40:32.377427+00:00",
+    "thermal_initial_valid_until": {
+      "air": "2026-11-03T01:40:55.098167+00:00",
+      "mass": "2026-11-03T01:41:27.600980+00:00",
+      "outdoor": "2026-11-03T01:41:15.024797+00:00"
+    },
+    "thermal_product_valid_until": "2026-11-03T01:55:15+00:00",
+    "component_status": {
+      "forecast_original": {
+        "available": true,
+        "reason": null
+      },
+      "load": {
+        "available": true,
+        "reason": null
+      },
+      "pv": {
+        "available": true,
+        "reason": null
+      },
+      "storage": {
+        "available": true,
+        "reason": null
+      },
+      "thermal": {
+        "available": true,
+        "reason": null
+      },
+      "weather_detail": {
+        "available": true,
+        "reason": null
+      }
+    },
+    "numerical_replay": {
+      "verified": true,
+      "independent_cache": true,
+      "seconds": 28.032278761966154,
+      "completion_clocks_substituted": false,
+      "all_store_bytes_preserved": true
+    },
+    "deployed_ui_parser": {
+      "accepted": true,
+      "revision": "de742965229b"
+    },
+    "production_selected": false,
+    "new_model_admission": false,
+    "automatic_actuation": false,
+    "real_interruption_recovery_qualified": false,
+    "sustained_capture_headroom_qualified": false,
+    "operational_retention_qualified": false,
+    "complete_operational_consolidation": false,
+    "full_revision_4_complete": false,
+    "evidence_root": "artifacts/shared-full-graph-handoff-qualified-20261103T0131.local/genuine-0140",
+    "limitations": [
+      "One genuine complete private issue and independent replay; no production selection.",
+      "Early acquisition nearly exhausted its ten-second allowance; a later issue hit the unchanged cutoff.",
+      "Real process interruption recovery remains open; setup and acquisition refusals are retained.",
+      "Operational migration/retirement, sustained resource and retention gates and the full S00-S22 scope remain open."
+    ],
+    "root_declared_published_at": "2026-11-03T01:40:59.442349+00:00",
+    "root_publish_call_returned_at": "2026-11-03T01:41:10.851135+00:00",
+    "root_publication_verified_at": "2026-11-03T01:41:15.491612+00:00",
+    "publication_clock_note": "State publication metadata, actual publish-call return and later original-record readback are distinct clocks."
+  },
+  "original_package_files_verified": 3093,
+  "original_checkout_index_preserved": true,
   "production_selected": false,
-  "new_model_admission": false,
   "automatic_actuation": false,
-  "real_interruption_recovery_qualified": false,
-  "sustained_capture_headroom_qualified": false,
+  "new_model_admission": false,
+  "repeated_private_acquisition_with_headroom": true,
+  "sustained_operational_capacity_qualified": false,
   "operational_retention_qualified": false,
   "complete_operational_consolidation": false,
   "full_revision_4_complete": false,
-  "evidence_root": "artifacts/shared-full-graph-handoff-qualified-20261103T0131.local/genuine-0140",
   "limitations": [
-    "One genuine complete private issue and independent replay; no production selection.",
-    "Early acquisition nearly exhausted its ten-second allowance; a later issue hit the unchanged cutoff.",
-    "Real process interruption recovery remains open; setup and acquisition refusals are retained.",
-    "Operational migration/retirement, sustained resource and retention gates and the full S00-S22 scope remain open."
-  ],
-  "root_declared_published_at": "2026-11-03T01:40:59.442349+00:00",
-  "root_publish_call_returned_at": "2026-11-03T01:41:10.851135+00:00",
-  "root_publication_verified_at": "2026-11-03T01:41:15.491612+00:00",
-  "publication_clock_note": "State publication metadata, actual publish-call return and later original-record readback are distinct clocks."
+    "Two new private issues establish repeated acquisition headroom, not sustained operational capacity.",
+    "Real process recovery preserves the exact original forecast and snapshot; root publication generations may differ.",
+    "Current deployed parser acceptance does not select this private state in production.",
+    "Operational source ownership, extended products, retention, learning, retirement and all remaining original plan gates remain open."
+  ]
 }
