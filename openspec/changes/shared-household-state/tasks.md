@@ -1707,3 +1707,32 @@ Source, tests, private runtime and unselected operational status are separated i
   Keep the new path template uninstalled until those gates and preservation of
   existing extended products/advice/projections are qualified. Finish every
   original S00–S22 / Q01–Q34 / G0–G7 / H01–H06 requirement.
+
+## Claim common requests before resource admission
+
+- [x] Reproduce installed-systemd repeated activation on an injected exit 75:
+  five attempts reach the original start limit. Preserve that negative evidence
+  and the original five-per-ten-seconds/no-restart settings.
+- [x] Add an early lifecycle entry to the existing coordinator that atomically
+  claims one ready signal before calling the unchanged resource launcher once.
+  Preserve its original 256–768 MiB, 24-task, 90-second production bounds and
+  cancellation/pressure handling; never retry a terminal result in this entry.
+- [x] Pass the exact immutable checkpoint to retained-only numerical preparation.
+  Keep the last request for explicit recovery, preserve newer pending signals
+  and all scientific originals, and account for the request in archive custody
+  and quota. Require original source/model/clock gates in the admitted worker.
+- [x] Remove pre-admission numerical imports through equivalent strict private
+  readers in the existing storage owner; preserve historical reader bytes and
+  verify original mode/link/size/metadata semantics. Pin both new lifecycle and
+  storage source dependencies; retain writable-source refusals without weakening
+  source guards. Pass 123 lifecycle/worker/custody checks.
+- [x] Verify actual production claim code with real temporary systemd units and
+  injected refusals: two signals create two attempts, the path stays waiting,
+  original inputs/settings survive and temporary units are stopped. Preserve
+  the earlier pre-admission NumPy/thread-limit failure separately.
+- [ ] Complete frozen-source, forced supervisor-interruption and original
+  numerical recovery qualification; qualify real resource refusal/whole-worker
+  operation, source-family/retraining/trigger selection and rollback. Keep
+  templates uninstalled while coherent common conditioning, extended products,
+  advice/projections, specialist localization, retention/retirement and every
+  original revision-4 requirement remain incomplete.
