@@ -2175,3 +2175,22 @@ Scope, exact evidence and remaining gates:
   allocation to 768 MiB based on the actual failed scope's 512 MiB peak.
 - [ ] Observe the next normal daily PV scorer run on release 28c10a5; keep the
   independent writer, energy scorer/UI, capacity, rollback and full-plan gates open.
+
+- [x] Qualify actual common capture dispatch and explicit expired-request recovery
+  with preserved scientific bytes; record the 40-ms terminal margin as insufficient
+  evidence for sustained operation.
+- [x] Connect independent weather publication to the existing scoring declaration
+  and qualify confirmation failure/recovery without changing original clocks.
+- [x] Admit forecast, weather and thermal decoding within the existing byte budget;
+  verify changed-blob refusal and measure identical retained real outputs.
+- [x] Finish the actual a934d7a private opportunity and verify weather declaration,
+  existing queue acceptance and deadline margin; production selection remains open.
+
+- [x] Complete the actual a934d7a private capture/dispatch: nine products, actual
+  weather readback declaration, existing queue acceptance, unchanged minute-30
+  target policy and 2.020183-second terminal deadline margin.
+- [ ] Verify exact cold numerical replay, then finish sustained capacity,
+  family/retraining/thermal-score migration and the remaining full-plan rollout.
+
+- [x] Independently replay the exact a934d7a full numerical graph in 31.50 seconds,
+  preserving original clocks and all shared-store bytes.
