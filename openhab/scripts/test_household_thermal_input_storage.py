@@ -32,7 +32,8 @@ def reseal(value):
     value.pop('receipt_id');value['receipt_id']=identity(value);return value
 
 
-def test_lease_reuses_only_pure_thermal_decoding_and_still_reads_every_blob(case):
+@pytest.mark.parametrize('prior_entries',[0,3])
+def test_lease_reuses_only_pure_thermal_decoding_and_still_reads_every_blob(case,prior_entries):
     from household.thermal_inputs import FrozenThermalInputs
     c,root,monkeypatch=case;frozen=freeze(c);reference=retain(frozen,root)
     counts=dict(decoded=0,reads=0);decode=FrozenThermalInputs.__post_init__;read=storage._read_input_blob
@@ -41,6 +42,8 @@ def test_lease_reuses_only_pure_thermal_decoding_and_still_reads_every_blob(case
     monkeypatch.setattr(FrozenThermalInputs,'__post_init__',decoding)
     monkeypatch.setattr(storage,'_read_input_blob',reading)
     with storage.retained_input_reads():
+        from types import SimpleNamespace
+        for i in range(prior_entries):storage._remember_input(('prior',i),SimpleNamespace(content=b'original'))
         first=read_thermal_inputs(root,reference)
         assert read_thermal_inputs(root,reference) is first
         assert counts==dict(decoded=1,reads=2*(1+len(frozen.source_buffers)))
@@ -50,7 +53,7 @@ def test_lease_reuses_only_pure_thermal_decoding_and_still_reads_every_blob(case
     assert storage._INPUT_READS.get() is None
 
 
-def test_three_domain_cache_keeps_original_byte_limit_including_source_buffers(monkeypatch):
+def test_two_origin_cache_keeps_original_byte_limit_including_source_buffers(monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(storage,'MAX_ORIGINAL',10)
     with storage.retained_input_reads():
@@ -60,8 +63,9 @@ def test_three_domain_cache_keeps_original_byte_limit_including_source_buffers(m
         storage._remember_input('extra',SimpleNamespace(content=b'x'))
         assert list(storage._INPUT_READS.get())==['exact']
     with storage.retained_input_reads():
-        for name in ('forecast','weather','thermal','extra'):storage._remember_input(name,SimpleNamespace(content=b'x'))
-        assert list(storage._INPUT_READS.get())==['forecast','weather','thermal']
+        names=[(origin,domain) for origin in ('prior','current') for domain in ('forecast','weather','thermal')]
+        for name in [*names,'extra']:storage._remember_input(name,SimpleNamespace(content=b'x'))
+        assert list(storage._INPUT_READS.get())==names
 
 
 @pytest.mark.parametrize('profile',['compressed-v2','segmented-v1'])

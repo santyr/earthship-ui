@@ -118,7 +118,9 @@ def test_extended_originals_preserve_actual_near_term_kernels_and_archive_edges(
     result=consumer(c,session,capture,monkeypatch,publish_forecast=True)
     assert result['independent_forecast_preparation']['forecast_published'] is True
     state=read_current(c.store);original=read_original(c.store,state['forecast'])
-    assert original['schema']=='earthship-independent-forecast-preparation/v3'
+    from household.state_cycle import THERMAL_FORCING_PROJECTION
+    assert original['schema']=='earthship-independent-forecast-preparation/v4'
+    assert original['projection_contract']==THERMAL_FORCING_PROJECTION
     assert original['extended_pv_status']==dict(available=False,reason='selected_independent_extended_pv_unavailable')
     assert originals[0][0].to_dict()['schema']=='earthship-frozen-forecast-intake/v3'
     assert all(state['forecast']['component_status'][key]['available'] for key in ('pv','load','storage'))

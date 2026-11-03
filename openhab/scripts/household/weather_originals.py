@@ -224,7 +224,8 @@ def retained_input_reads():
     Every access still reads and hashes the actual bytes and verifies their
     inode/size/mtime/ctime signature. Only the pure validation of identical
     decoded capsules is reused. Forecast, weather and thermal capsules share
-    the unchanged two-MAX_ORIGINAL byte budget; at most three entries fit.
+    the unchanged two-MAX_ORIGINAL byte budget. Six slots cover the prior
+    and current origins without evicting either domain set.
     exceptions and scope exit discard the entire cache.
     """
     if _INPUT_READS.get() is not None:
@@ -244,7 +245,7 @@ def _input_read_key(store,reference,kind):return kind,str(Path(store)),canonical
 def _remember_input(key,frozen):
     cache=_INPUT_READS.get()
     def size(value):return len(value.content)+sum(len(raw) for _,raw in getattr(value,'source_buffers',()))
-    if cache is not None and len(cache)<3 and sum(size(v) for v in cache.values())+size(frozen)<=2*MAX_ORIGINAL:
+    if cache is not None and len(cache)<6 and sum(size(v) for v in cache.values())+size(frozen)<=2*MAX_ORIGINAL:
         cache[key]=frozen
 
 
