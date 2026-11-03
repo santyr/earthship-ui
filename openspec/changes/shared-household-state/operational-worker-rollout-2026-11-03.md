@@ -2910,3 +2910,29 @@ then started its primary scope. The writer is paused and candidate writer
 prepared; native activation is waiting for its original bounded handoff window.
 Keep polling this exact handle to terminal. Source selection and natural
 candidate publication remain unproven at this entry.
+
+The primary attempt ended at 23:06:03 with no native selection change. Exact
+owner 38b489a226714b7981e525bda0d1c614 ran 23:05:15–23:05:59; its candidate-family
+verification could not admit the required 256 MiB leaf and raised
+`AdmissionDeferred: insufficient shared RAM headroom`. The parent reported the
+consequent owner loss; this was not a conditioning-kernel failure or deadline
+renewal. The original-family verification had passed. The external owner status
+is `restored` and its original request/verification files remain retained.
+
+Controller 45457 then completed separately bounded quiesce and writer restore
+at 23:06:05. It did not invoke native fallback because the candidate was never
+selected. Independent readback at 23:07:17 confirmed exact original writer/path,
+registry and deployment 5dbfa4df, all three primary schedules active, and the
+unchanged fitted artifact/runtime. Forecast, score and geometry timers were
+also independently read active. Evidence: B9 `CONTROLLER_STEPS.json`,
+`CONTROLLER_RESULT.json`, `writer-rollout-v2/FAILED_RESTORED.json` and
+`RESTORED_SELECTION_READBACK.json`. Observer 91263 terminated on the recorded
+failed selection rather than treating original-family output as candidate proof.
+The diagnostic journal session 74448 also finished. No live handles remain.
+
+The separate recovery mechanism has actual before-selection restoration
+coverage; after-selection fallback remains fault-sequencing coverage only.
+Conditioning candidate activation and natural input qualification remain open.
+Next action is to resolve actual admission headroom without raising limits,
+resetting learner retries, changing models or automatically repeating this
+one-shot controller.
