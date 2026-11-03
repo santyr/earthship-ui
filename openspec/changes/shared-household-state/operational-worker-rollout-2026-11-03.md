@@ -1428,3 +1428,41 @@ The paired cutover is running under the established 256/512 MiB, 24-task,
 bytes, primary/fallback activation inputs, and operator log are retained under
 artifacts/shared-lifecycle-rollout-20261103.local. Actual native selection and
 scheduled common operation are pending; do not count this preparation as either.
+
+## Repaired primary installed; scheduled capture qualification failed
+
+The ce659a3 paired primary installed successfully. The external recovery leaf
+then exceeded its unchanged eight-second verification deadline during the second
+complete historical-dispatch validation. Its automatic restoration did not pass.
+The fallback refused the unresolved reservation before mutation. A separate
+bounded operator reconciliation verified the complete effective primary and exact
+writer/path/registry bytes under the daily/shared locks, resumed schedules, and
+recorded `paired_primary_verified_and_resumed` at 2026-11-03T17:48:54Z in
+`artifacts/shared-lifecycle-rollout-20261103.local/primary-operator-recovery-v3/RECOVERY.json`.
+This is operator recovery evidence, not automated lifecycle qualification.
+The fitted model and training schedule were unchanged; no training was run.
+
+The first scheduled capture at 17:49:18Z failed at 17:49:38Z with
+`cycle_refused`, `validation_refused`, and source
+`weather_temperature_segmented_binding.py:77`: the original segmented deadline
+expired. No new common forecast publication is established. The next scheduled
+geometry preparation completed successfully at 17:53:10Z. Deployment and
+successful collection/publication remain separate claims.
+
+The capture adapter's outer guard started a fresh `systemctl` subprocess on
+every checkpoint, duplicating the component worker's direct native-selection
+reader. The integration repair uses the existing `NativeSelectionReader` for
+the lifetime of the adapter. Every checkpoint still reads the current systemd
+property; no selection is cached. Configuration, stage pins, the warm window,
+collection deadlines, memory limits and numerical behavior are unchanged.
+The connection closes on both success and failure. A live read-only comparison
+of 25 checks returned the identical selection: subprocess 0.124049s versus direct
+reader 0.003829s. Evidence: `CAPTURE_SELECTION_BENCHMARK.json` in the same artifact
+root. This isolates overhead; it does not prove that the repaired capture meets
+its full deadline.
+
+The bounded supported-Python suite passed 58 tests in 3.16s, covering adapter
+selection/configuration drift, direct-reader fresh queries and sticky failures,
+and common capture opportunity behavior. The adapter repair is source-only;
+a fresh immutable package and an actual scheduled capture are still required.
+The automated final verification timeout remains unresolved.

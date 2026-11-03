@@ -61,7 +61,7 @@ def test_removed_owned_timer_can_be_rolled_back_and_concurrent_replacement_survi
 
 def test_capture_entry_delegates_only_acquisition_and_rechecks_configuration(tmp_path,monkeypatch):
     import household_native_common_capture as entry
-    import household_native_training as training
+    import household.native_selection_reader as selections
     import component_household_worker as component
     path,config_pin,value=capture_configuration(tmp_path)
     stage=tmp_path/'stage';source='openhab/scripts/household_native_common_capture.py'
@@ -72,7 +72,14 @@ def test_capture_entry_delegates_only_acquisition_and_rechecks_configuration(tmp
     deployment=stage/'deployment.json';revision='b'*40
     write(deployment,encode(dict(source_manifest={source:sha256(own.read_bytes()).hexdigest()},code_revision=revision,cycle_sha256=sha256(cycle.read_bytes()).hexdigest())))
     pin=sha256(deployment.read_bytes()).hexdigest()
-    monkeypatch.setattr(training,'effective_selection',lambda:dict(stage=str(stage),deployment_sha256=pin))
+    selection=dict(stage=str(stage),deployment_sha256=pin)
+    reads=[];closed=[]
+    class Reader:
+        def __init__(self,*,expected):assert expected==selection
+        def __enter__(self):return self
+        def __exit__(self,*args):closed.append(True)
+        def __call__(self):reads.append(True);return dict(selection)
+    monkeypatch.setattr(selections,'NativeSelectionReader',Reader)
     calls=[]
     def capture(**kwargs):
         calls.append(kwargs);kwargs['guard']()
@@ -83,6 +90,14 @@ def test_capture_entry_delegates_only_acquisition_and_rechecks_configuration(tmp
     args=dict(stage=stage,deployment_sha256=pin,cycle_config=cycle,forecast_config=forecast,code_revision=revision)
     assert entry.run(path,config_pin,**args)['models_executed'] is False
     assert len(calls)==1 and calls[0]['shared_state_store']==Path(value['shared_state_store'])
+    assert len(reads)>=4 and closed==[True]
+    def replaced(**kwargs):
+        selection['deployment_sha256']='c'*64
+        kwargs['guard']()
+    monkeypatch.setattr(component,'run',replaced)
+    with pytest.raises(ValueError,match='stage differs'):entry.run(path,config_pin,**args)
+    assert closed==[True,True]
+    selection['deployment_sha256']=pin
     def changed(**kwargs):write(path,b'{}');kwargs['guard']()
     monkeypatch.setattr(component,'run',changed)
     with pytest.raises(ValueError,match='configuration differs'):entry.run(path,config_pin,**args)
