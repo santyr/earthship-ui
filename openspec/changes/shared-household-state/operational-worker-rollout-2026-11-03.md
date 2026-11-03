@@ -1,0 +1,269 @@
+# Selected physical driver and whole-worker qualification
+
+The objective remains the complete revision-4 plan: S00–S22, Q01–Q34,
+G0–G7 and H01–H06. No complete acceptance gate is closed by this record.
+
+## Selected same-model source family
+
+The actual source-only lifecycle selected native source
+`f1ea6c67968ed2e9bcac585ce4d15eef498fc175`, deployment
+`f53affa30abd66874fe633fa17f585c1c05aeabb0e7468c041f36e29c4d9241e`,
+at 2026-11-03 10:58:58 UTC. It used the existing externally owned reservation,
+qualification, geometry preparation, original handoff/installation checks and
+schedule restoration. The effective family verified; the preparer timer was
+preserved and no forecast service was manually restarted. The reservation and
+managed activation process both reached terminal success.
+
+Preflight verified the previous and target immutable stages/families, unchanged
+fitted artifact, mathematical runtime, protected/native source hashes, model
+verification receipt, exact forecast configuration and pinned interpreter.
+The source manifest has twelve changes relative to the previously selected
+stage: the earlier original decoder reconciliation plus the physical-entry
+adapter. It still contains 479 files under the unchanged 480-file bound.
+The original cycle inputs match the existing handoff's contract; each stage
+keeps its own `stage/evidence` directory. Two private harness assertions initially
+misstated this existing evidence-directory layout. Their failed scripts/logs
+remain retained; the stage contract and production guards were not changed.
+
+The normal retraining checkout was clean and its service had MainPID zero.
+It was fast-forwarded from `d2d5ca4` to the selected signed source. All 479
+stage source pins match that checkout. The previous revision is retained on
+`backup/native-before-physical-driver-20261103`. No training was started and
+no training service setting, retry allowance, scientific gate or model changed.
+The separate last scheduled refresh failed before this rollout; its failure
+is unresolved and is not relabelled successful by source synchronization.
+
+## Ordinary production readback
+
+The next ordinary 11:00:15 UTC issue succeeded through the newly selected
+native source and existing component writer. Actual persisted
+`Thermal_OriginalForecast_JSON` and `Thermal_Model_JSON` values match the literal
+original capture and original delivery timestamps. The committed nine-product
+state, live `/api/household-state`, and daily-PV API agree on state/bundle identity;
+ten calendar dates have declared available coverage. Native and writer services
+both terminated successfully. This proves this ordinary production path and
+source compatibility; it does not establish sustained acceptance or a new model.
+
+The dirty main index, original writer component profile and 31-record calibrated
+producer registry remained byte-identical through activation. The last registry
+slot remains unused. Previous stages, original handoff preimages and scientific
+artifacts were retained. Full paired rollback and complete lifecycle qualification
+remain required.
+
+## Follow-up actual worker results
+
+The 11:30:15 UTC opportunity captured before issue (early 9.178812 seconds;
+late 2.494086). It completed thermal and extended numerical results, but the
+full root again correctly refused the original source deadline. Passive
+observations retained its literal prepared return, not a delivered forecast.
+Repeated `original_bundle` checks took about 3.8 seconds each. Profiling that
+exact return read-only identified pure provider/forcing reconstruction.
+
+Source `0511fa2` scopes reuse of those exact literal projections inside the
+existing intake frame. Four entries share the original 16-MiB bound; cache keys
+include complete frozen byte identities and the original assessment clock.
+Actual file reads, byte/signature checks, runtime/selection gates, numerical
+kernels and original deadlines remain unchanged. Separate return objects
+prevent caller mutation. Thirty-two frozen-input/context and 31 custody/
+coordinator/original checks passed, plus the actual coupled weather/thermal
+parent and numerical replay case. Initial missing-helper failures are retained.
+On the same observed original, profiled bundle validation fell from 5.588 to
+2.595 seconds with the identical bundle ID and unchanged retained files. This
+profiles structural validation, not a new forecast or a renewed opportunity.
+
+Cold integration `3c79c60` passed unchanged original weather/PV constructors.
+The actual 11:50:15 worker capture passed (early 8.894701 seconds; late 2.523848),
+and preparation terminated successfully with a committed private root, advice
+confirmation, retained fresh 72-hour candidate and acknowledged capture.
+Literal inspection found five energy products and full weather, with thermal
+explicitly unavailable and no suggestion. The complete-graph verifier refused
+this result; its failed assertion is preserved. The retained mass initial state
+expired at 11:50:26.770160, shortly after issue. That is relevant timing evidence,
+not yet a directly observed exception cause. No freshness guard was loosened.
+
+A separate explicitly partial-domain verifier passed. Root
+`daac1022a5273787b1465f81fade7f18c2dea8ea7883485c04f850da21e66ea6` and bundle
+`289698672ab65b5d374c1123b04c56562261dc4ccd030db05081727d08d272bf` retain the
+exact 24-hour native PV prefix and 501 total PV intervals through November 13
+07:00 UTC. The declaration time is 11:51:03.260903; actual observed root
+publication returned at 11:51:13.220865, before the original source deadline
+11:51:27.180341. These are distinct clocks. The prepared checkpoint was retained
+at 11:51:12.559845. Advice v3 confirms the actual empty suggestion list, not
+available thermal advice. The 72-hour candidate retains parity and exact replay,
+remains unselected and was available while fresh at 11:51:17.797520.
+
+Independent cold replay of that published partial graph passed in 26.931744
+seconds with identical numerical values, independent cache, original completion
+clocks and no stored-byte change. It does not prove available thermal, live UI/
+OpenHAB delivery, scorer migration, sustained operation or full acceptance.
+
+The unchanged signed cold source is now scheduled for a new 12:05:15 opportunity
+with passive thermal exception events. The prior 12:00 harness launch correctly
+refused its missed preissue admission window before worker/resource launch; it
+is retained as a harness failure. Existing production remains on the old writer.
+The original complete-graph verifier remains strict.
+
+## Actual available thermal/advice run and remaining product parity gap
+
+The initial passive-exception observer used an event unsupported by Python's
+local-event API and failed before worker entry at the 12:05 opportunity. Its
+original scripts and logs remain retained. A separate v2 observer uses global
+exception events with exact target filtering and local entry/return events;
+its normal/exception positive controls and complete event cleanup passed before
+another launch. Application source and source/model/clock guards were unchanged.
+
+The actual 12:10:15 UTC opportunity executed both existing worker CLI phases
+successfully against the genuinely selected native stage. Early capture took
+9.358672 seconds and late physical collection 2.540023, both within their
+original ten-second bounds. No observed numerical kernel ran during capture.
+Preparation executed one thermal rollout and 720 weather point predictions,
+retained extended PV, actual v3 advice and a fresh unselected 72-hour candidate,
+and acknowledged capture. There were no observed thermal exceptions.
+
+The strict available-domain/original verifier passed for root
+`6027a94358de264a1b67ada6e0d186e43f2f2c31fd8d81fd11aed77c9a2b5ea6`, bundle
+`c924f1f8410ab8e70452c9a4b3a66325b9a86b1cdb6c6d4d60d54b53628a2bce`.
+It preserves the literal prepared return, actual captured input snapshot and
+24-hour near-PV prefix, with 500 PV intervals through November 13 07:00 UTC.
+Thermal, PV, load, storage and full weather detail are available. The confirmed
+suggestion forecasts hallway temperatures below 70 F around 06:10 MST and
+above 76 F around 10:10 MST; the original comfort policy and v3 forecast-input
+reference replay without current reads. The 72-hour candidate preserves first
+24-hour parity, exact replay and its unselected status. All store bytes remain
+unchanged by verification.
+
+Declared publication is 12:11:08.645917; observed publication returned at
+12:11:19.913372, before original source deadline 12:11:27.201791. The prepared
+checkpoint records 12:11:19.245689, candidate retention 12:11:25.016667, and the
+CLI returned at 12:11:26.124293. This is one actual timing observation, not
+sustained headroom acceptance. Independent full numerical replay passed in
+32.478755 seconds with an independent cache, identical values, original
+completion clocks and no store-byte change. The actual currently deployed UI
+parser accepted this literal private root; the live UI was not redirected.
+
+Product inventory comparison remains a separate failed migration gate. The
+legacy path publishes nine products, including 288 five-minute
+`outdoor_temperature` and `solar_radiation` point intervals in physical scope
+`selected_thermal_forcing`. The common path currently publishes seven products
+and omits these two original forcing views. Available specialist status and
+UI-parser acceptance do not prove complete legacy product/consumer parity.
+They must be restored from the actual retained thermal capture's original
+forcing transformation and common weather parent, without another rollout,
+query or changed solar convention. Use an explicit versioned independent
+original/projection contract so existing v1/v2/v3 seven-product originals keep
+their literal historical bundle identities. Inspect the projection/validation
+source closure too; do not silently change historical `original_bundle` output.
+
+Evidence is
+`artifacts/shared-operational-worker-thermal-observation-v2-20261103.local/`,
+including observer self-test, exact captured/prepared CLI bodies, original
+phase/call/exception events, `WHOLE_WORKER_VERIFICATION.json`,
+`COLD_FULL_REPLAY_VERIFICATION.json` and actual deployed-parser acceptance.
+The earlier partial proof, failed full assertions and unavailable-domain result
+remain separate. No final shared writer selection, OpenHAB projection, producer
+registry entry, manual retraining, model promotion or equipment action occurred.
+The complete original S/Q/G/H objective and all remaining gates are unchanged.
+
+## Complete worker package
+
+Cold package `71776f31c7d147fa6af83b42a0d6dd4d5f1b1030` contains 3,131 tracked
+files. It is application source `3a20161` plus the same original weather timer
+admission metadata used in the earlier genuine graph qualifications. This
+historical timer is never installed; the actual UTC timer remains selected.
+The original weather constructor accepted all eight registered models with its
+exact released runtime. The fitted component model bytes are unchanged; its
+private descriptor changes only the coordinator runtime pin. Private thermal
+conditioning metadata is prepared separately and does not replace the live
+selection or grant a new model admission.
+
+The first constructor job deferred with exit 75 before resource admission while
+the actual activation job was running. After that exact handle terminated, the
+same original constructor qualification passed. No resource limit was increased.
+
+The genuine two-phase qualification ran at 11:05:15 UTC. Both phases
+execute the actual `component_household_worker.py` CLI, using actual systemd
+native selection and real clocks. Advice, extended PV, multiday candidates and
+history flags are enabled. Publication is confined to private stores; OpenHAB
+projection remains separately unqualified. Local Python entry-event monitoring
+observes the original CLI without substituting its selector, clock or functions.
+Capture and preparation retain the existing 256–768 MiB/24-task/90-second job
+profile and original worker/opportunity/phase deadlines. The source package and
+original policy bytes are pinned. The capture succeeded: original inputs were retained at 11:05:08.918567,
+the captured checkpoint at 11:05:09.939240, and both acquisition phases stayed
+within ten seconds (8.764106 and 2.515730). The monitoring positive control
+passed and capture entered no observed numerical kernel. Preparation entered
+the original weather/thermal/PV/load/storage kernels, but publication correctly
+refused the original source-handoff deadline at 11:06:35. The private pointer
+still contains physical facts without a forecast; its durable opportunity is
+`preparing`, not `prepared`. No complete graph or successful publication is
+claimed, and that expired/unknown-started opportunity is not rerun.
+
+A real retained-input timing probe measured about 0.2 seconds per ten-day
+calendar projection and 0.7 seconds per repeated scoped input read. Source
+`58a2602` reuses only pure validation/projection of identical literal capsules
+inside the existing retained-input scope. Four projections have the existing
+16-MiB bound, nested scopes borrow their parent and scope exit clears them.
+Actual file reads/hash/signature checks, source/model/runtime guards, original
+calendars, numerical kernels, clocks and deadlines remain unchanged. Each
+returned positions object is independent. Two new scope tests initially failed
+because the helper did not exist; all 68 calendar/intake/capture tests then
+passed, including warm foreign-runtime rejection and actual changed-blob refusal.
+A separate 55-case handoff/original/preparation group passed in 70.24 seconds.
+An earlier combined test job hit its original 90-second limit and is retained
+as a failed invocation; remaining real extended cases are separate gates.
+
+On the exact same genuine expired input, all 2,880 positions retain SHA256
+`92f93b46bdd4cabdae3d72932250d70d352c181e61cf306d645792de5687e029`.
+Warm scoped reads plus positions fell from approximately 0.9 to 0.43 seconds.
+This is pure structural replay, not a forecast reissue, renewed clock or proof
+that the whole worker now meets its deadline.
+
+Cold integration `c67bce2` packages that source plus the unchanged historical
+weather admission metadata, with 3,132 source files. Its original weather/PV
+constructors passed. The new real 11:20:15 UTC opportunity refused before late physical acquisition
+or numerical execution. A guard crossed the late-power target between two
+clock reads; the old wait passed a negative duration to `sleep()`. Its original
+trace and zero-kernel positive-control monitor are retained. A deterministic
+regression reproduced the same error. Source `f4a89b2` samples the remaining
+wait after each guard and sleeps only when positive, in both affected loops.
+It preserves the original phase windows, issue clock and outer deadlines.
+All 41 capture/preparation checks passed. The physical fixture now checks the
+actual allowed late window rather than nanosecond equality to its start.
+
+The four real extended cases passed in separate unchanged bounded jobs:
+suffix/cache/full replay (38.73 seconds), consistently rehashed corruption and
+capacity/parent refusals (50.59 seconds), complete common bundle/catalog/replay
+(37.34 seconds), and retained 72-hour candidate/parity/replay (25.76 seconds).
+
+Cold package `9ce3c2c` contains both fixes and the same historical admission
+metadata; original weather/PV constructors passed. Its actual whole-worker
+11:30:15 UTC opportunity is scheduled with unchanged limits and actual native
+selection. Passive entry/return observations retain phase timings and any
+literal prepared return value for diagnosis without changing worker authority.
+A scheduled qualification is not successful-operation evidence.
+
+Evidence: `artifacts/shared-operational-worker-20261103.local/`, including
+`NATIVE_PREFLIGHT.json`, initial harness failures, `SOURCE_ACTIVATION_READBACK.json`,
+`RETRAINING_SOURCE_AUTHORITY.json`, `NATURAL_RECOVERY_VERIFICATION.json`, original
+natural capture/delivery/state/API bodies, the signed cold package inventory,
+original constructor reports and `genuine-1105` phase records. Subsequent
+source/benchmark/test/failed-run evidence is in
+`artifacts/shared-operational-worker-reuse-20261103.local/`; the current cold
+package and scheduled opportunity are in
+`artifacts/shared-operational-worker-boundary-20261103.local/`.
+
+Remaining requirements include complete worker publication/replay/recovery,
+actual projection and scorer consumer migration, specialist failure localization,
+normal retraining recovery, bounded sustainable retention, matched rollback,
+H01–H06 comparative-learning evidence and original full-plan retirement gates.
+
+## Sealed qualification record
+
+`reports/shared-household-state/OPERATIONAL_WORKER_QUALIFICATION.json` binds
+actual source/runtime hashes, deployment readback, unchanged main index/private
+profile/registry bytes, both genuine cases, independent replay, actual deployed
+UI parser and the explicit nine-versus-seven product inventory. Final 44
+dispatcher admission/import-ordering, opportunity recovery/storage and runtime
+custody checks passed in 10.18 seconds after the new scoped readers. These are
+source regressions, not an actual numerical OS-kill test or full-plan acceptance.
+The report explicitly keeps every remaining original gate open.

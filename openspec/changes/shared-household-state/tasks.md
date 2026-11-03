@@ -1980,3 +1980,97 @@ Source, tests, private runtime and unselected operational status are separated i
   then every remaining capability, consumer, source-family/retraining/trigger,
   resource/refusal/interruption, retention, learning, paired rollback and
   retirement requirement in the original full revision-4 plan.
+
+## Select qualified physical source and exercise the entire worker
+
+- [x] Verify both actual immutable source families and original model/configuration/
+  interpreter/scientific hashes; preserve the original cycle-input contract and
+  retain failed private preflight assertions separately from successful checks.
+- [x] Activate the qualified physical CLI source through the existing external
+  reservation and same-model handoff; verify terminal success, original timers,
+  source/config/model custody and no manual forecast restart.
+- [x] Fast-forward only the clean idle retraining authority to that selected source,
+  retain its previous revision, and match all 479 original stage source pins.
+- [x] Verify the next ordinary 11:00:15 issue against literal persisted thermal
+  receipts, successful native/writer execution and matching nine-product root,
+  live HTTP state and ten-date daily API. Preserve registry and main index bytes.
+- [x] Seal the complete cold worker package and verify unchanged original weather
+  and fitted-PV constructors; preserve a pre-admission resource deferral.
+- [ ] Complete the scheduled actual two-phase worker qualification with actual
+  native selection, original clocks and active advice/extended/multiday flags;
+  verify literal root/products/originals, full replay and interruption recovery.
+- [ ] Migrate actual projection/scoring consumers, recover normal retraining,
+  qualify capacity/lifecycle and paired rollback, then close all remaining
+  S00–S22 / Q01–Q34 / G0–G7 / H01–H06 requirements from current evidence.
+
+Scope, exact evidence and remaining gates:
+`operational-worker-rollout-2026-11-03.md`.
+
+## Whole-worker timing corrections from actual entry-point runs
+
+- [x] Execute actual capture/preparation at 11:05:15 UTC with real selected native
+  authority and active advice/extended/multiday flags. Verify preissue capture
+  and preserve the original post-inference source-deadline publication refusal;
+  do not relabel physical-only state as a forecast or rerun unknown-started work.
+- [x] Measure repeated calendar validation on literal genuine expired inputs;
+  add bounded scope-only pure reuse while retaining actual file reads, source
+  checks, original metadata and output isolation. Verify identical 2,880-point
+  hashes and about 0.9-to-0.43-second warm read/projection improvement.
+- [x] Pass 68 calendar/intake/capture and 55 foundation/original/preparation cases,
+  plus all four real extended/cache/corruption/bundle/multiday cases in separate
+  original bounded jobs. Retain the initial combined test timeout distinctly.
+- [x] Observe a separate actual 11:20 capture refusal from a guard crossing the
+  late wait boundary. Reproduce negative sleep before inference; correct both
+  wait loops without changing deadlines. Pass all 41 capture/preparation checks.
+- [ ] Qualify cold package 9ce3c2c at the actual 11:30:15 opportunity, including
+  complete published products, literal originals, numerical replay/recovery and
+  original timing; then continue projection/scorers/lifecycle/retraining/rollback
+  and every remaining original full-plan gate.
+
+## Pure weather projection reuse and actual partial-domain publication
+
+- [x] Preserve the 11:30 completed-but-unpublished return and strict deadline
+  refusal. Profile only its original structural validation, without model
+  reexecution or renewed clocks, and identify repeated pure source projections.
+- [x] Add bounded scope-only provider/extended-context reuse; verify corrupted
+  parents, assessment-clock changes, nested scopes and isolated return values.
+  Pass 32 frozen/context, 31 custody/coordinator/original and one actual coupled
+  weather/thermal replay case; retain initial failures and exact profile hashes.
+- [x] Execute actual 11:50 capture/preparation to terminal success. Verify its
+  committed five-product energy/weather root, explicit thermal unavailability,
+  empty confirmed advice and fresh retained unselected 72-hour candidate.
+  Preserve the separate complete-graph verifier failure; do not narrow that gate.
+- [x] Independently replay the exact published partial graph in 26.93 seconds,
+  preserving all numerical values, original clocks and store bytes.
+- [ ] Observe the unchanged actual worker at 12:05:15 with passive thermal
+  exception events, establish complete available thermal/advice operation, and
+  retain both successful and unavailable-domain evidence with original limits.
+- [ ] Continue all original operational migration, projection/scorer/retraining,
+  actual interruption recovery, lifecycle/capacity, paired rollback, learning
+  and full S00–S22 / Q01–Q34 / G0–G7 / H01–H06 acceptance requirements.
+
+## Actual complete specialist operation; explicit legacy product parity gate
+
+- [x] Preserve the observer's pre-worker API failure and separately self-test its
+  corrected entry/return/exception events and cleanup; keep application source
+  and every original source/model/clock/resource gate unchanged.
+- [x] Execute actual 12:10 capture/preparation through terminal successful CLI
+  results using real native selection; verify available thermal/PV/load/storage/
+  full-weather domains, exact retained input/numerical originals, confirmed real
+  advice, extended-PV native prefix and fresh unselected 72-hour parity/replay.
+- [x] Verify observed publication/checkpoint/candidate/CLI clocks against the
+  original source deadline; record narrow remaining headroom as one observation.
+  Independently replay the complete published numerical graph in 32.48 seconds
+  without changed values, clocks or stored bytes.
+- [x] Verify actual deployed UI parser acceptance of that private root, without
+  redirecting live UI or claiming deployed common-writer operation.
+- [x] Compare actual old/new product inventories and identify the omitted
+  outdoor-temperature and solar-radiation selected-thermal-forcing products.
+- [ ] Restore both original 288-step forcing products and weather-domain status
+  from literal retained forcing inputs/common parent, with unchanged kernels,
+  no repeated rollout/acquisition, preserved source/availability semantics and
+  versioned original/projection contracts for historical bundle compatibility.
+- [ ] Complete actual writer/trigger/projection/scorer migration, normal training
+  recovery, numerical OS-interruption recovery, sustainable retention/external
+  root inventory, paired rollback, H01–H06 learning artifacts and all original
+  S00–S22 / Q01–Q34 / G0–G7 requirements before claiming the full plan complete.
