@@ -1055,3 +1055,49 @@ No operational performance consumer, service/timer or model was selected in this
 turn. Native family/common-capture selection, normal retraining continuity,
 shared consumer deployment and cleanup, sustained capacity, paired rollback and
 all outstanding S/Q/G/H checks remain required. The full goal remains active.
+
+### Native family shared-scoring continuity (09:34 MST)
+
+The previous turn completed source and actual report qualification. This turn
+integrates explicit shared scoring selection into the native family's existing
+five-file contract. `prepare(..., shared_state_store=...)` binds a resolved store
+path into family metadata and the score command; full verification reconstructs
+that command. It requires an owned serving stage, a literal staged shared-scorer
+capability and all five shared thermal helper files. Unselected families retain
+their original metadata and service bytes. Forecast, geometry and timer bytes,
+resource limits and schedule metadata remain unchanged by this scoring option.
+
+Normal and retained-fit packaging use `prepare_successor_family`, which verifies
+and inherits the previous family's interpreter and explicit shared scoring store.
+The metadata-only continuity tests exercise real family drafting/verification,
+assert identical successor score commands for both legacy and shared cases, and
+preserve every previous-family file. This establishes source continuity, not a
+claim of actual normal retraining or full lifecycle activation.
+
+A concrete packaging blocker was found: the installed native stage has 479
+sources and the old committed/staged source bound was 480. Applying the exact
+staging selection rule to current HEAD before edits produced 577 files totaling
+6,404,153 bytes. The complete-source ceiling is now a named 600-file constant
+used at both archive assembly and verification. The existing 32 MiB archive,
+per-file byte, protected numerical/runtime, permission and manifest checks remain.
+No CPU, memory, task, timer, fitting or publication budget was increased. Tests
+accept exactly 600 sources, reject 601 before creating a stage, and reject a
+mutated retained source after successful staging.
+
+Managed tests: 49 deployment/family/serving-selection cases passed in 11.68s.
+The next family/retraining/activation run found an old test fixture using the
+literal reservation name `reservation`; production correctly requires a 32-digit
+hex nonce. Updating that fixture to the existing production contract yielded
+77 passed in 6.07s. Both runs used the supported Python 3.12 worker at 256/768 MiB,
+24 tasks and 90 seconds. There was no fit, manager mutation, service selection or
+model activation. Actual complete-stage qualification remains necessary.
+
+Common-capture migration still needs coordinated ownership work. Its existing
+verified acquisition boundary is issue-52 through issue-46 seconds, whereas the
+current native forecast timer starts at issue-30 seconds. The handoff currently
+checks the original forecast timer byte contract and owns five family files.
+Changing only ExecStart would fail the actual acquisition window; an ad hoc timer
+override would not survive owned retraining/rollback verification. The next step
+must extend family, handoff and activation/rollback handling coherently for that
+already-qualified capture path. The independently dispatched numerical writer
+and all other remaining S/Q/G/H gates remain in scope.

@@ -8,6 +8,7 @@ from pathlib import Path
 import time
 from contextlib import contextmanager
 
+SHARED_THERMAL_SCORE = True
 SCORE_LIFETIME_SECONDS = 120
 SCORE_CPU_QUOTA = '100%'
 SCORE_CURRENT_PERIOD_MINUTES = 10

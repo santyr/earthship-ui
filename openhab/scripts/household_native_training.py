@@ -141,6 +141,15 @@ def selected_family_interpreter(selection,*,guard):
     return selected_interpreter(Path(selection['stage']),deployment_sha256=selection['deployment_sha256'],guard=guard)
 
 
+def prepare_successor_family(stage,libraries,output,*,previous,deployment_sha256,guard):
+    """Preserve verified operational choices when packaging a newly fitted stage."""
+    from household_native_family import prepare,selected_shared_state_store
+    interpreter=selected_family_interpreter(previous,guard=guard)
+    shared_store=selected_shared_state_store(Path(previous['stage']),deployment_sha256=previous['deployment_sha256'],guard=guard)
+    return prepare(stage,libraries,output,guard=guard,deployment_sha256=deployment_sha256,
+        interpreter=interpreter,shared_state_store=shared_store)
+
+
 def retained_retry_revision(repo,record,original_revision,*,guard):
     """Permit only a proven controller repair around the unchanged fitted code."""
     import io,tarfile
@@ -460,7 +469,7 @@ class NativeTraining:
         from native_thermal_artifact import write_native_candidate
         from native_model_serving_receipt import admit_model
         import household_cycle_deploy as deploy
-        from household_native_family import prepare_score_dispatch, prepare
+        from household_native_family import prepare_score_dispatch
         from household_forecast_score import read_score_dispatch
         from household_native_lifecycle import Reservation
         self.reservation=Reservation(self.state,run,previous,guard=self.guard)
@@ -518,8 +527,8 @@ class NativeTraining:
             model_receipt_path=receipt, model_receipt_sha256=receipt_pin,
             score_dispatch_path=Path(dispatch['path']), score_dispatch_sha256=dispatch['sha256'],**source_options)
         pin = sha256((stage / 'deployment.json').read_bytes()).hexdigest()
-        interpreter=selected_family_interpreter(previous,guard=checked)
-        prepare(stage, run / 'geometry-libraries.json', run / 'family', guard=checked, deployment_sha256=pin,interpreter=interpreter)
+        prepare_successor_family(stage, run / 'geometry-libraries.json', run / 'family',
+            previous=previous,guard=checked,deployment_sha256=pin)
         selection = dict(stage=str(stage), deployment_sha256=pin, artifact_sha256=candidate['artifact_sha256'],
                          trained_through=candidate['fit']['training_end'])
         save(run / 'final-selection.json', selection)

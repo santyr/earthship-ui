@@ -2244,3 +2244,15 @@ Scope, exact evidence and remaining gates:
   zero acquisition/inference, all 51 original files unchanged.
 - [ ] Select and verify complete native family/common-capture and shared consumer
   operation, including performance consumption, retraining and retention/rollback.
+
+- [x] Bind optional shared thermal scoring to the verified native family and
+  preserve that selection in the normal/retry successor packaging path; require
+  staged scorer capability and complete shared helper files.
+- [x] Measure the current native package (577 sources, 6,404,153 bytes before this
+  change) and raise only its source-count ceiling to 600; test acceptance at 600,
+  refusal at 601, and retained-byte mutation refusal. Runtime limits unchanged.
+- [x] Pass 49 deployment/family tests and 77 family/retraining/activation tests;
+  shared and legacy successor-family roundtrips preserve verified selections.
+- [ ] Migrate common capture and its earlier timer through the owned family,
+  handoff, activation and rollback contracts; qualify real complete stages and
+  ordinary scheduled operation before declaring lifecycle rollout complete.
