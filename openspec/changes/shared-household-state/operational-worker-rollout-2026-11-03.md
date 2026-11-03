@@ -1602,3 +1602,24 @@ source paths were selected to b91f76a, with resource/retry properties unchanged
 and no learner start. The paired native/writer activation is running under the
 existing bounded operator envelope. Actual activation and natural capture remain
 pending; package checks alone do not close those obligations.
+
+The collection repair paired activation completed at 18:28:30.314906Z with
+`paired_selection_active`. Its native result verifies the effective family and
+manager reload; reservation 6d868a718fb642a39de200aaa4a50f44 restored automatically.
+No operator reconciliation, model change or manual learner start was needed.
+The next naturally scheduled capture began at 18:29:18Z and is being observed.
+
+The existing calibrated energy scorer was independently failing because its
+release-1552478ce724 stage verifier still capped manifests at 480 files, whereas
+the complete native package has 585. Its original last-score traceback records
+this exact refusal. The source-only scorer selection now uses the frozen b91f76a
+package while retaining all old flags, 768/768-MiB admission, 24 tasks, 90 seconds,
+timer and history. It still uses legacy scoring; full shared-origin selection is
+not claimed. Evidence is under `energy-score-selection` in the collection rollout
+root. Installation completed at 18:29:05Z, after native activation terminated.
+
+The combined scorer regression command reached its 90-second outer runtime cap
+and is not counted as a pass. Splitting independent test groups under the same
+bounds gave 40 runtime/contract tests passed in 31.44s and 12 numerical-outcome
+tests passed in 84.08s. Neither service resource limits nor test job time bounds
+were expanded. Actual subsequent scorer operation remains to be verified.
