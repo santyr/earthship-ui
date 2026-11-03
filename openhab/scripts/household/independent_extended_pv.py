@@ -18,6 +18,19 @@ OUTPUT=set('origin start end intervals computed_at model_id calibration_sha256 a
 
 
 def context(frozen,weather,*,assessed_at):
+    from .cycle_weather import _read_projection,_remember_projection
+    key=canonical(dict(forecast=sha256(frozen.content).hexdigest(),weather=sha256(weather.content).hexdigest(),assessed_at=assessed_at))
+    encoded=_read_projection('extended_context',key)
+    if encoded is not None:
+        result=loads(encoded)
+        for name in ('origin','now','start','end'):result[name]=clock(result[name])
+        return result
+    result=_context(frozen,weather,assessed_at=assessed_at)
+    _remember_projection('extended_context',key,canonical(result))
+    return result
+
+
+def _context(frozen,weather,*,assessed_at):
     frozen.validate_weather(weather);data=frozen.to_dict()
     if data['schema']!='earthship-frozen-forecast-intake/v3' or data['extended_geometry'] is None or data['component_selection'] is None:
         raise ValueError('original selected extended geometry and PV owner required')

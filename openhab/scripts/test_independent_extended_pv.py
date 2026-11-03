@@ -212,3 +212,22 @@ def test_negative_capacity_parent_and_rehashed_numerical_paths(case,tmp_path):
     def failed_guard():raise ValueError('original common source guard refused')
     with pytest.raises(ValueError,match='source guard'):prepare(case,guard=failed_guard)
     assert (case['c'].store/'current.json').read_bytes()==before
+
+
+@pytest.mark.parametrize('case',[True],indirect=True)
+def test_literal_extended_context_reuse_preserves_clock_and_caller_isolation(case,monkeypatch):
+    from household.cycle_weather import retained_weather_projections
+    original=extended._context;calls=[]
+    def observed(*args,**kwargs):calls.append(True);return original(*args,**kwargs)
+    monkeypatch.setattr(extended,'_context',observed)
+    assessed=case['value']['extended_pv']['inputs']['assessed_at']
+    with retained_weather_projections():
+        first=extended.context(case['frozen'],case['weather'],assessed_at=assessed);expected=canonical(first)
+        first['forecast']['rows'][0]['tempF']=-1000
+        assert canonical(extended.context(case['frozen'],case['weather'],assessed_at=assessed))==expected
+        assert len(calls)==1
+        with pytest.raises(ValueError):
+            extended.context(case['frozen'],case['weather'],assessed_at=(clock(assessed)+timedelta(seconds=86)).isoformat())
+    assert len(calls)==2
+    assert canonical(extended.context(case['frozen'],case['weather'],assessed_at=assessed))==expected
+    assert len(calls)==3

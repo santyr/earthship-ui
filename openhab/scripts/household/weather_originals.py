@@ -230,9 +230,10 @@ def retained_input_reads():
         yield
         return
     from .source_handoff import retained_geometry_reads
+    from .cycle_weather import retained_weather_projections
     token=_INPUT_READS.set({})
     try:
-        with retained_geometry_reads():yield
+        with retained_geometry_reads(),retained_weather_projections():yield
     finally:_INPUT_READS.reset(token)
 
 

@@ -220,3 +220,24 @@ def test_freeze_cannot_complete_after_issue_even_if_selection_started_before(cyc
     cycle.owner.clock=lambda:next(moments)
     with pytest.raises(ValueError,match='completed after issue'):cycle.owner.capture_inputs(**cycle.arguments)
     assert getattr(cycle.owner,'_captured_inputs',None) is None and cycle.calls==[]
+
+
+def test_original_provider_rederivation_reused_only_for_identical_scoped_bytes(cycle,monkeypatch):
+    import household.cycle_weather as api
+    from household.cycle_weather import retained_weather_projections
+    frozen=cycle.owner.capture_inputs(**cycle.arguments);value=frozen.to_dict();calls=[]
+    original=api._rederive_frozen_provider
+    def observed(body):calls.append(True);return original(body)
+    monkeypatch.setattr(api,'_rederive_frozen_provider',observed)
+    with retained_weather_projections():
+        first=api._frozen_provider(value).to_dict()
+        changed=api._frozen_provider(value).to_dict();changed['hours'].clear()
+        with retained_weather_projections():assert api._frozen_provider(value).to_dict()==first
+        assert len(calls)==1
+        damaged=frozen.to_dict();damaged['provider']['near_term']['hours'][0]['cloud_pct']=99
+        near=damaged['provider']['near_term'];near['provider_snapshot_sha256']=identity({k:v for k,v in near.items() if k!='provider_snapshot_sha256'})
+        damaged['provider']['provider_snapshot_sha256']=identity({k:v for k,v in damaged['provider'].items() if k!='provider_snapshot_sha256'})
+        with pytest.raises(ValueError):api._frozen_provider(damaged)
+    assert cycle.calls==[]
+    api._frozen_provider(value)
+    assert len(calls)==3

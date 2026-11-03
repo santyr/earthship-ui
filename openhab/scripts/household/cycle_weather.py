@@ -5,6 +5,8 @@ short-forecast selection. Publication and immutable custody belong to the common
 state writer, not to this preparation object.
 """
 from datetime import timedelta
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -25,6 +27,39 @@ from weather_learning.selected_publication import load_selected_publication_fore
 FROZEN_SCHEMA='earthship-frozen-cycle-weather-inputs/v1'
 FROZEN_FIELDS=set('schema inputs_id native_forecast provider source_originals origin_contexts inputs_available_by input_snapshot_id source_receipt_sha256 captured_at authority automatic_actuation'.split())
 FROZEN_MAX_BYTES=16*1024**2  # Existing private weather-original bound.
+_ORIGINAL_PROJECTIONS=ContextVar('household_literal_weather_projections',default=None)
+
+
+@contextmanager
+def retained_weather_projections():
+    """Scope pure projections of literal originals, never live file admission.
+
+    Every caller still owns its original reads, clocks, runtime and source
+    checks. At most four projections share the existing 16-MiB bound. Only
+    fully validated results enter; callers receive separate decoded objects.
+    """
+    if _ORIGINAL_PROJECTIONS.get() is not None:
+        yield
+        return
+    token=_ORIGINAL_PROJECTIONS.set({})
+    try:yield
+    finally:_ORIGINAL_PROJECTIONS.reset(token)
+
+
+def _projection_key(kind,raw):
+    if kind not in ('provider','extended_context'):raise ValueError('original projection kind required')
+    return kind,sha256(raw).digest()
+
+
+def _read_projection(kind,raw):
+    cache=_ORIGINAL_PROJECTIONS.get()
+    return None if cache is None else cache.get(_projection_key(kind,raw))
+
+
+def _remember_projection(kind,key_raw,encoded):
+    cache=_ORIGINAL_PROJECTIONS.get()
+    if cache is not None and len(cache)<4 and sum(map(len,cache.values()))+len(encoded)<=FROZEN_MAX_BYTES:
+        cache[_projection_key(kind,key_raw)]=encoded
 
 
 def _restore_origin_contexts(bodies):
@@ -42,7 +77,15 @@ def _restore_origin_contexts(bodies):
 
 
 def _frozen_provider(value):
-    try:return _rederive_frozen_provider(value)
+    try:
+        key=canonical(value);encoded=_read_projection('provider',key)
+        if encoded is not None:
+            from weather_learning.provider import ProviderSnapshot
+            provider=object.__new__(ProviderSnapshot);object.__setattr__(provider,'_raw',encoded)
+            return provider
+        provider=_rederive_frozen_provider(value)
+        _remember_projection('provider',key,provider._raw)
+        return provider
     except (KeyError,TypeError,AttributeError) as error:
         raise ValueError('malformed frozen weather source contract') from error
 
