@@ -317,7 +317,9 @@ class ForecastIntakePreparation:
         # Existing exclusion and caller budget remain in force during this wait.
         # No second service, wakeup, acquisition or new deadline is introduced.
         while clock(self.clock().isoformat())<origin:
-            qualified.verify();time.sleep(min(.05,(origin-clock(self.clock().isoformat())).total_seconds()))
+            qualified.verify()
+            remaining=(origin-clock(self.clock().isoformat())).total_seconds()
+            if remaining>0:time.sleep(min(.05,remaining))
         common=self.publication_owner
         if self._qualified is not None and self._qualified is not qualified:raise ValueError('one original source qualification required')
         if self._qualified is None:
@@ -720,7 +722,10 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
                 check()
         available=clock_now();report=_read_monitoring_report(Path(settings['evidence_directory']),settings['artifact_sha256'],available)
         target=issue-timedelta(seconds=15)
-        while clock_now()<target:check();time.sleep(min(.1,(target-clock_now()).total_seconds()))
+        while clock_now()<target:
+            check()
+            remaining=(target-clock_now()).total_seconds()
+            if remaining>0:time.sleep(min(.1,remaining))
         phase=time.monotonic();sources=collect_selected_physical(selected=selected,points=retained,issue=issue,guard=check)
         late_seconds=time.monotonic()-phase
         from .state_fields import clock as instant
