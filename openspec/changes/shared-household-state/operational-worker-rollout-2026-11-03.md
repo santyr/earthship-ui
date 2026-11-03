@@ -2055,3 +2055,38 @@ The three-origin cache hypothesis was not supported: the retained current/prior
 forecast sequence used six unique input entries at both six and nine slots,
 with identical 26 accesses and six misses. THREE_ORIGIN_CACHE_PROBE.json retains
 the negative result; the cache slot/byte bounds were not increased.
+
+
+### Diagnostic source selection and unselected lineage package, 19:58 UTC
+
+Immutable release 58e50b1 (shared-lineage-20261103) preserves the admitted weather
+timer bytes and differs from c532421 only in the two tested production files,
+their tests and OpenSpec evidence. The selected eight-model weather owner
+verified in 2.47 seconds. All tracked files exclude group/other writes.
+
+The first lifecycle-source selection check restored both original files after
+systemd daemon-reload reset previous invocation timestamps/exit fields inside
+ExecStart. These dynamic fields are not command configuration. Version two
+retains the full raw evidence and excludes only the start_time-and-following
+invocation-history suffix from comparison. It selected the learner/controller
+source paths at 19:56:24.481791Z with exact unchanged configured command, limits,
+retry and other properties after normalizing the intended source path change.
+No learner or owner was started. Both the restored first attempt and successful
+selection are retained under shared-lineage-rollout-20261103.local/lifecycle-selection*.
+The existing automatic retry remains pending; no active child handle was lost.
+
+The same-model source stage completed separately, unselected:
+shared-native-complete-58e50b1-20261103T195647Z/final,
+deployment 97ad11a44029d1bdf3326140c81cb21c7f9b6d8e44c39c4c871de644479ee07d,
+585 sources and 54 preserved historical stages. STAGING_REPORT.json proves
+unchanged model/runtime/receipt and protected sources. Profiles/family/writer
+pairing and fallback qualification still precede activation. The operational
+writer remains c532421; lineage performance savings are not deployed there.
+
+Additional ordinary captures at 19:49 and 19:54 failed, leaving the 19:45 writer
+result as the latest. The 19:54 child-scope journal reports cycle_refused at
+source_handoff_worker.py:709: common capture completed after its issue. The
+capture timer and writer path remain active, next capture 19:59:18Z. This is
+another real deadline failure; do not claim fresh forecast operation from a
+successful scorer or installed source selection. Preserve both capture and
+publication deadline checks in subsequent optimization/rollout.
