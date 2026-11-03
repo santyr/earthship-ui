@@ -89,7 +89,8 @@ def test_publication_readback_catalog_and_retry_never_reinfer(case):
         assert paths<=set(rows[parent]['required_paths'])
         assert set(rows['weather-blobs/'+thermal['capsule']['blob_sha256']+'.json']['required_paths'])==paths-{'weather-blobs/'+thermal['capsule']['blob_sha256']+'.json'}
         handoff='weather-blobs/'+value['thermal']['handoff']['blob_sha256']+'.json'
-        assert handoff in rows[parent]['required_paths']
+        result_parent='weather-blobs/'+state['forecast']['selection_id']+'.json'
+        assert handoff in rows[result_parent]['required_paths']
         assert rows[handoff]['required_paths']==['weather-blobs/'+thermal['capsule']['blob_sha256']+'.json']
         assert calls['numeric']==1
 

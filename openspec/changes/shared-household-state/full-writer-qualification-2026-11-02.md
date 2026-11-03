@@ -200,3 +200,13 @@ The private qualification harness must test actual independent-bundle contract
 fields: `weather_detail.available` plus a non-null weather view. Its old extra
 `component_status.weather` requirement describes the compatibility bundle, not
 the independent one. Preserve previous reports; correct only a new harness.
+
+Handoff integration `e09d958` and composition `fecc457` passed their actual
+original constructors. The cold coupled/publication group retained three passes
+and one fixture-assertion failure: the new assertion looked for the result
+handoff under the frozen input capsule instead of the numerical-original blob.
+The corrected assertion passed separately in 6.62 seconds. No runtime behavior
+changed for this correction. The prerequisite gate refused the 01:30 capture
+before acquisition or forecast execution; its handle is terminal. Its immutable
+package and failed cold log remain at
+`artifacts/shared-full-graph-thermal-handoff-20261103T0127.local/`.
