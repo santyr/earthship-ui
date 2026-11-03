@@ -202,3 +202,31 @@ The 100-case phase/process/worker group and 49 real intake/preparation cases pas
 including a real early-owner case that forbids reselection and another forcing
 archive lookup. New cold/genuine qualification and the full remaining operational
 and acceptance scope are still required.
+
+Cold early-owner package `3ad26bc` passed original constructors and four coupled
+cases. Its genuine 04:25:15 UTC capture selected owners in 2.563 seconds before
+history acquisition; history took 5.650 seconds. Late physical collection still
+took 9.905 seconds of ten. Thermal freezing completed at 04:25:13.708421, then
+final input retention refused at the original issue boundary. No captured
+checkpoint, public state or numerical execution resulted. Phase events and the
+exact refusal are retained in
+`artifacts/shared-common-coordinator-owners-20261103T0420.local/`.
+
+The selected physical wrapper was unnecessarily reconstructing the complete live
+native forecast family twice to obtain/check its interpreter, including current
+geometry libraries and historical scoring dispatch. Actual read-only measurement
+with the same fresh selection/runtime guard found 4.074152 seconds and 95 guard
+calls for the live role, versus 0.194182 seconds and two calls for the existing
+retained-serving ownership role. Both returned the exact same interpreter path
+and SHA256. This is interpreter/source ownership for a physical-only operation;
+it grants no live forecast/model or refreshed receipt authority.
+
+The physical wrapper now uses that existing retained-serving verifier before
+and after the actual source CLI. Original stage/model/configuration/source,
+family contract and interpreter custody checks remain; no geometry/scoring
+calculation runs in that operation. Actual selected driver admission and receipt
+freshness checks are unchanged. The numerical original-process qualification
+continues to use its original live-family role, as do existing model/serving
+gates. One hundred and two source/phase/worker checks passed after this targeted
+role correction. Fresh genuine qualification is required before claiming that
+the coordinator now meets its preissue deadline.

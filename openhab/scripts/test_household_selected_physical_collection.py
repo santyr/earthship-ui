@@ -21,7 +21,8 @@ def setup(tmp_path,monkeypatch):
     deployment=stage/'deployment.json';deployment.write_bytes(canonical(record));deployment.chmod(0o600)
     selected={'stage':str(stage),'deployment_sha256':sha256(deployment.read_bytes()).hexdigest()}
     interpreter={'path':'/synthetic/pinned/python'};calls=[]
-    def pinned(stage,*,deployment_sha256,guard):guard();return interpreter
+    def pinned(stage,*,deployment_sha256,guard,retained):
+        assert retained is True;guard();return interpreter
     monkeypatch.setattr(family,'selected_interpreter',pinned)
     response=dict(sources={'original':'physical'},producer=selected,code_revision='c'*40,
         collector_module=str(stage/'sources/openhab/scripts/household_cycle_sources.py'),shared_current_point_queries=0,
