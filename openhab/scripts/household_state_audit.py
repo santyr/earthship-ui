@@ -11,6 +11,7 @@ def main(argv=None):
     p.add_argument('--plan',type=Path);p.add_argument('--energy',type=Path);p.add_argument('--component',type=Path)
     p.add_argument('--producer-revision');p.add_argument('--current-selected',action='store_true');p.add_argument('--shadow-store',type=Path)
     p.add_argument('--retention-store',type=Path)
+    p.add_argument('--shared-score-owner',type=Path)
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
     p.add_argument('--analytics-row-id',type=int,action='append')
     p.add_argument('--retention-report-dir',type=Path)
@@ -26,20 +27,33 @@ def main(argv=None):
         if a.analytics_snapshot is not None:
             binding=bind_analytics_consumers(catalog,snapshot_path=a.analytics_snapshot,snapshot_sha256=a.analytics_snapshot_sha256,row_ids=a.analytics_row_id)
         now=datetime.now(timezone.utc).isoformat()
-        plan=protected_plan(catalog,now=now) if binding is None else protected_analytics_plan(catalog,binding,now=now)
+        score_proof=None;roots=None
+        if a.shared_score_owner is not None:
+            from household.shared_energy_retention import capture as capture_scores,revalidate as revalidate_scores
+            score_proof=capture_scores(a.shared_score_owner,catalog=catalog,now=now)
+            roots=score_proof['roots']
+        plan=protected_plan(catalog,now=now,consumer_roots=roots) if binding is None else protected_analytics_plan(catalog,binding,now=now,consumer_roots=roots)
+        if score_proof is not None:
+            revalidate_scores(score_proof,catalog=catalog)
+            plan['shared_score_consumer_proof_id']=score_proof['proof_id']
+            plan.pop('plan_id');plan['plan_id']=identity(plan)
         if a.retention_report_dir:
             report=a.retention_report_dir.absolute();store=a.retention_store.absolute();live=Path.home()/'.local/state/household-intel'
             if (report.resolve()!=report or report==store or store in report.parents or report in store.parents
                     or report==live or live in report.parents):raise ValueError('isolated new audit report namespace required')
+            if a.shared_score_owner is not None:
+                owner=a.shared_score_owner.absolute()
+                if report==owner or owner in report.parents or report in owner.parents:raise ValueError('audit reports must be isolated from the scorer owner')
             report.mkdir(mode=0o700)
-            for name,value in [('CATALOG.json',catalog),('PLAN.json',plan),*([('ANALYTICS_BINDING.json',binding)] if binding is not None else [])]:
+            for name,value in [('CATALOG.json',catalog),('PLAN.json',plan),*([('ANALYTICS_BINDING.json',binding)] if binding is not None else []),*([('SHARED_SCORE_ROOTS.json',score_proof)] if score_proof is not None else [])]:
                 with (report/name).open('xb') as stream:stream.write(canonical(value))
-        print(json.dumps(dict(schema='earthship-state-retention-audit/v1',assessed_at=now,catalog_id=catalog['catalog_id'],objects=len(catalog['objects']),bytes=catalog['total_bytes'],
+        print(json.dumps(dict(schema='earthship-state-retention-audit/v1' if score_proof is None else 'earthship-state-retention-audit/v2',assessed_at=now,catalog_id=catalog['catalog_id'],objects=len(catalog['objects']),bytes=catalog['total_bytes'],
             plan_id=plan['plan_id'],analytics_binding_id=None if binding is None else binding['binding_id'],analytics_snapshot_at=None if binding is None else binding['snapshot_at'],
             analytics_rows=0 if binding is None else len(binding['selected_rows']),analytics_snapshot_claims_complete=False if binding is None else binding['snapshot_claims_complete'],
+            **({} if score_proof is None else dict(shared_score_proof_id=score_proof['proof_id'],shared_score_indexed_origins=score_proof['indexed_origins'],shared_score_retained_revisions=score_proof['retained_score_revisions'],global_consumer_inventory_qualified=False)),
             collection_candidates=len(plan['collection_candidates']),execution_authorized=False,live_database_inventory_qualified=False,production_changed=False,automatic_actuation=False)))
         return 0
-    if any([a.analytics_snapshot,a.analytics_snapshot_sha256,a.analytics_row_id,a.retention_report_dir]):p.error('retention options require an explicit retention store')
+    if any([a.analytics_snapshot,a.analytics_snapshot_sha256,a.analytics_row_id,a.retention_report_dir,a.shared_score_owner]):p.error('retention options require an explicit retention store')
     if not a.producer_revision or not a.shadow_store:p.error('shadow rehearsal requires producer revision and isolated shadow store')
     from household.state_cycle import assemble_cycle_state
     from household.state_publication import publish_household_state,read_current
