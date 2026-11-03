@@ -822,3 +822,54 @@ This qualifies the candidate's cold replay separately from actual publication.
 OpenSpec strict validation passes. Neither this result nor two private dispatch
 observations closes sustained capacity, operational ownership, family/retraining,
 thermal scoring, retention, rollback or remaining original acceptance gates.
+
+
+### Normal PV scorer success and actual shared thermal outcome qualification
+
+The selected 28c10a5 daily PV scorer ran normally at 08:55:07–08:55:18 MST
+and exited zero. Its child scope
+`earthship-job-02e3fd15b879428eacb0ad49ef7e63d5.scope` recorded 642.2 MiB peak,
+above the former 512-MiB allowance and below the new 768-MiB allocation. It
+scored all 12 eligible bins for 14:00–15:00 UTC and published performance.
+Read-only verification matched the live SQLite selected-hours row, replayed the
+actual immutable score and preserved all inspected production bytes. Score:
+5314deaf565d1116c45e6b901f99d62b9740e3c6d70f771f947c0d2a11f532a4.
+This is one natural scheduled success, not sustained-capacity proof.
+
+The existing thermal scorer admits only legacy persisted OpenHAB delivery
+receipts. Signed e7ce92e adds a fixed confirmed shared thermal origin adapter
+and a separate `confirmed_shared_independent_thermal/v1` outcome population.
+It resolves actual archived whole-root confirmation and independent preparation,
+checks every published hourly air point, preserves original artifact/runtime,
+sensor epoch, geometry and handoff identities, and never reconstructs a legacy
+delivery receipt. Mass accuracy remains unavailable without a qualified mass
+measurement. Origin reads and outcome scoring run no forecast kernel.
+
+The outcome adapter reuses native endpoint validation and raw compressed-query
+replay, plus the existing seven-cycle same-local-clock comparator. Its historical
+assessment remains the original issue clock. Scores retain original forecast,
+raw-query file hashes, source/runtime identity, all three predictions and signed
+errors, with physical/causal/actuation claims false. Missing historical evidence
+produces a null baseline error. All 1/6/12/24-hour tests, raw-query and arithmetic
+forgery refusals, missing custody, original freshness and no-reinference checks
+pass: nine tests in 44.55 seconds. An earlier test attempt failed because its
+disposable query fixture directory did not exist; creating that fixture fixed
+setup without weakening source validation.
+
+The signed source was frozen into 3,159 files under
+`artifacts/shared-thermal-score-20261103.local/release-e7ce92e28467`.
+At 16:02:37 UTC, actual read-only qualification used the genuine confirmed
+14:15:15 forecast and qualified indoor history through the existing native
+scoring lock, acquisition limits, resource guards and before-preparation time
+boundary. It completed in 45.71 seconds. The 15:15:15 target was 66.92 degF;
+original model 67.6599238861, persistence 65.48 and recent-cycle 65.30 degF.
+Seven historical cycles qualified, from eight retained query containers.
+Exact replay reproduced the original score and all forecast archive files were
+byte-identical. This is one private prospective-origin outcome, not a claim of
+overall skill, physical action effect, model promotion or production scheduling.
+
+The thermal adapters are not yet wired into the existing scheduled owner,
+performance readers or external retention roots. That integration, normal native
+learning/family handoff, independent writer selection, sustained capacity,
+retention, rollback and all remaining S/Q/G/H obligations remain open. Sealed
+report: reports/shared-household-state/SHARED_THERMAL_SCORE_QUALIFICATION.json.
