@@ -2256,3 +2256,14 @@ Scope, exact evidence and remaining gates:
 - [ ] Migrate common capture and its earlier timer through the owned family,
   handoff, activation and rollback contracts; qualify real complete stages and
   ordinary scheduled operation before declaring lifecycle rollout complete.
+
+- [x] Add pinned common-capture routing to the native forecast command and bind
+  its configuration into the native family; require the same shared scoring store.
+- [x] Add owned forecast timer override for :04/5:18 UTC, inherited through
+  successor packaging; reconcile its create/replace/remove and rollback paths.
+- [x] Pass 64 family/handoff/install tests and 58 capture/physical-driver/install
+  regressions, including capture-only routing, mutation refusal, timer deletion
+  rollback and preservation of concurrent replacements in disposable directories.
+- [ ] Build and qualify the complete actual native capture/scorer family under
+  its rendered runtime limits; qualify old/new handoff and rollback, then select
+  the independent writer and consumers with sustained ordinary operation.

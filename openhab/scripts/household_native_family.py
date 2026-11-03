@@ -4,7 +4,7 @@ from hashlib import sha256
 import json,os,stat
 
 
-def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=None,shared_state_store=None):
+def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=None,shared_state_store=None,common_capture=None):
     import household_cycle_deploy as deploy
     from household_native_geometry_prepare import _library_paths
     from astro_geometry_worker import runtime_identity
@@ -26,14 +26,14 @@ def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=No
     if serving:
         from household_forecast_score import read_score_dispatch
         read_score_dispatch(stage,deployment_sha256=deployment_sha256,guard=guard)
-    files=_render(stage,config,libraries,deployment_sha256=deployment_sha256 if serving else None,interpreter=interpreter,shared_state_store=shared_state_store)
+    files=_render(stage,config,libraries,deployment_sha256=deployment_sha256 if serving else None,interpreter=interpreter,shared_state_store=shared_state_store,common_capture=common_capture)
     guard()
     if deploy._bytes(libraries,private=True)!=original or _stage_record(stage,deployment_sha256)!=record:
         raise ValueError('native family original configuration changed')
     if output.exists() or output.is_symlink():raise ValueError('distinct private native family output required')
     deploy._directory(output.parent);output.mkdir(mode=0o700)
     for name,raw in files.items():deploy._write(output/name,raw)
-    family=_metadata(stage,libraries,original,actual,record,files,interpreter=interpreter,shared_state_store=shared_state_store)
+    family=_metadata(stage,libraries,original,actual,record,files,interpreter=interpreter,shared_state_store=shared_state_store,common_capture=common_capture)
     deploy._write(output/'family.json',deploy._encode(family));guard()
     if (_interpreter_reference(interpreter)!=interpreter or deploy._bytes(libraries,private=True)!=original or _stage_record(stage,deployment_sha256)!=record or
         any(deploy._bytes(output/name,private=True)!=raw for name,raw in files.items())):
@@ -143,6 +143,30 @@ def _shared_score_store(stage,value,pin):
     return str(path)
 
 
+def _common_capture_reference(stage,value,pin):
+    if value is None:return None
+    import household_cycle_deploy as deploy
+    from household_native_common_capture import read_config
+    if pin is None or not isinstance(value,dict) or set(value)!={'path','sha256'}:
+        raise ValueError('pinned serving common capture selection required')
+    scripts=stage/'sources/openhab/scripts'
+    if b"'--shared-common-capture-config'" not in deploy._bytes(scripts/'household_cycle.py'):
+        raise ValueError('staged common capture entry required')
+    deploy._bytes(scripts/'household_native_common_capture.py')
+    read_config(value['path'],value['sha256'])
+    return dict(path=str(deploy._path(value['path'])),sha256=value['sha256'])
+
+
+def selected_common_capture(stage,*,deployment_sha256,guard):
+    import household_cycle_deploy as deploy
+    stage=deploy._path(stage);root=stage.parent/'family'
+    if not (root/'family.json').exists():return None
+    family=verify(root,guard=guard)
+    if family['stage']!=str(stage) or family['deployment_sha256']!=deployment_sha256:
+        raise ValueError('selected common capture family stage differs')
+    return family.get('common_capture')
+
+
 def selected_shared_state_store(stage,*,deployment_sha256,guard):
     """Carry the verified owner's explicit scoring selection into retraining."""
     import household_cycle_deploy as deploy
@@ -154,11 +178,16 @@ def selected_shared_state_store(stage,*,deployment_sha256,guard):
     return family.get('shared_state_store')
 
 
-def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,shared_state_store=None):
+def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,shared_state_store=None,common_capture=None):
     import household_cycle_deploy as deploy
     interpreter=_interpreter_reference(interpreter)
     scripts=stage/'sources/openhab/scripts'
     shared_state_store=_shared_score_store(stage,shared_state_store,deployment_sha256)
+    common_capture=_common_capture_reference(stage,common_capture,deployment_sha256)
+    if common_capture is not None:
+        from household_native_common_capture import read_config
+        capture_settings,_=read_config(common_capture['path'],common_capture['sha256'])
+        if shared_state_store!=capture_settings['shared_state_store']:raise ValueError('same shared capture and scoring store required')
     pin='' if deployment_sha256 is None else ' --deployment-sha256 '+deployment_sha256
     environment='Environment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n'
     caps='\n'.join(key+'='+value for key,value in deploy.LIMITS.items())+'\n'
@@ -195,6 +224,14 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
     files={'forecast.conf':forecast,
         'score.conf':score.encode(),'score-timer.conf':score_timer.encode(),
         'thermal-native-geometry-prepare.service':service.encode(),'thermal-native-geometry-prepare.timer':timer.encode()}
+    if common_capture is not None:
+        from household_native_common_capture import CLOCK
+        rows=files['forecast.conf'].decode().splitlines()
+        commands=[i for i,line in enumerate(rows) if line.startswith('ExecStart=') and line!='ExecStart=']
+        if len(commands)!=1:raise ValueError('one common capture entry required')
+        rows[commands[0]]+=' --shared-common-capture-config '+common_capture['path']+' --shared-common-capture-sha256 '+common_capture['sha256']
+        files['forecast.conf']=('\n'.join(rows)+'\n').encode()
+        files['forecast-timer.conf']=('[Timer]\nOnCalendar=\nOnCalendar='+CLOCK+'\n').encode()
     if interpreter is not None:
         for name in ('forecast.conf','score.conf','thermal-native-geometry-prepare.service'):
             rows=files[name].decode().splitlines()
@@ -210,7 +247,7 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
     return files
 
 
-def _metadata(stage,libraries,original,actual,record,files,*,interpreter=None,shared_state_store=None):
+def _metadata(stage,libraries,original,actual,record,files,*,interpreter=None,shared_state_store=None,common_capture=None):
     import household_cycle_deploy as deploy
     result=dict(schema='earthship-native-thermal-service-family/v1',stage=str(stage),
         deployment_sha256=sha256(deploy._bytes(stage/'deployment.json',private=True)).hexdigest(),
@@ -245,6 +282,11 @@ def _metadata(stage,libraries,original,actual,record,files,*,interpreter=None,sh
     if shared_state_store is not None:
         if record['schema']!='earthship-household-cycle-deployment/v3':raise ValueError('owned serving shared scoring family required')
         result['shared_state_store']=str(deploy._path(shared_state_store))
+    if common_capture is not None:
+        from household_native_common_capture import CLOCK
+        result['common_capture']=_common_capture_reference(stage,common_capture,result['deployment_sha256'])
+        result['forecast_capture_clock']=CLOCK
+        result['schedule']['forecast_warm_offset_seconds']=258
     return result
 
 
@@ -326,8 +368,8 @@ def _verify(output,*,guard,baseline_deployment_sha256=None,retained_serving=Fals
         from household_forecast_score import read_score_dispatch
         read_score_dispatch(stage,deployment_sha256=pin,guard=guard)
     _model_interpreter(settings,interpreter,serving=record['schema']=='earthship-household-cycle-deployment/v3')
-    files=_render(stage,config,libraries,deployment_sha256=pin,interpreter=interpreter,shared_state_store=family.get('shared_state_store'))
-    expected=_metadata(stage,libraries,original,library_runtime,record,files,interpreter=interpreter,shared_state_store=family.get('shared_state_store'))
+    files=_render(stage,config,libraries,deployment_sha256=pin,interpreter=interpreter,shared_state_store=family.get('shared_state_store'),common_capture=family.get('common_capture'))
+    expected=_metadata(stage,libraries,original,library_runtime,record,files,interpreter=interpreter,shared_state_store=family.get('shared_state_store'),common_capture=family.get('common_capture'))
     if family!=expected or {path.name for path in output.iterdir()}!=set(files)|{'family.json'}:
         raise ValueError('native family metadata or membership differs')
     if any(deploy._bytes(output/name,private=True)!=content for name,content in files.items()):

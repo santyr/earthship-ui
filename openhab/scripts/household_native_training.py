@@ -143,11 +143,12 @@ def selected_family_interpreter(selection,*,guard):
 
 def prepare_successor_family(stage,libraries,output,*,previous,deployment_sha256,guard):
     """Preserve verified operational choices when packaging a newly fitted stage."""
-    from household_native_family import prepare,selected_shared_state_store
+    from household_native_family import prepare,selected_shared_state_store,selected_common_capture
     interpreter=selected_family_interpreter(previous,guard=guard)
     shared_store=selected_shared_state_store(Path(previous['stage']),deployment_sha256=previous['deployment_sha256'],guard=guard)
+    capture=selected_common_capture(Path(previous['stage']),deployment_sha256=previous['deployment_sha256'],guard=guard)
     return prepare(stage,libraries,output,guard=guard,deployment_sha256=deployment_sha256,
-        interpreter=interpreter,shared_state_store=shared_store)
+        interpreter=interpreter,shared_state_store=shared_store,common_capture=capture)
 
 
 def retained_retry_revision(repo,record,original_revision,*,guard):

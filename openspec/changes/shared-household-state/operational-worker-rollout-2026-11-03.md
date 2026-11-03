@@ -1101,3 +1101,60 @@ override would not survive owned retraining/rollback verification. The next step
 must extend family, handoff and activation/rollback handling coherently for that
 already-qualified capture path. The independently dispatched numerical writer
 and all other remaining S/Q/G/H gates remain in scope.
+
+### Owned common capture command and timer source (09:43 MST)
+
+Previous goal turn made native family/scoring continuity progress. The existing
+native `household_cycle` CLI now has an explicit pinned common-capture mode,
+separate from legacy forecast execution and physical source-point replay. The
+new `household_native_common_capture` adapter accepts a closed private config
+(profile path/digest, weather and conditioning selections, existing component/
+shared/intake outputs, observation path, bounded retention bytes and extended-PV
+flag). It binds actual selected stage, deployment digest, cycle/config identity,
+code revision and its staged source bytes, then delegates only to the existing
+component owner's common preissue capture path. That path still performs the
+original locks, source/model admission, data collection and READY checkpoint.
+The adapter rechecks its pinned config and selection; it adds no numerical
+forecast, fitting, publication owner or actuation. Numerical dispatch remains
+with the already-qualified separate existing component path.
+
+Native family metadata now optionally binds this config and requires its shared
+store to equal the shared thermal scorer's store. The family appends capture
+arguments to its existing native command and owns a sixth file,
+`forecast-timer.conf`, at the fixed override
+thermal-provisional-forecast.timer.d/zzzz-household-native-forecast-timer.conf.
+It clears inherited OnCalendar values and starts at :04/5:18 UTC (issue minus
+57 seconds), matching actual prior private capture admission. The original base
+calendar remains :04/5:45 UTC, and non-capture families retain their original five
+files. Successor packaging inherits the verified capture choice with the scorer
+and interpreter; family verification reconstructs configuration and unit bytes.
+
+Handoff now inventories the previous capture override when present and rejects
+unowned drop-ins. It can create, replace or explicitly remove only this owned
+obsolete timer. The file transaction journals that change; rollback recreates an
+intentionally removed timer only if the target is still absent, preserving a
+concurrent replacement. Effective-family verification checks the actual selected
+calendar and precise drop-in inventory. Existing timer quiescence/reload and
+native activation guards remain in force. No live timer, service or fitted model
+was changed in this turn.
+
+Validation: initial family/handoff/install suite passed 64 tests in 47.48s.
+Additional focused adapter and six-file transaction tests passed 5 in 1.98s.
+The broader CLI/physical-driver suite exposed an old fixture expecting the
+backend's legacy `persisted` method, although current code already delegates to
+the UTC receipt reader. The fixture now checks the actual transport/settings/
+since/until/guard contract and rejects legacy delegation. Final affected suite:
+58 passed in 22.42s. All runs used supported Python 3.12 under the managed
+256/768 MiB test envelope, 24 tasks and 90 seconds. Metadata-only stage doubles
+and disposable unit files are explicit in the tests; these are not real manager
+activation or full-package runtime qualification. Original main index SHA remains
+96eaefdcca2b03f751aa9561e0edc88edebda403a7c63ac1cf322a007a92aa09.
+
+Next required evidence: immutable complete-stage assembly, real capture config
+and fitted-original binding, actual common capture at the owned clock with its
+rendered resource limits, real handoff/rollback and normal retraining continuity.
+The rendered native shared-launcher preference is still 512 MiB; earlier private
+capture qualification used 768 MiB, so that earlier result cannot establish this
+family's capacity. Independent writer selection, downstream consumers, native
+cleanup protection, sustained observations and all remaining S/Q/G/H acceptance
+requirements remain open. The full goal remains active and incomplete.
