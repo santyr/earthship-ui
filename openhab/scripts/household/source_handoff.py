@@ -7,6 +7,7 @@ from pathlib import Path
 from datetime import timedelta
 from hashlib import sha256
 from contextlib import contextmanager
+from contextvars import ContextVar
 import fcntl, gzip, io, os, secrets, shutil, stat, zlib
 from .codec import canonical, loads, identity
 from .state_fields import clock, DIGEST
@@ -18,6 +19,25 @@ FORECAST_INTAKE_SCHEMA='earthship-frozen-forecast-intake/v1'
 FORECAST_INTAKE_SCHEMA_V2='earthship-frozen-forecast-intake/v2'
 FORECAST_INTAKE_SCHEMA_V3='earthship-frozen-forecast-intake/v3'
 FORECAST_INTAKE_MAX_BYTES=16*1024**2
+_GEOMETRY_READS=ContextVar('household_original_geometry_reads',default=None)
+
+
+@contextmanager
+def retained_geometry_reads():
+    """Reuse pure validation of identical literal inputs inside one intake.
+
+    Calendar decoding below reads only the immutable capsule bytes. Actual
+    retained-file reads, runtime/selection checks and clocks stay with their
+    existing callers. Returned positions are separate objects on every access.
+    Four projections share at most the existing 16-MiB input bound; outside
+    this scope there is no cache or authority to reuse a previous validation.
+    """
+    if _GEOMETRY_READS.get() is not None:
+        yield
+        return
+    token=_GEOMETRY_READS.set({})
+    try:yield
+    finally:_GEOMETRY_READS.reset(token)
 FORECAST_INTAKE_FIELDS=set('schema inputs_id native_forecast captured_at handoff input_snapshot weather_retention component_selection geometry automatic_actuation'.split())
 
 
@@ -199,7 +219,15 @@ class FrozenForecastIntake:
             day=clock(native['origin']).astimezone(ZoneInfo(native['site']['timezone'])).date()
             if [r['day'] for r in geometry['source']['packets']]!=[(day+timedelta(days=i)).isoformat() for i in range(10)]:
                 raise ValueError('ten original consecutive local calendar dates required')
-        return _calendar_positions(geometry['source'],forecast=native,read_original=read_original)
+        cache=_GEOMETRY_READS.get()
+        key=(sha256(self.content).digest(),None if weather is None else sha256(weather.content).digest(),extended)
+        if cache is not None and key in cache:return loads(cache[key])['positions']
+        positions=_calendar_positions(geometry['source'],forecast=native,read_original=read_original)
+        if cache is not None:
+            encoded=canonical(dict(positions=positions))
+            if len(cache)<4 and sum(map(len,cache.values()))+len(encoded)<=FORECAST_INTAKE_MAX_BYTES:
+                cache[key]=encoded
+        return positions
 
 SCHEMA = 'earthship-household-source-handoff/v1'
 MAX_BYTES = 1048576 + 16384

@@ -229,8 +229,10 @@ def retained_input_reads():
     if _INPUT_READS.get() is not None:
         yield
         return
+    from .source_handoff import retained_geometry_reads
     token=_INPUT_READS.set({})
-    try:yield
+    try:
+        with retained_geometry_reads():yield
     finally:_INPUT_READS.reset(token)
 
 
