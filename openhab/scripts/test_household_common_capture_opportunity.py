@@ -56,7 +56,7 @@ def case(tmp_path,monkeypatch):
         'value':1000,'evidence':{'valid_until':(issue+timedelta(seconds=10)).isoformat()}}}}),runtime_manifest={'synthetic':'d'*64}))
     def physical(**kw):
         kw['guard']();kw['points'].verify(guard=kw['guard'])
-        assert now[0]==issue-timedelta(seconds=15) and backend.budget.deadline<backend.budget.clock()
+        assert issue-timedelta(seconds=15)<=now[0]<issue and backend.budget.deadline<backend.budget.clock()
         assert backend.calls==1 and events[-1]=='unlock';events.append('physical');return sources
     monkeypatch.setattr(api,'collect_selected_physical',physical)
     document={'handoff_id':'a'*64};item={'document':document}
@@ -232,3 +232,18 @@ def test_geometry_removed_during_qualified_read_is_drift_not_normal_absence(case
     monkeypatch.setattr(live,'read_geometry',removed)
     with pytest.raises(FileNotFoundError):case.api.capture_common_opportunity(**case.args)
     assert case.backend.calls==0 and 'checkpoint' not in case.events
+
+
+def test_late_boundary_crossed_during_guard_never_requests_negative_sleep(case,monkeypatch):
+    target=case.issue-timedelta(seconds=15);sleeps=[]
+    def guard():
+        if target-timedelta(milliseconds=100)<=case.now[0]<target:
+            case.now[0]=target+timedelta(milliseconds=1)
+    def sleep(seconds):
+        if seconds<0:raise ValueError('sleep length must be non-negative')
+        sleeps.append(seconds);case.now[0]+=timedelta(seconds=seconds)
+    monkeypatch.setattr(case.api.time,'sleep',sleep)
+    result=case.api.capture_common_opportunity(**(case.args|dict(guard=guard)))
+    assert result['status']=='common_forecast_inputs_captured'
+    assert 'physical' in case.events and 'checkpoint' in case.events
+    assert all(seconds>=0 for seconds in sleeps)
