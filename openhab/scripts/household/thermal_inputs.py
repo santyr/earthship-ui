@@ -626,7 +626,19 @@ class ThermalForecastOwner:
         if self._common is not None and (self._common is not common or self._inputs_id!=data['inputs_id']):
             raise ValueError('one original common thermal owner opportunity required')
         common.bind(clock(data['issue']));self._common=common;self._inputs_id=data['inputs_id']
-        def guard():common.verify();qualified.verify_source();self._verify_execution()
+        # Preserve the original source and issue deadlines as a numeric budget.
+        # The original segmented factory then checks local expiry at every
+        # scalar and performs its full source callbacks at its existing bounded
+        # cadence. Returning None here forces full runtime/source verification
+        # for every scalar of an otherwise valid retained history query.
+        source_at=clock(parent.to_dict()['handoff']['sources']['captured_at'])
+        deadline=min(clock(data['issue']),source_at)+timedelta(seconds=85)
+        def guard():
+            common.verify();qualified.verify_source();self._verify_execution()
+            remaining=(deadline-clock(self.clock().isoformat())).total_seconds()
+            if not isfinite(remaining) or remaining<=0:
+                raise ValueError('original common thermal source opportunity expired')
+            return remaining
         self.verify(frozen,guard=guard)
         if self._failure is not None:raise self._failure
         def execute(dependencies):

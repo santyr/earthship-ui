@@ -1,7 +1,7 @@
 """Real native kernels/admission constructors over synthetic original sources."""
 from contextlib import contextmanager
 from copy import deepcopy
-from datetime import timedelta
+from datetime import datetime,timedelta
 import sys
 
 import pytest
@@ -211,6 +211,47 @@ def test_segmented_original_executes_and_replays(case,monkeypatch):
     assert value['thermal'] is not None
     assert value['thermal']['capture']['schema']=='earthship-provisional-thermal-origin/v4'
     assert replay_thermal_preparation(value['thermal'],thermal,model=c[0])
+
+
+def test_segmented_common_owner_propagates_original_source_deadline(case,monkeypatch):
+    """Dense original queries must use the factory's bounded guard cadence."""
+    import native_thermal_forecast as native
+    from test_household_thermal_inputs import freeze
+    from test_native_temperature_segmented_integration import retained_inputs
+    from household.weather_originals import retain_thermal_inputs
+    c=case[0];retained_inputs(c[3]/'budgeted-segments',c[1],monkeypatch)
+    thermal=freeze(c,**(case[6]|dict(source_profile='segmented-v1')))
+    reference=retain_thermal_inputs(thermal,store=case[1].store,clock_now=lambda:ISSUE,guard=lambda:None)
+    original=native.build_serving_capture;budgets=[]
+    source_end=datetime.fromisoformat(case[1].document['sources']['captured_at'])+timedelta(seconds=85)
+    def observe(*args,**kwargs):
+        remaining=kwargs['check_budget']()
+        assert type(remaining) in (int,float), 'common thermal adapter lost original numeric source budget'
+        assert 0<remaining<=(source_end-case[1].now[0]).total_seconds()
+        before=case[1].now[0];case[1].now[0]+=timedelta(seconds=1)
+        assert kwargs['check_budget']()<=remaining-1
+        case[1].now[0]=before
+        budgets.append(remaining)
+        return original(*args,**kwargs)
+    monkeypatch.setattr(native,'build_serving_capture',observe)
+    modified=(*case[:4],thermal,reference,case[6])
+    session,q,frozen,value,physical=prepared(modified)
+    assert value['thermal'] is not None and len(budgets)==1
+    monkeypatch.setattr(native,'build_serving_capture',original)
+    assert replay_thermal_preparation(value['thermal'],thermal,model=c[0])
+
+
+def test_common_thermal_budget_cannot_renew_expired_source(case,monkeypatch):
+    import native_thermal_forecast as native
+    source_end=datetime.fromisoformat(case[1].document['sources']['captured_at'])+timedelta(seconds=85)
+    def expire(*args,**kwargs):
+        case[1].now[0]=source_end
+        with pytest.raises(ValueError,match='original common thermal source opportunity expired'):
+            kwargs['check_budget']()
+        raise ArithmeticError('synthetic builder cannot continue after expired budget')
+    monkeypatch.setattr(native,'build_serving_capture',expire)
+    session,q,frozen,value,physical=prepared(case)
+    assert value['thermal'] is None
 
 
 def test_unknown_started_thermal_checkpoint_refuses_recomputation(case):

@@ -1484,3 +1484,21 @@ Source and evidence scope: `decoder-stage-qualification-2026-11-02.md` and
 `artifacts/shared-decoder-reconciliation-20261102T2310.local/`.
 The stage is unselected. This does not close any complete S00–S22 or acceptance
 gate; the full goal remains active.
+
+## Complete writer and genuine combined-input qualification
+
+- [x] Compose the complete integration writer with the original weather admission
+  source closure, preserve the live UTC timer overrides and original scientific
+  models/gates, and qualify actual weather/PV/native constructors separately.
+- [x] Pass direct cold-package thermal recovery, coupled weather/thermal and
+  archive/ownership/storage checks under unchanged resource allowances. Keep
+  synthetic source checks distinct from actual publication and deployment.
+- [x] Retain genuine all-domain 00:25:15 inputs before issue with one shared
+  history query and no native inference. Inspect the failed private preparation's
+  durable `preparing` checkpoint and forbid recomputation of that issue.
+- [ ] Qualify a fresh immediately orchestrated complete graph, exact replay and
+  interruption recovery; establish sustained capacity/retention and complete
+  operational consolidation plus all original revision-4 requirements.
+
+Evidence, limitations and the retained failure are described in
+`full-writer-qualification-2026-11-02.md`.

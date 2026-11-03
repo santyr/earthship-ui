@@ -1,0 +1,102 @@
+# Complete writer package and combined-input qualification
+
+Scope remains original revision 4: S00–S22, Q01–Q34, G0–G7 and H01–H06.
+The records below qualify individual boundaries; none closes the full rollout.
+
+## Source and original owner custody
+
+Evidence root:
+`artifacts/shared-full-graph-custody-20261102T2355.local/`.
+The isolated source composition is `ca9e8c6079f0d61104381bc343530656dad6144e`,
+based on integration `9aee8f03e24b5f82e76ec524af349be85e6b712d`.
+It includes the complete implemented writer, archive, scoring and consumer
+modules. The package contains 3,089 files, with a 50,094,080-byte archive.
+It is not a reduced energy/weather-only predecessor.
+
+The only composition changes are the retained weather admission timer template
+and its custody explanation. That template is original admission metadata and
+must never replace the live UTC timer override. The first complete package's
+original weather constructor refusal is retained separately in
+`artifacts/shared-full-graph-package-20261102T2345.local/`.
+
+`LIVE_CONSTRUCTOR_QUALIFICATION.json` records acceptance by the actual original
+weather constructor with eight registered models and unchanged configuration,
+admission and release gates. `COMPONENT_PROFILE_VERIFICATION.json` records the
+runtime-only private profile binding with the original fitted PV model retained.
+`NATIVE_DECODER_CONSTRUCTOR_QUALIFICATION.json` records the actual native model
+constructor and sealed original-process decoder replay against the unselected
+b788670 source stage. Retrospective replay grants no fresh input opportunity.
+No production selection or calibrated-producer registry entry changed.
+
+Direct cold-package checks passed under the original resource allowances:
+
+- Thermal preparation/recovery: 8 selected cases, 41.90 seconds.
+- Coupled weather/thermal kernel paths: 3 selected cases, 52.31 seconds.
+- Archive, ownership, lineage, retention and thermal storage: 85 cases,
+  30.17 seconds.
+
+Fixtures for these checks are synthetic and do not prove genuine publication,
+sustained capacity, physical action effects or operational migration. Python
+source parity to the previous full package is separately recorded; it does not
+replace requalification of the weather constructor's complete source closure.
+
+## Genuine 00:25:15 UTC capture and failed preparation
+
+`genuine-0025/GENUINE_STAGED_CAPTURE.json` confirms actual before-issue capture
+and durable retention of weather/PV/native thermal inputs. The earlier thermal
+cutoff was 00:24:18.974834 UTC; the late power snapshot was 00:25:01.264139 UTC.
+The inverter receipt expired at 00:25:29.921 UTC, after the issue. Capture used
+one shared history query, zero legacy point queries and zero native numerical
+calls, with a positive monitoring control. Early acquisition took 9.902205
+seconds of its original ten-second allowance; this is inadequate headroom for
+a sustained-capacity claim. The late phase took 1.631538 seconds.
+
+The original inputs ID is
+`28a2f3bb9e4eca21ca50e98eba5a0837fd273a9320b8a8bf843fe0198790c8fe`.
+They were retained at 00:25:09.597366 UTC. The private consumer was launched
+later, around 00:25:43 UTC. It published private physical facts, entered the
+durable `preparing` phase at 00:25:54.677826 UTC, and failed without a forecast
+at 00:26:26.584666 UTC. The reported exception type is `ValueError`; no detailed
+exception was retained, so coincidence with the original source freshness
+deadline is not sufficient to identify the exact failing check.
+
+`GENUINE_GRAPH_PUBLICATION.json` and the `preparing` checkpoint are retained
+unchanged. Numerical execution may have started. This issue must not be
+recomputed, reset to captured, re-dated or granted a renewed source lifetime.
+The next qualification uses fresh source inputs and immediate automated
+capture-to-consumer orchestration, with local-code event/exception observers.
+
+Full graph publication/parity, interruption recovery, sustained headroom,
+retention, operational ownership migration/retirement and every remaining
+original acceptance requirement remain open.
+
+## Fresh 00:35:15 UTC diagnosis
+
+`genuine-0035/EXECUTION_DIAGNOSIS.json` records a second genuine input capture,
+retained at 00:35:09.614814 UTC, with 9.795534-second early and 1.576489-second
+late collection phases. The immediate consumer's diagnostic configuration
+failed before checkpoint restoration: Python 3.12 does not allow RAISE as a
+local monitoring event. Its script and log remain retained. A corrected observer
+uses global exception notification filtered to selected code objects, with local
+entry/return events and a positive control. No source/model implementation was
+replaced. This setup-only failure had not started a numerical opportunity.
+
+The corrected consumer restored inputs from 00:35:33.817202 through
+00:35:38.291827 UTC. Weather preparation returned successfully after 23.697550
+seconds. Thermal preparation started at 00:36:12.433739 UTC and failed at
+00:36:26.536963 UTC with the exact original `source handoff opportunity expired
+or future` refusal. The monitored native numerical kernel had zero entries.
+
+The traceback identifies per-scalar JSON checks in the original segmented query
+reader. `ThermalForecastOwner.prepare` passed a guard returning None, forcing
+the original `_SegmentedGuard` to run every full source/runtime check rather
+than its existing numeric-budget 64-call/5-ms cadence. A regression over the
+actual segmented builder reproduced the missing numeric budget (None) before
+the adapter change. This new issue's unknown-started checkpoint also remains
+immutable; the weather model did execute, so the issue must not be retried.
+
+The adapter repair carries the minimum of the original source and issue
+deadlines into that unchanged factory. It does not renew source evidence,
+raise a resource cap, change native fitted/scientific source, or alter direct
+factory callers' None-returning guard semantics. Source validation, original
+replay and a fresh cold-package combined run remain separate checks.
