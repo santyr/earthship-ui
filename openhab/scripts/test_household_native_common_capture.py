@@ -67,6 +67,7 @@ def test_capture_entry_delegates_only_acquisition_and_rechecks_configuration(tmp
     stage=tmp_path/'stage';source='openhab/scripts/household_native_common_capture.py'
     own=stage/'sources'/source;write(own,b'# selected adapter fixture\n',0o644)
     monkeypatch.setattr(entry,'__file__',str(own))
+    monkeypatch.setattr(entry,'wait_for_capture_window',lambda **kw:kw['guard']())
     cycle=stage/'cycle.json';forecast=tmp_path/'native.json';write(cycle,encode(dict(forecast_config=str(forecast))))
     deployment=stage/'deployment.json';revision='b'*40
     write(deployment,encode(dict(source_manifest={source:sha256(own.read_bytes()).hexdigest()},code_revision=revision,cycle_sha256=sha256(cycle.read_bytes()).hexdigest())))
@@ -128,3 +129,27 @@ def test_native_cli_selects_capture_without_legacy_forecast_and_refuses_mixed_mo
     assert cycle.main(args)==0 and len(calls)==1
     assert cycle.main(args[:-2])==1 and len(calls)==1
     assert cycle.main(args+['--source-points',str(tmp_path/'points')])==1 and len(calls)==1
+
+
+def test_capture_wait_uses_actual_issue_window_and_checks_selection():
+    from datetime import datetime,timezone,timedelta
+    from household_native_common_capture import wait_for_capture_window
+    start=datetime(2026,11,3,17,4,18,tzinfo=timezone.utc);elapsed=[0.];checks=[]
+    def sleep(seconds):elapsed[0]+=seconds
+    wait_for_capture_window(guard=lambda:checks.append(elapsed[0]),clock=lambda:start+timedelta(seconds=elapsed[0]),
+        sleep=sleep,monotonic=lambda:elapsed[0])
+    assert 4.999<=elapsed[0]<=5.001 and len(checks)>40
+    elapsed[0]=0
+    def changed():
+        if elapsed[0]>=1:raise ValueError('selection changed')
+    with pytest.raises(ValueError,match='selection changed'):
+        wait_for_capture_window(guard=changed,clock=lambda:start+timedelta(seconds=elapsed[0]),sleep=sleep,monotonic=lambda:elapsed[0])
+
+
+@pytest.mark.parametrize('second',[17,30])
+def test_capture_wait_rejects_outside_owned_warm_window(second):
+    from datetime import datetime,timezone
+    from household_native_common_capture import wait_for_capture_window
+    with pytest.raises(ValueError,match='bounded common capture warm window'):
+        wait_for_capture_window(guard=lambda:None,clock=lambda:datetime(2026,11,3,17,4,second,tzinfo=timezone.utc),
+            sleep=lambda _:pytest.fail('wait outside window'))

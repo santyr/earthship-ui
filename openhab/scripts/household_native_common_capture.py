@@ -28,6 +28,24 @@ def read_config(path,pin):
     return value,raw
 
 
+def wait_for_capture_window(*,guard,clock=None,sleep=None,monotonic=None):
+    """Align the owned warm start with acquisition without shifting issue time."""
+    from datetime import datetime,timezone,timedelta
+    import time
+    from thermal_model.native_operational_io import _next_issue
+    clock=clock or (lambda:datetime.now(timezone.utc))
+    sleep=sleep or time.sleep;monotonic=monotonic or time.monotonic
+    started=monotonic();now=clock();issue=_next_issue(now)
+    earliest=issue-timedelta(seconds=57);target=issue-timedelta(seconds=52)
+    latest=issue-timedelta(seconds=46)
+    while True:
+        guard();now=clock()
+        if not earliest<=now<=latest or monotonic()-started>6:
+            raise ValueError('original bounded common capture warm window required')
+        if now>=target:return
+        sleep(min(.1,(target-now).total_seconds()))
+
+
 def run(config_path,config_sha256,*,stage,deployment_sha256,cycle_config,forecast_config,code_revision):
     import household_cycle_deploy as deploy
     from household_native_training import effective_selection
@@ -44,8 +62,9 @@ def run(config_path,config_sha256,*,stage,deployment_sha256,cycle_config,forecas
     expected=dict(stage=str(stage),deployment_sha256=deployment_sha256)
     def guard():
         if read_config(config_path,config_sha256)!=(settings,raw):raise ValueError('common capture selection changed')
+        if effective_selection()!=expected:raise ValueError('effective common capture stage differs')
     if effective_selection()!=expected:raise ValueError('effective common capture stage differs')
-    guard()
+    wait_for_capture_window(guard=guard)
     result=capture(state=Path(settings['state']),view=Path(settings['view']),
         observation_path=Path(settings['observation_path']),profile_path=Path(settings['profile_path']),profile_sha256=settings['profile_sha256'],
         publish=True,shared_state_store=Path(settings['shared_state_store']),shared_state_revision=code_revision,
