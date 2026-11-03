@@ -2142,3 +2142,11 @@ Scope, exact evidence and remaining gates:
   for the idle normal learner under its existing lock, without triggering a run.
 - [ ] Verify the next normal scheduled learner completes packaging and guarded
   activation; retain all remaining shared-state rollout and S/Q/G/H obligations.
+
+- [x] Add opt-in shared-origin scheduling to the existing calibrated scorer:
+  separate hourly index, immutable outcomes, source-query/capacity limits and
+  failed-source backoff. Pass 35 regressions and actual immature-origin CLI
+  qualification with all original archive bytes preserved.
+- [ ] Complete shared scorer performance view/readers and external retention
+  roots; qualify real mature outcomes and select the complete frozen-source
+  scorer through the existing owner. No production scorer change is yet made.

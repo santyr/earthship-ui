@@ -550,3 +550,41 @@ these actual results and preserved failed/corrected evidence. This closes the
 source correction and idle learner-source selection only; normal learning,
 shared scorer migration, whole-owner rollout, retention, rollback and all other
 original full-plan gates remain open.
+
+
+### Existing scorer shared-origin scheduling path
+
+Source `90ea8368131dcdd41a9741f60855f9e4d6974a89` adds an opt-in
+`--shared-state-store` path to the existing calibrated scorer. It shares that
+owner's outcomes lock, capacity admission, 75-second work deadline and read-only
+AC/BMS readers. There is no new service or timer. It samples the first actually
+confirmed independent origin per UTC issue hour, adds at most one new hourly
+origin per run, and scores at most one due horizon with at most two source
+queries. Outcomes wait until target plus five minutes. Source failures retain
+pending results and back off 15 minutes without inserting zero errors.
+
+A separate closed `outcomes/shared-index.json` binds the original root, origin,
+cohort, issue and immutable compressed outcome file; it preserves the legacy
+index/populations. The current path does not infer forecasts or construct legacy
+plans. Replay binds scheduler and worker source hashes as well as outcome code.
+Every write receives the existing owner-capacity check, and physical retention
+is read back before indexing. Missing/corrupt originals or changed score bytes
+refuse the attempt. Pruning the seven-day index never deletes original files.
+
+Six new scheduling tests pass, including fixed selection/maturity, no repeated
+queries, read-only original custody, capacity refusal, failed-source backoff,
+corruption and the existing entrypoint dispatch. The combined new scheduling,
+shared outcome and existing scorer admission/inventory suite passes 35 tests in
+45.00 seconds under unchanged managed resource limits.
+
+At 14:50:58 UTC the actual CLI selects the genuine 14:15 root into a private
+qualification owner in 6.42 seconds. It makes zero source queries, retains one
+hourly original reference, and preserves all 41 shared archive files byte for
+byte. The first outcome is not mature before 15:20:15 UTC; no real measured score
+is claimed. Evidence is sealed in
+`reports/shared-household-state/SHARED_ENERGY_SCHEDULER_QUALIFICATION.json`.
+The production scorer remains unchanged. Performance-view/reader integration,
+retention external-root inventory, mature actual outcomes, frozen-source rollout
+and ordinary production observation remain required before selection. This
+path currently retains outcomes only and does not update the public performance
+view; production selection must wait for that remaining integration.
