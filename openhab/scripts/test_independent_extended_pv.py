@@ -138,7 +138,7 @@ def test_common_bundle_retains_extended_pv_and_exact_near_prefix(case):
     from household.forecast_originals import read_original,replay_original
     from household.state_archive_catalog import capture
     state=read_current(case['c'].store);value=case['value'];extension=value['extended_pv']
-    assert value['schema']=='earthship-independent-forecast-preparation/v3'
+    assert value['schema']=='earthship-independent-forecast-preparation/v4'
     assert value['extended_pv_status']==dict(available=True,reason=None)
     pv=next(p for p in state['forecast']['products'] if p['target']=='potential_pv')
     near=value['energy']['component']['steps']

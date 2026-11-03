@@ -47,7 +47,7 @@ def retained_weather_projections():
 
 
 def _projection_key(kind,raw):
-    if kind not in ('provider','extended_context'):raise ValueError('original projection kind required')
+    if kind not in ('provider','extended_context','thermal_forcing'):raise ValueError('original projection kind required')
     return kind,sha256(raw).digest()
 
 

@@ -267,3 +267,34 @@ dispatcher admission/import-ordering, opportunity recovery/storage and runtime
 custody checks passed in 10.18 seconds after the new scoped readers. These are
 source regressions, not an actual numerical OS-kill test or full-plan acceptance.
 The report explicitly keeps every remaining original gate open.
+
+## Versioned selected-forcing product repair
+
+The independent preparation now has an explicit v4 projection contract,
+`selected_thermal_forcing/v1`. It adds outdoor temperature and solar radiation
+from the exact 288 five-minute forcing samples consumed by the unchanged thermal
+kernel. The products retain the original issue, thermal computation and handoff
+availability clocks, common weather parent, runtime/configuration bindings and
+expiry. The projection performs only deterministic input interpolation. It does
+not acquire sources or evaluate a thermal/weather model. Old fitted conditioning
+contexts without materialized corrections remain unavailable in this projection.
+Missing thermal preparation leaves both forcing products explicitly unavailable
+while preserving independent weather detail.
+
+Preparation v1–v3 retain their historical product inventory and bundle identity;
+only v4 declares the additional projection. The archive dependency reader accepts
+v4. The component runtime closure now pins the bundle projection source itself.
+The scoped pure projection cache retains its existing four-entry/16-MiB bound.
+
+The new exact-forcing coupled regression passed, as did 52 capture/opportunity/
+original and missing-thermal checks in 67.46 seconds. The extended-PV common
+bundle/catalog/original replay case passed in 32.72 seconds. A genuine retained
+12:10 v3 original still reconstructs byte-identically as bundle
+`c924f1f8410ab8e70452c9a4b3a66325b9a86b1cdb6c6d4d60d54b53628a2bce`.
+Its literal forcing projection has 288 samples and SHA256
+`c54b85212b9875e1327ab7d24f00d86f69ba15b6a0eb2bdafef3bd340d84f855`;
+all original store bytes are preserved. This readback is structural verification,
+not numerical reexecution or a forecast reissue. Evidence is retained in
+`artifacts/shared-forcing-products-20261103.local/`. Cold actual-worker nine-product
+publication, original replay, production selection and the full remaining gates
+are still required.

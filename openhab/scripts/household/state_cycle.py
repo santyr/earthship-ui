@@ -10,6 +10,36 @@ from .state_sources import snapshot_from_legacy
 from .forecast_contracts import seal_product,seal_bundle
 from .state_publication import assemble_household_state,publish_household_state,read_current
 
+THERMAL_FORCING_PROJECTION='selected_thermal_forcing/v1'
+
+
+def _selected_thermal_forcings(capture):
+    """Project literal consumed forcings; never run a thermal/weather model."""
+    from .cycle_weather import _read_projection,_remember_projection
+    from native_thermal_artifact import fit_profile
+    import native_thermal_forecast as native
+    context=capture.get('weather_conditioning')
+    if context is not None and 'weather_parent' not in capture and context.get('schema')!='earthship-thermal-weather-context/v2':
+        # Old fitted corrections do not retain their materialized predictions.
+        # Re-evaluating that model here would be a second numerical operation.
+        return None
+    key=canonical(capture);encoded=_read_projection('thermal_forcing',key)
+    if encoded is not None:return loads(encoded)
+    issue=clock(capture['issued_at']);available=clock(capture['inputs_available_at'])
+    inputs=capture['inputs'];initial=capture['output']['initial']
+    actions=native._origin_actions(inputs['action_snapshot'],issue,allow_removed=fit_profile(capture['candidate']['fit'])['joint'])
+    rows=native._forecast_forcing(inputs['forecast'],issue,available,actions)
+    if 'weather_parent' in capture:
+        from .common_thermal_weather import conditioned_forcings
+        rows=conditioned_forcings(rows,capture['weather_parent']['prefix'],issue=issue,initial_outdoor_f=initial['outdoor_f'])
+    elif context is not None:
+        from .production_weather_conditioning import apply_conditioning
+        rows=apply_conditioning(rows,context,issue=issue,available=available,initial_outdoor_f=initial['outdoor_f'])
+    value=dict(context_id=identity(dict(capture_sha256=capture['capture_sha256'],projection=THERMAL_FORCING_PROJECTION)),
+        forcings=[dict(at=r.at.isoformat(),outdoor_f=r.outdoor_f,radiation_wm2=r.radiation_wm2) for r in rows])
+    _remember_projection('thermal_forcing',key,canonical(value))
+    return value
+
 def _receipt(value):
     if identity({k:v for k,v in value.items() if k!='receipt_sha256'})!=value.get('receipt_sha256'):raise ValueError('original receipt integrity differs')
 
@@ -139,12 +169,13 @@ def bundle_from_energy(*,snapshot,energy,plan,component=None,profiled=None,avail
       computed_at=computed,available_at=available_at or computed,valid_until=until,products=products,component_status=statuses,
       **({} if weather_view is None else {'weather':weather_view})))
 
-def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_at,weather_view=None,thermal=None,thermal_status=None,extended_pv=None,extended_pv_status=None):
+def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_at,weather_view=None,thermal=None,thermal_status=None,extended_pv=None,extended_pv_status=None,projection_contract=None):
     """Bind existing independent kernels to the original common public snapshot.
 
     This composes retained results only. Producer/decoder qualification, frozen
     source custody and current-owner checks remain the coordinator's job.
     """
+    if projection_contract not in (None,THERMAL_FORCING_PROJECTION):raise ValueError('supported independent projection contract required')
     from .energy_source_snapshot import IndependentEnergySnapshot
     from .state_fields import restore_shared_snapshot
     if not isinstance(energy_snapshot,IndependentEnergySnapshot):raise ValueError('original independent energy snapshot required')
@@ -234,6 +265,7 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
         product('reported_soc','battery_bank','nominal_storage','percent','point',rows,'storage',component['calibration_model_sha256'],initial=storage['initial_soc_pct'],assumptions=assumptions)
         product('captured_pv','pv_array','modeled_capture','kWh','interval_total',captured,'storage',component['calibration_model_sha256'],assumptions=assumptions)
     statuses['thermal']=dict(available=False,reason='thermal_preparation_unavailable')
+    if projection_contract is not None:statuses['weather']=dict(available=False,reason='selected_thermal_forcing_unavailable')
     computed=energy['assembled_at']
     if thermal_status is not None:
         if (not isinstance(thermal_status,dict) or set(thermal_status)!={'attempted','available','reason'} or
@@ -266,6 +298,18 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
             weather_parent=capture['weather_parent']['parent_id']
             thermal_features.update(weather_parent_id=weather_parent,transform='common_weather_point_interpolation/v1')
             thermal_parents.append(weather_parent)
+        if projection_contract is not None:
+            forcing=_selected_thermal_forcings(capture)
+            if forcing is not None:
+                for target,field,unit in [('outdoor_temperature','outdoor_f','degF'),('solar_radiation','radiation_wm2','W/m2')]:
+                    rows=[];start=origin
+                    for row in forcing['forcings']:
+                        rows.append(dict(start=start,end=row['at'],value=row[field]));start=row['at']
+                    product(target,'outdoor','selected_thermal_forcing',unit,'point',rows,'thermal',forcing['context_id'],
+                        product_available_at=thermal['handoff']['retained_at'] if handed else None,
+                        product_parents=thermal_parents,product_feature=identity(thermal_features),
+                        product_configuration=identity(dict(public_configuration=snapshot['config_revision'],runtime_sha256=body['runtime_sha256'],model_rule=body['model_rule'])))
+                statuses['weather']=dict(available=True,reason=None)
         for target,entity,field in [('air_temperature','hallway','air_f'),('mass_temperature','mass_proxy','mass_f')]:
             rows=[];start=origin
             for row in body['trajectory']:

@@ -194,3 +194,55 @@ def test_common_retained_advice_uses_original_forecast_snapshot(originals,tmp_pa
     assert read_confirmed_advice(c.store,state['state_id'])[1]==report
     assert c.rollout_calls==calls and c.weather_evaluation_keys==weather_calls
     assert read_original(c.store,state['forecast'])==value and capture(c.store)['internal_paths_closed']
+
+
+def test_versioned_common_bundle_preserves_exact_selected_thermal_forcings(originals,tmp_path,monkeypatch,request):
+    from copy import deepcopy
+    from household.state_fields import clock
+    from household.forecast_originals import original_bundle
+    from household.common_thermal_weather import conditioned_forcings
+    from native_thermal_artifact import fit_profile
+    import native_thermal_forecast as native
+    model,thermal,c,frozen,weather,owner,session,qualified,physical,value=prepare(
+        originals,tmp_path,monkeypatch,request,extended_capture=True)
+    assert value['schema']=='earthship-independent-forecast-preparation/v4'
+    assert value['projection_contract']=='selected_thermal_forcing/v1'
+    capture=value['thermal']['capture'];issue=c.origin;initial=capture['output']['initial']
+    actions=native._origin_actions(capture['inputs']['action_snapshot'],issue,allow_removed=fit_profile(capture['candidate']['fit'])['joint'])
+    raw=native._forecast_forcing(capture['inputs']['forecast'],issue,
+        clock(capture['inputs_available_at']),actions)
+    expected=conditioned_forcings(raw,capture['weather_parent']['prefix'],issue=issue,initial_outdoor_f=initial['outdoor_f'])
+    calls=list(c.rollout_calls);weather_calls=list(c.weather_evaluation_keys)
+    state=session.publish(physical_state=physical,store=c.store,maximum_store_bytes=16*1024**2)
+    for target,field,unit in [('outdoor_temperature','outdoor_f','degF'),('solar_radiation','radiation_wm2','W/m2')]:
+        product=next(p for p in state['forecast']['products'] if p['target']==target)
+        assert product['physical_scope']=='selected_thermal_forcing' and product['unit']==unit
+        assert product['temporal_kind']=='point' and len(product['intervals'])==288
+        assert [r['value'] for r in product['intervals']]==[getattr(r,field) for r in expected]
+        assert product['intervals'][0]['start']==capture['issued_at'] and product['intervals'][-1]['end']==(issue+timedelta(hours=24)).isoformat()
+        assert capture['weather_parent']['parent_id'] in product['parent_ids']
+        assert product['available_at']==value['thermal']['handoff']['retained_at']
+    assert state['forecast']['component_status']['weather']==dict(available=True,reason=None)
+    assert read_original(c.store,state['forecast'])==value
+    assert c.rollout_calls==calls and c.weather_evaluation_keys==weather_calls
+    legacy=deepcopy(value);legacy.pop('projection_contract');legacy['schema']='earthship-independent-forecast-preparation/v3'
+    legacy['preparation_id']=identity({k:v for k,v in legacy.items() if k!='preparation_id'})
+    old=original_bundle(legacy,frozen,store=c.store)
+    assert not any(p['target'] in ('outdoor_temperature','solar_radiation') for p in old['products'])
+    assert 'weather' not in old['component_status']
+    bad=deepcopy(value);bad['projection_contract']='foreign/v1'
+    bad['preparation_id']=identity({k:v for k,v in bad.items() if k!='preparation_id'})
+    with pytest.raises(ValueError):original_bundle(bad,frozen,store=c.store)
+
+
+def test_versioned_forcing_gap_preserves_weather_detail_and_no_extra_inference(originals,tmp_path,monkeypatch,request):
+    model,thermal,c,frozen,weather,owner,session,qualified,physical,value=prepare(
+        originals,tmp_path,monkeypatch,request,extended_capture=True,failure='thermal')
+    calls=list(c.rollout_calls);weather_calls=list(c.weather_evaluation_keys)
+    state=session.publish(physical_state=physical,store=c.store,maximum_store_bytes=16*1024**2)
+    assert value['schema']=='earthship-independent-forecast-preparation/v4'
+    assert state['forecast']['component_status']['weather']==dict(available=False,reason='selected_thermal_forcing_unavailable')
+    assert state['forecast']['component_status']['weather_detail']['available']
+    assert not any(p['target'] in ('outdoor_temperature','solar_radiation') for p in state['forecast']['products'])
+    assert read_original(c.store,state['forecast'])==value
+    assert c.rollout_calls==calls and c.weather_evaluation_keys==weather_calls
