@@ -713,3 +713,41 @@ mature checks and installed PV diagnostics are retained in
 reports/shared-household-state/SHARED_MATURE_CONSUMER_QUALIFICATION.json.
 Full production writer/scorer/UI selection, sustained operation, normal learner
 activation, rollback, global retention and remaining S/Q/G/H gates stay open.
+
+
+### Selected independent-compatible daily PV scorer and measured allocation
+
+The previous conclusion against increasing PV scorer memory was revised after
+reading the actual failed child scope. Scope
+`earthship-job-326bc7e0555b4aa285be9b30f5b0d7a0.scope` reports exactly 512 MiB
+peak at the 07:55 failure. A private full run at 15:31:45 reproduced a resource
+counter refusal during selection, though that attempt did not retain which
+counter changed. The next instrumented run passed at 163,946,496 bytes with
+zero worker memory/OOM/task-limit events. Variable peaks are observed; a warm
+successful run does not disprove the recorded production memory pressure.
+The original historical exception remains generic, so it is not claimed to be
+fully reconstructed from later diagnostics.
+
+Signed source 28c10a52b6f919726151b8219e9333b853cd21a8 was frozen into a
+3,153-file immutable release. Forty-six affected PV input/scoring/performance
+regressions passed in 1.86 seconds. Existing actual score replay succeeded under
+the candidate, and its full private selection/scoring/retention/performance run
+passed in 9.51 seconds at 518,201,344 bytes with zero limit events. This is
+retrospective implementation qualification using unchanged actual measurement
+bytes. The genuine independent 14:15 root was correctly refused for the 15:00
+hour because its original freshness expired at 14:30:15; no forecast clock was
+extended and no generic-root mature score is claimed.
+
+At 15:34:37 UTC the idle, locked existing daily PV scorer was selected onto
+`artifacts/shared-pv-consumer-20261103.local/release-28c10a52b6f9`. Its allocation
+is now 768 MiB minimum/preferred, from 256/512 MiB, within the unchanged shared
+pool. The 24-task/90-second limits and all OOM/resource guards remain unchanged.
+This targeted increase follows the user's resource request and actual failed
+scope evidence. Timer cadence, prospective population policy, existing owner,
+registry, historical scores and models are preserved. The main checkout index
+hash remains 96eaefdcca2b03f751aa9561e0edc88edebda403a7c63ac1cf322a007a92aa09.
+Previous config/release and rollback-on-selection-error are retained. The timer
+is active, next opportunity 08:55:07 MST; no scoring service was manually started.
+Normal production verification is pending. This selection does not deploy the
+independent whole writer, shared energy scorer or new UI reader. The full plan
+remains open. Report: reports/shared-household-state/PV_CONSUMER_ROLLOUT_20261103.json.
