@@ -376,7 +376,7 @@ class ForecastIntakePreparation:
             raise
 
 
-def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard):
+def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard,reuse_temperature_reads=False):
     """Earlier raw history phase, completed within its original ten-second lease."""
     from .thermal_inputs import SharedThermalCollection
     from thermal_model.temperature_history import STREAMS,POLICY
@@ -388,7 +388,7 @@ def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard):
     shared=SharedThermalCollection(native_backend,issue=issue)
     # Use the unchanged native publisher's pinned pure-decoding reuse scope.
     # All original file reads, guards and terminal source checks still execute.
-    with observation_deadline(allowance),publication_temperature_reads(check):
+    with observation_deadline(allowance),publication_temperature_reads(check,reuse_job=reuse_temperature_reads):
         check()
         shared(stream=stream,policy=TemperaturePolicy(model,sensor,**POLICY),sensor_epoch=native_backend.epochs['air'],
             targets=[known_at],assessed_at=known_at,remaining_timeout=check)
@@ -554,56 +554,59 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
         except BaseException as error:
             failure=error;raise
     check()
-    with SharedScoreLock(settings['shared_lock']) as lock:
-        def early():
-            lock.verify();left=check()
-            if clock_now()>=issue-timedelta(seconds=32):raise ValueError('original early source lock window expired')
-            return left
-        selection=load_serving_selection(stage,expected_deployment_sha256=selected['deployment_sha256'],assessed_at=clock_now(),guard=early)
-        model=read_serving_model(selection,assessed_at=clock_now(),guard=early)
-        geometry=read_geometry(settings,issue=issue,guard=early)
-        query=delivery_directory(settings,issue) if query_directory is None else Path(query_directory)
-        backend=make_forecast_backend(settings,evidence_directory=query,guard=early)
-        phase=time.monotonic();cutoff=clock_now()
-        retained=collect_common_thermal(native_backend=backend,issue=issue,known_at=cutoff,
-            remaining=lambda:10-(time.monotonic()-phase),guard=early)
-        early_seconds=time.monotonic()-phase
-    inputs=retained.inputs(guard=check);conditioning=None
-    if conditioning_selection is not None or inputs['forecast'].get('source')=='weathernext3':
-        path=Path.home()/'.config/earthship-weather/thermal-weather-selection.json' if conditioning_selection is None else conditioning_selection
-        try:
-            conditioning=collect_context(selection=path,forecast=inputs['forecast'],geometry=geometry,issue=issue,
-                sensor_epoch=model.candidate['fit']['sensor_epochs']['outdoor'],guard=check,clock=clock_now)
-        except (OSError,ValueError,KeyError):
-            # Preserve the original optional-correction policy. A shared
-            # source/resource refusal is sticky and cannot be absorbed here.
-            check()
-    available=clock_now();report=_read_monitoring_report(Path(settings['evidence_directory']),settings['artifact_sha256'],available)
-    target=issue-timedelta(seconds=15)
-    while clock_now()<target:check();time.sleep(min(.1,(target-clock_now()).total_seconds()))
-    phase=time.monotonic();sources=collect_selected_physical(selected=selected,points=retained,issue=issue,guard=check)
-    late_seconds=time.monotonic()-phase
-    from .state_fields import clock as instant
-    inverter=sources['power_receipt']['snapshot']['domains']['energy']['inverter_output_w']
-    if inverter['value'] is None or instant(inverter['evidence']['valid_until'])<=issue:
-        raise ValueError('original late inverter evidence unavailable at issue')
-    check();retain_collection(dict(status='collected',originals=sources),producer=selected,
-        code_revision=sources['power_receipt']['snapshot']['code_revision'],runtime_manifest=sources['power_receipt']['runtime_manifest'],
-        store=handoff_store,guard=check,clock_now=clock_now,storage=cycle.get('source_handoff_storage'))
-    item=read(handoff_store)
-    thermal=dict(model=model,inputs=inputs,geometry=geometry,inputs_available_by=available,source_profile='segmented-v1',
-        monitoring_report=report,weather_conditioning=conditioning)
-    selections={}
-    with lease(item):
-        captured=capture_selected_inputs(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
-            weather_config=weather_config,producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,
-            clock_now=clock_now,guard=check,selection_context=selections,thermal_sources=thermal)
-        session=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock_now)
-        session.adopt(captured,**selections);session.retain_capture(store=store,maximum_store_bytes=maximum_store_bytes,guard=check)
-    check()
-    return dict(status='common_forecast_inputs_captured',issue=issue.isoformat(),handoff_id=item['document']['handoff_id'],
-        inputs_id=captured[0].to_dict()['inputs_id'],input_retention=captured[1],early_capture_seconds=early_seconds,
-        late_capture_seconds=late_seconds,models_executed=False,production_states_written=False,automatic_actuation=False)
+    from household_cycle import publication_temperature_reads
+    from .weather_originals import retained_input_reads
+    with publication_temperature_reads(check):
+        with SharedScoreLock(settings['shared_lock']) as lock:
+            def early():
+                lock.verify();left=check()
+                if clock_now()>=issue-timedelta(seconds=32):raise ValueError('original early source lock window expired')
+                return left
+            selection=load_serving_selection(stage,expected_deployment_sha256=selected['deployment_sha256'],assessed_at=clock_now(),guard=early)
+            model=read_serving_model(selection,assessed_at=clock_now(),guard=early)
+            geometry=read_geometry(settings,issue=issue,guard=early)
+            query=delivery_directory(settings,issue) if query_directory is None else Path(query_directory)
+            backend=make_forecast_backend(settings,evidence_directory=query,guard=early)
+            phase=time.monotonic();cutoff=clock_now()
+            retained=collect_common_thermal(native_backend=backend,issue=issue,known_at=cutoff,
+                remaining=lambda:10-(time.monotonic()-phase),guard=early,reuse_temperature_reads=True)
+            early_seconds=time.monotonic()-phase
+        inputs=retained.inputs(guard=check);conditioning=None
+        if conditioning_selection is not None or inputs['forecast'].get('source')=='weathernext3':
+            path=Path.home()/'.config/earthship-weather/thermal-weather-selection.json' if conditioning_selection is None else conditioning_selection
+            try:
+                conditioning=collect_context(selection=path,forecast=inputs['forecast'],geometry=geometry,issue=issue,
+                    sensor_epoch=model.candidate['fit']['sensor_epochs']['outdoor'],guard=check,clock=clock_now)
+            except (OSError,ValueError,KeyError):
+                # Preserve the original optional-correction policy. A shared
+                # source/resource refusal is sticky and cannot be absorbed here.
+                check()
+        available=clock_now();report=_read_monitoring_report(Path(settings['evidence_directory']),settings['artifact_sha256'],available)
+        target=issue-timedelta(seconds=15)
+        while clock_now()<target:check();time.sleep(min(.1,(target-clock_now()).total_seconds()))
+        phase=time.monotonic();sources=collect_selected_physical(selected=selected,points=retained,issue=issue,guard=check)
+        late_seconds=time.monotonic()-phase
+        from .state_fields import clock as instant
+        inverter=sources['power_receipt']['snapshot']['domains']['energy']['inverter_output_w']
+        if inverter['value'] is None or instant(inverter['evidence']['valid_until'])<=issue:
+            raise ValueError('original late inverter evidence unavailable at issue')
+        check();retain_collection(dict(status='collected',originals=sources),producer=selected,
+            code_revision=sources['power_receipt']['snapshot']['code_revision'],runtime_manifest=sources['power_receipt']['runtime_manifest'],
+            store=handoff_store,guard=check,clock_now=clock_now,storage=cycle.get('source_handoff_storage'))
+        item=read(handoff_store)
+        thermal=dict(model=model,inputs=inputs,geometry=geometry,inputs_available_by=available,source_profile='segmented-v1',
+            monitoring_report=report,weather_conditioning=conditioning)
+        selections={}
+        with lease(item),retained_input_reads():
+            captured=capture_selected_inputs(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
+                weather_config=weather_config,producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,
+                clock_now=clock_now,guard=check,selection_context=selections,thermal_sources=thermal)
+            session=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock_now)
+            session.adopt(captured,**selections);session.retain_capture(store=store,maximum_store_bytes=maximum_store_bytes,guard=check)
+        check()
+        return dict(status='common_forecast_inputs_captured',issue=issue.isoformat(),handoff_id=item['document']['handoff_id'],
+            inputs_id=captured[0].to_dict()['inputs_id'],input_retention=captured[1],early_capture_seconds=early_seconds,
+            late_capture_seconds=late_seconds,models_executed=False,production_states_written=False,automatic_actuation=False)
 
 
 THERMAL_SOURCE_FIELDS={'model','inputs','geometry','inputs_available_by','source_profile','monitoring_report','weather_conditioning'}

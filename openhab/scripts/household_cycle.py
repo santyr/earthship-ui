@@ -47,7 +47,7 @@ class CycleGuard:
 
 
 @contextmanager
-def publication_temperature_reads(guard):
+def publication_temperature_reads(guard,*,reuse_job=False):
     """Share exact pure decoding within this held-lock, bounded worker only."""
     from pathlib import Path
     from hashlib import sha256
@@ -57,7 +57,9 @@ def publication_temperature_reads(guard):
     if (Path(helper.__file__).absolute()!=path or
             sha256(_policy_source_bytes(path)).hexdigest()!=REPORT_REPLAY_HELPER_SHA256):
         raise ValueError('publication temperature helper source differs')
-    with helper.job_temperature_reads(guard):
+    if type(reuse_job) is not bool:raise ValueError('explicit original temperature reuse scope required')
+    scope=helper._temperature_reads(guard,reuse_job=True) if reuse_job else helper.job_temperature_reads(guard)
+    with scope:
         yield
         if sha256(_policy_source_bytes(path)).hexdigest()!=REPORT_REPLAY_HELPER_SHA256:
             raise ValueError('publication temperature helper changed')
