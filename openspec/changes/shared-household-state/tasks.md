@@ -1834,3 +1834,24 @@ Source, tests, private runtime and unselected operational status are separated i
   refusal/recovery qualification, active extended products/advice/projections,
   source-family/retraining/trigger propagation, retention, paired rollback,
   retirement and every original revision-4 requirement before closure.
+
+## Early common thermal handoff custody repair
+
+- [x] Implement a separate v2 handoff receipt/payload retaining the literal
+  derived weather parent and original preissue weather-input retention receipt.
+  Bind the receipt to the actual weather capsule, add its archive dependency,
+  and preserve the literal v1 payload path. Refuse already-handed results before
+  writing another record; do not refresh original clocks or source expiry.
+- [x] Add the post-handoff interruption regression to source with independent
+  weather-parent replay, catalog dependency, rehashed forgery and late-redelivery
+  checks. Parse all changed Python sources and preserve the original main index.
+- [x] Run the custody regression through the original managed approval path:
+  one case passed in 20.00 s, including injected interruption, independent parent
+  replay, original dependency inventory, rehashed forgeries and late-redelivery
+  refusal. Preserve four earlier unexecuted review requests (two capacity errors
+  and two review deadlines); no approval/resource gate was bypassed or widened.
+- [ ] Freeze source and finish cold original-source/legacy replay regressions,
+  archived v1 compatibility and genuine post-fix timing. Preserve original
+  256–768 MiB / 24-task / 90-second limits. Whole-worker operation, active
+  capabilities, learning/retention/rollback/retirement and full revision-4 gates
+  remain incomplete.
