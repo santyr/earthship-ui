@@ -1174,3 +1174,31 @@ verification rejects an incomplete closure. Older stages without common capture
 remain supported. Managed supported-Python deployment regression tests: 32 passed
 in 6.11s. No live unit, selection, model or operational clock changed. A fresh
 immutable stage and cold runtime validation remain required.
+
+
+## Complete native package qualification in progress
+
+Integration f8df7ac adds the missing non-Python closure. Its immutable stage
+contains 585 files, retains 48 historical stages and passes component model
+verification. All eight original model admission manifests match. Checking the
+full weather owner separately found the selected release runtime differed in
+only deploy/weathernext-publish.timer; admission-manifest parity alone does not
+prove release-owner parity.
+
+Isolated release commit 4a9a017 retains that original weather release metadata,
+as in earlier qualified package a934d7a. Integration retains its UTC timer fix;
+no operational timer was changed. Fresh stage deployment SHA is
+5a1196dc5a16d389d15fe84b0987ec8b2b5ceaaa8337b9214a8313ba94ee9be7.
+The full CycleWeather constructor and verify passed for eight models in 2.455s
+under the managed 256/512 MiB preference, 24 tasks and 90-second envelope. The
+component profile also verified against the exact staged sources. These checks
+perform no inference, activation or model fitting.
+
+Evidence is retained under artifacts/shared-native-qualified-20261103.local:
+STAGING_REPORT.json, PACKAGE.json, WEATHER_OWNER_VERIFICATION.json and private
+component/conditioning profiles. A genuine two-phase qualification is scheduled
+for issue 2026-11-03T17:00:15Z, using the staged worker, real selected native model,
+private publication and no OpenHAB projection. Its capture preference is 512 MiB;
+the existing preparation dispatcher retains its own resource policy. Results
+are pending. The adapter's effective-stage guard remains unmodified, and this
+private component invocation does not prove activation of the native adapter.
