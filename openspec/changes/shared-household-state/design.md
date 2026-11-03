@@ -40,6 +40,14 @@ unsupported-status label. Preserve existing device owners and physical limits.
 - Reuse the existing thermal, demand, PV and storage kernels and original
   replay environments. Pure view transforms and shared features do not refit
   or silently replace a selected model.
+- When pre-issue capture has selected a common weather owner, retain thermal
+  source inputs without also reading the independent weather publisher's older
+  conditioning record. Thermal uses that same selected owner's prepared weather
+  parent; a failure there remains a partial-domain failure. When no common
+  weather owner is selected, preserve the existing optional conditioning path.
+  Historical input capsules and their original conditioning dependencies remain
+  immutable and replayable. This removes one operational dependency, not all
+  consumer or rollback requirements for retiring the old publisher.
 - Freeze evaluation policies before final comparisons. Implement all named
   hypotheses and scenario contracts; keep unsupported physical benefits null
   and retain the baseline on a failed scientific gate.

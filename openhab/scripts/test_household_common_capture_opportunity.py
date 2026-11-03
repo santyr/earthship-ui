@@ -86,7 +86,7 @@ def case(tmp_path,monkeypatch):
         def retain_capture(self,**kw):kw['guard']();events.append('checkpoint')
     monkeypatch.setattr(api,'ForecastIntakePreparation',Session)
     def owners(**kw):
-        kw['guard']();events.append('owners');return object()
+        kw['guard']();events.append('owners');return SimpleNamespace(weather_owner=None)
     monkeypatch.setattr(api,'select_capture_inputs',owners)
     monkeypatch.setattr(forecasts,'_numeric',lambda *a,**kw:pytest.fail('capture ran a forecast'))
     args=dict(selected={'stage':str(stage),'deployment_sha256':'f'*64},profile_path=tmp_path/'profile.json',profile_sha256='b'*64,
@@ -159,6 +159,28 @@ def test_existing_same_issue_never_reacquires_or_replaces_unknown_started_inputs
     assert result['status']=='common_forecast_inputs_already_captured'
     assert result['input_retention']==checkpoint['input_retention']
     assert case.backend.calls==0 and case.events==[]
+
+
+@pytest.mark.parametrize('shared_owner',[False,True])
+def test_selected_common_weather_avoids_unused_compatibility_original(case,monkeypatch,shared_owner):
+    import thermal_weather_source as weather
+    context={'original':'compatibility conditioning'};calls=[]
+    case.args['weather_config']=case.settings.parent/'selected-weather.json'
+    case.args['conditioning_selection']=case.settings.parent/'selection.json'
+    def owners(**kw):
+        kw['guard']();case.events.append('owners')
+        return SimpleNamespace(weather_owner=object() if shared_owner else None)
+    monkeypatch.setattr(case.api,'select_capture_inputs',owners)
+    def collect(**kw):
+        assert not shared_owner, 'selected common weather read a competing publication'
+        kw['guard']();calls.append(kw);return context
+    monkeypatch.setattr(weather,'collect_context',collect)
+    result=case.api.capture_common_opportunity(**case.args)
+    assert result['status']=='common_forecast_inputs_captured'
+    assert case.captures[0]['thermal_sources']['weather_conditioning']==(None if shared_owner else context)
+    assert len(calls)==(0 if shared_owner else 1)
+    assert case.backend.calls==1 and result['models_executed'] is False
+    assert 'checkpoint' in case.events
 
 
 def test_optional_weather_absence_keeps_original_raw_capture(case,monkeypatch):

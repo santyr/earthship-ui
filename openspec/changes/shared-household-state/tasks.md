@@ -2287,11 +2287,12 @@ Scope, exact evidence and remaining gates:
   retained weather/advice evidence; no pruning or bounded-lifetime claim follows
   from its 2-GiB admission ceiling alone.
 
-- [ ] Repair the verified 19:40 publication deadline failure while the prior
+- [x] Repair the verified 19:40 publication deadline failure while the prior
   forecast is valid; require consecutive actual scheduled confirmations.
-  The c1fce16 21:20/21:25 pair passed, but 21:30 failed after physical publication;
-  sustained deadline qualification is reopened. Preserve the successful pair
-  as scoped evidence, not proof that the timing problem is fully resolved.
+  The c1fce16 21:20/21:25 pair was followed by a 21:30 failure. Successor f78624f
+  passed all four 22:15/22:20/22:25/22:30 cycles; all three transitions preserve
+  exact valid prior forecasts through successor confirmation. This is the
+  measured four-cycle qualification, not an indefinite reliability guarantee.
 - [ ] Resolve transitive predecessor retention and unknown lifecycle expiry
   with explicit replay/consumer/rollback roots before enabling collection.
   The 19:43 structural walk retains 1642 states / 596131597 bytes by ancestry.
@@ -2349,3 +2350,13 @@ Scope, exact evidence and remaining gates:
 - [x] Replay the actual mature 20:40 one-hour shared thermal score through its
   original c1fce16 scorer code and eight retained query originals. Receipt and
   arithmetic match exactly; no new query, model run or skill claim follows.
+- [x] Complete four-cycle observation of f78624f, verify all three exact
+  valid-prior transitions, and read back the fourth confirmed state from the
+  live UI with HTTP 200. Preserve full remaining rollback/lifecycle acceptance.
+- [ ] Remove the unused compatibility-weather conditioning dependency when the
+  common weather owner is selected; verify source and retained numerical paths,
+  then qualify deployment separately before retiring any old producer.
+- [x] Implement the common-owner capture branch and preserve optional legacy
+  conditioning when no common owner is selected. Pass 41 capture/owner checks,
+  exact common-parent numerical replay, and prefix-failure domain isolation
+  in separate jobs within the existing limits. Historical originals unchanged.
