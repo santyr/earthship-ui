@@ -77,6 +77,10 @@ def test_common_capture_uses_existing_worker_lock_and_skips_completed_prediction
  worker,args,_=cycle
  import household.source_handoff_worker as source
  import household.native_selection_reader as selected
+ import household.source_handoff as handoff
+ import household.forecast_opportunity as opportunities
+ from contextlib import nullcontext
+ import fcntl,os
  calls=[];selection=worker.effective_selection()
  class Reader:
   def __init__(self,*,expected):assert expected==selection
@@ -92,13 +96,25 @@ def test_common_capture_uses_existing_worker_lock_and_skips_completed_prediction
   assert kw['handoff_store']==args['state']/'handoff'
   assert kw['conditioning_selection']==args['state']/'conditioning.json'
   assert (args['state']/'worker.lock').exists()
-  return dict(status='common_forecast_inputs_captured',models_executed=False,production_states_written=False)
+  fd=os.open(args['state']/'worker.lock',os.O_RDWR)
+  try:
+   with pytest.raises(BlockingIOError):fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+  finally:os.close(fd)
+  return dict(status='common_forecast_inputs_captured',handoff_id='a'*64,models_executed=False,production_states_written=False)
  monkeypatch.setattr(source,'capture_common_opportunity',capture)
+ monkeypatch.setattr(handoff,'read',lambda path:{'document':{'handoff_id':'a'*64}})
+ monkeypatch.setattr(handoff,'lease',lambda item:nullcontext())
+ def ready(**kw):
+  kw['guard']();fd=os.open(args['state']/'worker.lock',os.O_RDWR)
+  try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+  finally:os.close(fd)
+  calls.append('capture_ready');return {'status':'ready'}
+ monkeypatch.setattr(opportunities,'mark_capture_ready',ready)
  result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
   source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_common_capture=True,
   shared_thermal_weather_selection=args['state']/'conditioning.json')
  assert result['status']=='common_forecast_inputs_captured'
- assert calls==['selection_open','raw_capture','selection_closed']
+ assert calls==['selection_open','raw_capture','capture_ready','selection_closed']
  assert not args['view'].exists()
 
 
@@ -108,6 +124,43 @@ def test_common_capture_cannot_share_an_invocation_with_numerical_preparation(cy
   worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
    source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_common_capture=True,
    shared_independent_prepare=True)
+
+
+@pytest.mark.parametrize('flag',[True,1,None])
+def test_common_numerical_mode_requires_explicit_separate_retained_input_phase(cycle,flag):
+ worker,args,_=cycle
+ with pytest.raises(ValueError,match='common numerical preparation'):
+  worker.run(**args,shared_common_prepare=flag)
+
+
+@pytest.mark.parametrize('phase',['missing','raw_only','different','ready','expired'])
+def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(cycle,monkeypatch,phase):
+ worker,args,_=cycle
+ import household.native_selection_reader as selected
+ import household.forecast_opportunity as opportunities
+ import household.source_handoff as handoff
+ import household.source_handoff_worker as source
+ selection=worker.effective_selection();calls=[]
+ class Reader:
+  def __init__(self,**kw):pass
+  def __enter__(self):return lambda:selection
+  def __exit__(self,*a):pass
+ monkeypatch.setattr(selected,'NativeSelectionReader',Reader)
+ document={'handoff_id':'a'*64,'producer':selection}
+ ready=('b'*64,{'handoff_id':'c'*64 if phase=='different' else 'a'*64},SimpleNamespace(to_dict=lambda:{'handoff':document}))
+ monkeypatch.setattr(opportunities,'read_capture_ready',lambda path:None if phase in ('missing','raw_only') else ready)
+ monkeypatch.setattr(opportunities,'acknowledge_capture_ready',lambda **kw:{'status':'acknowledged'})
+ monkeypatch.setattr(handoff,'read',lambda path:None if phase=='missing' else {'document':document})
+ monkeypatch.setattr(worker,'read_current_originals',lambda *a,**kw:pytest.fail('common numerical fallback read native predictions'))
+ def consume(**kw):
+  calls.append('consume');assert kw['preparation'].require_captured is True
+  return None if phase=='expired' else {'status':'published_common'}
+ monkeypatch.setattr(source,'consume',consume)
+ result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
+  source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_independent_prepare=True,shared_common_prepare=True)
+ assert calls==(['consume'] if phase in ('ready','expired') else [])
+ assert result['status']==('published_common' if phase=='ready' else 'awaiting_fresh_common_capture' if phase=='expired' else 'awaiting_completed_common_capture')
+ assert not args['view'].exists()
 
 
 def test_optional_weather_cannot_absorb_a_shared_source_guard_refusal(cycle,monkeypatch,tmp_path):

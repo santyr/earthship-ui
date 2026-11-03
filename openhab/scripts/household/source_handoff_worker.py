@@ -110,9 +110,11 @@ def _qualified_intake(frozen,reference,*,store,snapshot,runtime,original_replay,
 
 class ForecastIntakePreparation:
     """One existing writer opportunity over pre-issue selections and originals."""
-    def __init__(self,*,publication_owner,clock_now):
+    def __init__(self,*,publication_owner,clock_now,require_captured=False):
         from .forecast_graph import ForecastOpportunity
         if not isinstance(publication_owner,ForecastOpportunity):raise ValueError('common forecast opportunity required')
+        if type(require_captured) is not bool:raise ValueError('explicit retained capture requirement required')
+        self.require_captured=require_captured
         self.publication_owner=publication_owner;self.clock=clock_now;self._capture=None;self._selections={}
         self._runtime=None
         self._prepared=None;self._bundle=None;self._weather_evidence=None;self._qualified=None
@@ -129,6 +131,7 @@ class ForecastIntakePreparation:
         if previous is not None:
             self._restore_capture(item,previous,**arguments)
             return self._capture
+        if self.require_captured:raise ValueError('original completed common capture required; reacquisition refused')
         runtime=runtime_manifest()
         captured=capture_selected_inputs(item,selection_context=self._selections,**arguments)
         if runtime_manifest()!=runtime:raise ValueError('independent runtime changed during original capture')
