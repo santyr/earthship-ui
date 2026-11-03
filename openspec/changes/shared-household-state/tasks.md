@@ -2173,8 +2173,9 @@ Scope, exact evidence and remaining gates:
 - [x] Cold-qualify and select the independent-compatible daily PV scorer, retain
   old-score replay and all 46 affected regressions, and increase only its memory
   allocation to 768 MiB based on the actual failed scope's 512 MiB peak.
-- [ ] Observe the next normal daily PV scorer run on release 28c10a5; keep the
-  independent writer, energy scorer/UI, capacity, rollback and full-plan gates open.
+- [x] Observe the next normal daily PV scorer run on release 28c10a5: 08:55 MST
+  succeeded at 642.2 MiB; verify its retained score and SQLite binding. Independent
+  writer, energy scorer/UI, capacity, rollback and full-plan gates remain open.
 
 - [x] Qualify actual common capture dispatch and explicit expired-request recovery
   with preserved scientific bytes; record the 40-ms terminal margin as insufficient
@@ -2194,3 +2195,12 @@ Scope, exact evidence and remaining gates:
 
 - [x] Independently replay the exact a934d7a full numerical graph in 31.50 seconds,
   preserving original clocks and all shared-store bytes.
+
+- [x] Resolve actual confirmed shared thermal origins without legacy delivery
+  conversion; preserve original model, sensor phase, hourly points and clocks.
+- [x] Score shared thermal outcomes with native raw-query validation and the
+  original recent-cycle comparator; pass all nine horizon/custody/replay tests.
+- [x] Freeze e7ce92e and qualify the real 14:15 forecast against its mature 1-hour
+  indoor outcome, exact replay and unchanged forecast bytes under existing guards.
+- [ ] Integrate shared thermal outcomes into the existing scheduled owner,
+  performance readers and external retention roots; finish the full rollout.
