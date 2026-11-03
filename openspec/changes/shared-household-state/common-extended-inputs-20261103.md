@@ -59,6 +59,21 @@ and original availability cutoff; its earlier generic test coordinates failed
 the unchanged site check. Earlier failures are retained. No numerical/admission
 or resource source was changed for those tests.
 
+## Signed cold qualification
+
+Signed source `bc519ad79d7eb96b68daeedb098bbaedc7810004` was checked from a
+separate clean checkout. All 3,123 tracked source hashes were retained in
+`reports/shared-household-state/COMMON_EXTENDED_CAPTURE_QUALIFICATION.json`.
+The capture/old-reader/worker/catalog/native-calendar group passed 163 checks in
+30.02 s. The old and v3 combined weather/thermal/advice cases passed two checks
+in 66.47 s, including v3 independent numerical replay. Both jobs used the
+unchanged 256-768 MiB, 24-task, 90-second profile. Strict OpenSpec validation
+passed in the cold checkout. The prior numerical, advice, extended-PV,
+multiday, model-admission and resource source bytes remain unchanged, as does
+the original dirty main index. This source is not installed; no extended public
+PV product, independent multiday integration or whole-worker service acceptance
+is claimed by this capture qualification.
+
 ## Required remaining implementation
 
 Next, add a separately versioned independent extended-PV result over the v3

@@ -1914,7 +1914,12 @@ Source, tests, private runtime and unselected operational status are separated i
   weather/thermal v3-capture case, including original replay and confirmed advice,
   within existing limits. Retain fixture cutoff/site/schema failures explicitly;
   no production clock/site/byte/model-admission guard was relaxed.
-- [ ] Complete cold source/capture qualification, implement original independent
+- [x] Freeze signed `bc519ad`, retain all 3,123 tracked file hashes and pass 165
+  cold source/capture/old-reader/common-numerical checks plus strict OpenSpec
+  validation within unchanged job bounds. Preserve original numerical/advice/
+  extended/multiday/admission/resource bytes and the dirty main index; retain
+  COMMON_EXTENDED_CAPTURE_QUALIFICATION.json with explicit synthetic scope.
+- [ ] Implement original independent
   extended results and same-bundle multiday retention, qualify all active
   capabilities and actual worker/source-family lifecycle, then finish every
   remaining original revision-4 acceptance, learning and rollout requirement.
