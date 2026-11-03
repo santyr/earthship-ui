@@ -2370,3 +2370,54 @@ before admitting each separate256/384MiB,24-task,60-second test batch. It uses
 disk-backed scratch and existing admission; no production timer is stopped.
 Poll this handle until terminal; no completed regression claim is made yet.
 Source packaging/deployment and consecutive successful publication remain open.
+
+### Original-validation release qualification and paired activation, 21:15 UTC
+
+The surrounding regression controller75301 is terminal and all three batches
+passed:7 provenance checks in39.12s,8 custody checks in46.08s,22 PV-backbone
+checks in25.69s. Together with the two distinct new weather-scope checks in the
+focused run, these cover all39 tests in the two affected files. Two integrated
+common-publication/multiday-retention checks then passed in46.58s under the
+existing runner with a384-MiB preferred allocation and60-second limit. The first
+whole-suite timeout and the corrected codec-envelope failure remain recorded;
+none was treated as a pass. Tests used disk-backed scratch.
+
+Immutable release .worktrees/shared-original-validation-20261103 is c1fce16,
+from tested2425fcc plus only the release-specific restoration of the admitted
+weather timer bytes. The prepared585-source primary is
+shared-native-complete-c1fce16-20261103T210340Z/final,
+deployment6e744a58955273b7a49bfb681426e162d7c4dec3bb5d5e5af8d3624bed5e78a9.
+All55 historical stages and original model/configuration/runtime/receipt pins
+were preserved. Eight selected weather models verified in2.47s. Component
+profile, conditioning descriptor and common capture/scoring family are prepared.
+
+The distinct fallback uses the currently selected5d70013 source:
+shared-native-complete-5d70013-20261103T210902Z/final,
+deploymentae830c40998d3c52d2519ac1b5243ce0a91ec909be03957210594aa398ed287f.
+It retains56 histories including the proposed primary and passes the actual
+reverse source-change/same-model guard. Its legacy family/writer are prepared;
+reverse execution is still not proven. No identical-source fallback is used.
+
+Evidence root: artifacts/shared-original-validation-rollout-20261103.local.
+REGRESSION_QUALIFICATION.json pins the tested runtime files and immutable release.
+PREPARATION_COMPLETE.json records the completed unselected paired plan; preparation
+controller40775 is terminal. The registry proposal retains31 other rows and
+aliases. Both the preparation audit and post-drain audit scanned6701 files /
+1483812383 bytes without a reference to the replaced source root or adapter hash.
+This is scoped to legacy calibrated archives, not permission to delete source.
+Shared energy origin reads use retained state/original custody; multiday replay
+uses its own literal source package and pinned interpreter. The actual21:00
+common multiday candidate was retained prospectively at21:01:19.635856Z with
+operationally_selected=false; no candidate accuracy/selection claim follows.
+
+The21:06 historical-model-selection warning came from legacy historical scoring.
+The21:01 current shared thermal slot completed with performance_published=true,
+three sampled origins and no attempted/scored target in that result. Current
+shared thermal scoring and historical compatibility must not be conflated;
+mature thermal outcome qualification remains open.
+
+The guarded paired cutover is now running as tool session84660. At21:15:40 its
+activation owner f7b6a6f302a54c4cb5c7d14ed3ef8ca2 was active and the source-only
+handoff had begun. Preserve and poll this handle until terminal. Installed
+selection, timer restoration, subsequent natural cycles and full-plan closure
+are not yet established by this activation-in-progress record.
