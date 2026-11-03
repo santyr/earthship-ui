@@ -2024,3 +2024,34 @@ with reuse. Both performed 30 blob reads and returned identical input identity.
 THERMAL_LINEAGE_PROBE.json and probe-thermal-lineage.py retain the comparison.
 This modest saving is source/test evidence only; it is not yet deployed and
 cannot alone establish that full scheduled publication meets its deadline.
+
+
+### First mature score and scheduled learner, 19:54 UTC
+
+The ordinary shared scorer ran 19:51:00–19:51:20Z and retained the first mature
+one-hour outcome for confirmed state 79784f1785342ce2fe83620ed86616591546b6eba6d273802a4691522d9da0cc.
+Two hourly origins are sampled; one has mature SoC/load results. The public v4
+report has view identity 0c82e8d72485f99395abaabc61dc7baeae4c3449b0359233d9d9231f84e36403.
+The real UI API returned 200 with the same report at 19:51:45Z. FIRST_MATURE_ENERGY_*
+artifacts retain the result, report and readback. This proves one scoring cycle,
+not accuracy qualification or mature six/twelve/twenty-four-hour coverage.
+
+The scheduled learner began 19:50:00Z and exited 19:50:47Z. Actual fit evidence
+at 19:50:46.399604Z records a completed 40-iteration fit through 19:00Z, but no
+production model change. Reservation 87afebc624cd4b739d13e456d86aa1d4 is durably
+never_armed with start_attempted=false. The failure therefore occurred before
+owner dispatch; the stored generic Exception/native_refresh_failed does not
+prove its exact cause. The existing automatic retry remains 15 minutes; no
+manual retry, fit, or promotion was requested. NORMAL_LEARNER_1950_* preserves
+these observations. Later resource availability cannot establish earlier
+headroom: POST_LEARNER_RESOURCE_SNAPSHOT.json was collected at 19:53:48Z.
+
+Add AdmissionDeferred and its four fixed operator reasons to the daily result
+allowlist so subsequent normal refusals remain distinguishable. Unexpected
+exception text still stays private. All 48 native daily tests passed in 1.67s;
+this diagnostic source change does not alter scheduling, limits or activation.
+
+The three-origin cache hypothesis was not supported: the retained current/prior
+forecast sequence used six unique input entries at both six and nine slots,
+with identical 26 accesses and six misses. THREE_ORIGIN_CACHE_PROBE.json retains
+the negative result; the cache slot/byte bounds were not increased.
