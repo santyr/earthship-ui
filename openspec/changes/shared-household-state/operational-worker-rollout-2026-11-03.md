@@ -1486,3 +1486,30 @@ qualification of automatic resumption. Tests cover exact expiry at both worker
 boundaries; the existing stale handoff, mutation, independent owner and timer
 recovery suites remain included. Managed suite: 81 passed in 57.90s. A packaged
 controller and actual coordinated activation are still required.
+
+## Capture and verification repair packaging
+
+Integration 795806f plus retained approved weather metadata is frozen as release
+baa9ec3 in `.worktrees/shared-native-capture-budget-20261103`. Primary stage
+`shared-native-complete-baa9ec3-20261103T175747Z/final` has deployment SHA
+7b663f32708ab3dc0b910261a17a34aea3bb872d964e2e2fa8848ce2eb13849a,
+585 sources, 49 historical stages and unchanged fitted model/configuration.
+Component verification and the complete eight-model weather owner passed;
+family preparation took 15.162s. The legacy-behavior fallback stage
+`shared-native-complete-baa9ec3-20261103T175905Z/final` has SHA
+e8d6611a9aa1ca46bbf0f5dec68d855f618629b65bde17a82718f3bb0a7719f6,
+50 historical stages including the primary, and verified family/interpreter.
+
+Evidence is under `artifacts/shared-capture-budget-rollout-20261103.local`.
+The current ce659a3 producer's exact source root and complete adapter identity
+have no matches in 6,688 retained calibrated files (1,467,325,640 bytes). Its
+unused registry slot can be replaced while preserving the earlier 31 records
+and aliases. The original files, failed releases and all diagnostics remain.
+
+At 18:00:09Z the idle activation owner and scheduled learner source paths were
+selected to the new release, with all unit resource/retry properties unchanged.
+No learner was started. The paired cutover is now running under the existing
+256/512-MiB, 24-task, 600-second operator envelope; writer/path originals,
+proposed bytes and both activation contexts are retained. This records package
+and controller selection only; final native activation and scheduled common
+publication are still pending.
