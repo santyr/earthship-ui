@@ -189,7 +189,13 @@ def test_post_capture_model_change_preserves_confirmed_physical_publication(ener
     assert result['independent_forecast_preparation']['status']=='failed_after_source_publication'
     assert result['forecast_reissued'] is False and case.session.prepared is None
     from household.state_publication import read_current
-    assert read_current(case.c.store)['forecast'] is None
+    state=read_current(case.c.store)
+    assert state['forecast'] is None
+    from household.state_confirmation import read_confirmed_state
+    marker,confirmed=read_confirmed_state(case.c.store,state['state_id'],guard=lambda:None)
+    assert confirmed==state
+    assert result['shared_state']['publication_retention_status']=='CONFIRMED'
+    assert result['shared_state']['publication_confirmation_id']==marker['confirmation_id']
 
 
 @pytest.mark.parametrize('failure',[None,'numerical','authority','cycle_authority','source_authority','confirmation'])
