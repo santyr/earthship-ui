@@ -2563,3 +2563,8 @@ Scope, exact evidence and remaining gates:
   101,460 KiB peak RSS, 0.897 seconds, no forecast/replay/fit. Trace the failed
   01:38 scorer invocation to its battery slot rather than thermal outcome
   scoring. Preserve the unresolved inner failure and whole-job memory scope.
+
+- [x] Measure battery-slot startup through all 59 historical dispatch references
+  at 98,148 KiB peak RSS under the original cap/pressure guards. Preserve the
+  empty-current-plan probe failures as setup failures; no replay was executed.
+  Solar/profiled/captured-PV inner workloads and final verification remain open.

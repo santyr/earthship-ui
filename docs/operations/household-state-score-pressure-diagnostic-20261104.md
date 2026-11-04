@@ -50,3 +50,24 @@ then invokes its latched guard, explaining how the original category could
 be hidden at line 41. The precise inner failure still requires qualified
 reproduction or the corrected deployed diagnostic. Investigate battery/solar
 slot replay next; the service description alone does not identify the workload.
+
+## Battery-slot startup isolation
+
+The retained `measure-battery-plan-replay*.py` probes and their
+`BATTERY_PLAN_REPLAY_MEMORY*.json` results are in the same private evidence
+directory. Attempts 1–3 stopped on an empty current-stage candidate list before
+any replay (`max()` on no candidates). These are probe setup failures, not
+production failure reproductions. Attempt 4 measured battery runtime manifest
+construction at 85,896 KiB peak RSS, then encountered the same setup limitation.
+The production battery scorer returns waiting when current candidates are absent.
+
+Attempt 5 measured the actual coordinator startup boundaries under the original
+512 MiB cap and pressure guard: battery runtime manifest 85,804 KiB, full stage
+verification 93,788 KiB, and verification of all 59 historical dispatch references
+98,148 KiB peak RSS, 7.259 seconds total. It executed no outcome replay, fit or
+production write. Startup alone did not reproduce the production peak.
+
+The slot also invokes solar-storage, profiled-energy and captured-PV scorers.
+Their individual workload boundaries and the final verifier remain to be
+measured before attributing the failure to battery numerical replay. The slot
+name identifies a coordinator branch, not a proven failing inner scorer.
