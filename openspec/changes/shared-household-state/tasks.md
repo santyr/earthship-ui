@@ -2590,3 +2590,9 @@ Scope, exact evidence and remaining gates:
   lower orchestration memory, preserving all service limits, timer authority,
   common-capture/interpreter selection and exact exhausted retry file bytes.
   Natural forecast and next battery-slot scoring verification remain open.
+
+- [x] Observe terminal natural forecast preparation and 02:11 thermal-slot
+  scoring success after source activation. Verify actual OpenHAB readback of
+  the 02:10 source-only state retaining the 02:00 forecast and original expiry.
+  Preserve the fresh-publication probe's missing-marker refusal; new numerical
+  publication and repaired battery-slot natural scoring remain unverified.

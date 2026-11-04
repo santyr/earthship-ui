@@ -172,3 +172,24 @@ attempts remain two. All three existing timers are active. The original stage
 The repair is deployed. Natural forecast publication and scheduled outcome
 scoring, including the next battery-slot profiled workload, remain to be
 observed separately before declaring this runtime repair qualified over time.
+
+## First natural post-activation service results
+
+The forecast preparation service naturally ran from 02:09:18 through 02:10:13
+UTC and exited zero. The current thermal scoring slot naturally ran from
+02:11:00 through 02:11:35 UTC and exited zero. These are terminal service
+results, not proof of new mature outcomes or of the repaired battery-slot run.
+`FIRST_NATURAL_SERVICE_RESULTS.json` retains their service properties and the
+observed state's byte hash and original forecast clocks.
+
+The publisher's 02:10:10–02:10:34 UTC invocation exited zero and reported
+`source_state_published`. Its OpenHAB projection readback confirmed state
+`71a785efedd1f933ee6d9ce569fc2e26a499272aba9a1934d51d2ef80473ada3`
+at 02:10:33 UTC. This source-only state retained forecast origin 02:00:15 and
+expiry 02:15:15 UTC. It has no whole-root numerical emission confirmation.
+The initial `verify-natural-publication.py` probe refused the missing marker;
+that is not passing fresh-forecast qualification and no marker was manufactured.
+
+Fresh numerical publication after activation and the next battery-slot profiled
+execution remain open. Source-only projection confirmation and successful
+thermal-slot exit do not satisfy those separate requirements.
