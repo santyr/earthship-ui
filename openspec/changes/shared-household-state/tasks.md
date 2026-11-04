@@ -2721,3 +2721,12 @@ Scope, exact evidence and remaining gates:
 - [ ] Observe the next normal learner workflow (installed timer next due
   2026-11-04 07:50 UTC), retaining any real admission deferral separately from
   fitting/activation failure. Do not manually fit or reset retry counters.
+- [x] Qualify the two selected UI public-copy reads against absent historical
+  originals, in-flight archived-file removal, namespace mutation and atomic
+  pointer replacement. Pass 18 focused checks with zero limit events; bind
+  128 source/config files and actual shared-mode HTTP responses to the selected
+  UI. Preserve current/control files and all semantic dependency/lifecycle gates.
+- [ ] Qualify the analytics client-loss/server-COMMIT completion boundary before
+  collection: existing process-exit tests prove file-lock release, not whether
+  a repeatable-read census can miss a later server-side commit. Use a disposable
+  PostgreSQL probe; do not delete originals or alter production rows to test it.

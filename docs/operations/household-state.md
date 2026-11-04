@@ -122,6 +122,13 @@ artifacts remain in their existing owner stores.
 Capacity and missing fresh shared publication require operator attention; the
 display expires the previous issue and never refreshes its clocks on refusal.
 
+The selected UI's current-state and shared daily-PV GET readers have a qualified
+copy-only filesystem boundary: they need the protected current envelope, not
+historical archive reads. Eighteen focused checks and 128 exact source-file
+comparisons bind this result to the deployed reader. This does not remove
+historical explanation/feedback dependencies or grant collection authority.
+See [reader retention qualification](household-state-ui-reader-retention-20261104.md).
+
 ## Runtime-profile preflight
 
 The component production profile pins `runtime_manifest()`, including the worker
