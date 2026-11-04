@@ -46,6 +46,11 @@ def test_specialists_share_one_guarded_cache_and_reuse_numerics(supported_inputs
     assert len(calls)==len(load_calls)==1
     assert first['component']==second['component']
     assert first['numerical_completed_at']==second['numerical_completed_at']
+    observed=common.numerical_cache.observations()
+    assert observed['counts']['inference_completed']>=2
+    assert observed['counts']['cache_hits']>=2
+    assert observed['counts']['inference_failed']==observed['counts']['graph_aborted']==0
+    assert all(row['model_id'] is not None for row in observed['nodes'])
     assert all(row['available'] for row in first['component_status'].values())
 
 

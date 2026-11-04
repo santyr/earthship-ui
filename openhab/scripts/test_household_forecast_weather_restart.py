@@ -28,7 +28,16 @@ def test_selected_weather_restores_original_verification_context_without_inferen
     deployment=canonical(dict(cycle_sha256=sha256(cycle).hexdigest(),original_bindings={str(settings):sha256(raw).hexdigest()}))
     (stage/'deployment.json').write_bytes(deployment);(stage/'deployment.json').chmod(0o600)
     producer=dict(stage=str(stage),deployment_sha256=sha256(deployment).hexdigest())
-    c=intake(tmp_path,monkeypatch,native=native,producer=producer,source_overrides=dict(power_receipt=retained['receipt']))
+    # This fixture stubs decoder selection, but retain a literal supported
+    # source namespace so the consumer's real file/byte custody guard still runs.
+    source_name='openhab/scripts/synthetic_weather_restart.py'
+    source_file=stage/'sources'/source_name;source_file.parent.mkdir(parents=True)
+    source_file.write_bytes(b'# synthetic decoder source fixture\n');source_file.chmod(0o644)
+    from household.power_snapshot import compile_power_inputs
+    original=retained['receipt']['inputs']
+    receipt=compile_power_inputs(original['bundle'],managed=original['managed'],ownership=original['ownership'],
+        code_revision=original['code_revision'],runtime_manifest={source_name:sha256(source_file.read_bytes()).hexdigest()})
+    c=intake(tmp_path,monkeypatch,native=native,producer=producer,source_overrides=dict(power_receipt=receipt))
     config_path=next(p for p in base.files if loads(p.read_bytes()).get('schema')=='earthship-weather-production-config/v2')
     config=loads(config_path.read_bytes())|dict(archive=str(base.archive.root));config_path.write_bytes(canonical(config))
     # As in the retained-weather fixture, release installation/gate admission is
@@ -41,7 +50,6 @@ def test_selected_weather_restores_original_verification_context_without_inferen
         self.owner=load(serving,selected);self.owner.clock=clock;self.owner.guard=guard
     monkeypatch.setattr(weather.CycleWeather,'__init__',initialize)
     monkeypatch.setattr(worker,'verified_runtime',lambda *a,**kw:c.document['sources']['power_receipt']['runtime_manifest'])
-    monkeypatch.setattr(worker,'verify_runtime_files',lambda *a,**kw:None)
     publish=publication.publish_household_state;replace=publication.os.replace
     def commit(state,**kw):
         result=publish(state,**kw)

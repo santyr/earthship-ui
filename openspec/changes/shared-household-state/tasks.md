@@ -3346,3 +3346,18 @@ All 63 method tests pass; the same captured sources resolve 106/164 original
 operations with no regression, leaving 58 originals and 70 expanded diagnostics
 unresolved. This qualifies source analysis only; runtime, migration, retirement
 and all remaining original full-plan gates stay open.
+
+
+## Shared numerical execution monitoring
+
+- [x] Measure actual common-cache graph invocations, inference attempts/completions/failures, reuse, missing dependencies, guard refusals and elapsed monotonic graph-call time with bounded identified records; preserve numerical wires, keys and guards.
+- [x] Verify cache reuse, independent replay, failures/restarts and actual common specialist paths with instrumentation; document measurement scope and leave API/queue/drift, operational alarms and full S20 acceptance open.
+
+See `docs/operations/household-state-graph-monitoring-20261104.md`.
+The final graph has 97 warm and 97 closed-copy checks with two subtests each;
+26 additional closed-copy restart/custody/monitoring checks pass. The old weather
+restart fixture fails the same namespace gate under the parent graph; its repair
+uses a literal staged source and removes its byte-validator stub. Current graph
+results, keys and guard behavior remain unchanged. Production selection,
+monitor persistence/API/queue/drift/alarms and all original S20/S21/full-plan gates
+remain open.
