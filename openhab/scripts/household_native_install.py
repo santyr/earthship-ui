@@ -69,7 +69,7 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check):
     """Apply reconciled family files; admission belongs to the caller."""
     if not callable(guard):raise ValueError('installation epoch guard required')
     if _undo_log is not None and (type(_undo_log) is not list or _undo_log):raise ValueError('empty private undo log required')
-    record=handoff_api.verify(output,guard=guard)
+    record,history_check=handoff_api.verify_installation(output,guard=guard)
     family=deploy._directory(record['family']);selected=family_api.verify(family,guard=guard)
     stage=deploy._directory(selected['stage'])
     stages=[stage,deploy._directory(record['previous_forecast_stage']),deploy._directory(record['previous_score_stage'])]
@@ -87,12 +87,6 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check):
     stage_records=[stage_record(path) for path in stages]
     root=deploy._path(record['originals']['forecast_service']['path']).parent
     own=deploy._bytes(Path(__file__));changes=[]
-    history_check=lambda:None
-    if 'history_proof' in record:
-        from household_native_history import revalidate,snapshot_guard
-        from datetime import datetime,timezone
-        proof=json.loads(deploy._bytes(record['history_proof']['path'],private=True,maximum=32000000))
-        history_check=snapshot_guard(revalidate(proof,now=datetime.now(timezone.utc),guard=guard))
     def unchanged():
         guard();history_check()
         if selected.get('common_capture') is not None:
