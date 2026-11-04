@@ -2688,3 +2688,13 @@ Scope, exact evidence and remaining gates:
   learner child flag and full-template owner binding, then diagnose a natural
   thermal failure and verify normal scheduled learner behavior. Preserve the
   import-time pressure cancellation and actual resource-event evidence.
+- [x] Retain actual 512 MiB limit-event evidence; remove overlapping outer
+  orchestration imports using the existing lightweight reader and original
+  quiet-window helper. Measure the next actual handoff at 325,906,432-byte peak
+  with zero limit events under the same cap. Preserve its geometry refusal and
+  verified original-family/writer/timer/retry restoration.
+- [x] Extend installer history reuse through effective verification, preserving
+  cold passes before reload and before completion inside rollback. Pass 53
+  installer/lifecycle/dispatch and 91 source/serving/handoff regressions, including
+  post-reload history-drift rollback and preparer-lease cleanup. Closed packaging,
+  full-family timing and actual source activation remain open.

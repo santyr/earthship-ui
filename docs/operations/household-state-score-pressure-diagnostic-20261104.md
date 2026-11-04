@@ -608,3 +608,44 @@ unproven until the actual terminal result is inspected.
 No new model was fitted or selected in these attempts. The learner/owner V2
 entry-point plan uses the full owner template, preserving the no-drop-in guard.
 It remains uninstalled pending successful paired source selection.
+
+## Measured orchestration repair and full reload verification scope
+
+The single-thread attempt's retained cgroup counters show the actual 512 MiB
+limit was reached: `max` rose from zero to five, peak was 536,870,912 bytes,
+and OOM/task counters stayed zero. Its manager restored the original family.
+This establishes a worker memory-limit event for that attempt, rather than
+attributing it to host OOM or assuming thread settings alone fixed memory use.
+
+The next controller keeps only the existing lightweight NativeSelectionReader
+in the outer process. The **original** quiet-window function and all its guards
+run in a short-lived helper which exits before activation imports. The resource
+cap remains 512 MiB/24 tasks/600 seconds. Measured memory fell to 15,478,784 bytes
+during writer drain, and the complete attempt peaked at 325,906,432 bytes with
+zero memory/task-limit events. No cap or reserve was raised.
+
+That attempt reached actual file installation/reload but refused the unchanged
+geometry deadline in the final effective-family history read. The exact failure
+is retained in `source-upgrade-failure-2944958f410848c2914c7a9d58053ede.json`.
+`DEADLINE_REFUSAL_CLEANUP.json` verifies the original family, exact writer bytes,
+active timers/path and unchanged retry bytes. The new source remains unselected;
+the learner child flag and V2 source bindings remain uninstalled.
+
+The remaining redundant reads were outside the previous file-only verification
+scope. The pending source repair spans the whole coordinated reload: it reuses
+historical verification across file installation and effective checks, retains
+the original cold pass before reload, and adds a mandatory cold pass after
+effective checks/preparer enablement inside the existing rollback boundary.
+Standalone file installation retains its original scope. Current stage,
+manifest, configuration, writer pairing and geometry guards remain fresh.
+
+All 53 installer/lifecycle/dispatch regressions passed in 52.89 seconds, followed
+by 91 source-upgrade/serving-upgrade/handoff checks in 68.74 seconds under the
+original managed budgets. New composition cases prove warm reuse spans reload,
+cold checks occur before reload and before completion, changed history after
+reload restores original files, an enabled preparer lease is undone, schedules
+restore only after rollback, and cache admission ends with the invocation.
+This qualifies source behavior, not a successful live handoff or its timing.
+Closed packaging, measured full-family verification and the guarded rollout
+remain the next required work. All S00–S22/G0–G7 closure requirements remain in
+scope; these fixes do not complete the shared-state plan.

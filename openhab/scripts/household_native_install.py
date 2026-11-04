@@ -56,7 +56,10 @@ def _undo(changes):
     return pending
 
 
-def _install_files(output,*,guard,_undo_log=None):
+def _install_files(output,*,guard,_undo_log=None,_dispatch_final_check=None):
+    # A coordinated reload owns the wider scope and checks it again at commit.
+    if _dispatch_final_check is not None:
+        return _install_files_transaction(output,guard=guard,_undo_log=_undo_log,final_check=_dispatch_final_check)
     from household_dispatch_validation import installation_dispatch_validation
     with installation_dispatch_validation(guard) as final_check:
         return _install_files_transaction(output,guard=guard,_undo_log=_undo_log,final_check=final_check)
@@ -251,6 +254,13 @@ def _verify_effective_family(family,*,guard):
 
 
 def _reload_handoff(output,*,guard,_activate_preparer=False,_reservation=None):
+    from household_dispatch_validation import installation_dispatch_validation
+    with installation_dispatch_validation(guard) as final_check:
+        return _reload_handoff_transaction(output,guard=guard,_activate_preparer=_activate_preparer,
+            _reservation=_reservation,final_check=final_check)
+
+
+def _reload_handoff_transaction(output,*,guard,_activate_preparer,_reservation,final_check):
     """Compose internal admitted installation with optional preparer activation.
 
     A source-backed admission caller must already hold the shared lock. Its
@@ -279,13 +289,16 @@ def _reload_handoff(output,*,guard,_activate_preparer=False,_reservation=None):
     timer_context=nullcontext({'safe':True}) if _reservation is not None else _quiesce_timers(root,guard=checked,include_preparer=upgrade)
     with timer_context as restoration:
         try:
-            result=_install_files(output,guard=checked,_undo_log=changes);installed=True
+            result=_install_files(output,guard=checked,_undo_log=changes,_dispatch_final_check=final_check);installed=True
             checked();deploy._systemctl('daemon-reload');checked()
             effective=_verify_effective_family(family,guard=checked)
             checked()
             if _activate_preparer and not upgrade:
                 preparer_lease=_enable_preparer(root,guard=checked)
                 checked()
+            # Historical reuse spans effective verification, but a fresh cold
+            # pass still gates completion inside the original undo boundary.
+            final_check();checked()
         except BaseException as error:
             from household_native_lifecycle import cleanup_boundary
             with cleanup_boundary():
