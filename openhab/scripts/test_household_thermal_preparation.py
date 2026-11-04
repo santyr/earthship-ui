@@ -173,6 +173,11 @@ def test_numerical_failure_sticks_and_only_withholds_thermal(case,monkeypatch):
     session,q,frozen,value,physical=prepared(case)
     assert value['thermal'] is None and value['thermal_status']==dict(attempted=True,available=False,reason='selected_thermal_numerical_preparation_unavailable')
     assert value['energy'] is not None and value['weather_status']['available'] is False
+    failure=session.thermal_failure
+    assert failure['phase']=='thermal_preparation' and failure['code']=='unclassified'
+    assert failure['frames'][-1]['function']=='failed'
+    assert 'synthetic numerical fault' not in str(failure)
+    assert 'thermal_failure' not in value
     assert session.prepare(q)==value and calls==[1]
     validate_original(value,frozen,store=case[1].store)
 
@@ -330,6 +335,7 @@ def test_coupled_weather_and_thermal_keep_supported_domains(originals,tmp_path,m
     value=session.prepare(q)
     assert value['weather_status']['available']==(failure!='weather')
     assert value['thermal_status']['available']==(failure!='thermal')
+    assert (session.thermal_failure is not None)==(failure=='thermal')
     state=session.publish(physical_state=physical,store=c.store,maximum_store_bytes=16*1024**2)
     assert read_original(c.store,state['forecast'])==value
     assert state['forecast']['component_status']['thermal']['available']==(failure!='thermal')

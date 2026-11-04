@@ -164,8 +164,11 @@ def main(argv=None):
                 result = run_daily(backend, now=datetime.now(timezone.utc),
                                    timezone_name=config['timezone'],cadence=config.get('training_cadence','daily'))
     except Exception as error:
-        status = 1
-        result = dict(status='daily_native_refresh_failed', **failure_details(error), automatic_actuation=False)
+        from household_job_budget import AdmissionDeferred
+        deferred=isinstance(error,AdmissionDeferred) and not args.activate
+        status = 75 if deferred else 1
+        result = (dict(status='daily_native_refresh_deferred',error='AdmissionDeferred',reason='resource_admission_deferred',automatic_actuation=False)
+                  if deferred else dict(status='daily_native_refresh_failed', **failure_details(error), automatic_actuation=False))
         if hasattr(error,'native_cleanup_failure'):result['cleanup_failure']=error.native_cleanup_failure
         if hasattr(error,'native_failure_domain'):result['failure_domain']=error.native_failure_domain
     if status and failure_path is not None:

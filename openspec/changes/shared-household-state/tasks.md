@@ -1,5 +1,11 @@
 # Implementation tasks
 
+- [x] Qualify the minimal thermal-diagnostic/learner-admission release against
+  selected `933649c`: 85 admission regressions and nine thermal/capture cases
+  pass under original resource limits. See
+  `docs/operations/shared-thermal-diagnostic-release-20261104.md`.
+  Paired deployment, natural diagnosis and normal learner verification remain open.
+
 Specification: original revision 4 package; OpenSpec replaces its historical Superpowers workflow.
 
 - [ ] S00 Establish the local baseline and implementation boundaries
