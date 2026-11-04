@@ -143,3 +143,32 @@ peak RSS under the same 512 MiB cap. It blocked database queries and made no
 production writes. This verifies the closed package's workload, not fresh
 outcome scoring or numerical prediction improvement. Family preparation,
 reversible activation and subsequent natural scoring remain open.
+
+## Source-only activation and invariant readback
+
+The service family was prepared using the previous selection's exact interpreter,
+common-capture reference and shared store. `FAMILY_REPORT.json` records preparation
+in 36.212 seconds with no live-unit changes at that point.
+
+The first activation attempt reached a quiet window but its external owner
+`4494f481605e4d3983ee1e2a67efba03` could not admit the verification job for RAM
+headroom. Reservation cleanup finished with request `release`, status `restored`;
+the previous selection remained intact. This was not a successful activation.
+
+After that attempt was terminal and cleanup verified, orchestration was retried
+with its cap reduced from the previously used 768 MiB preference to the existing
+256 MiB minimum. Model/scorer/forecast limits and retry budgets were unchanged.
+The existing guarded reservation/source-upgrade procedure completed successfully
+and selected stage `8dc73a2`, deployment `4e8207c9...`. No manual fit, equipment
+action or forced service execution occurred. `SOURCE_ACTIVATION_READBACK.json`
+retains the exact selected stage and terminal activation result.
+
+`POST_ACTIVATION_INVARIANTS.json` verifies exact equality of memory, swap, task,
+CPU, nice, I/O-weight and service-timeout properties for forecast, scorer and
+geometry services. Pending activation-retry file bytes remain identical and
+attempts remain two. All three existing timers are active. The original stage
+`7b57367` and its service family remain retained for guarded rollback.
+
+The repair is deployed. Natural forecast publication and scheduled outcome
+scoring, including the next battery-slot profiled workload, remain to be
+observed separately before declaring this runtime repair qualified over time.

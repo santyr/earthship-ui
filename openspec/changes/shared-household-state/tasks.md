@@ -2583,3 +2583,10 @@ Scope, exact evidence and remaining gates:
   historical entries preserved. Closed-stage private scoring succeeds at
   128,168 KiB peak RSS with zero outcomes. Family/activation/natural verification
   remain open.
+
+- [x] Prepare and activate minimal same-model scorer stage `8dc73a2` through
+  the guarded source handoff; read back deployment `4e8207c9...`. Preserve the
+  initial owner admission failure and verified restored cleanup. Retry with
+  lower orchestration memory, preserving all service limits, timer authority,
+  common-capture/interpreter selection and exact exhausted retry file bytes.
+  Natural forecast and next battery-slot scoring verification remain open.
