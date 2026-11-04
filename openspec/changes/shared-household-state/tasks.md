@@ -2789,3 +2789,19 @@ Scope, exact evidence and remaining gates:
 - [ ] Verify natural publication from the new common capture and observe actual
   current/historical scorer operation, keeping scoped waiting and resource
   deferrals separate from numerical success. Observe the normal 07:50 learner.
+- [x] Verify confirmed natural 06:20:15 issue/06:35:15 expiry from exact retained
+  originals after the new writer completes. Record five available products and
+  local thermal/forcing unavailability; no numerical replay or renewed clocks.
+- [x] Locate the intermittent thermal handoff refusal at origin_capture:126.
+  Compare exact failed/available retained temperature clocks: limiting receipt
+  has 23.608 versus 35.943 seconds after issue; the available handoff took
+  27.067 seconds. Preserve both capsules, original expiry and failed diagnosis.
+- [x] Retain separate natural current/historical admission deferrals (06:21,
+  06:26, exit 75) without claiming dispatch ran; distinguish the later successful
+  06:28:20 battery waiting/performance slot from historical thermal scoring.
+- [ ] Fix and qualify the early-temperature/late-handoff freshness margin using
+  genuinely later original initial points through the existing collector and
+  reused earlier history, or proven timing improvements. Preserve exact replay,
+  original receipt expiry, acquisition budgets and default component isolation.
+- [ ] Resolve sustained natural scorer admission timing under original guards
+  before claiming current/historical operation or complete learning feedback.

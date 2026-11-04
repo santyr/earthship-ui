@@ -135,3 +135,46 @@ are in `ACCEPTANCE_LEDGER_REFRESH.json`. All **34** requirements and **23** task
 remain present, with `completion_proven=false` and `full_plan_complete=false`.
 No physical/scientific gate, lifetime or collection authority was promoted by
 this status refresh. Historical top-level revision fields remain historical.
+
+## First natural publication and remaining thermal freshness gap
+
+The next new common capture and writer completed naturally at **06:21:21 UTC**.
+`FIRST_NATURAL_PREPARATION.json` validates confirmed state `469da9a6...`, bundle
+`9db80af7...`, original **06:20:15** issue and **06:35:15** expiry against the
+retained preparation, without numerical replay. `FIRST_NATURAL_COMPONENTS.json`
+records five products: load, PV, storage, extended PV and weather detail remain
+available; thermal and its dependent weather forcing are unavailable. This is
+verified partial-domain publication, not complete thermal operation.
+
+The bounded operator diagnostic located the thermal refusal at
+`thermal_model/origin_capture.py:126`, reached from
+`weather_originals.retain_thermal_result`'s first freshness check. The original
+current temperature receipt expired before immutable result handoff. A retained
+comparison (`THERMAL_FRESHNESS_COMPARISON.json`) read the failed and earlier
+available input capsules without substituting current sources:
+
+| Original issue | Temperature assessment | Earliest initial-receipt expiry | Thermal handoff |
+| --- | --- | --- | --- |
+| 06:20:15, unavailable | 06:19:28.498 | 06:20:38.608 (23.608 seconds after issue) | Refused before retention |
+| 04:30:15, available | 04:29:28.572 | 04:30:50.943 (35.943 seconds after issue) | 04:30:42.067 (27.067 seconds after issue) |
+
+The failed case's limiting receipt is mass temperature. The earlier source
+capture leaves a variable, narrow post-issue margin even though its original
+assessment was valid. The same early point packets are deliberately reused by
+the late physical collector; a later power acquisition does not refresh them.
+The next repair must qualify genuinely later initial-temperature acquisition
+through the existing collector while reusing earlier history, or demonstrate
+that the unchanged numerical/handoff work reliably fits the original expiry.
+It must preserve event/availability/validity clocks, exact original replay and
+all acquisition/deadline/resource limits. No expiry or receipt was extended.
+
+The natural **06:21 current** and **06:26 historical** scorer slots both exited
+75 before numerical execution because the existing admission guard reserved
+full sibling memory caps. Exact reports are retained separately as
+`NATURAL_CURRENT_SCORER_DEFERRAL.json` and
+`NATURAL_HISTORICAL_SCORER_DEFERRAL.json`. A later normal **06:28:20 battery**
+slot exited zero with `waiting`, zero scores and refreshed profiled performance;
+that does not qualify historical thermal dispatch. The reader did not conflate
+this newer service invocation with the earlier historical deferral. No schedule
+or resource policy was changed to obtain a passing run. Normal historical
+scoring, the 07:50 learner and the full shared-state plan remain open.
