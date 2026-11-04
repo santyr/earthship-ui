@@ -63,6 +63,29 @@ def verify_source_calendar(cycle,prepared,*,stage,deployment_sha256,guard):
     guard()
 
 
+def refresh_source_history(run,*,assessed_at,guard):
+    """Derive current index custody without changing the staged proof.
+
+    The caller's reservation has drained/paused scoring. The ordinary history
+    refresher still preserves immutable originals and refuses new dependencies
+    on retired stages; handoff independently revalidates the derived proof.
+    """
+    from uuid import uuid4
+    from thermal_model.runtime_bundle import _owned_bytes
+    from household.codec import loads
+    from household_native_history import refresh
+    from household_native_training import save
+    guard();original=Path(run)/'score-history-window.json'
+    if not original.exists() and not original.is_symlink():return None
+    raw=_owned_bytes(original,32000000)
+    proof=refresh(loads(raw),now=assessed_at,guard=guard)
+    guard()
+    if _owned_bytes(original,32000000)!=raw:raise ValueError('staged source history proof changed')
+    derived=Path(run)/('source-score-history-'+uuid4().hex+'.json')
+    save(derived,proof);guard()
+    return derived
+
+
 def activate_source(run):
     from household_native_training import read,save,RamGuard,effective_selection,wait_for_handoff_window,selected_family_interpreter
     from household_native_lifecycle import attach
@@ -137,11 +160,11 @@ def activate_source(run):
         verify_selection(verify_stage(Path(previous['stage']),expected_deployment_sha256=previous['deployment_sha256']),
             verify_stage(stage,expected_deployment_sha256=selection['deployment_sha256']),
             _owned_bytes(Path(old_cycle['forecast_config']),8192),_owned_bytes(Path(cycle['forecast_config']),8192))
+        history_proof=refresh_source_history(run,assessed_at=datetime.now(timezone.utc),guard=check)
         handoff.prepare(run/'family',previous_forecast_stage=Path(previous['stage']),
             previous_score_stage=Path(previous['stage']),previous_family=Path(previous['stage']).parent/'family',
             previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check,
-            history_proof=(run/'score-history-window.json' if (run/'score-history-window.json').exists()
-                or (run/'score-history-window.json').is_symlink() else None),
+            history_proof=history_proof,
             **({} if transition is None else dict(intake_transition=transition)))
         verify_writer()
         result=install._activate_handoff(run/'handoff',guard=check,_reservation=reservation)

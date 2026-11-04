@@ -80,6 +80,25 @@ seconds** under the unchanged managed request profile. Actual cold preparation
 of the filtered source-only handoff remains required; fixture success is not a
 production retirement or selection receipt.
 
+## Proof freshness after staging
+
+Normal scoring advances the four mutable indexes between staging and an
+attended handoff. Source-only activation now refreshes the staged history proof
+after its reservation has drained/paused scoring. It writes a separate
+`source-score-history-<nonce>.json`; the original `score-history-window.json`
+remains byte-identical. The handoff independently revalidates the derived proof.
+The ordinary refresher preserves all immutable dependencies and refuses any new
+dependency on a previously retired stage. No expiry policy or resource bound
+changes.
+
+Six tests passed in 1.33 seconds using actual index advancement and the real
+history refresher. They cover normal advancement, immutable-file drift, a new
+dependency on a retired stage, staged-proof drift during refresh, initial guard
+failure and the original absent-proof/full-backlog contract. The initial
+regression failed because source-only activation had no refresh boundary.
+This refinement requires a new immutable source package; the earlier unselected
+`a91bb61` package and all its cold evidence remain preserved.
+
 The phase repair and retirement-policy recognition are source-qualified only.
 Production still selects `264805d` with the earlier acquisition phase. A complete
 bounded real history proof, signed same-model package, runtime descriptor
