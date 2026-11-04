@@ -1,7 +1,7 @@
 """Chronological episode comparisons. Reports cannot promote models or actuate."""
 from datetime import timedelta
 from math import fsum,isfinite
-from .codec import identity
+from .codec import identity,canonical,loads
 from .state_fields import clock
 
 def chronological_folds(rows,*,train_episode_count,test_episode_count,embargo_seconds):
@@ -17,6 +17,16 @@ def chronological_folds(rows,*,train_episode_count,test_episode_count,embargo_se
     return folds
 
 def score_candidate(*,baseline,candidate,dataset_manifest,evaluation_policy):
+    # Retain the full bounded declaration, including per-domain tail limits and
+    # reviewers. A caller's fixed-before-evaluation flag is not proof of prior
+    # custody; it must not become such a claim in this report.
+    policy_document=None
+    if isinstance(evaluation_policy,dict):
+        try:
+            raw_policy=canonical(evaluation_policy)
+            if len(raw_policy)<=16384:policy_document=loads(raw_policy)
+        except (TypeError,ValueError,RecursionError):
+            pass
     rows=dataset_manifest['rows'];matched=[];excluded=[]
     seen=set()
     for row in rows:
@@ -34,7 +44,7 @@ def score_candidate(*,baseline,candidate,dataset_manifest,evaluation_policy):
     # cannot qualify a forecast candidate, even with excellent apparent skill.
     predictive=dataset_manifest.get('classification') in ('as_served','as_known_reconstruction')
     finite_nonnegative=lambda value:type(value) in (int,float) and isfinite(value) and value>=0
-    fixed=(isinstance(evaluation_policy,dict) and policy_keys<=set(evaluation_policy)
+    fixed=(policy_document is not None and policy_keys<=set(evaluation_policy)
       and evaluation_policy['fixed_before_evaluation'] is True
       and isinstance(evaluation_policy['policy_id'],str) and bool(evaluation_policy['policy_id'].strip())
       and isinstance(evaluation_policy['target'],str) and bool(evaluation_policy['target'].strip())
@@ -49,7 +59,9 @@ def score_candidate(*,baseline,candidate,dataset_manifest,evaluation_policy):
     slices={}
     for regime in sorted({r[5] for r in matched}):
         s=[r for r in matched if r[5]==regime];slices[regime]={'count':len(s),'baseline_mae':fsum(r[1] for r in s)/len(s),'candidate_mae':fsum(r[2] for r in s)/len(s)}
-    body=dict(schema='earthship-household-learning-comparison/v1',dataset_id=dataset_manifest['dataset_id'],classification=dataset_manifest['classification'],
+    body=dict(schema='earthship-household-learning-comparison/v2',dataset_id=dataset_manifest['dataset_id'],classification=dataset_manifest['classification'],
+      evaluation_policy=policy_document,evaluation_policy_id=None if policy_document is None else identity(policy_document),
+      policy_freeze_custody_verified=False,
       matched_count=n,independent_episode_count=support,excluded=excluded,coverage=coverage,baseline_mae=base,candidate_mae=cand,
       baseline_max_overprediction=tail_base,candidate_max_overprediction=tail_candidate,slices=slices,promotion_allowed=allowed,
       decision='eligible_for_review' if allowed else 'retain_baseline',reason='dataset_not_predictive' if not predictive else 'explicit_policy_not_fixed' if not fixed else 'comparison_complete',

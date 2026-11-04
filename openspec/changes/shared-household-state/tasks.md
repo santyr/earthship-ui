@@ -3207,3 +3207,9 @@ gate remains open.
 
 - [x] Reproduce explicit receipt entity/scope/unit contradictions, reject them before normalization, and verify matching receipt declarations preserve existing field bytes.
 - [x] Verify affected contract/source-adapter/legacy-snapshot/evidence regressions plus retained expiry clocks and field-group skew; keep source and deployment qualification separate.
+
+
+## Full-plan continuation: comparison policy custody
+
+- [x] Reproduce the omitted comparison-policy identity; retain a bounded detached full policy and digest in versioned comparison reports, with explicit unverified freeze custody and no model selection.
+- [x] Verify affected H01/H04/H06/thermal evaluator regressions; deterministically replay original H01/H06 datasets with identical original metrics/folds/decisions and unchanged original bytes.

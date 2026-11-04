@@ -293,3 +293,14 @@ file/parent checks. Unknown lifetimes, confirmation pairing, previous-state
 history semantics and collection-authority flags remain unchanged. Historical
 flat documents and the frozen snapshot runtime remain intact. Private export
 and capture assembly do not alter the production publisher or select a policy.
+
+
+## Comparison policy custody
+
+Comparison v2 retains the complete bounded caller-declared policy and canonical
+identity, making policy changes observable even when metrics and eligibility
+coincide. Independent policy-freeze custody remains explicitly unverified.
+Statistical eligibility cannot select a model or establish action authority;
+full policy selection, original training custody and domain qualification remain
+separate S11–S14 evidence requirements. Historical reports and replay sources
+remain immutable.

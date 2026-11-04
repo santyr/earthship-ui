@@ -54,3 +54,30 @@ class PromotionEvidence(unittest.TestCase):
         self.assertEqual(result['decision'],'eligible_for_review')
         self.assertFalse(result['action_effect_qualified'])
         self.assertFalse(result['automatic_actuation'])
+    def test_policy_thresholds_are_part_of_comparison_identity(self):
+        first=self.policy();second={**first,'minimum_improvement':2}
+        a=self.compare(policy=first);b=self.compare(policy=second)
+        self.assertTrue(a['promotion_allowed'] and b['promotion_allowed'])
+        self.assertNotEqual(a['comparison_id'],b['comparison_id'])
+        self.assertNotEqual(a['evaluation_policy_id'],b['evaluation_policy_id'])
+    def test_policy_document_is_detached_with_explicit_custody_limit(self):
+        from household.codec import identity
+        policy=self.policy();policy['reviewers']=['fixture-reviewer']
+        result=self.compare(policy=policy)
+        self.assertEqual(result['evaluation_policy_id'],identity(policy))
+        self.assertEqual(result['evaluation_policy'],policy)
+        policy['reviewers'].append('later-reviewer')
+        self.assertEqual(result['evaluation_policy']['reviewers'],['fixture-reviewer'])
+        self.assertFalse(result['policy_freeze_custody_verified'])
+    def test_directional_tail_policy_is_retained_in_full(self):
+        policy=self.policy();policy['thermal_tail_non_regression_f']={'underprediction':0,'overprediction':1}
+        result=self.compare(policy=policy)
+        self.assertEqual(result['evaluation_policy']['thermal_tail_non_regression_f'],policy['thermal_tail_non_regression_f'])
+    def test_unretainable_policy_cannot_be_eligible(self):
+        for extra in (float('nan'),object(),'x'*16385):
+            with self.subTest(extra_type=type(extra).__name__):
+                policy=self.policy();policy['extra']=extra
+                result=self.compare(policy=policy)
+                self.assertFalse(result['promotion_allowed'])
+                self.assertIsNone(result['evaluation_policy'])
+                self.assertIsNone(result['evaluation_policy_id'])
