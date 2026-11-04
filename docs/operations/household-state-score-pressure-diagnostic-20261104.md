@@ -439,3 +439,29 @@ hashes, verifies equal component numerical runtime manifests and checks that
 the proposed revision accepts only the matching planned writer. No production
 selection changed. Full-install window qualification, coordinated activation,
 learner/external-owner source binding and natural-operation checks remain open.
+
+## Optimized paired guard activation
+
+The optimized `933649c` release completed the existing guarded handoff without
+extending its geometry deadline or service limits. Terminal paired readback at
+03:09:43 UTC confirms deployment `60f40693...`, matching native/writer revision,
+unchanged model and active writer path. `PAIRED_ACTIVATION.json` and
+`SOURCE_ACTIVATION_READBACK.json` retain exact selections. The transaction uses
+the established 120-second drain policy and 512 MiB orchestration cap within
+the prior 768 MiB ceiling. No manual fit or learner invocation occurred.
+
+`ENTRY_POINTS_ACTIVATED.json` records binding of the idle learner and actual
+external-owner instance to the clean signed checkout. The learner override and
+owner template drop-in were applied under the learner lock, with prior bytes
+retained, no active PID and unchanged resource properties. Config, timer, retry
+and model parameters were preserved.
+
+`POST_ACTIVATION_GUARD_COVERAGE.json` verifies effective entry-point paths and
+installer/source-upgrade/dispatch-validation module bytes against the immutable
+stage. It verifies matching writer revision/source and unchanged native service
+resource properties. Retry file bytes remain identical, attempts two. Older
+immutable runtimes remain untouched and are not claimed to contain this guard.
+
+This proves paired selection and effective entry-point coverage; the full
+handoff completed under its original guard. Subsequent natural publication,
+scoring and the learner's pending lifecycle remain separate open requirements.

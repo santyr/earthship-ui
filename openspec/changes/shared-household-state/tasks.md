@@ -2647,6 +2647,12 @@ Scope, exact evidence and remaining gates:
   Verify reuse using the closed package's own modules and mandatory final cold
   pass; prepare its unchanged-interpreter/common-capture family and paired
   writer/rollback bytes. Full-install deadline and live rollout remain open.
+- [x] Complete optimized paired `933649c` activation under the original handoff
+  guard and read back matching writer/native selection `60f40693...`. Bind idle
+  learner and external owner to guarded source; compare effective paths and
+  exact installer module bytes with the stage. Preserve service limits, model
+  and exact retry bytes (attempts two). Natural publication/scoring and learner
+  lifecycle verification remain open.
 - [x] Verify post-alignment natural numerical recovery: the 02:20 forecast
   published with original 02:35 expiry, whole-root confirmation and validated
   retained preparation; thermal artifact remains unchanged. No cold numerical
