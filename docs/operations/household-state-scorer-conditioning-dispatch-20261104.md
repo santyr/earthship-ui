@@ -41,3 +41,36 @@ matching writer/entry-point binding, guarded handoff and natural historical
 scoring before it is operationally qualified. The full shared-state plan,
 normal learner verification, complete retention/lifetimes and recovery remain
 open. Collection and model actuation authority remain disabled.
+
+## Immutable staging and closed qualification
+
+Signed minimal release **264805df2320a241d6347b4337892fa626e89605** extends the
+selected `9effd7b` source with only the scorer repair, affected fixtures and this
+note. The unselected stage is
+`shared-native-complete-264805d-20261104T055458Z/final`, deployment digest
+`57ebf44d420115c96a7af6120a9afa39acd4206518a902f5abc68572ce0cd23a`.
+Its 586 source files, unchanged fitted artifact/receipt/configuration and all
+63 historical stages were verified. Literal component, weather and conditioning
+descriptors still validate against the stage; no scientific admission changed.
+
+All 49 checks passed again against the sealed coordinator using importlib
+collection and separate fixture paths, in 27.29 seconds. Every staged source
+pin remained unchanged; peak was **170,823,680 bytes**, with zero memory or task
+limit events under the original profile. The first admission deferred (75)
+while real writer/scorer processes were active; it ran only after those exact
+processes were verified terminal. No resource limit was increased.
+
+The original family interpreter/shared store/common capture were preserved
+through family preparation. A paired writer plan changes only source paths
+and the shared revision; it verifies that the unpaired current writer refuses
+and the proposed matching writer passes. The candidate's actual compatibility
+function also rejects the exact historical manifest from the 05:36 failure,
+while accepting its own manifest. This is a metadata dispatch check, not an
+executed historical score.
+
+Evidence is retained in
+`artifacts/shared-scorer-conditioning-20261104.local/`: `STAGING_REPORT.json`,
+`RUNTIME_CONTEXT_REVIEW.json`, `CLOSED_TEST_RESULT.json`, `CLOSED_SCORER_TESTS.xml`,
+`FAMILY_REPORT.json`, `PAIRED_WRITER_PLAN.json` and `ACTUAL_DISPATCH_CHECK.json`.
+The active family remains `9effd7b`. Guarded paired activation, effective
+entry-point binding and normal historical scoring are still required.

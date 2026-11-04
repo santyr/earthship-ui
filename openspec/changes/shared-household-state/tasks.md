@@ -2765,3 +2765,12 @@ Scope, exact evidence and remaining gates:
   full declared conditioning closure in both historical admission paths. Pass
   49 dispatch, lifetime, retained-worker and shared thermal schedule regressions
   in 26.62 seconds under unchanged limits. The production repair is not selected.
+- [x] Stage signed minimal release 264805d with 586 sources and all 63 historical
+  stages, preserving fitted artifact, receipt, protected/native sources and
+  literal runtime descriptors. Pass all 49 checks against the sealed package
+  (27.29 seconds; 170,823,680-byte peak; zero limit events), prepare its family
+  and matching writer plan, and verify refusal of the actual old conditioning
+  manifest. Preserve the first genuine admission deferral and unchanged limits.
+- [ ] Activate the paired scorer release through the existing guarded handoff,
+  verify effective writer/learner/owner bindings and observe natural historical
+  scoring. Do not confuse sealed-package or metadata checks with deployment.
