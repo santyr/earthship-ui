@@ -2469,3 +2469,9 @@ Scope, exact evidence and remaining gates:
   distinct input files, 96 physical objects and 110 original dependency edges.
   Verify the complete protected graph; keep datasets, fits, geometry, activation
   and rollback roots explicitly outside this limited input qualification.
+
+- [x] Bind the effective native model, retained pending fit and that checkpoint's
+  original previous selection to verified runtime/original/activation inputs.
+  Preserve the exhausted retry count. Revalidate and compose with raw training
+  references: 1,978 objects, 2,026 edges and 76,951,326 bytes all protected;
+  historical experiments, assembly lineage and global collection remain open.

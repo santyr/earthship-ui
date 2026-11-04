@@ -49,3 +49,43 @@ use a supplied history reader and do not themselves establish filesystem
 ownership. Neither source inspection establishes a census of retained
 experiment outputs. Full consumer coverage, lifecycle and collection/recovery
 remain open.
+
+## Selected fit and retained activation roots
+
+At 01:05:19 UTC, the existing runtime resolver verified three separately
+declared stages: the effective serving selection (`7b57367` deployment), the
+retained November 3 fit awaiting activation, and that fit checkpoint's recorded
+previous selection (`c532421` deployment). The last is the checkpoint's original
+rollback reference, not a claim that it remains today's preferred rollback.
+The effective systemd selection was read before and after the capture.
+
+Under the learner's existing lock, the audit verified the original six-file
+activation checkpoint hash set and exact selection/previous bindings, without
+calling the retry or activation methods. The exhausted retry count remained
+two. The runtime resolver checked all three stages, service families, staged
+sources, native snapshot/dataset/geometry/fit originals, pinned libraries,
+interpreter and verification/dispatch inputs. The graph contains 1,882
+physical/grouping objects, 1,916 edges and 44,442,285 physical bytes.
+No numerical replay, fitting, retry reset or model selection occurred.
+
+The retained proof `FIT_ACTIVATION_CUSTODY.json` has byte hash
+`0a5e50fdec33a4cc2557cd67c23d485467d54777eb485c6ceea38adfae1e4ce9`.
+Its associated `FIT_ACTIVATION_PLAN.json` preserves all objects with unknown
+lifetimes and zero collection candidates. The original configuration and
+checkpoint bytes remain production-owned and unchanged.
+
+At 01:06:17 UTC, a separate bounded job held the learner lock, revalidated
+every captured physical-file and directory signature and the effective
+selection, then composed the input and fit/activation proofs using the existing
+partition planner. The combined graph contains 1,978 objects, 2,026 dependency
+edges and 76,951,326 physical bytes; all are retained. Evidence is in
+`LEARNING_CUSTODY_COMPOSITION.json` and `LEARNING_CUSTODY_PLAN.json`.
+Composition ID:
+`64698a4a2909bf0c46fe4536a9bc6657c4d5fafa9ed777c60d3d03fc5d887455`.
+
+This adds selected and pending-fit custody to raw-input custody. It does not
+prove all historical fit/experiment/explanation roots, historical collection
+provenance absent from existing originals, or global filesystem collection
+ownership. No new raw-part-to-assembled-snapshot edge was inferred merely
+from co-occurrence. Further lineage closure must use recorded assembly
+bindings. Unknown lifetimes continue protecting both sets independently.
