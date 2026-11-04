@@ -2805,3 +2805,18 @@ Scope, exact evidence and remaining gates:
   original receipt expiry, acquisition budgets and default component isolation.
 - [ ] Resolve sustained natural scorer admission timing under original guards
   before claiming current/historical operation or complete learning feedback.
+- [x] Move the single native history/point query into the existing idle interval
+  at issue minus 25 seconds; retain its ten-second lease and release the source
+  lock before the unchanged late power phase at minus 15 seconds. Reproduce the
+  early-query failure first; pass 112 affected collection/phase tests and 155
+  recovery/dispatch checks, preserving all original clocks and query counts.
+- [x] Review the exact 9effd7b/264805d scorer-only retention-policy equivalence;
+  keep other/future sources unknown and protected. Pass 71 retention/lifetime
+  checks. Assess actual 64 references/2,722 originals in 13.10 seconds: retain
+  61 and prove three eligible for rotation retirement, with no archive deletion
+  or selected-service change. Keep the incumbent in the next bounded dispatch.
+- [ ] Cold-package the later-acquisition source with the original history proof
+  and matching runtime-only descriptors. Verify optional proof forwarding in
+  source-only handoff, complete guarded paired activation and demonstrate fresh
+  actual thermal handoff before original receipt expiry. Preserve every other
+  remaining revision-4 requirement and the normal scheduled learner workflow.

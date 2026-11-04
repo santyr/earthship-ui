@@ -99,6 +99,31 @@ Snapshot completeness is not a reader lease against future database inserts,
 nor does it assign lifetimes or authorize collection. Each parent still needs
 binding into the archive graph before a collection plan may use this inventory.
 
+## Native initial-temperature acquisition phase
+
+The retained 06:20 issue proves that acquiring initial temperatures about 47
+seconds before issue can leave only 23.608 seconds of original validity after
+issue, less than the observed successful 27.067-second thermal handoff. The
+common owner already waits before its power acquisition at issue minus 15
+seconds. Move its single unchanged raw history/point query to issue minus 25
+seconds, retaining the original ten-second acquisition lease and releasing the
+native source lock before the late power phase. No second query, collector,
+receipt renewal, model change or replay substitution is permitted. Acquisition
+must use its actual later assessment and freshly queried original bytes. The
+existing preissue deadline, resource/source guards and local domain failure
+rules remain authoritative. Timing and live qualification are distinct from
+fixture/source verification; this phase change is not yet deployed.
+
+Packaging must also retain the existing 63-selection dispatch bound. The
+reviewed 9effd7b-to-264805d scorer change only narrows conditioning-source
+compatibility; it changes no consumer retention window or index semantics.
+Recognize that exact old/current full-source hash pair for retirement-policy
+assessment only when every other policy source matches. Unknown policies and
+future current scorer revisions remain protected. This does not make workers
+numerically interchangeable or authorize retirement without the complete
+original dependency inventory, commit-time revalidation and unchanged clock
+boundaries. No archive file may be removed by this policy recognition.
+
 Analytics root discovery for collection begins only under the existing
 publication lock held exclusively. The `analytics_collection_view` context
 creates the database snapshot after exclusion, closes the read-only connection
