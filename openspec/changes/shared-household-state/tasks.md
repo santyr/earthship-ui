@@ -2507,3 +2507,7 @@ Scope, exact evidence and remaining gates:
   altitude/azimuth with knowledge-cutoff checks and explicit no-overhang
   glazing incidence. Pass 25 candidate/calendar checks, preserving separate
   forcing/absorbed-heat claims and unchanged production geometry/models.
+
+- [x] Add observed shade/vent position-duration lower bounds with original
+  validity, knowledge-clock and source-epoch barriers. Pass 38 tests and seven
+  subtests; do not infer action onset or turn missing duration into zero.

@@ -116,3 +116,20 @@ astronomical accuracy or actual temperature response. The implementation is
 source-qualified only; production sources/models remain unchanged. Duration
 features, native candidate dataset/evaluator integration and physical outcome
 qualification remain unfinished S13 work.
+
+## Observed position duration
+
+`thermal_action_duration.observed_position_duration` derives a bounded
+lower bound on how long a measured shade/vent position has been supported.
+It uses original history fact validation, actual knowledge clocks and native
+validity intervals. It stops at position changes, sensor epochs, observation
+gaps, ambiguous clocks or unqualified observations. A currently missing, stale
+or estimated position produces unknown duration, not zero. Late corrections
+cannot alter an earlier origin. It never claims physical action onset.
+
+38 duration/action/episode tests and seven subtests passed in 0.65 seconds.
+An initial resource defer was retried only after all three named reserving
+scopes were confirmed terminal; the 256/512 MiB, 24-task, 90-second profile
+was unchanged. These are source fixtures, not new measured house history.
+The helper remains a development feature: native candidate dataset/evaluator
+integration and real held-out action/season qualification are still pending.
