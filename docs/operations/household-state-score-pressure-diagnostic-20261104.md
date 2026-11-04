@@ -98,3 +98,48 @@ private repaired-workload qualification and immutable deployment remain open.
 
 The header regression and existing profiled scorer suite passed all nine tests
 in 58.86 seconds through the existing 256–512 MiB, 24-task, 90-second wrapper.
+
+## Repaired retained-workload execution
+
+`measure-private-repaired-profiled.py` loads the repaired operational scorer
+alongside the selected immutable dependencies, with private outputs and denied
+database queries. `PRIVATE_REPAIRED_PROFILED.jsonl` records successful private
+performance refresh at 01:51:27 UTC, zero scored outcomes, 128,652 KiB peak RSS
+and 161,640,448 bytes cgroup usage at completion (76,189,696 bytes file cache).
+The profiled call took 11.193 seconds after dispatch verification. Its original
+pressure guard and the same 512 MiB cap passed. This is an isolated operational
+source exercise, not a fully closed release or new mature-outcome qualification.
+
+The normal learner's 01:50 invocation deferred at admission with status 75 and
+entered its configured automatic restart state. No manual restart, retry reset
+or resource change was made. This is not evidence that retraining ran.
+
+A minimal rollout checkout based exactly on selected source `7b57367` contains
+only the two operational scorer changes and tests, signed as `8dc73a2`. Its
+initial cold test run correctly refused group-writable source files created by
+the host umask (eight setup failures, twelve passes). Permissions of tracked
+files in that new isolated checkout were corrected without source-byte changes;
+the runtime guard remains intact. Closed packaging and deployment remain open.
+
+## Minimal immutable repair stage qualification
+
+After correcting only the new checkout permissions, all 20 header, profiled
+scoring and pressure regression tests passed in 58.99 seconds under the original
+test limits. The same-model stage was then prepared and verified in 23.135
+seconds with 585 sources and all 60 historical dispatch entries preserved.
+
+Evidence is under `artifacts/shared-profiled-score-repair-20261104.local/`:
+`stage-native.py`, `STAGING_REPORT.json`, `qualify-closed-profiled.py` and
+`CLOSED_STAGE_PROFILED.jsonl`. The unselected stage is
+`native-state/shared-native-complete-8dc73a2-20261104T015413Z/final` beneath the
+existing native state directory, deployment
+`4e8207c9c016ed4018bfea1309e5ff3d3463d0267b0844f8c575e37ccaeb32bb`.
+Same-model verification confirms identical artifact, fitted runtime, receipt,
+protected/native source sets and configuration bytes. No live units changed.
+
+The closed stage's private profiled run completed at 01:55:16 UTC, refreshed a
+private performance report with zero scored outcomes, and reached 128,168 KiB
+peak RSS under the same 512 MiB cap. It blocked database queries and made no
+production writes. This verifies the closed package's workload, not fresh
+outcome scoring or numerical prediction improvement. Family preparation,
+reversible activation and subsequent natural scoring remain open.

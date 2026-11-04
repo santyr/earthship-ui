@@ -2575,3 +2575,11 @@ Scope, exact evidence and remaining gates:
   Reject incompatible immutable forecast headers before opening large plans;
   preserve full replay for admitted candidates. Pass nine header/scoring tests.
   Repaired real-workload qualification and immutable rollout remain open.
+
+- [x] Qualify repaired profiled scoring on retained inputs with private outputs
+  and disabled database queries under the original cap. Isolate minimal source
+  `8dc73a2`, correct cold-checkout source permissions and pass 20 tests. Prepare
+  the unselected immutable same-model stage `4e8207c9...`: 585 sources and 60
+  historical entries preserved. Closed-stage private scoring succeeds at
+  128,168 KiB peak RSS with zero outcomes. Family/activation/natural verification
+  remain open.
