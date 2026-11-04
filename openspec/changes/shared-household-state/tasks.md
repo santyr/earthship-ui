@@ -3253,3 +3253,15 @@ The five-row reconstruction supplies three receiver-context inputs per origin.
 Action roles remain explicitly unbound by its declared policy; source absence
 and scientific or action qualification are not inferred. Every remaining
 original full-plan requirement stays open until independently proven.
+
+
+## Later natural scoring and retained horizon proof
+
+- [x] Verify a later normal all-component issue against API, immutable state, whole-root confirmation and same-state daily-PV response, preserving actual model/source/expiry identities.
+- [x] Retain normal energy/thermal scope results and service exits; replay original naturally scored 1/6/12/24-hour shared thermal outcomes through the deployed parser using retained target/comparator queries without acquisition or inference.
+
+The 21:30 issue and four-horizon receipt replay are documented in
+`docs/operations/household-state-normal-retraining-20261104.md`. These are
+finite natural-operation and original-receipt proofs, not new-model skill,
+full lifecycle/recovery or full-plan acceptance. All remaining original gates
+stay open.

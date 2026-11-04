@@ -75,3 +75,42 @@ the partial issue, recovered issue, daily API and actual scoring receipts.
 Earlier evidence remains immutable. No archived original was collected by this
 audit. Complete consumer/lifetime/retirement, learning, scenario, horizon and
 remaining release requirements stay open.
+
+## Later natural publication and original horizon replay
+
+A bounded follow-up at **21:32:34 UTC** confirms the natural **21:30:15 UTC**
+issue, state
+`022e8c33375b4c73feb68004db738d10156e7a753974712f455ac7840285efc8`
+and bundle
+`c7882936899375225ac0bf31c149c7196b56f83e2ddffe27ff9c56331ab61468`.
+All nine products are current, every forecast component is available, both
+thermal products retain the normally fitted model above, and the API bytes
+match the archived state and whole-root confirmation. The daily-PV API returns
+HTTP 200 with the same state and bundle. Producer source remains `4c16de3`.
+This is another finite observation; it does not establish uninterrupted service.
+
+The bounded 20:20–21:33 journal capture contains 14 shared-energy and eight
+shared-thermal result messages, all reporting performance publication. The
+latest normal calibrated and thermal services exited successfully at 21:31:20
+and 21:31:43 UTC; the daily-PV scorer also reports success from 20:55 UTC.
+Service-only journal filtering initially found no JSON results because the
+admitted child scopes own those messages. The separate bounded scope capture
+retains the actual result bodies and process/unit identities.
+
+One naturally scored thermal origin per horizon (1, 6, 12 and 24 hours) was
+then replayed through the exact deployed parser. All four compressed score
+revisions, original confirmed forecast predictions, measured endpoint queries,
+same-clock comparator inputs and score arithmetic reproduce exactly. The audit
+retains the captured score-index snapshot and 32 original query-source
+references. No network acquisition, forecast inference or fitting was performed.
+The first audit attempt stopped before replay because a list was passed to the
+object-only codec; the corrected audit uses the JSON-list decoder and leaves
+all source/runtime guards unchanged. Its original failed log is retained.
+
+Private originals and `FOLLOWUP_QUALIFICATION.json` are in
+`artifacts/shared-natural-followup-2132-20261104.local/`. This advances actual
+shared thermal outcome/replay qualification through 24 hours. It does not
+qualify new-model skill, physical calibration, action effects, multiday thermal
+products, complete reversal/recovery, sustained retention or full S22 acceptance.
+No service, source, memory limit, model selection or equipment state changed
+through this follow-up.
