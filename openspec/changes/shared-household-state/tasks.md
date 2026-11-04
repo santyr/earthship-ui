@@ -2820,3 +2820,13 @@ Scope, exact evidence and remaining gates:
   source-only handoff, complete guarded paired activation and demonstrate fresh
   actual thermal handoff before original receipt expiry. Preserve every other
   remaining revision-4 requirement and the normal scheduled learner workflow.
+- [x] Stage minimal a91bb61 with 586 sources/62 history selections and unchanged
+  model/receipt/configuration. Bind only the changed component runtime field;
+  preserve weather/conditioning/gates. Pass sealed phase/history/recovery/handoff
+  groups (112/71/155/91), zero limit events and exact source pins. Prepare its
+  family/writer plan without selecting production.
+- [x] Reproduce stale staged-proof refusal after normal index advancement. Add
+  source-only derived proof refresh after scoring is paused; preserve the staged
+  original and reject immutable drift/new retired dependencies. Pass six actual
+  index/refresher cases. Preserve the a91bb61 package; the new helper needs its
+  own immutable package and cold handoff qualification before rollout.
