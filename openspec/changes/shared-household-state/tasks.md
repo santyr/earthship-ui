@@ -3075,3 +3075,15 @@ descendant below; its original refusal/recovery evidence remains retained.
   checks at 1280×720 and 1340×800: zero errors/mutations/overflow, ten Home weather
   icons. Retain failed custom 64-task browser attempts; original runner default
   96-task profile passes at 78 tasks, 472,961,024-byte peak, zero limit events.
+
+
+## Sustainable normal learner admission
+
+- [x] Trace actual scheduled/retry admission and quiet windows from read-only
+  kernel counters; preserve original 512–2048 MiB/256 MiB child request.
+- [x] Reproduce missing bounded-wait behavior with 17 failing checks; implement
+  explicit default-zero wait capped at 120 seconds, unlocked resampling,
+  cancellation and no retry after spawn or terminal child exit.
+- [ ] Finish CLI/cold-source/benign-process qualification, deploy only the
+  reviewed normal-learner launcher option without numerical source/model,
+  timer/counter or ceiling changes, then observe normal operation.

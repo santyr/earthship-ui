@@ -224,3 +224,24 @@ ingestion. No physical label, new acquisition, device permission or collection
 authority follows from receiver context. The source profile pins the complete
 history interpretation path; any profile binding/installation remains a
 separate reviewed release step.
+
+
+## Bounded normal-learner admission waiting
+
+The 13:50 scheduled invocation and 14:05 automatic retry both returned admission
+75 without fitting. A read-only kernel-counter trace proves the unchanged
+512–2048 MiB parent/256 MiB child request becomes admissible between serving
+jobs. Add an explicit, default-zero launcher option bounded to 120 seconds.
+Each refused pre-spawn attempt releases the ordinary admission lock, waits at
+most two seconds, then reuses the unchanged fresh-counter/health/serialized
+scope admission. Once any spawn is attempted, no retry is allowed. Child exit
+codes, cancellation, malformed metadata and running pressure stops remain
+terminal. Compatible collection cannot opt into waiting.
+
+The existing caller wall-clock deadline still applies during waiting. Kernel
+scope memory/tasks/runtime, host reserve, pool ceiling and normal retry/counter
+policy remain unchanged. Any installation uses a separate signed launcher
+source while preserving the selected numerical source/interpreter, working
+directory, PYTHONPATH and fitted model; it does not stage another numerical
+source or retire score history. Deployment requires cold source tests and a
+benign no-model import-resolution smoke before the normal scheduled workflow.
