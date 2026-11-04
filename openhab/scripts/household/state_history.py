@@ -11,6 +11,7 @@ from household_observation import _directory, _private_file
 
 MAX_FACT=32768
 FACT_KEYS={'schema','key','event_at','available_at','source_ref','value','reason','supersedes_id','fact_id','kind','epoch','unit','valid_until'}
+NATIVE_FACT_SCHEMA='earthship-household-history-fact/v2'
 ACTION_KEYS={'event_id','schema','event_kind','episode_id','entity_id','event_at','received_at','available_at','source_ref',
  'source_sequence','recommendation_id','request_id','owner_id','scenario_id','requested_value','confirmed_value',
  'evidence_class','reason_code','supersedes_event_id','mapping_epoch'}
@@ -18,19 +19,32 @@ KINDS={'recommendation_issued','acknowledged','request_observed','transport_acce
 
 def _digest(value):return isinstance(value,str) and DIGEST.fullmatch(value)
 def _text(value,maximum):return isinstance(value,str) and 1<=len(value)<=maximum
+def native_observation_id(value):
+    """Stable semantic event identity, independent of its query wrapper.
+
+    This grants no physical qualification: derived receiver context remains
+    derived. A correction gets a separate identity and retains its predecessor.
+    """
+    return identity(['native-source-observation/v1',value['key'],value['epoch'],
+        clock(value['event_at']).isoformat(),value['kind'],value['unit'],value.get('supersedes_id')])
 def _source_key(value,kind):
     if kind=='action':return identity([value['owner_id'],value['mapping_epoch'],value['source_sequence']])
+    if value['schema']==NATIVE_FACT_SCHEMA:return identity(['fact/v2',value['native_observation_id']])
     if not {'kind','epoch','unit','valid_until'}<=set(value):return None  # Retain minimal legacy facts without guessing metadata.
     return identity(['fact',value['key'],value['epoch'],value['event_at'],value['source_ref'],value['kind'],value['unit'],value.get('supersedes_id')])
 def _same_fact_version(a,b):
     ignored={'fact_id','available_at'}
+    if a['schema']==b['schema']==NATIVE_FACT_SCHEMA:ignored.add('source_ref')
     return {k:v for k,v in a.items() if k not in ignored}=={k:v for k,v in b.items() if k not in ignored}
 def _validated(value):
     v=loads(canonical(value))
     if not isinstance(v,dict):raise ValueError('history object required')
     if 'fact_id' in v:
         required={'schema','key','event_at','available_at','source_ref','value','reason','fact_id'}
-        if set(v)-FACT_KEYS or not required<=set(v) or v['schema']!='earthship-household-history-fact/v1':raise ValueError('closed identified fact required')
+        native=v.get('schema')==NATIVE_FACT_SCHEMA
+        allowed=FACT_KEYS|({'native_observation_id'} if native else set())
+        if native:required|={'native_observation_id','kind','epoch','unit','valid_until'}
+        if set(v)-allowed or not required<=set(v) or v['schema'] not in ('earthship-household-history-fact/v1',NATIVE_FACT_SCHEMA):raise ValueError('closed identified fact required')
         identifier=v['fact_id']
         if not isinstance(v['key'],str) or not KEY.fullmatch(v['key']):raise ValueError('semantic fact key required')
         if v.get('kind') is not None and v['kind'] not in ('measurement','operator_report','derived_estimate'):raise ValueError('facts cannot be prediction or action labels')
@@ -47,6 +61,10 @@ def _validated(value):
         if v.get('epoch') is not None and not _text(v['epoch'],128):raise ValueError('explicit or unknown fact epoch required')
         if v.get('valid_until') is not None and clock(v['valid_until'])<=clock(v['event_at']):raise ValueError('fact validity must follow event')
         if v.get('supersedes_id') is not None and not _digest(v['supersedes_id']):raise ValueError('original correction reference required')
+        if native and (v['kind'] not in ('measurement','derived_estimate') or v['epoch'] is None or
+                v['valid_until'] is None or not _digest(v['native_observation_id']) or
+                v['native_observation_id']!=native_observation_id(v)):
+            raise ValueError('explicit native observation identity and source epoch required')
         kind='fact';key=v['key'];id_key='fact_id'
     else:
         if set(v)!=ACTION_KEYS or v.get('schema')!='earthship-household-action-event/v1' or v.get('event_kind') not in KINDS:raise ValueError('closed action event required')

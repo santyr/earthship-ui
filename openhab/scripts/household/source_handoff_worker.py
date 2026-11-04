@@ -1134,7 +1134,8 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         from .state_history import HistoryStore
         from .action_history import record_snapshot_facts
         try:
-            history=record_snapshot_facts(snapshot.to_dict(),store=HistoryStore(history_store),available_at=now,guard=check)['references']
+            history=record_snapshot_facts(snapshot.to_dict(),store=HistoryStore(history_store),available_at=now,guard=check,
+                original_snapshot=document['sources']['power_receipt']['snapshot'])['references']
         except (OSError,ValueError):history_failed=True
     if recovering:
         state=previous;forecast=state['forecast'];history=state['history']

@@ -1,0 +1,93 @@
+# Temperature receiver context and native observation identity
+
+The retained native temperature rows contain values, receiver receipt clocks,
+source availability/expiry and source/hardware epochs, while explicitly leaving
+the physical sensor measurement clock unknown. The prior common history
+correctly omitted those physical fields. That omission did not mean the native
+thermal input history or predictions were absent.
+
+## Typed binding
+
+`bind_receiver_temperature_context` interprets the exact original snapshot
+under its existing decoder boundary. Its derived fields use distinct semantic
+keys: `thermal/hallway/air_temperature/receiver_proxy`,
+`thermal/mass_proxy/temperature/receiver_proxy` and
+`weather/outdoor/air_temperature/receiver_proxy`. The wall sensor remains a
+mass proxy, not measured whole-building thermal mass.
+
+These fields are **derived estimates**, with receiver-first-observation time,
+original availability/expiry and explicit source/hardware/mapping epochs. They
+do not fill the unknown physical measurement clock. Every original physical
+field remains unchanged. Unknown mappings are not guessed; unqualified or
+unknown-epoch context stays unavailable. Rebinding a different original is
+refused. No Item, sensor, database or provider is queried by this adapter.
+
+The existing opt-in history path passes the already decoded source snapshot
+to this binder. The temporary enriched snapshot feeds history only: it does
+not replace the operational physical snapshot or frozen numerical inputs.
+Ordinary calls without the original-context argument retain prior behavior.
+Expired/future context is omitted without fabricating a disconnection event.
+Measured thermal target builders continue to reject these derived estimates;
+an explicitly registered predictive feature retains estimated-input provenance.
+
+## Versioned native event identity
+
+History fact v2 adds `native_observation_id`, bound to semantic key, source
+epoch, native event clock, evidence kind, unit and correction predecessor. A
+new query wrapper around that same event retains the first immutable fact,
+its actual interpretation clock and original source reference. Changed values
+or expiry at the same identity are refused; later delivery cannot backdate
+availability. A distinct native observation or source epoch remains distinct.
+Explicit corrections retain the previous original.
+
+V1 fact bytes and identity behavior are unchanged. No database schema migration
+or new table is needed; the existing rebuildable source-key index handles both
+versions. Old immutable readers are not claimed to understand v2. Consumers
+that read the new keys must use a v2-capable source before production ingestion
+is selected; historical v1 replay remains separate. Collection/retention
+authority is not expanded.
+
+## Qualification and release boundary
+
+The missing identity/binding APIs first produced collection errors, retained
+without claiming test execution. The native-identity/history group then
+passed 29 tests and six subtests; the first integrated context/history group
+passed 47 tests and six subtests. Handoff/physical-driver/features/episodes
+passed 84 tests and 11 subtests. The final focused receiver/history/features/
+episodes group passed **95 tests and 19 subtests**. Groups overlap and their
+counts must not be added as a unique total.
+
+A real retained-original qualification imported three receiver contexts into
+a new isolated audit history. It preserved physical snapshot bytes, original
+clocks, first interpretation and every original file on repeated ingestion.
+Read-only reopening produced identical rows. The newly interpreted facts were
+not visible as of the historical forecast issue. No model was fitted/executed
+in this retained-data audit and production history was untouched.
+
+The coordinator manifest review reproduced two missing-dependency failures.
+Its source profile now explicitly pins the history owner/interpreter, receiver
+helper and shared source/field adapters. An initial profile-suite attempt
+correctly refused the new helper's group-writable mode; its mode was corrected
+to 0644 without weakening the guard. The combined corrected suite later
+reached its original 90-second scope limit before a final report; it is not
+counted as a passing suite. Independent complete file groups retain the same
+limits and are verified separately.
+
+All evidence is private in
+`artifacts/shared-receiver-context-20261104.local/`, including the original
+failed reports, `FINAL.xml`, `INTEGRATION.xml`,
+`RETAINED_CONTEXT_QUALIFICATION.json` and `RUNTIME_COMBINED_TIMEOUT.json`.
+A fresh reviewed component source-profile binding, complete package/runtime
+qualification and staged rollout are still required. Production remains on
+8cf4fde with unchanged fitted model, schedules and limits. This does not close
+S02/S03/S10 or the full plan, qualify physical sample clocks, or provide
+confirmed action labels.
+
+
+The corrected complete profile/intake/preparation group passed **50 tests in
+64.59 seconds**. The complete retained-original file then passed **17 tests in
+39.74 seconds**, including independent numerical replay and unchanged original
+input/selection refusal paths. These independent file groups cover the same
+67 cases as the timed-out combined invocation; neither raised its 90-second
+limit. `RUNTIME_INTAKE_FINAL.xml` and `ORIGINALS_FINAL.xml` are the passing
+receipts. The new exact dependency pins and helper-drift refusal are included.

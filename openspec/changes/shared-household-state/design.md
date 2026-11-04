@@ -206,3 +206,21 @@ an immediately repeated full scan, without caching eligibility across mutations,
 changing the serialized handoff, widening clocks or weakening final cold checks.
 Proofs supplied without omitted rows still receive full revalidation. Original
 caller epoch, geometry, model, family, paired-writer and rollback checks remain.
+
+
+### Receiver context and native fact identity
+
+Keep unknown physical temperature clocks unavailable. Distinct receiver-proxy
+keys are derived context from exact already-decoded source snapshots, with
+original receiver/availability/expiry and source/hardware/mapping epochs. Only
+the opt-in history path receives the temporary enriched snapshot; frozen
+forecast inputs and the operational physical snapshot remain unchanged.
+
+History fact v2 binds native observation identity independently of query
+wrappers and retains first interpretation/source bytes. Changed values/expiry
+and backdating are refused; corrections preserve originals. V1 replay remains
+unchanged. V2-capable readers must be selected for new keys before production
+ingestion. No physical label, new acquisition, device permission or collection
+authority follows from receiver context. The source profile pins the complete
+history interpretation path; any profile binding/installation remains a
+separate reviewed release step.

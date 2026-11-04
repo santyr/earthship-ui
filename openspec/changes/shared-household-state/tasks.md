@@ -2982,3 +2982,23 @@ descendant below; its original refusal/recovery evidence remains retained.
   pending one-hour and one pending six-hour job; later horizons not mature.
   Preserve pending status and separate runtime continuity from skill promotion
   or raw-query replay qualification.
+
+## Typed temperature receiver context
+
+- [x] Trace actual retained temperature clocks; preserve unknown physical
+  observation time and bind distinct derived receiver-proxy fields from the
+  existing original source, without acquisition or numerical-input changes.
+- [x] Add v2 native fact identity with first-interpretation/source retention,
+  query-wrapper deduplication, conflict/backdating refusal, explicit corrections
+  and unchanged v1 behavior; integrate the existing opt-in history path.
+- [x] Pass 95 focused tests/19 subtests and 84 handoff/physical-driver/feature/
+  episode tests/11 subtests (overlapping groups); qualify three real retained
+  contexts in an isolated history with exact repeat/read-only replay, no
+  physical-clock inference and no historical availability backdating.
+- [x] Finish complete profile/intake/original verification after immutable-mode
+  correction: 50 profile/intake/preparation checks (64.59 seconds) plus all 17
+  retained-original/replay checks (39.74 seconds), each within 90 seconds.
+  Preserve the combined timeout without passing credit or cap increases.
+- [ ] Cold-package/review the expanded source profile, qualify v2 consumers,
+  perform guarded rollout and observe natural context ingestion before claiming
+  installation; all original full-plan gates remain open.
