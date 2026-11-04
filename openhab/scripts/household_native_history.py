@@ -15,6 +15,7 @@ from household.control_contracts import instant
 from household.evidence import digest
 
 SCHEMA='earthship-native-history-retirement/v1'
+CACHE_READ_MIN_BYTES=64*1024
 POLICIES=tuple('openhab/scripts/'+p for p in (
     'thermal_model/native_operational_io.py','native_thermal_live.py',
     'household_forecast_score.py','household_retained_native_score.py',
@@ -68,6 +69,31 @@ def index_dependencies(index,*,store,now):
     return needed
 
 
+
+def _release_read_cache(path,original):
+    """Hint away completed large immutable audit reads; preserve all custody.
+
+    This affects clean kernel cache only, never file contents. Hot indexes and
+    small metadata keep their normal cache. Unsupported advisory I/O falls back
+    to the same guarded reader and unchanged hard memory ceiling.
+    """
+    import re
+    advise=getattr(os,'posix_fadvise',None);drop=getattr(os,'POSIX_FADV_DONTNEED',None)
+    if (original.st_size<CACHE_READ_MIN_BYTES or re.fullmatch(r'[0-9a-f]{64}\..+',path.name) is None
+            or advise is None or drop is None):return
+    identity=lambda info:(info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_nlink,
+        info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+    expected=identity(original)
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+    try:
+        if identity(os.fstat(fd))!=expected or identity(path.lstat())!=expected:
+            raise ValueError('history original changed before cache advice')
+        try:advise(fd,0,0,drop)
+        except OSError:pass  # Cache advice never substitutes for source validation.
+        if identity(os.fstat(fd))!=expected or identity(path.lstat())!=expected:
+            raise ValueError('history original changed during cache advice')
+    finally:os.close(fd)
+
 class Inventory:
     def __init__(self,guard):self.guard=guard;self.files={};self.directories={};self.absent=[];self.memberships={};self.validated_json=set();self.deadline=time.monotonic()+30
     def check(self):
@@ -89,6 +115,7 @@ class Inventory:
         if not path.exists() and not path.is_symlink() and optional:self.absent.append(str(path));return None
         raw=_owned_bytes(path,maximum);info=path.lstat()
         self.files[str(path)]=dict(sha256=sha256(raw).hexdigest(),identity=[info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_nlink,info.st_size,info.st_mtime_ns,info.st_ctime_ns])
+        _release_read_cache(path,info)
         if not decode:
             if validate_only:raise ValueError('JSON validation requires decoding')
             return raw
