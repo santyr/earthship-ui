@@ -2558,3 +2558,8 @@ Scope, exact evidence and remaining gates:
   refusal, diagnostic filtering and all resource limits. Pass 11 pressure
   tests; record the current 512 MiB peak and unresolved root cause. Immutable
   packaging/deployment and successful scheduled scoring remain open.
+
+- [x] Isolate selected model-loading memory under the existing 512 MiB cap:
+  101,460 KiB peak RSS, 0.897 seconds, no forecast/replay/fit. Trace the failed
+  01:38 scorer invocation to its battery slot rather than thermal outcome
+  scoring. Preserve the unresolved inner failure and whole-job memory scope.

@@ -31,3 +31,22 @@ This change is not deployed. Qualify an immutable scorer package before
 selection, then verify scheduled diagnostics. Memory usage and the underlying
 runtime failure still require investigation; the source test does not establish
 successful scoring or completion of S20/S22.
+
+## Workload and startup isolation
+
+The read-only `measure-selected-scorer-model.py` capture in
+`artifacts/shared-learning-reader-audit-20261104.local/` loaded and verified the
+same selected native model under the existing 512 MiB cap. Its retained
+`SELECTED_SCORER_MODEL_MEMORY.json` records 17,240 KiB peak RSS at startup,
+88,844 after imports, 94,308 after selection verification and 101,460 after
+model verification, completing in 0.897 seconds. No forecast, score replay,
+fit or production write occurred. This isolates model loading only; RSS is
+not whole-cgroup memory and does not establish whole-job headroom.
+
+Tracing the coordinator schedule identifies the failed 01:38 invocation as
+the **battery slot** (`minute % 10 == 8`), not the shared thermal outcome slot
+(`minute % 10 == 1`). `run_battery_slot` catches an inner scoring error and
+then invokes its latched guard, explaining how the original category could
+be hidden at line 41. The precise inner failure still requires qualified
+reproduction or the corrected deployed diagnostic. Investigate battery/solar
+slot replay next; the service description alone does not identify the workload.
