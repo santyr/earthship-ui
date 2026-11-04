@@ -175,3 +175,13 @@ test('unbounded call alternatives and omitted parameters stay unresolved',async(
   assert.equal(r.unresolved.length,1);assert.deepEqual(targets(r),[]);
  }
 });
+test('spread arguments cannot shift a later helper parameter into a false target proof',async()=>{
+ for(const prefix of ['...event.args',"...['A','B']"]){
+  const r=await analyze(`function read(ignored,name){items.getItem(name);}read(${prefix},'Wrong');`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+test('one spread caller prevents a false closed set from other literal callers',async()=>{
+ const r=await analyze(`function read(ignored,name){items.getItem(name);}read('','A');read(...event.args,'B');`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+});

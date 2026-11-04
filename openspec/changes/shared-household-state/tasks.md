@@ -3265,3 +3265,9 @@ The 21:30 issue and four-horizon receipt replay are documented in
 finite natural-operation and original-receipt proofs, not new-model skill,
 full lifecycle/recovery or full-plan acceptance. All remaining original gates
 stay open.
+
+
+## Closed-helper spread correctness
+
+- [x] Reproduce positional parameter misbinding from spread callers and mixed literal/spread call sets; refuse spread calls without evaluating target code.
+- [x] Verify all 37 analyzer tests and reanalyze the same hash-verified 39 sources, preserving the 74 unresolved original operations and all remaining consumer/retirement gates.

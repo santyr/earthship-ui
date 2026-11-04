@@ -134,7 +134,10 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       // establish a closed source call graph.
       if (['eval','Function','arguments'].includes(node.name)) dynamicScope = true;
       if (binding?.kind === 'function') {
-        if (parent.type === 'CallExpression' && parent.callee === node && !parent.optional) binding.callers.push(parent);
+        // A spread can shift every subsequent positional parameter. Even a
+        // literal array is outside this transform's scalar argument contract.
+        if (parent.type === 'CallExpression' && parent.callee === node && !parent.optional
+          && !parent.arguments.some(argument => argument.type === 'SpreadElement')) binding.callers.push(parent);
         else binding.closed = false;
       }
       if (binding?.kind === 'parameter' && written(node)) binding.mutable = true;

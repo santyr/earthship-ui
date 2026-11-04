@@ -141,3 +141,22 @@ use the existing 768 MiB minimum / 1536 MiB preferred request, 24 tasks,
 No installed rule, Item, device owner, model or service setting was changed.
 Complete dynamic/loaded-module/service/API inventory, consumer migration,
 retention lifetimes and retirement remain open.
+
+
+## Spread-call refusal
+
+The helper-call analyzer now refuses any caller containing a spread argument.
+Previously `read(...unknown, 'B')` could incorrectly bind the helper's second
+parameter to `'B'`, although the spread determines the actual position. A known
+literal caller could also conceal this unknown caller. Literal-array spreads
+remain outside the scalar transform rather than being evaluated or expanded.
+
+Two added method tests reproduce both errors: the prior analyzer passes 35 and
+fails two; the corrected analyzer passes all 37. Reanalysis verifies the same
+four captured input references and all 39 source hashes. The retained source
+result remains 90 of 164 original dynamic operations resolved, 74 unresolved,
+86 expanded unresolved diagnostics and zero missing resolved Item targets.
+Thus this is a method-correctness repair, not additional consumer migration.
+Private red/green logs, exact replay script and final report are in
+`artifacts/shared-consumer-spread-20261104.local/`. The target source was never
+executed; no installed rule, Item, device, service or retirement policy changed.
