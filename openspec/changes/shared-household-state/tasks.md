@@ -2730,3 +2730,15 @@ Scope, exact evidence and remaining gates:
   collection: existing process-exit tests prove file-lock release, not whether
   a repeatable-read census can miss a later server-side commit. Use a disposable
   PostgreSQL probe; do not delete originals or alter production rows to test it.
+- [x] Reproduce a client-loss/late-COMMIT omission with the selected file reader
+  and a disposable PostgreSQL 18.6 instance: exclusive file acquisition succeeds,
+  the census stays at zero and a fresh reader later sees one committed row.
+  Preserve experimental provenance, zero limit events and verified server stop.
+- [x] Implement the shared writer transaction lock and separate read-only
+  autocommit collector drain; pass 59 cross-repository checks. Verify actual
+  candidate persistence/collector code refuses a census while COMMIT is in
+  flight and includes the marker afterward in a second disposable cluster.
+  Keep collection authority false and all production data untouched.
+- [ ] Package/select the matching analytics transaction protocol, reconcile old
+  writer sessions and verify roles/database identity and natural publication.
+  Finish other consumer roots, lifetimes and collection/recovery qualification.
