@@ -47,3 +47,34 @@ durations into reproducible candidates; connect the existing physical/residual
 model and evaluator; evaluate later whole action episodes and seasons where
 observations permit. Missing action observations still prevent effect
 qualification. Preserve the baseline and report missing evidence explicitly.
+
+## Combined candidate inputs
+
+`build_action_candidate_inputs` now produces the versioned v2 candidate format
+accepted by the dataset adapter. It preserves the original v1 feature vector,
+adds exact retained native solar geometry when supplied, and includes the
+observed shade/vent duration receipts and lower bounds. The flat candidate
+values expose the existing interactions, angles and durations to downstream
+model adapters. Missing geometry or duration stays `None` with its reason;
+glazing-plane irradiance is not multiplied by incidence a second time.
+
+Each source is read once through a bounded window wide enough for both its
+existing feature transform and the requested duration. Both transforms use
+copies of those same original rows. A longer duration window cannot supply a
+current position rejected by the original feature transform. Duration policy
+and declared glazing geometry affect the candidate cohort; per-origin solar
+angles do not create a new cohort for every sample.
+
+Thirty combined-input, dataset, action-feature and duration tests passed in
+6.49 seconds under the same resource limits. The initial run exposed incorrect
+use of the object-only JSON decoder on a history list; the corrected code uses
+an explicit bounded history container. Fixtures cover one read per source,
+window bounds, retained geometry, missing inputs, cohort stability, original
+score joins and duration-window disagreement.
+
+This change is source-only. Inspection of `native_thermal_fit.py` confirms the
+existing physical learner requires original endpoint forcing sequences and
+freezes action states at the origin. The combined origin vector alone does not
+replace those forcing sequences. Connecting candidates to that fitting path,
+original-history reconstruction and later action-episode evaluation remain
+open; no native fit or activation was executed.

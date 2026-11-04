@@ -2518,3 +2518,10 @@ Scope, exact evidence and remaining gates:
   rows and five missing-vector exclusions, not a historical-input census or
   candidate-skill qualification. Record evidence and remaining S13 work in
   `docs/operations/household-state-thermal-action-dataset-20261104.md`.
+
+- [x] Connect retained native geometry and observed position-duration receipts
+  to the versioned thermal candidate dataset input. Share one bounded original
+  history read per source, preserve missing values and stable policy/geometry
+  cohorts, and refuse duration-window substitution for missing current position.
+  Pass 30 focused tests. Native forcing-sequence/model integration and later
+  action-episode evaluation remain open; production models are unchanged.

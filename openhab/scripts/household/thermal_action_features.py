@@ -96,3 +96,71 @@ def attach_candidate_geometry(candidate,*,geometry,glazing):
         transmitted_irradiance_qualified=False,absorbed_heat_qualified=False,
         action_effect_qualified=False,selected_model_changed=False,automatic_actuation=False)
     return {**body,'geometry_features_id':identity(body)}
+
+
+def build_action_candidate_inputs(*,snapshot,history_reader,registry,origin,known_at,
+                                 glazing_scope,duration_policy,geometry=None,glazing=None):
+    """Versioned model inputs sharing one original history read per source.
+
+    Extends the frozen v1 candidate without changing its transformation. Geometry
+    and duration remain evidence-qualified features, not learned action effects.
+    """
+    from .codec import canonical,loads
+    from .thermal_action_duration import observed_position_duration
+    from .state_fields import clock
+    from datetime import timedelta
+    if (not isinstance(duration_policy,dict)
+            or set(duration_policy)!={'lookback_seconds','maximum_gap_seconds'}
+            or type(duration_policy['lookback_seconds']) is not int
+            or not 1<=duration_policy['lookback_seconds']<=7*86400
+            or type(duration_policy['maximum_gap_seconds']) is not int
+            or not 1<=duration_policy['maximum_gap_seconds']<=3600):
+        raise ValueError('explicit position-duration policy required')
+    # Both transformations must see identical originals, even if a live reader
+    # would return a newly arrived correction on a second call.
+    histories={}
+    def read(**kwargs):
+        key=kwargs['keys'][0]
+        if key not in histories:
+            spec=next(s for s in registry if s['key']==key)
+            window=spec['window_seconds']
+            if spec['feature_id'] in ('shade_open','vent_open'):
+                window=max(window,duration_policy['lookback_seconds'])
+            query=dict(kwargs,policy={'limit':4096,'event_from':(clock(origin)-timedelta(seconds=window)).isoformat()})
+            rows=history_reader(**query)
+            if not isinstance(rows,list) or len(rows)>4096:raise ValueError('bounded candidate feature history required')
+            histories[key]=loads(canonical({'rows':rows}))
+        return loads(canonical(histories[key]))['rows']
+    base=build_action_candidate_features(snapshot=snapshot,history_reader=read,registry=registry,
+        origin=origin,known_at=known_at,glazing_scope=glazing_scope)
+    durations={}
+    for role in ('shade_open','vent_open'):
+        spec=next(s for s in registry if s['feature_id']==role)
+        rows=read(keys=[spec['key']],as_of=origin,known_at=known_at,policy={'limit':4096})
+        durations[role]=observed_position_duration(samples=rows,key=spec['key'],origin=origin,
+            known_at=known_at,**duration_policy)
+        duration=durations[role]
+        if duration['observed_duration_seconds'] is not None and (
+                base['values'][role]!=duration['position_open_pct']
+                or base['source_epochs'][role]!=[duration['source_epoch']]):
+            # Different feature windows may legitimately make the base unknown.
+            # Do not let the longer duration window silently fill that value.
+            duration=dict(duration,observed_duration_seconds=None,duration_is_lower_bound=False,
+                          reason='candidate_position_unavailable_or_different')
+            duration['duration_id']=identity({k:v for k,v in duration.items() if k!='duration_id'})
+            durations[role]=duration
+    if (geometry is None)!=(glazing is None):raise ValueError('geometry and glazing must be supplied together')
+    angles=None if geometry is None else attach_candidate_geometry(base,geometry=geometry,glazing=glazing)
+    values=dict(base['values'])
+    values.update({name:value['value'] for name,value in base['interactions'].items()})
+    values.update({role+'_observed_duration_seconds':value['observed_duration_seconds'] for role,value in durations.items()})
+    for name in ('solar_elevation_degrees','solar_azimuth_degrees','glazing_incidence_cosine'):
+        values[name]=None if angles is None else angles[name]
+    body=dict(schema='earthship-thermal-action-candidate-features/v2',origin=origin,known_at=known_at,
+        snapshot_id=base['snapshot_id'],base_features=base,position_durations=durations,
+        geometry_features=angles,geometry_unavailable_reason='retained_geometry_not_supplied' if angles is None else None,
+        values=values,cohort_id=identity(dict(base_cohort_id=base['cohort_id'],duration_policy=duration_policy,
+            glazing=glazing,geometry_rule=None if angles is None else angles['geometry_feature_rule'])),
+        qualification='observed_state_predictive_features_only',action_effect_qualified=False,
+        selected_model_changed=False,automatic_actuation=False)
+    return {**body,'candidate_features_id':identity(body)}
