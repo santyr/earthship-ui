@@ -212,3 +212,60 @@ preparation failures. It exposes no exception text, locals or absolute paths.
 Both focused capture-miss tests pass in 1.29 seconds under the existing test
 limits. This diagnostic change is not deployed; fresh numerical publication
 and the precise capture failure remain unresolved.
+
+## Writer/checkpoint revision mismatch and correction
+
+Read-only checkpoint validation with the retained Python 3.12 interpreter
+confirmed that the new capture snapshot carries revision
+`8dc73a2c46fc2817ef7ba63c143acde0e2e42f3d`, whereas the installed writer still
+supplied `7b57367be77c3b41cd52f54e298ab96eb336f53a`. `_restore_capture` requires
+these to match. `WRITER_CHECKPOINT_REVISION_MISMATCH.json` binds the actual
+handoff/checkpoint IDs and both revisions. An earlier probe using system Python
+refused deterministic gzip validation; it was not evidence of corrupt originals
+and did not change them. The original-interpreter probe passed.
+
+At 02:18:44 UTC, `align-writer.py` aligned the writer's source path and revision
+with the selected native stage. It verified exact equality of the old/new
+component numerical runtime manifests before mutation, held the existing learner
+and writer locks, paused and drained the path-triggered writer, preserved exact
+override bytes, atomically replaced the override and reloaded definitions.
+The existing path trigger was restored active, with no manual service start.
+`WRITER_ALIGNMENT.json`, `writer-before.conf` and `writer-aligned.conf` retain
+the result and rollback bytes. Model/profile/weather selections and original
+checkpoint validation remain unchanged. Fresh publication still needs readback.
+
+This exposed an incomplete source-upgrade integration: preserving the old writer
+revision is incompatible with new-revision common capture. Future native source
+upgrades must coordinate this writer revision or refuse an unpaired selection;
+automatic enforcement and its regression test remain open.
+
+## Natural repaired battery-slot result
+
+The 02:18:20–02:18:33 UTC scheduled scorer invocation completed successfully.
+`NATURAL_BATTERY_SLOT_RESULT.json` records its actual result: profiled production
+performance refreshed with two matched outcomes; battery, solar-storage and
+captured-PV each returned waiting for a current origin. This verifies natural
+execution of the repaired profiled workload. Two is the report's matched count,
+not a claim of two newly matured outcomes or improved skill. No limits were raised.
+
+## Confirmed natural numerical recovery
+
+The aligned writer's next natural cycle completed at 02:21:14 UTC. Its result
+records `inputs_retained`, numerical originals retained and preparation
+`published`. The independent read-only verifier then validated the committed
+state and original preparation under the retained interpreter and original
+resource limits. `NATURAL_PUBLICATION.json` records:
+
+- State `50fbf50ae7c6790a6c9d0447031ffa45ec6680e8347353b7f5de464550bd8c8f`.
+- Forecast origin 02:20:15 UTC and original expiry 02:35:15 UTC.
+- Whole-root confirmation
+  `7c5acec458e12380517ac1a1cc2992193e76b876b2b1cb9890c4a40d6b59ab0b`.
+- Original preparation
+  `b5d52934933a2697e7001fe75d4b0090b11f4a0b079b5aa82cdcf07f5eecb947`.
+- Unchanged thermal artifact
+  `fd31c55620427315286ce1fcf4fad7b6f286efe77d9c9e54477dd1e92edc2c7f`.
+
+This proves post-alignment natural numerical publication and retained
+preparation/confirmation correspondence. The verifier did not execute a cold
+numerical replay, and this single cycle does not prove sustained performance
+or close the full shared-state plan.

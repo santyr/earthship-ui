@@ -2602,3 +2602,17 @@ Scope, exact evidence and remaining gates:
   fresh-fact publication and fixed unavailability reasons. Pass both focused
   capture-miss tests. Diagnostic rollout, root-cause correction and fresh
   numerical publication remain open.
+
+- [x] Verify the actual common-capture/writer revision mismatch and align the
+  writer with selected source `8dc73a2` under original learner/writer locks.
+  Preserve exact override rollback bytes and verify equal numerical manifests;
+  restore the existing path trigger without manually starting the writer.
+- [x] Observe the natural 02:18 repaired battery slot succeed, including the
+  production profiled report refresh with two matched outcomes. Preserve the
+  distinction between matched report count and newly matured outcomes.
+- [ ] Enforce paired common-capture/writer revision consistency during native
+  source upgrade and add a regression preventing unpaired source activation.
+- [x] Verify post-alignment natural numerical recovery: the 02:20 forecast
+  published with original 02:35 expiry, whole-root confirmation and validated
+  retained preparation; thermal artifact remains unchanged. No cold numerical
+  replay or sustained-performance claim is inferred from this single cycle.
