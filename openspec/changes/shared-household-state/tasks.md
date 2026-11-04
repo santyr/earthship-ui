@@ -2925,3 +2925,10 @@ Scope, exact evidence and remaining gates:
   refusal and zero-limit-event resource report.
 - [ ] Complete a distinct earlier-window full rehearsal with the same stricter
   cutoff; input/test-report references are inherited, not new test executions.
+
+- [x] Retain bounded earlier-window admission expiry and selected-family setup
+  refusal before worker launch; verify original owner restoration, writer bytes,
+  publication path/timers and zero limit events.
+- [ ] Complete corrected selected-family reservation rehearsal using a separate
+  guarded lead wait and unchanged approved helper; verify its full benchmark,
+  recovery and unchanged selection before actual rollout.

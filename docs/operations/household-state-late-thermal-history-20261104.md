@@ -465,4 +465,28 @@ lead, preserving the same private cutoff, all production gates and original
 to the original pinned package/test reports; the links do not claim new test
 executions. `TOPOLOGY_SOURCE_REVIEW.json` records every input/report reference
 and the exact admission adjustment. It waits without a memory reservation and
-makes no selection or timer change. Its result remains pending.
+makes no selection or timer change. The bounded 600-second wait expired without admission or a managed test execution.
+
+
+## Selected-family rehearsal setup and recovery
+
+The existing reservation manager explicitly permits quiescing the original
+selected family as well as the candidate family. A distinct rehearsal used that
+original lifecycle to obtain an uncontended preparation interval, retaining the
+selected source/model, original resource profile and all production cutoffs.
+Its setup stopped before launching the worker because the private operator
+requested `minimum_lead=240`; the original helper accepts only 150 or 195.
+No model preparation or installation ran. The manager restored the original
+family, its owner terminated, writer bytes were preserved, and the publication
+path plus all three timers were active at the recovery check. Peak was
+111,816,704 bytes with zero memory/task limit events. Retained evidence:
+`reserved-selected-family-rehearsal/SETUP_FAILURE_RECOVERY_VERIFICATION.json`
+and `TOPOLOGY_RESOURCE_AFTER.json`.
+
+A separate `reserved-selected-family-rehearsal2/` corrects only the private
+operator: after quiescence it waits under the existing reservation guard for
+240 seconds of lead, then calls the unchanged helper with 195. The original
+600-second parent budget, reservation expiry, 195/150-second opportunity checks
+and stricter private issue-minus-75-second cutoff remain in force. Script and
+input digests are recorded independently. This is a rehearsal; source/model
+selection and installation remain unproven.
