@@ -6,9 +6,12 @@ Specification: original revision 4 package; OpenSpec replaces its historical Sup
 
 - [x] Revalidate the production archive failure under its existing publication lock; retain a read-only incident record and verify expired daily forecasts return 503.
 - [x] Correct source-only whole-root confirmation and actual-clock recovery; verify 76 affected checks and the additional recovery-clock check.
+- [x] Prepare a signed minimal recovery package from the deployed source, matching runtime profiles and exact unselected configuration diffs; verify cold/closed-stage tests and read-only repeated old/new family checks.
+- [ ] Obtain explicit approval for the service-impacting native-reservation rehearsal and temporary shared-archive budget exception; automatic approval review rejected the rehearsal before process launch.
 - [ ] Recover production publication within an approved storage budget while preserving dependent originals; qualify source rollout and natural fresh numerical publication.
 
 See `docs/operations/household-state-archive-incident-20261104.md`. Source tests do not establish deployment or archive recovery.
+The concrete unselected candidate and approval boundary are in `docs/operations/household-state-archive-recovery-review-20261104.md`.
 
 - [ ] S00 Establish the local baseline and implementation boundaries
 - [ ] S01 Version the shared input and entity contracts
