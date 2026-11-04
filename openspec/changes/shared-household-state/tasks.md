@@ -2677,3 +2677,14 @@ Scope, exact evidence and remaining gates:
   focused actual-kernel and publication regressions in 76.27 seconds under the
   original managed test budget. Production diagnosis and root-cause repair remain
   open; the next immutable rollout needs matching component runtime/profile pins.
+- [x] Qualify minimal release `a81a8ba` (85 admission and nine diagnostic cases),
+  stage the unchanged model with 62 historical roots, and verify matching
+  runtime-only contexts/family/writer plan. Preserve all source-upgrade refusals.
+- [x] Diagnose actual owner rejection caused by the previous source-binding
+  drop-in. Consolidate identical effective source/commands/caps in the full
+  template; explicitly reconcile the proven prearm refusal and observe a later
+  real reservation and manager restoration. Preserve the strict topology guard.
+- [ ] Complete the single-thread guarded diagnostic rollout, verify effective
+  learner child flag and full-template owner binding, then diagnose a natural
+  thermal failure and verify normal scheduled learner behavior. Preserve the
+  import-time pressure cancellation and actual resource-event evidence.

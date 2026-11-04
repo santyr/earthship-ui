@@ -562,3 +562,49 @@ rollout must rebind its component profile and common-capture configuration to
 the new immutable runtime, preserving model/config semantics and original
 freshness. Reusing the old profile would correctly refuse preparation. The
 pending learner child-headroom flag also needs an effective installed binding.
+
+## Closed diagnostic release and actual owner topology defect
+
+Minimal signed release `a81a8ba` extends selected `933649c` with the capture and
+thermal diagnostics and planned-child admission repair. Closed-source tests:
+85 admission regressions passed in 3.46 seconds; nine actual-kernel/capture and
+publication cases passed in 76.12 seconds. Original managed budgets were used.
+
+The unselected stage `47f3398b...` retains the same fitted artifact, original
+model receipt, configuration bytes, protected/native runtime sources and 62
+historical stage references. Its 586 sources passed full staging verification.
+Runtime-only component/weather descriptors were verified against the closed
+package, preserving model profile fields, scientific gates and the literal
+conditioning descriptor. A matching family, paired writer plan and learner
+child-flag plan are retained in
+`artifacts/shared-thermal-diagnostic-20261104.local/`.
+
+The first activation invocation imported lifecycle code from the immutable
+stage, which correctly refused its missing Git checkout before reservation.
+Original selection, writer bytes, active path and retry bytes were verified.
+
+The corrected invocation exposed a prior deployment defect: the owner source
+binding drop-in conflicts with `verify_manager_domain`'s explicit no-drop-in
+contract. Prior source-path/byte verification did not exercise this actual
+manager guard and did not prove functional owner readiness. The owner refused
+before status creation or any timer pause. Its terminal journal, pinned source,
+dead owner, unchanged family targets, active timers/path and unchanged retries
+were checked. Explicit operator reconciliation records that no-arm case; it is
+not represented as an original manager restoration receipt.
+
+`OWNER_CONSOLIDATION.json` records moving the same effective source binding into
+the full template and removing the retained redundant drop-in under the daily
+lock. Effective commands, source and resource properties are byte-for-byte
+equivalent; no service was started. The next actual owner passed its topology
+guard, reserved successfully, and later produced its own restored receipt after
+the source handoff was cancelled by the memory-pressure guard during imports.
+The original writer and selection were again restored and retries unchanged.
+That refusal did not retain enough counter detail to distinguish host OOM from
+worker memory-limit events. The orchestration lacked its established one-thread
+environment. A subsequent guarded attempt restores that environment, keeps the
+same 512 MiB cap, and retains before/after resource events. Its outcome remains
+unproven until the actual terminal result is inspected.
+
+No new model was fitted or selected in these attempts. The learner/owner V2
+entry-point plan uses the full owner template, preserving the no-drop-in guard.
+It remains uninstalled pending successful paired source selection.
