@@ -3054,5 +3054,24 @@ descendant below; its original refusal/recovery evidence remains retained.
   other pages. Keep battery faults and other operational alerts visible.
 - [x] Verify Home-to-Energy route changes and battery-fault priority in focused
   header/console tests; package/build and live release selection remain pending.
-- [ ] Deploy the isolated Home freshness presentation and verify served source,
+- [x] Deploy the isolated Home freshness presentation and verify served source,
   original configuration/resources and live route behavior.
+
+
+- [x] Verify first genuine 9dc0a1d 13:45:15 UTC issue: confirmed shared state,
+  all nine products/components available, unchanged thermal model and original
+  thermal expiry margins. Read-only reconstruction proves three naturally
+  ingested derived v2 receiver facts, no inferred physical measurement clocks.
+- [x] Observe unchanged 13:50 UTC learner invocation and original admission exit
+  75 (reserved shared headroom); retain exact journal without fit/promotion
+  credit, manual restart, counter reset, timer change or ceiling increase.
+- [ ] Resolve sustainable normal learner admission/operation within the original
+  budgets and complete every remaining original S00–S22/Q01–Q34/G0–G7/H01–H06
+  acceptance item; no full-plan completion is implied by this rollout.
+
+
+- [x] Deploy signed Home freshness UI 20fc336; preserve exact configuration and
+  service limits. Pass 20 focused tests/build and actual Home/Energy/Home browser
+  checks at 1280×720 and 1340×800: zero errors/mutations/overflow, ten Home weather
+  icons. Retain failed custom 64-task browser attempts; original runner default
+  96-task profile passes at 78 tasks, 472,961,024-byte peak, zero limit events.

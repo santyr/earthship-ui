@@ -200,3 +200,34 @@ Natural post-activation v2 ingestion and the next normal learner operation
 remain pending. The prepared old-reader rollback requires optional history
 withdrawal after any v2 write; no rollback execution is claimed. The complete
 S00–S22, scientific, consumer-retirement and multiday gates remain open.
+
+
+## Genuine natural operation
+
+The first new numerical origin was **13:45:15 UTC**, confirmed in shared state
+`ad8b42cb520c9f6b3a0b79d5af55044d31e9c8e7b8616d30a77948b7d942b4ac`
+at 13:46:14.559802 UTC. All nine products and all component statuses were
+available, with the original thermal artifact unchanged. The initial thermal
+query was 24.999922 seconds before issue; thermal handoff was 28.611244 seconds
+after issue, preserving original expiry margins of 11.142375 seconds for air,
+13.239338 for mass proxy and 50.468931 for outdoor. These handoff clocks remain
+distinct from the later combined publication clock.
+
+The actual history contains three distinct v2 receiver-context facts for that
+issue. Read-only original reconstruction verified their stable native identity,
+first interpretation, values and original expiry. Physical snapshot fields and
+unknown physical observation clocks remain unchanged. No numerical inference,
+production history write or model fit was performed by the verification job.
+`FIRST_NATURAL_PREPARATION.json`, `FIRST_NATURAL_COMPONENTS.json`,
+`FIRST_NATURAL_SOURCE_CLOCKS.json` and `FIRST_NATURAL_CONTEXT.json` retain the
+separate publication, numerical availability, clock and context claims.
+
+The unchanged scheduled learner invocation at 13:50 UTC was genuinely observed
+and terminated with exit 75: shared resource headroom was currently reserved.
+Its journal records 4,673,937,408 available bytes, the original 3,221,225,472-byte
+reserve and 6,442,450,944-byte pool limit. No fit or model promotion occurred.
+`NORMAL_LEARNER_1350_OBSERVATION.json` and its original journal retain the exact
+invocation and admission report. No service was started manually, no failure
+counter was reset, and no timer or resource ceiling was changed. Successful
+admitted normal retraining and all remaining full-plan acceptance work remain
+open; observing a refused invocation is not completion of that workflow.
