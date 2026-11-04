@@ -465,3 +465,41 @@ immutable runtimes remain untouched and are not claimed to contain this guard.
 This proves paired selection and effective entry-point coverage; the full
 handoff completed under its original guard. Subsequent natural publication,
 scoring and the learner's pending lifecycle remain separate open requirements.
+
+## Natural operation and learner admission defect
+
+`FIRST_NATURAL_THERMAL_SCORE.json` retains the actual 03:11 result: one mature
+one-hour outcome scored for original state
+`988adb5c1195091bd958f76663f9c0e365bfdf18a4b1823fc51e1af99096e362`,
+with performance published and ten sampled origins. This is a retained outcome,
+not a count inferred from a successful service exit.
+
+The naturally committed 03:15 bundle has a whole-root confirmation but no
+available thermal component. The first verifier refused its thermal-presence
+assertion. `NATURAL_PUBLICATION_PARTIAL_DOMAINS.json` records the validated
+original preparation, origin 03:15:15 UTC, expiry 03:30:15 UTC, state
+`1270b5166c6c01fd293ea57ea1f502f269e762347f93f42de7de001279cf4bdc`,
+and confirmation `cbb70975a1cb0dbf8d1dd85c4be769519a45fce45a8f0d67725fb4a1e0dd5664`.
+Thermal status is `selected_thermal_numerical_preparation_unavailable`.
+No cold numerical replay ran; whole-bundle publication is not all-domain success.
+
+The learner's last failure ended during measurement capture in 1.177 seconds,
+before fitting, with a generic RuntimeError. `CAPTURE_PREFLIGHT.json` verifies
+the retained attempt's present configuration/resource preflight under the exact
+collection profile and system Python 3.14.4, with no data query, capture or fit.
+It does not prove the configuration's historical state at failure time.
+
+`NESTED_ADMISSION_PROBE.json` reproduces a current scheduling defect with no-data
+processes and original budgets. The 512–2048 MiB parent was admitted at
+1,260,388,352 bytes while using 17,170,432 bytes; its child then refused the
+unchanged 268,435,456-byte collection minimum with exit 75. The report binds
+host availability, sibling commitments, pool usage and the unchanged 3 GiB
+reserve. The parent can consume remaining admission headroom before requesting
+its required child. This is consistent with the generic earlier capture failure,
+but does not prove that failure's exact cause: child stderr was discarded.
+
+Phase/child budget coordination and bounded child-defer diagnostics remain to
+be fixed and qualified. Do not raise caps, remove reserves, silently lower child
+minima or reset activation retries. Normal learner execution and full thermal
+publication remain open requirements; no production data or model changed in
+these diagnostic probes.

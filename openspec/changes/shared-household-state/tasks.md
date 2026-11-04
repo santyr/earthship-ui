@@ -2657,3 +2657,13 @@ Scope, exact evidence and remaining gates:
   published with original 02:35 expiry, whole-root confirmation and validated
   retained preparation; thermal artifact remains unchanged. No cold numerical
   replay or sustained-performance claim is inferred from this single cycle.
+- [x] Verify optimized release's natural one-hour thermal outcome scoring and
+  whole-root numerical publication, preserving explicit unavailable thermal
+  status in the 03:15 bundle rather than claiming all-domain success.
+- [x] Verify retained capture configuration without data acquisition; reproduce
+  nested learner admission refusal with a no-data child under original budgets.
+  Preserve the distinction between this current defect and unproven historical
+  failure attribution. Caps, reserves and activation retries are unchanged.
+- [ ] Fix and qualify phase/child budget coordination and bounded deferred-worker
+  reporting; diagnose unavailable thermal numerical preparation and verify the
+  next normal learner run without manual fitting or retry resets.
