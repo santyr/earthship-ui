@@ -15,6 +15,7 @@ from hashlib import sha256
 from contextlib import nullcontext
 import argparse,json,os,stat,shutil,time,traceback,re
 from household.codec import canonical,loads,identity
+from household.state_storage import MAX_ARCHIVE_BYTES
 from household.control_contracts import instant
 from household_native_training import effective_selection,directory,save
 from household_cycle_deploy import verify_stage
@@ -102,7 +103,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  if type(publish) is not bool:raise ValueError('explicit component publication mode required')
  if type(shared_openhab_projection) is not bool or shared_openhab_projection and shared_state_store is None:raise ValueError('explicit common-owner projection selection required')
  if shared_state_store is not None and (not isinstance(shared_state_revision,str) or re.fullmatch('[0-9a-f]{40}',shared_state_revision) is None):raise ValueError('explicit immutable shared-state source revision required')
- if type(shared_state_max_bytes) is not int or not 1<=shared_state_max_bytes<=2*1024**3:raise ValueError('bounded shared-state retention budget required')
+ if type(shared_state_max_bytes) is not int or not 1<=shared_state_max_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded shared-state retention budget required')
  if shared_history_store is not None and shared_state_store is None:raise ValueError('history collection requires the selected shared-state owner')
  if shared_weather_config is not None and shared_state_store is None:raise ValueError('selected weather requires the common state owner')
  if source_handoff_store is not None and (not publish or shared_state_store is None):raise ValueError('source-only handoff requires the existing published shared-state owner')

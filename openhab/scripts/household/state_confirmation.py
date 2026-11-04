@@ -4,6 +4,7 @@ The original candidate object is insufficient publication evidence. Only a
 matching actual current pointer may create this immutable confirmation. Reads of
 archived confirmations do not require that historical root to remain selected.
 """
+from .state_storage import MAX_ARCHIVE_BYTES
 from pathlib import Path
 from hashlib import sha256
 import fcntl,os,shutil
@@ -60,7 +61,7 @@ def read_confirmed_state(store,state_id,*,guard):
 def confirm_committed_state(store,state,*,clock_now,guard,maximum_store_bytes=16*1024**2,under_lock=False):
     from .state_publication import read_current
     from .weather_originals import archive_inventory,retain_under_lock
-    if type(under_lock) is not bool or type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
+    if type(under_lock) is not bool or type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded existing state retention budget required')
     state=validate_household_state(state,now=state['published_at']);root=Path(store);require_private_directory(root)
     fd=None

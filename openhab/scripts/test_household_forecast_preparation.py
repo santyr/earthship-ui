@@ -36,7 +36,7 @@ def geometry(c,*,days=None,prepared_at=None,site=None):
     source['source_id']=identity(source);return dict(source=source)
 
 
-def consumer(c,session,capture,monkeypatch,*,events=None,after_publication=None,decoder_failure=False,publish_forecast=False):
+def consumer(c,session,capture,monkeypatch,*,events=None,after_publication=None,decoder_failure=False,publish_forecast=False,maximum_store_bytes=16*1024**2):
     import household.source_handoff_worker as worker
     import household.power_snapshot as decoder
     import household.state_publication as publication
@@ -58,7 +58,7 @@ def consumer(c,session,capture,monkeypatch,*,events=None,after_publication=None,
         return result
     monkeypatch.setattr(publication,'publish_household_state',commit)
     return consume(store=c.source,selected=c.document['producer'],shared_state_store=c.store,producer_revision=c.args['producer_revision'],
-        maximum_store_bytes=16*1024**2,history_store=None,project_openhab=False,clock_now=c.args['clock_now'],guard=session.publication_owner.verify,
+        maximum_store_bytes=maximum_store_bytes,history_store=None,project_openhab=False,clock_now=c.args['clock_now'],guard=session.publication_owner.verify,
         capture_inputs=capture,preparation=session,publish_forecast=publish_forecast)
 
 
@@ -86,11 +86,12 @@ def test_qualification_is_not_a_caller_boolean_and_unqualified_inputs_cannot_run
     assert case.session.prepared is None and case.session.publication_owner.numerical_cache=={}
 
 
-def test_missing_thermal_inputs_publish_capable_energy_with_explicit_thermal_unavailability(energy_case,monkeypatch):
+@pytest.mark.parametrize('maximum',[16*1024**2,4*1024**3])
+def test_missing_thermal_inputs_publish_capable_energy_with_explicit_thermal_unavailability(energy_case,monkeypatch,maximum):
     from household.state_publication import read_current
     from household.forecast_originals import read_original
-    case=energy_case;case.c.args['thermal_capture']=True
-    result=consumer(case.c,case.session,case.capture,monkeypatch,publish_forecast=True)
+    case=energy_case;case.c.args['thermal_capture']=True;case.c.args['maximum_store_bytes']=maximum
+    result=consumer(case.c,case.session,case.capture,monkeypatch,publish_forecast=True,maximum_store_bytes=maximum)
     assert result['independent_forecast_preparation']['forecast_published'] is True
     original=case.session.prepared
     assert original['schema']=='earthship-independent-forecast-preparation/v2'
@@ -109,6 +110,7 @@ def test_missing_thermal_inputs_publish_capable_energy_with_explicit_thermal_una
     replay=replay_original(original,frozen,store=case.c.store)
     assert replay['numerical_values_identical'] is True and replay['independent_cache'] is True
     assert read_current(case.c.store)==state
+    assert result['shared_state']['publication_retention_status']=='CONFIRMED'
 
 
 @pytest.mark.parametrize('damage',['bytes','replacement'])

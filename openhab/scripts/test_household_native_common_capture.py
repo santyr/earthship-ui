@@ -14,10 +14,12 @@ def capture_configuration(tmp_path):
     path=tmp_path/'capture.json';write(path,encode(value));return path,sha256(path.read_bytes()).hexdigest(),value
 
 
-def test_closed_configuration_rejects_mutation_and_unbounded_storage(tmp_path):
+@pytest.mark.parametrize('maximum',[2*1024**3,4*1024**3])
+def test_closed_configuration_rejects_mutation_and_unbounded_storage(tmp_path,maximum):
     path,pin,value=capture_configuration(tmp_path)
+    value['maximum_store_bytes']=maximum;write(path,encode(value));pin=sha256(path.read_bytes()).hexdigest()
     assert read_config(path,pin)[0]==value
-    value['maximum_store_bytes']+=1;write(path,encode(value))
+    value['maximum_store_bytes']=4*1024**3+1;write(path,encode(value))
     with pytest.raises(ValueError):read_config(path,sha256(path.read_bytes()).hexdigest())
     with pytest.raises(ValueError):read_config(path,pin)
 
