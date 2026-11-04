@@ -93,6 +93,27 @@ def test_new_owner_recovers_original_capture_after_physical_commit(restart_case,
     assert capture(case.c.store)['internal_paths_closed'] is True
 
 
+def test_recovery_confirms_current_physical_root_at_actual_retry_time(restart_case,monkeypatch):
+    import household.state_confirmation as confirmation
+    case=restart_case
+    def refuse(*a,**kw):raise OSError('simulated marker write failure')
+    with monkeypatch.context() as first:
+        first.setattr(confirmation,'confirm_committed_state',refuse)
+        physical=interrupt_before_preparation(case,first)
+    marker_path=case.c.store/'state-emissions'/(physical['state_id']+'.json')
+    assert not marker_path.exists()
+    original=(case.c.store/'current.json').read_bytes()
+    case.c.now[0]+=timedelta(seconds=2);retry_at=case.c.now[0].isoformat()
+    # Stop before numerical preparation again so custody of this same source
+    # root is tested independently of a later numerical publication.
+    recovered=interrupt_before_preparation(case,monkeypatch)
+    marker,confirmed=confirmation.read_confirmed_state(case.c.store,physical['state_id'],guard=lambda:None)
+    assert confirmed==recovered==physical
+    assert marker['confirmed_at']==retry_at
+    assert (case.c.store/'current.json').read_bytes()==original
+    assert case.counts==dict(decoder=2,pv=0,load=0)
+
+
 def test_started_unknown_execution_is_never_recomputed(restart_case,monkeypatch):
     import household_ac_load_model as loads_model
     case=restart_case
