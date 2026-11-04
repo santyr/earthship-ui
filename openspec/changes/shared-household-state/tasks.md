@@ -2842,3 +2842,14 @@ Scope, exact evidence and remaining gates:
   acceptance and old-writer refusal; preserve all config/retry/resource bytes and
   exact learner/full-owner rollback material. Keep activation and real filtered
   handoff verification open.
+
+- [x] Complete fb08935's real eight-step family/cold benchmark (18.93 seconds,
+  zero limit events). Preserve the actual filtered private preview's 80-second
+  deadline refusal and its unverified output; no installation attempted.
+- [x] Reproduce repeated historical verification in private preparation with
+  three failing cases; reuse the existing bounded transaction scope and retain
+  a final cold pass. Pass 92 affected preparation/source/proof/install/rollback
+  checks in 50.24 seconds. New immutable package and real preview remain open.
+- [x] Observe the genuine 07:50 learner admission defer before fitting and its
+  unchanged 15-minute automatic restart policy. Preserve evidence and include
+  pending restart timing in private qualification-window observation.

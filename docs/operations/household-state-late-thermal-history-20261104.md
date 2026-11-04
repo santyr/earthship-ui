@@ -148,3 +148,44 @@ retry-counter bytes (attempts 2). Exact learner/full-owner rollback definitions
 are prepared; no installed definitions changed. The full-owner template remains
 free of drop-ins. A read-only real family benchmark and filtered-history
 handoff preview remain separate preactivation checks.
+
+## Real preparation deadline and scoped repair
+
+The fb08935 real family benchmark completed its original eight verification
+steps and two cold passes in **18.93 seconds**, with equal repeated reports,
+**78,393,344-byte** peak and zero limit events. The kernel deadline was tightened
+to 45 seconds; the existing 512 MiB/24-task ceiling was preserved. Evidence:
+`REAL_FAMILY_SCOPE_BENCHMARK.json` in the v2 evidence directory.
+
+The subsequent real filtered-history preview **failed** at its original
+80-second preparation deadline (90-second kernel ceiling), during private
+readback's second `_assemble`/`read_score_dispatch`. Its derived proof and
+unverified private preview are preserved. No installation was attempted.
+`PRIVATE_HANDOFF_PREVIEW_FAILURE.json` records the boundary. Unlike the
+installer, private preparation had no transaction-local historical validation
+scope and repeatedly cold-verified the same historical source roots.
+
+`household_native_handoff.prepare` now uses the existing bounded installation
+validation context across assembly and private readback, then performs a final
+cold history pass before returning. The installer starts its own independent
+scope and retains both original cold commit checks. Current/family/configuration
+reads, history-proof reassessment, deadline guards and resource ceilings remain
+unchanged; no validation result survives the call. This change also covers the
+existing normal learner's use of the same preparation API.
+
+Three new cases first failed on repeated verification during readback. The
+repair passes **92** preparation, dispatch-scope, source-upgrade, proof-refresh,
+installer composition/rollback and serving-handoff checks in **50.24 seconds**.
+`PREPARATION_SCOPE_TESTS.xml` preserves the first affected run's five fixture
+import failures (missing analytics path; 67 checks passed); the corrected full
+command uses the existing analytics source path and is retained as
+`PREPARATION_SCOPE_TESTS_V2.xml`. These are source checks, not qualification of
+an amended immutable package. fb08935 remains preserved and unselected; this
+repair needs a fresh signed package and a successful real private preview.
+
+The genuine **07:50 UTC / 00:50 MST** learner attempt exited 75 at admission
+before fitting. Its existing `Restart=on-failure`, 15-minute restart policy
+remains active, with no manual start/reset or retry-counter change.
+`NORMAL_LEARNER_0750_ADMISSION.json` retains the actual service/journal evidence.
+Qualification-window checks now include any pending automatic-restart deadline
+as well as timer deadlines; this changes only private operator tooling.
