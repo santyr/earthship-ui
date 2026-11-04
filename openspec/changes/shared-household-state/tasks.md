@@ -3201,3 +3201,9 @@ gate remains open.
 
 - [x] Add bounded immutable Item receiver alias proofs; verify shadowing, mutable/reference/factory refusal, cycles and depth bounds with the complete method suite.
 - [x] Reanalyze the same hash-verified 39 retained sources; account for every original dynamic operation and retain missing-target and remaining-consumer results without execution or retirement claims.
+
+
+## Full-plan continuation: typed receipt meaning
+
+- [x] Reproduce explicit receipt entity/scope/unit contradictions, reject them before normalization, and verify matching receipt declarations preserve existing field bytes.
+- [x] Verify affected contract/source-adapter/legacy-snapshot/evidence regressions plus retained expiry clocks and field-group skew; keep source and deployment qualification separate.

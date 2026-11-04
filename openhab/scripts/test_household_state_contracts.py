@@ -75,3 +75,37 @@ class Contracts(unittest.TestCase):
         f=normalize_observation(receipt('absorption'),field_spec=s,available_at=NOW)
         self.assertEqual(f['value'],'absorption')
         with self.assertRaises(ValueError):normalize_observation(receipt('invented_phase'),field_spec=s,available_at=NOW)
+    def test_mismatched_physical_scope_refused(self):
+        with self.assertRaisesRegex(ValueError,'physical_scope'):
+            normalize_observation(receipt(physical_scope='whole_zone'),field_spec=spec(),available_at=NOW)
+    def test_mismatched_entity_refused(self):
+        with self.assertRaisesRegex(ValueError,'entity_id'):
+            normalize_observation(receipt(entity_id='bed'),field_spec=spec(),available_at=NOW)
+    def test_receipt_unit_cannot_be_relabelled(self):
+        with self.assertRaisesRegex(ValueError,'unit'):
+            normalize_observation(receipt(unit='degC'),field_spec=spec(),available_at=NOW)
+    def test_matching_receipt_semantics_preserve_existing_field_bytes(self):
+        plain=normalize_observation(receipt(),field_spec=spec(),available_at=NOW)
+        explicit=normalize_observation(receipt(unit='degF',entity_id='hall',physical_scope='sensor_location'),field_spec=spec(),available_at=NOW)
+        self.assertEqual(explicit,plain)
+    def test_stale_native_observation_keeps_original_clocks(self):
+        f=normalize_observation(receipt(),field_spec=spec(),available_at=NOW)
+        s=build_household_snapshot(observations=[f],estimates=[],entity_registry={'epoch':'e1'},operating_context={},
+            as_of='2026-10-31T12:05:00+00:00',known_at='2026-10-31T12:05:00+00:00',
+            temporal_policy={'groups':{}},code_revision='a'*40,config_revision='b'*64)
+        field=s.to_dict()['fields'][f['key']]
+        self.assertIsNone(field['value']);self.assertEqual(field['reason'],'expired_source')
+        for name in ('observed_at','received_at','available_at','valid_until'):
+            self.assertEqual(field[name],f[name])
+    def test_field_group_skew_does_not_invalidate_unrelated_observations(self):
+        hall=normalize_observation(receipt(),field_spec=spec(),available_at=NOW)
+        earlier='2026-10-31T11:59:30+00:00'
+        bed=normalize_observation({**receipt(72),'source_id':'bed','observed_at':earlier,'received_at':earlier},
+            field_spec=spec('bed'),available_at=earlier)
+        for limit,expected in ((45,True),(20,False)):
+            s=build_household_snapshot(observations=[hall,bed],estimates=[],entity_registry={'epoch':'e1'},operating_context={},
+                as_of=NOW,known_at=NOW,temporal_policy={'groups':{'paired_temperature':{
+                    'required_fields':[hall['key'],bed['key']],'max_skew_seconds':limit}}},
+                code_revision='a'*40,config_revision='b'*64).to_dict()
+            self.assertEqual(s['completeness']['paired_temperature']['available'],expected)
+            self.assertEqual([s['fields'][f['key']]['status'] for f in (hall,bed)],['available','available'])

@@ -35,6 +35,12 @@ def normalize_observation(raw_receipt, *, field_spec, available_at):
     if s['value_type']=='enum' and (not isinstance(s.get('enum_values'),list) or not 1<=len(s['enum_values'])<=64 or any(not isinstance(v,str) or not 1<=len(v)<=128 for v in s['enum_values']) or len(s['enum_values'])!=len(set(s['enum_values']))):raise ValueError('closed documented enum vocabulary required')
     if type(s['max_age_seconds']) is not int or not 0<s['max_age_seconds']<=86400:raise ValueError('bounded native freshness required')
     if r.get('source_id')!=s['source_id'] or (r.get('source_ref') is not None and not DIGEST.fullmatch(r['source_ref'])):raise ValueError('source binding differs')
+    # Adapters may supply already normalized receipt semantics. Do not silently
+    # relabel a different unit, entity or physical scope with the registry's
+    # selected meaning. Older receipts rely on the existing explicit binding.
+    _,entity,_,scope=s['key'].split('/')
+    for name,expected in (('unit',s['unit']),('entity_id',entity),('physical_scope',scope)):
+        if name in r and r[name]!=expected:raise ValueError('receipt '+name+' differs from selected field')
     times={k:r.get(k) for k in ('observed_at','received_at','valid_until')};times['available_at']=available_at
     for v in times.values():
         if v is not None:clock(v)
