@@ -238,13 +238,19 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
 
 
 def prepare(family,*,previous_forecast_stage,previous_score_stage,output,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None):
-    output=deploy._path(output)
-    record=_assemble(family,previous_forecast_stage,previous_score_stage,guard=guard,previous_family=previous_family,previous_deployment_sha256=previous_deployment_sha256,history_proof=history_proof,intake_transition=intake_transition)
-    if output.exists() or output.is_symlink():raise ValueError('distinct private handoff output required')
-    deploy._directory(output.parent);output.mkdir(mode=0o700)
-    deploy._write(output/'handoff.json',deploy._encode(record))
-    if verify(output,guard=guard)!=record:raise ValueError('private handoff readback differs')
-    return dict(status='native_handoff_staged',handoff_sha256=record['handoff_sha256'],live_units_changed=False,automatic_actuation=False)
+    # Preparation and private readback share one transaction-local history
+    # verification; a cold pass still closes custody before returning. The
+    # installer starts its own scope and performs its original commit checks.
+    from household_dispatch_validation import installation_dispatch_validation
+    with installation_dispatch_validation(guard) as final_check:
+        output=deploy._path(output)
+        record=_assemble(family,previous_forecast_stage,previous_score_stage,guard=guard,previous_family=previous_family,previous_deployment_sha256=previous_deployment_sha256,history_proof=history_proof,intake_transition=intake_transition)
+        if output.exists() or output.is_symlink():raise ValueError('distinct private handoff output required')
+        deploy._directory(output.parent);output.mkdir(mode=0o700)
+        deploy._write(output/'handoff.json',deploy._encode(record))
+        if verify(output,guard=guard)!=record:raise ValueError('private handoff readback differs')
+        final_check()
+        return dict(status='native_handoff_staged',handoff_sha256=record['handoff_sha256'],live_units_changed=False,automatic_actuation=False)
 
 
 def verify(output,*,guard):
