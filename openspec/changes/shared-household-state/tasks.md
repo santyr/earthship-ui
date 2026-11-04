@@ -2460,4 +2460,6 @@ Scope, exact evidence and remaining gates:
 - [x] Keep the last valid Home SoC visible across missing/invalid updates without
   adding a visible label; retain original freshness for alerts and chart data.
   Nine focused tests pass, including rendered disappearance/recovery coverage.
-- [ ] Deploy and verify the Home SoC continuity repair.
+- [x] Deploy and verify the Home SoC continuity repair: immutable release
+  `ui-1226a3505f1e` selected at 01:01:23 UTC; exact changed modules served,
+  five routes successful and existing runtime limits/configuration preserved.
