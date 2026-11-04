@@ -193,3 +193,22 @@ that is not passing fresh-forecast qualification and no marker was manufactured.
 Fresh numerical publication after activation and the next battery-slot profiled
 execution remain open. Source-only projection confirmation and successful
 thermal-slot exit do not satisfy those separate requirements.
+
+## Capture refusal diagnostic gap
+
+The actual publisher result for 02:10:33 UTC records
+`independent_forecast_inputs.reason=preissue_capture_refused` and preparation
+`preissue_inputs_unavailable`. The source-only fallback therefore explains why
+that publication retained the earlier forecast. It does not identify the
+underlying capture exception. Existing `last-score-result.json` separately
+records natural shared energy scoring at 02:11:22 UTC, nine sampled origins and
+two source queries; this belongs to the calibrated-energy outcome owner and
+must not be conflated with the thermal-slot service result.
+
+The source correction reuses `_preparation_failure` on the capture-refusal
+branch. It preserves the fixed reason and source-only behavior and adds the
+same bounded code/module/function/line metadata already used for later
+preparation failures. It exposes no exception text, locals or absolute paths.
+Both focused capture-miss tests pass in 1.29 seconds under the existing test
+limits. This diagnostic change is not deployed; fresh numerical publication
+and the precise capture failure remain unresolved.

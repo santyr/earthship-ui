@@ -2596,3 +2596,9 @@ Scope, exact evidence and remaining gates:
   the 02:10 source-only state retaining the 02:00 forecast and original expiry.
   Preserve the fresh-publication probe's missing-marker refusal; new numerical
   publication and repaired battery-slot natural scoring remain unverified.
+
+- [x] Trace 02:10 source-only publication to an actual preissue-capture refusal.
+  Add existing bounded preparation diagnostics to that branch while preserving
+  fresh-fact publication and fixed unavailability reasons. Pass both focused
+  capture-miss tests. Diagnostic rollout, root-cause correction and fresh
+  numerical publication remain open.

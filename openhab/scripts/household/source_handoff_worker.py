@@ -1090,11 +1090,12 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
             capture_status=dict(status='inputs_retained',inputs_id=frozen.to_dict()['inputs_id'],retention_id=reference['receipt_id'],
                 retention=reference,models_executed=False)
             captured=(frozen,reference)
-        except (OSError,ValueError,TimeoutError):
+        except (OSError,ValueError,TimeoutError) as error:
             # A missed capture opportunity must not suppress fresh facts. A
             # shared source/resource refusal remains fatal on the recheck.
             guard();unchanged(item)
-            capture_status=dict(status='unavailable',reason='preissue_capture_refused',models_executed=False)
+            capture_status=dict(status='unavailable',reason='preissue_capture_refused',models_executed=False,
+                failure=_preparation_failure(error,'capture'))
     original_replay=None
     try:runtime=verified_runtime(document,stage=selected['stage'])
     except ExecutionRuntimeMismatch:
