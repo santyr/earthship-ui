@@ -45,7 +45,13 @@ def build_training_dataset(*,feature_specs,episode_index,origins,cutoff,policy):
     for origin in origins:
         e=episode_index(origin)
         if e is None:excluded.append({'origin':origin,'reason':'episode_missing'});continue
-        if clock(e['target_end'])>clock(cutoff) or clock(e['label_available_at'])>clock(cutoff):excluded.append({'origin':origin,'reason':'label_not_mature'});continue
+        target_end,label_available=clock(e['target_end']),clock(e['label_available_at'])
+        if (policy['classification']!='retrospective_physical_analysis'
+                and target_end<clock(origin)):
+            excluded.append({'origin':origin,'reason':'target_precedes_origin'});continue
+        if label_available<target_end:
+            excluded.append({'origin':origin,'reason':'label_precedes_target'});continue
+        if target_end>clock(cutoff) or label_available>clock(cutoff):excluded.append({'origin':origin,'reason':'label_not_mature'});continue
         if e.get('label_kind')!='measurement' or e.get('censored'):
             excluded.append({'origin':origin,'reason':'label_not_observed_or_censored'});continue
         f=build_features(snapshot=e['snapshot'],history_reader=e['history_reader'],feature_specs=feature_specs,origin=origin,known_at=origin)

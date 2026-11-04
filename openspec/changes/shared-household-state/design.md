@@ -132,3 +132,10 @@ thresholds must be finite and nonnegative, episode support a positive integer,
 and coverage within [0, 1]; booleans are not numeric thresholds. Incomplete or
 invalid policy values retain the baseline without inventing replacements.
 This report remains review evidence, never selection or action authority.
+
+Predictive dataset targets cannot precede their prediction origin; measured
+label availability cannot precede target completion. The dataset builder
+records these exclusions before feature reconstruction. Explicit retrospective
+physical analysis may describe past targets but remains ineligible for forecast
+promotion review. Existing feature versions and original retained datasets are
+not relabeled or rewritten by these admission checks.

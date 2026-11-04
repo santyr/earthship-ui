@@ -33,3 +33,22 @@ production packages, fitted models and service schedules were not changed.
 It does not complete S11: actual hypothesis/fold/ablation reports, sufficient
 observations, fixed reviewed promotion policies and the remaining full-plan
 acceptance requirements still need evidence.
+
+## Dataset label chronology
+
+The subsequent S10 review found two temporal admission gaps in
+`build_training_dataset`: a predictive row could target a time before its
+origin, or claim that a measured label was available before the target ended.
+Two focused regression tests reproduced both admissions before correction.
+The builder now records `target_precedes_origin` for the former in predictive
+datasets and `label_precedes_target` for the latter in every classification.
+It preserves the existing cutoff/maturity checks and accepts valid observed
+nowcasts and mature future targets. Retrospective physical analysis may still
+describe past targets, but retains its separate non-predictive classification.
+Neither v1 nor v2 feature transformations were altered; v1 remains frozen for
+its existing replay contract.
+
+The corrected feature/learning/source-age/demand/charge suite passed 36 tests
+and eight subtests in 1.15 seconds under the same 256/512 MiB, 24-task and
+90-second limits. This is source verification, with no deployed model or
+service change and no rewrite of retained datasets or experiment reports.

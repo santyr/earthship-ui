@@ -2486,3 +2486,8 @@ Scope, exact evidence and remaining gates:
   dataset and all thresholds must be typed, finite and bounded. Reproduce
   failures before the fix and pass 41 learning/feature/demand/charge checks
   plus 25 subtests. Preserve comparison metrics and no action/model authority.
+
+- [x] Reproduce and fix dataset admission of predictive targets before origin
+  and measured labels before target completion. Preserve explicit exclusions,
+  valid nowcasts, maturity cutoffs and frozen feature transformations; pass
+  36 feature/learning/demand/charge tests plus eight subtests.
