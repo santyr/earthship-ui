@@ -2672,3 +2672,8 @@ Scope, exact evidence and remaining gates:
   collection exit 75 as normal learner deferral. Pass 85 regressions and a no-data
   parent/child probe under original budgets. Immutable deployment, effective
   installed child flag and normal scheduled capture/fitting verification remain open.
+- [x] Add bounded operator-only thermal preparation diagnostics without changing
+  numerical receipt/status contracts or independent-domain fallback. Pass seven
+  focused actual-kernel and publication regressions in 76.27 seconds under the
+  original managed test budget. Production diagnosis and root-cause repair remain
+  open; the next immutable rollout needs matching component runtime/profile pins.

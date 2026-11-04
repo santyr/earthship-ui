@@ -539,3 +539,26 @@ learner command, not merely change its source checkout or template. Verify the
 next normal scheduled workflow and retain any legitimate deferral separately
 from model/activation failure. Thermal numerical unavailability remains a
 separate unresolved issue.
+
+## Bounded thermal preparation diagnostics
+
+The thermal preparation fallback now retains a bounded operator diagnostic:
+phase, a fixed recognized error code (or `unclassified`), and the last four
+module-basename/function/line frames. Exception text, locals and absolute paths
+are excluded. It accompanies the worker result, not the numerical original,
+ForecastBundle or thermal status schema. Original source rechecks, sticky
+failure behavior, independent-domain publication and all clocks remain intact.
+
+Seven focused regressions passed in 76.27 seconds through the managed test
+launcher with the supported Python 3.12 environment and original 90-second
+budget. They exercise real preparation kernels with synthetic thermal faults,
+coupled weather/thermal availability, and transport of the diagnostic through
+successful independent publication without contaminating numerical receipts.
+This is source qualification only; no diagnostic has yet been observed from
+the selected production worker, and the actual thermal cause remains unknown.
+
+The changed worker belongs to the component runtime manifest. The next paired
+rollout must rebind its component profile and common-capture configuration to
+the new immutable runtime, preserving model/config semantics and original
+freshness. Reusing the old profile would correctly refuse preparation. The
+pending learner child-headroom flag also needs an effective installed binding.

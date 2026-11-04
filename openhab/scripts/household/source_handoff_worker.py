@@ -14,6 +14,9 @@ def _preparation_failure(error,phase):
         'shared forecast opportunity expired or future':'forecast_opportunity_expired',
         'original forecast checkpoint opportunity elapsed or future':'checkpoint_opportunity_expired',
         'component household publication opportunity elapsed':'worker_opportunity_expired',
+        'original common thermal source opportunity expired':'thermal_source_opportunity_expired',
+        'original thermal execution sources changed':'thermal_execution_sources_changed',
+        'original thermal numerical preparation unavailable':'thermal_node_unavailable',
     }
     frames=[];trace=error.__traceback__
     while trace is not None:
@@ -184,6 +187,7 @@ class ForecastIntakePreparation:
         self._prepared=None;self._bundle=None;self._weather_evidence=None;self._qualified=None
         self._checkpoint=None;self._physical_state_id=None;self._store=None;self._maximum=None
         self.recovered_preparation=False;self._thermal_owner=None
+        self.thermal_failure=None
         self._candidate_state=None;self._advice_context=None;self._advice_forecast_snapshot=None
 
     def capture(self,item,**arguments):
@@ -404,7 +408,8 @@ class ForecastIntakePreparation:
                 thermal=retain_thermal_result(original_thermal,thermal_inputs,store=qualified._store,clock_now=self.clock,
                     guard=common.verify,maximum_store_bytes=self._maximum if self._maximum is not None else 16*1024**2,weather=weather,
                     weather_retention=data['weather_retention'] if weather_owner is not None else None)
-            except (OSError,ValueError,ArithmeticError):
+            except (OSError,ValueError,ArithmeticError) as error:
+                self.thermal_failure=_preparation_failure(error,'thermal_preparation')
                 common.verify();self._thermal_owner.verify(thermal_inputs,guard=common.verify)
             if thermal is not None:thermal_status.update(available=True,reason=None)
         source=data['handoff']['sources'];now=self.clock()
@@ -1197,4 +1202,6 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                 if publication_attempted:result['forecast_reissued']=None
                 result['independent_forecast_preparation']=dict(status='failed_after_source_publication',reason=type(error).__name__,
                     failure=_preparation_failure(error,failure_phase),forecast_published=None if publication_attempted else False)
+        if getattr(preparation,'thermal_failure',None) is not None:
+            result['independent_forecast_preparation']['thermal_failure']=preparation.thermal_failure
     return result

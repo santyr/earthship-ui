@@ -290,3 +290,20 @@ def test_publication_failure_keeps_bounded_operator_location_without_private_tex
     assert all('/' not in frame['module'] for frame in failure['frames'])
     assert message not in str(failure)
     assert result['production_states_written'] is True
+
+
+def test_specialist_diagnostic_is_operator_only_and_preserves_numerical_receipt(energy_case,monkeypatch):
+    from household.source_handoff_worker import _preparation_failure
+    case=energy_case;original=case.session.prepare
+    def prepare(qualified):
+        value=original(qualified)
+        try:raise ArithmeticError('private specialist detail /private/config')
+        except ArithmeticError as error:case.session.thermal_failure=_preparation_failure(error,'thermal_preparation')
+        return value
+    monkeypatch.setattr(case.session,'prepare',prepare)
+    result=consumer(case.c,case.session,case.capture,monkeypatch,publish_forecast=True)
+    failure=result['independent_forecast_preparation']['thermal_failure']
+    assert failure['phase']=='thermal_preparation' and failure['code']=='unclassified'
+    assert result['independent_forecast_preparation']['forecast_published']
+    assert 'private specialist detail' not in str(result) and '/private/config' not in str(result)
+    assert 'thermal_failure' not in case.session.prepared
