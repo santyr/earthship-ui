@@ -148,3 +148,30 @@ pins and score arithmetic and records both snapshot IDs: five of five differ.
 The first managed attempt was deferred for reserved resource headroom; after
 one identified resource-owning job was confirmed inactive, the retry completed
 under the original limits. This audit does not replay raw outcome queries.
+
+## Validated original feature support
+
+The bounded `audit-thermal-original-features.py` run completed successfully.
+It follows all five pinned scores through confirmed state roots, validated
+original forecast preparations and retained forecast input capsules. For each
+capsule, the snapshot identity matches the score's original input identity.
+`THERMAL_ORIGINAL_FEATURE_AUDIT.json` records the original fields and clocks;
+the checked-in `reports/shared-household-state/THERMAL_ORIGINAL_INPUT_SUPPORT_20261104.json`
+binds that evidence by SHA-256 and summarizes the result.
+
+Each snapshot has nine fields: six available energy observations/context and
+three unavailable temperature fields. Hallway air, mass-proxy temperature and
+outdoor air all have `observed_at=None`, no measured value, and the explicit
+reason `native_observation_clock_unavailable`. Wind, glazing irradiance, shade
+position, vent position and fan power are absent from these five snapshots.
+The audit executes no model or source acquisition and changes no production
+state. It validates retained preparation/input relationships, not numerical
+replay of original outcome queries.
+
+These are concrete limits of the audited shared input capsules, not a finding
+that temperature histories or useful native forecasts are absent. The existing
+native thermal context retains separate receipt semantics. Qualifying shared
+measured features still requires original observation-clock evidence or an
+explicitly separate context-feature contract; receipt/storage timestamps must
+not be relabeled as physical observation timestamps. Missing action data and
+qualified original feature reconstruction remain open S13 work.

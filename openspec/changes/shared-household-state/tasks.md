@@ -2544,3 +2544,11 @@ Scope, exact evidence and remaining gates:
   `input_snapshot_id`, preserving the separate published-state snapshot ID.
   All five inspected retained score revisions distinguish those snapshots.
   Pass ten dataset/evaluator tests including rejection of later state features.
+
+- [x] Trace five retained thermal scores through confirmed state roots and
+  validated retained original forecast input capsules. Bind the evidence and
+  report exact feature support: six available energy fields per capsule;
+  three temperature fields unavailable for missing native observation clocks;
+  wind/glazing/action/fan fields absent in these snapshots. Preserve the
+  separate native receipt-context semantics; do not infer missing measurement
+  clocks or claim this is a census of all OpenHAB history.
