@@ -2698,3 +2698,16 @@ Scope, exact evidence and remaining gates:
   installer/lifecycle/dispatch and 91 source/serving/handoff regressions, including
   post-reload history-drift rollback and preparer-lease cleanup. Closed packaging,
   full-family timing and actual source activation remain open.
+- [x] Qualify signed `9effd7b` in isolation (53 + 91 tests); stage unchanged model
+  and 62 historical references; verify literal existing runtime descriptors.
+  Measure real old/new family reads plus pre-reload/pre-commit cold passes in
+  18.390 seconds with equal repeated reports and zero limit events.
+- [x] Activate the complete reload scope through the original reserved geometry
+  handoff; verify selected deployment `d298a711...`, matching writer revision,
+  external restored receipt and active path. Peak 288,083,968 bytes with zero
+  limit events under the unchanged 512 MiB cap. No model fit or manual starts.
+- [x] Bind idle learner/full-template owner to the clean signed release and
+  verify the effective learner child minimum of 256 MiB, exact original config,
+  limits, retry bytes/attempts two and matching staged critical sources.
+  Natural preparation, actual thermal diagnosis and normal learner verification
+  remain open; awaiting common capture is not forecast publication.

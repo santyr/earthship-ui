@@ -649,3 +649,49 @@ This qualifies source behavior, not a successful live handoff or its timing.
 Closed packaging, measured full-family verification and the guarded rollout
 remain the next required work. All S00–S22/G0–G7 closure requirements remain in
 scope; these fixes do not complete the shared-state plan.
+
+## Complete reload-scope release selected
+
+Signed minimal release `9effd7b` carries the diagnostic/admission package plus
+the complete reload verification scope. Closed-package checks passed: 53
+installer/lifecycle/dispatch cases in 52.61 seconds and 91 source/serving/handoff
+cases in 71.68 seconds. Both retained cgroup reports have zero limit events.
+
+The stage contains 586 sources and 62 historical references. Staging verifies
+the same fitted artifact `fd31c556...`, original model receipt, configuration,
+protected/native source identities and original history. Existing component,
+weather and conditioning descriptors from the previous reviewed runtime are
+reused literally after verification against the new package. No scientific
+gate or model selection was changed.
+
+`REAL_FAMILY_SCOPE_BENCHMARK.json` verifies real old/new families through six
+reads and both cold passes in 18.390 seconds. Repeated reports match. Initial
+verification took 5.945 seconds, warm reads about 0.46 seconds, and the two cold
+passes 5.057 and 5.081 seconds. Peak was 78,729,216 bytes with zero limit events.
+This read-only test performed no numerical replay or installed-file mutation.
+
+The same guarded paired activation then completed under the original geometry
+deadline. At 04:27:42 UTC, effective native selection and writer revision both
+advanced to `9effd7ba81c8541f1a8166c3ed712338fa08b977`, stage
+`shared-native-complete-9effd7b-20261104T041538Z/final`, deployment
+`d298a7111952634ad902ec9e51eec4fcc103c2f123edaadc37449c4f0aa62860`.
+The external owner recorded `restored`, and the writer path resumed. The
+orchestration peak was 288,083,968 bytes under the unchanged 512 MiB cap, with
+zero memory/task-limit events. No service or learner was manually started.
+
+At 04:28:12, the idle learner and full-template external owner were bound to
+the clean signed release under the daily lock. The effective learner command
+now includes `--child-minimum-mib 256`; parent range, collection minimum, caps,
+reserve, timers and retry file are preserved. The owner has no drop-ins.
+`POST_ACTIVATION_VERIFICATION.json` at 04:28:32 verifies actual selected paths,
+critical source bytes, matching writer/common-capture context, original config,
+resource properties and exact unchanged retry bytes (attempts two).
+
+Evidence is retained in `artifacts/shared-reload-scope-20261104.local/`, including
+original/planned binding bytes, tests, staging, descriptor review, benchmark,
+activation, resource events, external restoration and postconditions. The
+writer's first postactivation result was `awaiting_completed_common_capture`;
+that is not numerical publication or thermal recovery. Observe the next normal
+capture/preparation and learner workflow before claiming those requirements.
+The broader shared-state plan, retention lifecycle, coupled qualification and
+remaining consumer migration are still open.
