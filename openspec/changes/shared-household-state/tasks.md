@@ -2967,3 +2967,12 @@ descendant below; its original refusal/recovery evidence remains retained.
   coverage conservation, within original resource limits.
 - [ ] Qualify actual retained-history v3 reconstruction and eventual model
   serving integration; complete remaining S10 and full-plan acceptance.
+
+- [x] Add strictly read-only ledger access with original/index verification and
+  SQLite mode=ro; reproduce eight absent-mode failures and verify no repair or
+  mutation in missing/corrupt/pending/contended cases. Pass final 77 affected
+  tests and 11 subtests under original resource limits.
+- [x] Reconstruct v3 from actual retained 11:10 issue and 10 battery-power facts:
+  exact replay equality, explicit null for 2,417.665 seconds missing coverage;
+  retain originals/pins and unchanged native selection. Do not claim as-served
+  vectors, continuous thermal history or fitted-model improvement.

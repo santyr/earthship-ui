@@ -63,12 +63,24 @@ def _validated(value):
     return v,identifier,key,kind
 
 class HistoryStore:
-    def __init__(self,directory,*,max_bytes=16*1024*1024):
-        self.directory=Path(directory);self.directory.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(self.directory)
-        self.originals=self.directory/'originals';self.originals.mkdir(mode=0o700,exist_ok=True);_directory(self.originals)
+    def __init__(self,directory,*,max_bytes=16*1024*1024,read_only=False):
+        if type(read_only) is not bool:raise ValueError('explicit history access mode required')
+        self.read_only=read_only
+        self.directory=Path(directory)
+        if not read_only:self.directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+        _directory(self.directory)
+        self.originals=self.directory/'originals'
+        if not read_only:self.originals.mkdir(mode=0o700,exist_ok=True)
+        _directory(self.originals)
         if type(max_bytes) is not int or not 1<=max_bytes<=2*1024**3:raise ValueError('bounded history retention required')
         self.index=self.directory/'index.sqlite';self.max_bytes=max_bytes
         self.binding=self.directory/'index-digest.json'
+        if read_only:
+            with self._lock(exclusive=False),self._connection() as db:
+                db.execute('BEGIN')
+                if any(self.originals.glob('.pending-*')):raise ValueError('interrupted ledger write; read-only history cannot repair')
+                self._verify_index(db)
+            return
         with self._lock(exclusive=True):
             if not self.index.exists():
                 fd=os.open(self.index,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600);os.close(fd)
@@ -81,7 +93,9 @@ class HistoryStore:
             except (FileNotFoundError,ValueError):self._rebuild_locked()
     @contextmanager
     def _lock(self,*,exclusive):
-        fd=os.open(self.directory/'ledger.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+        if self.read_only and exclusive:raise ValueError('read-only history cannot mutate or rebuild')
+        flags=os.O_RDONLY if self.read_only else os.O_RDWR|os.O_CREAT
+        fd=os.open(self.directory/'ledger.lock',flags|os.O_NOFOLLOW,0o600)
         try:
             info=os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o777!=0o600 or info.st_nlink!=1:raise ValueError('private ledger lock required')
@@ -117,10 +131,14 @@ class HistoryStore:
         return v,key,kind
     def _connect(self):
         _private_file(self.index,self.max_bytes)
-        db=sqlite3.connect(self.index,timeout=1)
+        db=(sqlite3.connect(self.index.absolute().as_uri()+'?mode=ro',uri=True,timeout=1)
+            if self.read_only else sqlite3.connect(self.index,timeout=1))
         try:
             tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if tables-{'facts','source_keys'}:raise ValueError('history index belongs to another owner')
+            if self.read_only:
+                if tables!={'facts','source_keys'}:raise ValueError('complete original history index required for read-only access')
+                return db
             db.execute('CREATE TABLE IF NOT EXISTS facts(id TEXT PRIMARY KEY, key TEXT, event_at TEXT, available_at TEXT, kind TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS source_keys(source_key TEXT PRIMARY KEY, event_id TEXT)')
             db.commit();return db

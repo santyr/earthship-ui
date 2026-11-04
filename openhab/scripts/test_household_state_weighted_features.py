@@ -51,6 +51,16 @@ class WeightedFeatures(unittest.TestCase):
         self.assertTrue(out['contains_estimate'])
         self.assertEqual(out['support_semantics'], 'source_validity_bounded_hold')
 
+    def test_signed_terminal_power_can_average_to_a_supported_zero(self):
+        rows = [sample(0, -500, unit='W'), sample(30, 500, unit='W')]
+        out = self.value(rows, registry=[spec(unit='W')])
+        self.assertEqual(out['value'], 0)
+        self.assertIsNone(out['reason'])
+
+    def test_reader_cannot_exceed_original_inventory_bound(self):
+        with self.assertRaisesRegex(ValueError, 'bounded'):
+            self.value([sample(0)]*4097)
+
     def test_predecessor_covers_start_with_bounded_history_query(self):
         rows = [sample(-10, 60), sample(30, 80)]
         self.assertEqual(self.value(rows)['value'], 70)

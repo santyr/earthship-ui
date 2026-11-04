@@ -38,3 +38,36 @@ features or improved. Production remains on the verified 8cf4fde source with
 its existing model, policy and schedules. Actual serving-vector integration,
 remaining episode builders, experiments and full shared-state acceptance stay
 open. A read-only retained-history reconstruction is the next qualification.
+
+
+## Read-only original-history qualification
+
+`HistoryStore(..., read_only=True)` now opens only an existing private ledger,
+uses its existing shared lock and a SQLite `mode=ro` connection, and verifies
+the same original/index binding. It creates no directories, tables or lock,
+and refuses missing/corrupt indexes, incomplete schema and interrupted writes
+without quarantine/rebuild. Append and rebuild are refused before mutation.
+The default writer/recovery behavior remains unchanged. Eight new tests first
+failed for the absent mode; 65 affected tests then passed. The final expanded
+history/ingestion/feature/episode suite passed **77 tests and 11 subtests** in
+1.40 seconds, under the same resource profile. This includes signed-power zero
+and original-inventory bounds. Evidence: `READ_ONLY_RED.xml`,
+`READ_ONLY_GREEN.xml` and `FINAL.xml`.
+
+The strictly read-only live check used the confirmed 11:10:15 UTC issue and
+its original snapshot. The ledger currently has seven energy fields and no
+thermal fact fields; this is a binding/coverage gap, not evidence that the
+existing thermal predictions or original temperature histories are absent.
+The one-hour battery-terminal-power feature found **10 original facts**, with
+**1,182.335 seconds supported and 2,417.665 seconds missing**. It correctly
+returned null with `window_coverage_gap`. Reversing and replaying the exact
+retained facts produced identical complete feature bytes and identity.
+The report retains every original, query, registry and source-module pin.
+
+`RETAINED_HISTORY_RECONSTRUCTION.json` is an as-known reconstruction, not an
+as-served model vector or a new forecast. No model was fitted/executed, no
+source clock renewed and no production history was repaired or written.
+The selected native source remained 8cf4fde. Snapshot-cadence history alone
+does not establish complete continuous thermal/electrical feature support;
+remaining acquisition-owner binding, episode/serving integration and original
+retention gates remain required.
