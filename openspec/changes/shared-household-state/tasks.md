@@ -3294,3 +3294,17 @@ Private pins, assertions and exact receipt replay are retained in
 `artifacts/shared-lifecycle-checklist-20261104.local/RECONCILIATION.json` and
 `PROFILE_BINDING.json`. Current consumer roots, lifetimes, collection/recovery,
 full S20/S22 and all other remaining original requirements remain open.
+
+
+## Collection transaction and recovery implementation
+
+- [x] Implement bounded no-clobber quarantine, durable decision and recovery after explicit qualified selection/authorization; preserve default refusal of current unqualified plans and actual owner exclusion.
+- [x] Qualify disposable archive collection, byte-preserving rollback, committed completion and real process-loss boundaries; verify metadata/namespace/input-change refusals and affected retention regressions without production collection.
+- [ ] Integrate the engine with complete live roots, analytics drain, approved lifetimes and collection authority; qualify operational quota, recovery and rollout before selecting a collector or closing full lifecycle gates.
+
+See `docs/operations/household-state-collection-transactions-20261104.md`.
+The 178 warm and 178 closed-copy checks include 38 new engine cases and eight
+actual abrupt-child-exit boundaries. The dated real 11,637-object plan is
+refused before any operational callback or mutation. Current unqualified flags,
+unknown lifetimes, complete live root/authority integration and every broader
+original lifecycle, retirement and full-plan gate remain unchanged.

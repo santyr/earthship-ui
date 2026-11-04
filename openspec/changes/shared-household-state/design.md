@@ -1,5 +1,31 @@
 # Design
 
+## Collection transaction implementation boundary
+
+Add the missing bounded filesystem transaction/recovery engine after the
+existing retention planner. An engine invocation requires a separately approved
+selection, qualified live roots and lifecycle flags, the exact live owner
+exclusion, fresh selection verification and an explicit short-lived private
+authorization bound to the catalog/plan/root identities. Current planner outputs
+remain unqualified and cannot execute collection. No production authorization,
+lifetime, consumer completeness or collector selection is inferred or created.
+
+Before moving any eligible immutable original, retain and fsync a complete
+intent outside the archive on the same filesystem. Move originals without
+replacement into private quarantine, preserving current/control files and
+requiring a complete reverse-dependency and confirmation-pair batch. A durable
+commit decision precedes irreversible removal. Recovery restores an uncommitted
+batch, or finishes a previously committed batch; conflicting originals or changed
+bytes refuse recovery rather than overwrite evidence. Restored bytes and source
+clocks remain original, but rename changes filesystem ctime, so a recovered
+catalog must be recaptured. Intent/decision/result metadata remain retained.
+
+Qualify actual interruption and recovery only in disposable archives. The live
+analytics drain, complete current consumer/root and lease integration, selected
+lifetime policy, filesystem authority, quotas and operational rollout remain
+mandatory separate gates. This implementation does not authorize production
+collection or claim full S20/S22 acceptance.
+
 ## Context
 
 The revision-4 package is the implementation authority. The current release
