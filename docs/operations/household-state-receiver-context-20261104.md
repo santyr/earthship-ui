@@ -91,3 +91,26 @@ input/selection refusal paths. These independent file groups cover the same
 67 cases as the timed-out combined invocation; neither raised its 90-second
 limit. `RUNTIME_INTAKE_FINAL.xml` and `ORIGINALS_FINAL.xml` are the passing
 receipts. The new exact dependency pins and helper-drift refusal are included.
+
+
+## Clean release source
+
+Signed integration commit `50c361c` contains the receiver-context/history work.
+A separate release worktree,
+`.worktrees/shared-receiver-history-20261104`, is based on the actual selected
+8cf4fde source and signed as `9dc0a1d698ad0971203168ecc769c2cf590f3f12`.
+Its declared port contains eight production files and seven affected test
+files. All other tracked content equals the selected baseline, preserving
+its late-query, history-custody/cache and installation fixes. The port also
+carries the previously qualified feature-label chronology and learning-policy
+eligibility guards. New isolated checkout modes match tracked 0644/0755 modes;
+no live checkout or immutable package was normalized or edited.
+
+The clean release source passed **104 tests and 20 subtests in 2.45 seconds**,
+covering receiver/native identity, read-only/history ingestion, shared features
+and learning, demand and charge comparisons. `SOURCE_PORT_REVIEW.json` and
+`SOURCE_PORT_PACKAGE.json` pin every ported file, authority and exact baseline
+delta; `COLD_SOURCE.xml` is the clean-checkout receipt. Separate full cold
+profile/intake/original rechecks and package qualification remain pending.
+No fitted model, production source, service definition or timer was selected
+by creating this release worktree.

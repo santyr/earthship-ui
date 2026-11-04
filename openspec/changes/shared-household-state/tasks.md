@@ -3002,3 +3002,8 @@ descendant below; its original refusal/recovery evidence remains retained.
 - [ ] Cold-package/review the expanded source profile, qualify v2 consumers,
   perform guarded rollout and observe natural context ingestion before claiming
   installation; all original full-plan gates remain open.
+
+- [x] Prepare signed clean 9dc0a1d source on actual selected 8cf4fde baseline:
+  exact eight-production/seven-test port, all other tracked content unchanged;
+  pass 104 cold-source tests and 20 subtests (2.45 seconds). Keep source
+  profile rebinding, full cold profile/original checks and deployment pending.
