@@ -2511,3 +2511,10 @@ Scope, exact evidence and remaining gates:
 - [x] Add observed shade/vent position-duration lower bounds with original
   validity, knowledge-clock and source-epoch barriers. Pass 38 tests and seven
   subtests; do not infer action onset or turn missing duration into zero.
+
+- [x] Join original shared thermal outcomes to exact-origin candidate vectors,
+  preserving baseline, target, cohort and maturity. Pass 23 focused tests.
+  Exercise five retained scores with an explicitly empty feature map: zero
+  rows and five missing-vector exclusions, not a historical-input census or
+  candidate-skill qualification. Record evidence and remaining S13 work in
+  `docs/operations/household-state-thermal-action-dataset-20261104.md`.

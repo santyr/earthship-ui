@@ -1,0 +1,34 @@
+from copy import deepcopy
+import pytest
+from test_household_shared_thermal_outcomes import case,source_context,originals,published,queried
+from test_household_state_thermal_actions import fixture
+from household.thermal_action_features import build_action_candidate_features
+from household.thermal_action_dataset import build_thermal_action_dataset
+from household.shared_thermal_outcomes import seal_shared_thermal_outcome
+from household.codec import identity
+
+
+def test_original_score_join_keeps_baseline_maturity_and_snapshot(case,tmp_path,monkeypatch,originals):
+    _,_,state=published(case);(tmp_path/'queries').mkdir(mode=0o700)
+    data=queried(tmp_path/'queries',monkeypatch,originals,hours=1)
+    score=seal_shared_thermal_outcome(store=case[1].store,state_id=state['state_id'],guard=lambda:None,
+        **{k:data[k] for k in ('horizon_hours','outcome','recent_cycle_grid','source_paths','assessed_at')})
+    source=score['inputs']['forecast_origin'];origin=source['origin']['issued_at'];cutoff=data['assessed_at'].isoformat()
+    build=lambda features,**kw:build_thermal_action_dataset(scores=kw.get('scores',[score]),feature_sets=features,cutoff=kw.get('cutoff',cutoff))
+    absent=build({});assert not absent['rows'] and absent['excluded'][0]['reason']=='original_origin_features_missing'
+    registry,_=fixture()
+    candidate=build_action_candidate_features(snapshot={'snapshot_id':source['snapshot_id']},history_reader=lambda **kw:[],registry=registry,origin=origin,known_at=origin,glazing_scope='glazing_plane')
+    features={source['origin_id']:candidate};result=build(features);row=result['rows'][0]
+    assert row['baseline']==score['output']['predictions_f']['model']
+    assert row['target']==score['output']['actual_air_f']
+    assert row['features']['values']['shade_open'] is None
+    assert not result['action_effect_qualified'] and not result['original_query_replay_qualified']
+    assert build(features)==result
+    assert build(features,cutoff=origin)['excluded'][0]['reason']=='label_not_mature'
+    with pytest.raises(ValueError,match='duplicate'):build(features,scores=[score,score])
+    changed=deepcopy(candidate);changed['snapshot_id']='c'*64
+    changed['candidate_features_id']=identity({k:v for k,v in changed.items() if k!='candidate_features_id'})
+    with pytest.raises(ValueError,match='snapshot/clock'):build({source['origin_id']:changed})
+    damaged=deepcopy(score);damaged['output']['actual_air_f']+=5
+    damaged['receipt_sha256']=identity({k:v for k,v in damaged.items() if k!='receipt_sha256'})
+    with pytest.raises(ValueError):build(features,scores=[damaged])
