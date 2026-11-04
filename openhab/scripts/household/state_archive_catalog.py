@@ -182,35 +182,25 @@ def _summary(bucket,v,stem):
     return sorted(set(deps)),sorted(set(external)),sorted(set(historical))
 
 
-def capture(store,*,guard=lambda:None):
-    root=Path(store)
-    if not root.is_absolute() or root.resolve()!=root:raise ValueError('resolved original store required')
-    _directory(root);directories={'.':signature(root)};rows=[];total=0
-    def read(path,bucket):
-        nonlocal total
-        guard();before=signature(path);raw,metadata=_private_file(path,MAX_FILE)
-        opened=(before[0],before[1],before[2],before[5],before[6],before[7])
-        if metadata!=opened or before!=signature(path) or len(raw)!=before[5]:raise ValueError('archive original changed during read')
-        total+=len(raw)
-        if len(rows)>=MAX_OBJECTS or total>MAX_TOTAL:raise ValueError('archive catalog budget exhausted')
-        relative=str(path.relative_to(root));pin=sha256(raw).hexdigest();deps=[];external=[];historical=[];schema=None;state_pin=None
-        if bucket in ('pointer','opportunity') or bucket in BUCKETS and NAME.fullmatch(path.name):
-            v=loads(raw)
-            if not isinstance(v,dict) or canonical(v)!=raw:raise ValueError('canonical archive original required')
-            deps,external,historical=_summary(bucket,v,path.stem);schema=v['schema'];state_pin=v.get('state_bytes_sha256')
-        elif bucket=='root' and path.name=='publication.lock':pass
-        elif not re.fullmatch(r'\.(?:pending|interrupted|state)-[a-f0-9]{32}',path.name):raise ValueError('unclassified archive entry refused')
-        row=dict(id=identity(dict(path=relative,bytes_sha256=pin)),path=relative,bytes=len(raw),bytes_sha256=pin,
-            signature=before,schema=schema,required_paths=deps,historical_paths=historical,external_references=[dict(kind=k,id=v) for k,v in external],
-            state_bytes_sha256=state_pin,retain_until=None)
-        rows.append(row)
-    for path in sorted(entries(root)):
-        guard()
-        if path.name in BUCKETS:
-            _directory(path);directories[path.name]=signature(path)
-            for child in sorted(entries(path)):read(child,path.name)
-        elif path.is_file() or path.is_symlink():read(path,'pointer' if path.name=='current.json' else 'opportunity' if path.name in ('forecast-opportunity.json','forecast-capture-ready.json','forecast-capture-request.json') else 'root')
-        else:raise ValueError('unexpected archive directory refused')
+def _read_catalog_row(root,path,bucket,*,guard):
+    guard();before=signature(path);raw,metadata=_private_file(path,MAX_FILE)
+    opened=(before[0],before[1],before[2],before[5],before[6],before[7])
+    if metadata!=opened or before!=signature(path) or len(raw)!=before[5]:raise ValueError('archive original changed during read')
+    relative=str(path.relative_to(root));pin=sha256(raw).hexdigest();deps=[];external=[];historical=[];schema=None;state_pin=None
+    if bucket in ('pointer','opportunity') or bucket in BUCKETS and NAME.fullmatch(path.name):
+        v=loads(raw)
+        if not isinstance(v,dict) or canonical(v)!=raw:raise ValueError('canonical archive original required')
+        deps,external,historical=_summary(bucket,v,path.stem);schema=v['schema'];state_pin=v.get('state_bytes_sha256')
+    elif bucket=='root' and path.name=='publication.lock':pass
+    elif not re.fullmatch(r'\.(?:pending|interrupted|state)-[a-f0-9]{32}',path.name):raise ValueError('unclassified archive entry refused')
+    row=dict(id=identity(dict(path=relative,bytes_sha256=pin)),path=relative,bytes=len(raw),bytes_sha256=pin,
+        signature=before,schema=schema,required_paths=deps,historical_paths=historical,external_references=[dict(kind=k,id=v) for k,v in external],
+        state_bytes_sha256=state_pin,retain_until=None)
+    return row
+
+
+def _assemble_catalog(root,directories,rows,total,*,guard):
+    if len(rows)>MAX_OBJECTS or total>MAX_TOTAL:raise ValueError('archive catalog budget exhausted')
     by_path={r['path']:r for r in rows}
     if 'current.json' not in by_path:raise ValueError('actual current pointer required')
     for row in rows:
@@ -229,8 +219,39 @@ def capture(store,*,guard=lambda:None):
     result['catalog_id']=identity(result);revalidate(result,guard=guard);return result
 
 
+def capture(store,*,guard=lambda:None):
+    root=Path(store)
+    if not root.is_absolute() or root.resolve()!=root:raise ValueError('resolved original store required')
+    _directory(root);directories={'.':signature(root)};rows=[];total=0
+    def read(path,bucket):
+        nonlocal total
+        row=_read_catalog_row(root,path,bucket,guard=guard);total+=row['bytes']
+        if len(rows)>=MAX_OBJECTS or total>MAX_TOTAL:raise ValueError('archive catalog budget exhausted')
+        rows.append(row)
+    for path in sorted(entries(root)):
+        guard()
+        if path.name in BUCKETS:
+            _directory(path);directories[path.name]=signature(path)
+            for child in sorted(entries(path)):read(child,path.name)
+        elif path.is_file() or path.is_symlink():read(path,'pointer' if path.name=='current.json' else 'opportunity' if path.name in ('forecast-opportunity.json','forecast-capture-ready.json','forecast-capture-request.json') else 'root')
+        else:raise ValueError('unexpected archive directory refused')
+    return _assemble_catalog(root,directories,rows,total,guard=guard)
+
+
+def snapshot_catalog(catalog):
+    """Detach supplied custody metadata before any admission/owner callbacks."""
+    raw=canonical(catalog)
+    if len(raw)>MAX_FILE:raise ValueError('bounded archive catalog metadata required')
+    catalog=loads(raw)
+    if (catalog.get('schema')!=SCHEMA or
+            catalog.get('catalog_id')!=identity({k:v for k,v in catalog.items() if k!='catalog_id'})):
+        raise ValueError('original archive catalog differs')
+    return catalog
+
+
 def revalidate(catalog,*,guard=lambda:None):
-    if catalog['schema']!=SCHEMA or catalog['catalog_id']!=identity({k:v for k,v in catalog.items() if k!='catalog_id'}):raise ValueError('original archive catalog differs')
+    supplied=catalog
+    catalog=snapshot_catalog(catalog)
     root=Path(catalog['store'])
     for name,sig in catalog['directories'].items():
         guard()
@@ -241,14 +262,37 @@ def revalidate(catalog,*,guard=lambda:None):
     for name,sig in catalog['directories'].items():
         guard()
         if signature(root/name)!=sig:raise ValueError('archive directory changed during final inventory check')
+    if canonical(supplied)!=canonical(catalog):raise ValueError('archive catalog metadata changed during revalidation')
     return True
 
 
-def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None):
+def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None):
+    catalog=snapshot_catalog(catalog)
+    consumer_roots=loads(canonical({'roots':{} if consumer_roots is None else consumer_roots}))['roots']
+    lifecycle=None
+    if lifecycle_policy is not None:
+        from .state_archive_lifecycle import snapshot_policy,assess_lifecycle
+        lifecycle_policy=snapshot_policy(lifecycle_policy,now=now)
     revalidate(catalog,guard=guard)
     # No publication expiry is silently promoted into an evidence-retention TTL.
     rows=[dict(id=r['id'],bytes=r['bytes'],dependencies=r['dependencies'],retain_until=None) for r in catalog['objects']]
-    roots={} if consumer_roots is None else {k:list(v) for k,v in consumer_roots.items()}
+    if lifecycle_policy is not None:
+        lifecycle=assess_lifecycle(catalog,policy=lifecycle_policy,now=now,guard=guard)
+        deadlines={r['object_id']:r['retain_until'] for r in lifecycle['assignments']}
+        for row in rows:row['retain_until']=deadlines.get(row['id'])
+    # Whole-root custody requires both original bytes and their retained marker.
+    # Keep this derived planning edge separate from literal catalog dependencies.
+    by_path={r['path']:r for r in catalog['objects']};by_id={r['id']:r for r in rows};pairs=[]
+    for path,marker in by_path.items():
+        if marker['schema']!='earthship-confirmed-shared-state/v1' or not path.startswith('state-emissions/'):continue
+        state_path='objects/'+Path(path).name
+        state=by_path.get(state_path)
+        if (state is None or marker['required_paths']!=[state_path] or
+                marker['state_bytes_sha256']!=state['bytes_sha256']):raise ValueError('exact state confirmation custody pair required')
+        row=by_id[state['id']]
+        row['dependencies']=sorted(set([*row['dependencies'],marker['id']]))
+        pairs.append(dict(state_object_id=state['id'],confirmation_object_id=marker['id']))
+    roots={k:list(v) for k,v in consumer_roots.items()}
     shared_proof=None
     if shared_score_owner is not None:
         from .shared_energy_retention import capture as capture_scores
@@ -262,7 +306,11 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         for kind,values in thermal_proof['roots'].items():
             roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
     roots['current_state']=list(dict.fromkeys([catalog['current_id'],*roots.get('current_state',[])]))
-    result=plan_retention(rows,roots=roots,now=now);result.update(catalog_id=catalog['catalog_id'],external_consumer_inventory_qualified=False)
+    result=plan_retention(rows,roots=roots,now=now);result.update(catalog_id=catalog['catalog_id'],external_consumer_inventory_qualified=False,
+        confirmation_custody_pairs=sorted(pairs,key=lambda p:p['state_object_id']))
+    if lifecycle is not None:
+        result.update(lifecycle_assessment_id=lifecycle['assessment_id'],lifecycle_policy_id=lifecycle['policy_id'],
+            lifecycle_policy_operationally_selected=False,lifecycle_qualified=False)
     if shared_proof is not None:
         from .shared_energy_retention import revalidate as revalidate_scores
         revalidate_scores(shared_proof,catalog=catalog,guard=guard)
@@ -271,4 +319,5 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         from .shared_thermal_retention import revalidate as revalidate_thermal
         revalidate_thermal(thermal_proof,catalog=catalog,guard=guard)
         result['shared_thermal_consumer_proof_id']=thermal_proof['proof_id']
+    revalidate(catalog,guard=guard)
     result.pop('plan_id');result['plan_id']=identity(result);return result

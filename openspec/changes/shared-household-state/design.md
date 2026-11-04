@@ -245,3 +245,19 @@ source while preserving the selected numerical source/interpreter, working
 directory, PYTHONPATH and fitted model; it does not stage another numerical
 source or retire score history. Deployment requires cold source tests and a
 benign no-model import-resolution smoke before the normal scheduled workflow.
+
+
+## Read-only retention continuation
+
+Explicit lifecycle proposals can bind only registered original publication and
+confirmation clocks, never prediction expiry or filesystem age. Unknown schemas
+retain unknown lifetimes; confirmed state/marker pairs remain mutually protected
+in planning. These proposals do not select a policy or authorize collection.
+
+Large catalogs can be parsed in bounded segments under one literal optimistic
+file/directory and parser-source inventory. Every segment and final assembly
+revalidate this inventory; incomplete namespace coverage and misclassified root
+pointers refuse. Callbacks cannot rewrite supplied metadata after its snapshot.
+The read-only audit command never holds a publication lock across parsing,
+selects a policy, or removes originals. Concurrent live publication invalidates
+a catalog attempt; it is not silently accepted as a complete snapshot.

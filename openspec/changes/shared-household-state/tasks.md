@@ -7,8 +7,8 @@ Specification: original revision 4 package; OpenSpec replaces its historical Sup
 - [x] Revalidate the production archive failure under its existing publication lock; retain a read-only incident record and verify expired daily forecasts return 503.
 - [x] Correct source-only whole-root confirmation and actual-clock recovery; verify 76 affected checks and the additional recovery-clock check.
 - [x] Prepare a signed minimal recovery package from the deployed source, matching runtime profiles and exact unselected configuration diffs; verify cold/closed-stage tests and read-only repeated old/new family checks.
-- [ ] Obtain explicit approval for the service-impacting native-reservation rehearsal and temporary shared-archive budget exception; automatic approval review rejected the rehearsal before process launch.
-- [ ] Recover production publication within an approved storage budget while preserving dependent originals; qualify source rollout and natural fresh numerical publication.
+- [x] Obtain explicit approval for the service-impacting native-reservation rehearsal and temporary shared-archive budget exception; automatic approval review rejected the rehearsal before process launch.
+- [x] Recover production publication within an approved storage budget while preserving dependent originals; qualify source rollout and natural fresh numerical publication.
 
 See `docs/operations/household-state-archive-incident-20261104.md`. Source tests do not establish deployment or archive recovery.
 The concrete unselected candidate and approval boundary are in `docs/operations/household-state-archive-recovery-review-20261104.md`.
@@ -3130,3 +3130,27 @@ descendant below; its original refusal/recovery evidence remains retained.
 - [ ] Qualify remaining dynamic bindings/call graphs and service/API consumers;
   complete migration/retirement, normal admitted training and every remaining
   original full-plan requirement before claiming completion.
+
+
+## Archive retention continuation, 2026-11-04
+
+- [x] Reconcile the approved 4c16de3 recovery against retained activation/natural publication evidence and a fresh read-only status; keep source, deployment and bounded observations separate.
+- [x] Qualify inherited explicit lifecycle proposals and segmented catalog capture with affected regression checks; preserve the original dirty implementation worktree.
+- [x] Verify callbacks cannot change captured custody metadata; check complete directory coverage and pointer classification; refuse incomplete or changed scans without writing archive bytes.
+- [x] Deliver a reproducible read-only archive audit command, exact test evidence and remaining-work report; do not select lifecycle durations, collect originals or claim full-plan closure.
+
+
+Recovery reconciliation: the earlier approval refusal above was superseded by
+`artifacts/shared-archive-recovery-release-20261104-v2.local/USER_APPROVAL.json`
+(17:01:49Z), successful guarded rehearsal and paired activation (17:38:50Z).
+The first fresh 17:40:15 issue and 18:01:14 readback establish restored numerical
+publication within the approved 4 GiB budget. No new activation was performed
+by this continuation. See `docs/operations/household-state-resumption-20261104.md`.
+The lifecycle/scan source inherited from the dirty implementation worktree is
+qualified in this isolated continuation; its original files remain unchanged.
+The original S00–S22 milestone boxes remain open.
+
+Final continuation checks: 129 archive/audit checks and 52 existing retention
+consumer checks pass under unchanged resource admission. A complete optimistic
+live scan refused concurrent namespace mutation and produced no catalog;
+full stable live inventory/consumer/lifecycle/collection acceptance stays open.
