@@ -2539,3 +2539,8 @@ Scope, exact evidence and remaining gates:
   evidence and retain the baseline. Refuse duplicate original dataset targets.
   Pass ten focused tests and record a read-only retained-data result: five
   scores, five missing-vector exclusions, zero candidate predictions/matches.
+
+- [x] Correct the thermal dataset join to require the original forecast
+  `input_snapshot_id`, preserving the separate published-state snapshot ID.
+  All five inspected retained score revisions distinguish those snapshots.
+  Pass ten dataset/evaluator tests including rejection of later state features.

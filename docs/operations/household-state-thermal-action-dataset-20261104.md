@@ -126,3 +126,25 @@ the original dataset file hash and dataset identity. Empty predictions and an
 empty evaluation policy are explicit inputs, not a candidate experiment or a
 claim that historical reconstruction is impossible. No fitting or production
 change occurred.
+
+## Original forecast input versus published state snapshot
+
+The source contract distinguishes `input_snapshot_id` (consumed by the original
+forecast) from `snapshot_id` (the published state's live observations). Inspection
+of all five retained score revisions found different IDs for these two fields.
+The first dataset adapter incorrectly compared candidates to `snapshot_id`.
+The corrected adapter requires `input_snapshot_id` and preserves both identities
+in each dataset row. Later state observations cannot qualify as original forecast
+inputs merely because they were published with the forecast.
+
+Ten focused dataset/evaluator tests passed in 6.13 seconds, including acceptance
+of original input features when the live state differs and refusal of a resealed
+candidate bound to the later state. This is a source correction; existing
+immutable evidence and selected production models are preserved.
+
+`THERMAL_INPUT_SNAPSHOT_AUDIT.json` and its script are retained in the same
+evidence directory. The capture verifies the five original compressed byte
+pins and score arithmetic and records both snapshot IDs: five of five differ.
+The first managed attempt was deferred for reserved resource headroom; after
+one identified resource-owning job was confirmed inactive, the retry completed
+under the original limits. This audit does not replay raw outcome queries.

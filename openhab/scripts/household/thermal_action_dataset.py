@@ -30,7 +30,7 @@ def build_thermal_action_dataset(*,scores,feature_sets,cutoff,guard=lambda:None)
                 or candidate.get('candidate_features_id')!=identity({k:v for k,v in candidate.items() if k!='candidate_features_id'})):
             raise ValueError('original thermal candidate vector required')
         if (clock(candidate['origin'])!=issue or clock(candidate['known_at'])>issue
-                or candidate['snapshot_id']!=source['snapshot_id']):
+                or candidate['snapshot_id']!=source['input_snapshot_id']):
             raise ValueError('candidate features differ from original forecast snapshot/clock')
         cohort=identity(dict(forecast_cohort=source['origin']['cohort_id'],feature_cohort=candidate['cohort_id'],horizon_hours=h))
         rows.append(dict(row_id=key,episode_id=issue.astimezone(ZoneInfo('America/Denver')).date().isoformat(),
@@ -39,7 +39,8 @@ def build_thermal_action_dataset(*,scores,feature_sets,cutoff,guard=lambda:None)
             baseline_artifact_sha256=source['origin']['cohort']['artifact_sha256'],
             cohort_id=cohort,forecast_cohort_id=source['origin']['cohort_id'],horizon_hours=h,
             features=candidate,source_score_receipt_sha256=score['receipt_sha256'],
-            state_id=source['state_id'],regime='observed_action_features',
+            state_id=source['state_id'],input_snapshot_id=source['input_snapshot_id'],
+            published_state_snapshot_id=source['snapshot_id'],regime='observed_action_features',
             target_scope='air_sensor_location_not_mass_proxy'))
     rows.sort(key=lambda r:(clock(r['origin']),r['row_id']));excluded.sort(key=lambda r:r['row_id'])
     body=dict(schema='earthship-thermal-action-dataset/v1',classification='as_known_reconstruction',
