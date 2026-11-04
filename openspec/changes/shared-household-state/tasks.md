@@ -2956,3 +2956,14 @@ descendant below; its original refusal/recovery evidence remains retained.
   Keep later root commit distinct; no clocks/expiry renewed or manual restart.
 - [ ] Observe subsequent normal scoring and the unchanged 13:50 UTC learner
   workflow; complete every remaining original full-plan requirement.
+
+## Historical time-weighted feature support
+
+- [x] Add explicit v3 held-time mean through the common feature/dataset entry
+  point; preserve v1/v2 replay, native units, exact source/availability/expiry,
+  bounded predecessor reads, invalidation barriers and source epochs.
+- [x] Reproduce 13 absent-transform failures; pass 67 affected tests and 19
+  subtests, including exact serving-vector reconstruction and microsecond
+  coverage conservation, within original resource limits.
+- [ ] Qualify actual retained-history v3 reconstruction and eventual model
+  serving integration; complete remaining S10 and full-plan acceptance.

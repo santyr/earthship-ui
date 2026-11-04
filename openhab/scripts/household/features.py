@@ -6,6 +6,9 @@ from .state_fields import clock
 SPEC_KEYS={'feature_id','version','key','unit','window_seconds','transform_id','permitted_use','epoch_policy'}
 
 def build_features(*,snapshot,history_reader,feature_specs,origin,known_at):
+    if isinstance(feature_specs,list) and any(isinstance(s,dict) and s.get('version')=='v3' for s in feature_specs):
+        from .feature_weighted_windows import build_weighted_features
+        return build_weighted_features(snapshot=snapshot,history_reader=history_reader,feature_specs=feature_specs,origin=origin,known_at=known_at)
     if isinstance(feature_specs,list) and any(s.get('version')=='v2' for s in feature_specs):
         from .feature_windows import build_window_features
         return build_window_features(snapshot=snapshot,history_reader=history_reader,feature_specs=feature_specs,origin=origin,known_at=known_at)
