@@ -2628,6 +2628,14 @@ Scope, exact evidence and remaining gates:
   planned writer accepted for the new revision with equal numerical manifests.
   Audit installed learner/external-owner source bindings: both still use older
   unguarded source. Coordinated activation and source-binding verification remain open.
+- [x] Exercise paired guard-release activation and preserve refusal/cleanup
+  receipts. Verify restoration of selected `8dc73a2`, exact writer bytes,
+  active path and restored reservation after the geometry-window refusal.
+  Trace the last refusal to repeated full 61-stage dispatch verification during
+  installation. Keep the guard release and learner/owner overrides unselected.
+- [ ] Reduce repeated installation verification within original geometry and
+  resource budgets, requalify custody/change detection, then retry paired guard
+  rollout and verify all selected entry points and subsequent natural operation.
 - [x] Verify post-alignment natural numerical recovery: the 02:20 forecast
   published with original 02:35 expiry, whole-root confirmation and validated
   retained preparation; thermal artifact remains unchanged. No cold numerical

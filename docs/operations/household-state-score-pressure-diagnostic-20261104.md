@@ -343,3 +343,36 @@ an instantiated owner unit and completed. Full rollout must update and verify
 these source bindings as well as the paired writer/native selection. Current
 production remains on the recovered `8dc73a2` release; activation, normal runtime
 verification and coverage closure are still open.
+
+## Guard release activation attempts — restored, not selected
+
+The paired operator procedure and each failure receipt are retained in the
+guard-release evidence directory. No attempt selected `c73052e`:
+
+- Attempt 1 refused the existing writer lock before replacing configuration.
+- Attempt 2 restored the path after its 60-second drain expired. The established
+  paired procedure's 120-second drain policy was restored for later attempts.
+- Attempt 3 refused group-writable installer files restored by Git before
+  publishing a reservation. Only isolated tracked-file permissions were corrected;
+  bytes, commits and immutable stage contents stayed unchanged.
+- Attempt 4 reached reservation but the combined controller/activation child
+  exceeded its 256 MiB orchestration cap. The original pair was restored.
+- Attempt 5 used 512 MiB orchestration memory, within the earlier activation
+  profile's 768 MiB ceiling. Production forecast/scorer caps were unchanged.
+  It reached quiesced handoff but refused `source geometry handoff window elapsed`.
+
+The last private failure traceback identifies repeated family verification
+inside `_install_files.unchanged()`: `family_api.verify` revalidates all 61
+historical dispatch stages through `read_score_dispatch`, and its original
+geometry deadline guard refuses the elapsed window. This is a measured
+installation-latency blocker, not a reason to extend the original boundary.
+Reduce duplicate verification work while preserving original custody before
+retrying; do not suppress the guard or raise service budgets.
+
+`RESTORED_AFTER_WINDOW_REFUSAL.json` confirms selected stage `8dc73a2`, exact
+original writer bytes restored, reservation `restored` and writer path active.
+The prepared learner/owner source overrides were not applied. Thus the
+recovered production pair is preserved, but the new installer guard remains
+unselected. There was no manual fit or activation-retry reset. The next work
+is bounded verification reuse and renewed qualification, followed by the
+coordinated rollout and effective entry-point checks.
