@@ -2742,3 +2742,14 @@ Scope, exact evidence and remaining gates:
 - [ ] Package/select the matching analytics transaction protocol, reconcile old
   writer sessions and verify roles/database identity and natural publication.
   Finish other consumer roots, lifetimes and collection/recovery qualification.
+- [x] Cold-package separate publisher/collector roles, pass 69 checks and the
+  closed PostgreSQL client-loss probe; verify actual privileges/database identity.
+  Select the source environment at 05:35 UTC under job/publication exclusion with
+  zero old writer sessions and unchanged commands, timer and resource limits.
+- [x] Verify natural idempotent 05:37 completion separately from the new 05:42
+  insertion (marker 1948659), reproducing exact immutable projection and clocks.
+  Capture the live 633-reference/40-page census after server drain and verify
+  deployed-reader refusal during 0.708-second exclusion. Delete nothing.
+- [ ] Bind every live analytics parent and other consumer root into retention,
+  qualify evidence lifetimes and collection/recovery. A dated census and
+  selected transaction protocol do not authorize deletion or close S20/S22.
