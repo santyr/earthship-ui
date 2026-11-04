@@ -1,0 +1,38 @@
+{
+  "schema": "earthship-thermal-original-input-support/v1",
+  "assessed_at": "2026-11-04T01:38:12.077525+00:00",
+  "evidence": "/home/sat/earthship-ui/artifacts/shared-learning-reader-audit-20261104.local/THERMAL_ORIGINAL_FEATURE_AUDIT.json",
+  "evidence_sha256": "a76109442702ceba3403346d5a9a6feac877f5e8e465e47cc6843c381ad856b9",
+  "original_capsules_validated": 5,
+  "fields_per_capsule": [
+    9,
+    9,
+    9,
+    9,
+    9
+  ],
+  "thermal_fields_unavailable": {
+    "thermal/hallway/air_temperature/sensor_location": [
+      "native_observation_clock_unavailable"
+    ],
+    "thermal/mass_proxy/temperature/sensor_location": [
+      "native_observation_clock_unavailable"
+    ],
+    "weather/outdoor/air_temperature/sensor_location": [
+      "native_observation_clock_unavailable"
+    ]
+  },
+  "not_present_in_audited_snapshots": [
+    "wind",
+    "glazing_irradiance",
+    "shade_position",
+    "vent_position",
+    "fan_power"
+  ],
+  "scope": "five retained original forecast input capsules; not all OpenHAB history or retained native context",
+  "decision": "retain_baseline",
+  "training_rows_qualified": false,
+  "fitting_executed": false,
+  "production_changed": false,
+  "full_plan_complete": false
+}
