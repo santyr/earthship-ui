@@ -707,7 +707,8 @@ def read_score_dispatch(stage,*,deployment_sha256,guard):
     def pinned_stage(selected,identity):
         manifest=deploy._bytes(selected/'deployment.json',private=True,maximum=131072)
         if sha256(manifest).hexdigest()!=_sha(identity):raise ValueError('retained score deployment changed')
-        result=deploy.verify_stage(selected,expected_deployment_sha256=identity)
+        from household_dispatch_validation import historical_stage_record
+        result=historical_stage_record(selected,identity)
         if deploy._bytes(selected/'deployment.json',private=True,maximum=131072)!=manifest:
             raise ValueError('retained score deployment changed during readback')
         return result
