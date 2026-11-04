@@ -64,3 +64,41 @@ def test_glazing_forcing_can_remain_an_explicit_derived_estimate():
     assert r['features']['values']['glazing_irradiance']['contains_estimate']
     assert r['interactions']['solar_aperture_proxy_w_m2']['value']==300
     assert not r['solar_proxy_is_absorbed_heat']
+
+
+def native_geometry(elevation,azimuth,computed='2026-11-04T00:59:00Z'):
+    from household.state_fields import clock
+    from astro_geometry import build_source,build_cache
+    from astro_geometry_series import build_series_request,split_series_request,build_series
+    now=clock(computed)
+    native=dict(binding_version='5.2.3',collector_sha256='e'*64,libraries={'astro_binding':'a'*64,'openhab_core':'b'*64})
+    request=build_series_request([clock(ORIGIN)],requested_at=now,latitude=40.,longitude=-105.,timezone_name='America/Denver')
+    chunk=split_series_request(request)[0]
+    source=build_source(chunk,observed_at=now,native_runtime=native,source_status='ONLINE',latitude=40.,longitude=-105.,altitude_m=None,timezone_name='America/Denver')
+    cache=build_cache(chunk,source,native_output=(chunk['instants'][0]+f'\t{elevation}\t{azimuth}\n').encode(),computed_at=now)
+    return build_series(request,[cache],expected_native_runtime=native)
+
+
+def test_seasonal_altitude_and_azimuth_change_glazing_incidence():
+    from household.thermal_action_features import attach_candidate_geometry
+    candidate=run(*fixture());glazing=dict(azimuth_degrees=165,tilt_from_vertical_degrees=25.5,has_overhang=False)
+    def project(elevation,azimuth):
+        return attach_candidate_geometry(candidate,geometry=native_geometry(elevation,azimuth),glazing=glazing)
+    aligned=project(25.5,165);high=project(75,165);side=project(25.5,255)
+    assert aligned['glazing_incidence_cosine']==pytest.approx(1)
+    assert high['glazing_incidence_cosine']<aligned['glazing_incidence_cosine']
+    assert side['glazing_incidence_cosine']<aligned['glazing_incidence_cosine']
+    assert project(-5,165)['glazing_incidence_cosine']==0
+    assert not aligned['absorbed_heat_qualified']
+    assert aligned==project(25.5,165)
+
+
+def test_future_or_unretained_geometry_cannot_be_historical_features():
+    from household.thermal_action_features import attach_candidate_geometry
+    candidate=run(*fixture());glazing=dict(azimuth_degrees=165,tilt_from_vertical_degrees=25.5,has_overhang=False)
+    with pytest.raises(ValueError,match='unavailable'):
+        attach_candidate_geometry(candidate,geometry=native_geometry(25,165,computed='2026-11-04T01:01:00Z'),glazing=glazing)
+    with pytest.raises(ValueError,match='validated'):
+        attach_candidate_geometry(candidate,geometry={'elevation':25},glazing=glazing)
+    with pytest.raises(ValueError,match='no-overhang'):
+        attach_candidate_geometry(candidate,geometry=native_geometry(25,165),glazing={**glazing,'has_overhang':True})

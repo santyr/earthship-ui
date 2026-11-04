@@ -146,3 +146,10 @@ commands, operator acknowledgments and estimates cannot supply actual positions.
 Explicit derived glazing-plane forcing remains tagged as an estimate. Candidate
 interaction proxies preserve missing inputs, source-epoch cohorts and separate
 air/mass/fan semantics; they confer no fitted-model or action-effect authority.
+
+Candidate solar-angle features use an exact validated retained native geometry
+point available by the vector's knowledge cutoff. Glazing tilt is explicitly
+measured from vertical; no-overhang incidence is a geometric predictor, not
+transmitted irradiance or absorbed heat. Existing glazing-plane forcing is not
+multiplied by this feature a second time. Geometry classes and selected model
+coefficients remain unchanged by candidate preparation.

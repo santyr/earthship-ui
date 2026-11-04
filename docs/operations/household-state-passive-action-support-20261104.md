@@ -84,3 +84,35 @@ model/evaluator integration. Observed duration features, explicit solar-angle
 inputs, integration with retained native candidate datasets, later-episode
 and season comparisons, and physically qualified action labels remain open.
 The missing-evidence decisions above remain in force.
+
+## Retained solar-angle candidate features
+
+`attach_candidate_geometry` now binds the candidate vector to an exact
+validated `NativeGeometrySeries` point and its original descriptor. It reuses
+the retained native elevation/azimuth, without calculating another solar
+position, querying OpenHAB or changing the existing geometry classes. Geometry
+computed after the vector's knowledge cutoff is refused; absent exact points
+do not fall back to interpolation or today's geometry.
+
+Callers explicitly declare glazing azimuth, tilt measured from vertical and
+absence of overhang. The adapter computes the nonnegative dot product of the
+solar direction and glazing normal, with zero direct incidence below the
+horizon. Tests use the owner's 165-degree azimuth and 25.5-degree tilt from
+vertical: alignment approaches one, higher seasonal sun and side azimuth
+reduce incidence, and night yields zero. An overhang declaration is refused
+until an actual shading model is provided.
+
+The serialized feature retains both angles, glazing declarations, native
+geometry identity and incidence rule. Its cosine is neither transmitted
+irradiance nor absorbed thermal-mass heat; those qualification flags and
+action-effect authority remain false. Existing glazing-plane forcing remains
+a separate input, avoiding double application of incidence to that forcing.
+No transmittance, thermal efficiency or learned coefficient is fabricated.
+
+25 candidate/geometry-calendar tests passed in 1.56 seconds under the
+unchanged 256/512 MiB, 24-task and 90-second profile. Native packets in these
+tests are explicitly synthetic and verify binding/geometry behavior, not
+astronomical accuracy or actual temperature response. The implementation is
+source-qualified only; production sources/models remain unchanged. Duration
+features, native candidate dataset/evaluator integration and physical outcome
+qualification remain unfinished S13 work.

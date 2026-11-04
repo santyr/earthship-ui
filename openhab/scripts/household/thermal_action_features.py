@@ -59,3 +59,40 @@ def build_action_candidate_features(*,snapshot,history_reader,registry,origin,kn
         solar_proxy_is_absorbed_heat=False,mass_proxy_is_building_energy=False,
         action_effect_qualified=False,selected_model_changed=False,automatic_actuation=False)
     return {**body,'candidate_features_id':identity(body)}
+
+
+def attach_candidate_geometry(candidate,*,geometry,glazing):
+    """Attach exact retained native angles and a geometric incidence feature.
+
+    The cosine is not transmitted irradiance or absorbed heat. Existing model
+    geometry, source bytes and selected coefficients are never changed.
+    """
+    from math import sin,cos,radians,isfinite
+    from astro_geometry_series import NativeGeometrySeries
+    from .state_fields import clock
+    if (candidate.get('schema')!='earthship-thermal-action-candidate-features/v1'
+            or candidate.get('candidate_features_id')!=identity({k:v for k,v in candidate.items() if k!='candidate_features_id'})):
+        raise ValueError('original candidate features required')
+    if type(geometry) is not NativeGeometrySeries:raise ValueError('validated retained native geometry required')
+    if (not isinstance(glazing,dict) or set(glazing)!={'azimuth_degrees','tilt_from_vertical_degrees','has_overhang'}
+            or glazing['has_overhang'] is not False):
+        raise ValueError('explicit no-overhang glazing geometry required')
+    for name,maximum in [('azimuth_degrees',360),('tilt_from_vertical_degrees',90)]:
+        value=glazing[name]
+        if type(value) not in (float,int) or not isfinite(value) or not 0<=value<=maximum:
+            raise ValueError('bounded declared glazing angle required')
+    descriptor=geometry.descriptor()
+    if clock(descriptor['available_at'])>clock(candidate['known_at']):
+        raise ValueError('native geometry was unavailable at candidate origin')
+    at=clock(candidate['origin']);elevation=geometry.elevation_degrees(at)
+    points=[r for c in geometry.to_dict()['caches'] for r in c['positions'] if clock(r['at'])==at]
+    if len(points)!=1:raise ValueError('exact original solar azimuth required')
+    azimuth=points[0]['azimuth_degrees'];e=radians(elevation);tilt=radians(glazing['tilt_from_vertical_degrees'])
+    incidence=0.0 if elevation<=0 else max(0.0,min(1.0,sin(e)*sin(tilt)+cos(e)*cos(tilt)*cos(radians(azimuth-glazing['azimuth_degrees']))))
+    body=dict(schema='earthship-thermal-action-geometry-features/v1',candidate_features=candidate,
+        native_geometry=descriptor,glazing=dict(glazing),solar_elevation_degrees=elevation,
+        solar_azimuth_degrees=azimuth,glazing_incidence_cosine=incidence,
+        geometry_feature_rule='native_exact_origin_no_overhang_plane_cosine/v1',
+        transmitted_irradiance_qualified=False,absorbed_heat_qualified=False,
+        action_effect_qualified=False,selected_model_changed=False,automatic_actuation=False)
+    return {**body,'geometry_features_id':identity(body)}

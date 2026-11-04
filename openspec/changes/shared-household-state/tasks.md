@@ -2502,3 +2502,8 @@ Scope, exact evidence and remaining gates:
   using the shared v2 library, explicit source mappings, missing-input proxies
   and sensor-epoch cohorts. Pass 42 checks and 15 subtests; keep native model
   integration, durations/angles, later-episode comparisons and full S13 open.
+
+- [x] Bind thermal-action candidate vectors to exact retained native solar
+  altitude/azimuth with knowledge-cutoff checks and explicit no-overhang
+  glazing incidence. Pass 25 candidate/calendar checks, preserving separate
+  forcing/absorbed-heat claims and unchanged production geometry/models.
