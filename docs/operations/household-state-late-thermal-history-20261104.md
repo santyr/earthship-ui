@@ -105,3 +105,46 @@ bounded real history proof, signed same-model package, runtime descriptor
 binding, cold qualification, guarded handoff and natural full-domain operation
 remain required. The full S00–S22/Q01–Q34/G0–G7 plan remains active; scientific,
 physical, lifecycle and collection gates are unchanged.
+
+## Sealed refresher package
+
+The preserved `a91bb61` stage was superseded by an unselected same-model
+`fb08935fdd09a3f673465213c31feb5d1bd2c361` package, prepared at
+2026-11-04T07:37:02.611331Z. Its deployment digest is
+`1766e2c461b7d6400da6b5c2cea1e2666189f6631358869952bb5cb39d64b6f1`.
+It contains 586 pinned sources and 62 history selections, retaining the
+incumbent. The original dated history proof remains separate from derivatives.
+
+An exhaustive manifest comparison found exactly one changed production file
+against the already cold-tested parent: `household_native_source_upgrade.py`.
+AST comparison confines its change to `activate_source` and the added
+`refresh_source_history`; all other definitions and top-level statements match.
+Every other 585 source files is byte-identical. Therefore the parent's
+112 phase, 71 history and 155 recovery results apply to unchanged code; these
+are inherited results, not additional executions against the new package.
+
+Fresh cold qualification loaded the three critical modules directly from the
+new sealed stage and passed all **97** handoff/refresher/rollback tests in
+**70.86 seconds**, with **222,642,176-byte** peak, zero memory/task limit events,
+and every source pin unchanged. Evidence is in
+`artifacts/shared-thermal-late-history-20261104-v2.local/`:
+`STAGING_REPORT.json`, `SOURCE_DELTA_REVIEW.json`,
+`CLOSED_HANDOFF_TESTS.xml`, and `CLOSED_HANDOFF_RESULT.json`.
+
+The component/weather/conditioning descriptors are byte-identical to the
+reviewed unselected parent and their pins are checked. Real staged-owner
+verification, family preparation, paired writer validation, real filtered
+handoff preparation and guarded activation are recorded separately as they
+complete. This package is not selected by the staging or test results.
+
+The new package subsequently passed real staged `ComponentOwner`, `CycleWeather`
+and conditioning-runtime verification. Its service family prepared in **37.95
+seconds**, preserving interpreter and shared store. The original writer is
+refused by the new family revision check, and the exact planned paired writer
+is accepted. `FAMILY_REPORT.json`, `RUNTIME_CONTEXT_COLD_CHECK.json` and
+`PAIRED_WRITER_PLAN.json` retain these results. `PRE_ACTIVATION_INVARIANTS.json`
+confirms original configuration pins, installed unit resource properties and
+retry-counter bytes (attempts 2). Exact learner/full-owner rollback definitions
+are prepared; no installed definitions changed. The full-owner template remains
+free of drop-ins. A read-only real family benchmark and filtered-history
+handoff preview remain separate preactivation checks.

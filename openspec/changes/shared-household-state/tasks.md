@@ -2830,3 +2830,15 @@ Scope, exact evidence and remaining gates:
   original and reject immutable drift/new retired dependencies. Pass six actual
   index/refresher cases. Preserve the a91bb61 package; the new helper needs its
   own immutable package and cold handoff qualification before rollout.
+
+- [x] Stage the same-model fb08935 refresher package (586 sources/62 history
+  selections) and compare every pin against the cold-tested parent. Only the
+  source-upgrade helper differs; all runtime component sources match. Pass 97
+  fresh sealed handoff/refresher/rollback tests in 70.86 seconds, zero limit
+  events; preserve parent evidence and keep deployment separately unproven.
+
+- [x] Verify fb08935's actual sealed component/weather/conditioning owners and
+  prepare its real service family in 37.95 seconds. Validate exact paired writer
+  acceptance and old-writer refusal; preserve all config/retry/resource bytes and
+  exact learner/full-owner rollback material. Keep activation and real filtered
+  handoff verification open.
