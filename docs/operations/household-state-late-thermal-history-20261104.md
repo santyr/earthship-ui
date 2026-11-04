@@ -419,3 +419,50 @@ This is source qualification. It removes one redundant complete scan per file
 transaction, not all scans across activation. New packaging, full-process timing
 qualification, guarded installation and natural publication remain required;
 all original cutoffs and full-plan gates stay in force.
+
+## Sealed continuous-custody package
+
+Release source `8cf4fde38324a869c16ed56508d9bd99d0cdb80a` staged in **34.27
+seconds** with unchanged model/configuration, 586 sources and 62 historical
+selections. Its deployment digest is
+`2bbc6cbee1568a8bb8cd03354a63c48a5aa281823612c56883c46c744605f254`.
+Only `household_native_handoff.py` and `household_native_install.py` differ from
+36e168c. The entire history policy/cache/refresher source remains byte-identical.
+
+The original **100 sealed handoff checks passed in 72.56 seconds**, peak
+**274,292,736 bytes**, zero memory/task limit events and exact source pins.
+The unchanged history reader retains its earlier pinned 83-check result as
+explicit inherited evidence; no new execution is claimed. The inheritance
+validator reads that original report and verifies its digest plus both actual
+history-source manifests/bytes. New custody cases are added to the next sealed
+recovery group. Runtime family, full-process timing and actual deployment remain
+separate pending results for this package.
+
+Evidence directory: `artifacts/shared-thermal-late-history-20261104-v5.local/`,
+including `STAGING_REPORT.json`, `SOURCE_DELTA_REVIEW.json` and
+`CLOSED_HANDOFF_RESULT.json`. The updated private rehearsal exercises
+`verify_installation` and checks its continuous proof custody at each original
+family-benchmark step. Neither earlier successful rehearsal nor package staging
+changes the selected source.
+
+The sealed custody/recovery group then passed **161 checks in 28.32 seconds**,
+peak **153,915,392 bytes**, zero limit events and exact source pins unchanged.
+It includes the six new installation-custody cases and the original 155 recovery
+checks. Actual numerical owners, real family (**37.26 seconds**), paired writer
+and original config/retry/resource invariants passed for 8cf4fde.
+
+Its first full-process rehearsal retained zero memory/task limit events, peak
+**248,868,864 bytes**, but stopped at the stricter private issue-minus-75-second
+warm cutoff during the original family benchmark. The worker had started with
+about 203 seconds before issue, leaving about 128 seconds under that private
+cutoff. This is a private timing refusal, not an actual installation or a change
+to the production issue-minus-35-second boundary. The complete failure, samples,
+log and resource return 1 remain retained in the v5 directory.
+
+A separate `earlier-window-rehearsal/` now requires **225 seconds** of initial
+lead, preserving the same private cutoff, all production gates and original
+512 MiB/600-second profile. It uses a distinct private handoff/output and links
+to the original pinned package/test reports; the links do not claim new test
+executions. `TOPOLOGY_SOURCE_REVIEW.json` records every input/report reference
+and the exact admission adjustment. It waits without a memory reservation and
+makes no selection or timer change. Its result remains pending.

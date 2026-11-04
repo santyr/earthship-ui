@@ -2911,3 +2911,17 @@ Scope, exact evidence and remaining gates:
   proof/dependency drift refusal, every original guard and serialized schema.
 - [ ] Qualify and deploy the custody optimization; current selected source remains
   264805d and the complete shared-state plan remains open.
+
+- [x] Stage signed 8cf4fde custody package with 586 sources/62 history selections;
+  compare every source pin, preserve model/config and verify only two control
+  files changed. Pass 100 sealed handoff checks (72.56 seconds), zero limit events.
+  Retain the byte-identical history source's pinned 83-check inherited result.
+- [ ] Finish sealed custody/recovery, full-process and original-cutoff installation
+  qualification for 8cf4fde; preserve the original full-plan scope and all guards.
+
+- [x] Pass 161 sealed custody/recovery checks for 8cf4fde, zero limit events;
+  verify actual runtime owners, real family (37.26 seconds), paired writer and
+  original invariants. Preserve the first full-rehearsal private warm-cutoff
+  refusal and zero-limit-event resource report.
+- [ ] Complete a distinct earlier-window full rehearsal with the same stricter
+  cutoff; input/test-report references are inherited, not new test executions.
