@@ -3164,7 +3164,7 @@ full stable live inventory/consumer/lifecycle/collection acceptance stays open.
 - [x] Record exact source tests, real capture/catalog/root evidence, preservation and remaining retention/collection gates; retain all original S00–S22 acceptance requirements.
 
 - [x] Measure live host/pool/sibling usage and qualify the user-authorized adaptive audit memory increase, preserving the 3-GiB host reserve, 6-GiB pool ceiling, no-swap policy and original time/task limits; retain original pressure evidence.
-- [ ] Qualify partitioned archive metadata within the existing 16-MiB document limit and unchanged graph/object bounds; preserve the dated flat catalog and dependency closure before further growth prevents flat capture.
+- [x] Qualify partitioned archive metadata within the existing 16-MiB document limit and unchanged graph/object bounds; preserve the dated flat catalog and dependency closure before further growth prevents flat capture.
 
 Dated snapshot evidence: 11,467 objects / 2,202,514,929 bytes, all 745 census
 parents bound, every object retained and zero collection candidates. All 23
@@ -3179,5 +3179,19 @@ original full-plan gates remain open. See the archive snapshot runbook.
 
 - [x] Implement bounded catalog pages and manifest with exact v2 logical identity, complete dependency closure, failure refusal and historical flat compatibility.
 - [x] Assemble paged catalogs from bounded capture segments without rebuilding a giant JSON document; preserve original source/namespace checks and total graph/object bounds.
-- [ ] Verify protected planning and full analytics census binding give exact flat/paged parity; qualify changed/missing pages, large metadata and interrupted outputs with source tests.
-- [ ] Qualify actual retained catalog/root parity and resource use under measured adaptive admission, retain frozen source/evidence, and report remaining live consumer/lifetime/collection gates separately.
+- [x] Verify protected planning and full analytics census binding give exact flat/paged parity; qualify changed/missing pages, large metadata and interrupted outputs with source tests.
+- [x] Qualify actual retained catalog/root parity and resource use under measured adaptive admission, retain frozen source/evidence, and report remaining live consumer/lifetime/collection gates separately.
+
+
+Paged catalog qualification: signed source c3f12a3 retains exact flat identity,
+rows, 745 old bindings and original protected-plan equality. The fresh logical
+catalog is 16,978,176 bytes, correctly refused by the unchanged flat guard, and
+successfully assembled as 46 documents no larger than 938,983 bytes. All 753
+fresh census references bind; every one of 11,637 objects remains retained and
+there are zero collection candidates. Parse/assembly/binding/planning/operator
+jobs have zero limit events; copy/readback cache-pressure results remain
+explicit. Current HTTP state/marker and daily API readback are verified. See
+`docs/operations/household-state-catalog-pages-20261104.md` and its private
+qualification package. No production deployment, policy selection or collection
+occurred; every remaining original live-consumer/lifetime/recovery and S00-S22
+gate remains open.
