@@ -3019,3 +3019,20 @@ descendant below; its original refusal/recovery evidence remains retained.
 - [ ] Complete sealed receiver/recovery/handoff checks and full resident-controller
   rehearsal, then guarded activation and genuine natural context ingestion;
   preserve all remaining S00–S22 requirements and original rollout gates.
+
+
+- [x] Pass sealed 9dc0a1d receiver (57), recovery (161), and handoff (100) groups
+  with exact sealed imports, unchanged 588 source pins and zero limit events.
+  Keep the byte-verified 83-check native-history result explicitly inherited.
+- [ ] Complete full-controller/external-owner rehearsal and actual guarded
+  source/writer activation; observe natural v2 ingestion and normal workflows.
+
+
+- [x] Verify exact staged component/weather/conditioning owners; account for the
+  installed user-unit shared-history reference in a scoped consumer inventory.
+- [x] Pass full resident-controller rehearsal: 78.678-second worker, scope peak
+  248,840,192 bytes, zero limit events; eight family/two cold checks in 19.310
+  seconds. Preserve full history, original cutoff/gates/caps and selected family;
+  verify external owner restoration/termination and restored timers.
+- [ ] Finish guarded paired activation and actual natural v2 context ingestion;
+  retain complete plan scope, remaining serving integration and operational gates.

@@ -146,3 +146,32 @@ Sealed tests, full resident-controller rehearsal, guarded activation and
 natural ingestion remain distinct pending gates. All original limits,
 schedules, model identity, physical-clock semantics and full-plan acceptance
 requirements remain unchanged.
+
+
+The sealed package subsequently passed 57 receiver checks (0.933 seconds),
+161 recovery checks (30.146 seconds) and 100 handoff checks (70.999 seconds).
+Each run verified critical imports from the sealed stage, all 588 original
+source pins afterward, and zero memory/task limit events. The 83-check native
+history result is inherited from its unchanged pinned source, not a fresh test
+execution. A separate full-controller rehearsal is now required; these suites
+alone do not prove installation or natural ingestion.
+
+
+The exact staged component, weather and conditioning runtime owners passed a
+separate cold verification. A scoped installed-user-unit census found one
+explicit shared-history consumer: the paired writer. Candidate owner callsites
+are recorded in `V2_CONSUMER_INVENTORY.json`; this is not the full S00 inventory.
+
+The full resident-controller/staged-worker rehearsal passed under unchanged
+512 MiB, 24-task and 600-second outer limits. Its worker completed in 78.678
+seconds; total scope peak was 248,840,192 bytes, with zero memory/task limit
+events. The eight-step real family benchmark and both cold checks passed in
+19.310 seconds. All 63 historical selections were retained, so the derived
+retirement proof is explicitly null. The original opportunity gates and
+private 75-second warm cutoff remain unchanged.
+
+External owner `78018595430f4a3c9afc32d26985b78e` restored the selected old family,
+terminated, and restored the timers. The rehearsal did not install or select
+the package. `FULL_CONTROLLER_QUALIFICATION.json` pins the exact reports and
+operator scripts in `reserved-selected-family-rehearsal/`. Actual guarded
+activation and natural v2 history ingestion remain separate gates.
