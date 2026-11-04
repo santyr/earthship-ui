@@ -14,6 +14,14 @@
 
 Specification: original revision 4 package; OpenSpec replaces its historical Superpowers workflow.
 
+## Current archive incident, 2026-11-04
+
+- [x] Revalidate the production archive failure under its existing publication lock; retain a read-only incident record and verify expired daily forecasts return 503.
+- [x] Correct source-only whole-root confirmation and actual-clock recovery; verify 76 affected checks and the additional recovery-clock check.
+- [ ] Recover production publication within an approved storage budget while preserving dependent originals; qualify source rollout and natural fresh numerical publication.
+
+See `docs/operations/household-state-archive-incident-20261104.md`. Source tests do not establish deployment or archive recovery.
+
 - [ ] S00 Establish the local baseline and implementation boundaries
 - [ ] S01 Version the shared input and entity contracts
 - [ ] S02 Bind actual observations and capability context once

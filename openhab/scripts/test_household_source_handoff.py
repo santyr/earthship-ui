@@ -106,10 +106,29 @@ def test_source_only_publication_no_forecast_and_no_duplicate_state(tmp_path,mon
     assert not result['models_executed'] and not result['forecast_reissued']
     from household.state_publication import read_current
     state=read_current(args['shared_state_store']);raw=canonical(state)
+    from household.state_confirmation import read_confirmed_state
+    marker,confirmed=read_confirmed_state(args['shared_state_store'],state['state_id'],guard=lambda:None)
+    assert confirmed==state and marker['confirmed_at']==args['clock_now']().isoformat()
+    assert marker['bundle_id'] is None
+    assert result['shared_state']['publication_retention_status']=='CONFIRMED'
+    assert result['shared_state']['publication_confirmation_id']==marker['confirmation_id']
     assert state['forecast'] is None and state['advisories'] is None
     assert state['snapshot']['fields'][MASS]['value'] is None
     assert consumer.consume(**args) is None
     assert canonical(read_current(args['shared_state_store']))==raw
+
+
+def test_source_only_confirmation_failure_reports_published_state(tmp_path,monkeypatch):
+    import household.state_confirmation as confirmation
+    def refuse(*a,**kw):raise OSError('simulated marker retention failure')
+    monkeypatch.setattr(confirmation,'confirm_committed_state',refuse)
+    v=packet(tmp_path);consumer,args=consume_args(tmp_path,monkeypatch,v)
+    result=consumer.consume(**args)
+    from household.state_publication import read_current
+    state=read_current(args['shared_state_store'])
+    assert result['status']=='source_state_published' and result['production_states_written']
+    assert result['shared_state']['publication_retention_status']=='FAILED_AFTER_PUBLICATION'
+    assert state['state_id']==result['state_id'] and state['forecast'] is None
 
 
 def bundle(snapshot,valid_until=None):

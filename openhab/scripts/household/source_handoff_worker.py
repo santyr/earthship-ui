@@ -1139,6 +1139,11 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         except (OSError,ValueError):history_failed=True
     if recovering:
         state=previous;forecast=state['forecast'];history=state['history']
+        # Recovery may follow a pointer commit whose marker write failed. Only
+        # the still-selected root can be confirmed, using the actual owner clock.
+        from .state_confirmation import confirm_committed_state
+        try:confirm_committed_state(shared_state_store,state,clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes)
+        except (OSError,ValueError,TimeoutError):pass
     else:
         forecast=None if previous is None else previous['forecast']
         if forecast is not None and clock(forecast['valid_until'])<=clock(now):forecast=None
@@ -1161,13 +1166,16 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         publish_household_state(state,store=shared_state_store,
             expected_current_id=None if previous is None else previous['state_id'],
             guard=physical_guard,maximum_store_bytes=maximum_store_bytes,
+            confirm_publication=True,clock_now=clock_now,
             advice_context=advice_context if state['advisories'] is not None else None,
             advice_baseline_enabled=False if preparation is None else preparation.baseline_advice,advice_forecast_snapshot=advice_snapshot)
     result=dict(status='source_state_already_published' if recovering else 'source_state_published',state_id=state['state_id'],
         handoff_id=document['handoff_id'],forecast_bundle_id=None if forecast is None else forecast['bundle_id'],
         production_states_written=not recovering,history_available=not history_failed and bool(history),
         forecast_reissued=False,models_executed=False,automatic_actuation=False)
-    result['shared_state']={'status':'published','state_id':state['state_id'],'source_only':True}
+    result['shared_state']=dict(status='published',state_id=state['state_id'],source_only=True,
+        **_advice_confirmation_status(shared_state_store,state),
+        **_root_confirmation_status(shared_state_store,state,guard=check))
     if original_replay is not None:result['original_power_replay']=original_replay.evidence()
     if capture_status is not None:result['independent_forecast_inputs']=capture_status
     if preparation is not None:
