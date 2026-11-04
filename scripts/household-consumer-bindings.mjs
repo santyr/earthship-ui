@@ -271,15 +271,41 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     return null;
   }
   const operations = [], unresolved = [], relatedConstants = [];
+  function localHelperCall(node) {
+    return node?.type === 'CallExpression' && node.callee.type === 'Identifier'
+      && bindingFor(node.callee)?.kind === 'function';
+  }
+  function nativeItemCall(node) {
+    return node?.type === 'CallExpression' && callee(node.callee) === 'getItem'
+      && (node.callee.type !== 'Identifier' || bindingFor(node.callee) === undefined);
+  }
   function lookup(node, scope = scopes.get(node), seen = new Set(), depth = 0) {
     resolutionStep();
     if (!node || depth > 32) return null;
-    if (node.type === 'CallExpression' && callee(node.callee) === 'getItem') {
+    if (localHelperCall(node)) {
+      const fn = bindingFor(node.callee), body = fn.node.body;
+      if (!fn.closed || seen.has(fn) || fn.node.async || fn.node.generator
+        || fn.node.params.some(p => p.type !== 'Identifier') || body.body.length !== 1
+        || body.body[0].type !== 'ReturnStatement' || node.optional
+        || node.arguments.some(argument => argument.type === 'SpreadElement')) return null;
+      const expression = body.body[0].argument;
+      const returned = lookup(expression, scopes.get(expression), new Set([...seen, fn]), depth + 1);
+      if (!returned) return null;
+      // Parameter resolution includes every closed caller. Keep only this
+      // syntactic invocation, retaining outer helper contexts independently.
+      const targets = returned.filter(target => !target.contexts.has(fn) || target.contexts.get(fn) === node);
+      return targets.length ? targets.map(target => ({ ...target,
+        bindings: [{ name: fn.node.id.name, line: fn.node.loc.start.line,
+          scopeType: 'FunctionDeclaration', role: 'closed_helper_item_return',
+          functionName: fn.node.id.name, callLine: node.loc.start.line }, ...target.bindings],
+        contexts: new Map([...target.contexts, [fn, node]]) })) : null;
+    }
+    if (nativeItemCall(node)) {
       return resolve(node.arguments[0], scopes.get(node));
     }
     // A const can retain an Item receiver without making arbitrary object
     // properties immutable. Only direct getItem results and lexical aliases
-    // are followed; calls, properties and mutable bindings stay unresolved.
+    // are followed; unqualified calls, properties and mutable bindings stay unresolved.
     if (node.type !== 'Identifier') return null;
     let owner = scope;
     while (owner && !owner.bindings.has(node.name)) owner = owner.parent;
@@ -296,7 +322,8 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       return;
     }
     for (const item of target) operations.push({ operation, item: item.value, line: node.loc.start.line,
-      installed: installed.has(item.value), resolution: item.bindings.some(x => x.role === 'closed_helper_parameter')
+      installed: installed.has(item.value), resolution: item.bindings.some(x => x.role === 'closed_helper_item_return')
+        ? 'closed_helper_item_return' : item.bindings.some(x => x.role === 'closed_helper_parameter')
         ? 'closed_helper_calls' : item.bindings.some(x => x.role === 'closed_record_property')
           ? 'closed_record_property' : item.bindings.length ? 'lexical_const' : 'literal',
       bindings: item.bindings });
@@ -306,7 +333,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     if (text !== null && text.length <= 256 && /^(Forecast_|Predicted_|Thermal_|Household_|Shade_|Vent_|Astro_)[A-Za-z0-9_]*$/.test(text)) {
       relatedConstants.push({ item: text, line: node.loc.start.line, installed: installed.has(text) });
     }
-    if (node.type === 'CallExpression') {
+    if (node.type === 'CallExpression' && !localHelperCall(node)) {
       const method = callee(node.callee);
       if (method === 'getItem') record('lookup', node, lookup(node));
       else if (['postUpdate', 'sendCommand'].includes(method)) {
@@ -319,7 +346,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     }
     if (node.type === 'MemberExpression' && ['state', 'rawState', 'numericState', 'quantityState'].includes(member(node))
       && (node.object.type === 'Identifier' && lookup(node.object)
-        || node.object.type === 'CallExpression' && callee(node.object.callee) === 'getItem')) {
+        || node.object.type === 'CallExpression' && (nativeItemCall(node.object) || lookup(node.object)))) {
       record('state_read', node, lookup(node.object));
     }
     for (const child of children(node)) inspect(child);

@@ -3334,3 +3334,15 @@ All 50 method checks pass. The same 39 pinned sources account for 100 of the
 diagnostics unresolved. This source inventory does not change actual owners,
 qualify runtime loading, migrate consumers or retire any producer. Every
 remaining original full-plan requirement stays open.
+
+
+## Closed Item-return helper flow
+
+- [x] Follow synchronous closed one-return Item helpers through receiver calls and immutable aliases, preserving exact caller correlation and refusing escaped, mutable, recursive, asynchronous, generator and unsupported bodies.
+- [x] Verify complete analyzer regressions and same-original source accounting; retain unknown receiver/mutation/runtime/retirement boundaries without executing installed code.
+
+See `docs/operations/household-state-consumer-inventory-20261104.md`.
+All 63 method tests pass; the same captured sources resolve 106/164 original
+operations with no regression, leaving 58 originals and 70 expanded diagnostics
+unresolved. This qualifies source analysis only; runtime, migration, retirement
+and all remaining original full-plan gates stay open.

@@ -201,3 +201,34 @@ verified. No captured target source was executed and no installed rule, Item,
 owner, device, model or resource limit changed. These hardware/measurement
 owners remain intact. Full dynamic, loaded-module, service/API, consumer
 migration and retirement acceptance remain open.
+
+
+## Closed Item-return helper flow
+
+The analyzer follows an Item returned by a closed synchronous function with
+identifier parameters and exactly one return statement. It follows direct
+receiver operations, state reads, nested single-return helpers and immutable
+receiver aliases while retaining exact caller contexts. It does not turn a
+returned string into an Item. Escaped, exported, mutable, recursive, asynchronous,
+generator, spread/default-parameter and unsupported multi-statement functions
+remain unqualified. The existing depth and resolution-work bounds apply.
+Local functions named `getItem`, `postUpdate` or `sendCommand` are treated as
+local functions rather than mistaken for native API calls.
+
+The initial 60-test suite passes 55 and fails five against the previous method.
+After implementation, review adds native-name shadowing, returned state/record
+proofs and depth-bound cases; the shadow case first fails before correction.
+The final complete suite passes **63/63** tests. Reanalysis of the same four
+capture references and 39 source hashes resolves **106 of 164** original dynamic
+operations, with **58 original records** and **70 expanded diagnostics** remaining
+unresolved. The six newly resolved original operations are three each in
+`lightning_goats_held_canary` and `lightning_goats_held_canary2`. The original
+comparison record set is identical, no previous resolution regresses and all
+resolved targets exist in the captured Item registry.
+
+Private logs, replay script, final retained report and qualification are in
+`artifacts/shared-consumer-item-returns-20261104.local/`. This is captured-source
+analysis without executing installed target code. It does not change production,
+prove loaded-runtime behavior, migrate consumers, authorize collection or retire
+an owner. Remaining mutable receiver/parameter, module, service/API and full-plan
+requirements remain open.

@@ -262,3 +262,90 @@ test('numeric configuration arithmetic does not hide independent string Item pro
  const numeric=await analyze(`const CFG={item:60*1000};items.getItem(CFG.item);`);
  assert.deepEqual(targets(numeric),[]);assert.equal(numeric.unresolved.length,1);
 });
+test('closed one-return Item helper proves exact receiver call target',async()=>{
+ const r=await analyze(`function item(name){return items.getItem(name);}item('A').postUpdate('B');`);
+ assert.equal(r.unresolved.length,0);
+ const proof=r.operations.find(x=>x.operation==='postUpdate');assert.equal(proof.item,'A');
+ assert(proof.bindings.some(x=>x.role==='closed_helper_item_return'&&x.functionName==='item'));
+});
+test('helper receiver returns preserve caller identity instead of mixing other calls',async()=>{
+ const r=await analyze(`function item(name){return items.getItem(name);}
+ item('A').postUpdate('x');
+ item('B').sendCommand('OFF');`);
+ assert.equal(r.unresolved.length,0);
+ assert.deepEqual(r.operations.filter(x=>x.operation==='postUpdate').map(x=>x.item),['A']);
+ assert.deepEqual(r.operations.filter(x=>x.operation==='sendCommand').map(x=>x.item),['B']);
+});
+test('immutable aliases of helper-returned Items retain exact proofs',async()=>{
+ const r=await analyze(`function item(name){return items.getItem(name);}const a=item('A');const alias=a;alias.numericState;alias.postUpdate('x');`);
+ assert.equal(r.unresolved.length,0);
+ assert.equal(r.operations.find(x=>x.operation==='postUpdate').item,'A');
+ assert.deepEqual(r.operations.find(x=>x.operation==='postUpdate').bindings.slice(0,2).map(x=>x.name),['alias','a']);
+});
+test('constant receiver returns and nested wrappers remain typed without invocation',async()=>{
+ const r=await analyze(`const target=items.getItem('A');function inner(){return target;}function outer(){return inner();}outer().postUpdate('x');`);
+ assert.equal(r.unresolved.length,0);assert.equal(r.operations.find(x=>x.operation==='postUpdate').item,'A');
+});
+test('cross-helper parameter contexts stay correlated in returned receivers',async()=>{
+ const r=await analyze(`function item(name){return items.getItem(name);}function write(name){item(name).postUpdate('x');}write('A');write('B');`);
+ assert.equal(r.unresolved.length,0);
+ assert.deepEqual(r.operations.filter(x=>x.operation==='postUpdate').map(x=>x.item).sort(),['A','B']);
+});
+test('returned string scalar is never an Item receiver',async()=>{
+ const r=await analyze(`function item(){return 'A';}item().postUpdate('x');`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+});
+test('escaped exported or reassigned Item factories remain unknown',async()=>{
+ for(const extra of ['register(item);','const alias=item;','item=other;','export {item};']){
+  const r=await analyze(`function item(name){return items.getItem(name);}item('A').postUpdate('x');${extra}`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+ }
+});
+test('async generator and multi-statement helper returns are not Item proofs',async()=>{
+ for(const declaration of [
+  `async function item(name){return items.getItem(name);}`,
+  `function* item(name){return items.getItem(name);}`,
+  `function item(name){sideEffect();return items.getItem(name);}`,
+  `function item(name){if(event.ok)return items.getItem(name);return other;}`,
+  `function item(name='A'){return items.getItem(name);}`]){
+  const r=await analyze(declaration+`item('A').postUpdate('x');`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+ }
+});
+test('direct and mutual receiver-return recursion are bounded and refused',async()=>{
+ for(const source of [
+  `function item(name){return item(name);}item('A').postUpdate('x');`,
+  `function item(name){return other(name);}function other(name){return item(name);}item('A').postUpdate('x');`]){
+  const r=await analyze(source);assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+ }
+});
+test('one unknown or spread factory caller cannot hide behind a known receiver call',async()=>{
+ for(const extra of ['item(event.name);',"item(...event.args,'B');"]){
+  const r=await analyze(`function item(name){return items.getItem(name);}item('A').postUpdate('x');${extra}`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+ }
+});
+test('lexically shadowed API names cannot manufacture native Item receiver proofs',async()=>{
+ for(const declaration of ["function getItem(){return 'A';}","const getItem=()=> 'A';"]){
+  const r=await analyze(declaration+`getItem('A').postUpdate('x');`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ }
+ const wrapped=await analyze(`function postUpdate(name){return items.getItem(name);}postUpdate('A').sendCommand('OFF');`);
+ assert.equal(wrapped.operations.filter(x=>x.operation==='postUpdate').length,0);
+ assert.equal(wrapped.operations.find(x=>x.operation==='sendCommand').item,'A');
+});
+test('helper-return state reads retain record and receiver proofs',async()=>{
+ const r=await analyze(`const CFG={item:'A'};function item(){return items.getItem(CFG.item);}item().state;`);
+ assert.equal(r.unresolved.length,0);const proof=r.operations.find(x=>x.operation==='state_read');
+ assert.equal(proof.item,'A');assert(proof.bindings.some(x=>x.role==='closed_helper_item_return'));
+ assert(proof.bindings.some(x=>x.role==='closed_record_property'));
+});
+test('deep typed receiver-return chains retain the existing depth bound',async()=>{
+ const source=["function f0(){return items.getItem('A');}",...Array.from({length:40},(_,i)=>`function f${i+1}(){return f${i}();}`),'f40().postUpdate("x");'].join('');
+ const r=await analyze(source);assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+});
