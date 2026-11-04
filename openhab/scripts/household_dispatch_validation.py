@@ -1,7 +1,9 @@
-"""Transaction-local historical verification; final cold checks precede reload.
+"""Transaction-local historical verification with cold checks at commit gates.
 
 Only inactive historical dispatch roots are reused. Current stage, family,
 manifest/configuration reads, writer pairing and deadline guards remain fresh.
+Coordinated installation checks cold before reload and after effective checks;
+standalone file installation checks cold before returning its undo journal.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar

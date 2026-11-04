@@ -12,6 +12,58 @@ def fixture(tmp_path,monkeypatch):
     return module,out,base,family,previous,calls,current
 
 
+def test_history_reuse_spans_reload_with_cold_checks_before_reload_and_commit(tmp_path,monkeypatch):
+    from pathlib import Path
+    import household_dispatch_validation as history
+    module,out,base,family,previous,calls,current=fixture(tmp_path,monkeypatch)
+    cold=[];verify=module.family_api.verify
+    monkeypatch.setattr(history,'_cold',lambda *a:(cold.append(len(calls)) or {'schema':'original'}))
+    def verify_history(*args,**kwargs):
+        history.historical_stage_record(Path('/historical'),'a'*64)
+        return verify(*args,**kwargs)
+    monkeypatch.setattr(module.family_api,'verify',verify_history)
+    def effective(family,guard):
+        assert len(cold)==2 and ('daemon-reload',) in calls
+        verify_history(family,guard=guard);verify_history(family,guard=guard)
+        assert len(cold)==2
+        return {'status':'native_effective_family_verified'}
+    monkeypatch.setattr(module,'_verify_effective_family',effective)
+    module._reload_handoff(out,guard=lambda:None)
+    assert len(cold)==3 and all(value=='active' for value in current.values())
+    history.historical_stage_record(Path('/historical'),'a'*64)
+    assert len(cold)==4  # No admission survives the invocation.
+
+
+@pytest.mark.parametrize('enable_preparer',[False,True])
+def test_history_change_after_reload_rolls_back_before_schedule_restore(tmp_path,monkeypatch,enable_preparer):
+    from pathlib import Path
+    import household_dispatch_validation as history
+    module,out,base,family,previous,calls,current=fixture(tmp_path,monkeypatch)
+    target=base/'thermal-provisional-score.service.d'/'zzzz-household-score.conf';old=target.read_bytes()
+    changed=[False];verify=module.family_api.verify;undone=[]
+    def cold(*args):
+        if changed[0]:raise ValueError('historical original changed after reload')
+        return {'schema':'original'}
+    monkeypatch.setattr(history,'_cold',cold)
+    def verify_history(*args,**kwargs):
+        history.historical_stage_record(Path('/historical'),'a'*64)
+        return verify(*args,**kwargs)
+    monkeypatch.setattr(module.family_api,'verify',verify_history)
+    def effective(family,guard):
+        changed[0]=True
+        verify_history(family,guard=guard)  # Warm reads must not replace final custody.
+        return {'status':'native_effective_family_verified'}
+    monkeypatch.setattr(module,'_verify_effective_family',effective)
+    monkeypatch.setattr(module,'_enable_preparer',lambda *a,**kw:{'owned':'lease'})
+    monkeypatch.setattr(module,'_undo_preparer_enable',lambda lease:undone.append(lease))
+    with pytest.raises(ValueError,match='historical original changed after reload'):
+        module._reload_handoff(out,guard=lambda:None,_activate_preparer=enable_preparer)
+    assert target.read_bytes()==old and not (base/'thermal-native-geometry-prepare.service').exists()
+    assert calls.count(('daemon-reload',))==2 and all(value=='active' for value in current.values())
+    assert undone==([{'owned':'lease'}] if enable_preparer else [])
+    with pytest.raises(ValueError):history.historical_stage_record(Path('/historical'),'a'*64)
+
+
 def test_installs_reloads_verifies_and_restores_original_schedules(tmp_path,monkeypatch):
     module,out,base,family,previous,calls,current=fixture(tmp_path,monkeypatch)
     result=module._reload_handoff(out,guard=lambda:None)
