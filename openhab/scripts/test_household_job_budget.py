@@ -17,6 +17,30 @@ def test_idle_job_receives_preferred_budget_when_host_and_pool_have_room():
     assert admission()==2*GiB
 
 
+def test_parent_leaves_child_minimum_even_after_growing_to_full_cap():
+    from household_job_budget import AdmissionDeferred,admit_memory
+    with pytest.raises(AdmissionDeferred):
+        admission(available_bytes=3*GiB,jobs={'parent':{'used_bytes':2*GiB,'limit_bytes':2*GiB}})
+    parent=admission(available_bytes=5*GiB,minimum_bytes=512*MiB,child_minimum_bytes=256*MiB)
+    assert parent==896*MiB
+    child=admit_memory(available_bytes=5*GiB-parent,pool_limit_bytes=6*GiB,pool_used_bytes=parent,
+        jobs={'parent':{'used_bytes':parent,'limit_bytes':parent}},minimum_bytes=256*MiB,
+        preferred_bytes=256*MiB,reserve_bytes=3*GiB)
+    assert child==256*MiB
+
+
+def test_planned_child_does_not_lower_parent_minimum_or_overcommit_pool():
+    from household_job_budget import AdmissionDeferred
+    with pytest.raises(AdmissionDeferred):
+        admission(available_bytes=3*GiB+1279*MiB,minimum_bytes=512*MiB,child_minimum_bytes=256*MiB)
+    assert admission(available_bytes=16*GiB,pool_used_bytes=4*GiB,child_minimum_bytes=256*MiB)==1792*MiB
+
+
+@pytest.mark.parametrize('value',[-1,True,1.5])
+def test_unknown_planned_child_budget_refused(value):
+    with pytest.raises(ValueError):admission(child_minimum_bytes=value)
+
+
 def test_outstanding_sibling_growth_is_reserved_before_new_job():
     # Four GiB available includes the sibling's present one GiB usage.
     # Another one GiB is already promised to it, leaving nothing above reserve.

@@ -503,3 +503,39 @@ be fixed and qualified. Do not raise caps, remove reserves, silently lower child
 minima or reset activation retries. Normal learner execution and full thermal
 publication remain open requirements; no production data or model changed in
 these diagnostic probes.
+
+## Conservative planned-child admission repair
+
+The job launcher now accepts an optional `--child-minimum-mib` requirement.
+Without it, allocation is unchanged. With it, the pool calculation leaves the
+child minimum unallocated and the host calculation budgets both the parent's
+full possible growth and its committed cap before leaving the child minimum.
+The parent minimum is never lowered, neither cap can grow beyond the original
+request, and the host reserve remains unchanged. This is conservative planning,
+not a lease: sibling growth or new jobs can still cause a legitimate deferral.
+The fixed collection profile cannot itself request extra child headroom.
+
+The canonical six-hourly service template declares a 256 MiB child requirement
+alongside its unchanged 512–2048 MiB parent range. Collection exit 75 now raises
+the typed admission deferral; normal learner CLI results preserve it as
+`daily_native_refresh_deferred`, exit 75, with a fixed reason and no private
+worker text. Other worker failures and explicit activation error paths retain
+their existing failure behavior. No activation attempt budget is reset.
+
+All 85 budget, launcher, worker-admission and learner regressions passed in
+3.75 seconds under original test limits. Tests cover a parent growing to its
+entire cap before child admission, pool commitment accounting, parent minimum
+refusal, malformed hints, unchanged default allocation, and retained CLI
+deferral output.
+
+`PLANNED_CHILD_ADMISSION_PROBE.json` records a no-data parent/child run under the
+same original learner and collection limits: the child was admitted and exited
+zero. It executed no acquisition, fitting or production writes. This qualifies
+the resource path, not model fitting or all contention conditions.
+
+The repair is not deployed. The next immutable rollout must preserve original
+service limits and add the child requirement to the **effective installed**
+learner command, not merely change its source checkout or template. Verify the
+next normal scheduled workflow and retain any legitimate deferral separately
+from model/activation failure. Thermal numerical unavailability remains a
+separate unresolved issue.

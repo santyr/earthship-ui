@@ -2667,3 +2667,8 @@ Scope, exact evidence and remaining gates:
 - [ ] Fix and qualify phase/child budget coordination and bounded deferred-worker
   reporting; diagnose unavailable thermal numerical preparation and verify the
   next normal learner run without manual fitting or retry resets.
+- [x] Add conservative planned-child headroom to job admission and the canonical
+  learner template, preserving caps/reserves/minima and default behavior. Retain
+  collection exit 75 as normal learner deferral. Pass 85 regressions and a no-data
+  parent/child probe under original budgets. Immutable deployment, effective
+  installed child flag and normal scheduled capture/fitting verification remain open.
