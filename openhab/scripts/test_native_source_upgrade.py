@@ -3,6 +3,24 @@ import pytest
 from household_native_source_upgrade import verify_same_model
 
 
+def test_common_capture_accepts_only_matching_effective_writer_revision():
+    from household_native_source_upgrade import verify_common_writer_revision
+    command='{ path=/python ; argv[]=/python worker --shared-common-prepare --shared-independent-capture --shared-state-revision '+'a'*40+' ; }'
+    assert verify_common_writer_revision(common_capture={'path':'/retained/config'},code_revision='a'*40,
+        writer_state={'ExecStart':command}) is None
+    for wrong in (command.replace('a'*40,'b'*40),command+' --shared-state-revision '+'a'*40,
+                  command+' --shared-state-revision='+'b'*40,
+                  command.replace('--shared-common-prepare','--shared-common-prepare-disabled'),
+                  command.replace('--shared-independent-capture',''),'',None):
+        with pytest.raises(ValueError):verify_common_writer_revision(common_capture={'path':'/retained/config'},
+            code_revision='a'*40,writer_state={'ExecStart':wrong})
+
+
+def test_legacy_source_upgrade_does_not_require_a_common_writer():
+    from household_native_source_upgrade import verify_common_writer_revision
+    assert verify_common_writer_revision(common_capture=None,code_revision=None,writer_state=None) is None
+
+
 def original():
     return dict(artifact_sha256='a'*64,runtime_sha256='b'*64,
         protected_runtime_sources={'model.py':'c'*64},native_runtime_sources={'native.py':'d'*64},

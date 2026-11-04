@@ -2612,6 +2612,11 @@ Scope, exact evidence and remaining gates:
   distinction between matched report count and newly matured outcomes.
 - [ ] Enforce paired common-capture/writer revision consistency during native
   source upgrade and add a regression preventing unpaired source activation.
+- [x] Implement the source-only upgrade pairing check before qualification and
+  final family selection. Pass 38 source-upgrade tests and read-only checks
+  accepting the effective aligned writer and refusing its saved old override.
+  Package/deploy the guard and cover other transition entry points before
+  closing the enforcement task.
 - [x] Verify post-alignment natural numerical recovery: the 02:20 forecast
   published with original 02:35 expiry, whole-root confirmation and validated
   retained preparation; thermal artifact remains unchanged. No cold numerical

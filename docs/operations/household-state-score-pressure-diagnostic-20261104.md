@@ -269,3 +269,24 @@ This proves post-alignment natural numerical publication and retained
 preparation/confirmation correspondence. The verifier did not execute a cold
 numerical replay, and this single cycle does not prove sustained performance
 or close the full shared-state plan.
+
+## Source-upgrade pairing guard
+
+The source-only upgrade path now checks the effective installed common-capture
+writer before qualification and again immediately before selecting the new
+family. Common capture requires both preparation/capture flags and exactly one
+writer revision matching the proposed stage's code revision. Missing, duplicate,
+different and equals-style overriding revision arguments refuse selection.
+Legacy upgrades without common capture retain their existing behavior.
+
+All 38 source-upgrade tests passed in 0.60 seconds under existing test limits.
+The read-only `check-pairing-guard.py` additionally accepted the actual aligned
+writer and refused the saved pre-repair override. It verified the effective
+command remained unchanged; `PAIRING_GUARD_READONLY_CHECK.json` retains its hash.
+
+The guard is source-only and not deployed. The authorized paired procedure must
+prepare the writer consistently before source activation, keep its trigger
+paused across the handoff and restore both sides on failure. This check does not
+replace that transaction. Qualification of the next immutable package, inclusion
+in selected source activation, and equivalent coverage for other model/family
+transition entry points remain open.
