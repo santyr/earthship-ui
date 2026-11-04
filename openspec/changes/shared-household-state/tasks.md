@@ -3321,3 +3321,16 @@ The 241 affected and 241 closed-copy checks, byte-identical dated 753-row
 binding and final closed PostgreSQL/engine probe qualify this scoped bridge.
 Complete current roots, lifetime/authority admission, deployment, operational
 collection and all remaining original lifecycle/full-plan gates stay open.
+
+
+## Closed scalar configuration records
+
+- [x] Add bounded non-executing constant-record property proofs only for closed scalar records; refuse writes, escapes, aliases, dynamic keys/scope, accessors, methods and unsupported constructors.
+- [x] Verify the full analyzer method suite and reanalyze the same pinned installed-source capture; retain every unresolved operation and loaded-runtime/service/retirement boundary.
+
+See `docs/operations/household-state-consumer-inventory-20261104.md`.
+All 50 method checks pass. The same 39 pinned sources account for 100 of the
+164 original dynamic records, leaving 64 original records and 76 expanded
+diagnostics unresolved. This source inventory does not change actual owners,
+qualify runtime loading, migrate consumers or retire any producer. Every
+remaining original full-plan requirement stays open.

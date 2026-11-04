@@ -185,3 +185,80 @@ test('one spread caller prevents a false closed set from other literal callers',
  const r=await analyze(`function read(ignored,name){items.getItem(name);}read('','A');read(...event.args,'B');`);
  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
 });
+test('closed scalar record properties retain key and declaration proofs',async()=>{
+ const r=await analyze(`const CFG={item:'A',enabled:true,limit:5};if(CFG.enabled)items.getItem(CFG.item).state;`);
+ assert.deepEqual(targets(r),['A']);assert.equal(r.unresolved.length,0);
+ const proof=r.operations.find(x=>x.operation==='lookup');
+ assert.equal(proof.resolution,'closed_record_property');assert.equal(proof.bindings[0].name,'CFG');
+ assert.equal(proof.bindings[0].property,'item');assert.equal(proof.bindings[0].role,'closed_record_property');
+});
+test('closed record properties support scalar aliases templates and Item receivers',async()=>{
+ const r=await analyze("const PREFIX='BMS_';const CFG={name:`${PREFIX}SOC`};const I=CFG['name'];const item=items.getItem(I);item.postUpdate('B');");
+ assert.deepEqual(targets(r),['BMS_SOC']);assert.equal(r.unresolved.length,0);
+ assert(r.operations.find(x=>x.operation==='postUpdate').bindings.some(x=>x.property==='name'));
+});
+test('closed record declarations retain lexical shadowing',async()=>{
+ const r=await analyze(`const CFG={item:'Outer'};{const CFG={item:'Inner'};items.getItem(CFG.item);}items.getItem(CFG.item);`);
+ assert.deepEqual(targets(r),['Inner','Outer']);assert.equal(r.unresolved.length,0);
+});
+test('closed helper parameters in scalar record values preserve caller correlation',async()=>{
+ const r=await analyze(`function read(a,b){const CFG={a,b};items.getItem(CFG.a+CFG.b);}read('A','');read('','B');`);
+ assert.deepEqual(targets(r),['A','B']);assert.equal(r.unresolved.length,0);
+ assert.equal(r.operations.filter(x=>x.operation==='lookup').length,2);
+});
+test('every record mutation form prevents a closed property proof',async()=>{
+ for(const mutation of ["CFG.item='B';",'CFG.item++;',"delete CFG.item;","[CFG.item]=['B'];",'for(CFG.item of values){}',"Object.assign(CFG,{item:'B'});"]){
+  const r=await analyze(`const CFG={item:'A'};${mutation}items.getItem(CFG.item);`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+test('record aliases exports and escapes cannot become closed proofs',async()=>{
+ for(const escape of ['const alias=CFG;', 'register(CFG);','globalThis.cfg=CFG;','JSON.stringify(CFG);','const box={CFG};','const copy={...CFG};','export {CFG};']){
+  const r=await analyze(`const CFG={item:'A'};${escape}items.getItem(CFG.item);`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+ const exported=await analyze(`export const CFG={item:'A'};items.getItem(CFG.item);`);
+ assert.deepEqual(targets(exported),[]);assert.equal(exported.unresolved.length,1);
+});
+test('record method calls including tags cannot expose a mutable receiver',async()=>{
+ for(const call of ['CFG.item();','new CFG.item();','CFG.item`text`;']){
+  const r=await analyze(`const CFG={item:'A'};${call}items.getItem(CFG.item);`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+test('dynamic and inherited property reads do not qualify an otherwise literal record',async()=>{
+ for(const read of ['CFG[event.key];','CFG.toString;','CFG.__proto__;']){
+  const r=await analyze(`const CFG={item:'A'};${read}items.getItem(CFG.item);`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+test('unsupported record shapes and duplicate or prototype keys remain unresolved',async()=>{
+ for(const record of ["{get item(){return 'A'}}","{item(){return 'A'}}","{...other,item:'A'}","{[key]:'A'}","{item:'A',item:'B'}","{__proto__:'A',item:'A'}","{item:'A',nested:{}}","factory()"]){
+  const r=await analyze(`const CFG=${record};items.getItem(CFG.item);`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+test('mutable record bindings and property aliases stay unresolved',async()=>{
+ for(const declaration of ["let CFG={item:'A'};","var CFG={item:'A'};","const box={item:'A'};const CFG=box;"]){
+  const r=await analyze(declaration+'items.getItem(CFG.item);');
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+test('record cycles unknown scalar values and oversize records stay unresolved',async()=>{
+ for(const source of ["const CFG={item:CFG.item};","const CFG={item:event.item};",'const CFG={'+Array.from({length:65},(_,i)=>`k${i}:'A'`).join(',')+'};']){
+  const r=await analyze(source+'items.getItem(CFG.item);');
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+test('dynamic scope prevents closure of mutable object literals',async()=>{
+ for(const dynamic of ["eval('unknown');","globalThis.eval('unknown');","Function('unknown');"]){
+  const r=await analyze(`const CFG={item:'A'};${dynamic}items.getItem(CFG.item);`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+test('numeric configuration arithmetic does not hide independent string Item properties',async()=>{
+ const r=await analyze(`const CFG={item:'A',gap:60*1000,low:-1,enabled:!false};if(CFG.enabled)items.getItem(CFG.item);`);
+ assert.deepEqual(targets(r),['A']);assert.equal(r.unresolved.length,0);
+ const numeric=await analyze(`const CFG={item:60*1000};items.getItem(CFG.item);`);
+ assert.deepEqual(targets(numeric),[]);assert.equal(numeric.unresolved.length,1);
+});

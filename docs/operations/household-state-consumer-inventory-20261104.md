@@ -160,3 +160,44 @@ Thus this is a method-correctness repair, not additional consumer migration.
 Private red/green logs, exact replay script and final report are in
 `artifacts/shared-consumer-spread-20261104.local/`. The target source was never
 executed; no installed rule, Item, device, service or retirement policy changed.
+
+
+## Closed scalar configuration records
+
+The analyzer now follows an own string property of a lexical constant object
+only after checking every captured reference to that object. The object must
+have a bounded flat data shape, unique static keys and scalar initializer
+expressions. Mutation, deletion, aliasing, export, passing the object elsewhere,
+unknown/inherited/computed-key access and method/constructor/tag calls prevent
+the proof. Accessors, spread, duplicate/prototype keys, nested objects and unknown
+factories remain unsupported. Dynamic evaluation scope also prevents closure.
+This is a closed captured-source proof; loaded objects, reflection and external
+module behavior remain separate inventory requirements.
+
+Numeric timing/Boolean expressions may coexist with string Item properties;
+they are recognized structurally and never evaluated. Numeric expressions do
+not become Item-name strings. Property proofs retain the record, key,
+declaration scope and original scalar/helper caller chain. Item receiver aliases
+retain those same proofs, and existing caller correlation prevents values from
+different helper invocations from manufacturing a target.
+
+The first 49-check suite passes 45 and fails four against the prior analyzer.
+The initial implementation passes all 49 and resolves two additional original
+operations. Inspection of the actual remaining configuration shapes then found
+numeric multiplication in timing fields. Its added check first fails, and the
+final complete method suite passes all **50** tests. The final same-originals
+run resolves **100 of 164** original dynamic operation records: ten additional
+records across `hex_schneider_safety` (two) and `hex_southoutlet_cycle` (eight).
+**64 original records remain unresolved**, with 76 expanded unresolved
+diagnostics. All resolved targets exist in the captured Item registry.
+
+Private evidence is retained in
+`artifacts/shared-consumer-records-20261104.local/`: original red/final logs,
+sanitized expression/record-shape inventories, both retained-source reports,
+exact replay scripts and qualification. The final report is
+`RETAINED_BINDING_FINAL_V2.json`; earlier method results remain separate.
+All 39 source hashes and the same four original capture references were
+verified. No captured target source was executed and no installed rule, Item,
+owner, device, model or resource limit changed. These hardware/measurement
+owners remain intact. Full dynamic, loaded-module, service/API, consumer
+migration and retirement acceptance remain open.

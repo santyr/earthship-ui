@@ -37,7 +37,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
   const installed = new Set(itemNames);
   const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true,
     allowReturnOutsideFunction: true });
-  const scopes = new WeakMap(), parents = new WeakMap(), functions = [];
+  const scopes = new WeakMap(), parents = new WeakMap(), functions = [], records = [];
   let count = 0, resolutions = 0;
   function resolutionStep() {
     if (++resolutions > 200000) throw new RangeError('Bounded binding resolution required');
@@ -47,6 +47,32 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
   const bindUnknown = (scope, pattern) => {
     for (const name of identifiers(pattern)) scope.bindings.set(name, UNKNOWN);
   };
+  function scalarExpression(node, depth = 0) {
+    if (!node || depth > 32) return false;
+    if (node.type === 'Literal') return node.value === null
+      || ['string','number','boolean'].includes(typeof node.value);
+    if (node.type === 'Identifier') return true;
+    if (node.type === 'MemberExpression') return node.object.type === 'Identifier' && member(node) !== null;
+    if (node.type === 'BinaryExpression' && ['+','-','*','/','%','**','<<','>>','>>>','|','&','^'].includes(node.operator)) {
+      return scalarExpression(node.left, depth + 1) && scalarExpression(node.right, depth + 1);
+    }
+    if (node.type === 'UnaryExpression' && ['+','-','!','~','typeof','void'].includes(node.operator)) {
+      return scalarExpression(node.argument, depth + 1);
+    }
+    return node.type === 'TemplateLiteral' && node.expressions.every(x => scalarExpression(x, depth + 1));
+  }
+  function scalarRecord(expression) {
+    if (expression?.type !== 'ObjectExpression' || expression.properties.length > 64) return null;
+    const fields = new Map();
+    for (const property of expression.properties) {
+      const key = property.key?.type === 'Identifier' ? property.key.name : literal(property.key);
+      if (property.type !== 'Property' || property.computed || property.method || property.kind !== 'init'
+        || key === null || key === '__proto__' || key.length > 256 || fields.has(key)
+        || !scalarExpression(property.value)) return null;
+      fields.set(key, property.value);
+    }
+    return fields;
+  }
   // Build every declaration first, so hoisted vars and parameters cannot be
   // mistaken for an outer const. Mutable bindings deliberately stay unknown.
   function bind(node, parent) {
@@ -83,8 +109,13 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       for (const declaration of node.declarations) {
         bindUnknown(target, declaration.id);
         if (node.kind === 'const' && declaration.id.type === 'Identifier') {
-          target.bindings.set(declaration.id.name, { expression: declaration.init, scope,
-            name: declaration.id.name, line: declaration.loc.start.line, scopeType: scope.type });
+          const binding = { expression: declaration.init, scope, declaration: node,
+            name: declaration.id.name, line: declaration.loc.start.line, scopeType: scope.type };
+          const fields = scalarRecord(declaration.init);
+          if (fields) {
+            Object.assign(binding, { record_fields: fields, record_closed: true }); records.push(binding);
+          }
+          target.bindings.set(declaration.id.name, binding);
         }
       }
     }
@@ -141,12 +172,24 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
         else binding.closed = false;
       }
       if (binding?.kind === 'parameter' && written(node)) binding.mutable = true;
+      if (binding?.record_fields) {
+        let use = parents.get(parent);
+        while (use?.type === 'ChainExpression') use = parents.get(use);
+        if (parent.type !== 'MemberExpression' || parent.object !== node
+          || !binding.record_fields.has(member(parent)) || written(parent)
+          || use?.type === 'UnaryExpression' && use.operator === 'delete'
+          || ['CallExpression','NewExpression'].includes(use?.type) && use.callee === parent
+          || use?.type === 'TaggedTemplateExpression' && use.tag === parent) binding.record_closed = false;
+      }
     }
     for (const child of children(node)) callers(child);
   }
   callers(tree);
   for (const fn of functions) {
     if (dynamicScope || parents.get(fn.node)?.type.startsWith('Export') || fn.callers.length > 64) fn.closed = false;
+  }
+  for (const record of records) {
+    if (dynamicScope || parents.get(record.declaration)?.type.startsWith('Export')) record.record_closed = false;
   }
 
   const value = text => ({ value: text, bindings: [], contexts: new Map() });
@@ -194,6 +237,13 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       const next = resolve(binding.expression, binding.scope, new Set([...seen, binding]), depth + 1);
       return next && next.map(target => ({ ...target, bindings: [{ name: binding.name,
         line: binding.line, scopeType: binding.scopeType }, ...target.bindings] }));
+    }
+    if (node.type === 'MemberExpression' && node.object.type === 'Identifier') {
+      const binding = bindingFor(node.object, scope), property = member(node);
+      if (!binding?.record_closed || !binding.record_fields.has(property) || seen.has(binding)) return null;
+      const next = resolve(binding.record_fields.get(property), binding.scope, new Set([...seen, binding]), depth + 1);
+      return next && next.map(target => ({ ...target, bindings: [{ name: binding.name, property,
+        line: binding.line, scopeType: binding.scopeType, role: 'closed_record_property' }, ...target.bindings] }));
     }
     if (node.type === 'BinaryExpression' && node.operator === '+') {
       const a = resolve(node.left, scope, seen, depth + 1);
@@ -247,7 +297,8 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     }
     for (const item of target) operations.push({ operation, item: item.value, line: node.loc.start.line,
       installed: installed.has(item.value), resolution: item.bindings.some(x => x.role === 'closed_helper_parameter')
-        ? 'closed_helper_calls' : item.bindings.length ? 'lexical_const' : 'literal',
+        ? 'closed_helper_calls' : item.bindings.some(x => x.role === 'closed_record_property')
+          ? 'closed_record_property' : item.bindings.length ? 'lexical_const' : 'literal',
       bindings: item.bindings });
   }
   function inspect(node) {
