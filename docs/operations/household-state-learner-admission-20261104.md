@@ -62,3 +62,17 @@ Private evidence is in `artifacts/shared-learner-admission-20261104.local/`:
 `LAUNCHER_ACTIVATION.json` and `PRE_CHANGE_AUTOMATIC_RETRIES.json`.
 The original automatic retry is being observed separately. Successful normal
 admission/training and all full-plan acceptance gates remain unproven.
+
+
+## Original retry disposition
+
+At 14:35 UTC systemd reached the preserved three-start limit in its original
+three-hour window. Its journal says the start request repeated too quickly;
+the main execution timestamps and invocation remain those of the 14:20 refusal.
+The new launcher did not start, so this is neither a bounded-wait failure nor
+an admitted fit. The observer's original deadline expired without a new
+invocation; that observer is terminal and must not be restarted as a retry.
+`NORMAL_RETRY_NOT_STARTED.json` and its original journal retain the distinction.
+No start-limit reset, failure-counter reset, manual service start or scheduling
+change was made. The unchanged next regular learner timer is **19:50 UTC**.
+Successful normal admission/training remains open, along with the full plan.

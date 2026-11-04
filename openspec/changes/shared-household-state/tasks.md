@@ -3097,3 +3097,14 @@ descendant below; its original refusal/recovery evidence remains retained.
   exact 14:35 restart and original model. No service manually started/restarted.
 - [ ] Observe actual original automatic retry, admitted execution, model/fit
   disposition and serving continuity; keep every full-plan acceptance gate open.
+
+
+- [x] Verify original 14:35 retry was blocked by unchanged systemd three-start/
+  three-hour limit before launcher execution; retain terminal observer/journal
+  without fit/wait credit or resets. Next regular timer remains 19:50 UTC.
+- [x] Refresh installed rule/Item originals (44/467); capture all eleven actual
+  installed JS files including ten opaque REST callback declarations. Parse
+  38 JS sources with an audit-method fixture and no target-code execution.
+- [ ] Resolve 164 dynamic Item operations, the inline DSL source, and remaining
+  service/HTTP/analytic consumers before claiming complete inventory/retirement.
+  Normal admitted training and all other original plan gates remain open.
