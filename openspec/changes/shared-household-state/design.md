@@ -194,3 +194,15 @@ bound. An immutable-source change or a guard failure during final custody refuse
 preparation. A failed private readback remains diagnostic evidence and never
 serves as installation approval. The original dated history proof and any derived
 current-index proof remain distinct immutable artifacts.
+
+
+### Installation reuses verified history custody
+
+Handoff verification can internally return its exact verified history metadata
+checkpoint to the file transaction. It captures custody immediately after the
+full assessment and pins an independent original proof reference; each write
+still checks proof bytes and all captured file/directory identities. This avoids
+an immediately repeated full scan, without caching eligibility across mutations,
+changing the serialized handoff, widening clocks or weakening final cold checks.
+Proofs supplied without omitted rows still receive full revalidation. Original
+caller epoch, geometry, model, family, paired-writer and rollback checks remain.

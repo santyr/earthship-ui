@@ -377,3 +377,45 @@ Evidence: `TOPOLOGY_SOURCE_REVIEW.json`, `TOPOLOGY.log`,
 this full-process zero-event result rather than the weaker standalone history
 preview. Its new unreserved waiter requires all original participants idle and
 enough lead for the unchanged paired lifecycle; no resource ceiling changed.
+
+## Cache fix held; installation reached the original geometry cutoff
+
+The actual 36e168c activation reached file installation and stayed below
+**258,842,624 bytes**, with zero memory/task limit events. It then refused at the
+original issue-minus-35-second geometry cutoff during an `unchanged()` family
+check after a file write. No deadline or pressure guard changed. The file
+transaction undid its partial replacements; source selection remained `264805d`.
+
+At **2026-11-04T09:38:44.969418Z**, readback verified original selection/deployment,
+exact old writer bytes, publication path and all three timers active, external
+owner `8aac94f37c7242ab85d1e5afdec797cb` restored/terminal, and original
+config/retry/resource/learner/full-owner bytes. Evidence is the v4 `PAIRED.log`,
+`PAIRED_RESOURCE_AFTER.json`, `PAIRED_FAILURE.json`, original staged failure trace,
+and `ACTIVATION_FAILURE_RECOVERY_VERIFICATION.json`. This establishes the cache
+fix's actual resource behavior; it is not a successful deployment.
+
+Inspection and a failing real-fixture count exposed two full history scans in
+one file-install transaction: handoff verification had already revalidated the
+proof, then installation repeated the same assessment to create its metadata
+guard. The new internal `verify_installation` API returns that already verified
+record and a continuous custody check. The check is captured immediately after
+full validation, binds an independent copy of the original proof reference, and
+checks proof bytes plus all original dependency/directory metadata before each
+write. The unchanged caller retains epoch, geometry, model, family, writer,
+rollback and final cold checks. A supplied proof still gets a full scan when no
+history row is omitted. The public serialized handoff schema is unchanged.
+
+Signed source `76f0e67` implements this optimization. Five regressions first
+failed (including the duplicate scan); installation/file/rollback checks then
+passed **36 in 60.27 seconds**. The final custody/handoff group passed **31 in
+41.20 seconds**, including refusal if returned-record mutation tries to rebind
+the proof. The remaining source/serving-upgrade and refresher group passed
+**75 in 48.08 seconds**. Binding changes, directory additions, deletion,
+superseded obligations, and proof-byte drift remain refused before/during writes.
+Evidence: `INSTALL_HISTORY_CUSTODY_RED.xml`, `INSTALL_HISTORY_CUSTODY_GREEN.xml`,
+`INSTALL_HISTORY_CUSTODY_FINAL.xml`, `INSTALL_HISTORY_UPGRADE_COMPATIBILITY.xml`.
+
+This is source qualification. It removes one redundant complete scan per file
+transaction, not all scans across activation. New packaging, full-process timing
+qualification, guarded installation and natural publication remain required;
+all original cutoffs and full-plan gates stay in force.

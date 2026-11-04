@@ -2901,3 +2901,13 @@ Scope, exact evidence and remaining gates:
 - [ ] Select 36e168c through the actual guarded paired lifecycle and verify
   restored owner/timers, idle learner/control bindings, and fresh natural thermal
   publication; preserve every remaining full-plan requirement.
+
+- [x] Verify actual 36e168c activation's resource correction (258.9 MB, zero limit
+  events), preserve original geometry-cutoff refusal, and prove complete previous
+  selection/writer/owner/timer/config/retry/resource recovery.
+- [x] Reproduce duplicate full history scanning during file installation; return
+  verified continuous custody instead. Pass installation/rollback (36), final
+  custody/handoff (31), and remaining upgrade/refresher (75) checks while retaining
+  proof/dependency drift refusal, every original guard and serialized schema.
+- [ ] Qualify and deploy the custody optimization; current selected source remains
+  264805d and the complete shared-state plan remains open.
