@@ -225,3 +225,59 @@ outcomes. Neither service success nor refreshed report time establishes model
 accuracy or complete feedback. The report is retained as
 `NATURAL_CURRENT_SCORE_0801.json`. Real filtered preflight and guarded activation
 remain separate pending gates for this package.
+
+## Real filtered preflight and pressure qualification
+
+The scoped real filtered-history preview completed in **60.28 seconds** and the
+original eight-step/two-cold-pass family benchmark completed in **21.15 seconds**
+within one original 90-second/512 MiB/24-task managed job. Both reports match
+retained originals; the staging proof remains unchanged and each refresh writes
+a distinct derived proof. The combined job reached the 512 MiB ceiling and
+recorded **6,150 memory.max events**, without OOM or task-limit events. This is
+a successful custody rehearsal, **not a zero-pressure activation qualification**.
+
+Inspection confirmed the unchanged `PublicationHeadroom` used by activation
+refuses any new worker `max`, `oom` or `oom_kill` event. A separate private
+rehearsal therefore used that same `RamGuard`, the original 80-second preparation
+and 90-second kernel bounds, and a bounded 64-sample own-cgroup ring. It completed
+in **51.72 seconds**, peak **381,001,728 bytes**, with zero memory/task limit
+events. Retained samples show up to 101,912,576 anonymous bytes and 271,855,616
+file-backed bytes; they describe this invocation, not the unsampled earlier
+peak. No guard was relaxed and no ceiling increased.
+
+Evidence: `PRIVATE_HANDOFF_PREVIEW.json`, `REAL_FAMILY_SCOPE_BENCHMARK.json`,
+`PRIVATE_HANDOFF_PRESSURE_PREVIEW.json`, and
+`PRIVATE_HANDOFF_PRESSURE_SAMPLES.json`. The first combined job remains retained.
+Only after the production-pressure rehearsal passed did the attended source-only
+paired activation begin through the existing original 512 MiB/600-second
+lifecycle. Installation and natural publication are separate pending results.
+
+## Actual activation refusal and verified recovery
+
+The attended paired attempt reached the original quiet window, drained the
+writer, prepared its paired definition and started the existing external owner
+`b86d88f2f0634190ac3b7b32ce09baba`. The staged child completed geometry preparation
+and entered history-proof refresh. The **unchanged parent pressure guard** then
+refused the job after **25 new memory.max events** at the original **536,870,912
+byte** ceiling. No OOM or task-limit event occurred. The child was cancelled
+while decoding an original auxiliary outcome in `Inventory.read`; no handoff
+package or source activation result was completed. This is not a successful
+activation, despite the separately successful private pressure rehearsal.
+
+At **2026-11-04T08:33:59.329420Z**, actual readback verified selection `264805d`
+and deployment `57ebf44d420115c96a7af6120a9afa39acd4206518a902f5abc68572ce0cd23a`,
+exact original writer bytes, active publication path, external owner restored
+and MainPID zero, unchanged learner/full-owner definitions and original
+config/retry/resource bytes. All three forecast/score/preparer timers are active.
+No model changed and no manual learner start occurred. Evidence:
+`PAIRED.log`, `PAIRED_RESOURCE_AFTER.json`, `PAIRED_FAILURE.json`, and
+`ACTIVATION_FAILURE_RECOVERY_VERIFICATION.json`.
+
+The observed failure is the combined geometry-plus-history process footprint;
+the contribution of retained Python objects versus file cache still needs
+measurement. The earlier standalone private preview lacks the model/geometry
+preparation phase and cannot qualify that combined footprint. No further
+activation should be attempted merely because another standalone rehearsal
+passes. Diagnose the full preparation path under the original ceiling and guard,
+then qualify a concrete correction. The source package, failure and recovery
+receipts remain retained; the complete shared-state plan is still open.

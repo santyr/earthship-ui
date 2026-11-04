@@ -2861,3 +2861,14 @@ Scope, exact evidence and remaining gates:
   verify actual runtime owners, paired writer and original invariants.
 - [ ] Complete real filtered preflight and guarded activation for 6eb3f00; verify
   natural later-temperature capture and full thermal handoff before expiry.
+
+- [x] Complete the actual scoped private preview (60.28 seconds), family/cold
+  benchmark (21.15 seconds), and separate production-pressure rehearsal (51.72
+  seconds, 381 MB peak, zero limit events); retain combined-job limit events.
+- [x] Attempt guarded paired activation and preserve the actual pressure refusal
+  during post-geometry history refresh (25 memory.max events; no OOM). Verify old
+  selection/writer restored, path/timers active, external owner terminal/restored,
+  original config/retry/resource/entrypoint bytes preserved.
+- [ ] Diagnose and correct the full geometry-plus-history process footprint under
+  original caps/guards; repeat actual guarded activation only after qualifying
+  that combined path. Standalone history rehearsal is insufficient.
