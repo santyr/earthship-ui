@@ -15,8 +15,8 @@ from .state_archive_catalog import revalidate, protected_plan
 from household_observation import _directory
 
 
-def bind_page(catalog, *, census_path, census_sha256, page_index, guard=lambda: None):
-    revalidate(catalog, guard=guard)
+def _bind_page(catalog, *, census_path, census_sha256, page_index, guard, replay, check_catalog):
+    if check_catalog: revalidate(catalog, guard=guard)
     path = Path(census_path)
     if not path.is_absolute() or path.resolve() != path:
         raise ValueError('literal census manifest required')
@@ -71,17 +71,82 @@ def bind_page(catalog, *, census_path, census_sha256, page_index, guard=lambda: 
         if indexed['schema'] != 'earthship-household-state/v1' or indexed['id'] != identity(dict(path=relative, bytes_sha256=indexed['bytes_sha256'])):
             raise ValueError('original catalog state identity required')
         node = files.add(original, indexed['bytes_sha256'], role='analytics_publication_state_parent', maximum=512*1024, private=True)
-        if node['signature'] != indexed['signature'] or analytics_projection(_json(files, original)) != p:
+        state = _json(files, original); forecast = state['forecast']
+        if (node['signature'] != indexed['signature'] or state['state_id'] != p['state_id']
+                or state['snapshot']['snapshot_id'] != p['snapshot_id']
+                or (None if forecast is None else forecast['bundle_id']) != p['bundle_id']
+                or (None if forecast is None else forecast['scenario_id']) != p['scenario_id']
+                or clock(state['published_at']) != clock(p['published_at'])):
+            raise ValueError('census original state parent differs')
+        if replay and analytics_projection(state) != p:
             raise ValueError('census projection differs from original state')
         resolved.append(dict(database_locator=locator, state_id=p['state_id'], state_node=indexed['id']))
-    files.verify(); revalidate(catalog, guard=guard)
+    files.verify()
+    if check_catalog: revalidate(catalog, guard=guard)
     result = dict(schema='earthship-analytics-census-page-binding/v1', catalog_id=catalog['catalog_id'],
         census_path=str(path), census_sha256=census_sha256, census_id=manifest['census_id'],
         census_rows=manifest['rows'], page_index=page_index, page_sha256=pins[page_index], resolved=resolved,
         roots={'analytics_publication':sorted({r['state_node'] for r in resolved})}, files=list(files.rows.values()),
         census_pages_complete=len(pins)==1, live_database_inventory_qualified=False, collection_authorized=False)
+    if not replay:
+        result['schema'] = 'earthship-analytics-census-reference-page/v1'
+        result['original_projection_replay_qualified'] = False
     result['binding_id'] = identity(result)
     return result
+
+
+def bind_page(catalog, *, census_path, census_sha256, page_index, guard=lambda: None):
+    return _bind_page(catalog, census_path=census_path, census_sha256=census_sha256,
+                      page_index=page_index, guard=guard, replay=True, check_catalog=True)
+
+
+def bind_census_roots(catalog, *, census_path, census_sha256, guard=lambda: None):
+    """Protect every referenced original in a nonempty census, without inference.
+
+    Numerical projection reproduction remains the strict bind_page operation.
+    Reference protection must not depend on numerical correctness of a consumer.
+    No archived result is trusted as a substitute for reading pinned originals.
+    """
+    revalidate(catalog, guard=guard)
+    first = _bind_page(catalog, census_path=census_path, census_sha256=census_sha256,
+                       page_index=0, guard=guard, replay=False, check_catalog=False)
+    pages=[]; roots=set(); previous=0; resolved=0
+    count=(first['census_rows']+PAGE_ROWS-1)//PAGE_ROWS
+    for i in range(count):
+        page=first if i==0 else _bind_page(catalog, census_path=census_path, census_sha256=census_sha256,
+                       page_index=i, guard=guard, replay=False, check_catalog=False)
+        for row in page['resolved']:
+            key=row['database_locator']['snapshot_id']
+            if key<=previous: raise ValueError('global census keys must increase across pages')
+            previous=key; resolved+=1
+        roots.update(page['roots']['analytics_publication'])
+        pages.append(page)
+    if resolved!=first['census_rows']: raise ValueError('complete census reference count required')
+    # Every original remains pinned even when publication moves between pages.
+    from .state_archive_catalog import signature
+    for page in pages:
+        for row in page['files']:
+            guard()
+            if signature(Path(row['path']))!=row['signature']:
+                raise ValueError('census original changed across pages')
+    revalidate(catalog, guard=guard)
+    result=dict(schema='earthship-analytics-census-root-binding/v1', catalog_id=catalog['catalog_id'],
+        census_path=str(census_path), census_sha256=census_sha256, census_id=first['census_id'],
+        census_rows=resolved, page_bindings=pages, roots={'analytics_publication':sorted(roots)},
+        census_pages_complete=True, original_projection_replay_qualified=False,
+        live_database_inventory_qualified=False, collection_authorized=False)
+    if len(canonical(result))>16*1024**2: raise ValueError('bounded census binding metadata required')
+    result['binding_id']=identity(result)
+    return result
+
+
+def protected_census_plan(catalog, binding, *, now, guard=lambda: None):
+    expected=bind_census_roots(catalog,census_path=binding['census_path'],census_sha256=binding['census_sha256'],guard=guard)
+    if canonical(expected)!=canonical(binding): raise ValueError('detached census root binding refused')
+    plan=protected_plan(catalog,now=now,consumer_roots=expected['roots'],guard=guard)
+    plan.update(analytics_census_binding_id=expected['binding_id'],original_projection_replay_qualified=False)
+    plan.pop('plan_id');plan['plan_id']=identity(plan)
+    return plan
 
 
 def protected_page_plan(catalog, binding, *, now, guard=lambda: None):

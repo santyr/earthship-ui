@@ -2434,3 +2434,13 @@ Scope, exact evidence and remaining gates:
   exceptions and process exits. Capture the actual 580-row census under a
   0.663-second lease and verify the deployed reader refuses during exclusion.
   This qualifies the coordination primitive, not a collector or all consumers.
+- [x] Implement full nonempty-census reference binding without conflating
+  reference protection with numerical replay. Pass 61 checks for complete page
+  coverage, original byte/parent custody, cross-page key uniqueness, detached
+  binding rejection and preserved strict numerical replay failure semantics.
+- [x] Bind all 580 frozen analytics references across 37 pages to a fresh
+  7,761-object catalog and reconstruct the protected plan in 6.76 seconds.
+  Then capture and bind all 582 current database references and reconstruct
+  their plan under one 6.748-second exclusive lease. All objects remain retained;
+  other consumers, lifetimes, numerical replay and actual collection/recovery
+  remain outside this qualification.

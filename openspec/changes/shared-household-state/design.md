@@ -107,3 +107,12 @@ reader holds a shared lock from acquisition through consumer registration, so
 its in-flight reference cannot cross this boundary. Released contexts convey no
 continuing lease. This covers the analytics acquisition protocol only; other
 owner locks/readers and full collection/recovery gates remain mandatory.
+
+Full analytics reference custody is separate from numerical projection replay.
+Collection must protect a named original even if a consumer's calculated values
+are wrong. The full-census binding checks every page, database key, original byte
+pin and state/snapshot/bundle/scenario identity against the catalog without
+recalculating forecast values; it explicitly cannot qualify numerical replay.
+The strict page replay remains available and continues refusing numerical
+disagreement. The protected planner reconstructs the full reference binding and
+rejects detached metadata; unknown lifetimes still retain every object.

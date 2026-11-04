@@ -89,3 +89,53 @@ Evidence: `catalog-binding-20261104T0006Z/{LIVE_CATALOG_V2.json,PAGE_BINDING.jso
 PAGE_PLAN.json,BINDING_VERIFICATION.json}` beneath the census evidence directory.
 This qualifies one actual page, not all 36 pages. Later pointer advancement
 requires fresh catalog validation; this dated successful check is not a lease.
+
+## Complete reference protection versus numerical replay
+
+The full-census path `bind_census_roots()` protects every original referenced by
+a nonempty database census. It verifies all pinned manifest/page bytes, global
+database-key ordering, row counts, projection identities/clocks, exact state,
+snapshot/bundle/scenario parent IDs, original state bytes and catalog signatures.
+It checks all original signatures again after the final page and revalidates the
+catalog. A missing page, changed original, duplicate key across pages or detached
+root list refuses the plan. Binding metadata remains bounded at 16 MiB.
+
+This path does not recalculate a projection's forecast values. A consumer with
+numerically incorrect values still references an original that must be protected
+from collection. Accordingly its result explicitly leaves
+`original_projection_replay_qualified` false. The existing strict `bind_page()`
+continues reproducing the entire projection, and its tests still reject a
+numerical discrepancy. Reference custody and numerical validity are separate
+claims; the full root plan cannot grant replay or collection authority.
+
+All 61 census, binding, inventory and coordination checks passed in 2.74 seconds.
+The new tests prove cross-page coverage and duplicate refusal, rejection of a
+detached complete binding, and protection of the original despite a numerical
+discrepancy that the strict replay path rejects. No source validation, original
+byte check, resource limit, or unknown-lifetime protection was removed.
+
+At 00:27:39 UTC a fresh quiet-window catalog captured 7,761 objects /
+1,196,016,995 bytes in 74.42 seconds. It preserved 26,315 required dependency
+edges and 1,770 historical links. At 00:27:47 UTC every reference in the frozen
+580-row census resolved: 37 pages, 580 exact state roots, all 7,761 objects
+retained and zero collection candidates. Full binding plus independent protected
+plan reconstruction took 6.76 seconds in a separate bounded job. Catalog ID:
+`bb381af479a69d33ac81f0f0de4f483781c3cde809547fa77e308ca646927c8b`.
+
+The complete path was then exercised inside `analytics_collection_view()`.
+After exclusive lock acquisition, a new database snapshot captured 582 rows.
+Every original reference bound to the fresh catalog and the protected planner
+reconstructed the binding before exclusion ended at 00:28:36 UTC. The lease
+lasted 6.748 seconds; all 7,761 objects remained retained. This establishes that
+the database references were current throughout this actual planning operation,
+not that the released census is indefinitely current. No object was collected.
+
+Evidence is under
+`artifacts/shared-analytics-census-20261104.local/full-binding-20261104/`,
+including the fresh catalog, `FULL_BINDING.json`, `FULL_PLAN.json`, and the
+separate `coordinated-20261104T002829Z/` census/binding/plan/verification. The latter
+census ID is
+`3e7671c8f433e61c37a09522b3d3881eb9f7bf267d35ac7f92506f30720aa4f3`.
+Numerical replay, other consumer coverage, lifecycle policy and filesystem
+collection/recovery remain separately unqualified. No service source, timer,
+resource limit, fitted model or equipment authority changed in this check.

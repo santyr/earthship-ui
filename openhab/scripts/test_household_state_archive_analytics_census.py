@@ -67,3 +67,47 @@ def test_detached_or_incomplete_census_refused(census,damage):
 @pytest.mark.parametrize('index',[-1,True,2,None])
 def test_page_selection_is_explicit_and_bounded(census,index):
     with pytest.raises(ValueError):bind(census,index)
+
+
+from household.state_archive_analytics_census import bind_census_roots, protected_census_plan
+
+
+def all_roots(census):
+    catalog,path,_=census
+    return bind_census_roots(catalog,census_path=path,census_sha256=sha256(path.read_bytes()).hexdigest())
+
+
+def repin_page(census,index,change):
+    _,path,m=census;p=path.parent/('page-%04d.json'%index)
+    page=loads(p.read_bytes());change(page);raw=canonical(page);write(p,raw)
+    m['page_sha256'][index]=sha256(raw).hexdigest()
+    m['census_id']=identity({k:v for k,v in m.items() if k!='census_id'});write(path,canonical(m))
+
+
+def test_complete_reference_binding_and_plan_do_not_execute_projection_replay(census,monkeypatch):
+    import household.state_archive_analytics_census as module
+    monkeypatch.setattr(module,'analytics_projection',lambda *a:pytest.fail('numerical projection replay'))
+    b=all_roots(census)
+    assert b['census_rows']==17 and len(b['page_bindings'])==2 and b['census_pages_complete']
+    assert not b['original_projection_replay_qualified'] and not b['live_database_inventory_qualified']
+    plan=protected_census_plan(census[0],b,now=census[2]['snapshot_at'])
+    assert not plan['collection_candidates'] and not plan['original_projection_replay_qualified']
+    assert plan['analytics_census_binding_id']==b['binding_id']
+    b['roots']['analytics_publication']=[];b['binding_id']=identity({k:v for k,v in b.items() if k!='binding_id'})
+    with pytest.raises(ValueError):protected_census_plan(census[0],b,now=census[2]['snapshot_at'])
+
+
+def test_duplicate_key_across_pages_cannot_claim_complete_census(census):
+    repin_page(census,1,lambda p:p['rows'][0]['database_locator'].update(snapshot_id=1))
+    with pytest.raises(ValueError,match='across pages'):all_roots(census)
+
+
+def test_numerical_disagreement_still_protects_referenced_original_but_fails_replay(census):
+    def change(page):
+        row=page['rows'][0];p=loads(row['projection']);p['storage']['minimum']+=0.01
+        p['projection_id']=identity({k:v for k,v in p.items() if k!='projection_id'})
+        row.update(projection=canonical(p).decode(),projection_id=p['projection_id'],projection_wire_sha256=sha256(canonical(p)).hexdigest())
+    repin_page(census,0,change)
+    binding=all_roots(census)
+    assert binding['roots']['analytics_publication'] and not binding['original_projection_replay_qualified']
+    with pytest.raises(ValueError,match='projection differs'):bind(census)
