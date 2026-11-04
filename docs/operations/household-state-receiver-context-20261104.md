@@ -114,3 +114,35 @@ delta; `COLD_SOURCE.xml` is the clean-checkout receipt. Separate full cold
 profile/intake/original rechecks and package qualification remain pending.
 No fitted model, production source, service definition or timer was selected
 by creating this release worktree.
+
+
+## Prepared package and rollback qualification
+
+The clean release passed its complete cold profile/intake/preparation group
+(50 tests, 64.696 seconds) and original/replay group (17 tests, 39.624 seconds).
+The unselected package contains 588 source files, preserves all 63 historical
+selections and the incumbent, and retains the exact fitted model and original
+configuration. No history retirement proof or omitted rotation was needed.
+The reviewed component profile changes only its runtime source identity;
+weather, conditioning and fitted-model profile fields remain unchanged.
+Its real family was prepared in 38.60 seconds. Production remains on 8cf4fde.
+
+An isolated copy of actual retained history proves that the exact old 8cf4fde
+reader supports healthy index metadata and existing v1 appends, but refuses an
+index rebuild containing new v2 originals. The staged v2 reader recovers the
+same index while preserving every original file. Source rollback after v2
+production ingestion therefore requires the prepared old-writer configuration
+with only `--shared-history-store` withdrawn. The ledger stays retained for
+restoration with a v2-capable reader; ordinary old forecast operation remains
+available. No production rollback, ledger rebuild or source selection was
+performed by this qualification.
+
+Private package receipts are in
+`artifacts/shared-receiver-release-20261104.local/`: `STAGING_REPORT.json`,
+`RUNTIME_CONTEXT_REVIEW.json`, `FAMILY_REPORT.json`, `COLD_PROFILE.xml`,
+`COLD_ORIGINALS.xml`, `LEDGER_ROLLBACK_QUALIFICATION.json`,
+`PAIRED_WRITER_PLAN.json` and `ROLLBACK_WRITER_PLAN.json`.
+Sealed tests, full resident-controller rehearsal, guarded activation and
+natural ingestion remain distinct pending gates. All original limits,
+schedules, model identity, physical-clock semantics and full-plan acceptance
+requirements remain unchanged.

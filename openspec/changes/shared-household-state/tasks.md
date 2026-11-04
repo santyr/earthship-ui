@@ -3007,3 +3007,15 @@ descendant below; its original refusal/recovery evidence remains retained.
   exact eight-production/seven-test port, all other tracked content unchanged;
   pass 104 cold-source tests and 20 subtests (2.45 seconds). Keep source
   profile rebinding, full cold profile/original checks and deployment pending.
+
+
+- [x] Cold-package 9dc0a1d with all 63 historical selections and 588 sources;
+  preserve fitted model/configuration and review runtime-only profile rebinding.
+  Pass 50 complete cold profile/intake tests and 17 original/replay tests under
+  original independent 90-second limits; prepare the matching real family.
+- [x] Qualify old-reader v2 index-rebuild refusal on an isolated retained ledger;
+  verify new-reader exact recovery and original preservation. Prepare rollback
+  writer with only optional history ingestion withdrawn; no production rollback.
+- [ ] Complete sealed receiver/recovery/handoff checks and full resident-controller
+  rehearsal, then guarded activation and genuine natural context ingestion;
+  preserve all remaining S00–S22 requirements and original rollout gates.
