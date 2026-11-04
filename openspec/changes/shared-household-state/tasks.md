@@ -2491,3 +2491,9 @@ Scope, exact evidence and remaining gates:
   and measured labels before target completion. Preserve explicit exclusions,
   valid nowcasts, maturity cutoffs and frozen feature transformations; pass
   36 feature/learning/demand/charge tests plus eight subtests.
+
+- [x] Refresh actual OpenHAB persistence, action journals and installed shade
+  mapping before issuing current H02/H03/H05 insufficient-evidence decisions.
+  Preserve separate predictive/effect status, per-target-zone support and
+  concrete missing observations. Pass 51 existing action/episode/history tests
+  and 24 subtests; keep unimplemented candidate hooks and full S13 open.
