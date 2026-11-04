@@ -35,8 +35,8 @@ schedule regressions passed in **26.62 seconds**, using the original managed
 256–512 MiB, 24-task, 90-second profile. `SCORER_TESTS.xml` is retained alongside
 the diagnostic. These routing tests do not constitute natural outcome scoring.
 
-Source qualification and deployment are separate. The running native family
-still selects `9effd7b`; this repair requires a closed same-model package,
+At initial source qualification, the running native family still selected
+`9effd7b`; this repair required a closed same-model package,
 matching writer/entry-point binding, guarded handoff and natural historical
 scoring before it is operationally qualified. The full shared-state plan,
 normal learner verification, complete retention/lifetimes and recovery remain
@@ -72,5 +72,66 @@ Evidence is retained in
 `artifacts/shared-scorer-conditioning-20261104.local/`: `STAGING_REPORT.json`,
 `RUNTIME_CONTEXT_REVIEW.json`, `CLOSED_TEST_RESULT.json`, `CLOSED_SCORER_TESTS.xml`,
 `FAMILY_REPORT.json`, `PAIRED_WRITER_PLAN.json` and `ACTUAL_DISPATCH_CHECK.json`.
-The active family remains `9effd7b`. Guarded paired activation, effective
+At staging, the active family remained `9effd7b`. Guarded paired activation, effective
 entry-point binding and normal historical scoring are still required.
+
+## Real-family preflight and first guarded attempt
+
+Repeated verification of the actual old/new families and the two cold
+installation passes completed in **18.819 seconds**, with equal repeated
+reports, **89,296,896-byte** peak and zero resource-limit events. The original
+private configuration hashes, service resource properties and retry file
+remained identical; the retry count was two. The first admission deferred until
+the actual writer process completed; no guard or resource bound was reduced.
+
+The first guarded attempt exited at **06:06:25 UTC**, before publishing an
+activation reservation: the new Git checkout inherited group-write modes,
+which `source_snapshot` correctly rejected. The paired procedure restored the
+old writer and active publication path. Selected native deployment remained
+`d298a711...`; peak was **91,226,112 bytes**, with zero limit events.
+`PAIRED.log`, `PAIRED_FAILURE.json`, `PAIRED_RESOURCE_AFTER.json` and
+`FIRST_ATTEMPT_REVIEW.json` preserve this refusal separately from later work.
+
+Group/world-write permissions were then removed from this isolated checkout
+only, preserving every file's bytes and its execute bits. Git remained clean,
+and the strict complete **575-file** owner snapshot passed. Other checkouts,
+private runtime configuration, archive originals and the fitted model were
+unchanged. `PERMISSION_REPAIR.json` records each local mode change. Future
+isolated releases must pass this source snapshot before pausing publication;
+staging a private copy alone does not qualify the original Git checkout's modes.
+
+## Successful guarded selection
+
+The independent second attempt completed at **06:17:46.957971 UTC**, selecting
+release `264805d` / deployment `57ebf44d...` with the matching writer revision.
+`PAIRED_ACTIVATION.json` and `SOURCE_ACTIVATION_READBACK.json` record the actual
+selection; `PAIRED_ATTEMPT2.log` retains the effective-family receipt and
+`PAIRED_RESOURCE_AFTER_ATTEMPT2.json` records exit zero, **257,060,864-byte** peak
+and zero memory/task limit events under the unchanged 512 MiB/24-task/600-second
+profile. The external reservation `ae4b7aff37b34119bc581c3b8b5a0b42` reached
+`restored`, and the publication path resumed. No model fit or manual forecast
+start occurred. The existing preparer timer's enablement was preserved.
+
+At **06:18:15 UTC**, the idle learner and complete external-owner template were
+bound to the clean signed source checkout, preserving effective resource limits
+and the 256 MiB child minimum. At **06:18:33 UTC**, independent readback verified
+the selected native package, paired writer, common descriptors, actual owner
+restoration, critical entry-point hashes (including the scorer), exact original
+configuration and unchanged retry bytes/count two. See
+`ENTRY_POINTS_ACTIVATED.json` and `POST_ACTIVATION_VERIFICATION.json`.
+
+The normal learner timer remains due **07:50 UTC**; it was not manually started.
+Natural postactivation capture/publication and actual historical score operation
+remain separate qualifications. A successful source handoff does not prove them.
+
+## Current full-plan ledger
+
+The mutable `reports/shared-household-state/REQUIREMENTS_STATUS.json` still held
+November 2 service bindings. At **06:19:12 UTC** its domain-specific current
+source map was refreshed from actual service definitions and verified rollout
+records, including the selected analytics protocol. The previous ledger bytes
+were preserved as `PREVIOUS_REQUIREMENTS_STATUS.json`; the before/after hashes
+are in `ACCEPTANCE_LEDGER_REFRESH.json`. All **34** requirements and **23** tasks
+remain present, with `completion_proven=false` and `full_plan_complete=false`.
+No physical/scientific gate, lifetime or collection authority was promoted by
+this status refresh. Historical top-level revision fields remain historical.

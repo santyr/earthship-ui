@@ -2774,3 +2774,18 @@ Scope, exact evidence and remaining gates:
 - [ ] Activate the paired scorer release through the existing guarded handoff,
   verify effective writer/learner/owner bindings and observe natural historical
   scoring. Do not confuse sealed-package or metadata checks with deployment.
+- [x] Verify the first guarded refusal occurs before reservation publication,
+  preserves old selection/writer/path and has zero limit events. Correct only
+  the new checkout's inherited group-write modes, preserve all bytes/Git state,
+  and pass its strict 575-file owner snapshot before the independent retry.
+- [x] Activate 264805d with the paired writer at 06:17:46 UTC, verify effective
+  family and external restoration, and resume the publication path. Peak
+  257,060,864 bytes with zero limit events under unchanged caps. Bind idle
+  learner/full owner template and verify exact config, retry count two and
+  critical source hashes. No model fit or manual forecast start occurred.
+- [x] Refresh the stale private full-plan ledger from actual service bindings,
+  retaining previous bytes and all 34 requirements/23 tasks. Keep completion,
+  natural historical scoring and remaining scientific/lifecycle gates false.
+- [ ] Verify natural publication from the new common capture and observe actual
+  current/historical scorer operation, keeping scoped waiting and resource
+  deferrals separate from numerical success. Observe the normal 07:50 learner.
