@@ -54,3 +54,38 @@ The initial reader source is retained as `INVENTORY_CAPTURE_SOURCE.py`.
 Complete census-to-catalog binding and protection of subsequent inserts remain
 open. These observations do not authorize dropping any unknown consumer or
 collecting any archive object.
+
+## Census page integration and outstanding coordination
+
+`state_archive_analytics_census.py` binds one explicit census page to a validated
+live catalog. It verifies the manifest identity and byte pin, exact page count
+and hash, ordered database keys, original clocks, projection identity, immutable
+state bytes and catalog signatures. Each projection reproduces from its original
+state. A page has at most 16 rows; the existing snapshot binder's limits remain
+unchanged. The protected planner reproduces the binding to reject detached root
+metadata and retains unknown lifetimes. The census/binding suites pass 52 tests
+in 2.45 seconds, including page tampering, count mismatches, unsupported coverage
+claims, altered database keys, detached roots and catalog identity mismatches.
+
+The selected analytics `scheduled.py` reads `acquire_shared()` before opening
+its database connection and later calls `persist_shared()`. Its service flock
+serializes analytics invocations, but neither function holds a shared archive
+lease across acquisition and commit. `state_publication.py` independently uses
+`publication.lock`. Thus a database snapshot cannot account for an in-flight
+reference that has been read but not committed. A future collector must exclude
+that race through an explicit coordinated reader/publication protocol, covering
+failed inserts and process exits as well as successful commits. Merely filtering
+objects by publication time or repeatedly scanning the database is insufficient.
+No collection is enabled while this coordination remains unqualified.
+
+At 00:08:04 UTC a fresh live catalog captured 7,675 objects / 1,176,994,603
+bytes, 26,085 required dependency edges and 1,758 historical links. Catalog ID:
+`7c326f28739af2c3d8c2d8441859efe92fc2ecd5bf488319649c509ad8e4d912`.
+At 00:08:11 UTC census page 35 bound all 16 references to that catalog. The
+protected planner independently reproduced the binding and retained all objects,
+with zero collection candidates. Capture plus binding and planning took 78.87
+seconds under the unchanged 90-second managed profile and 80-second work guard.
+Evidence: `catalog-binding-20261104T0006Z/{LIVE_CATALOG_V2.json,PAGE_BINDING.json,
+PAGE_PLAN.json,BINDING_VERIFICATION.json}` beneath the census evidence directory.
+This qualifies one actual page, not all 36 pages. Later pointer advancement
+requires fresh catalog validation; this dated successful check is not a lease.

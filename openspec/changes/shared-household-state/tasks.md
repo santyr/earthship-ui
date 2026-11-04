@@ -2412,3 +2412,13 @@ Scope, exact evidence and remaining gates:
   bounded jobs; qualify the final reader's 576-row census by exact preservation
   of those rows/signatures and reproduction of its one added original. Preserve
   the failed combined attempt and all original evidence; no collection follows.
+- [x] Implement explicit census-page binding into the existing protected
+  retention planner, reproducing original states and rejecting detached roots;
+  pass 52 census/binding checks without changing unknown lifetimes or limits.
+- [ ] Coordinate analytics acquisition through database commit with archive
+  collection, including in-flight references absent from a repeatable-read
+  census. Qualify successful inserts, failed inserts and process-exit recovery.
+- [x] Qualify census page 35 against a fresh 7,675-object live catalog and the
+  existing protected planner: 16 exact roots, all objects retained, zero
+  collection candidates, 78.87 seconds under unchanged bounds. This does not
+  qualify the other 35 pages or a later mutable pointer.
