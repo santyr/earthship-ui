@@ -4,6 +4,7 @@ One private operational head references immutable records in the existing blob
 bucket. Every phase retains its predecessor. It grants no source/model authority
 and never replaces the public household-state pointer.
 """
+from .state_storage import MAX_ARCHIVE_BYTES
 from pathlib import Path
 from hashlib import sha256
 from datetime import timedelta
@@ -87,7 +88,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
     """
     from .weather_originals import read_forecast_inputs,archive_inventory,retain_under_lock
     from .state_publication import _write
-    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
     fd=None
     if not under_lock:
@@ -260,7 +261,7 @@ def mark_capture_ready(*,store,document,clock_now,guard,maximum_store_bytes):
     """
     from .weather_originals import archive_inventory
     from .state_publication import _write
-    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded state retention budget required')
     root=Path(store);_directory(root)
     def check():

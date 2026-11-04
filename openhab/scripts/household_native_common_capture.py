@@ -3,6 +3,7 @@
 The component owner's established preissue path performs all acquisition. This
 adapter adds no publisher, numerical run, model selection or equipment action.
 """
+from household.state_storage import MAX_ARCHIVE_BYTES
 from pathlib import Path
 from hashlib import sha256
 from household.codec import loads
@@ -19,7 +20,7 @@ def read_config(path,pin):
     if sha256(raw).hexdigest()!=_sha(pin):raise ValueError('original common capture configuration differs')
     value=loads(raw)
     if (set(value)!={'schema',*PATHS,'profile_sha256','maximum_store_bytes','extended_pv'} or value['schema']!=SCHEMA or
-            type(value['maximum_store_bytes']) is not int or not 1<=value['maximum_store_bytes']<=2*1024**3 or
+            type(value['maximum_store_bytes']) is not int or not 1<=value['maximum_store_bytes']<=MAX_ARCHIVE_BYTES or
             type(value['extended_pv']) is not bool):raise ValueError('closed bounded common capture configuration required')
     _sha(value['profile_sha256'])
     for key in PATHS:deploy._path(value[key])

@@ -8,13 +8,13 @@ from pathlib import Path
 from hashlib import sha256
 import os,re,stat
 from .codec import canonical,loads,identity
-from .state_storage import MAX_OBJECTS,entries
+from .state_storage import MAX_OBJECTS,entries,MAX_ARCHIVE_BYTES
 from .state_retention import plan_retention
 from household_observation import _directory,_private_file
 
 BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions')
 MAX_FILE=16*1024**2
-MAX_TOTAL=2*1024**3
+MAX_TOTAL=MAX_ARCHIVE_BYTES
 NAME=re.compile(r'[a-f0-9]{64}\.json')
 SCHEMA='earthship-shared-archive-catalog/v2'
 

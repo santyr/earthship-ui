@@ -1,4 +1,5 @@
 """Immutable state objects, serialized predecessor check and atomic read pointer."""
+from .state_storage import MAX_ARCHIVE_BYTES
 from pathlib import Path
 import os,secrets,fcntl,shutil
 from .codec import canonical,loads
@@ -44,7 +45,7 @@ def _write(path,encoded):
 def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None,confirm_publication=False,clock_now=None):
     if type(confirm_publication) is not bool or confirm_publication and not callable(clock_now):raise ValueError('explicit owner confirmation clock required')
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
-    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
     from .weather_originals import validate_weather_original,read_weather_original,archive_inventory,retain_under_lock,MAX_ORIGINAL
     from .weather_blob_storage import encode as encode_weather_storage
