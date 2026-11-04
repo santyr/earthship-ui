@@ -25,6 +25,13 @@ _production_report_reuse = None
 
 
 
+class ScorePressureRefused(ValueError):
+    """Fixed diagnostic category retained without original exception data."""
+    def __init__(self,category):
+        super().__init__('score pressure previously refused')
+        self.category=category
+
+
 class SampledScorePressure:
     """Poll inference headroom at most once per second during replay.
 
@@ -34,11 +41,11 @@ class SampledScorePressure:
     """
     def __init__(self, pressure, *, monotonic=time.monotonic):
         self.pressure=pressure;self.monotonic=monotonic
-        self.last_sample=None;self.last_call=None;self.refused=False
+        self.last_sample=None;self.last_call=None;self.refused=False;self.refusal_category=None
 
     def check(self, *, force=False):
         import math
-        if self.refused:raise ValueError('score pressure previously refused')
+        if self.refused:raise ScorePressureRefused(self.refusal_category)
         try:
             now=self.monotonic()
             if not math.isfinite(now) or (self.last_call is not None and now<self.last_call):
@@ -47,8 +54,9 @@ class SampledScorePressure:
             if force or self.last_sample is None or now-self.last_sample>=1.:
                 self.pressure.check()
                 self.last_sample=now
-        except (OSError, UnicodeError, ValueError, OverflowError):
+        except (OSError, UnicodeError, ValueError, OverflowError) as error:
             self.refused=True
+            self.refusal_category=failure_reason(error)
             raise
 
 
@@ -508,6 +516,7 @@ def run_battery_slot(config,*,original,settings,stage,binding,dispatch,verifier,
 
 def failure_reason(error):
     """Only fixed categories reach logs; exception messages may contain secrets."""
+    if type(error) is ScorePressureRefused:return error.category
     if isinstance(error,TimeoutError):return 'deadline'
     if isinstance(error,OSError):return 'io_unavailable'
     if not isinstance(error,ValueError):return 'unexpected_failure'
