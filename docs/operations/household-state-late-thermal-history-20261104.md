@@ -490,3 +490,23 @@ operator: after quiescence it waits under the existing reservation guard for
 and stricter private issue-minus-75-second cutoff remain in force. Script and
 input digests are recorded independently. This is a rehearsal; source/model
 selection and installation remain unproven.
+
+
+The corrected selected-family rehearsal completed successfully: **163.79
+seconds** for the complete worker, **273,096,704 bytes** peak across the resident
+controller topology, zero memory/task limit events. All original eight family
+operations, including both cold passes, completed in **20.21 seconds** with
+matching repeated reports. The sealed stage supplied all critical modules.
+The external owner restored the original family/timers and terminated; source
+and model selection remained unchanged. `FULL_CONTROLLER_QUALIFICATION.json`
+pins the actual reports in `reserved-selected-family-rehearsal2/`; failures
+remain in their original directories and no report is relabeled as a new run.
+
+The actual paired operator now verifies those explicit report references and
+independently pins its own scripts. Before creating the source reservation,
+it waits for at least **270 seconds** of next-issue lead and idle native services
+under the original parent budget. The existing paired writer pause retains its
+original rollback. The admission observation threshold is 205 seconds; original
+source checks still require 195/150, and the production geometry cutoff remains
+35 seconds. This gives preparation more lead without extending any expiry or
+resource limit. Actual selection and subsequent natural publication are pending.

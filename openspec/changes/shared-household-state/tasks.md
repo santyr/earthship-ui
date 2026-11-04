@@ -2932,3 +2932,11 @@ Scope, exact evidence and remaining gates:
 - [ ] Complete corrected selected-family reservation rehearsal using a separate
   guarded lead wait and unchanged approved helper; verify its full benchmark,
   recovery and unchanged selection before actual rollout.
+
+- [x] Complete corrected 8cf4fde full rehearsal in 163.79 seconds, peak 273 MB,
+  zero limit events; verify eight family/two cold checks (20.21 seconds), original
+  family/timer restoration and terminal owner. Pin exact successful references
+  separately from preserved failures and activation operator sources.
+- [ ] Complete actual guarded 8cf4fde paired activation with a conservative
+  pre-reservation idle opportunity; retain all original source gates, limits and
+  cutoff, then verify natural publication and normal learner/control bindings.
