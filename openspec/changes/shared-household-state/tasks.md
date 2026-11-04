@@ -3036,3 +3036,23 @@ descendant below; its original refusal/recovery evidence remains retained.
   verify external owner restoration/termination and restored timers.
 - [ ] Finish guarded paired activation and actual natural v2 context ingestion;
   retain complete plan scope, remaining serving integration and operational gates.
+
+
+- [x] Activate 9dc0a1d source and matching writer at 13:42:19 UTC through the
+  existing paired reservation lifecycle: peak 224,550,912 bytes, zero limit
+  events, original model/cutoff/caps preserved; verify owner restoration and
+  path/timers active. Bind idle normal learner/full owner template; verify
+  original configuration, retry bytes and service properties at 13:42:33 UTC.
+- [ ] Verify first genuine post-activation v2 context ingestion, original-clock
+  numerical publication, and subsequent normal learner/scorer operation.
+
+
+## Home freshness presentation
+
+- [x] Remove telemetry-freshness alerts from Home's header winner, count, list
+  and live announcements; retain existing freshness computation and alerts on
+  other pages. Keep battery faults and other operational alerts visible.
+- [x] Verify Home-to-Energy route changes and battery-fault priority in focused
+  header/console tests; package/build and live release selection remain pending.
+- [ ] Deploy the isolated Home freshness presentation and verify served source,
+  original configuration/resources and live route behavior.

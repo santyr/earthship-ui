@@ -175,3 +175,28 @@ terminated, and restored the timers. The rehearsal did not install or select
 the package. `FULL_CONTROLLER_QUALIFICATION.json` pins the exact reports and
 operator scripts in `reserved-selected-family-rehearsal/`. Actual guarded
 activation and natural v2 history ingestion remain separate gates.
+
+
+## Actual guarded activation
+
+The paired native/writer activation completed at **13:42:19 UTC** on November 4.
+The selected source is `9dc0a1d698ad0971203168ecc769c2cf590f3f12`, deployment
+`15fd1a8ecc0dd00ae8e1103757beb973f8600a29da7bb84fe8fd8fa261c486e3`.
+The original fitted model `fd31c556...` is unchanged. The actual process group
+peaked at 224,550,912 bytes with zero memory/task limit events; original caps,
+opportunity gates and production cutoff were preserved.
+
+Reservation owner `edf7594ea06942389dfa62fa2da12814` restored and terminated;
+the publication path and serving timers are active. At 13:42:33 UTC,
+post-activation checks confirmed the matching common-capture/writer context,
+normal learner and full owner template source binding, unchanged original
+configuration/resource properties and unchanged retry bytes (two attempts).
+No learner was started manually and no fitted-model selection changed.
+`PAIRED_ACTIVATION.json`, `PAIRED_RESOURCE_AFTER.json`,
+`SOURCE_ACTIVATION_READBACK.json`, `ENTRY_POINTS_ACTIVATED.json` and
+`POST_ACTIVATION_VERIFICATION.json` retain these distinct claims.
+
+Natural post-activation v2 ingestion and the next normal learner operation
+remain pending. The prepared old-reader rollback requires optional history
+withdrawal after any v2 write; no rollback execution is claimed. The complete
+S00–S22, scientific, consumer-retirement and multiday gates remain open.

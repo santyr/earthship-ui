@@ -1,14 +1,17 @@
 <script>
   import { consoleAlerts } from '../alerts/alertStore.js';
+  import { selectHeaderAlerts } from '../alerts/consoleAlerts.js';
   import { navigate } from '../../routes.js';
 
-  let { alertStore = consoleAlerts } = $props();
+  let { alertStore = consoleAlerts, hideFreshness = false } = $props();
   let listOpen = $state(false);
   let assertiveText = $state('');
   let seenTransitions = new Map();
   let initialized = false;
 
-  const alertState = $derived($alertStore);
+  const alertState = $derived(hideFreshness
+    ? selectHeaderAlerts(($alertStore.ordered ?? []).filter(alert => !alert.id.startsWith('telemetry-stale:')))
+    : $alertStore);
   const winner = $derived(alertState.winner ?? null);
   const additionalCount = $derived(alertState.additionalCount ?? 0);
   const ordered = $derived(alertState.ordered ?? []);
@@ -19,6 +22,7 @@
   );
 
   $effect(() => {
+    if (hideFreshness && !ordered.some(alert => alert.shortText === assertiveText)) assertiveText = '';
     const next = new Map(ordered.map((alert) => [alert.dedupeKey, alert.activeSince]));
     if (initialized) {
       const entered = ordered.find((alert) => (

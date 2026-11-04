@@ -38,6 +38,7 @@ import Header from '../../src/lib/ui/Header.svelte';
 import Clock from '../../src/lib/ui/Clock.svelte';
 import { currentRoute } from '../../src/routes.js';
 import { tick } from 'svelte';
+import { alertContext } from '../../src/lib/alerts/alertStore.js';
 
 function thermalWarningReceipt(now = Date.now()) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver',
@@ -66,7 +67,35 @@ describe('Header alerts UI', () => {
     });
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    alertContext.set({ staleEssentials: [], batteryAlarms: [] });
+  });
+
+  it('hides freshness alerts on Home, restores them elsewhere, and retains battery faults', async () => {
+    alertContext.set({ staleEssentials: [
+      { name: 'BMS_SOC', label: 'SoC', unavailable: true, severity: 'critical', fullText: 'SoC freshness unavailable.', route: 'energy' },
+      { name: 'Indoor', label: 'Indoor', fullText: 'Indoor telemetry is stale.', route: 'earthship' },
+    ], batteryAlarms: [] });
+    const { container } = render(Header);
+    expect(container.querySelector('[data-header-alert-winner]')).toBeNull();
+    expect(container).not.toHaveTextContent(/freshness unavailable|Indoor telemetry is stale/);
+
+    currentRoute.set('energy');
+    await tick();
+    expect(screen.getByRole('button', { name: 'SoC freshness unavailable.' })).toBeVisible();
+    expect(screen.getByRole('button', { name: /show 1 additional alert/i })).toBeVisible();
+
+    currentRoute.set('home');
+    await tick();
+    expect(container.querySelector('[data-header-alert-winner]')).toBeNull();
+    expect(container.querySelector('[aria-live="assertive"]')).toHaveTextContent('');
+
+    items.update(value => ({ ...value, BMS_DevicePresent: '0' }));
+    await tick();
+    expect(screen.getByRole('button', { name: 'The battery-management device is not present.' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /additional alert/i })).toBeNull();
+  });
 
   it('is visually blank with an accessible status when no alerts are active', () => {
     const { container } = render(Header);

@@ -22,7 +22,7 @@
     <Clock />
   {/if}
   <div class="suggestion-slot"><DecisionRecommendations header /></div>
-  <HeaderAlerts />
+  <HeaderAlerts hideFreshness={$currentRoute === 'home'} />
   <div class="badge" role="img" aria-label="openHAB connection: {badge.text}" title="openHAB connection: {badge.text}">
     <span class="dot" style="background: {badge.color}"></span>
   </div>
