@@ -21,6 +21,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--minimum-mib',type=int,default=256)
     parser.add_argument('--preferred-mib',type=int,default=1024)
+    parser.add_argument('--child-minimum-mib',type=int,default=0,help='leave conservative headroom for a later child request; not a lease')
     parser.add_argument('--production',action='store_true')
     parser.add_argument('--collection',action='store_true',help='strict compatible acquisition leaf profile')
     parser.add_argument('--tasks',type=int,default=96)
@@ -40,7 +41,8 @@ def main():
         return launch_job(command,pool_path=Path('/sys/fs/cgroup')/relative.lstrip('/'),
             lock_path=Path('/run/user')/str(os.getuid())/'earthship-job-admission.lock',
             minimum_bytes=args.minimum_mib*MiB,preferred_bytes=args.preferred_mib*MiB,
-            production=args.production,tasks=args.tasks,seconds=args.seconds,collection=args.collection)
+            production=args.production,tasks=args.tasks,seconds=args.seconds,collection=args.collection,
+            child_minimum_bytes=args.child_minimum_mib*MiB)
     except AdmissionDeferred:
         print('Job deferred: shared resource headroom is currently reserved.',file=sys.stderr);return 75
     except KeyboardInterrupt:

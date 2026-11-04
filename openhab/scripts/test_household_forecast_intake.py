@@ -262,6 +262,11 @@ def test_capture_miss_does_not_suppress_qualified_physical_facts(tmp_path,monkey
         capture_inputs=lambda item:capture_forecast_inputs(item,**c.args))
     assert result['status']=='source_state_published'
     assert result['independent_forecast_inputs']['status']=='unavailable'
+    failure=result['independent_forecast_inputs']['failure']
+    assert failure['phase']=='capture'
+    assert set(failure)=={'phase','code','frames'}
+    assert 1<=len(failure['frames'])<=4
+    assert all('/' not in frame['module'] for frame in failure['frames'])
 
 
 @pytest.mark.parametrize('prepare',[False,True])

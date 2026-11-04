@@ -237,6 +237,9 @@ class NativeTraining:
             '--tasks','24','--seconds',str(seconds),'--',*command]
         status, output = run_training_worker(scoped, check=self.guard, seconds=seconds, env=env)
         if status:
+            if status==75:
+                from household_job_budget import AdmissionDeferred
+                raise AdmissionDeferred('measurement worker resource admission deferred')
             # The public CLI intentionally omits credential values from errors.
             raise RuntimeError('daily measurement worker failed: ' + output.decode(errors='replace')[-800:])
 

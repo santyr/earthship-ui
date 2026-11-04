@@ -18,7 +18,7 @@ def _bytes(value, *, positive=False):
 
 
 def admit_memory(*, available_bytes, pool_limit_bytes, pool_used_bytes, jobs,
-                 minimum_bytes, preferred_bytes, reserve_bytes):
+                 minimum_bytes, preferred_bytes, reserve_bytes, child_minimum_bytes=0):
     """Return a whole-MiB job limit, reserving every sibling's future growth.
 
     Host and cgroup counters are not atomic. Subtract full sibling limits
@@ -32,6 +32,7 @@ def admit_memory(*, available_bytes, pool_limit_bytes, pool_used_bytes, jobs,
     minimum_bytes = _bytes(minimum_bytes, positive=True)
     preferred_bytes = _bytes(preferred_bytes, positive=True)
     reserve_bytes = _bytes(reserve_bytes)
+    child_minimum_bytes = _bytes(child_minimum_bytes)
     if minimum_bytes > preferred_bytes:
         raise ValueError('minimum job budget exceeds preferred budget')
     if not isinstance(jobs, dict) or len(jobs) > 256:
@@ -49,9 +50,13 @@ def admit_memory(*, available_bytes, pool_limit_bytes, pool_used_bytes, jobs,
         used += current
         committed += limit
     parent_charges = max(0, pool_used_bytes - used)
-    available = min(preferred_bytes,
-        pool_limit_bytes - committed - parent_charges,
-        available_bytes - reserve_bytes - committed)
+    pool_room=pool_limit_bytes-committed-parent_charges-child_minimum_bytes
+    host_room=available_bytes-reserve_bytes-committed
+    if child_minimum_bytes:
+        # Leave child headroom even if this parent grows to its entire cap.
+        # Other jobs may still consume headroom: this is not a child lease.
+        host_room=(host_room-child_minimum_bytes)//2
+    available = min(preferred_bytes,pool_room,host_room)
     allocated = available // MiB * MiB
     if allocated < minimum_bytes:
         raise AdmissionDeferred('insufficient shared RAM headroom')
