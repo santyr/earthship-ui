@@ -86,3 +86,15 @@ objects; this distinction alone is neither an expiry policy nor collection
 permission. Actual retained opportunity/advice read-boundary evidence and the
 remaining consumer qualification are recorded in
 `docs/operations/household-state-retention-predecessors-20261103.md`.
+
+Continuing analytics database references need a complete snapshot census rather
+than repeated selections of the six-row historical capsule. The SELECT-only
+inventory reader uses one dedicated read-only repeatable-read transaction,
+16-row keyset pages, bounded marker payloads, and a 16,384-row fail-closed cap.
+Original database keys, clocks and canonical projection wires survive capture.
+Callbacks receive provisional pages; only successful exhaustion returns the
+identified manifest of all page hashes. Partial capture, callback failure,
+invalid marker, deadline or capacity refusal cannot produce that manifest.
+Snapshot completeness is not a reader lease against future database inserts,
+nor does it assign lifetimes or authorize collection. Each parent still needs
+binding into the archive graph before a collection plan may use this inventory.

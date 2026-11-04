@@ -2400,3 +2400,15 @@ Scope, exact evidence and remaining gates:
 - [x] Verify five consecutive 7b57367 issues (23:30–23:50), all nine products
   available, four exact valid-prior transitions, and the latest live UI state.
   This is a bounded observation window, not indefinite reliability.
+- [x] Implement a bounded, SELECT-only repeatable-read census of continuing
+  analytics publication references; pass 39 inventory/binding checks and capture
+  all 575 source/metric references in 36 pinned pages at 00:00:08 UTC, without
+  changing services, source selection, resource limits or collection authority.
+- [ ] Bind the complete analytics census and reproduced immutable parents into
+  current retention custody; qualify protection of later inserts, consumer
+  lifetimes and reader coordination before authorizing collection.
+
+- [x] Reproduce all 575 census projections from immutable state parents in five
+  bounded jobs; qualify the final reader's 576-row census by exact preservation
+  of those rows/signatures and reproduction of its one added original. Preserve
+  the failed combined attempt and all original evidence; no collection follows.
