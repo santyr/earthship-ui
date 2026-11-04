@@ -510,3 +510,26 @@ original rollback. The admission observation threshold is 205 seconds; original
 source checks still require 195/150, and the production geometry cutoff remains
 35 seconds. This gives preparation more lead without extending any expiry or
 resource limit. Actual selection and subsequent natural publication are pending.
+
+
+## Actual guarded activation
+
+The actual 8cf4fde paired source/writer activation completed at
+**2026-11-04 11:08:53 UTC**, with the unchanged original model. Deployment
+`2bbc6cbee1568a8bb8cd03354a63c48a5aa281823612c56883c46c744605f254`
+is selected. Peak for the complete scope was **271,568,896 bytes**, zero
+memory/task limit events. Original effective-definition verification completed
+before the geometry cutoff. Recovery owner
+`bfbd2b84a9694dadbc7d8cf451059d01` is restored and terminated, original timers
+restored, publication path active and matching writer selected.
+
+At **11:09:17 UTC**, separate post-activation verification confirmed the idle
+normal learner and full owner template bound to the clean 8cf4fde worktree,
+all critical entrypoint bytes matching the selected stage, unchanged resource
+properties/configuration, unchanged retry bytes (attempts 2), unchanged 256 MiB
+child minimum and no manual learner start. There is no owner drop-in.
+`PAIRED_ACTIVATION.json`, `SOURCE_ACTIVATION_READBACK.json`,
+`PAIRED_RESOURCE_AFTER.json`, `ENTRY_POINTS_ACTIVATED.json` and
+`POST_ACTIVATION_VERIFICATION.json` retain distinct evidence. Natural later-query
+thermal publication and the next original normal learner run remain pending;
+this activation does not prove complete shared-state plan acceptance.

@@ -2940,3 +2940,11 @@ Scope, exact evidence and remaining gates:
 - [ ] Complete actual guarded 8cf4fde paired activation with a conservative
   pre-reservation idle opportunity; retain all original source gates, limits and
   cutoff, then verify natural publication and normal learner/control bindings.
+
+- [x] Select 8cf4fde through actual paired source/writer lifecycle at 11:08:53 UTC:
+  peak 271.6 MB, zero limit events, original cutoff passed, owner restored and
+  terminated, path/timers active. Verify normal/control bindings, exact critical
+  source bytes and unchanged model/config/resource/retry budget at 11:09:17 UTC.
+- [ ] Verify genuine post-activation thermal preparation/publication before
+  original expiry and subsequent normal learner/scorer operation; retain all
+  remaining full-plan acceptance gates.
