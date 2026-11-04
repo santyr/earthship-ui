@@ -104,3 +104,24 @@ class ServingEvidence(unittest.TestCase):
         self.assertEqual(disagreement['rows'], [])
         episode['serving_features'] = {**vector, 'feature_set_id':'c'*64}
         self.assertEqual(dataset()['excluded'][0]['reason'], 'serving_vector_identity_invalid')
+
+class LabelChronology(unittest.TestCase):
+    def dataset(self, **changes):
+        episode=dict(episode_id='day1',snapshot={'snapshot_id':'b'*64},
+            history_reader=lambda **kw:[],target_end=ORIGIN,label_available_at=ORIGIN,
+            label_kind='measurement',target=70)
+        episode.update(changes)
+        return build_training_dataset(feature_specs=[spec()],episode_index=lambda origin:episode,
+            origins=[ORIGIN],cutoff='2026-11-01T00:00:00Z',policy={'classification':'as_known_reconstruction'})
+    def test_target_before_prediction_origin_excluded(self):
+        result=self.dataset(target_end='2026-10-31T10:00:00Z')
+        self.assertEqual(result['rows'],[])
+        self.assertEqual(result['excluded'][0]['reason'],'target_precedes_origin')
+    def test_label_available_before_target_excluded(self):
+        result=self.dataset(target_end='2026-10-31T12:00:00Z',label_available_at=ORIGIN)
+        self.assertEqual(result['rows'],[])
+        self.assertEqual(result['excluded'][0]['reason'],'label_precedes_target')
+    def test_observed_nowcast_and_mature_future_target_remain_supported(self):
+        self.assertEqual(len(self.dataset()['rows']),1)
+        self.assertEqual(len(self.dataset(target_end='2026-10-31T12:00:00Z',
+            label_available_at='2026-10-31T12:01:00Z')['rows']),1)

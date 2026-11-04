@@ -16,3 +16,41 @@ class Learning(unittest.TestCase):
         data={'rows':[dict(episode_id='day1',target=2),dict(episode_id='day2',target=4)],'dataset_id':'d'*64,'classification':'as_served'}
         report=score_candidate(baseline={'day1':3,'day2':5},candidate={'day1':2},dataset_manifest=data,evaluation_policy={})
         self.assertEqual(report['matched_count'],1);self.assertFalse(report['promotion_allowed']);self.assertEqual(report['coverage'],.5)
+
+class PromotionEvidence(unittest.TestCase):
+    def fixture(self, classification='as_served'):
+        return dict(dataset_id='d'*64, classification=classification, target='battery_soc_pct',
+                    rows=[dict(row_id='a', episode_id='day1', target=50)])
+    def policy(self):
+        return dict(target='battery_soc_pct', minimum_episodes=1, minimum_improvement=1,
+                    tail_non_regression=0, coverage_floor=1, resource_limit_passed=True,
+                    fixed_before_evaluation=True, policy_id='pinned-review-policy')
+    def compare(self, data=None, policy=None):
+        return score_candidate(baseline={'a':60},candidate={'a':50},
+            dataset_manifest=self.fixture() if data is None else data,
+            evaluation_policy=self.policy() if policy is None else policy)
+    def test_as_served_and_retrospective_separate(self):
+        self.assertTrue(self.compare()['promotion_allowed'])
+        for classification in ('retrospective_physical_analysis', 'unknown', None):
+            result=self.compare(data=self.fixture(classification))
+            self.assertFalse(result['promotion_allowed'])
+            self.assertEqual(result['reason'],'dataset_not_predictive')
+            self.assertEqual(result['candidate_mae'],0)
+    def test_policy_target_must_match_dataset_target(self):
+        policy=self.policy();policy['target']='indoor_temperature'
+        self.assertFalse(self.compare(policy=policy)['promotion_allowed'])
+        data=self.fixture();del data['target']
+        self.assertFalse(self.compare(data=data)['promotion_allowed'])
+    def test_invalid_fixed_thresholds_cannot_qualify(self):
+        for key,value in [('minimum_episodes',True),('minimum_episodes',0),
+                          ('minimum_improvement',None),('minimum_improvement',-1),
+                          ('tail_non_regression',float('inf')),('coverage_floor',-1),
+                          ('coverage_floor',float('nan')),('policy_id','')]:
+            with self.subTest(key=key,value=value):
+                policy=self.policy();policy[key]=value
+                self.assertFalse(self.compare(policy=policy)['promotion_allowed'])
+    def test_prediction_skill_not_action_authority(self):
+        result=self.compare()
+        self.assertEqual(result['decision'],'eligible_for_review')
+        self.assertFalse(result['action_effect_qualified'])
+        self.assertFalse(result['automatic_actuation'])

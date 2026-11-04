@@ -35,7 +35,7 @@ def reference_shade_observation(event,*,store,guard):
     fact['fact_id']=identity(fact)
     return store.append_fact(fact,guard=guard)
 
-def record_snapshot_facts(snapshot,*,store,available_at,guard):
+def record_snapshot_facts(snapshot,*,store,available_at,guard,original_snapshot=None):
     """Index already acquired facts, with the actual interpretation/ingestion clock.
 
     No device reads or model execution. A reread of one receipt reuses its first
@@ -44,6 +44,12 @@ def record_snapshot_facts(snapshot,*,store,available_at,guard):
     """
     from .state_fields import restore_shared_snapshot,clock
     from .codec import identity
+    native_keys=set()
+    if original_snapshot is not None:
+        from .receiver_temperature_context import bind_receiver_temperature_context
+        guard()
+        snapshot=bind_receiver_temperature_context(snapshot,original_snapshot=original_snapshot).to_dict()
+        native_keys=set(snapshot['operating_context'].get('receiver_temperature_context',{}).get('fields',{}))
     s=restore_shared_snapshot(snapshot).to_dict();entered=clock(available_at)
     if entered<clock(s['known_at']):raise ValueError('history interpretation cannot precede snapshot knowledge')
     ids=[];omitted={}
@@ -61,6 +67,10 @@ def record_snapshot_facts(snapshot,*,store,available_at,guard):
         fact=dict(schema='earthship-household-history-fact/v1',key=key,kind=f['kind'],value=f['value'],reason=f['reason'],
           unit=f['unit'],event_at=f['observed_at'],available_at=available,valid_until=f['valid_until'],epoch=epoch,
           source_ref=f['source_ref'],supersedes_id=None)
+        if key in native_keys:
+            from .state_history import NATIVE_FACT_SCHEMA,native_observation_id
+            fact['schema']=NATIVE_FACT_SCHEMA
+            fact['native_observation_id']=native_observation_id(fact)
         fact['fact_id']=identity(fact);ids.append(store.append_fact(fact,guard=guard))
     return {'references':store.references(),'fact_ids':ids,'omitted':omitted,
       'classification':'source_events_with_actual_interpretation_availability','automatic_actuation':False}
