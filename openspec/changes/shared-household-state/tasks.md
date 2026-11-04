@@ -2497,3 +2497,8 @@ Scope, exact evidence and remaining gates:
   Preserve separate predictive/effect status, per-target-zone support and
   concrete missing observations. Pass 51 existing action/episode/history tests
   and 24 subtests; keep unimplemented candidate hooks and full S13 open.
+
+- [x] Add observation-qualified thermal-action candidate feature preparation
+  using the shared v2 library, explicit source mappings, missing-input proxies
+  and sensor-epoch cohorts. Pass 42 checks and 15 subtests; keep native model
+  integration, durations/angles, later-episode comparisons and full S13 open.

@@ -139,3 +139,10 @@ records these exclusions before feature reconstruction. Explicit retrospective
 physical analysis may describe past targets but remains ineligible for forecast
 promotion review. Existing feature versions and original retained datasets are
 not relabeled or rewritten by these admission checks.
+
+Thermal-action candidate feature preparation reuses the v2 shared feature
+builder and original fact identities. Position features require measurements;
+commands, operator acknowledgments and estimates cannot supply actual positions.
+Explicit derived glazing-plane forcing remains tagged as an estimate. Candidate
+interaction proxies preserve missing inputs, source-epoch cohorts and separate
+air/mass/fan semantics; they confer no fitted-model or action-effect authority.

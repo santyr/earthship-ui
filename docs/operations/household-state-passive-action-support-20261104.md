@@ -50,3 +50,37 @@ Reproducible thermal-action candidate features/evaluator hooks, complete
 zone/season comparisons and the remaining original S13 criteria stay open.
 The current reports replace no historical experiment artifacts and perform
 no training, selection, equipment action or production configuration change.
+
+## Shared candidate feature preparation
+
+`household/thermal_action_features.py` adds a pure development adapter over
+the existing v2 shared feature builder. Callers must supply eight distinct
+registered source mappings: measured air, mass proxy, outdoor temperature,
+wind, glazing-plane irradiance, shade opening, vent opening and fan power.
+The adapter validates original ledger fact identities, bounded reads, explicit
+units, point-in-time availability, expiry and source epochs. Commands cannot
+be supplied as facts; operator reports and derived position previews are
+unavailable for measured-position features. Glazing irradiance alone may be
+an explicitly retained derived estimate, with that status preserved in the
+shared feature vector. Array-PV scope is refused.
+
+Candidate-only interactions include indoor/outdoor temperature difference,
+opening-weighted temperature difference, wind/opening and a linear
+solar-aperture proxy. The latter is a declared feature approximation, not
+absorbed thermal-mass heat or a qualified shade-action benefit. Unknown
+inputs yield `None` and named missing dependencies rather than zero. The
+cohort identity includes the source registry and per-role sensor epochs.
+Fan power and thermal features share one origin and knowledge cutoff; this
+does not itself implement a forecast action schedule or energy integration.
+
+42 feature, learning and episode tests plus 15 subtests passed in 0.69 seconds
+under the existing 256/512 MiB, 24-task and 90-second profile. They cover
+command/preview exclusion, air/mass distinction, array-PV refusal, missing
+action inputs, explicit estimated glazing forcing, epoch splits and replay.
+No learner, selected numerical coefficients, service or hardware was changed.
+
+This supplies reusable candidate feature preparation, not a completed S13
+model/evaluator integration. Observed duration features, explicit solar-angle
+inputs, integration with retained native candidate datasets, later-episode
+and season comparisons, and physically qualified action labels remain open.
+The missing-evidence decisions above remain in force.
