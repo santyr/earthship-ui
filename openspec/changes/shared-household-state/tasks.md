@@ -2525,3 +2525,11 @@ Scope, exact evidence and remaining gates:
   cohorts, and refuse duration-window substitution for missing current position.
   Pass 30 focused tests. Native forcing-sequence/model integration and later
   action-episode evaluation remain open; production models are unchanged.
+
+- [x] Add the thermal candidate evaluator hook using original baseline rows
+  and retained artifact/cohort prediction receipts. Reject training cutoffs
+  overlapping the whole declared test episode and require explicit limits
+  for both overprediction and underprediction tails. Pass nine evaluator and
+  original-dataset tests, including improved mean with worse overheating miss.
+  Real candidate skill, training custody and physical episode independence
+  remain unqualified; no fit or model activation executed.

@@ -78,3 +78,29 @@ freezes action states at the origin. The combined origin vector alone does not
 replace those forcing sequences. Connecting candidates to that fitting path,
 original-history reconstruction and later action-episode evaluation remain
 open; no native fit or activation was executed.
+
+## Thermal evaluator hook
+
+`household/thermal_action_evaluation.py` now compares retained offline candidate
+predictions against the dataset's original selected-model baselines. Prediction
+receipts must identify their artifact, forecast cohort, feature cohort and the
+latest availability of any training label. That training cutoff must precede
+the earliest origin in the entire declared evaluation episode. Duplicate or
+unknown targets and nonfinite temperatures are refused.
+
+The existing generic comparison supplies matched coverage and mean errors.
+The thermal hook additionally requires an explicit fixed policy for both
+maximum overprediction and maximum underprediction. This prevents improved
+average error from hiding a worse overheating miss. Missing directional policy
+or missing predictions retains the baseline. Eligibility means review only;
+the output explicitly leaves independent training-custody verification,
+physical action-episode independence, action effects and model activation
+unqualified.
+
+Nine evaluator/original-dataset tests passed in 6.15 seconds under the existing
+resource limits. Tests cover an improved mean with a worse underprediction
+tail, whole-episode training overlap, cohort mismatch, missing policy, missing
+predictions and duplicate targets. This is a source-only evaluator hook with
+synthetic predictions; it executes no fit and establishes no real candidate
+skill. Native model fitting integration and original-history qualification
+remain open.
