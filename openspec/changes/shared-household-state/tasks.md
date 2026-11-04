@@ -3154,3 +3154,22 @@ Final continuation checks: 129 archive/audit checks and 52 existing retention
 consumer checks pass under unchanged resource admission. A complete optimistic
 live scan refused concurrent namespace mutation and produced no catalog;
 full stable live inventory/consumer/lifecycle/collection acceptance stays open.
+
+
+## Stable archive evidence and dated roots
+
+- [x] Add bounded private archive snapshot capture through the existing read lock; preserve original bytes/metadata, refuse contention or source mutation, and release exclusion before parsing.
+- [x] Verify snapshot completeness, copy identity, partial-failure behavior and frozen catalog parity with meaningful source tests and unchanged resource limits.
+- [x] Capture and parse a complete dated production archive snapshot without modifying production; bind available complete analytics census parents and report ended-lease/unknown-consumer limitations explicitly.
+- [x] Record exact source tests, real capture/catalog/root evidence, preservation and remaining retention/collection gates; retain all original S00–S22 acceptance requirements.
+
+- [x] Measure live host/pool/sibling usage and qualify the user-authorized adaptive audit memory increase, preserving the 3-GiB host reserve, 6-GiB pool ceiling, no-swap policy and original time/task limits; retain original pressure evidence.
+- [ ] Qualify partitioned archive metadata within the existing 16-MiB document limit and unchanged graph/object bounds; preserve the dated flat catalog and dependency closure before further growth prevents flat capture.
+
+Dated snapshot evidence: 11,467 objects / 2,202,514,929 bytes, all 745 census
+parents bound, every object retained and zero collection candidates. All 23
+parse jobs have zero memory/PID-limit events; original copy/readback pressure
+is retained separately. The user-authorized 1,536-MiB adaptive audit rerun has
+zero limit events and minimum host available memory above 5.04 GiB. The ended
+source lease, unknown other consumers/lifetimes, tight metadata bound and all
+original full-plan gates remain open. See the archive snapshot runbook.

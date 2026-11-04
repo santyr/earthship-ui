@@ -261,3 +261,16 @@ pointers refuse. Callbacks cannot rewrite supplied metadata after its snapshot.
 The read-only audit command never holds a publication lock across parsing,
 selects a policy, or removes originals. Concurrent live publication invalidates
 a catalog attempt; it is not silently accepted as a complete snapshot.
+
+
+## Private archive evidence snapshot
+
+Capture the literal archive once under the existing nonblocking shared read lock.
+Copy original bytes into a new private audit namespace with bounded file/count/
+aggregate limits and source signature revalidation. Hardlinks, source writes,
+service changes and a new current-state owner are not permitted. A completed
+manifest binds source inventory, private inventory and byte hashes. Release the
+source lock before expensive private validation, catalog parsing or root binding.
+A later producer issue cannot mutate the private evidence. Completion is dated
+read-only evidence, not an ongoing consumer lease or authority to collect live
+files. Partial captures have no completion manifest and remain unqualified.
