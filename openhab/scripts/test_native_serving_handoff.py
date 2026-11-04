@@ -52,6 +52,36 @@ def test_receipt_file_installation_keeps_all_five_owned_changes_and_no_reload(tm
     assert actual.read_bytes()==(family/'forecast.conf').read_bytes()
 
 
+@pytest.mark.parametrize('drift_after_first_write',[False,True])
+def test_installer_refuses_unpaired_common_writer_and_undoes_partial_files(tmp_path,monkeypatch,drift_after_first_write):
+    deploy,handoff,args,previous,family,output,pin,old_forecast,old_score=fixture(tmp_path,monkeypatch)
+    handoff.prepare(family,previous_forecast_stage=previous,previous_score_stage=previous,output=output,guard=lambda:None)
+    import household_native_install as install
+    record=handoff.verify(output,guard=lambda:None)
+    selected=install.family_api.verify(family,guard=lambda:None)
+    selected=dict(selected,common_capture={'path':'/original/common-capture.json','sha256':'a'*64})
+    monkeypatch.setattr(install.handoff_api,'verify',lambda *a,**kw:record)
+    monkeypatch.setattr(install.family_api,'verify',lambda *a,**kw:selected)
+    revision=deploy.verify_stage(args['stage'],expected_deployment_sha256=pin)['code_revision']
+    paired=[drift_after_first_write]
+    original_state=deploy._service_state
+    def state(path):
+        if path.name!='household-calibrated-energy.service':return original_state(path)
+        return {'ExecStart':'/python worker --shared-common-prepare --shared-independent-capture --shared-state-revision '+(revision if paired[0] else '0'*40)}
+    monkeypatch.setattr(deploy,'_service_state',state)
+    replace=deploy._replace_owned
+    writes=[]
+    def change(*a,**kw):
+        value=replace(*a,**kw);writes.append(a[0]);paired[0]=False;return value
+    monkeypatch.setattr(deploy,'_replace_owned',change)
+    root=args['service_file'].parent
+    before={str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    with pytest.raises(ValueError,match='paired common writer revision'):
+        install._install_files(output,guard=lambda:None)
+    assert {str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}==before
+    assert bool(writes)==drift_after_first_write
+
+
 def test_receipt_partial_file_install_restores_original_owned_overrides(tmp_path,monkeypatch):
     deploy,handoff,args,previous,family,output,pin,old_forecast,old_score=fixture(tmp_path,monkeypatch)
     handoff.prepare(family,previous_forecast_stage=previous,previous_score_stage=previous,output=output,guard=lambda:None)

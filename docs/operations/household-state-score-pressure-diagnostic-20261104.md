@@ -290,3 +290,25 @@ paused across the handoff and restore both sides on failure. This check does not
 replace that transaction. Qualification of the next immutable package, inclusion
 in selected source activation, and equivalent coverage for other model/family
 transition entry points remain open.
+
+## Common installation invariant
+
+The common `_install_files` path now applies the same writer-revision check
+whenever the verified target family has common capture. Its existing
+`unchanged()` boundary checks pairing before any replacement and after each
+owned replacement. Thus source upgrades, model-family installation and reverse
+handoffs using this installer all require the target capture revision to match
+the effective writer. Families without common capture retain their existing
+behavior. The installer does not edit the writer or substitute a revision.
+
+Two new transaction fixtures verify that a mismatch prevents all file changes
+and that pairing drift after the first replacement restores the original unit
+bytes. The combined handoff/source-upgrade suite passed 44 tests in 9.33 seconds;
+the serving-upgrade suite passed 31 tests in 49.77 seconds under original test
+limits. Existing model identity, partial-failure rollback, reload and timer
+checks continue to pass.
+
+This remains a source-level correction. A rollout must qualify the closed
+package and coordinated writer selection, and verify that selected learner and
+activation entry points actually use the guarded installer. Retained older
+immutable runtimes are not retroactively modified or claimed to have this gate.

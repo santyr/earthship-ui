@@ -2617,6 +2617,11 @@ Scope, exact evidence and remaining gates:
   accepting the effective aligned writer and refusing its saved old override.
   Package/deploy the guard and cover other transition entry points before
   closing the enforcement task.
+- [x] Apply writer/capture pairing in the common installer before and after
+  owned replacements, including model and reverse-handoff paths. Prove no
+  mutation on mismatch and original-byte rollback on mid-install pairing drift.
+  Pass 44 handoff/source tests and 31 serving-upgrade tests. Closed rollout and
+  selected learner/activation entry-point verification remain open.
 - [x] Verify post-alignment natural numerical recovery: the 02:20 forecast
   published with original 02:35 expiry, whole-root confirmation and validated
   retained preparation; thermal artifact remains unchanged. No cold numerical
