@@ -2444,3 +2444,9 @@ Scope, exact evidence and remaining gates:
   their plan under one 6.748-second exclusive lease. All objects remain retained;
   other consumers, lifetimes, numerical replay and actual collection/recovery
   remain outside this qualification.
+- [x] Audit selected UI and shared scorer read boundaries and existing owner
+  locks. Preserve scorer schedules/runtime; qualify ordered nonblocking
+  collector exclusion of the energy, thermal and publication owners with 26
+  tests and a live 583-row read-only census under a 0.655-second lease.
+- [ ] Compose scorer-root inventory capture under already-held owner leases,
+  with explicit verified ownership and no recursive acquisition or lock bypass.
