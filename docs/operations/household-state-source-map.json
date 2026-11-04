@@ -1272,5 +1272,18 @@
     "database_root_snapshot_sha256": "71146934fcc936460153b44a72a5fa9598ab9304d922e1255cde3a47f7996a8c",
     "ongoing_retention_integration_complete": false,
     "complete_shared_state_plan": false
+  },
+  "analytics_reader_lease_rollout_20261104": {
+    "service": "energy-current-forecast-snapshot.service",
+    "analytics_source_commit": "c9b142e",
+    "shared_lease_source_commit": "4b9c95a",
+    "package": "/home/sat/earthship-ui/artifacts/shared-analytics-lease-20261104.local",
+    "runtime_manifest_sha256": "6548a8ba7119ae60fc7a2e09321828fdc988373eebed943bebcd07bd3bc57958",
+    "activation_evidence": "/home/sat/earthship-ui/artifacts/shared-analytics-lease-20261104.local/activation-v4/ACTIVATION.json",
+    "natural_evidence": "/home/sat/earthship-ui/artifacts/shared-analytics-lease-20261104.local/NATURAL.json",
+    "natural_invocation": "fc44fd0c1abe410db3f37685d7226c1e",
+    "publisher_and_quality_sources_unchanged": true,
+    "resource_limits_unchanged": true,
+    "collection_authorized": false
   }
 }

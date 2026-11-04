@@ -2422,3 +2422,10 @@ Scope, exact evidence and remaining gates:
   existing protected planner: 16 exact roots, all objects retained, zero
   collection candidates, 78.87 seconds under unchanged bounds. This does not
   qualify the other 35 pages or a later mutable pointer.
+
+- [x] Deploy the analytics acquisition-through-commit reader lease on the
+  existing publication lock. Pass 112 cross-repository/cold checks, verify real
+  contention refusal/restoration, successful selection and natural 00:17 UTC
+  acquisition, and independently reproduce actual database rows from originals.
+  Preserve all failed attempts and unchanged resources/UTC cadence.
+  Collector-side coordination and other consumers remain unqualified.
