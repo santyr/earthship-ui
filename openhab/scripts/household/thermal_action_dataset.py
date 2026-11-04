@@ -37,6 +37,8 @@ def build_thermal_action_dataset(*,scores,feature_sets,cutoff,guard=lambda:None)
             origin=source['origin']['issued_at'],target_end=output['target_at'],label_available_at=available.isoformat(),
             target=output['actual_air_f'],baseline=output['predictions_f']['model'],
             baseline_artifact_sha256=source['origin']['cohort']['artifact_sha256'],
+            forecast_origin_id=source['origin_id'],
+            forecast_cohort=loads(canonical(source['origin']['cohort'])),
             cohort_id=cohort,forecast_cohort_id=source['origin']['cohort_id'],horizon_hours=h,
             features=candidate,source_score_receipt_sha256=score['receipt_sha256'],
             state_id=source['state_id'],input_snapshot_id=source['input_snapshot_id'],

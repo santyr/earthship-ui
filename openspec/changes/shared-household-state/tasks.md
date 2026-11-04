@@ -3233,3 +3233,10 @@ the 20:20 issue recovered all components naturally. The exact retained proof in
 launcher and receiver workflow follow-ups above. All original full-plan
 requirements and unresolved consumer, scientific, horizon and retention gates
 remain normative and open wherever not independently proven.
+
+
+## Shared thermal residual candidate continuation
+
+- [x] Add identified retrospective prediction receipts without weakening prospective availability checks; reuse the existing residual fitter for H02/H03 air-endpoint candidates with mature whole-day folds and matched ablations.
+- [x] Retain original forecast-origin/cohort metadata; qualify explicit baseline-family comparison across routine refits while isolating runtime/sensor/target epochs and protecting immutable inputs from callbacks.
+- [x] Deliver the bounded private read-only experiment CLI; verify deterministic replay and revalidate retained source support without substituting observations, selecting a model or claiming full S13 acceptance.

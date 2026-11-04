@@ -304,3 +304,18 @@ Statistical eligibility cannot select a model or establish action authority;
 full policy selection, original training custody and domain qualification remain
 separate S11–S14 evidence requirements. Historical reports and replay sources
 remain immutable.
+
+
+## Thermal residual experiments
+
+Reuse the existing site-calibration ridge fitter over the original selected
+thermal baseline, using shared original-origin candidate vectors. Prospective
+prediction retains its availability check; retrospective predictions carry
+identified receipts and never imply historical artifact availability. Cohort
+policy must be explicit: either exact original cohorts, or the same original
+runtime/rule/sensor/target family with per-origin artifact identities retained.
+Only artifact identity is removed for family grouping. Require full original
+cohort metadata; never infer it from a current model. Keep mature later
+whole-day folds, training-only transforms and identical ablation populations.
+Air-endpoint diagnostics do not close mass/AC/H05, physical action effects,
+original-history reconstruction, serving integration or promotion gates.

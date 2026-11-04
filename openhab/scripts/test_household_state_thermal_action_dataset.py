@@ -20,6 +20,8 @@ def test_original_score_join_keeps_baseline_maturity_and_snapshot(case,tmp_path,
     candidate=build_action_candidate_features(snapshot={'snapshot_id':source['input_snapshot_id']},history_reader=lambda **kw:[],registry=registry,origin=origin,known_at=origin,glazing_scope='glazing_plane')
     features={source['origin_id']:candidate};result=build(features);row=result['rows'][0]
     assert row['baseline']==score['output']['predictions_f']['model']
+    assert row['forecast_origin_id']==source['origin_id']
+    assert row['forecast_cohort']==source['origin']['cohort']
     assert row['target']==score['output']['actual_air_f']
     assert row['features']['values']['shade_open'] is None
     assert not result['action_effect_qualified'] and not result['original_query_replay_qualified']

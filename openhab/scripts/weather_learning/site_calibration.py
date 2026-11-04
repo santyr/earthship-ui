@@ -91,6 +91,18 @@ def predict(model,features,*,baseline,origin):
     return _calculate(model,features,baseline)
 
 
+def predict_retrospective(model,features,*,baseline,origin):
+    """Identified backtest output; never pretend the artifact existed then."""
+    model=_model(model);origin=utc(origin)
+    if instant(model['cutoff'])>origin:raise ValueError('later held-out prediction origin required')
+    value=_calculate(model,features,baseline)
+    body=dict(schema='earthship-retrospective-residual-prediction/v1',model_sha256=model['model_sha256'],
+        features_sha256=identity(features),baseline=baseline,value=value,origin=origin.isoformat(),
+        artifact_trained_at=model['trained_at'],historical_artifact_availability_verified=False,
+        prospective_score=False,automatic_actuation=False)
+    return {**body,'prediction_sha256':identity(body)}
+
+
 def evaluate(model,rows,*,holdout_start,holdout_end):
     model=_model(model);start,end=map(utc,(holdout_start,holdout_end));zone=ZoneInfo(model['timezone'])
     if not instant(model['cutoff'])<=start<end:raise ValueError('later disjoint holdout interval required')

@@ -175,3 +175,16 @@ measured features still requires original observation-clock evidence or an
 explicitly separate context-feature contract; receipt/storage timestamps must
 not be relabeled as physical observation timestamps. Missing action data and
 qualified original feature reconstruction remain open S13 work.
+
+
+## Shared residual candidate path
+
+The dataset now retains each original forecast-origin ID and full forecast
+cohort. A read-only H02/H03 air-endpoint adapter reuses the existing ridge
+residual fitter, with explicit exact-artifact or compatible-family grouping,
+original model identities, later whole-day folds and matched ablations.
+The 53-check source qualification and the deliberately unqualified retained
+zero-row result are recorded in
+`household-state-thermal-residual-experiment-20261104.md`. Native physical
+fitting, additional targets, original-history reconstruction and full S13
+acceptance remain separate. No selected model or authority changed.

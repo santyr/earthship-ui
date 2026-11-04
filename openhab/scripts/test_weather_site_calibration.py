@@ -54,3 +54,17 @@ def test_changed_pair_or_model_identity_is_refused():
  model=api().fit_residual(rows(),kind='outdoor_temperature_c',cutoff=T+timedelta(days=8),trained_at=T+timedelta(days=20),correction_limit=6.)
  model['intercept']+=1
  with pytest.raises(ValueError):api().predict(model,dict(google_c=10,lead_days=1),baseline=10,origin=T+timedelta(days=21))
+
+
+def test_retrospective_prediction_retains_actual_artifact_clock_without_serving_claim():
+ model=api().fit_residual(rows(),kind='outdoor_temperature_c',cutoff=T+timedelta(days=8),trained_at=T+timedelta(days=20),correction_limit=6.)
+ origin=T+timedelta(days=10);features=dict(google_c=10.,lead_days=1)
+ with pytest.raises(ValueError,match='available'):api().predict(model,features,baseline=10,origin=origin)
+ receipt=api().predict_retrospective(model,features,baseline=10,origin=origin)
+ assert receipt['value']==pytest.approx(12.)
+ assert receipt['artifact_trained_at']==model['trained_at']
+ assert receipt['origin']==origin.isoformat()
+ assert receipt['historical_artifact_availability_verified'] is False
+ assert receipt['prospective_score'] is False and receipt['automatic_actuation'] is False
+ assert receipt==api().predict_retrospective(model,features,baseline=10,origin=origin)
+ with pytest.raises(ValueError):api().predict_retrospective(model,features,baseline=10,origin=T)
