@@ -37,8 +37,11 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
   const installed = new Set(itemNames);
   const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true,
     allowReturnOutsideFunction: true });
-  const scopes = new WeakMap();
-  let count = 0;
+  const scopes = new WeakMap(), parents = new WeakMap(), functions = [];
+  let count = 0, resolutions = 0;
+  function resolutionStep() {
+    if (++resolutions > 200000) throw new RangeError('Bounded binding resolution required');
+  }
   const makeScope = (parent, type, functionScope = false) =>
     ({ parent, type, functionScope, bindings: new Map() });
   const bindUnknown = (scope, pattern) => {
@@ -51,10 +54,22 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     let scope = parent;
     if (node.type === 'Program') scope = makeScope(null, node.type, true);
     else if (FUNCTIONS.has(node.type)) {
-      if (node.type === 'FunctionDeclaration') bindUnknown(parent, node.id);
+      let declaration;
+      if (node.type === 'FunctionDeclaration') {
+        declaration = { kind: 'function', node, callers: [], closed: true };
+        parent.bindings.set(node.id.name, declaration); functions.push(declaration);
+      }
       scope = makeScope(parent, node.type, true);
       bindUnknown(scope, node.id);
       for (const parameter of node.params) bindUnknown(scope, parameter);
+      if (declaration) {
+        scope.bindings.set(node.id.name, declaration);
+        node.params.forEach((parameter, index) => {
+          if (parameter.type === 'Identifier') scope.bindings.set(parameter.name,
+            { kind: 'parameter', declaration, index, name: parameter.name,
+              line: parameter.loc.start.line, scopeType: scope.type, mutable: false });
+        });
+      }
     } else if (BLOCKS.has(node.type)) {
       if (node.type === 'ClassDeclaration') bindUnknown(parent, node.id);
       scope = makeScope(parent, node.type, node.type === 'StaticBlock');
@@ -76,44 +91,127 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     if (node.type === 'ImportDeclaration') {
       for (const specifier of node.specifiers) bindUnknown(scope, specifier.local);
     }
-    for (const child of children(node)) bind(child, scope);
+    for (const child of children(node)) { parents.set(child, node); bind(child, scope); }
   }
   bind(tree, null);
 
+  function bindingFor(node, scope = scopes.get(node)) {
+    let owner = scope;
+    while (owner && !owner.bindings.has(node.name)) owner = owner.parent;
+    return owner?.bindings.get(node.name);
+  }
+  function reference(node) {
+    const parent = parents.get(node);
+    if (!parent) return false;
+    if (parent.type === 'MemberExpression' && parent.property === node && !parent.computed) return false;
+    if (parent.type === 'Property' && parent.key === node && !parent.computed && !parent.shorthand) return false;
+    if (['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(parent.type)
+      && (parent.id === node || parent.params.includes(node))) return false;
+    return !(parent.type === 'VariableDeclarator' && parent.id === node);
+  }
+  function written(node) {
+    let parent = parents.get(node);
+    while (parent && ['ArrayPattern','ObjectPattern','Property','RestElement','AssignmentPattern'].includes(parent.type)) {
+      node = parent; parent = parents.get(node);
+    }
+    return parent && (parent.type === 'AssignmentExpression' && parent.left === node
+      || parent.type === 'UpdateExpression' && parent.argument === node
+      || ['ForOfStatement','ForInStatement'].includes(parent.type) && parent.left === node);
+  }
+  let dynamicScope = false;
+  function callers(node) {
+    if (node.type === 'MemberExpression' && ['eval','Function'].includes(member(node))) dynamicScope = true;
+    if (node.type === 'FunctionDeclaration') {
+      const parent = parents.get(node);
+      // Captured OpenHAB scripts are not necessarily strict modules. Annex B
+      // block declarations can also assign an enclosing binding at runtime.
+      if (parent?.type !== 'Program' && !(parent?.type === 'BlockStatement'
+        && FUNCTIONS.has(parents.get(parent)?.type))) dynamicScope = true;
+    }
+    if (node.type === 'Identifier' && reference(node)) {
+      const binding = bindingFor(node), parent = parents.get(node);
+      // Sloppy-mode arguments aliases and dynamically evaluated bindings cannot
+      // establish a closed source call graph.
+      if (['eval','Function','arguments'].includes(node.name)) dynamicScope = true;
+      if (binding?.kind === 'function') {
+        if (parent.type === 'CallExpression' && parent.callee === node && !parent.optional) binding.callers.push(parent);
+        else binding.closed = false;
+      }
+      if (binding?.kind === 'parameter' && written(node)) binding.mutable = true;
+    }
+    for (const child of children(node)) callers(child);
+  }
+  callers(tree);
+  for (const fn of functions) {
+    if (dynamicScope || parents.get(fn.node)?.type.startsWith('Export') || fn.callers.length > 64) fn.closed = false;
+  }
+
+  const value = text => ({ value: text, bindings: [], contexts: new Map() });
+  function combine(left, right) {
+    if (!left || !right || left.length * right.length > 64) return null;
+    const result = [];
+    for (const a of left) for (const b of right) {
+      if ([...a.contexts].some(([fn, call]) => b.contexts.has(fn) && b.contexts.get(fn) !== call)) continue;
+      if (a.value.length + b.value.length > 256) return null;
+      result.push({ value: a.value + b.value, bindings: [...a.bindings, ...b.bindings],
+        contexts: new Map([...a.contexts, ...b.contexts]) });
+    }
+    return result.length ? result : null;
+  }
+
   function resolve(node, scope, seen = new Set(), depth = 0) {
+    resolutionStep();
     if (!node || depth > 32) return null;
     const text = literal(node);
-    if (text !== null) return text.length <= 256 ? { value: text, bindings: [] } : null;
+    if (text !== null) return text.length <= 256 ? [value(text)] : null;
     if (node.type === 'Identifier') {
       let owner = scope;
       while (owner && !owner.bindings.has(node.name)) owner = owner.parent;
       const binding = owner?.bindings.get(node.name);
       if (!binding || binding === UNKNOWN || seen.has(binding)) return null;
+      if (binding.kind === 'parameter') {
+        const fn = binding.declaration;
+        if (binding.mutable || !fn.closed || !fn.callers.length) return null;
+        const results = [];
+        for (const call of fn.callers) {
+          const next = resolve(call.arguments[binding.index], scopes.get(call), new Set([...seen, binding]), depth + 1);
+          if (!next) return null; // Never hide an unknown caller behind known ones.
+          for (const target of next) {
+            if (target.contexts.has(fn) && target.contexts.get(fn) !== call) return null;
+            results.push({ ...target, bindings: [{ name: binding.name, line: binding.line,
+              scopeType: binding.scopeType, role: 'closed_helper_parameter',
+              functionName: fn.node.id.name, callLine: call.loc.start.line }, ...target.bindings],
+              contexts: new Map([...target.contexts, [fn, call]]) });
+          }
+          if (results.length > 64) return null;
+        }
+        return results;
+      }
+      if (binding.kind === 'function') return null;
       const next = resolve(binding.expression, binding.scope, new Set([...seen, binding]), depth + 1);
-      return next && { value: next.value, bindings: [{ name: binding.name,
-        line: binding.line, scopeType: binding.scopeType }, ...next.bindings] };
+      return next && next.map(target => ({ ...target, bindings: [{ name: binding.name,
+        line: binding.line, scopeType: binding.scopeType }, ...target.bindings] }));
     }
     if (node.type === 'BinaryExpression' && node.operator === '+') {
       const a = resolve(node.left, scope, seen, depth + 1);
       if (!a) return null;
       const b = resolve(node.right, scope, seen, depth + 1);
-      return b && a.value.length + b.value.length <= 256
-        ? { value: a.value + b.value, bindings: [...a.bindings, ...b.bindings] } : null;
+      return combine(a,b);
     }
     if (node.type === 'TemplateLiteral') {
-      let value = '', bindings = [];
+      let result = [value('')];
       for (let i = 0; i < node.quasis.length; i++) {
         if (node.quasis[i].value.cooked === null) return null;
-        if (value.length + node.quasis[i].value.cooked.length > 256) return null;
-        value += node.quasis[i].value.cooked;
+        result = combine(result,[value(node.quasis[i].value.cooked)]);
+        if (!result) return null;
         if (i < node.expressions.length) {
           const expression = resolve(node.expressions[i], scope, seen, depth + 1);
           if (!expression) return null;
-          if (value.length + expression.value.length > 256) return null;
-          value += expression.value; bindings.push(...expression.bindings);
+          result = combine(result,expression);
+          if (!result) return null;
         }
       }
-      return { value, bindings };
+      return result;
     }
     // Calls, mutable object properties and runtime expressions are not evidence
     // of an immutable target, even when their declaration uses const.
@@ -121,6 +219,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
   }
   const operations = [], unresolved = [], relatedConstants = [];
   function lookup(node, scope = scopes.get(node), seen = new Set(), depth = 0) {
+    resolutionStep();
     if (!node || depth > 32) return null;
     if (node.type === 'CallExpression' && callee(node.callee) === 'getItem') {
       return resolve(node.arguments[0], scopes.get(node));
@@ -135,17 +234,18 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     if (!binding || binding === UNKNOWN || seen.has(binding)) return null;
     const target = lookup(binding.expression, binding.scope,
       new Set([...seen, binding]), depth + 1);
-    return target && { value: target.value, bindings: [{ name: binding.name,
-      line: binding.line, scopeType: binding.scopeType, role: 'item_receiver' }, ...target.bindings] };
+    return target && target.map(item => ({ ...item, bindings: [{ name: binding.name,
+      line: binding.line, scopeType: binding.scopeType, role: 'item_receiver' }, ...item.bindings] }));
   }
   function record(operation, node, target) {
     if (!target) {
       unresolved.push({ operation: 'dynamic_' + operation, line: node.loc.start.line });
       return;
     }
-    operations.push({ operation, item: target.value, line: node.loc.start.line,
-      installed: installed.has(target.value), resolution: target.bindings.length ? 'lexical_const' : 'literal',
-      bindings: target.bindings });
+    for (const item of target) operations.push({ operation, item: item.value, line: node.loc.start.line,
+      installed: installed.has(item.value), resolution: item.bindings.some(x => x.role === 'closed_helper_parameter')
+        ? 'closed_helper_calls' : item.bindings.length ? 'lexical_const' : 'literal',
+      bindings: item.bindings });
   }
   function inspect(node) {
     const text = literal(node);

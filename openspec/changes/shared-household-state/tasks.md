@@ -3216,3 +3216,9 @@ gate remains open.
 
 
 - [x] Observe the unchanged 19:50 UTC learner invocation; distinguish its admitted AC-profile fit from incomplete native training, retain original result/journal evidence and preserve automatic retry without manual starts or counter resets.
+
+
+## Full-plan continuation: closed helper calls
+
+- [x] Add bounded non-executing closed local helper argument proofs with correlated callers; refuse escaped/mutable/unknown/recursive/script-mode/dynamic cases and qualify the complete method suite.
+- [x] Reanalyze all 39 hash-verified retained sources with final method identity; account for original operation groups, retain remaining diagnostics and verify every resolved Item against the captured registry without migration/retirement claims.

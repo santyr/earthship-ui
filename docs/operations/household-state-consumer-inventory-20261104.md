@@ -103,3 +103,41 @@ The admitted check used the required absolute executable and the existing
 No resource guard, installed source, model, Item or equipment setting changed.
 Complete call-graph, service/API, migration and retirement qualification remain
 open; this result does not close S00, S19 or S21.
+
+
+## Closed local helper arguments
+
+The next source-only analyzer follows simple parameters of local function
+declarations only when all source references to the function are direct calls.
+Every caller argument must resolve; one unknown caller leaves the entire target
+site unresolved. Proof records identify the parameter declaration, function
+and caller line. Nested helper calls preserve argument correlation, so arguments
+from different invocations cannot manufacture a target. Existing immutable Item
+receiver aliases retain those caller proofs.
+
+Escaped/reassigned/exported functions, mutable parameters (including closure and
+destructuring writes), omitted/unknown arguments, recursion and more than 64
+alternatives remain unresolved. Dynamic scope/arguments access and script-mode
+block-function rebinding prevent closed-helper qualification. Resolution also
+has a 200,000-step budget independent of the source/AST and string/depth bounds.
+This is a closed **captured-source** call graph, not proof about reflection,
+loaded module state, external consumers or actual callback execution.
+
+The pre-change analyzer passes 29 and fails four of the first 33 method tests.
+The final maintained suite passes all 35, adding script-mode and finite-work
+cases. The final same-originals run verifies 39 source hashes and accounts for
+90 of the original 164 dynamic operation records: 23 more resolved across
+eleven sources, **74 still unresolved**. Expanded diagnostics retain 86
+unresolved records. Every resolved target exists in the captured Item registry.
+Neither number represents unique Items or observed executions.
+
+Private originals and reports are retained in
+`artifacts/shared-consumer-callgraph-20261104.local/`: `RED.log`, `FINAL.log`,
+`RETAINED_BINDING_FINAL_V2.json`, `RETAINED_FINAL.log`, `QUALIFICATION.json` and
+the exact replay script. Earlier iterations remain separate with their own
+method hashes. Resource admission deferrals are retained; successful workloads
+use the existing 768 MiB minimum / 1536 MiB preferred request, 24 tasks,
+90-second job body, 3 GiB host reserve and unchanged shared pool/no-swap guards.
+No installed rule, Item, device owner, model or service setting was changed.
+Complete dynamic/loaded-module/service/API inventory, consumer migration,
+retention lifetimes and retirement remain open.

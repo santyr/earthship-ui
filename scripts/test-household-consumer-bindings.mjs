@@ -110,3 +110,68 @@ test('long receiver alias chains are bounded',async()=>{
  const source=["const a0=items.getItem('A');",...Array.from({length:40},(_,i)=>`const a${i+1}=a${i};`),'a40.postUpdate("B");'].join('');
  const r=await analyze(source);assert.equal(r.unresolved.length,1);
 });
+test('closed local helper targets include every literal caller with proof',async()=>{
+ const r=await analyze(`function read(name){return items.getItem(name).state;}read('A');read('B');`);
+ assert.deepEqual(targets(r),['A','B']);assert.equal(r.unresolved.length,0);
+ const proof=r.operations.find(x=>x.operation==='lookup');
+ assert.equal(proof.resolution,'closed_helper_calls');
+ assert.equal(proof.bindings[0].functionName,'read');assert.equal(proof.bindings[0].callLine,1);
+});
+test('one unknown caller prevents a false complete helper target set',async()=>{
+ const r=await analyze(`function read(name){items.getItem(name);}read('A');read(event.itemName);`);
+ assert.equal(r.unresolved.length,1);assert.deepEqual(targets(r),[]);
+});
+test('escaped and reassigned functions cannot establish closed calls',async()=>{
+ for(const escape of ['register(read);',"read.call(null,'B');",'globalThis.read=read;',"read=other;",'const alias=read;']){
+  const r=await analyze(`function read(name){items.getItem(name);}read('A');${escape}`);
+  assert.equal(r.unresolved.length,1);assert.deepEqual(targets(r),[]);
+ }
+});
+test('parameter mutation including closure and destructuring stays unknown',async()=>{
+ for(const mutation of ["name='B';","[name]=['B'];","function change(){name='B';}change();",'name++;']){
+  const r=await analyze(`function read(name){${mutation}items.getItem(name);}read('A');`);
+  assert.equal(r.unresolved.length,1);assert.deepEqual(targets(r),[]);
+ }
+});
+test('lexical helper shadowing does not collect unrelated calls',async()=>{
+ const r=await analyze(`function read(name){items.getItem(name);}read('Outer');function wrapper(){function read(name){items.getItem(name);}read('Inner');}wrapper();`);
+ assert.deepEqual(targets(r),['Inner','Outer']);assert.equal(r.unresolved.length,0);
+});
+test('parameter chains retain original call-site string correlation',async()=>{
+ const r=await analyze(`function read(a,b){items.getItem(a+b);}function outer(x,y){read(x,y);}outer('A','');outer('','B');`);
+ assert.deepEqual(targets(r),['A','B']);assert.equal(r.unresolved.length,0);
+ assert.equal(r.operations.filter(x=>x.operation==='lookup').length,2);
+});
+test('helper Item receivers preserve parameter target proofs',async()=>{
+ const r=await analyze(`function post(name,value){const item=items.getItem(name);item.postUpdate(value);}post('A','B');`);
+ assert.equal(r.unresolved.length,0);assert.equal(r.operations.find(x=>x.operation==='postUpdate').item,'A');
+});
+test('recursive, exported, dynamic-scope and optional helper calls stay unresolved',async()=>{
+ for(const source of [
+  `function read(name){items.getItem(name);read(name);}read('A');`,
+  `export function read(name){items.getItem(name);}read('A');`,
+  `function read(name){items.getItem(name);}eval('unknown');read('A');`,
+  `function read(name){items.getItem(name);}globalThis.eval('unknown');read('A');`,
+  `function read(name){items.getItem(name);}read?.('A');`,
+  `function read(name){items.getItem(name);arguments[0]='B';}read('A');`]){
+  const r=await analyze(source);assert.equal(r.unresolved.length,1);assert.deepEqual(targets(r),[]);
+ }
+});
+test('sloppy block function rebinding cannot masquerade as a closed helper',async()=>{
+ const r=await analyze(`function read(name){items.getItem(name);}read('A');{function read(name){items.getItem(name);}read('B');}read(event.itemName);`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,2);
+});
+test('repeated resolution work has a finite analysis budget',async()=>{
+ const {analyzeItemBindings:f}=await import('./household-consumer-bindings.mjs');
+ // This source is within the wire/AST bounds. Increase repeated helper work
+ // instead of relying on a wall-clock timeout to terminate analysis.
+ const heavy=`function read(name){${'items.getItem(name);'.repeat(3200)}}`+"read('A');".repeat(64);
+ assert(heavy.length<524288);
+ assert.throws(()=>f(heavy,{itemNames:['A']}),/Bounded binding resolution/);
+});
+test('unbounded call alternatives and omitted parameters stay unresolved',async()=>{
+ for(const calls of ["read();",Array.from({length:65},()=>"read('A');").join('')]){
+  const r=await analyze(`function read(name){items.getItem(name);}${calls}`);
+  assert.equal(r.unresolved.length,1);assert.deepEqual(targets(r),[]);
+ }
+});
