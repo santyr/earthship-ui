@@ -3087,3 +3087,13 @@ descendant below; its original refusal/recovery evidence remains retained.
 - [ ] Finish CLI/cold-source/benign-process qualification, deploy only the
   reviewed normal-learner launcher option without numerical source/model,
   timer/counter or ceiling changes, then observe normal operation.
+
+
+- [x] Pass 71 affected and 71 cold admission checks; qualify an actual benign
+  process after genuine prestart refusal with unchanged native import resolution
+  and zero limit events. Retain source-only numerical/model boundaries.
+- [x] Bind signed launcher b3110f1 and explicit 120-second wait at 14:22:13 UTC;
+  preserve selected 9dc0a1d numerical source, all original properties/counters,
+  exact 14:35 restart and original model. No service manually started/restarted.
+- [ ] Observe actual original automatic retry, admitted execution, model/fit
+  disposition and serving continuity; keep every full-plan acceptance gate open.
