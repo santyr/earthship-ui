@@ -79,7 +79,7 @@ def _cycle_inputs_match(selected,previous,*,upgrade,intake_transition=None):
         k:v for k,v in stripped(previous).items() if k!='schema'}
 
 
-def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None):
+def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None,_history_checks=None):
     family,forecast,score=map(deploy._directory,(family,previous_forecast_stage,previous_score_stage))
     guard();selected=family_api.verify(family,guard=guard);stage=deploy._directory(selected['stage'])
     serving=selected['schema'] in ('earthship-native-thermal-service-family/v2','earthship-native-thermal-service-family/v3')
@@ -131,6 +131,9 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
                 current=revalidate(proof,now=datetime.now(timezone.utc),guard=guard)
                 if any(row not in proof['retired'] or row not in current['retired'] or row in current['retained'] for row in omitted):
                     raise ValueError('retired history still required')
+                if _history_checks is not None:
+                    from household_native_history import snapshot_guard
+                    _history_checks.append(snapshot_guard(current))
     cycles=[json.loads(deploy._bytes(path/'cycle.json',private=True)) for path in (stage,forecast,score)]
     current,old_forecast,old_score=records
     if (any(record['service_file']!=current['service_file'] for record in records[1:]) or
@@ -253,7 +256,7 @@ def prepare(family,*,previous_forecast_stage,previous_score_stage,output,guard,p
         return dict(status='native_handoff_staged',handoff_sha256=record['handoff_sha256'],live_units_changed=False,automatic_actuation=False)
 
 
-def verify(output,*,guard):
+def verify(output,*,guard,_history_checks=None):
     output=deploy._directory(output)
     if {p.name for p in output.iterdir()}!={'handoff.json'}:raise ValueError('closed private handoff directory required')
     raw=deploy._bytes(output/'handoff.json',private=True)
@@ -272,7 +275,32 @@ def verify(output,*,guard):
         ref=record['history_proof']
         if _reference(ref['path'],private=True)[0]!=ref:raise ValueError('history proof changed')
         kwargs['history_proof']=ref['path']
+    if _history_checks is not None:kwargs['_history_checks']=_history_checks
     expected=_assemble(record['family'],record['previous_forecast_stage'],record['previous_score_stage'],guard=guard,**kwargs)
     if deploy._encode(record)!=deploy._encode(expected) or deploy._bytes(output/'handoff.json',private=True)!=raw:
         raise ValueError('native handoff differs from original bindings')
     return record
+
+
+def verify_installation(output,*,guard):
+    """Return the full handoff verification and its continuous history custody.
+
+    The installer must keep its existing epoch guard. History is fully scanned
+    by the verifier once; metadata custody starts there, before other family
+    reads. No result survives this installation or replaces final cold checks.
+    """
+    checks=[];record=verify(output,guard=guard,_history_checks=checks)
+    if len(checks)>1:raise ValueError('one verified history proof required')
+    reference=None if 'history_proof' not in record else dict(record['history_proof'])
+    if reference is not None and not checks:
+        # A supplied proof is still validated when no dispatch row is omitted.
+        from datetime import datetime,timezone
+        from household_native_history import revalidate,snapshot_guard
+        proof=json.loads(deploy._bytes(reference['path'],private=True,maximum=32000000))
+        checks.append(snapshot_guard(revalidate(proof,now=datetime.now(timezone.utc),guard=guard)))
+    def history_check():
+        if reference is not None and _reference(reference['path'],private=True)[0]!=reference:
+            raise ValueError('history proof changed during installation')
+        for check in checks:check()
+    guard();history_check()
+    return record,history_check
