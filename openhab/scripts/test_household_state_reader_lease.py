@@ -43,8 +43,9 @@ def test_failed_consumer_releases_lease(store):
     exclusive(store)
 
 
-def test_process_exit_releases_lease(store):
-    code='from household.state_reader_lease import publication_reader; import os,sys\nwith publication_reader(sys.argv[1]): os._exit(17)'
+@pytest.mark.parametrize('mode',['publication_reader','publication_exclusive'])
+def test_process_exit_releases_lease(store,mode):
+    code=f'from household.state_reader_lease import {mode}; import os,sys\nwith {mode}(sys.argv[1]): os._exit(17)'
     result=subprocess.run([sys.executable,'-B','-c',code,str(store)],timeout=5)
     assert result.returncode==17
     exclusive(store)

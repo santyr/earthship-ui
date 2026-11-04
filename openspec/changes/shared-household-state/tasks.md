@@ -2429,3 +2429,8 @@ Scope, exact evidence and remaining gates:
   acquisition, and independently reproduce actual database rows from originals.
   Preserve all failed attempts and unchanged resources/UTC cadence.
   Collector-side coordination and other consumers remain unqualified.
+- [x] Implement the exclusive analytics collection-view context; verify that
+  database snapshots begin after exclusion and that the lock spans caller work,
+  exceptions and process exits. Capture the actual 580-row census under a
+  0.663-second lease and verify the deployed reader refuses during exclusion.
+  This qualifies the coordination primitive, not a collector or all consumers.

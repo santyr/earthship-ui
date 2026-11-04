@@ -98,3 +98,12 @@ invalid marker, deadline or capacity refusal cannot produce that manifest.
 Snapshot completeness is not a reader lease against future database inserts,
 nor does it assign lifetimes or authorize collection. Each parent still needs
 binding into the archive graph before a collection plan may use this inventory.
+
+Analytics root discovery for collection begins only under the existing
+publication lock held exclusively. The `analytics_collection_view` context
+creates the database snapshot after exclusion, closes the read-only connection
+after capture, and retains the lock through caller work. The deployed analytics
+reader holds a shared lock from acquisition through consumer registration, so
+its in-flight reference cannot cross this boundary. Released contexts convey no
+continuing lease. This covers the analytics acquisition protocol only; other
+owner locks/readers and full collection/recovery gates remain mandatory.

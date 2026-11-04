@@ -13,7 +13,7 @@ from household_observation import _directory as require_private_directory
 
 
 @contextmanager
-def publication_reader(store, *, guard=lambda: None):
+def _publication_lock(store, *, operation, guard):
     root = Path(store)
     directory = require_private_directory(root)
     path = root/'publication.lock'
@@ -31,7 +31,7 @@ def publication_reader(store, *, guard=lambda: None):
                     or (current.st_dev,current.st_ino,current.st_mode,current.st_uid,current.st_nlink)
                     != (opened.st_dev,opened.st_ino,opened.st_mode,opened.st_uid,opened.st_nlink)):
                 raise ValueError('publication reader lock identity changed')
-        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        fcntl.flock(fd, operation | fcntl.LOCK_NB)
         verify()
         try:
             yield verify
@@ -39,3 +39,12 @@ def publication_reader(store, *, guard=lambda: None):
             verify()
     finally:
         os.close(fd)
+
+
+def publication_reader(store, *, guard=lambda: None):
+    return _publication_lock(store, operation=fcntl.LOCK_SH, guard=guard)
+
+
+def publication_exclusive(store, *, guard=lambda: None):
+    """Exclude participating readers and the existing publisher; no deletion."""
+    return _publication_lock(store, operation=fcntl.LOCK_EX, guard=guard)
