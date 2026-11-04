@@ -79,3 +79,34 @@ test('expanding aliases cannot manufacture unbounded Item target strings',async(
  const r=await analyze(declarations.join('')+'items.getItem(A30);');
  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
 });
+test('Item receiver aliases retain target and declaration proofs',async()=>{
+ const r=await analyze(`const NAME='A';const item=items.getItem(NAME);const alias=item;alias.postUpdate('B');alias.sendCommand('ON');alias.numericState;`);
+ assert.equal(r.unresolved.length,0);
+ for(const operation of ['postUpdate','sendCommand','state_read']){
+  const proof=r.operations.find(x=>x.operation===operation);
+  assert.equal(proof.item,'A');assert.deepEqual(proof.bindings.map(x=>x.name),['alias','item','NAME']);
+  assert.equal(proof.bindings[0].role,'item_receiver');
+ }
+});
+test('receiver alias scope follows the declaration rather than the use site',async()=>{
+ const r=await analyze(`const NAME='Outer';const item=items.getItem(NAME);{const NAME='Inner';item.postUpdate('ON');}`);
+ assert.equal(r.operations.find(x=>x.operation==='postUpdate').item,'Outer');
+});
+test('receiver parameters, mutable aliases and properties remain unresolved',async()=>{
+ const r=await analyze(`const item=items.getItem('A');function f(item){item.sendCommand('ON');}let mutable=item;mutable.postUpdate('B');const box={item};box.item.postUpdate('C');`);
+ assert.equal(r.unresolved.length,3);
+ assert.equal(r.operations.filter(x=>['postUpdate','sendCommand'].includes(x.operation)).length,0);
+});
+test('receiver cycles and unknown factory calls remain unresolved',async()=>{
+ const r=await analyze(`const a=b;const b=a;const c=factory();a.postUpdate('A');c.sendCommand('B');`);
+ assert.equal(r.unresolved.length,2);
+ assert.deepEqual(targets(r),[]);
+});
+test('string aliases cannot masquerade as Item receivers',async()=>{
+ const r=await analyze(`const item='A';item.postUpdate('B');item.sendCommand('C');`);
+ assert.equal(r.unresolved.length,2);assert.deepEqual(targets(r),[]);
+});
+test('long receiver alias chains are bounded',async()=>{
+ const source=["const a0=items.getItem('A');",...Array.from({length:40},(_,i)=>`const a${i+1}=a${i};`),'a40.postUpdate("B");'].join('');
+ const r=await analyze(source);assert.equal(r.unresolved.length,1);
+});

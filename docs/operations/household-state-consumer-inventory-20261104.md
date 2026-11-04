@@ -75,3 +75,31 @@ Final private receipts are in
 hashes. The 38 JS sources plus the reviewed DSL source do not prove complete
 call-graph, callback, service/API or retirement acceptance. The remaining 114
 original operations and all other S00–S22 gates remain open.
+
+
+## Immutable Item receivers
+
+The completion successor follows direct `getItem` results through bounded
+lexical `const` receiver aliases, preserving both the receiver declaration
+chain and target-string proof. State reads through those same receivers are
+reported separately. Function parameters, mutable bindings, object properties,
+unknown factory calls, cyclic aliases and chains beyond 32 steps remain
+unresolved. Target source is parsed, never executed.
+
+All 24 method checks pass, including six receiver cases. Reanalysis of the
+same hash-verified 39 retained sources accounts for 67 of the original 164
+dynamic records: 17 additional records resolved and 97 still unresolved.
+Expanded diagnostics retain 117 unresolved records; this broader number is
+not directly comparable with the original 164. Every resolved operation target
+exists in the captured Item registry. The source and registry captures remain
+dated evidence, not a fresh installed-version assertion.
+
+Private evidence: `artifacts/shared-consumer-receivers-20261104.local/`,
+`TESTS_ABSOLUTE.log`, `RETAINED_BINDING_FINAL.json` and
+`qualify-retained-receivers.mjs`. The first launcher attempt lacked service-bus
+access; the next supplied a relative executable and was refused before spawn.
+The admitted check used the required absolute executable and the existing
+768 MiB minimum / 1536 MiB preferred request, 24-task and 90-second limits.
+No resource guard, installed source, model, Item or equipment setting changed.
+Complete call-graph, service/API, migration and retirement qualification remain
+open; this result does not close S00, S19 or S21.

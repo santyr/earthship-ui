@@ -120,9 +120,23 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     return null;
   }
   const operations = [], unresolved = [], relatedConstants = [];
-  function lookup(node) {
-    return node?.type === 'CallExpression' && callee(node.callee) === 'getItem'
-      ? resolve(node.arguments[0], scopes.get(node)) : null;
+  function lookup(node, scope = scopes.get(node), seen = new Set(), depth = 0) {
+    if (!node || depth > 32) return null;
+    if (node.type === 'CallExpression' && callee(node.callee) === 'getItem') {
+      return resolve(node.arguments[0], scopes.get(node));
+    }
+    // A const can retain an Item receiver without making arbitrary object
+    // properties immutable. Only direct getItem results and lexical aliases
+    // are followed; calls, properties and mutable bindings stay unresolved.
+    if (node.type !== 'Identifier') return null;
+    let owner = scope;
+    while (owner && !owner.bindings.has(node.name)) owner = owner.parent;
+    const binding = owner?.bindings.get(node.name);
+    if (!binding || binding === UNKNOWN || seen.has(binding)) return null;
+    const target = lookup(binding.expression, binding.scope,
+      new Set([...seen, binding]), depth + 1);
+    return target && { value: target.value, bindings: [{ name: binding.name,
+      line: binding.line, scopeType: binding.scopeType, role: 'item_receiver' }, ...target.bindings] };
   }
   function record(operation, node, target) {
     if (!target) {
@@ -150,7 +164,8 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       }
     }
     if (node.type === 'MemberExpression' && ['state', 'rawState', 'numericState', 'quantityState'].includes(member(node))
-      && node.object.type === 'CallExpression' && callee(node.object.callee) === 'getItem') {
+      && (node.object.type === 'Identifier' && lookup(node.object)
+        || node.object.type === 'CallExpression' && callee(node.object.callee) === 'getItem')) {
       record('state_read', node, lookup(node.object));
     }
     for (const child of children(node)) inspect(child);

@@ -3195,3 +3195,9 @@ explicit. Current HTTP state/marker and daily API readback are verified. See
 qualification package. No production deployment, policy selection or collection
 occurred; every remaining original live-consumer/lifetime/recovery and S00-S22
 gate remains open.
+
+
+## Full-plan continuation: receiver bindings
+
+- [x] Add bounded immutable Item receiver alias proofs; verify shadowing, mutable/reference/factory refusal, cycles and depth bounds with the complete method suite.
+- [x] Reanalyze the same hash-verified 39 retained sources; account for every original dynamic operation and retain missing-target and remaining-consumer results without execution or retirement claims.
