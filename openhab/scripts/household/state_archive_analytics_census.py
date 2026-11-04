@@ -1,4 +1,4 @@
-"""Bind one bounded census page to exact current archive custody.
+"""Bind bounded census pages or a complete empty census to archive custody.
 
 The manifest identifies a database snapshot; this page binding never claims that
 other pages were resolved or that later inserts are covered by a reader lease.
@@ -15,8 +15,7 @@ from .state_archive_catalog import revalidate, protected_plan, lookup_paths
 from household_observation import _directory
 
 
-def _bind_page(catalog, *, census_path, census_sha256, page_index, guard, replay, check_catalog):
-    if check_catalog: revalidate(catalog, guard=guard)
+def _census_manifest(*,census_path,census_sha256,guard):
     path = Path(census_path)
     if not path.is_absolute() or path.resolve() != path:
         raise ValueError('literal census manifest required')
@@ -35,8 +34,16 @@ def _bind_page(catalog, *, census_path, census_sha256, page_index, guard, replay
         raise ValueError('closed identified database census required')
     at = clock(manifest['snapshot_at']); pins = manifest['page_sha256']
     if (not isinstance(pins, list) or len(pins) != (manifest['rows'] + PAGE_ROWS-1)//PAGE_ROWS
-            or any(not isinstance(p, str) or not DIGEST.fullmatch(p) for p in pins)
-            or type(page_index) is not int or not 0 <= page_index < len(pins)):
+            or any(not isinstance(p, str) or not DIGEST.fullmatch(p) for p in pins)):
+        raise ValueError('complete bounded census manifest required')
+    return path,files,manifest
+
+
+def _bind_page(catalog, *, census_path, census_sha256, page_index, guard, replay, check_catalog):
+    if check_catalog: revalidate(catalog, guard=guard)
+    path,files,manifest=_census_manifest(census_path=census_path,census_sha256=census_sha256,guard=guard)
+    at=clock(manifest['snapshot_at']);pins=manifest['page_sha256']
+    if type(page_index) is not int or not 0 <= page_index < len(pins):
         raise ValueError('bounded explicit census page required')
     page_path = path.parent / ('page-%04d.json' % page_index)
     files.add(page_path, pins[page_index], role='analytics_database_census_page', maximum=256*1024, private=True)
@@ -102,13 +109,22 @@ def bind_page(catalog, *, census_path, census_sha256, page_index, guard=lambda: 
 
 
 def bind_census_roots(catalog, *, census_path, census_sha256, guard=lambda: None):
-    """Protect every referenced original in a nonempty census, without inference.
+    """Protect every referenced original in a complete census, without inference.
 
     Numerical projection reproduction remains the strict bind_page operation.
     Reference protection must not depend on numerical correctness of a consumer.
     No archived result is trusted as a substitute for reading pinned originals.
     """
     revalidate(catalog, guard=guard)
+    path,files,manifest=_census_manifest(census_path=census_path,census_sha256=census_sha256,guard=guard)
+    if manifest['rows']==0:
+        files.verify();revalidate(catalog,guard=guard)
+        result=dict(schema='earthship-analytics-census-root-binding/v2',catalog_id=catalog['catalog_id'],
+            census_path=str(path),census_sha256=census_sha256,census_id=manifest['census_id'],
+            census_rows=0,page_bindings=[],manifest_files=list(files.rows.values()),roots={'analytics_publication':[]},
+            census_pages_complete=True,original_projection_replay_qualified=False,
+            live_database_inventory_qualified=False,collection_authorized=False)
+        result['binding_id']=identity(result);return result
     first = _bind_page(catalog, census_path=census_path, census_sha256=census_sha256,
                        page_index=0, guard=guard, replay=False, check_catalog=False)
     pages=[]; roots=set(); previous=0; resolved=0

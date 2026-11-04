@@ -1,5 +1,22 @@
 # Design
 
+## Analytics collection session
+
+Preserve the existing census-only interface while exposing a scoped session
+whose actual owner exclusion remains live from server-commit drain through
+caller work. Its detached census is dated evidence after scope exit; the
+session and borrowed exclusion refuse reuse. Bind the complete pinned census
+to that exact live session before invoking the filesystem engine. An empty
+successful census is distinct from failed/incomplete acquisition and must bind
+without inventing a page or granting global consumer/collection authority.
+
+Keep existing nonempty binding bytes unchanged. The session verifies all
+analytics roots are retained and excluded from the proposed batch, delegates
+other authority/lifecycle checks to the original collection contract, and never
+changes unqualified plan flags. Qualify the live drain/census/engine sequence in
+a disposable PostgreSQL instance; complete production roots, lifetimes and
+authority remain separate requirements.
+
 ## Collection transaction implementation boundary
 
 Add the missing bounded filesystem transaction/recovery engine after the

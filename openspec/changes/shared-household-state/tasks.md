@@ -3308,3 +3308,16 @@ actual abrupt-child-exit boundaries. The dated real 11,637-object plan is
 refused before any operational callback or mutation. Current unqualified flags,
 unknown lifetimes, complete live root/authority integration and every broader
 original lifecycle, retirement and full-plan gate remain unchanged.
+
+
+## Analytics session to collection integration
+
+- [x] Expose a backward-compatible live analytics collection session, bind its exact pinned census including complete empty snapshots, and retain actual owner exclusion through engine invocation without qualifying current false authority flags.
+- [x] Verify ended-session/stale-census/root-removal refusals and the real disposable PostgreSQL late-COMMIT/drain/census/collection sequence; retain original nonempty binding behavior and production state.
+- [ ] Qualify complete operational root/lifecycle/authority admission and select the coherent collector/runtime only after all existing collection and recovery gates are satisfied.
+
+See `docs/operations/household-state-analytics-collection-session-20261104.md`.
+The 241 affected and 241 closed-copy checks, byte-identical dated 753-row
+binding and final closed PostgreSQL/engine probe qualify this scoped bridge.
+Complete current roots, lifetime/authority admission, deployment, operational
+collection and all remaining original lifecycle/full-plan gates stay open.

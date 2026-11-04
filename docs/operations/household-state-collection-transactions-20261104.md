@@ -107,3 +107,8 @@ was changed. Complete current roots, selected/approved lifetimes, cross-store
 composition, analytics-drain/reader integration, quota/recovery qualification
 and actual operational admission remain open. This source slice does not close
 full S20/S22 or any remaining original revision-4 requirement.
+
+The subsequent [analytics session bridge](household-state-analytics-collection-session-20261104.md)
+connects the live drain/census exclusion to this engine and qualifies their
+combined disposable PostgreSQL/filesystem sequence. Complete production root,
+lifecycle and collection-authority admission remains unqualified and unselected.
