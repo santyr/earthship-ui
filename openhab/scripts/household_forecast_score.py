@@ -23,6 +23,32 @@ _production_monitor = None
 REPORT_REPLAY_HELPER_SHA256 = '2e29a4ed33e3088aa6ac256c0349e223b2f7a6e6bd105c722da14d50b4e42cb2'
 _production_report_reuse = None
 
+SCORE_CONDITIONING_SOURCES = (
+    'thermal_model/installed_shade_origin.py','thermal_weather_source.py',
+    'household/thermal_weather_conditioning.py','household/codec.py','household/control_contracts.py',
+    'weather_learning/site_calibration.py','weather_learning/irradiance_learning.py',
+    'weather_learning/historical_serving.py','weather_learning/contracts.py','weather_learning/weights.py',
+    'household_solar_horizon.py','production_thermal_source.py','household/production_weather_conditioning.py',
+    'weather_learning/production_emissions.py','weather_learning/production_forecast.py',
+    'weather_learning/production_scoring.py','weather_learning/provider.py','weather_source_files.py',
+)
+
+
+def compatible_score_sources(current, archived):
+    """Share execution only when fitted and conditioning sources both match.
+
+    Stage verification owns these manifests. Missing historical source coverage
+    requires its original worker; equal fitted numerics alone cannot validate a
+    weather context captured by another provider implementation.
+    """
+    if (current['runtime_sha256'] != archived['runtime_sha256'] or
+            current['model_verification']['helper']['sha256'] != archived['model_verification']['helper']['sha256']):
+        return False
+    selected=current.get('source_manifest',{});original=archived.get('source_manifest',{})
+    return all(isinstance(selected.get('openhab/scripts/'+name),str) and
+        selected['openhab/scripts/'+name] == original.get('openhab/scripts/'+name)
+        for name in SCORE_CONDITIONING_SOURCES)
+
 
 
 class ScorePressureRefused(ValueError):
@@ -395,8 +421,7 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,shared_
             selection_guard()
             archived=verify_stage(Path(target['stage']),expected_deployment_sha256=target['deployment_sha256'])
             selection_guard()
-            compatible=(archived['runtime_sha256']==binding['runtime_sha256'] and
-                archived['model_verification']['helper']['sha256']==binding['model_verification']['helper']['sha256'])
+            compatible=compatible_score_sources(binding,archived)
             if not compatible or target not in dispatch['historical'][-31:]:
                 if verifier(stage)!=binding:raise ValueError('staged historical score selection changed before dispatch')
                 return execute_retained_native_score(target,deadline=deadline)
@@ -428,8 +453,7 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,shared_
                 guard()
                 archived=verify_stage(Path(ref['stage']),expected_deployment_sha256=ref['deployment_sha256'])
                 # Different source revisions execute only in their sealed worker.
-                if (archived['runtime_sha256']!=binding['runtime_sha256'] or
-                    archived['model_verification']['helper']['sha256']!=binding['model_verification']['helper']['sha256']):continue
+                if not compatible_score_sources(binding,archived):continue
                 historical.append(load_serving_selection(Path(ref['stage']),expected_deployment_sha256=ref['deployment_sha256'],
                     assessed_at=clock(),guard=guard))
             historical=tuple(historical)

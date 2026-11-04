@@ -41,7 +41,7 @@ def test_retained_native_exec_uses_its_own_external_pin_and_source_closure(tmp_p
     if retained_environment:
         binary=tmp_path/'python3.12';binary.write_bytes(b'explicit retained interpreter bytes');binary.chmod(0o500)
         expected_python=str(binary);refs=[dict(root=str(stage/'sources'),python_path=str(binary),python_sha256=sha256(binary.read_bytes()).hexdigest())]
-    monkeypatch.setattr(environments,'producer_roots',lambda:refs)
+    monkeypatch.setattr(environments,'_producer_records',lambda:(refs,{}))
     execute(selection,deadline=321.)
     executable,args,environment=seen[0]
     assert executable==expected_python

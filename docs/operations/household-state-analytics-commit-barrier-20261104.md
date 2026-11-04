@@ -118,8 +118,16 @@ Exclusion lasted **0.708 seconds**. No production rows or archive objects were
 changed. This is one dated census; its lease ended on context exit.
 
 The live transaction protocol is now selected and naturally exercised. This
-census does not reproduce every immutable parent, assign evidence lifetimes,
+census alone does not reproduce every immutable parent, assign evidence lifetimes,
 cover other consumers or authorize collection. Complete root binding,
 dependency-aware collection/recovery and all remaining revision-4 requirements
 remain open. The concurrent scorer's 05:41 and 05:46 exits were explicit
 resource-admission deferrals (75), not proof of numerical scoring failure.
+
+Subsequent `live-census/PARENT_VERIFICATION.json` qualifies all 633 original
+projections in 10.287 seconds. It verifies exact preservation of the preceding
+575-row census and revalidates every original signature from its pinned parent
+proofs, then reproduces all 58 added projections from bounded immutable state
+bytes. Packaged source pins still match. This is complete parent reproduction
+for that dated census; it neither extends its expired lease nor establishes
+complete current retention roots, consumer lifetimes or collection authority.

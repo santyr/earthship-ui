@@ -2753,3 +2753,15 @@ Scope, exact evidence and remaining gates:
 - [ ] Bind every live analytics parent and other consumer root into retention,
   qualify evidence lifetimes and collection/recovery. A dated census and
   selected transaction protocol do not authorize deletion or close S20/S22.
+- [x] Qualify all 633 dated census projections: revalidate the pinned proofs and
+  original signatures for 575 unchanged rows and reproduce all 58 added original
+  projections in 10.287 seconds. Preserve the ended lease and lifecycle limits.
+- [ ] Correct historical scorer dispatch compatibility: actual 05:36 refusal
+  came from an old weather-context runtime entering a current worker despite
+  equal fitted runtime and model helper. Include conditioning source closure
+  in both selected-worker dispatch and current-worker history admission;
+  qualify source, closed package and actual natural historical operation.
+- [x] Reproduce changed provider/v1 conditioning-source misdispatch; require the
+  full declared conditioning closure in both historical admission paths. Pass
+  49 dispatch, lifetime, retained-worker and shared thermal schedule regressions
+  in 26.62 seconds under unchanged limits. The production repair is not selected.
