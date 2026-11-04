@@ -231,3 +231,21 @@ invocation and admission report. No service was started manually, no failure
 counter was reset, and no timer or resource ceiling was changed. Successful
 admitted normal retraining and all remaining full-plan acceptance work remain
 open; observing a refused invocation is not completion of that workflow.
+
+
+## Checklist reconciliation at 19:50 UTC
+
+The independent read-only milestone audit verified the original sealed
+57/161/100-test results, every controller-report byte pin, resident-controller
+completion, actual matching source/writer activation and first natural
+three-fact v2 ingestion with all nine products. This closes the two historical
+checklist entries for sealed/controller/activation/ingestion work. Their
+remaining-scope clauses preserve all other requirements; they do not require
+claiming that those requirements are complete.
+
+Evidence is in
+`artifacts/shared-checklist-reconciliation-20261104.local/RECEIVER_MILESTONES.json`
+and its verification script. These are verified historical 9dc0a1d milestones,
+not a claim that 9dc0a1d is the current selected source or that a new activation
+occurred. Successful normal learner/scorer operation, current serving
+integration, original rollout gates and full S00–S22 acceptance remain separate.

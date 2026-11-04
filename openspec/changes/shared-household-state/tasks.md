@@ -3027,7 +3027,7 @@ descendant below; its original refusal/recovery evidence remains retained.
 - [x] Qualify old-reader v2 index-rebuild refusal on an isolated retained ledger;
   verify new-reader exact recovery and original preservation. Prepare rollback
   writer with only optional history ingestion withdrawn; no production rollback.
-- [ ] Complete sealed receiver/recovery/handoff checks and full resident-controller
+- [x] Complete sealed receiver/recovery/handoff checks and full resident-controller
   rehearsal, then guarded activation and genuine natural context ingestion;
   preserve all remaining S00–S22 requirements and original rollout gates.
 
@@ -3045,7 +3045,7 @@ descendant below; its original refusal/recovery evidence remains retained.
   248,840,192 bytes, zero limit events; eight family/two cold checks in 19.310
   seconds. Preserve full history, original cutoff/gates/caps and selected family;
   verify external owner restoration/termination and restored timers.
-- [ ] Finish guarded paired activation and actual natural v2 context ingestion;
+- [x] Finish guarded paired activation and actual natural v2 context ingestion;
   retain complete plan scope, remaining serving integration and operational gates.
 
 
