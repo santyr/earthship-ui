@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const analyze=async source=>(await import('./household-consumer-bindings.mjs')).analyzeItemBindings(source,{itemNames:['A','B','C','Outer','Inner','BMS_SOC']});
+const targets=result=>[...new Set(result.operations.map(x=>x.item))].sort();
+
+test('comments and payload strings are not operation targets',async()=>{
+ const r=await analyze(`// items.getItem('Ignored')\nitems.getItem('A').state; events.postUpdate('B','Payload'); items.getItem('C').sendCommand('ON');`);
+ assert.deepEqual(targets(r),['A','B','C']);assert.equal(r.unresolved.length,0);
+ assert.equal(r.operations.find(x=>x.operation==='sendCommand').item,'C');
+});
+test('immutable lexical strings resolve with a binding proof',async()=>{
+ const r=await analyze(`const ITEM='A'; items.getItem(ITEM).state;`);
+ assert.deepEqual(targets(r),['A']);assert.equal(r.unresolved.length,0);
+ assert.equal(r.operations[0].resolution,'lexical_const');assert.equal(r.operations[0].bindings[0].name,'ITEM');
+});
+test('string concatenation and templates use only immutable primitives',async()=>{
+ const r=await analyze("const P='BMS_';const I=P+'SOC';items.getItem(I);items.getItem(`${P}SOC`);");
+ assert.deepEqual(targets(r),['BMS_SOC']);assert.equal(r.unresolved.length,0);
+});
+test('block shadowing resolves to each own declaration',async()=>{
+ const r=await analyze(`const ITEM='Outer';{const ITEM='Inner';items.getItem(ITEM);}items.getItem(ITEM);`);
+ assert.deepEqual(targets(r),['Inner','Outer']);assert.equal(r.unresolved.length,0);
+});
+test('function parameters shadow outer constants',async()=>{
+ const r=await analyze(`const ITEM='Outer';function f(ITEM){items.getItem(ITEM);}items.getItem(ITEM);`);
+ assert.deepEqual(targets(r),['Outer']);assert.equal(r.unresolved.length,1);
+});
+test('destructured parameters shadow outer constants',async()=>{
+ const r=await analyze(`const ITEM='Outer';const f=({ITEM})=>items.getItem(ITEM);`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+});
+test('var hoisting inside a nested block cannot expose an outer constant',async()=>{
+ const r=await analyze(`const ITEM='Outer';function f(){items.getItem(ITEM);if(ok){var ITEM='Inner';}}`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+});
+test('mutable lets and vars remain unknown even with a string initializer',async()=>{
+ const r=await analyze(`let A='A';var B='B';items.getItem(A);items.getItem(B);`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,2);
+});
+test('constant objects and properties are not assumed immutable',async()=>{
+ const r=await analyze(`const CFG={item:'A'};CFG.item='B';items.getItem(CFG.item);`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+});
+test('catch parameters shadow outer constants',async()=>{
+ const r=await analyze(`const ITEM='Outer';try{}catch(ITEM){items.getItem(ITEM);}items.getItem(ITEM);`);
+ assert.deepEqual(targets(r),['Outer']);assert.equal(r.unresolved.length,1);
+});
+test('loop bindings and imports remain unknown',async()=>{
+ const r=await analyze(`import ITEM from 'unknown';for(const ITEM of values){items.getItem(ITEM);}items.getItem(ITEM);`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,2);
+});
+test('named class expressions shadow outer constants',async()=>{
+ const r=await analyze(`const ITEM='Outer';const C=class ITEM{f(){return items.getItem(ITEM);}};items.getItem(ITEM);`);
+ assert.deepEqual(targets(r),['Outer']);assert.equal(r.unresolved.length,1);
+});
+test('cyclic and computed constants remain bounded and unresolved',async()=>{
+ const r=await analyze(`const A=B;const B=A;const C=compute();items.getItem(A);items.getItem(C);`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,2);
+});
+test('different source analyses never share bindings',async()=>{
+ await analyze(`const ITEM='A';items.getItem(ITEM);`);const r=await analyze(`items.getItem(ITEM);`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+});
+test('missing literal targets remain explicit rather than being discarded',async()=>{
+ const r=await analyze(`const ITEM='Missing';items.getItem(ITEM);`);
+ assert.equal(r.operations[0].item,'Missing');assert.equal(r.operations[0].installed,false);
+});
+test('target code and calls are never evaluated',async()=>{
+ const r=await analyze(`throw new Error('must not execute');const ITEM=globalThis.exfiltrate();items.getItem(ITEM);`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+});
+test('malformed source and unbounded inputs are refused',async()=>{
+ const {analyzeItemBindings:f}=await import('./household-consumer-bindings.mjs');
+ assert.throws(()=>f('const =',{itemNames:[]}));assert.throws(()=>f('x'.repeat(524289),{itemNames:[]}));
+ assert.throws(()=>f('',{itemNames:Array(4097).fill('A')}));
+});
+test('expanding aliases cannot manufacture unbounded Item target strings',async()=>{
+ const declarations=["const A0='A';",...Array.from({length:30},(_,i)=>`const A${i+1}=A${i}+A${i};`)];
+ const r=await analyze(declarations.join('')+'items.getItem(A30);');
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+});

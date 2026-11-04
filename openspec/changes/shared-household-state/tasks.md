@@ -3108,3 +3108,14 @@ descendant below; its original refusal/recovery evidence remains retained.
 - [ ] Resolve 164 dynamic Item operations, the inline DSL source, and remaining
   service/HTTP/analytic consumers before claiming complete inventory/retirement.
   Normal admitted training and all other original plan gates remain open.
+
+
+- [x] Add bounded, non-executing immutable-string binding evidence with lexical
+  scopes/hoisting/shadowing and explicit unknown mutable/runtime targets;
+  reproduce 17 missing-module test failures and pass final 18 method checks.
+- [x] Requalify all 39 retained sources: resolve 50 of the original 164 operation
+  records, retain 114 unresolved; review the exact native MPPT DSL mapper as
+  preserved source integration. Keep expanded diagnostics/counts separate.
+- [ ] Qualify remaining dynamic bindings/call graphs and service/API consumers;
+  complete migration/retirement, normal admitted training and every remaining
+  original full-plan requirement before claiming completion.

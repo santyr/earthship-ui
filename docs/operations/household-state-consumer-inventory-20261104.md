@@ -34,3 +34,44 @@ Private evidence is in `artifacts/shared-consumer-inventory-20261104.local/`:
 `installed-js-originals-v2/` and `AST_CALLSITE_INVENTORY.json`.
 This advances S00/S19/S21 inventory; it does not close those tasks or authorize
 retiring an operational producer or deleting retained originals.
+
+
+## Immutable string bindings and closed DSL disposition
+
+A reusable offline source-audit helper now resolves immutable lexical string
+constants and bounded string concatenation/templates. Its declaration pass
+respects block/function/catch/class scopes, parameter shadowing and hoisted
+`var`. Mutable bindings, object properties, runtime calls, cyclic definitions
+and oversized targets remain unresolved. Proof records retain declaration line
+and scope. The tool does not evaluate target JavaScript or infer physical
+execution from a possible lookup/update/command site.
+
+Seventeen test bodies first failed because the helper was absent (the initial
+raw report uses Node's default spec format). The first implementation passed
+17 tests. The final bounded version passes 18, including expanding aliases,
+source isolation and non-execution. Run the maintained suite with
+`npm run test:consumer-bindings`. Acorn 8.17.0 is now an explicit development
+dependency at the exact already-locked version; every locked package record
+is unchanged and no new package was downloaded.
+
+The final retained-source run accounts for **50 of the original 164** dynamic
+operation records. **114 original records remain unresolved**. Matching uses
+the same source/module/line/operation groups; any still-dynamic match keeps all
+original matches unresolved. New state-read diagnostics have broader coverage
+and total 134 unresolved records, so that number is not compared directly with
+164. All resolved operation targets exist in the captured Item registry.
+
+The single DSL source is the native MPPT status mapper. An exact closed-source
+shape check accounts for its sole input (`MPPT60_Native_ChargerStatusCode`),
+21 code labels 768–788, explicit `Unknown Status` default and sole output
+(`ChargerStatus`). Captured Item declarations confirm numeric input and String
+output. This is actual source integration to preserve, not a prediction reader
+to migrate. No status code, Item, forecast or rule was changed or executed.
+
+Final private receipts are in
+`artifacts/shared-consumer-bindings-20261104.local/`: `FINAL.tap`, `FINAL.json`,
+`RETAINED_BINDING_FINAL.json`, `RED_METHOD_ASSESSMENT.json` and
+`DEPENDENCY_REVIEW.json`. Earlier reports are retained with their exact method
+hashes. The 38 JS sources plus the reviewed DSL source do not prove complete
+call-graph, callback, service/API or retirement acceptance. The remaining 114
+original operations and all other S00–S22 gates remain open.
