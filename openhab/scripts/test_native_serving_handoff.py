@@ -52,6 +52,26 @@ def test_receipt_file_installation_keeps_all_five_owned_changes_and_no_reload(tm
     assert actual.read_bytes()==(family/'forecast.conf').read_bytes()
 
 
+def test_final_historical_verification_failure_restores_all_unit_bytes(tmp_path,monkeypatch):
+    from contextlib import contextmanager
+    import household_dispatch_validation as validation
+    import household_native_install as install
+    deploy,handoff,args,previous,family,output,pin,_,_=fixture(tmp_path,monkeypatch)
+    handoff.prepare(family,previous_forecast_stage=previous,previous_score_stage=previous,output=output,guard=lambda:None)
+    root=args['service_file'].parent
+    before={str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    @contextmanager
+    def scope(guard):
+        def final():
+            assert {str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}!=before
+            raise ValueError('final original verification refused')
+        yield final
+    monkeypatch.setattr(validation,'installation_dispatch_validation',scope)
+    with pytest.raises(ValueError,match='final original verification'):
+        install._install_files(output,guard=lambda:None)
+    assert {str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}==before
+
+
 @pytest.mark.parametrize('drift_after_first_write',[False,True])
 def test_installer_refuses_unpaired_common_writer_and_undoes_partial_files(tmp_path,monkeypatch,drift_after_first_write):
     deploy,handoff,args,previous,family,output,pin,old_forecast,old_score=fixture(tmp_path,monkeypatch)

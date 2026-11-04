@@ -57,6 +57,12 @@ def _undo(changes):
 
 
 def _install_files(output,*,guard,_undo_log=None):
+    from household_dispatch_validation import installation_dispatch_validation
+    with installation_dispatch_validation(guard) as final_check:
+        return _install_files_transaction(output,guard=guard,_undo_log=_undo_log,final_check=final_check)
+
+
+def _install_files_transaction(output,*,guard,_undo_log,final_check):
     """Apply reconciled family files; admission belongs to the caller."""
     if not callable(guard):raise ValueError('installation epoch guard required')
     if _undo_log is not None and (type(_undo_log) is not list or _undo_log):raise ValueError('empty private undo log required')
@@ -119,6 +125,7 @@ def _install_files(output,*,guard,_undo_log=None):
             unchanged()
             if any((path.exists() or path.is_symlink()) if raw is None else deploy._bytes(path,private=True)!=raw for _,path,_,raw in changes):
                 raise ValueError('installed unit files changed')
+        final_check()
     except BaseException as error:
         pending=_undo(changes)
         if pending:error.add_note('Concurrent changes or changed parents preserved for roles: '+','.join(pending))
