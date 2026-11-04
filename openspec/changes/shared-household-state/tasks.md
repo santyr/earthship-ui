@@ -2552,3 +2552,9 @@ Scope, exact evidence and remaining gates:
   wind/glazing/action/fan fields absent in these snapshots. Preserve the
   separate native receipt-context semantics; do not infer missing measurement
   clocks or claim this is a census of all OpenHAB history.
+
+- [x] Inspect the actual scheduled thermal scorer failure and correct loss of
+  its original pressure-failure category across latched callbacks. Preserve
+  refusal, diagnostic filtering and all resource limits. Pass 11 pressure
+  tests; record the current 512 MiB peak and unresolved root cause. Immutable
+  packaging/deployment and successful scheduled scoring remain open.
