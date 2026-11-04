@@ -2853,3 +2853,11 @@ Scope, exact evidence and remaining gates:
 - [x] Observe the genuine 07:50 learner admission defer before fitting and its
   unchanged 15-minute automatic restart policy. Preserve evidence and include
   pending restart timing in private qualification-window observation.
+
+- [x] Stage signed 6eb3f00 with unchanged model/configuration and 62 historical
+  selections. Compare every pin to fb08935: only native handoff preparation
+  differs. Pass 100 fresh cold handoff and 155 cold recovery tests, zero limit
+  events, source pins unchanged; prepare the real family in 38.14 seconds and
+  verify actual runtime owners, paired writer and original invariants.
+- [ ] Complete real filtered preflight and guarded activation for 6eb3f00; verify
+  natural later-temperature capture and full thermal handoff before expiry.

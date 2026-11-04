@@ -178,3 +178,19 @@ measured from vertical; no-overhang incidence is a geometric predictor, not
 transmitted irradiance or absorbed heat. Existing glazing-plane forcing is not
 multiplied by this feature a second time. Geometry classes and selected model
 coefficients remain unchanged by candidate preparation.
+
+### Private handoff preparation custody
+
+Private handoff assembly and its independent readback use one bounded
+transaction-local historical dispatch verification scope. They preserve fresh
+current-stage, family, configuration, writer and deadline checks. Before returning
+an admissible private handoff, every historical root seen by the scope is cold
+verified again. The scope never survives the call. Installation then opens its
+own scope and retains its original cold checks before reload and commit.
+
+This applies the existing dispatch validation mechanism to preparation; it does
+not increase a timeout, memory ceiling, retention window or historical-stage
+bound. An immutable-source change or a guard failure during final custody refuses
+preparation. A failed private readback remains diagnostic evidence and never
+serves as installation approval. The original dated history proof and any derived
+current-index proof remain distinct immutable artifacts.

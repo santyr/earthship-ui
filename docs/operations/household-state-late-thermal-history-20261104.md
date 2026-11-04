@@ -189,3 +189,39 @@ remains active, with no manual start/reset or retry-counter change.
 `NORMAL_LEARNER_0750_ADMISSION.json` retains the actual service/journal evidence.
 Qualification-window checks now include any pending automatic-restart deadline
 as well as timer deadlines; this changes only private operator tooling.
+
+## Cold preparation-scope package
+
+A distinct same-model package, signed source
+`6eb3f0028fbabab2ba4cb3b1373778dd1473d07f`, staged at
+2026-11-04T08:02:05Z. Its deployment digest is
+`62ad345d1fe506759af714b2235cc70d0e5546f4bec231b586734e7da76933b1`.
+It retains the original model/receipt/configuration and 62 historical selections,
+including the incumbent. All 586 source pins were independently compared to
+fb08935: only `household_native_handoff.py` differs, confined by AST comparison
+to `prepare`. Unchanged phase/history results are inherited; handoff/recovery
+were freshly executed against the sealed new source.
+
+All **100 cold handoff checks passed in 71.21 seconds**, peak **265,572,352
+bytes**. All **155 cold recovery checks passed in 11.91 seconds**, peak
+**216,838,144 bytes**. Both had zero memory/task limit events and unchanged
+source pins. Real component/weather/conditioning validation and family
+preparation (**38.14 seconds**) passed; the exact paired writer plan and original
+config/retry/resource invariants remain proven. These results and the complete
+source comparison are in
+`artifacts/shared-thermal-late-history-20261104-v3.local/`.
+
+Operator setup corrections remain distinct: the first staging launcher stopped
+at import before a package was created; its corrected invocation used the clean
+release worktree. A later unadmitted private test waiter was explicitly stopped
+before a managed child began so it could use that same verified launcher source.
+The completed cold runs load the critical modules from the sealed package and
+use the clean release's test fixtures/resource launcher, preserving main.
+
+The existing automatic learner retry at **08:05 UTC / 01:05 MST** also deferred
+at admission before fitting. Current scoring at 08:01 completed a performance
+refresh; its actual report has two pending one-hour attempts and zero scored
+outcomes. Neither service success nor refreshed report time establishes model
+accuracy or complete feedback. The report is retained as
+`NATURAL_CURRENT_SCORE_0801.json`. Real filtered preflight and guarded activation
+remain separate pending gates for this package.
