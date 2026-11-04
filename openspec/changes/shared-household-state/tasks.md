@@ -2475,3 +2475,8 @@ Scope, exact evidence and remaining gates:
   Preserve the exhausted retry count. Revalidate and compose with raw training
   references: 1,978 objects, 2,026 edges and 76,951,326 bytes all protected;
   historical experiments, assembly lineage and global collection remain open.
+
+- [x] Resolve the selected/pending fits' two original v2 assembly bindings to
+  five/six raw snapshots and verify exact measurements and temperature grids
+  with the native assembly validator. Compose 1,982 protected objects and
+  2,043 edges without inferring original paths, fitting or live acquisition.

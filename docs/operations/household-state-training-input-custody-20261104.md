@@ -89,3 +89,40 @@ provenance absent from existing originals, or global filesystem collection
 ownership. No new raw-part-to-assembled-snapshot edge was inferred merely
 from co-occurrence. Further lineage closure must use recorded assembly
 bindings. Unknown lifetimes continue protecting both sets independently.
+
+## Recorded assembly lineage
+
+The two retained assembled snapshots have original content-addressed v2
+assembly bindings alongside their receipts. A bounded read-only job verified
+those bindings with `read_training_assembly_v2`, against the original five and
+six raw snapshots respectively. This validator compares the assembled role
+measurements, temperature grids/evidence, source intervals, capture clock,
+collection/assembly revisions and ordered snapshot identities. No current
+measurements or reconstructed journal were substituted.
+
+The selected model's assembled snapshot is
+`ed04170767ad6c7402426754d46c60380e3ab1be885d12ef2a948a671341da0d`;
+its binding is
+`d1fc910e055d51de01835636547f8188865141d2201425927470b3949f834255`.
+The pending fit's snapshot is
+`18114501cde43779eb0488a5146276910159b906d33183a8450cc189a0e61c15`;
+its binding is
+`f5b566ef524632ac3de37125a5ab7d9a6d58f8681f3d4e26226a0c592973442b`.
+These recorded semantic snapshot identities resolve to the byte-pinned raw
+files from the input census. The binding does not record original filesystem
+paths; the audit preserves this distinction and protects every matching
+retained path rather than inventing historical path provenance.
+
+The learner lock covered verification and composition. The effective serving
+selection remained unchanged before and after; final file signatures were
+rechecked. The job completed in 3.17 seconds under the existing 256/512 MiB,
+24-task/90-second profile. It performed no fitting or acquisition. The
+resulting graph adds the two receipts and two bindings and their explicit
+snapshot-to-binding-to-raw-input edges: 1,982 objects, 2,043 edges and
+76,953,903 physical bytes. All remain protected; zero collection candidates.
+
+Evidence is `ASSEMBLY_CUSTODY.json`, `ASSEMBLED_LEARNING_COMPOSITION.json` and
+`ASSEMBLED_LEARNING_PLAN.json` in the learning audit directory. This closes
+the recorded raw-measurement assembly links for these two retained snapshots.
+It does not qualify every historical fit, unseen experiment, causal action
+effect or global collection lifecycle.
