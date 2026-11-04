@@ -273,7 +273,7 @@ deployed source selections are unchanged.
 - [ ] Integrate archive health with the existing monitoring owner and finish the remaining lineage, feature mismatch, coverage/drift and lifecycle requirements of S20.
 
 - [x] Connect archive observations to the existing worker result owner, preserving default/no-shared behavior and confirmed publication truth on busy/unreadable monitoring; verify all 27 affected checks.
-- [ ] Rebind the runtime-only component profile and verify natural existing-result-file health reporting before claiming this monitoring integration deployed.
+- [x] Rebind the runtime-only component profile and verify natural existing-result-file health reporting before claiming this monitoring integration deployed.
 
 
 ## Installed baseline refresh
@@ -336,7 +336,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Reuse established Solar_PV receipt parsing, evidence-bounded interval construction and signed accounting; retain original expiry, invalidation, sequence and activation-cutoff behavior.
 - [x] Add bounded known-at/epoch qualification, source receipt/runtime identities, null missing energy and explicit held-reading scope without capacity/completion claims.
 - [x] Verify 32 affected checks plus nine subtests under unchanged limits; correct the synthetic activation fixture rather than bypass the existing authority.
-- [ ] Acquire a real bounded original receipt window with proven source activation/epoch and retain the actual charge diagnostic; do not substitute inferred interval means or fabricated historical cutover.
+- [x] Acquire a real bounded original receipt window with proven source activation/epoch and retain the actual charge diagnostic; do not substitute inferred interval means or fabricated historical cutover.
 
 
 ## Actual terminal receipt-window evidence
@@ -2737,7 +2737,7 @@ Scope, exact evidence and remaining gates:
   pointer replacement. Pass 18 focused checks with zero limit events; bind
   128 source/config files and actual shared-mode HTTP responses to the selected
   UI. Preserve current/control files and all semantic dependency/lifecycle gates.
-- [ ] Qualify the analytics client-loss/server-COMMIT completion boundary before
+- [x] Qualify the analytics client-loss/server-COMMIT completion boundary before
   collection: existing process-exit tests prove file-lock release, not whether
   a repeatable-read census can miss a later server-side commit. Use a disposable
   PostgreSQL probe; do not delete originals or alter production rows to test it.
@@ -3271,3 +3271,26 @@ stay open.
 
 - [x] Reproduce positional parameter misbinding from spread callers and mixed literal/spread call sets; refuse spread calls without evaluating target code.
 - [x] Verify all 37 analyzer tests and reanalyze the same hash-verified 39 sources, preserving the 74 unresolved original operations and all remaining consumer/retirement gates.
+
+
+## Exact historical lifecycle milestone reconciliation
+
+The three older fulfilled follow-ups are now checked against their retained
+evidence rather than being left open alongside their completed successors:
+
+- Runtime-only archive-health profile binding: revalidate the original profile
+  hash and activation, then the dated 01:25:15 natural state/health result for
+  source `2f0aed9`. This does not extend that historical headroom observation.
+- Bounded terminal receipt acquisition: revalidate the original pin and replay
+  all 557 retained receipts to identical report bytes and the original censored
+  899.949/900-second accounting. The held-power semantics remain explicit;
+  measured interval means, charging milestones and capacity are still unproven.
+- Analytics client-loss boundary: revalidate the original omitted-COMMIT probe,
+  candidate refusal/inclusion counter-case and closed-package counter-case.
+  Each disposable PostgreSQL instance stopped, no production database was
+  contacted by those probes, and collection authority remains false.
+
+Private pins, assertions and exact receipt replay are retained in
+`artifacts/shared-lifecycle-checklist-20261104.local/RECONCILIATION.json` and
+`PROFILE_BINDING.json`. Current consumer roots, lifetimes, collection/recovery,
+full S20/S22 and all other remaining original requirements remain open.
