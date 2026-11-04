@@ -695,3 +695,47 @@ that is not numerical publication or thermal recovery. Observe the next normal
 capture/preparation and learner workflow before claiming those requirements.
 The broader shared-state plan, retention lifecycle, coupled qualification and
 remaining consumer migration are still open.
+
+## First natural complete publication and pending learner
+
+The first scheduled capture from `9effd7b` completed at 04:30:14 UTC. Its writer
+finished at 04:31:27 with numerical originals retained and forecast published.
+`FIRST_NATURAL_PREPARATION.json` independently reads the exact confirmed root
+and validates its retained original preparation without inference/replay:
+
+- State `019bb19e8c1bf702885cb4f18f5f5bf9b037faa15e6b118356e9667399537cc3`.
+- Bundle `03e2059950cd05755bc885e28566afff8a5a9dba971bebe6f4d97ff043054b64`.
+- Origin 04:30:15, original expiry 04:45:15, publication 04:31:14 UTC.
+- Confirmation `f8db8458e4ee72697b939d3be9959b7c3d25cfc8249aba13d77939d686bc6f68`.
+- Preparation `8c4085e4a11f124305393164b17f8c6862f7fa534d5043a10c10593051953c25`.
+
+`FIRST_NATURAL_COMPONENTS.json` verifies all nine products are present: potential
+and remaining-day PV, household demand, reported SoC, captured PV, outdoor
+temperature, solar radiation, hallway air temperature and mass-proxy temperature.
+All eight component statuses are available, including thermal/weather/detail.
+Products retain **conditional** quality; availability does not establish new
+scientific qualification. The thermal artifact is still `fd31c556...` and no
+thermal failure diagnostic was emitted in this cycle. This does not determine
+the cause of earlier intermittent thermal refusals; the diagnostic remains
+installed for subsequent failures.
+
+The supplemental inspection first deferred before execution under the existing
+RAM admission rule while a natural writer was active. After that writer ended,
+its first execution refused a formatting error in the inspection script (a
+product list was treated as a map). The corrected V2 inspection validated the
+same immutable root. Neither attempt recomputed predictions or mutated
+production, and no resource limit was lowered or bypassed.
+
+`LIVE_UI_READBACK.json` at 04:39:57 records HTTP 200 for five SPA route responses,
+the shared-state API and the calibrated-energy performance API. The state API
+served producer revision `9effd7b`, schema v1, 400,631 uncompressed bytes, below
+the 512 KiB bound. This is API/route delivery evidence, not browser rendering or
+a viewport audit.
+
+`NEXT_NORMAL_LEARNER.json` reads the installed
+`thermal-native-six-hourly.timer` directly from the manager: next trigger is
+2026-11-04 07:50:00 UTC (00:50 America/Denver). Its service remains the original
+terminal failure from 02:20 UTC; no manual start or failure-counter reset
+occurred. Effective admission/source fixes are installed, but normal capture,
+fitting and activation remain unverified until that scheduled workflow runs.
+All broader plan acceptance and sustained-operation requirements remain open.

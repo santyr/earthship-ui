@@ -2711,3 +2711,13 @@ Scope, exact evidence and remaining gates:
   limits, retry bytes/attempts two and matching staged critical sources.
   Natural preparation, actual thermal diagnosis and normal learner verification
   remain open; awaiting common capture is not forecast publication.
+- [x] Verify the first natural `9effd7b` capture/writer completion and exact
+  confirmed 04:30 origin, original 04:45 expiry and original preparation.
+  All nine products/eight component statuses are available, including thermal;
+  preserve conditional quality and the unchanged fitted artifact. No replay ran.
+- [x] Verify five live route responses and shared-state/performance APIs after
+  activation, including selected producer revision and 400,631-byte public
+  envelope. This does not claim browser geometry or sustained reliability.
+- [ ] Observe the next normal learner workflow (installed timer next due
+  2026-11-04 07:50 UTC), retaining any real admission deferral separately from
+  fitting/activation failure. Do not manually fit or reset retry counters.
