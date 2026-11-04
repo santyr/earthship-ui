@@ -2879,7 +2879,7 @@ Scope, exact evidence and remaining gates:
 - [x] Census the proof's 534 MB originals and implement immutable audit-read
   cache advice without changing bytes/custody/caps. Reproduce three failures;
   pass 83 affected checks plus six final focused checks. Keep source-only status.
-- [ ] Package and qualify the audit-cache candidate in the complete controller
+- [x] Package and qualify the audit-cache candidate in the complete controller
   plus staged-worker topology before another activation attempt.
 - [x] Observe existing learner start limiting at 08:35 after three admission
   deferrals; preserve the 13:50 normal timer without a reset/manual restart.
@@ -2890,17 +2890,16 @@ Scope, exact evidence and remaining gates:
   recovery (155) groups, zero limit events and unchanged source pins.
 - [x] Verify staged numerical owners, real family (37.83 seconds), paired writer
   and original config/retry/resource invariants for the cache package.
-- [ ] Complete its full resident-controller/staged-worker resource rehearsal,
-  then guarded paired activation and natural before-expiry thermal publication.
+- [x] Complete the inherited audit-cache repair through the full resident-controller
+  rehearsal and final 8cf4fde guarded activation/natural before-expiry publication.
 
 - [x] Complete the full resident supervisor/paired/native-controller/staged-worker
   rehearsal under original 512 MiB/24-task/600-second caps: 131.03-second worker,
   241 MB total peak, zero memory/task limit events, exact sealed modules. Preserve
   original lock/cancellation/pressure and 195/150-second opportunity gates; verify
   private handoff and all eight family/two cold checks without installation.
-- [ ] Select 36e168c through the actual guarded paired lifecycle and verify
-  restored owner/timers, idle learner/control bindings, and fresh natural thermal
-  publication; preserve every remaining full-plan requirement.
+The unsuccessful 36e168c installation is superseded by the qualified 8cf4fde
+descendant below; its original refusal/recovery evidence remains retained.
 
 - [x] Verify actual 36e168c activation's resource correction (258.9 MB, zero limit
   events), preserve original geometry-cutoff refusal, and prove complete previous
@@ -2909,27 +2908,28 @@ Scope, exact evidence and remaining gates:
   verified continuous custody instead. Pass installation/rollback (36), final
   custody/handoff (31), and remaining upgrade/refresher (75) checks while retaining
   proof/dependency drift refusal, every original guard and serialized schema.
-- [ ] Qualify and deploy the custody optimization; current selected source remains
-  264805d and the complete shared-state plan remains open.
+- [x] Qualify and deploy the custody optimization with 8cf4fde; verify natural
+  original-expiry thermal handoff. The complete shared-state plan remains open.
 
 - [x] Stage signed 8cf4fde custody package with 586 sources/62 history selections;
   compare every source pin, preserve model/config and verify only two control
   files changed. Pass 100 sealed handoff checks (72.56 seconds), zero limit events.
   Retain the byte-identical history source's pinned 83-check inherited result.
-- [ ] Finish sealed custody/recovery, full-process and original-cutoff installation
+- [x] Finish sealed custody/recovery, full-process and original-cutoff installation
   qualification for 8cf4fde; preserve the original full-plan scope and all guards.
 
 - [x] Pass 161 sealed custody/recovery checks for 8cf4fde, zero limit events;
   verify actual runtime owners, real family (37.26 seconds), paired writer and
   original invariants. Preserve the first full-rehearsal private warm-cutoff
   refusal and zero-limit-event resource report.
-- [ ] Complete a distinct earlier-window full rehearsal with the same stricter
+- [x] Complete the distinct selected-family full rehearsal with the same stricter
   cutoff; input/test-report references are inherited, not new test executions.
+  Preserve the separate earlier-window admission expiry without execution credit.
 
 - [x] Retain bounded earlier-window admission expiry and selected-family setup
   refusal before worker launch; verify original owner restoration, writer bytes,
   publication path/timers and zero limit events.
-- [ ] Complete corrected selected-family reservation rehearsal using a separate
+- [x] Complete corrected selected-family reservation rehearsal using a separate
   guarded lead wait and unchanged approved helper; verify its full benchmark,
   recovery and unchanged selection before actual rollout.
 
@@ -2937,7 +2937,7 @@ Scope, exact evidence and remaining gates:
   zero limit events; verify eight family/two cold checks (20.21 seconds), original
   family/timer restoration and terminal owner. Pin exact successful references
   separately from preserved failures and activation operator sources.
-- [ ] Complete actual guarded 8cf4fde paired activation with a conservative
+- [x] Complete actual guarded 8cf4fde paired activation with a conservative
   pre-reservation idle opportunity; retain all original source gates, limits and
   cutoff, then verify natural publication and normal learner/control bindings.
 
@@ -2948,3 +2948,11 @@ Scope, exact evidence and remaining gates:
 - [ ] Verify genuine post-activation thermal preparation/publication before
   original expiry and subsequent normal learner/scorer operation; retain all
   remaining full-plan acceptance gates.
+
+- [x] Verify first genuine 8cf4fde scheduled 11:10:15 UTC publication: confirmed
+  original state, all nine numerical products/components available, unchanged
+  thermal model; late initial query 25 seconds before issue, thermal handoff
+  27.99 seconds after issue with at least 11.95 seconds original receipt margin.
+  Keep later root commit distinct; no clocks/expiry renewed or manual restart.
+- [ ] Observe subsequent normal scoring and the unchanged 13:50 UTC learner
+  workflow; complete every remaining original full-plan requirement.

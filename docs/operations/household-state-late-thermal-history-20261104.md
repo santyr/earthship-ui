@@ -533,3 +533,31 @@ child minimum and no manual learner start. There is no owner drop-in.
 `POST_ACTIVATION_VERIFICATION.json` retain distinct evidence. Natural later-query
 thermal publication and the next original normal learner run remain pending;
 this activation does not prove complete shared-state plan acceptance.
+
+
+## First natural publication and original expiry
+
+The genuine scheduled **11:10:15 UTC** issue produced confirmed state
+`9e43b7f3cb21c5b753982fd316e01c0e1c5626a09c090fa8d99b52d7677f45fd`
+at **11:11:13.752534 UTC**. All nine numerical products and every component
+were available, including thermal; no thermal failure was recorded. Retained
+original validation confirmed the unchanged model digest and source lineage.
+The writer terminated normally at 11:11:25.928788 UTC.
+
+Original source clocks prove the new late query assessed initial temperatures
+at **11:09:50.000079**, 24.999921 seconds before issue. The thermal result
+was handed off at **11:10:42.987369**, 27.987369 seconds after issue. Its
+original air, mass and outdoor receipts expired at 11:10:54.932859,
+11:11:24.817220 and 11:11:38.454796, respectively. Margins at handoff were
+**11.945490**, **41.829851** and **55.467427 seconds**. The later combined
+root publication is distinct from this original thermal handoff; none of those
+receipt clocks or validity windows was renewed.
+
+Evidence: `FIRST_NATURAL_PREPARATION.json`, `FIRST_NATURAL_COMPONENTS.json`,
+`FIRST_NATURAL_SOURCE_CLOCKS.json`. The geometry timer's first post-rollout
+invocation deferred with original admission status 75 during overlapping
+post-activation checks; the actual scheduled forecast/publication above still
+completed with valid geometry and thermal inputs. No manual restart was used.
+The unchanged normal learner timer is next at **13:50 UTC (06:50 MST)**; its
+future fitting/activation, subsequent normal scoring, and the full remaining
+S00–S22/Q01–Q34/G0–G7/H01–H06 acceptance remain separate open gates.
