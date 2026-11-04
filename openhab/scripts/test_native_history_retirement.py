@@ -420,3 +420,40 @@ def test_json_validation_reuse_never_crosses_inventory_boundary(tmp_path,monkeyp
     monkeypatch.setattr(history,'loads',counted)
     for _ in range(2):history.Inventory(lambda:None).read(path,validate_only=True)
     assert len(calls)==2
+
+
+def test_reviewed_preconditioning_dispatch_policy_can_be_assessed_for_retirement():
+    from hashlib import sha256
+    import household_native_history as history
+    root=Path(__file__).resolve().parents[2]
+    manifest={name:sha256((root/name).read_bytes()).hexdigest() for name in history.POLICIES}
+    assert manifest['openhab/scripts/household_forecast_score.py']=='cec36311ba9faadab0c3e79768fb66651f6bbf86d86876667524d2abc0d79c0b'
+    manifest['openhab/scripts/household_forecast_score.py']='6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e'
+    assert history._policy({'source_manifest':manifest}) is True
+
+
+@pytest.mark.parametrize('damage',['unknown_coordinator','other_policy'])
+def test_retirement_equivalence_does_not_cover_other_unknown_source_changes(damage):
+    from hashlib import sha256
+    import household_native_history as history
+    root=Path(__file__).resolve().parents[2]
+    manifest={name:sha256((root/name).read_bytes()).hexdigest() for name in history.POLICIES}
+    manifest['openhab/scripts/household_forecast_score.py']='6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e'
+    if damage=='unknown_coordinator':manifest['openhab/scripts/household_forecast_score.py']='f'*64
+    else:manifest['openhab/scripts/native_thermal_live.py']='f'*64
+    assert history._policy({'source_manifest':manifest}) is False
+
+
+def test_reviewed_retirement_pair_is_not_inherited_by_a_future_current_scorer(tmp_path,monkeypatch):
+    from hashlib import sha256
+    import household_native_history as history
+    root=Path(__file__).resolve().parents[2];future=tmp_path/'future'
+    manifest={}
+    for name in history.POLICIES:
+        raw=(root/name).read_bytes();manifest[name]=sha256(raw).hexdigest()
+        target=future/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(raw)
+    scorer='openhab/scripts/household_forecast_score.py'
+    manifest[scorer]='6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e'
+    path=future/scorer;path.write_bytes(path.read_bytes()+b'\n# unknown future source\n')
+    monkeypatch.setattr(history,'__file__',str(future/'openhab/scripts/household_native_history.py'))
+    assert history._policy({'source_manifest':manifest}) is False

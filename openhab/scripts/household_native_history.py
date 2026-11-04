@@ -21,6 +21,15 @@ POLICIES=tuple('openhab/scripts/'+p for p in (
     'household_battery_score.py','household_solar_score.py','household_profiled_score.py',
     'household_pv_score.py','household_profiled_state.py','household_energy_state.py',
     'household_observation.py'))
+# Retention-policy equivalence only: 9effd7b -> 264805d changed conditioning
+# dispatch compatibility, not any consumer window, original index or clock.
+# Both full scorer hashes are pinned; a future current scorer cannot inherit
+# this review. Every other policy source must still match exactly, and the
+# complete original consumer inventory below must still prove no dependency.
+REVIEWED_SCORER_RETENTION_PAIRS=frozenset({(
+    '6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e',
+    'cec36311ba9faadab0c3e79768fb66651f6bbf86d86876667524d2abc0d79c0b',
+)})
 STORES={
     'battery-outcomes':('earthship-household-battery-sample-index/v1','plan','.household-model-plan-v6.json',False),
     'energy-outcomes':('earthship-household-solar-storage-samples/v1','forecast','.household-energy-forecast-v1.json',False),
@@ -103,7 +112,11 @@ class Inventory:
 
 def _policy(record):
     root=Path(__file__).resolve().parents[2]
-    return all(record['source_manifest'].get(name)==sha256((root/name).read_bytes()).hexdigest() for name in POLICIES)
+    actual={name:sha256((root/name).read_bytes()).hexdigest() for name in POLICIES}
+    original=record['source_manifest'];scorer='openhab/scripts/household_forecast_score.py'
+    if any(original.get(name)!=pin for name,pin in actual.items() if name!=scorer):return False
+    return (original.get(scorer)==actual[scorer] or
+        (original.get(scorer),actual[scorer]) in REVIEWED_SCORER_RETENTION_PAIRS)
 
 
 def assess(references,*,now,guard,state_root=None):
