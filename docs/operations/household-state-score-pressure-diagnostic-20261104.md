@@ -312,3 +312,34 @@ This remains a source-level correction. A rollout must qualify the closed
 package and coordinated writer selection, and verify that selected learner and
 activation entry points actually use the guarded installer. Retained older
 immutable runtimes are not retroactively modified or claimed to have this gate.
+
+## Minimal guard rollout preparation
+
+Minimal source `c73052e07545a0344a70cae14ff0764b97939ad5` is based on the actual
+deployed `8dc73a2` source and changes only the two installer/source-upgrade
+modules and their tests. All 75 pairing/handoff/serving-upgrade tests passed
+in this isolated checkout in 57.42 seconds under original test limits.
+
+`artifacts/shared-writer-pairing-20261104.local/` retains preparation scripts
+and reports. Its unselected stage
+`native-state/shared-native-complete-c73052e-20261104T023033Z/final` has deployment
+`6870c9b2a5c5cd8d3cf5a8076c78a9da82e31c75ce78fb3ac08b328e5a5d121b`.
+Staging verified the exact unchanged model/artifact/runtime/configuration,
+585 sources and all 61 historical dispatch references in 24.082 seconds.
+Service-family preparation preserved interpreter, shared store and common
+capture and completed in 36.898 seconds. No live selection changed.
+
+`PAIRED_WRITER_PLAN.json` binds the actual writer override and planned replacement
+by SHA-256. It verifies equal component numerical manifests, refuses the current
+writer for the proposed capture revision and accepts the planned paired writer.
+The old override and replacement are retained as `writer-before.conf` and
+`writer-planned.conf`; neither was applied by preparation.
+
+`INSTALLED_GUARD_ENTRY_POINTS.json` records source hashes for the effective
+learner and an actual external-owner instance. Both currently resolve to the
+older `shared-admission-observability-20261103` checkout without the guard.
+The initial template-only `systemctl show` request was refused; the audit used
+an instantiated owner unit and completed. Full rollout must update and verify
+these source bindings as well as the paired writer/native selection. Current
+production remains on the recovered `8dc73a2` release; activation, normal runtime
+verification and coverage closure are still open.

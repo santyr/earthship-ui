@@ -2622,6 +2622,12 @@ Scope, exact evidence and remaining gates:
   mutation on mismatch and original-byte rollback on mid-install pairing drift.
   Pass 44 handoff/source tests and 31 serving-upgrade tests. Closed rollout and
   selected learner/activation entry-point verification remain open.
+- [x] Isolate minimal guard release `c73052e` from deployed `8dc73a2` and pass
+  all 75 regressions. Prepare unselected same-model stage `6870c9b2...`, service
+  family and paired writer/rollback bytes; prove current writer refused and
+  planned writer accepted for the new revision with equal numerical manifests.
+  Audit installed learner/external-owner source bindings: both still use older
+  unguarded source. Coordinated activation and source-binding verification remain open.
 - [x] Verify post-alignment natural numerical recovery: the 02:20 forecast
   published with original 02:35 expiry, whole-root confirmation and validated
   retained preparation; thermal artifact remains unchanged. No cold numerical
