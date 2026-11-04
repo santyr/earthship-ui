@@ -140,6 +140,8 @@ def activate_source(run):
         handoff.prepare(run/'family',previous_forecast_stage=Path(previous['stage']),
             previous_score_stage=Path(previous['stage']),previous_family=Path(previous['stage']).parent/'family',
             previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check,
+            history_proof=(run/'score-history-window.json' if (run/'score-history-window.json').exists()
+                or (run/'score-history-window.json').is_symlink() else None),
             **({} if transition is None else dict(intake_transition=transition)))
         verify_writer()
         result=install._activate_handoff(run/'handoff',guard=check,_reservation=reservation)

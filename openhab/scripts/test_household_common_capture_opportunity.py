@@ -19,7 +19,7 @@ def case(tmp_path,monkeypatch):
     from test_household_cycle_sources import config
     issue=datetime(2026,11,3,3,30,15,tzinfo=timezone.utc);now=[issue-timedelta(seconds=49)];events=[]
     early=tmp_path/'early';early.mkdir()
-    adapter,backend,requests,query=backend_fixture(early,monkeypatch,at=now[0])
+    adapter,backend,requests,query=backend_fixture(early,monkeypatch,at=issue-timedelta(seconds=25))
     def collect(**kw):
         assert kw==dict(issue=issue,known_at=now[0]);backend.calls+=1;backend.budget.remaining()
         return dict(native_source_paths={role:str(query) for role in ('air','mass','outdoor')},
@@ -118,7 +118,8 @@ def test_late_power_expiring_before_issue_cannot_become_captured_intake(case):
 
 def test_source_configuration_changed_after_query_cannot_reach_late_collection(case,monkeypatch):
     def sleep(seconds):
-        case.now[0]+=timedelta(seconds=seconds);case.settings.write_bytes(b'changed original settings')
+        case.now[0]+=timedelta(seconds=seconds)
+        if case.backend.calls:case.settings.write_bytes(b'changed original settings')
     monkeypatch.setattr(case.api.time,'sleep',sleep)
     with pytest.raises(ValueError,match='capture configuration changed'):case.api.capture_common_opportunity(**case.args)
     assert case.backend.calls==1 and 'physical' not in case.events and 'checkpoint' not in case.events
@@ -293,3 +294,55 @@ def test_prior_checkpoint_and_late_capture_share_one_bounded_input_scope(case,mo
         assert case.api.capture_common_opportunity(**case.args)['status']=='common_forecast_inputs_captured'
         assert case.events[-1]=='unlease'
     assert len(scopes)==1 and custody._INPUT_READS.get() is None
+
+
+def test_original_history_query_uses_later_cutoff_and_still_runs_once(case,monkeypatch):
+    collected=[];original=case.api.collect_common_thermal
+    def collect(**kw):
+        assert kw['known_at']==case.issue-timedelta(seconds=25)
+        collected.append(kw['known_at']);return original(**kw)
+    monkeypatch.setattr(case.api,'collect_common_thermal',collect)
+    result=case.api.capture_common_opportunity(**case.args)
+    assert result['status']=='common_forecast_inputs_captured'
+    assert collected==[case.issue-timedelta(seconds=25)] and case.backend.calls==1
+    retained=case.captures[0]['retained_thermal']
+    assert retained.cutoff==collected[0]
+    assert case.events.index('unlock')<case.events.index('physical')
+    assert case.now[0]==case.issue-timedelta(seconds=15)
+
+
+def test_guard_failure_during_history_wait_precedes_raw_acquisition(case):
+    failure=ValueError('original guard failed while awaiting history cutoff')
+    def guard():
+        if case.now[0]>=case.issue-timedelta(seconds=30):raise failure
+    with pytest.raises(ValueError) as caught:
+        case.api.capture_common_opportunity(**(case.args|dict(guard=guard)))
+    assert caught.value is failure
+    assert case.backend.calls==0 and 'physical' not in case.events and 'checkpoint' not in case.events
+
+
+def test_history_wait_uses_actual_cutoff_when_guard_crosses_target(case,monkeypatch):
+    target=case.issue-timedelta(seconds=25);sleeps=[];seen=[]
+    stopped=ValueError('recorded actual query cutoff')
+    def guard():
+        if target-timedelta(milliseconds=100)<=case.now[0]<target:
+            case.now[0]=target+timedelta(milliseconds=1)
+    def sleep(seconds):
+        assert seconds>=0;sleeps.append(seconds);case.now[0]+=timedelta(seconds=seconds)
+    def collect(**kw):seen.append(kw['known_at']);raise stopped
+    monkeypatch.setattr(case.api.time,'sleep',sleep)
+    monkeypatch.setattr(case.api,'collect_common_thermal',collect)
+    with pytest.raises(ValueError) as caught:
+        case.api.capture_common_opportunity(**(case.args|dict(guard=guard)))
+    assert caught.value is stopped and seen==[target+timedelta(milliseconds=1)]
+    assert sleeps and 'physical' not in case.events
+
+
+def test_history_cannot_hold_source_lock_into_original_late_power_window(case,monkeypatch):
+    original=case.api.collect_common_thermal
+    def delayed(**kw):
+        result=original(**kw);case.now[0]=case.issue-timedelta(seconds=15);return result
+    monkeypatch.setattr(case.api,'collect_common_thermal',delayed)
+    with pytest.raises(ValueError,match='early source lock window expired'):
+        case.api.capture_common_opportunity(**case.args)
+    assert case.backend.calls==1 and 'physical' not in case.events and 'checkpoint' not in case.events

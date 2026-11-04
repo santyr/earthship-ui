@@ -730,7 +730,7 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
         with SharedScoreLock(settings['shared_lock']) as lock:
             def early():
                 lock.verify();left=check()
-                if clock_now()>=issue-timedelta(seconds=32):raise ValueError('original early source lock window expired')
+                if clock_now()>=issue-timedelta(seconds=15):raise ValueError('original early source lock window expired')
                 return left
             selection=load_serving_selection(stage,expected_deployment_sha256=selected['deployment_sha256'],assessed_at=clock_now(),guard=early)
             model=read_serving_model(selection,assessed_at=clock_now(),guard=early)
@@ -748,9 +748,20 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
                 geometry=read_geometry(settings,issue=issue,guard=early)
             query=delivery_directory(settings,issue) if query_directory is None else Path(query_directory)
             backend=make_forecast_backend(settings,evidence_directory=query,guard=early)
+            # Spend the existing idle interval before acquisition, rather than
+            # aging initial temperature receipts while waiting for late power.
+            # One original query still has ten seconds, and its actual cutoff
+            # and receipt clocks flow unchanged into both physical and thermal
+            # inputs. Release this lock before the original late power phase.
+            history_target=issue-timedelta(seconds=25)
+            while clock_now()<history_target:
+                early()
+                left=(history_target-clock_now()).total_seconds()
+                if left>0:time.sleep(min(.1,left))
             phase=time.monotonic();cutoff=clock_now()
             retained=collect_common_thermal(native_backend=backend,issue=issue,known_at=cutoff,
                 remaining=lambda:10-(time.monotonic()-phase),guard=early,reuse_temperature_reads=True)
+            early()
             early_seconds=time.monotonic()-phase
         inputs=retained.inputs(guard=check);conditioning=None
         # A selected common weather owner supplies thermal's numerical forcing

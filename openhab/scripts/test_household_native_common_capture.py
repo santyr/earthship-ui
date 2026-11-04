@@ -111,6 +111,12 @@ def test_handoff_and_install_create_owned_capture_timer(tmp_path,monkeypatch):
     handoff,args,previous,family,out,base=fixture(tmp_path,monkeypatch)
     selected=family_api.verify(family,guard=lambda:None)
     selected.update(common_capture=dict(path='/private/capture.json',sha256='a'*64),forecast_capture_clock=CLOCK)
+    previous_state=install.deploy._service_state
+    def state(path):
+        if path.name=='household-calibrated-energy.service':
+            return dict(ExecStart='python --shared-common-prepare --shared-independent-capture --shared-state-revision '+args['code_revision'])
+        return previous_state(path)
+    monkeypatch.setattr(install.deploy,'_service_state',state)
     timer=family/'forecast-timer.conf';write(timer,('[Timer]\nOnCalendar=\nOnCalendar='+CLOCK+'\n').encode())
     monkeypatch.setattr(family_api,'verify',lambda *a,**kw:selected)
     handoff.prepare(family,previous_forecast_stage=previous,previous_score_stage=previous,output=out,guard=lambda:None)
