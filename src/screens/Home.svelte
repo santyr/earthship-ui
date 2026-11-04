@@ -30,7 +30,7 @@
   import { colors } from '../lib/ui/tokens.js';
   import { createLatestRefreshCoordinator } from '../lib/ui/latestRefresh.js';
   import { freshSocSparkline } from '../lib/charts/socSparkline.js';
-  import { freshCurrentSoc } from '../lib/battery/currentSoc.js';
+  import { freshCurrentSoc, retainSocReading } from '../lib/battery/currentSoc.js';
   import { greywaterSchedule } from '../lib/ui/greywaterSchedule.js';
   import { bitcoinReceiptState } from '../lib/ui/bitcoinReceipt.js';
   import { officeHallwayTemperature } from '../lib/thermal/officeHallwayTemperature.js';
@@ -393,12 +393,18 @@
   const indoorToday = $derived(historyExtremaForDay(indoorTodayHistory, temperatureHistoryDay, wallClock, indoorTemp));
   const indoorIconColor = $derived(indoorTemperatureIconColor(indoorTemp));
 
-  const soc = $derived(freshCurrentSoc($items, Math.max(wallClock, Date.now())));
-  const shownBattSpark = $derived(freshSocSparkline(battSpark, $items.BMS_SOC_Evidence_JSON, wallClock, soc));
+  const currentSoc = $derived(freshCurrentSoc($items, Math.max(wallClock, Date.now())));
+  let lastSocReading = $state(null);
+  $effect(() => {
+    lastSocReading = retainSocReading(lastSocReading, $items, Math.max(wallClock, Date.now()));
+  });
+  const soc = $derived(currentSoc ?? lastSocReading?.soc ?? null);
+  const socHeld = $derived(currentSoc === null && lastSocReading !== null);
+  const shownBattSpark = $derived(freshSocSparkline(battSpark, $items.BMS_SOC_Evidence_JSON, wallClock, currentSoc));
   const socColor = $derived(socBands(soc));
   const batteryStatusIcon = $derived(selectBatteryIcon($items.BatteryIcon));
   const batteryChartLabel = $derived(
-    soc === null ? 'Open Battery chart; current SoC unavailable' : `Open Battery chart; current SoC ${Math.round(soc)}%`
+    soc === null ? 'Open Battery chart; current SoC unavailable' : `Open Battery chart; ${socHeld ? "last known" : "current"} SoC ${Math.round(soc)}%`
   );
   const battIndicator = $derived(
     batteryDirectionState($items.BatteryChargingStatus, $items.DCData_Current)
@@ -705,7 +711,7 @@
     <Tile label="Battery" accent={socColor} hideLabel fill clip centerBody padding="0.65rem">
       <div class="battery-body">
         <div class="battery-top">
-          <div class="battery-arc">
+          <div class="battery-arc" title={socHeld ? `Last valid SoC received ${new Date(lastSocReading.recordedAt).toLocaleString()}; awaiting a valid update` : undefined}>
             <Arc value={soc} color={socColor} label="" sublabel={fmt($items.DCData_Current, ' A', 1)} />
           </div>
           <div class="battery-meta">

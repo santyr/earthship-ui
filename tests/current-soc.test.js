@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freshCurrentSoc } from '../src/lib/battery/currentSoc.js';
+import { freshCurrentSoc, retainSocReading } from '../src/lib/battery/currentSoc.js';
 
 const NOW = 200_000;
 function evidence(soc, observedAt = NOW - 1_000) {
@@ -25,5 +25,32 @@ describe('current battery SoC display', () => {
       { BMS_Comms_Status: 'ERROR' },
       { BMS_DevicePresent: '0' },
     ]) expect(freshCurrentSoc({ ...healthy, ...changed }, NOW)).toBeNull();
+  });
+});
+
+
+describe('Home last known SoC', () => {
+  const healthy = { BMS_Comms_Status: 'OK', BMS_DevicePresent: '1',
+    BMS_SOC_Evidence_JSON: evidence(75) };
+  it('holds the original reading through missing, invalid and expired updates', () => {
+    const last = retainSocReading(null, healthy, NOW);
+    expect(last.soc).toBe(75);
+    for (const changed of [{ BMS_SOC_Evidence_JSON: 'UNDEF' },
+      { BMS_Comms_Status: 'ERROR' }, { BMS_DevicePresent: '0' }]) {
+      const items = { ...healthy, ...changed };
+      expect(retainSocReading(last, items, NOW)).toBe(last);
+      expect(freshCurrentSoc(items, NOW)).toBeNull();
+    }
+    expect(retainSocReading(last, healthy, NOW + 120_000)).toBe(last);
+    expect(freshCurrentSoc(healthy, NOW + 120_000)).toBeNull();
+  });
+  it('starts unknown and replaces the held reading only with a newer valid receipt', () => {
+    expect(retainSocReading(null, {}, NOW)).toBeNull();
+    const last = retainSocReading(null, healthy, NOW);
+    const next = JSON.parse(evidence(76)); next.recordedAt = NOW;
+    const updated = retainSocReading(last, { ...healthy, BMS_SOC_Evidence_JSON: JSON.stringify(next) }, NOW);
+    expect(updated.soc).toBe(76);
+    expect(retainSocReading(updated, healthy, NOW)).toBe(updated);
+    expect(updated.validUntil).toBe(last.validUntil);
   });
 });

@@ -79,3 +79,24 @@ it('waits through delayed startup and loads history when client readiness arrive
   clientReady.set(true); await settle();
   expect(mocks.getHistory.mock.calls.length).toBeGreaterThanOrEqual(9);
 });
+
+it('keeps Home SoC visible through a missing update and resumes the live value', async () => {
+  const now = Date.now();
+  const receipt = soc => JSON.stringify({ version: 1,
+    streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
+    recordedAt: Date.now(), status: 'valid', reason: 'ok',
+    observedAt: now, scaleObservedAt: now, validUntil: now + 120000, soc });
+  const healthy = { BMS_Comms_Status: 'OK', BMS_DevicePresent: '1' };
+  items.set({ ...healthy, BMS_SOC_Evidence_JSON: receipt(75) });
+  const view = render(Home); await settle();
+  const value = () => view.container.querySelector('.battery-arc .arc-value')?.textContent;
+  expect(value()).toBe('75%');
+  items.set({ ...healthy, BMS_SOC_Evidence_JSON: 'UNDEF' }); await settle();
+  expect(value()).toBe('75%');
+  expect(view.container.querySelector('.battery-arc').textContent).not.toContain('Last reading');
+  expect(view.container.querySelector('.battery-arc').title).toContain('Last valid SoC');
+  await vi.advanceTimersByTimeAsync(1000);
+  items.set({ ...healthy, BMS_SOC_Evidence_JSON: receipt(76) }); await settle();
+  expect(value()).toBe('76%');
+  expect(view.container.querySelector('.battery-arc').textContent).not.toContain('Last reading');
+});

@@ -2456,3 +2456,8 @@ Scope, exact evidence and remaining gates:
   energy and five thermal score revisions, 40 query files and 7,873 protected
   objects. Preserve failed lock-contention and private-directory attempts;
   keep unlisted consumers, lifetimes and collection/recovery explicitly open.
+
+- [x] Keep the last valid Home SoC visible across missing/invalid updates without
+  adding a visible label; retain original freshness for alerts and chart data.
+  Nine focused tests pass, including rendered disappearance/recovery coverage.
+- [ ] Deploy and verify the Home SoC continuity repair.
