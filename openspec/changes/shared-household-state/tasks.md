@@ -1,5 +1,11 @@
 # Implementation tasks
 
+- [x] Qualify complete reload verification reuse in the isolated diagnostic
+  release: 53 installer/lifecycle/dispatch and 91 source/serving/handoff tests
+  pass with zero limit events. See
+  `docs/operations/shared-reload-scope-release-20261104.md`. Closed staging,
+  real-family timing, activation and natural operation remain open.
+
 - [x] Qualify the minimal thermal-diagnostic/learner-admission release against
   selected `933649c`: 85 admission regressions and nine thermal/capture cases
   pass under original resource limits. See
