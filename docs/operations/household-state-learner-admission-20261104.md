@@ -76,3 +76,35 @@ invocation; that observer is terminal and must not be restarted as a retry.
 No start-limit reset, failure-counter reset, manual service start or scheduling
 change was made. The unchanged next regular learner timer is **19:50 UTC**.
 Successful normal admission/training remains open, along with the full plan.
+
+
+## Natural 19:50 UTC workflow
+
+The unchanged timer started invocation
+`10c73bea26fe42ac8e2d7382b86ed038` at 19:50:00 UTC (PID 2387091).
+The outer managed scope was admitted and ran for approximately 60 seconds.
+The existing AC-load step completed a real profile fit, trained through
+`2026-11-04T07:00:00+00:00`, artifact
+`74259d91c098fde0178a344e92d44740785b539390935adc073c985283591d1d`.
+This is natural existing-workflow behavior, not a newly authorized model
+selection performed by the audit.
+
+The native run then ended at 19:51:02 UTC with exit 75,
+`daily_native_refresh_deferred` / `resource_admission_deferred`, after
+59.610204 seconds inside the learner. Its new run targets the 19:00 UTC cutoff,
+has an empty assembly directory and no completed native fit evidence. This is
+not an outer-launch admission failure: AC-profile work and the native run
+started. The available evidence does not isolate which inner admission/guard
+raised the deferral, so no narrower cause is asserted. Journal messages from
+Energy UI and the scorer are distinguished from this learner's scoped result.
+
+The service is in its existing `auto-restart` state with a 15-minute delay;
+no manual invocation, counter reset, timer edit or resource increase occurred.
+The old activation retry record remains separately retained and does not prove
+that this new cutoff was fitted or activated. Full normal native training and
+activation acceptance remains open.
+
+Private status, invocation journal, broader scoped journal, original result
+readback and `WORKFLOW_RESULT.json` are retained in
+`artifacts/shared-normal-learner-1950-20261104.local/`. This observation credits
+the AC-load result separately from the incomplete native workflow.

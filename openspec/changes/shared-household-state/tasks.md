@@ -3213,3 +3213,6 @@ gate remains open.
 
 - [x] Reproduce the omitted comparison-policy identity; retain a bounded detached full policy and digest in versioned comparison reports, with explicit unverified freeze custody and no model selection.
 - [x] Verify affected H01/H04/H06/thermal evaluator regressions; deterministically replay original H01/H06 datasets with identical original metrics/folds/decisions and unchanged original bytes.
+
+
+- [x] Observe the unchanged 19:50 UTC learner invocation; distinguish its admitted AC-profile fit from incomplete native training, retain original result/journal evidence and preserve automatic retry without manual starts or counter resets.
