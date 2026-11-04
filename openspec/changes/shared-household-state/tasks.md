@@ -2883,3 +2883,21 @@ Scope, exact evidence and remaining gates:
   plus staged-worker topology before another activation attempt.
 - [x] Observe existing learner start limiting at 08:35 after three admission
   deferrals; preserve the 13:50 normal timer without a reset/manual restart.
+
+- [x] Stage signed 36e168c with 586 sources/62 history selections and unchanged
+  model/configuration. Verify exact one-file production delta and unchanged
+  retirement functions; pass fresh sealed history (83), handoff (100) and
+  recovery (155) groups, zero limit events and unchanged source pins.
+- [x] Verify staged numerical owners, real family (37.83 seconds), paired writer
+  and original config/retry/resource invariants for the cache package.
+- [ ] Complete its full resident-controller/staged-worker resource rehearsal,
+  then guarded paired activation and natural before-expiry thermal publication.
+
+- [x] Complete the full resident supervisor/paired/native-controller/staged-worker
+  rehearsal under original 512 MiB/24-task/600-second caps: 131.03-second worker,
+  241 MB total peak, zero memory/task limit events, exact sealed modules. Preserve
+  original lock/cancellation/pressure and 195/150-second opportunity gates; verify
+  private handoff and all eight family/two cold checks without installation.
+- [ ] Select 36e168c through the actual guarded paired lifecycle and verify
+  restored owner/timers, idle learner/control bindings, and fresh natural thermal
+  publication; preserve every remaining full-plan requirement.

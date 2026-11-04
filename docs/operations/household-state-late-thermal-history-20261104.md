@@ -318,3 +318,62 @@ The normal learner's 08:35 restart hit its unchanged three-start/three-hour
 service limit. No fitting began in the 07:50, 08:05 or 08:20 attempts. Its next
 normal timer remains **13:50 UTC / 06:50 MST**; no counter was reset and no manual
 restart occurred. `NORMAL_LEARNER_0835_RATE_LIMIT.json` records that result.
+
+## Sealed audit-cache package
+
+Signed release source `36e168c01f47134719589515bdc7a1b6b970c0a3` incorporates the
+093cb44 cache change. Its fresh immutable deployment digest is
+`7ea5a1c77f765a3cfa54eae92050b8261e3779869b16c21ae94507ced3f3d3a4`.
+It staged in **34.47 seconds**, preserving model, receipt, configuration and
+62 history selections including the incumbent. Exhaustive comparison to 6eb3f00
+finds only `household_native_history.py` changed among 586 production sources;
+policy and assess/refresh/revalidate function bodies are unchanged.
+
+Fresh sealed history/cache/refresher tests passed **83** in **56.06 seconds**,
+peak **122,167,296 bytes**; handoff checks passed **100** in **70.81 seconds**,
+peak **245,047,296 bytes**; recovery checks passed **155** in **11.61 seconds**,
+peak **133,644,288 bytes**. All three had zero memory/task limit events and exact
+source pins unchanged. Actual component/weather/conditioning checks, real family
+preparation (**37.83 seconds**), paired-writer validation and original
+config/retry/resource invariants passed. Artifacts are in
+`artifacts/shared-thermal-late-history-20261104-v4.local/`.
+
+The next private rehearsal keeps the original resident supervisor, paired
+controller, native controller and staged preparation worker, including their
+imports and controller prefixes. It uses the original 512 MiB/24-task/600-second
+activation profile, 540-second worker guard, inherited daily lock, cancellation
+monitor and 195/150-second opportunity checks. It runs geometry/history, scoped
+private handoff preparation and independent verification, plus the original
+eight-step/two-cold-pass family benchmark. A stricter private cutoff preserves
+the natural warm timer. It has no installation branch and invokes neither the
+external recovery owner nor schedule mutations; those lifecycle claims remain
+separate. Its script provenance is `TOPOLOGY_SOURCE_REVIEW.json`. No result or
+new production selection is implied by queuing this rehearsal.
+
+## Full resident-process rehearsal
+
+The complete private supervisor/paired-controller/native-controller/staged-worker
+rehearsal completed successfully at **2026-11-04T09:18:37.048607Z**. The staged
+worker ran **131.03 seconds**. The entire shared 512 MiB scope peaked at
+**240,971,776 bytes**, with **zero memory and task limit events**, no OOM, exact
+sealed critical-module pins and original pressure/cancellation/lock/timing gates.
+It completed actual geometry and refreshed history, private handoff preparation,
+independent handoff verification under its own original installation validation
+scope, and the original eight-step/two-cold-pass family benchmark (**18.71
+seconds**, equal repeated reports). The stricter private warm-window cutoff held.
+
+The original selection and writer remained in place; no installation, service
+reload, schedule mutation, model promotion or external-owner invocation occurred.
+This qualifies the resident process footprint that the earlier standalone
+rehearsal omitted. Actual install/recovery and natural publication remain separate
+gates. A late attempt to read the completed scope's live counters found it already
+collected; the terminal resource report records the full counters and return 0.
+The exact process tree had been observed live before completion.
+
+Evidence: `TOPOLOGY_SOURCE_REVIEW.json`, `TOPOLOGY.log`,
+`TOPOLOGY_RESOURCE_BEFORE.json`, `TOPOLOGY_RESOURCE_AFTER.json`,
+`FULL_CONTROLLER_RESULT.json`, `FULL_CONTROLLER_SAMPLES.json` and
+`REAL_FAMILY_SCOPE_BENCHMARK.json`. The actual activation precondition now requires
+this full-process zero-event result rather than the weaker standalone history
+preview. Its new unreserved waiter requires all original participants idle and
+enough lead for the unchanged paired lifecycle; no resource ceiling changed.
