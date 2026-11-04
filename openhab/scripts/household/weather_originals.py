@@ -3,6 +3,7 @@
 These objects share the existing state's archive quota and writer lock. They
 never create an OpenHAB emission or renew original forecast/model clocks.
 """
+from .state_storage import MAX_ARCHIVE_BYTES
 import base64,gzip,io,os,secrets,fcntl,stat,shutil
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -155,7 +156,7 @@ def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_b
         guard();now=clock_now()
         _temperatures(capture['inputs']['origin_temperatures'],capture['inputs']['current'],
             issued_at=clock(capture['issued_at']),published_at=now,version=2)
-    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded state retention budget required')
     check();capsule=sha256(frozen.content).hexdigest()
     raw=canonical(_thermal_result_payload(thermal,capsule,weather_retention=weather_retention));pin=sha256(raw).hexdigest();encoded=encode_input_blob(raw)
@@ -194,7 +195,7 @@ def read_thermal_result_handoff(store,thermal):
 
 
 def _retain_input_blob(frozen,*,store,clock_now,guard,maximum_store_bytes,schema):
-    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     value=frozen.to_dict();origin=clock(value['native_forecast']['origin'])
     def check():
         guard()
@@ -607,7 +608,7 @@ def retain_under_lock(path,raw):
 def confirm_weather_publication(state,*,store,now,guard,maximum_store_bytes):
     """Confirm a real current.json readback, separately from prepared physics."""
     from .state_publication import read_current
-    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     root=Path(store);_directory(root);weather=state['forecast']['weather']
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
@@ -689,7 +690,7 @@ def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
     """Admit the complete batch before writing; capsule last, receipt last."""
     from .thermal_inputs import FrozenThermalInputs
     if type(frozen) is not FrozenThermalInputs:raise ValueError('original frozen thermal inputs required')
-    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded shared state retention budget required')
     value=frozen.to_dict();captured,issue=map(clock,(value['captured_at'],value['issue']))
     def check():

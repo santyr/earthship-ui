@@ -1,4 +1,5 @@
 """Bounded observational health, separate from prediction/effect qualification."""
+from .state_storage import MAX_ARCHIVE_BYTES
 from .state_contracts import validate_household_state
 from .state_fields import clock
 
@@ -23,7 +24,7 @@ def audit_state_archive(store,*,maximum_store_bytes,now):
     from .weather_originals import archive_inventory
     from .state_storage import MAX_OBJECTS
     from household_observation import _directory
-    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded state retention budget required')
     clock(now);root=Path(store);_directory(root)
     fd=os.open(root/'publication.lock',os.O_RDONLY|os.O_NOFOLLOW)

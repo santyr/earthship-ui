@@ -6,6 +6,9 @@ Unlinked partial temporaries are retained as uninterpreted interrupted evidence.
 import os,re,stat
 from pathlib import Path
 MAX_OBJECTS=16384
+# Supported explicit shared-archive ceiling; callers retain their existing defaults.
+# Changing the installed quota still requires an approved operational budget.
+MAX_ARCHIVE_BYTES=4*1024**3
 
 
 def read_private_file(path,maximum,*,directory_fd=None):
