@@ -86,6 +86,11 @@ def _install_files(output,*,guard,_undo_log=None):
         history_check=snapshot_guard(revalidate(proof,now=datetime.now(timezone.utc),guard=guard))
     def unchanged():
         guard();history_check()
+        if selected.get('common_capture') is not None:
+            from household_native_source_upgrade import verify_common_writer_revision
+            verify_common_writer_revision(common_capture=selected['common_capture'],
+                code_revision=stage_records[0]['code_revision'],
+                writer_state=deploy._service_state(Path('household-calibrated-energy.service')))
         if deploy._bytes(Path(__file__))!=own or family_api.verify(family,guard=guard)!=selected:
             raise ValueError('installation source or family changed')
         if any(stage_record(path)!=saved for path,saved in zip(stages,stage_records)):
