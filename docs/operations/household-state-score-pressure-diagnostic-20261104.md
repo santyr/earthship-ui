@@ -407,3 +407,35 @@ final), with 101,888 KiB peak RSS and 11.245 seconds total under the existing
 no installation or numerical replay. Closed packaging, full-install latency
 qualification and paired rollout remain open; the original handoff deadline
 and production limits have not been extended.
+
+## Closed optimized release qualification
+
+Minimal source `933649c7d444ff80f0965cadbfa8b4cc3e5f2780` combines the unselected
+pairing guards with transaction-local historical verification reuse. Its
+isolated checkout passed all 92 scope, pairing, handoff, serving-upgrade,
+dispatch and capacity tests in 59.72 seconds under original limits. Tracked
+source permissions were normalized before qualification; no source bytes or
+guards were changed for that normalization.
+
+The unselected immutable stage
+`native-state/shared-native-complete-933649c-20261104T025849Z/final` has deployment
+`60f406930724f88eb0effa9a0a6ecfe45a95ef95570cf707ad527cc857f5b4b9`.
+`artifacts/shared-install-reuse-20261104.local/STAGING_REPORT.json` records
+586 sources, 61 historical dispatch roots, preserved fitted model/runtime,
+protected sources, configuration bytes and original receipt, and preparation
+in 22.240 seconds. Its service family preserves the actual interpreter,
+common-capture reference and shared store and was prepared in 36.367 seconds.
+
+The benchmark executed the new closed stage's own modules against its real
+61-root graph. It retained identical dispatch content across four reads,
+validated 61 roots initially and all 61 again at final cold verification, and
+completed in 11.181 seconds at 102,320 KiB peak RSS under the existing 512 MiB
+cap. First validation took 5.552 seconds, reused reads 0.213–0.236 seconds,
+and final verification 4.965 seconds. No installation or numerical replay was
+executed by this measurement.
+
+`PAIRED_WRITER_PLAN.json` preserves the actual override and prepared replacement
+hashes, verifies equal component numerical runtime manifests and checks that
+the proposed revision accepts only the matching planned writer. No production
+selection changed. Full-install window qualification, coordinated activation,
+learner/external-owner source binding and natural-operation checks remain open.

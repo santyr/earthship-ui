@@ -2642,6 +2642,11 @@ Scope, exact evidence and remaining gates:
   identical four-read results for 61 real roots: first 5.631 seconds, reused
   reads about 0.214 seconds, final cold pass 4.971 seconds. No install or live
   state change; closed full-install qualification and paired rollout remain open.
+- [x] Qualify minimal optimized release `933649c` with all 92 tests and prepare
+  unselected same-model stage `60f40693...` (586 sources, 61 historical roots).
+  Verify reuse using the closed package's own modules and mandatory final cold
+  pass; prepare its unchanged-interpreter/common-capture family and paired
+  writer/rollback bytes. Full-install deadline and live rollout remain open.
 - [x] Verify post-alignment natural numerical recovery: the 02:20 forecast
   published with original 02:35 expiry, whole-root confirmation and validated
   retained preparation; thermal artifact remains unchanged. No cold numerical
