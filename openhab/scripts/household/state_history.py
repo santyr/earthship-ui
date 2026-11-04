@@ -11,6 +11,7 @@ from household_observation import _directory, _private_file
 
 MAX_FACT=32768
 FACT_KEYS={'schema','key','event_at','available_at','source_ref','value','reason','supersedes_id','fact_id','kind','epoch','unit','valid_until'}
+NATIVE_FACT_SCHEMA='earthship-household-history-fact/v2'
 ACTION_KEYS={'event_id','schema','event_kind','episode_id','entity_id','event_at','received_at','available_at','source_ref',
  'source_sequence','recommendation_id','request_id','owner_id','scenario_id','requested_value','confirmed_value',
  'evidence_class','reason_code','supersedes_event_id','mapping_epoch'}
@@ -18,19 +19,32 @@ KINDS={'recommendation_issued','acknowledged','request_observed','transport_acce
 
 def _digest(value):return isinstance(value,str) and DIGEST.fullmatch(value)
 def _text(value,maximum):return isinstance(value,str) and 1<=len(value)<=maximum
+def native_observation_id(value):
+    """Stable semantic event identity, independent of its query wrapper.
+
+    This grants no physical qualification: derived receiver context remains
+    derived. A correction gets a separate identity and retains its predecessor.
+    """
+    return identity(['native-source-observation/v1',value['key'],value['epoch'],
+        clock(value['event_at']).isoformat(),value['kind'],value['unit'],value.get('supersedes_id')])
 def _source_key(value,kind):
     if kind=='action':return identity([value['owner_id'],value['mapping_epoch'],value['source_sequence']])
+    if value['schema']==NATIVE_FACT_SCHEMA:return identity(['fact/v2',value['native_observation_id']])
     if not {'kind','epoch','unit','valid_until'}<=set(value):return None  # Retain minimal legacy facts without guessing metadata.
     return identity(['fact',value['key'],value['epoch'],value['event_at'],value['source_ref'],value['kind'],value['unit'],value.get('supersedes_id')])
 def _same_fact_version(a,b):
     ignored={'fact_id','available_at'}
+    if a['schema']==b['schema']==NATIVE_FACT_SCHEMA:ignored.add('source_ref')
     return {k:v for k,v in a.items() if k not in ignored}=={k:v for k,v in b.items() if k not in ignored}
 def _validated(value):
     v=loads(canonical(value))
     if not isinstance(v,dict):raise ValueError('history object required')
     if 'fact_id' in v:
         required={'schema','key','event_at','available_at','source_ref','value','reason','fact_id'}
-        if set(v)-FACT_KEYS or not required<=set(v) or v['schema']!='earthship-household-history-fact/v1':raise ValueError('closed identified fact required')
+        native=v.get('schema')==NATIVE_FACT_SCHEMA
+        allowed=FACT_KEYS|({'native_observation_id'} if native else set())
+        if native:required|={'native_observation_id','kind','epoch','unit','valid_until'}
+        if set(v)-allowed or not required<=set(v) or v['schema'] not in ('earthship-household-history-fact/v1',NATIVE_FACT_SCHEMA):raise ValueError('closed identified fact required')
         identifier=v['fact_id']
         if not isinstance(v['key'],str) or not KEY.fullmatch(v['key']):raise ValueError('semantic fact key required')
         if v.get('kind') is not None and v['kind'] not in ('measurement','operator_report','derived_estimate'):raise ValueError('facts cannot be prediction or action labels')
@@ -47,6 +61,10 @@ def _validated(value):
         if v.get('epoch') is not None and not _text(v['epoch'],128):raise ValueError('explicit or unknown fact epoch required')
         if v.get('valid_until') is not None and clock(v['valid_until'])<=clock(v['event_at']):raise ValueError('fact validity must follow event')
         if v.get('supersedes_id') is not None and not _digest(v['supersedes_id']):raise ValueError('original correction reference required')
+        if native and (v['kind'] not in ('measurement','derived_estimate') or v['epoch'] is None or
+                v['valid_until'] is None or not _digest(v['native_observation_id']) or
+                v['native_observation_id']!=native_observation_id(v)):
+            raise ValueError('explicit native observation identity and source epoch required')
         kind='fact';key=v['key'];id_key='fact_id'
     else:
         if set(v)!=ACTION_KEYS or v.get('schema')!='earthship-household-action-event/v1' or v.get('event_kind') not in KINDS:raise ValueError('closed action event required')
@@ -63,12 +81,24 @@ def _validated(value):
     return v,identifier,key,kind
 
 class HistoryStore:
-    def __init__(self,directory,*,max_bytes=16*1024*1024):
-        self.directory=Path(directory);self.directory.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(self.directory)
-        self.originals=self.directory/'originals';self.originals.mkdir(mode=0o700,exist_ok=True);_directory(self.originals)
+    def __init__(self,directory,*,max_bytes=16*1024*1024,read_only=False):
+        if type(read_only) is not bool:raise ValueError('explicit history access mode required')
+        self.read_only=read_only
+        self.directory=Path(directory)
+        if not read_only:self.directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+        _directory(self.directory)
+        self.originals=self.directory/'originals'
+        if not read_only:self.originals.mkdir(mode=0o700,exist_ok=True)
+        _directory(self.originals)
         if type(max_bytes) is not int or not 1<=max_bytes<=2*1024**3:raise ValueError('bounded history retention required')
         self.index=self.directory/'index.sqlite';self.max_bytes=max_bytes
         self.binding=self.directory/'index-digest.json'
+        if read_only:
+            with self._lock(exclusive=False),self._connection() as db:
+                db.execute('BEGIN')
+                if any(self.originals.glob('.pending-*')):raise ValueError('interrupted ledger write; read-only history cannot repair')
+                self._verify_index(db)
+            return
         with self._lock(exclusive=True):
             if not self.index.exists():
                 fd=os.open(self.index,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600);os.close(fd)
@@ -81,7 +111,9 @@ class HistoryStore:
             except (FileNotFoundError,ValueError):self._rebuild_locked()
     @contextmanager
     def _lock(self,*,exclusive):
-        fd=os.open(self.directory/'ledger.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+        if self.read_only and exclusive:raise ValueError('read-only history cannot mutate or rebuild')
+        flags=os.O_RDONLY if self.read_only else os.O_RDWR|os.O_CREAT
+        fd=os.open(self.directory/'ledger.lock',flags|os.O_NOFOLLOW,0o600)
         try:
             info=os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o777!=0o600 or info.st_nlink!=1:raise ValueError('private ledger lock required')
@@ -117,10 +149,14 @@ class HistoryStore:
         return v,key,kind
     def _connect(self):
         _private_file(self.index,self.max_bytes)
-        db=sqlite3.connect(self.index,timeout=1)
+        db=(sqlite3.connect(self.index.absolute().as_uri()+'?mode=ro',uri=True,timeout=1)
+            if self.read_only else sqlite3.connect(self.index,timeout=1))
         try:
             tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if tables-{'facts','source_keys'}:raise ValueError('history index belongs to another owner')
+            if self.read_only:
+                if tables!={'facts','source_keys'}:raise ValueError('complete original history index required for read-only access')
+                return db
             db.execute('CREATE TABLE IF NOT EXISTS facts(id TEXT PRIMARY KEY, key TEXT, event_at TEXT, available_at TEXT, kind TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS source_keys(source_key TEXT PRIMARY KEY, event_id TEXT)')
             db.commit();return db
