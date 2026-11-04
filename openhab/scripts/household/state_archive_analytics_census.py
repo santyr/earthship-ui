@@ -11,7 +11,7 @@ from .state_analytics import analytics_projection, read_analytics_projection
 from .state_analytics_inventory import PAGE_ROWS, MAX_ROWS
 from .state_archive_analytics import SOURCE, METRIC
 from .state_archive_runtime import RuntimeFiles, _json
-from .state_archive_catalog import revalidate, protected_plan
+from .state_archive_catalog import revalidate, protected_plan, lookup_paths
 from household_observation import _directory
 
 
@@ -47,7 +47,8 @@ def _bind_page(catalog, *, census_path, census_sha256, page_index, guard, replay
             or page['snapshot_at'] != manifest['snapshot_at'] or not isinstance(page['rows'], list)
             or len(page['rows']) != min(PAGE_ROWS, manifest['rows'] - page_index*PAGE_ROWS)):
         raise ValueError('complete original census page required')
-    by_path = {r['path']:r for r in catalog['objects']}; resolved = []; previous = 0
+    needed={'objects/'+r['state_id']+'.json' for r in page['rows'] if isinstance(r,dict) and isinstance(r.get('state_id'),str)}
+    by_path = lookup_paths(catalog,needed,guard=guard); resolved = []; previous = 0
     for row in page['rows']:
         guard()
         if not isinstance(row, dict) or set(row) != set('database_locator published_at marker_target_at captured_at projection projection_wire_sha256 state_id projection_id'.split()):

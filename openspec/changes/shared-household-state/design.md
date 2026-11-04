@@ -274,3 +274,22 @@ source lock before expensive private validation, catalog parsing or root binding
 A later producer issue cannot mutate the private evidence. Completion is dated
 read-only evidence, not an ongoing consumer lease or authority to collect live
 files. Partial captures have no completion manifest and remain unqualified.
+
+
+## Paged catalog transport
+
+Keep the v2 logical catalog and its exact canonical identity while transporting
+metadata as a v3 manifest and individually identified pages. Every document
+retains the existing 16-MiB limit. Objects (16,384), archive bytes (4 GiB), and
+planner edges (65,536) retain their existing bounds. The new representation
+bounds aggregate metadata to 64 document-budgets and streams it instead of
+serializing the entire catalog. A page normally holds at most 256 rows; large
+rows can require smaller pages. The manifest and every row remain closed and
+identified. Missing/reordered/changed pages or unresolved custody edges refuse.
+
+Existing catalog revalidation and protected planning dispatch explicitly to an
+immutable paged view; current analytics census binding uses the same original
+file/parent checks. Unknown lifetimes, confirmation pairing, previous-state
+history semantics and collection-authority flags remain unchanged. Historical
+flat documents and the frozen snapshot runtime remain intact. Private export
+and capture assembly do not alter the production publisher or select a policy.

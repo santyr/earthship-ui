@@ -3173,3 +3173,11 @@ is retained separately. The user-authorized 1,536-MiB adaptive audit rerun has
 zero limit events and minimum host available memory above 5.04 GiB. The ended
 source lease, unknown other consumers/lifetimes, tight metadata bound and all
 original full-plan gates remain open. See the archive snapshot runbook.
+
+
+## Catalog pages implementation
+
+- [x] Implement bounded catalog pages and manifest with exact v2 logical identity, complete dependency closure, failure refusal and historical flat compatibility.
+- [x] Assemble paged catalogs from bounded capture segments without rebuilding a giant JSON document; preserve original source/namespace checks and total graph/object bounds.
+- [ ] Verify protected planning and full analytics census binding give exact flat/paged parity; qualify changed/missing pages, large metadata and interrupted outputs with source tests.
+- [ ] Qualify actual retained catalog/root parity and resource use under measured adaptive admission, retain frozen source/evidence, and report remaining live consumer/lifetime/collection gates separately.

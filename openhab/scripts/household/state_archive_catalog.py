@@ -199,23 +199,29 @@ def _read_catalog_row(root,path,bucket,*,guard):
     return row
 
 
+def _resolve_row(row,by_path):
+    missing=set(row['required_paths'])-by_path.keys()
+    if missing:raise ValueError('missing internal archive dependency: '+sorted(missing)[0])
+    row['dependencies']=[by_path[p]['id'] for p in row['required_paths']]
+    row['historical_links']=[dict(path=p,object_id=by_path[p]['id'] if p in by_path else None) for p in row['historical_paths']]
+    if row['state_bytes_sha256'] is not None:
+        states=[by_path[p] for p in row['required_paths'] if p.startswith('objects/')]
+        if len(states)!=1 or states[0]['bytes_sha256']!=row['state_bytes_sha256']:raise ValueError('archive state-byte custody differs')
+    return row
+
+
+def _header(root,directories,total,current_id):
+    return dict(schema=SCHEMA,store=str(root),directories=directories,total_bytes=total,
+        current_id=current_id,file_inventory_complete=True,internal_paths_closed=True,
+        domain_original_replay_qualified=False,external_consumer_inventory_qualified=False,execution_authorized=False,automatic_actuation=False)
+
+
 def _assemble_catalog(root,directories,rows,total,*,guard):
     if len(rows)>MAX_OBJECTS or total>MAX_TOTAL:raise ValueError('archive catalog budget exhausted')
     by_path={r['path']:r for r in rows}
     if 'current.json' not in by_path:raise ValueError('actual current pointer required')
-    for row in rows:
-        missing=set(row['required_paths'])-by_path.keys()
-        if missing:raise ValueError('missing internal archive dependency: '+sorted(missing)[0])
-        row['dependencies']=[by_path[p]['id'] for p in row['required_paths']]
-        row['historical_links']=[dict(path=p,object_id=by_path[p]['id'] if p in by_path else None) for p in row['historical_paths']]
-        # Confirmation/original records must retain the exact state bytes, not
-        # merely an existing filename with the same claimed semantic identity.
-        if row['state_bytes_sha256'] is not None:
-            states=[by_path[p] for p in row['required_paths'] if p.startswith('objects/')]
-            if len(states)!=1 or states[0]['bytes_sha256']!=row['state_bytes_sha256']:raise ValueError('archive state-byte custody differs')
-    result=dict(schema=SCHEMA,store=str(root),directories=directories,objects=rows,total_bytes=total,
-        current_id=by_path['current.json']['id'],file_inventory_complete=True,internal_paths_closed=True,
-        domain_original_replay_qualified=False,external_consumer_inventory_qualified=False,execution_authorized=False,automatic_actuation=False)
+    for row in rows:_resolve_row(row,by_path)
+    result=dict(_header(root,directories,total,by_path['current.json']['id']),objects=rows)
     result['catalog_id']=identity(result);revalidate(result,guard=guard);return result
 
 
@@ -240,6 +246,8 @@ def capture(store,*,guard=lambda:None):
 
 def snapshot_catalog(catalog):
     """Detach supplied custody metadata before any admission/owner callbacks."""
+    from .state_archive_catalog_pages import CatalogPages
+    if isinstance(catalog,CatalogPages):return catalog
     raw=canonical(catalog)
     if len(raw)>MAX_FILE:raise ValueError('bounded archive catalog metadata required')
     catalog=loads(raw)
@@ -250,6 +258,8 @@ def snapshot_catalog(catalog):
 
 
 def revalidate(catalog,*,guard=lambda:None):
+    from .state_archive_catalog_pages import CatalogPages
+    if isinstance(catalog,CatalogPages):return catalog.revalidate(guard=guard)
     supplied=catalog
     catalog=snapshot_catalog(catalog)
     root=Path(catalog['store'])
@@ -275,14 +285,14 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         lifecycle_policy=snapshot_policy(lifecycle_policy,now=now)
     revalidate(catalog,guard=guard)
     # No publication expiry is silently promoted into an evidence-retention TTL.
-    rows=[dict(id=r['id'],bytes=r['bytes'],dependencies=r['dependencies'],retain_until=None) for r in catalog['objects']]
+    rows=[dict(id=r['id'],bytes=r['bytes'],dependencies=r['dependencies'],retain_until=None) for r in catalog_rows(catalog,guard=guard)]
     if lifecycle_policy is not None:
         lifecycle=assess_lifecycle(catalog,policy=lifecycle_policy,now=now,guard=guard)
         deadlines={r['object_id']:r['retain_until'] for r in lifecycle['assignments']}
         for row in rows:row['retain_until']=deadlines.get(row['id'])
     # Whole-root custody requires both original bytes and their retained marker.
     # Keep this derived planning edge separate from literal catalog dependencies.
-    by_path={r['path']:r for r in catalog['objects']};by_id={r['id']:r for r in rows};pairs=[]
+    by_path={r['path']:{k:r[k] for k in ('id','schema','required_paths','state_bytes_sha256','bytes_sha256')} for r in catalog_rows(catalog,guard=guard)};by_id={r['id']:r for r in rows};pairs=[]
     for path,marker in by_path.items():
         if marker['schema']!='earthship-confirmed-shared-state/v1' or not path.startswith('state-emissions/'):continue
         state_path='objects/'+Path(path).name
@@ -321,3 +331,15 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         result['shared_thermal_consumer_proof_id']=thermal_proof['proof_id']
     revalidate(catalog,guard=guard)
     result.pop('plan_id');result['plan_id']=identity(result);return result
+
+
+def lookup_paths(catalog,paths,*,guard=lambda:None):
+    from .state_archive_catalog_pages import CatalogPages
+    if isinstance(catalog,CatalogPages):return catalog.lookup(paths,guard=guard)
+    return {r['path']:r for r in catalog['objects'] if r['path'] in paths}
+
+
+def catalog_rows(catalog,*,guard=lambda:None):
+    from .state_archive_catalog_pages import CatalogPages
+    if isinstance(catalog,CatalogPages):return catalog.iter_objects(guard=guard)
+    return iter(catalog['objects'])

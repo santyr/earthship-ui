@@ -45,13 +45,13 @@ def assess_lifecycle(catalog,*,policy,now,guard=lambda:None):
     This produces assignments, never deletion authority. Other custody buckets
     cannot inherit these rules through similarly named fields or timestamps.
     """
-    from .state_archive_catalog import snapshot_catalog,revalidate,signature,MAX_FILE
+    from .state_archive_catalog import snapshot_catalog,revalidate,signature,MAX_FILE,catalog_rows
     from household_observation import _private_file
     catalog=snapshot_catalog(catalog);policy=snapshot_policy(policy,now=now)
     revalidate(catalog,guard=guard)
     rules={(r['bucket'],r['schema']):r for r in policy['rules']};assignments=[]
     root=Path(catalog['store'])
-    for row in catalog['objects']:
+    for row in catalog_rows(catalog,guard=guard):
         guard();relative=Path(row['path']);key=(relative.parent.as_posix(),row['schema'])
         rule=rules.get(key)
         if rule is None:continue

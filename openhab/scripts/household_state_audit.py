@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only retention inspection or isolated shadow rehearsal. No live writes."""
 import argparse,json,os
+from hashlib import sha256
 from pathlib import Path
 from datetime import datetime,timezone
 from household.codec import canonical,loads,identity
@@ -11,6 +12,7 @@ def main(argv=None):
     p.add_argument('--plan',type=Path);p.add_argument('--energy',type=Path);p.add_argument('--component',type=Path)
     p.add_argument('--producer-revision');p.add_argument('--current-selected',action='store_true');p.add_argument('--shadow-store',type=Path)
     p.add_argument('--retention-store',type=Path)
+    p.add_argument('--retention-catalog',type=Path,help='completed paged catalog for this exact retention store')
     p.add_argument('--shared-score-owner',type=Path)
     p.add_argument('--shared-thermal-config',type=Path)
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
@@ -24,7 +26,13 @@ def main(argv=None):
             p.error('analytics snapshot byte pin must be a lowercase SHA-256 digest')
         from household.state_archive_catalog import capture,protected_plan
         from household.state_archive_analytics import bind_analytics_consumers,protected_analytics_plan
-        catalog=capture(a.retention_store);binding=None
+        catalog_pages=None
+        if a.retention_catalog is None:catalog=capture(a.retention_store)
+        else:
+            from household.state_archive_catalog_pages import open_catalog
+            catalog_pages=open_catalog(a.retention_catalog.absolute());catalog=catalog_pages
+            if Path(catalog['store'])!=a.retention_store.absolute():raise ValueError('paged catalog belongs to a different retention store')
+        binding=None
         if a.analytics_snapshot is not None:
             binding=bind_analytics_consumers(catalog,snapshot_path=a.analytics_snapshot,snapshot_sha256=a.analytics_snapshot_sha256,row_ids=a.analytics_row_id)
         now=datetime.now(timezone.utc).isoformat()
@@ -52,6 +60,9 @@ def main(argv=None):
             report=a.retention_report_dir.absolute();store=a.retention_store.absolute();live=Path.home()/'.local/state/household-intel'
             if (report.resolve()!=report or report==store or store in report.parents or report in store.parents
                     or report==live or live in report.parents):raise ValueError('isolated new audit report namespace required')
+            if catalog_pages is not None:
+                metadata=catalog_pages.directory
+                if report==metadata or metadata in report.parents or report in metadata.parents:raise ValueError('audit reports must be isolated from catalog pages')
             if a.shared_score_owner is not None:
                 owner=a.shared_score_owner.absolute()
                 if report==owner or owner in report.parents or report in owner.parents:raise ValueError('audit reports must be isolated from the scorer owner')
@@ -62,16 +73,20 @@ def main(argv=None):
                 if any(report==path or path in report.parents or report in path.parents for path in protected):
                     raise ValueError('audit report must be isolated from thermal evidence')
             report.mkdir(mode=0o700)
-            for name,value in [('CATALOG.json',catalog),('PLAN.json',plan),*([('ANALYTICS_BINDING.json',binding)] if binding is not None else []),*([('SHARED_SCORE_ROOTS.json',score_proof)] if score_proof is not None else []),*([('SHARED_THERMAL_ROOTS.json',thermal_proof)] if thermal_proof is not None else [])]:
+            catalog_report=('CATALOG.json',catalog) if catalog_pages is None else ('CATALOG_REFERENCE.json',dict(
+                schema='earthship-paged-catalog-reference/v1',directory=str(catalog_pages.directory),catalog_id=catalog['catalog_id'],
+                manifest_id=loads(catalog_pages.content)['manifest_id'],manifest_bytes_sha256=sha256(catalog_pages.content).hexdigest()))
+            for name,value in [catalog_report,('PLAN.json',plan),*([('ANALYTICS_BINDING.json',binding)] if binding is not None else []),*([('SHARED_SCORE_ROOTS.json',score_proof)] if score_proof is not None else []),*([('SHARED_THERMAL_ROOTS.json',thermal_proof)] if thermal_proof is not None else [])]:
                 with (report/name).open('xb') as stream:stream.write(canonical(value))
-        print(json.dumps(dict(schema='earthship-state-retention-audit/v3' if thermal_proof is not None else 'earthship-state-retention-audit/v1' if score_proof is None else 'earthship-state-retention-audit/v2',assessed_at=now,catalog_id=catalog['catalog_id'],objects=len(catalog['objects']),bytes=catalog['total_bytes'],
+        print(json.dumps(dict(schema='earthship-state-retention-audit/v4' if catalog_pages is not None else 'earthship-state-retention-audit/v3' if thermal_proof is not None else 'earthship-state-retention-audit/v1' if score_proof is None else 'earthship-state-retention-audit/v2',assessed_at=now,catalog_id=catalog['catalog_id'],objects=len(catalog['objects']),bytes=catalog['total_bytes'],
             plan_id=plan['plan_id'],analytics_binding_id=None if binding is None else binding['binding_id'],analytics_snapshot_at=None if binding is None else binding['snapshot_at'],
             analytics_rows=0 if binding is None else len(binding['selected_rows']),analytics_snapshot_claims_complete=False if binding is None else binding['snapshot_claims_complete'],
             **({} if score_proof is None else dict(shared_score_proof_id=score_proof['proof_id'],shared_score_indexed_origins=score_proof['indexed_origins'],shared_score_retained_revisions=score_proof['retained_score_revisions'],global_consumer_inventory_qualified=False)),
             **({} if thermal_proof is None else dict(shared_thermal_proof_id=thermal_proof['proof_id'],shared_thermal_indexed_origins=thermal_proof['indexed_origins'],shared_thermal_retained_revisions=thermal_proof['retained_score_revisions'],shared_thermal_query_files=len(thermal_proof['external_query_files']),global_thermal_consumer_inventory_qualified=False)),
+            **({} if catalog_pages is None else dict(catalog_manifest_id=loads(catalog_pages.content)['manifest_id'],catalog_pages=len(loads(catalog_pages.content)['pages']))),
             collection_candidates=len(plan['collection_candidates']),execution_authorized=False,live_database_inventory_qualified=False,production_changed=False,automatic_actuation=False)))
         return 0
-    if any([a.analytics_snapshot,a.analytics_snapshot_sha256,a.analytics_row_id,a.retention_report_dir,a.shared_score_owner,a.shared_thermal_config]):p.error('retention options require an explicit retention store')
+    if any([a.analytics_snapshot,a.analytics_snapshot_sha256,a.analytics_row_id,a.retention_report_dir,a.shared_score_owner,a.shared_thermal_config,a.retention_catalog]):p.error('retention options require an explicit retention store')
     if not a.producer_revision or not a.shadow_store:p.error('shadow rehearsal requires producer revision and isolated shadow store')
     from household.state_cycle import assemble_cycle_state
     from household.state_publication import publish_household_state,read_current
