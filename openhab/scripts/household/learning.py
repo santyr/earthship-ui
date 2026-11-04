@@ -30,9 +30,21 @@ def score_candidate(*,baseline,candidate,dataset_manifest,evaluation_policy):
     n=len(matched);support=len({r[6] for r in matched});coverage=n/len(rows) if rows else 0
     base=fsum(r[1] for r in matched)/n if n else None;cand=fsum(r[2] for r in matched)/n if n else None
     policy_keys={'target','minimum_episodes','minimum_improvement','tail_non_regression','coverage_floor','resource_limit_passed','fixed_before_evaluation','policy_id'}
-    fixed=policy_keys<=set(evaluation_policy) and evaluation_policy['fixed_before_evaluation'] is True
+    # A retrospective reconstruction can describe physical relationships but
+    # cannot qualify a forecast candidate, even with excellent apparent skill.
+    predictive=dataset_manifest.get('classification') in ('as_served','as_known_reconstruction')
+    finite_nonnegative=lambda value:type(value) in (int,float) and isfinite(value) and value>=0
+    fixed=(isinstance(evaluation_policy,dict) and policy_keys<=set(evaluation_policy)
+      and evaluation_policy['fixed_before_evaluation'] is True
+      and isinstance(evaluation_policy['policy_id'],str) and bool(evaluation_policy['policy_id'].strip())
+      and isinstance(evaluation_policy['target'],str) and bool(evaluation_policy['target'].strip())
+      and evaluation_policy['target']==dataset_manifest.get('target')
+      and type(evaluation_policy['minimum_episodes']) is int and evaluation_policy['minimum_episodes']>=1
+      and all(finite_nonnegative(evaluation_policy[k]) for k in ('minimum_improvement','tail_non_regression','coverage_floor'))
+      and evaluation_policy['coverage_floor']<=1
+      and type(evaluation_policy['resource_limit_passed']) is bool)
     tail_base=max((r[3] for r in matched),default=None);tail_candidate=max((r[4] for r in matched),default=None)
-    allowed=bool(fixed and n and support>=evaluation_policy['minimum_episodes'] and base-cand>=evaluation_policy['minimum_improvement']
+    allowed=bool(predictive and fixed and n and support>=evaluation_policy['minimum_episodes'] and base-cand>=evaluation_policy['minimum_improvement']
       and tail_candidate-tail_base<=evaluation_policy['tail_non_regression'] and coverage>=evaluation_policy['coverage_floor'] and evaluation_policy['resource_limit_passed'] is True)
     slices={}
     for regime in sorted({r[5] for r in matched}):
@@ -40,6 +52,6 @@ def score_candidate(*,baseline,candidate,dataset_manifest,evaluation_policy):
     body=dict(schema='earthship-household-learning-comparison/v1',dataset_id=dataset_manifest['dataset_id'],classification=dataset_manifest['classification'],
       matched_count=n,independent_episode_count=support,excluded=excluded,coverage=coverage,baseline_mae=base,candidate_mae=cand,
       baseline_max_overprediction=tail_base,candidate_max_overprediction=tail_candidate,slices=slices,promotion_allowed=allowed,
-      decision='eligible_for_review' if allowed else 'retain_baseline',reason='explicit_policy_not_fixed' if not fixed else 'comparison_complete',
+      decision='eligible_for_review' if allowed else 'retain_baseline',reason='dataset_not_predictive' if not predictive else 'explicit_policy_not_fixed' if not fixed else 'comparison_complete',
       action_effect_qualified=False,automatic_actuation=False)
     return {**body,'comparison_id':identity(body)}

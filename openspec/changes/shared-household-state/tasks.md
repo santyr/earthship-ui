@@ -2480,3 +2480,9 @@ Scope, exact evidence and remaining gates:
   five/six raw snapshots and verify exact measurements and temperature grids
   with the native assembly validator. Compose 1,982 protected objects and
   2,043 edges without inferring original paths, fitting or live acquisition.
+
+- [x] Close S11 evaluator eligibility defects: retrospective/unknown datasets
+  cannot qualify forecast candidates; fixed-policy targets must match the
+  dataset and all thresholds must be typed, finite and bounded. Reproduce
+  failures before the fix and pass 41 learning/feature/demand/charge checks
+  plus 25 subtests. Preserve comparison metrics and no action/model authority.

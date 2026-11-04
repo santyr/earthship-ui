@@ -123,3 +123,12 @@ retains the parent's lock, verifies it throughout capture and refuses after its
 parent ends. Standalone calls still acquire the original lock. This avoids
 recursive lock acquisition when composing multiple consumer inventories; it is
 not a flag for bypassing locking or permission to collect files.
+
+Forecast candidate review eligibility requires an explicitly predictive dataset
+classification (`as_served` or `as_known_reconstruction`) and a fixed policy
+whose target equals the dataset target. Retrospective physical analysis still
+receives comparison metrics but cannot qualify forecast promotion. Policy
+thresholds must be finite and nonnegative, episode support a positive integer,
+and coverage within [0, 1]; booleans are not numeric thresholds. Incomplete or
+invalid policy values retain the baseline without inventing replacements.
+This report remains review evidence, never selection or action authority.
