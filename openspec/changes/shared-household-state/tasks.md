@@ -2448,5 +2448,11 @@ Scope, exact evidence and remaining gates:
   locks. Preserve scorer schedules/runtime; qualify ordered nonblocking
   collector exclusion of the energy, thermal and publication owners with 26
   tests and a live 583-row read-only census under a 0.655-second lease.
-- [ ] Compose scorer-root inventory capture under already-held owner leases,
+- [x] Compose scorer-root inventory capture under already-held owner leases,
   with explicit verified ownership and no recursive acquisition or lock bypass.
+
+- [x] Qualify composed analytics/energy/thermal roots against the live archive
+  under one 45.13-second owner-exclusion lease: 587 database references, seven
+  energy and five thermal score revisions, 40 query files and 7,873 protected
+  objects. Preserve failed lock-contention and private-directory attempts;
+  keep unlisted consumers, lifetimes and collection/recovery explicitly open.

@@ -86,3 +86,18 @@ def test_shared_owner_audit_requires_explicit_retention_mode(monkeypatch):
     from household_state_audit import main
     with pytest.raises(SystemExit) as error:main(['--shared-score-owner','/tmp/no-owner'])
     assert error.value.code==2
+
+
+def test_retention_capture_and_plan_borrow_live_energy_owner(energy_case,monkeypatch,tmp_path):
+    from household.state_archive_exclusion import archive_owner_exclusion
+    _,source,obs,owner,store,_,_,args=setup(energy_case,monkeypatch,tmp_path)
+    now=clock(source['publication_confirmed_at']);run(**dict(args,clock_now=lambda:now))
+    catalog=catalog_capture(energy_case.c.store)
+    original=capture(owner,catalog=catalog,now=now.isoformat())
+    with archive_owner_exclusion(energy_case.c.store,owner_locks=[store/'worker.lock']) as lease:
+        held=capture(owner,catalog=catalog,now=now.isoformat(),owner_exclusion=lease,guard=lease)
+        assert held==original
+        plan=protected_plan(catalog,now=now.isoformat(),shared_score_owner=owner,owner_exclusion=lease,guard=lease)
+        assert plan['shared_score_consumer_proof_id']==held['proof_id'] and not plan['collection_candidates']
+    with pytest.raises(ValueError,match='ended'):
+        capture(owner,catalog=catalog,now=now.isoformat(),owner_exclusion=lease)

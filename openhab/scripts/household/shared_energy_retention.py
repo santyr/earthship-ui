@@ -16,16 +16,16 @@ from .state_confirmation import read_confirmed_state
 from .shared_energy_schedule import _index,SUFFIX,INDEX_MAX
 from .shared_energy_outcomes import validate_shared_score,MAX_BYTES
 from .shared_energy_origin import POPULATION
-from openhab_runtime_io import SharedScoreLock
+from .state_archive_exclusion import inventory_owner_lock
 
 SCHEMA='earthship-shared-energy-retention-roots/v1'
 
 
-def capture(owner_store,*,catalog,now,guard=lambda:None):
+def capture(owner_store,*,catalog,now,guard=lambda:None,owner_exclusion=None):
     shared=Path(catalog['store']);owner=Path(owner_store);outcomes=owner/'outcomes'
     require_private_directory(owner);require_private_directory(outcomes);revalidate_catalog(catalog,guard=guard)
     by_path={row['path']:row for row in catalog['objects']};files={};roots={'score':set(),'pending_outcome':set()};states=set();total=0
-    with SharedScoreLock(outcomes/'worker.lock') as lock:
+    with inventory_owner_lock(outcomes/'worker.lock',exclusion=owner_exclusion,shared_store=shared) as lock:
         directory_signature=signature(outcomes)
         def read(path,maximum):
             nonlocal total

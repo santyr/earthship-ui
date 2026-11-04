@@ -78,3 +78,17 @@ def test_audit_cli_exports_proof_and_refuses_owner_report_location(case,tmp_path
     with pytest.raises(ValueError,match='isolated'):main(base+['--retention-report-dir',str(owner/'report')])
     assert not (owner/'report').exists()
     with pytest.raises(SystemExit):main(['--shared-thermal-config',str(config)])
+
+
+def test_retention_capture_and_plan_borrow_live_thermal_owner(case,tmp_path,monkeypatch,originals):
+    from household.state_archive_exclusion import archive_owner_exclusion
+    _,_,owner,args,config,now=prepared(case,tmp_path,monkeypatch,originals)
+    catalog=catalog_capture(case[1].store)
+    original=capture(config,catalog=catalog,now=now.isoformat())
+    with archive_owner_exclusion(case[1].store,owner_locks=[owner/'native.lock']) as lease:
+        held=capture(config,catalog=catalog,now=now.isoformat(),owner_exclusion=lease,guard=lease)
+        assert held==original
+        plan=protected_plan(catalog,now=now.isoformat(),shared_thermal_config=config,owner_exclusion=lease,guard=lease)
+        assert plan['shared_thermal_consumer_proof_id']==held['proof_id'] and not plan['collection_candidates']
+    with pytest.raises(ValueError,match='ended'):
+        capture(config,catalog=catalog,now=now.isoformat(),owner_exclusion=lease)

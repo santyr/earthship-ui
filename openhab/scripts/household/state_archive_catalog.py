@@ -244,7 +244,7 @@ def revalidate(catalog,*,guard=lambda:None):
     return True
 
 
-def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None):
+def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None):
     revalidate(catalog,guard=guard)
     # No publication expiry is silently promoted into an evidence-retention TTL.
     rows=[dict(id=r['id'],bytes=r['bytes'],dependencies=r['dependencies'],retain_until=None) for r in catalog['objects']]
@@ -252,13 +252,13 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
     shared_proof=None
     if shared_score_owner is not None:
         from .shared_energy_retention import capture as capture_scores
-        shared_proof=capture_scores(shared_score_owner,catalog=catalog,now=now,guard=guard)
+        shared_proof=capture_scores(shared_score_owner,catalog=catalog,now=now,guard=guard,owner_exclusion=owner_exclusion)
         for kind,values in shared_proof['roots'].items():
             roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
     thermal_proof=None
     if shared_thermal_config is not None:
         from .shared_thermal_retention import capture as capture_thermal
-        thermal_proof=capture_thermal(shared_thermal_config,catalog=catalog,now=now,guard=guard)
+        thermal_proof=capture_thermal(shared_thermal_config,catalog=catalog,now=now,guard=guard,owner_exclusion=owner_exclusion)
         for kind,values in thermal_proof['roots'].items():
             roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
     roots['current_state']=list(dict.fromkeys([catalog['current_id'],*roots.get('current_state',[])]))

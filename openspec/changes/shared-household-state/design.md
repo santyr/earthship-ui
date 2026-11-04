@@ -116,3 +116,10 @@ recalculating forecast values; it explicitly cannot qualify numerical replay.
 The strict page replay remains available and continues refusing numerical
 disagreement. The protected planner reconstructs the full reference binding and
 rejects detached metadata; unknown lifetimes still retain every object.
+
+Scorer retention captures can borrow a live owner exclusion only when it covers
+their exact existing owner lock and shared publication store. The borrowed scope
+retains the parent's lock, verifies it throughout capture and refuses after its
+parent ends. Standalone calls still acquire the original lock. This avoids
+recursive lock acquisition when composing multiple consumer inventories; it is
+not a flag for bypassing locking or permission to collect files.

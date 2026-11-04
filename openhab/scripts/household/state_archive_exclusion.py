@@ -8,6 +8,41 @@ from pathlib import Path
 from openhab_runtime_io import SharedScoreLock
 from .state_reader_lease import publication_exclusive
 
+_OWNER_AUTHORITY=object()
+
+class OwnerExclusion:
+    """Live ownership capability; never a serialized proof or reusable lease."""
+    def __init__(self, paths, verifiers, guard, *, authority=None):
+        if authority is not _OWNER_AUTHORITY:raise ValueError('owner exclusion must be acquired')
+        self._paths=frozenset(paths);self._verifiers=tuple(verifiers)
+        self._guard=guard;self._active=True
+
+    def verify(self):
+        if not self._active:raise ValueError('archive owner exclusion has ended')
+        self._guard()
+        for check in self._verifiers:check()
+
+    def __call__(self):self.verify()
+
+    def require(self,path):
+        self.verify()
+        if Path(path) not in self._paths:raise ValueError('required archive owner lock not held')
+
+    @contextmanager
+    def borrow(self,path):
+        self.require(path)
+        try:yield self
+        finally:self.require(path)
+
+
+def inventory_owner_lock(path, *, exclusion=None, shared_store=None):
+    """Use this capture's existing lock or borrow exact live collector ownership."""
+    if exclusion is None:return SharedScoreLock(path)
+    if type(exclusion) is not OwnerExclusion or shared_store is None:
+        raise ValueError('explicit live archive owner exclusion required')
+    exclusion.require(Path(shared_store)/'publication.lock')
+    return exclusion.borrow(path)
+
 
 @contextmanager
 def archive_owner_exclusion(store, *, owner_locks=(), guard=lambda: None):
@@ -27,9 +62,9 @@ def archive_owner_exclusion(store, *, owner_locks=(), guard=lambda: None):
                 verifiers.append(stack.enter_context(publication_exclusive(store,guard=guard)))
             else:
                 verifiers.append(stack.enter_context(SharedScoreLock(path)).verify)
-        def verify():
-            guard()
-            for check in verifiers:check()
-        verify()
-        try:yield verify
-        finally:verify()
+        lease=OwnerExclusion([publication,*paths],verifiers,guard,authority=_OWNER_AUTHORITY)
+        lease.verify()
+        try:yield lease
+        finally:
+            try:lease.verify()
+            finally:lease._active=False
