@@ -3035,7 +3035,7 @@ descendant below; its original refusal/recovery evidence remains retained.
 - [x] Pass sealed 9dc0a1d receiver (57), recovery (161), and handoff (100) groups
   with exact sealed imports, unchanged 588 source pins and zero limit events.
   Keep the byte-verified 83-check native-history result explicitly inherited.
-- [ ] Complete full-controller/external-owner rehearsal and actual guarded
+- [x] Complete full-controller/external-owner rehearsal and actual guarded
   source/writer activation; observe natural v2 ingestion and normal workflows.
 
 
@@ -3054,7 +3054,7 @@ descendant below; its original refusal/recovery evidence remains retained.
   events, original model/cutoff/caps preserved; verify owner restoration and
   path/timers active. Bind idle normal learner/full owner template; verify
   original configuration, retry bytes and service properties at 13:42:33 UTC.
-- [ ] Verify first genuine post-activation v2 context ingestion, original-clock
+- [x] Verify first genuine post-activation v2 context ingestion, original-clock
   numerical publication, and subsequent normal learner/scorer operation.
 
 
@@ -3095,7 +3095,7 @@ descendant below; its original refusal/recovery evidence remains retained.
 - [x] Reproduce missing bounded-wait behavior with 17 failing checks; implement
   explicit default-zero wait capped at 120 seconds, unlocked resampling,
   cancellation and no retry after spawn or terminal child exit.
-- [ ] Finish CLI/cold-source/benign-process qualification, deploy only the
+- [x] Finish CLI/cold-source/benign-process qualification, deploy only the
   reviewed normal-learner launcher option without numerical source/model,
   timer/counter or ceiling changes, then observe normal operation.
 
@@ -3222,3 +3222,14 @@ gate remains open.
 
 - [x] Add bounded non-executing closed local helper argument proofs with correlated callers; refuse escaped/mutable/unknown/recursive/script-mode/dynamic cases and qualify the complete method suite.
 - [x] Reanalyze all 39 hash-verified retained sources with final method identity; account for original operation groups, retain remaining diagnostics and verify every resolved Item against the captured registry without migration/retirement claims.
+
+
+## Normal automatic retraining qualification
+
+The 20:06 UTC automatic retry completed fitting/activation and subsequent
+normal scoring. Its first 20:15 issue had explicit unavailable extended PV;
+the 20:20 issue recovered all components naturally. The exact retained proof in
+`docs/operations/household-state-normal-retraining-20261104.md` closes only the
+launcher and receiver workflow follow-ups above. All original full-plan
+requirements and unresolved consumer, scientific, horizon and retention gates
+remain normative and open wherever not independently proven.

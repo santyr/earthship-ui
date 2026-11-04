@@ -108,3 +108,11 @@ Private status, invocation journal, broader scoped journal, original result
 readback and `WORKFLOW_RESULT.json` are retained in
 `artifacts/shared-normal-learner-1950-20261104.local/`. This observation credits
 the AC-load result separately from the incomplete native workflow.
+
+
+The subsequent unchanged automatic retry completed fitting and activation at
+20:13:12 UTC. Its first issue had a partial extended-PV domain, and the next
+natural issue restored the complete product family. Exact source, deployment,
+resource, scoring and qualification limits are in
+`household-state-normal-retraining-20261104.md`; the earlier 19:50 deferral
+remains a separate result. This closes the launcher follow-up, not the full plan.
