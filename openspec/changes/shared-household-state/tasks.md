@@ -2568,3 +2568,10 @@ Scope, exact evidence and remaining gates:
   at 98,148 KiB peak RSS under the original cap/pressure guards. Preserve the
   empty-current-plan probe failures as setup failures; no replay was executed.
   Solar/profiled/captured-PV inner workloads and final verification remain open.
+
+- [x] Reproduce worker-limit refusal in private profiled-energy scoring with
+  database readers disabled. Measure historical discovery's file-cache growth:
+  411 full reads and 321,404,928 bytes file cache in the detailed deadline run.
+  Reject incompatible immutable forecast headers before opening large plans;
+  preserve full replay for admitted candidates. Pass nine header/scoring tests.
+  Repaired real-workload qualification and immutable rollout remain open.

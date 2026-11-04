@@ -71,3 +71,30 @@ The slot also invokes solar-storage, profiled-energy and captured-PV scorers.
 Their individual workload boundaries and the final verifier remain to be
 measured before attributing the failure to battery numerical replay. The slot
 name identifies a coordinator branch, not a proven failing inner scorer.
+
+## Profiled workload reproduction and source repair
+
+`measure-private-slot-workers.py` runs the inner scorers with private state
+directories and database readers that refuse queries. Battery and solar return
+waiting below 100 MiB RSS. The profiled worker reproduces the original fixed
+`oom_or_worker_limit` refusal at 122,656 KiB peak RSS; the run then stops rather
+than clearing the guard. Production reports and original receipts are unchanged.
+
+A separate instrumented profiled run records function boundaries and actual
+cgroup memory in `PRIVATE_PROFILED_WORKER.jsonl`. It makes 411 `read_forecast`
+calls, reaches 410,181,632 bytes cgroup usage, including 321,404,928 bytes file
+cache, at 131,212 KiB peak RSS, and ends on its unchanged deadline. Diagnostic
+wrappers add overhead; this run is not a timing-parity or numerical qualification.
+Together the runs identify profiled discovery as an actual failing workload and
+show repeated original-plan reads contributing file-cache pressure.
+
+The source repair checks each content-addressed profiled forecast's runtime and
+load-runtime manifests before opening its larger energy/plan dependency chain
+in historical compatibility searches and new-sample discovery. It preserves
+the full original reader, energy runtime check, replay, cohort and unchanged-file
+checks for admitted candidates. A wrong filename/digest still refuses the read.
+The current selected-origin validation path is unchanged. This is source-only;
+private repaired-workload qualification and immutable deployment remain open.
+
+The header regression and existing profiled scorer suite passed all nine tests
+in 58.86 seconds through the existing 256–512 MiB, 24-task, 90-second wrapper.
