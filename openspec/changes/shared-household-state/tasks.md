@@ -2976,3 +2976,9 @@ descendant below; its original refusal/recovery evidence remains retained.
   exact replay equality, explicit null for 2,417.665 seconds missing coverage;
   retain originals/pins and unchanged native selection. Do not claim as-served
   vectors, continuous thermal history or fitted-model improvement.
+
+- [x] Verify actual 11:31 UTC scheduled shared thermal report by exact retained
+  reconstruction: 18 indexed origins, four current-cohort one-hour scores, two
+  pending one-hour and one pending six-hour job; later horizons not mature.
+  Preserve pending status and separate runtime continuity from skill promotion
+  or raw-query replay qualification.

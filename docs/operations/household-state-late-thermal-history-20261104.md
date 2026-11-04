@@ -561,3 +561,20 @@ completed with valid geometry and thermal inputs. No manual restart was used.
 The unchanged normal learner timer is next at **13:50 UTC (06:50 MST)**; its
 future fitting/activation, subsequent normal scoring, and the full remaining
 S00–S22/Q01–Q34/G0–G7/H01–H06 acceptance remain separate open gates.
+
+
+## Scheduled scorer continuity
+
+The genuine **11:31:36.860332 UTC** shared thermal performance report was
+reconstructed byte-for-byte from its existing index, confirmed original
+forecast and retained score documents using the selected sealed source.
+The index has 18 sampled origins; the current report cohort has **four scored
+one-hour outcomes**, **two pending mature one-hour jobs** and **one pending
+six-hour job**. No 12/24-hour target in that cohort is mature. Exact score-file
+and receipt hashes, view/index hashes and the selected service entry point
+are retained in `NATURAL_SHARED_SCORE_VERIFICATION.json`.
+
+This proves continuity and retained report arithmetic for the current cohort,
+not completion of every pending job, external raw-query replay, improved model
+skill or long-horizon qualification. No source query or model was executed.
+The original normal learner gate and all broader acceptance remain open.
