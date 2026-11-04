@@ -2636,6 +2636,12 @@ Scope, exact evidence and remaining gates:
 - [ ] Reduce repeated installation verification within original geometry and
   resource budgets, requalify custody/change detection, then retry paired guard
   rollout and verify all selected entry points and subsequent natural operation.
+- [x] Implement transaction-local historical dispatch verification reuse with
+  first and mandatory final full checks inside the install rollback boundary.
+  Pass 48 scope/handoff/source tests and 13 dispatch/capacity tests. Measure
+  identical four-read results for 61 real roots: first 5.631 seconds, reused
+  reads about 0.214 seconds, final cold pass 4.971 seconds. No install or live
+  state change; closed full-install qualification and paired rollout remain open.
 - [x] Verify post-alignment natural numerical recovery: the 02:20 forecast
   published with original 02:35 expiry, whole-root confirmation and validated
   retained preparation; thermal artifact remains unchanged. No cold numerical

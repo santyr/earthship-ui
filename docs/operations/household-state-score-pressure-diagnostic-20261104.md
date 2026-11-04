@@ -376,3 +376,34 @@ recovered production pair is preserved, but the new installer guard remains
 unselected. There was no manual fit or activation-retry reset. The next work
 is bounded verification reuse and renewed qualification, followed by the
 coordinated rollout and effective entry-point checks.
+
+## Transaction-local historical verification reuse
+
+`household_dispatch_validation.py` now scopes historical dispatch validation
+to one `_install_files` transaction. First use fully validates each historical
+stage. Subsequent dispatch reads retain fresh deployment-pin, cycle/configuration,
+current-stage and deadline checks, while reusing only the already verified
+historical schema result. No numerical output or model execution is cached.
+
+Before installation returns, every reused historical root receives another
+full stage verification and stable manifest readback. This final pass runs
+inside the existing file transaction's exception boundary, before reload or
+timer restoration; refusal restores the original unit bytes. Scope exit and
+exceptions discard the bounded metadata. Outside this scope the normal full
+verification path remains active. The caller's existing quiesced-timer and
+admission contract remains required.
+
+The 48 scope/handoff/source-upgrade tests pass in 10.99 seconds, including
+changed-original final refusal, isolated nested scopes, distinct pins, and
+rollback of all changed unit bytes on a failed final pass. Another 13 existing
+dispatch/capacity tests pass in 1.28 seconds.
+
+`DISPATCH_REUSE_READONLY_MEASUREMENT.json` records four reads of the actual
+61-root staged graph: 5.631 seconds for first validation, 0.216/0.214/0.214 for
+reused reads, and 4.971 for the final cold pass. All returned identical dispatch
+content; exactly 122 full historical-stage verifications occurred (first plus
+final), with 101,888 KiB peak RSS and 11.245 seconds total under the existing
+512 MiB cap. This read-only benchmark changed no production state and executed
+no installation or numerical replay. Closed packaging, full-install latency
+qualification and paired rollout remain open; the original handoff deadline
+and production limits have not been extended.
