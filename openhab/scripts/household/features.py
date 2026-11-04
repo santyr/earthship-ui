@@ -73,3 +73,9 @@ def build_training_dataset(*,feature_specs,episode_index,origins,cutoff,policy):
           'target':e['target'],'features':f,'regime':e.get('regime','unknown')})
     body=dict(schema='earthship-household-dataset/v1',classification=policy['classification'],cutoff=cutoff,feature_registry_id=identity({'specs':feature_specs}),rows=rows,excluded=excluded)
     return {**body,'dataset_id':identity(body)}
+
+
+def build_retained_receiver_features(**kwargs):
+    """Versioned original-input reconstruction; never a backdated history fact."""
+    from .retained_input_features import build_retained_receiver_features as build
+    return build(**kwargs)

@@ -61,7 +61,7 @@ def _inputs(dataset,protocol,trained_at):
                      'forecast_origin_id','input_snapshot_id','source_score_receipt_sha256'):
             if not isinstance(row.get(name),str) or not DIGEST.fullmatch(row[name]):raise ValueError('original endpoint identities required')
         features=row['features']
-        if (features.get('schema') not in ('earthship-thermal-action-candidate-features/v1','earthship-thermal-action-candidate-features/v2')
+        if (features.get('schema') not in ('earthship-thermal-action-candidate-features/v1','earthship-thermal-action-candidate-features/v2','earthship-thermal-action-candidate-features/v3')
                 or features.get('candidate_features_id')!=identity({k:v for k,v in features.items() if k!='candidate_features_id'})
                 or clock(features['origin'])!=clock(row['origin']) or clock(features['known_at'])>clock(row['origin'])
                 or features['snapshot_id']!=row['input_snapshot_id']):

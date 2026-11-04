@@ -3240,3 +3240,16 @@ remain normative and open wherever not independently proven.
 - [x] Add identified retrospective prediction receipts without weakening prospective availability checks; reuse the existing residual fitter for H02/H03 air-endpoint candidates with mature whole-day folds and matched ablations.
 - [x] Retain original forecast-origin/cohort metadata; qualify explicit baseline-family comparison across routine refits while isolating runtime/sensor/target epochs and protecting immutable inputs from callbacks.
 - [x] Deliver the bounded private read-only experiment CLI; verify deterministic replay and revalidate retained source support without substituting observations, selecting a model or claiming full S13 acceptance.
+
+
+## Original-input thermal reconstruction continuation
+
+- [x] Reconstruct registered receiver-temperature context from original retained input bytes with separate interpretation time, unchanged physical-clock uncertainty and no history fact creation or backdating.
+- [x] Add v3 mixed provenance vectors with explicit unbound roles and strict measured position/duration gates; verify existing v1/v2 output bytes and affected feature/dataset/experiment regressions.
+- [x] Deliver the bounded private reconstruction CLI; join and replay all five pinned original scores against confirmed archived inputs, retain exact custody, and evaluate the reconstructed dataset without fitting or production changes.
+
+See `docs/operations/household-state-thermal-reconstruction-20261104.md`.
+The five-row reconstruction supplies three receiver-context inputs per origin.
+Action roles remain explicitly unbound by its declared policy; source absence
+and scientific or action qualification are not inferred. Every remaining
+original full-plan requirement stays open until independently proven.

@@ -11,11 +11,11 @@ UNITS={'air':'degF','mass_proxy':'degF','outdoor':'degF','wind':'m/s',
        'glazing_irradiance':'W/m2','shade_open':'percent','vent_open':'percent','fan_power':'W'}
 
 
-def build_action_candidate_features(*,snapshot,history_reader,registry,origin,known_at,glazing_scope):
-    if glazing_scope!='glazing_plane':raise ValueError('glazing-plane forcing required, not array PV')
-    if not isinstance(registry,list) or len(registry)!=len(UNITS):raise ValueError('explicit thermal action feature mapping required')
+def measured_action_roles(*,snapshot,history_reader,registry,origin,known_at):
+    """Shared measured-role transform; an unbound role creates no fake source."""
+    if not isinstance(registry,list) or len(registry)>len(UNITS):raise ValueError('bounded thermal feature mapping required')
     by_role={s['feature_id']:s for s in registry}
-    if set(by_role)!=set(UNITS):raise ValueError('distinct air/mass and action roles required')
+    if len(by_role)!=len(registry) or set(by_role)-set(UNITS):raise ValueError('distinct registered thermal roles required')
     for role,spec in by_role.items():
         if (spec['unit']!=UNITS[role] or spec['version']!='v2' or spec['transform_id']!='latest/v2'
                 or spec['permitted_use']!='predictive' or spec['epoch_policy']!='single'):
@@ -44,14 +44,28 @@ def build_action_candidate_features(*,snapshot,history_reader,registry,origin,kn
             reason='physical_range_invalid'
         values[role]=None if reason else value;reasons[role]=reason
         epochs[role]=sorted({r['epoch'] for r in refs if r.get('epoch') is not None})
+    return base,values,reasons,epochs
+
+
+def action_interactions(values):
+    """Shared scoped interactions; missing inputs remain unavailable."""
     def derived(roles,operation):
         missing=[r for r in roles if values[r] is None]
         return dict(value=None if missing else operation(),missing_inputs=missing)
-    interactions={
+    return {
         'indoor_outdoor_delta_f':derived(['air','outdoor'],lambda:values['air']-values['outdoor']),
         'vent_temperature_proxy_f':derived(['air','outdoor','vent_open'],lambda:(values['air']-values['outdoor'])*values['vent_open']/100),
         'wind_opening_proxy_m_s':derived(['wind','vent_open'],lambda:values['wind']*values['vent_open']/100),
         'solar_aperture_proxy_w_m2':derived(['glazing_irradiance','shade_open'],lambda:values['glazing_irradiance']*values['shade_open']/100)}
+
+
+def build_action_candidate_features(*,snapshot,history_reader,registry,origin,known_at,glazing_scope):
+    if glazing_scope!='glazing_plane':raise ValueError('glazing-plane forcing required, not array PV')
+    if not isinstance(registry,list) or len(registry)!=len(UNITS):raise ValueError('explicit thermal action feature mapping required')
+    if {s['feature_id'] for s in registry}!=set(UNITS):raise ValueError('distinct air/mass and action roles required')
+    base,values,reasons,epochs=measured_action_roles(snapshot=snapshot,history_reader=history_reader,
+        registry=registry,origin=origin,known_at=known_at)
+    interactions=action_interactions(values)
     body=dict(schema='earthship-thermal-action-candidate-features/v1',origin=origin,known_at=known_at,
         snapshot_id=snapshot['snapshot_id'],features=base,values=values,unavailable_reasons=reasons,
         interactions=interactions,cohort_id=identity(dict(registry_id=base['registry_id'],source_epochs=epochs)),
@@ -70,7 +84,7 @@ def attach_candidate_geometry(candidate,*,geometry,glazing):
     from math import sin,cos,radians,isfinite
     from astro_geometry_series import NativeGeometrySeries
     from .state_fields import clock
-    if (candidate.get('schema')!='earthship-thermal-action-candidate-features/v1'
+    if (candidate.get('schema') not in ('earthship-thermal-action-candidate-features/v1','earthship-retained-action-features/v1')
             or candidate.get('candidate_features_id')!=identity({k:v for k,v in candidate.items() if k!='candidate_features_id'})):
         raise ValueError('original candidate features required')
     if type(geometry) is not NativeGeometrySeries:raise ValueError('validated retained native geometry required')

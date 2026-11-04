@@ -26,7 +26,7 @@ def build_thermal_action_dataset(*,scores,feature_sets,cutoff,guard=lambda:None)
         if candidate is None:
             excluded.append(dict(row_id=key,reason='original_origin_features_missing'));continue
         candidate=loads(canonical(candidate))
-        if (candidate.get('schema') not in ('earthship-thermal-action-candidate-features/v1','earthship-thermal-action-candidate-features/v2')
+        if (candidate.get('schema') not in ('earthship-thermal-action-candidate-features/v1','earthship-thermal-action-candidate-features/v2','earthship-thermal-action-candidate-features/v3')
                 or candidate.get('candidate_features_id')!=identity({k:v for k,v in candidate.items() if k!='candidate_features_id'})):
             raise ValueError('original thermal candidate vector required')
         if (clock(candidate['origin'])!=issue or clock(candidate['known_at'])>issue
