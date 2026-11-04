@@ -2463,3 +2463,9 @@ Scope, exact evidence and remaining gates:
 - [x] Deploy and verify the Home SoC continuity repair: immutable release
   `ui-1226a3505f1e` selected at 01:01:23 UTC; exact changed modules served,
   five routes successful and existing runtime limits/configuration preserved.
+
+- [x] Audit selected native training/feature source boundaries and capture the
+  existing seed/raw-part references under the learner lock: 15 indexes, 80
+  distinct input files, 96 physical objects and 110 original dependency edges.
+  Verify the complete protected graph; keep datasets, fits, geometry, activation
+  and rollback roots explicitly outside this limited input qualification.
