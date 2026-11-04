@@ -15,7 +15,10 @@ def evaluate_thermal_candidate(*,dataset,predictions,evaluation_policy):
         raise ValueError('original thermal dataset required')
     if not isinstance(predictions,list) or len(predictions)>512:
         raise ValueError('bounded retained candidate predictions required')
+    if not isinstance(dataset['rows'],list) or len(dataset['rows'])>512:
+        raise ValueError('bounded original thermal rows required')
     rows={r['row_id']:r for r in dataset['rows']}
+    if len(rows)!=len(dataset['rows']):raise ValueError('duplicate original thermal target refused')
     baseline={key:r['baseline'] for key,r in rows.items()};candidate={};receipts=[]
     episode_start={}
     for row in rows.values():
@@ -51,8 +54,10 @@ def evaluate_thermal_candidate(*,dataset,predictions,evaluation_policy):
     body=dict(schema='earthship-thermal-action-comparison/v1',dataset_id=dataset['dataset_id'],
         comparison=comparison,prediction_receipts=sorted(receipts),directional_tails_f=tails,
         directional_tail_policy_valid=fixed,directional_tail_passed=tail_pass,
-        predictive_eligible_for_review=bool(comparison['promotion_allowed'] and tail_pass),
-        decision='eligible_for_review' if comparison['promotion_allowed'] and tail_pass else 'retain_baseline',
+        statistical_criteria_met=bool(comparison['promotion_allowed'] and tail_pass),
+        predictive_eligible_for_review=False,decision='retain_baseline',
+        missing_qualification_evidence=['independent_training_custody','physical_action_episode_independence',
+            'original_query_replay','later_season_support','feature_ablation'],
         training_custody_independently_verified=False,physical_action_episode_independence_verified=False,
         action_effect_qualified=False,selected_model_changed=False,automatic_actuation=False)
     return {**body,'thermal_comparison_id':identity(body)}

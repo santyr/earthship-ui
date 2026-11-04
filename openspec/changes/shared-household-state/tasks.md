@@ -2533,3 +2533,9 @@ Scope, exact evidence and remaining gates:
   original-dataset tests, including improved mean with worse overheating miss.
   Real candidate skill, training custody and physical episode independence
   remain unqualified; no fit or model activation executed.
+
+- [x] Correct thermal evaluator review eligibility to require evidence beyond
+  statistical criteria; expose missing custody/replay/episode/season/ablation
+  evidence and retain the baseline. Refuse duplicate original dataset targets.
+  Pass ten focused tests and record a read-only retained-data result: five
+  scores, five missing-vector exclusions, zero candidate predictions/matches.

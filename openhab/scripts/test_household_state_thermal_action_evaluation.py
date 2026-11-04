@@ -22,7 +22,9 @@ def change(prediction,**kw):return sealed({**{k:v for k,v in prediction.items() 
 
 def test_original_baseline_and_two_direction_tails():
     d,p,policy=fixture();r=run(d,p,policy)
-    assert r['predictive_eligible_for_review']
+    assert r['statistical_criteria_met']
+    assert not r['predictive_eligible_for_review'] and r['decision']=='retain_baseline'
+    assert 'independent_training_custody' in r['missing_qualification_evidence']
     assert r['directional_tails_f']['overprediction']==dict(baseline=4,candidate=1)
     assert not r['action_effect_qualified'] and not r['selected_model_changed']
     assert not r['training_custody_independently_verified']
@@ -55,3 +57,9 @@ def test_same_day_earlier_origin_defines_episode_boundary():
     d=sealed({k:v for k,v in d.items() if k!='dataset_id'},'dataset_id')
     p[1]=change(p[1],training_labels_available_through='2026-10-20T12:00:00Z')
     with pytest.raises(ValueError,match='episode'):run(d,p,policy)
+
+
+def test_resealed_duplicate_dataset_rows_cannot_collapse_coverage():
+    d,p,policy=fixture();d['rows'].append(dict(d['rows'][0]))
+    d=sealed({k:v for k,v in d.items() if k!='dataset_id'},'dataset_id')
+    with pytest.raises(ValueError,match='duplicate'):run(d,p,policy)

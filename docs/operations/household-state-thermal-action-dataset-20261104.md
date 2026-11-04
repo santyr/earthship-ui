@@ -92,8 +92,8 @@ The existing generic comparison supplies matched coverage and mean errors.
 The thermal hook additionally requires an explicit fixed policy for both
 maximum overprediction and maximum underprediction. This prevents improved
 average error from hiding a worse overheating miss. Missing directional policy
-or missing predictions retains the baseline. Eligibility means review only;
-the output explicitly leaves independent training-custody verification,
+or missing predictions retains the baseline. Statistical criteria are reported
+separately from predictive eligibility; the output explicitly leaves independent training-custody verification,
 physical action-episode independence, action effects and model activation
 unqualified.
 
@@ -104,3 +104,25 @@ predictions and duplicate targets. This is a source-only evaluator hook with
 synthetic predictions; it executes no fit and establishes no real candidate
 skill. Native model fitting integration and original-history qualification
 remain open.
+
+## Qualification gate correction and retained-data result
+
+A subsequent gate audit found that the first evaluator could label a candidate
+eligible for review solely from statistical criteria despite unverified
+training custody and physical episode independence. The corrected output
+reports `statistical_criteria_met` separately, keeps predictive eligibility
+false and retains the baseline. Missing evidence explicitly includes training
+custody, physical episode independence, original query replay, later-season
+support and feature ablation. There is no caller-supplied boolean override.
+Duplicate original row identities are refused before metrics are calculated,
+preventing dictionary conversion from silently shrinking the coverage denominator.
+
+Ten evaluator/dataset regression tests passed in 6.13 seconds. The bounded
+read-only script `evaluate-retained-thermal-dataset.py`, retained alongside the
+earlier evidence, produced `ACTUAL_THERMAL_EVALUATION.json`: five original
+score receipts, five missing-feature exclusions, no supplied candidate
+predictions, zero matched targets, and `retain_baseline`. The report binds
+the original dataset file hash and dataset identity. Empty predictions and an
+empty evaluation policy are explicit inputs, not a candidate experiment or a
+claim that historical reconstruction is impossible. No fitting or production
+change occurred.
