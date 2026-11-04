@@ -24,6 +24,23 @@ def verify_same_model(previous, selected, old_config_raw, new_config_raw):
         raise ValueError('source upgrade requires an explicit changed source package')
 
 
+def verify_common_writer_revision(*,common_capture,code_revision,writer_state):
+    """A recovered capture requires the writer's exact captured revision."""
+    import re
+    if common_capture is None:return
+    command=writer_state.get('ExecStart') if isinstance(writer_state,dict) else None
+    if not isinstance(code_revision,str) or re.fullmatch('[0-9a-f]{40}',code_revision) is None:
+        raise ValueError('exact common capture source revision required')
+    if not isinstance(command,str):raise ValueError('effective common writer command required')
+    for flag in ('--shared-common-prepare','--shared-independent-capture'):
+        if re.search(r'(?<!\S)'+flag+r'(?=\s|;|$)',command) is None:
+            raise ValueError('paired common capture writer required before source selection')
+    revisions=re.findall(r'(?<!\S)--shared-state-revision\s+([^\s;]+)',command)
+    switches=re.findall(r'(?<!\S)--shared-state-revision(?=\s|=|;|$)',command)
+    if revisions!=[code_revision] or len(switches)!=1:
+        raise ValueError('paired common writer revision required before source selection')
+
+
 def verify_intake_selection(previous,selected,old_config_raw,new_config_raw,*,old_cycle,new_cycle,transition):
     from household_native_handoff import verify_intake_transition
     verify_intake_transition(new_cycle,old_cycle,transition=transition)
@@ -73,10 +90,17 @@ def activate_source(run):
     old_cycle=read(Path(previous['stage'])/'cycle.json');cycle=read(stage/'cycle.json')
     old_raw=_owned_bytes(Path(old_cycle['forecast_config']),8192)
     new_raw=_owned_bytes(Path(cycle['forecast_config']),8192)
+    from household_native_family import selected_common_capture
+    common_capture=selected_common_capture(stage,deployment_sha256=selection['deployment_sha256'],guard=guard)
+    def verify_writer():
+        if common_capture is not None:
+            verify_common_writer_revision(common_capture=common_capture,code_revision=target['code_revision'],
+                writer_state=_service_state(Path('household-calibrated-energy.service')))
     def verify_selection(current,target,old_raw,new_raw):
         if transition is None:return verify_same_model(current,target,old_raw,new_raw)
         return verify_intake_selection(current,target,old_raw,new_raw,old_cycle=old_cycle,new_cycle=cycle,transition=transition)
     verify_selection(current,target,old_raw,new_raw)
+    verify_writer()
     units=('thermal-provisional-forecast.service','thermal-provisional-score.service','thermal-native-geometry-prepare.service')
     import subprocess
     deadline=time.monotonic()+240
@@ -117,6 +141,7 @@ def activate_source(run):
             previous_score_stage=Path(previous['stage']),previous_family=Path(previous['stage']).parent/'family',
             previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check,
             **({} if transition is None else dict(intake_transition=transition)))
+        verify_writer()
         result=install._activate_handoff(run/'handoff',guard=check,_reservation=reservation)
     save(run/'source-activation-result.json',result)
     return result
