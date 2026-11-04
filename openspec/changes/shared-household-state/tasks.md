@@ -3361,3 +3361,17 @@ uses a literal staged source and removes its byte-validator stub. Current graph
 results, keys and guard behavior remain unchanged. Production selection,
 monitor persistence/API/queue/drift/alarms and all original S20/S21/full-plan gates
 remain open.
+
+
+## Persist measured numerical execution in existing worker results
+
+- [x] Attach bounded identified opportunity observations to existing component/common worker result reports and last-result persistence; preserve result/publication status, numerical originals and clocks, with explicit truncation and observation failure.
+- [x] Verify normal, partial, post-publication failure and retained recovery paths, including zero new inference after recovery and report-save failures; keep production selection and remaining full S20 gates open.
+
+See `docs/operations/household-state-execution-results-20261104.md`.
+The final 111 cold unit, 26 cold restart/custody and nine independent cold thermal
+cases pass. Actual private CLI checkpoint bytes and report identity are retained.
+The execution report is bounded to 8 KiB and the existing result checkpoint to
+16 KiB; unknown API/query counts, failure/delivery distinctions and process-local
+restart semantics remain explicit. Production selection and every remaining
+original S20/S21/full-plan requirement stay open.

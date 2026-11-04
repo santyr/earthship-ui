@@ -1061,6 +1061,9 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
         except (OSError,ValueError,TimeoutError):
             delivery={'status':'FAILED_AFTER_STATE_PUBLICATION','automatic_actuation':False}
         result['shared_state']['openhab_projection']=delivery
+    if result is not None and preparation is not None:
+        from .state_monitoring import attach_worker_execution
+        result=attach_worker_execution(result,preparation.publication_owner)
     return result
 
 

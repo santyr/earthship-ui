@@ -49,3 +49,45 @@ def audit_state_archive(store,*,maximum_store_bytes,now):
                     retention_qualification='dependency_aware_lifecycle_not_established',
                     automatic_actuation=False)
     finally:os.close(fd)
+
+
+EXECUTION_REPORT_MAX_BYTES = 8 * 1024
+EXECUTION_REPORT_MAX_NODES = 32
+
+
+def attach_worker_execution(result, owner):
+    """Observe the actual opportunity without changing its publication result.
+
+    No acquisition, eligibility refresh, model calls or new persistence owner.
+    The existing last-result writer supplies its own actual checked_at clock.
+    """
+    try:
+        from .codec import canonical, identity
+        from .forecast_graph import ForecastOpportunity
+        if not isinstance(owner, ForecastOpportunity):
+            raise ValueError('actual forecast opportunity required')
+        references = {}
+        for name in ('state_id', 'forecast_bundle_id', 'handoff_id', 'receipt_sha256', 'emission_sha256'):
+            value = result.get(name)
+            if value is not None:
+                from .state_fields import DIGEST
+                if not isinstance(value, str) or not DIGEST.fullmatch(value):
+                    raise ValueError('original publication reference required')
+                references[name] = value
+        opportunity = owner.observations(maximum_nodes=EXECUTION_REPORT_MAX_NODES)
+        report = dict(schema='earthship-worker-execution-observation/v1', status='observed',
+            references=references, opportunity=opportunity, automatic_actuation=False)
+        numerical = opportunity['numerical']
+        # Label lengths are bounded by characters; account for encoded bytes too.
+        # Keep all aggregate counts and explicitly reduce only node detail.
+        while len(canonical(report)) + 96 > EXECUTION_REPORT_MAX_BYTES:
+            if not numerical['nodes']:
+                raise ValueError('bounded execution observation required')
+            numerical['nodes'].pop()
+            numerical['node_records_included'] = len(numerical['nodes'])
+            numerical['node_details_truncated'] = True
+        report['report_id'] = identity(report)
+    except Exception as error:
+        report = dict(schema='earthship-worker-execution-observation/v1',
+            status='inspection_unavailable', reason=type(error).__name__[:128], automatic_actuation=False)
+    return {**result, 'shared_execution_health': report}

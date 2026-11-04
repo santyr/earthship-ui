@@ -85,6 +85,10 @@ def test_new_owner_recovers_original_capture_after_physical_commit(restart_case,
     case.c.now[0]+=timedelta(seconds=2);fresh=case.session();result=case.run(fresh)
     assert result['independent_forecast_preparation']['status']=='published'
     assert case.counts==dict(decoder=2,pv=1,load=1)
+    report=result['shared_execution_health']
+    assert report['status']=='observed'
+    assert report['references']['forecast_bundle_id']==result['forecast_bundle_id']
+    assert report['opportunity']['numerical']['counts']['inference_attempts']>=2
     state=read_current(case.c.store)
     assert state['previous_state_id']==physical['state_id'] and state['generation_sequence']==physical['generation_sequence']+1
     assert fresh.prepared['input_retention']==original
@@ -145,6 +149,11 @@ def test_retained_outputs_survive_new_owner_without_any_inference(restart_case,m
     assert result['independent_forecast_preparation']['status']=='published'
     assert case.counts==dict(counts,decoder=counts['decoder']+1)
     assert result['models_executed'] is False
+    observation=result['shared_execution_health']
+    assert observation['status']=='observed'
+    assert observation['references']['forecast_bundle_id']==result['forecast_bundle_id']
+    assert observation['opportunity']['numerical']['counts']['inference_attempts']==0
+    assert observation['opportunity']['numerical']['counts']['graph_calls']==0
     assert read_current(case.c.store)['previous_state_id']==physical['state_id']
     assert read_current(case.c.store)['forecast']['bundle_id']==head[1]['candidate_bundle_id']
     assert read_current(case.c.store)==candidate
@@ -234,6 +243,8 @@ def test_real_process_exit_and_new_interpreter_resume_without_inference(restart_
     assert second.returncode==0,second.stderr
     result=json.loads(second.stdout.strip().splitlines()[-1]);state=read_current(case.c.store)
     assert result['models_executed'] is False and result['production_states_written'] is True
+    assert result['shared_execution_health']['opportunity']['numerical']['counts']['inference_attempts']==0
+    assert result['shared_execution_health']['references']['state_id']==result['state_id']
     assert state['forecast']['bundle_id']==head[1]['candidate_bundle_id'] and state['previous_state_id']==physical['state_id']
     events=(tmp_path/'child-events').read_text().splitlines()
     assert events.count('decoder')==2 and events.count('load')==events.count('pv')==1

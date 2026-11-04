@@ -50,6 +50,8 @@ def test_default_worker_is_private_and_retains_original_before_any_cache(cycle):
  assert result['status']=='component_household_prepared' and result['production_states_written'] is False
  assert not args['view'].exists() and len(list((args['state']/'forecasts').glob('*.component-energy-v2.json')))==1
  assert not list((args['state']/'forecasts').glob('*.component-emission-v1.json'))
+ assert result['shared_execution_health']['status']=='observed'
+ assert result['shared_execution_health']['references']=={'receipt_sha256':receipt['receipt_sha256']}
 
 
 @pytest.mark.parametrize('flag',[True,1,None])
@@ -235,6 +237,7 @@ def test_failed_emission_preserves_truth_that_cache_was_published(cycle,monkeypa
  result=worker.run(**args,publish=True)
  assert result['status']=='PUBLISHED' and result['production_states_written'] is True
  assert result['production_retention_status']=='FAILED_AFTER_PUBLICATION'
+ assert result['shared_execution_health']['status']=='observed'
  assert args['view'].exists()
 
 def test_uncertain_cache_readback_reports_unknown_instead_of_claiming_preservation(cycle,monkeypatch):
@@ -291,6 +294,9 @@ def test_emission_time_cannot_be_resealed_after_the_original_publication_deadlin
 def test_cli_monitoring_failure_after_confirmed_publication_returns_nonzero_with_publication_truth(tmp_path,monkeypatch,capsys):
  import component_household_worker as worker
  published=dict(status='component_household_published',production_states_written=True,production_retention_status='CONFIRMED',automatic_actuation=False)
+ from household.forecast_graph import ForecastOpportunity
+ from household.state_monitoring import attach_worker_execution
+ published=attach_worker_execution(published,ForecastOpportunity(clock=lambda:ISSUE,guard=lambda:None))
  monkeypatch.setattr(worker,'run',lambda **k:published)
  def fail(*a,**k):raise OSError('test monitor failure')
  monkeypatch.setattr(worker,'save',fail)
@@ -302,6 +308,7 @@ def test_cli_monitoring_failure_after_confirmed_publication_returns_nonzero_with
  value=__import__('json').loads(capsys.readouterr().out)
  assert value['production_states_written'] is True and value['production_retention_status']=='CONFIRMED'
  assert value['status']=='PUBLISHED' and value['monitoring_status']=='FAILED_AFTER_PUBLICATION'
+ assert value['shared_execution_health']==published['shared_execution_health']
 
 
 def test_full_archive_withholds_new_cache_without_deleting_originals(cycle):
@@ -578,3 +585,41 @@ def test_optional_multiday_retention_follows_committed_state_without_selection(c
  assert result['shared_state']['multiday_candidate']['status']==('unavailable' if failure else 'retained')
  assert result['shared_state']['multiday_candidate']['operationally_selected'] is False
  assert len(calls)==1 and read_current(target)['state_id']==result['shared_state']['state_id']
+
+
+def test_existing_result_file_persists_actual_worker_observations(cycle,monkeypatch,capsys):
+ worker,args,_=cycle;run=worker.run
+ monkeypatch.setattr(worker,'run',lambda **kwargs:run(**(kwargs|dict(clock=args['clock'],guard=args['guard']))))
+ import os,stat
+ previous=os.umask(0o077)
+ try:
+  assert worker.main(['--state',str(args['state']),'--profile',str(args['profile_path']),
+      '--profile-sha256',args['profile_sha256'],'--view',str(args['view'])])==0
+ finally:os.umask(previous)
+ result=json.loads(capsys.readouterr().out)
+ saved=json.loads((args['state']/'last-result.json').read_bytes())
+ assert saved['shared_execution_health']==result['shared_execution_health']
+ assert saved['status']==result['status']=='component_household_prepared'
+ assert saved['shared_execution_health']['status']=='observed'
+ assert saved['shared_execution_health']['references']['receipt_sha256']==result['receipt_sha256']
+ assert stat.S_IMODE((args['state']/'last-result.json').stat().st_mode)==0o600
+ assert not args['view'].exists()
+
+
+@pytest.mark.parametrize('delivered',[True,None,False])
+def test_oversize_result_refuses_monitor_save_without_changing_delivery_truth(monkeypatch,tmp_path,capsys,delivered):
+ import component_household_worker as worker
+ original=dict(status='component_household_published' if delivered else 'PUBLICATION_UNCERTAIN' if delivered is None else 'awaiting_fresh_origin',
+     production_states_written=delivered,diagnostic='x'*worker.MAX_RESULT_BYTES)
+ monkeypatch.setattr(worker,'run',lambda **kwargs:dict(original))
+ def forbidden(*args,**kwargs):pytest.fail('oversized monitor checkpoint was written')
+ monkeypatch.setattr(worker,'save',forbidden)
+ import os
+ previous=os.umask(0o077)
+ try:assert worker.main(['--state',str(tmp_path/'state'),'--profile',str(tmp_path/'profile'),'--profile-sha256','a'*64])==1
+ finally:os.umask(previous)
+ result=json.loads(capsys.readouterr().out)
+ assert result['production_states_written'] is delivered
+ assert result['status']==('PUBLISHED' if delivered is True else original['status'])
+ assert result['monitoring_status']==('FAILED_AFTER_PUBLICATION' if delivered is True else 'FAILED')
+ assert result['monitoring_reason']=='ValueError'

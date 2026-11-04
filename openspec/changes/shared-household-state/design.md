@@ -362,3 +362,19 @@ cohort metadata; never infer it from a current model. Keep mature later
 whole-day folds, training-only transforms and identical ablation populations.
 Air-endpoint diagnostics do not close mass/AC/H05, physical action effects,
 original-history reconstruction, serving integration or promotion gates.
+
+
+## Existing worker execution observations
+
+Attach process-local graph measurements to the existing worker result boundary,
+not immutable forecast/state contracts or another writer. Bind each identified
+report to the exact result's available publication references and original
+opportunity. Persist at most 32 node details within an 8-KiB report; aggregate
+counts remain complete within their explicit saturation scope, and omitted
+retained node details are distinct from events exceeding in-memory capacity.
+Monitoring failure cannot relabel a publication or retry a model. A recovering
+process starts a new measurement scope and cannot invent old inference counts.
+The complete result checkpoint retains the existing 16-KiB metadata reservation;
+oversize observations cannot grow that reserve. Existing result save failures
+retain their actual delivery status. Production
+installation and full API/queue/drift/quality/alarms remain separate S20 gates.

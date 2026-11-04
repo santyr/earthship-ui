@@ -54,11 +54,16 @@ class NumericalCache(dict):
         else:
             record[event] += 1
 
-    def observations(self):
+    def observations(self, *, maximum_nodes=1024):
         """Detached observation only: no guard, clock, model or source call."""
+        if type(maximum_nodes) is not int or not 0 <= maximum_nodes <= 1024:
+            raise ValueError('bounded observation detail count required')
+        keys = sorted(self._nodes)[:maximum_nodes]
         return dict(schema='earthship-numerical-execution-health/v1',
             scope='this_process_cache_graph_calls', counts=dict(self._counts),
-            nodes=[dict(self._nodes[k]) for k in sorted(self._nodes)],
+            nodes=[dict(self._nodes[k]) for k in keys],
+            node_records_retained=len(self._nodes), node_records_included=len(keys),
+            node_details_truncated=len(keys)<len(self._nodes),
             node_events_without_detail=self._node_events_without_detail,
             counters_saturated=self._saturated, cache_entries=len(self),
             elapsed_clock='monotonic_perf_counter_ns',
@@ -85,13 +90,13 @@ class ForecastOpportunity:
         if self.origin is not None and self.origin!=origin:raise ValueError('one original shared forecast opportunity required')
         self.origin=origin;self.verify()
 
-    def observations(self):
+    def observations(self, *, maximum_nodes=1024):
         """Current process observations, without refreshing eligibility or clocks."""
         return dict(schema='earthship-forecast-opportunity-health/v1',
             origin=None if self.origin is None else self.origin.isoformat(),
             verification_status='refused' if self._verification_refusal is not None else 'not_currently_rechecked',
             verification_failure_type=None if self._verification_refusal is None else type(self._verification_refusal).__name__,
-            numerical=self.numerical_cache.observations(),
+            numerical=self.numerical_cache.observations(maximum_nodes=maximum_nodes),
             persistence='process_local_resets_on_new_opportunity', automatic_actuation=False)
 
     def verify(self):

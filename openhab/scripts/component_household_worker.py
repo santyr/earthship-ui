@@ -29,6 +29,7 @@ from weather_learning.production_pv_runtime import ComponentOwner
 from weather_learning.worker import collector_lock
 
 EMISSION_SUFFIX='.component-emission-v1.json'
+MAX_RESULT_BYTES=16*1024  # Existing publication metadata reservation.
 
 def capacity(state,additional,*,guard):
  count=0;used=0;pending=[(Path(state),0)]
@@ -120,6 +121,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  from household.forecast_graph import ForecastOpportunity
  operational_check=check  # Keep the original worker budget after numerical preparation.
  publication_owner=ForecastOpportunity(clock=clock,guard=check)
+ from household.state_monitoring import attach_worker_execution
+ def observed(result):return attach_worker_execution(result,publication_owner)
  check=publication_owner.verify
  def selected_component_owner():
   result=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock,guard=check)
@@ -150,7 +153,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     with lease(item):
      result['capture_dispatch']=mark_capture_ready(store=shared_state_store,document=item['document'],clock_now=clock,
          guard=source_guard,maximum_store_bytes=shared_state_max_bytes)
-   return result
+   return observed(result)
  with collector_lock(state/'worker.lock'):
   check();selected=effective_selection();stage=Path(selected['stage']);verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
   if source_handoff_store is not None:
@@ -177,7 +180,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       outcome=dict(status='awaiting_completed_common_capture',models_executed=False,production_states_written=False,automatic_actuation=False)
       if ready is not None:
        outcome['capture_dispatch']=acknowledge_capture_ready(store=shared_state_store,checkpoint_sha256=ready[0],guard=delivery_guard)
-      return outcome
+      return observed(outcome)
     capture_inputs=None;preparation=None
     if shared_independent_capture:
      from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
@@ -202,16 +205,16 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       # Keep the guarded acknowledgement refused; do not renew its opportunity
       # or infer whether a signal still exists after the failed operation.
       outcome['capture_dispatch']=dict(status='acknowledgement_failed',reason=type(error).__name__)
-     return outcome
-   if update is not None:return update
+     return observed(outcome)
+   if update is not None:return observed(update)
   current=read_current_originals(stage,observation_path,guard=check)
-  if current is None:return dict(status='awaiting_original_energy_forecast',production_states_written=False,automatic_actuation=False)
+  if current is None:return observed(dict(status='awaiting_original_energy_forecast',production_states_written=False,automatic_actuation=False))
   energy=current['energy'];origin=instant(energy['output']['array_pv']['origin'])
-  if not origin<=clock()<=origin+timedelta(seconds=85):return dict(status='awaiting_fresh_origin',production_states_written=False,automatic_actuation=False)
+  if not origin<=clock()<=origin+timedelta(seconds=85):return observed(dict(status='awaiting_fresh_origin',production_states_written=False,automatic_actuation=False))
   publication_owner.bind(origin)
   if publish:
    previous=_already_published(store,origin=origin,profile_sha256=profile_sha256,guard=check)
-   if previous is not None:return dict(status='component_household_already_published',emission_sha256=previous['emission_sha256'],production_states_written=False,automatic_actuation=False)
+   if previous is not None:return observed(dict(status='component_household_already_published',emission_sha256=previous['emission_sha256'],production_states_written=False,automatic_actuation=False))
   owner=None if shared_state_store is not None else selected_component_owner()
   if producer is None:
    producer=dict(schema=PRODUCER_SCHEMA,stage=str(stage),deployment_sha256=selected['deployment_sha256'])
@@ -295,7 +298,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   if shared_extended_pv:
    result['extended_pv']=extension_arguments['extended_pv_status']
    if 'extended_pv' in extension_arguments:result['extended_pv_backbone']={k:extension['inputs'][k] for k in ('physics_key','backbone_reused')}
-  if not publish:return result
+  if not publish:return observed(result)
   output=Path(view)
   if not output.is_absolute() or output.resolve()!=output:raise ValueError('resolved component household cache required')
   directory(output.parent)
@@ -323,8 +326,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
    emission['emission_sha256']=identity(emission);encoded_emission=canonical(emission)
    _immutable(store/(sha256(encoded_emission).hexdigest()+EMISSION_SUFFIX),encoded_emission)
   except Exception as error:
-   return dict(result,status='PUBLISHED' if published else 'PUBLICATION_UNCERTAIN',production_states_written=True if published else None,
-    production_retention_status='FAILED_AFTER_PUBLICATION' if published else 'UNKNOWN_PARTIAL',reason=type(error).__name__)
+   return observed(dict(result,status='PUBLISHED' if published else 'PUBLICATION_UNCERTAIN',production_states_written=True if published else None,
+    production_retention_status='FAILED_AFTER_PUBLICATION' if published else 'UNKNOWN_PARTIAL',reason=type(error).__name__))
   shared_status=None
   if shared_state_store is not None:
    try:
@@ -370,7 +373,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   response=dict(result,status='component_household_published',production_states_written=True,production_retention_status='CONFIRMED',
    emission_sha256=emission['emission_sha256'],seconds=time.monotonic()-started)
   if shared_status is not None:response['shared_state']=shared_status
-  return response
+  return observed(response)
 
 def main(argv=None):
  if '--shared-dispatch-common-prepare' in (_sys.argv[1:] if argv is None else argv):
@@ -395,7 +398,10 @@ def main(argv=None):
     result={**result,'shared_archive_health':audit_state_archive(a.shared_state_store,maximum_store_bytes=a.shared_state_max_bytes,now=datetime.now(timezone.utc).isoformat())}
    except (OSError,ValueError):
     result={**result,'shared_archive_health':{'status':'inspection_unavailable','sample_available':False,'automatic_actuation':False}}
-  try:save(a.state/'last-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()))
+  try:
+   checkpoint=dict(result,checked_at=datetime.now(timezone.utc).isoformat())
+   if len(canonical(checkpoint))>MAX_RESULT_BYTES:raise ValueError('bounded worker result required')
+   save(a.state/'last-result.json',checkpoint)
   except Exception as error:
    result=dict(result,status='PUBLISHED' if result.get('production_states_written') is True else result['status'],
     monitoring_status='FAILED_AFTER_PUBLICATION' if result.get('production_states_written') is True else 'FAILED',monitoring_reason=type(error).__name__)
