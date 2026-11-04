@@ -281,3 +281,40 @@ activation should be attempted merely because another standalone rehearsal
 passes. Diagnose the full preparation path under the original ceiling and guard,
 then qualify a concrete correction. The source package, failure and recovery
 receipts remain retained; the complete shared-state plan is still open.
+
+## Combined preparation measurement and audit-cache source candidate
+
+A private diagnostic then ran the exact capped runtime qualification, in-process
+geometry preparation and original history refresh with the same pressure guard.
+It completed in **40.45 seconds**, peak **498,692,096 bytes**, with zero memory or
+task limit events and no installation/handoff. The bounded samples show geometry
+anonymous memory up to **116,375,552 bytes**, falling to **87,601,152 bytes** in
+history refresh; file memory in the latter phase reaches **397,631,488 bytes**.
+This diagnostic lacks the additional resident controller processes of actual
+activation. Its success therefore does not qualify the complete activation
+footprint or justify another identical activation attempt.
+
+The actual 2,722-file proof includes **533,833,743 bytes** of originals; **992**
+files at least 64 KiB account for **510,831,686 bytes**. Source candidate `093cb44`
+adds a completed-read cache hint for large hash-named immutable audit files.
+It opens a fresh read-only/no-follow descriptor, checks its original identity
+before and after the advisory call, closes the descriptor, and retains all
+original bytes/hash/parser/custody checks. Small files and mutable indexes keep
+their normal cache. Unsupported advisory I/O falls back to the original guarded
+reader; it never raises a resource ceiling or makes an unavailable proof valid.
+No archive contents, retention windows, receipt clocks or model source change.
+
+Three new regressions first failed (three other cases already passed). The
+source change passes **83** affected cache/retirement/lifetime/proof-refresh
+checks in **56.83 seconds**, followed by six final focused checks after a constant
+and access-time-independent assertion cleanup. This is **source qualification
+only**: a new immutable package and an actual full-controller/staged-worker
+rehearsal remain required. Evidence: `HISTORY_READ_CACHE_RED.xml`,
+`HISTORY_READ_CACHE_GREEN.xml`, `HISTORY_READ_CACHE_FINAL.xml`,
+`FULL_PREPARATION_PRESSURE_RESULT.json` and
+`FULL_PREPARATION_PRESSURE_SAMPLES.json`.
+
+The normal learner's 08:35 restart hit its unchanged three-start/three-hour
+service limit. No fitting began in the 07:50, 08:05 or 08:20 attempts. Its next
+normal timer remains **13:50 UTC / 06:50 MST**; no counter was reset and no manual
+restart occurred. `NORMAL_LEARNER_0835_RATE_LIMIT.json` records that result.

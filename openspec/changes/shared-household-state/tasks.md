@@ -2872,3 +2872,14 @@ Scope, exact evidence and remaining gates:
 - [ ] Diagnose and correct the full geometry-plus-history process footprint under
   original caps/guards; repeat actual guarded activation only after qualifying
   that combined path. Standalone history rehearsal is insufficient.
+
+- [x] Measure capped qualification/geometry/history with the original guard:
+  40.45 seconds, 498.7 MB peak, zero limit events; identify substantial history
+  file-cache footprint and distinguish missing full-controller topology.
+- [x] Census the proof's 534 MB originals and implement immutable audit-read
+  cache advice without changing bytes/custody/caps. Reproduce three failures;
+  pass 83 affected checks plus six final focused checks. Keep source-only status.
+- [ ] Package and qualify the audit-cache candidate in the complete controller
+  plus staged-worker topology before another activation attempt.
+- [x] Observe existing learner start limiting at 08:35 after three admission
+  deferrals; preserve the 13:50 normal timer without a reset/manual restart.
