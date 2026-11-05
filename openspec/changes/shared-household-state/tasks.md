@@ -3488,3 +3488,10 @@ This completes preparation source work only. Shared archive custody, actual
 readiness/publisher integration, source selection and natural fast observation
 updates remain mandatory under the existing open S02/S05/full-plan tasks.
 See `docs/operations/household-state-observation-update-20261105.md`.
+
+Actual retained-input qualification for the observation preparation additionally
+produced a private 190,229-byte capsule and exact separate-interpreter replay.
+At its actual later clock all nine physical fields remained unavailable; no TTL
+was refreshed. Exact old forecast preservation and stable source/pointer checks
+pass. This is diagnostic source evidence only, without a fresh source feed,
+executing-runtime qualification, production history/advice or publication.

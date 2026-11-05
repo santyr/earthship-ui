@@ -78,3 +78,24 @@ Complete source/profile packaging, paired rollback, private interruption/parity
 qualification and natural fresh observation-to-state execution remain required.
 The prepared monitoring-only release remains separate and unchanged. This source
 work does not authorize its pending live controller rehearsal or close S02/S05.
+
+
+## Actual retained-input preparation and cold replay
+
+Signed method `f67ba3542cf03b9ac86c84522634493a098216d2` prepared a 190,229-byte
+private capsule at `2026-11-05T01:32:02.801664+00:00` from actual retained source
+receipt `144cb08ae2cce3be89d1b4ca24a92abd7ec5f1b56eb0459bdce66b500dcfcd82`.
+The original source and operational pointer remained stable through the check.
+The unpublished candidate snapshot has nine fields, all unavailable at that
+actual later assessment clock. This confirms that preparing an old receipt does
+not restore expired physical availability; it does not demonstrate a new fresh
+source feed. Its original forecast bundle was retained exactly.
+
+A separate fresh interpreter reconstructs and replays that exact capsule without
+changing its bytes or ID. `ACTUAL_PREPARATION_REPORT.json` and
+`COLD_ACTUAL_REPLAY.json` retain the independent checks. The diagnostic candidate
+withholds advice and records no history; neither action changes production.
+Executing decoder-runtime closure and current source selection remain explicitly
+unqualified, and no archive retention or publication authorization is inferred
+from declared manifest/predecessor equality. Complete runtime, custody, advice,
+history, owner wiring and fresh-input qualification remain required.
