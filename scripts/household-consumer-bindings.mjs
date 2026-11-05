@@ -38,6 +38,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
   const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true,
     allowReturnOutsideFunction: true });
   const scopes = new WeakMap(), parents = new WeakMap(), functions = [], records = [], localReceivers = [];
+  const assignedFunctions = new WeakMap();
   let count = 0, resolutions = 0;
   function resolutionStep() {
     if (++resolutions > 200000) throw new RangeError('Bounded binding resolution required');
@@ -89,16 +90,17 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     let scope = parent;
     if (node.type === 'Program') scope = makeScope(null, node.type, true);
     else if (FUNCTIONS.has(node.type)) {
-      let declaration;
+      let declaration = assignedFunctions.get(node);
       if (node.type === 'FunctionDeclaration') {
-        declaration = { kind: 'function', node, callers: [], closed: true };
+        declaration = { kind: 'function', node, declaration: node, name: node.id.name,
+          line: node.loc.start.line, callers: [], closed: true };
         parent.bindings.set(node.id.name, declaration); functions.push(declaration);
       }
       scope = makeScope(parent, node.type, true);
       bindUnknown(scope, node.id);
       for (const parameter of node.params) bindUnknown(scope, parameter);
       if (declaration) {
-        scope.bindings.set(node.id.name, declaration);
+        if (node.id) scope.bindings.set(node.id.name, declaration);
         node.params.forEach((parameter, index) => {
           if (parameter.type === 'Identifier') scope.bindings.set(parameter.name,
             { kind: 'parameter', declaration, index, name: parameter.name,
@@ -120,11 +122,17 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
         if (prior?.kind === 'local_receiver') prior.receiver_closed = false;
         bindUnknown(target, declaration.id);
         if (node.kind === 'const' && declaration.id.type === 'Identifier') {
-          const binding = { expression: declaration.init, scope, declaration: node,
+          let binding = { expression: declaration.init, scope, declaration: node,
             name: declaration.id.name, line: declaration.loc.start.line, scopeType: scope.type };
           const fields = scalarRecord(declaration.init);
           if (fields) {
             Object.assign(binding, { record_fields: fields, record_closed: true }); records.push(binding);
+          }
+          if (['FunctionExpression','ArrowFunctionExpression'].includes(declaration.init?.type)) {
+            binding = {kind: 'function', node: declaration.init, declaration: node,
+              name: declaration.id.name, line: declaration.id.loc.start.line,
+              assigned: true, callers: [], closed: true};
+            assignedFunctions.set(declaration.init, binding); functions.push(binding);
           }
           target.bindings.set(declaration.id.name, binding);
         } else if (['let','var'].includes(node.kind) && declaration.init && declaration.id.type === 'Identifier' && prior === undefined) {
@@ -222,6 +230,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       if (binding?.kind === 'function') {
         // A spread can shift every subsequent positional parameter. Even a
         // literal array is outside this transform's scalar argument contract.
+        if (binding.assigned && node.start < binding.node.end) binding.closed = false;
         if (parent.type === 'CallExpression' && parent.callee === node && !parent.optional
           && !parent.arguments.some(argument => argument.type === 'SpreadElement')) binding.callers.push(parent);
         else binding.closed = false;
@@ -248,7 +257,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
   }
   callers(tree);
   for (const fn of functions) {
-    if (dynamicScope || parents.get(fn.node)?.type.startsWith('Export') || fn.callers.length > 64) fn.closed = false;
+    if (dynamicScope || parents.get(fn.declaration)?.type.startsWith('Export') || fn.callers.length > 64) fn.closed = false;
   }
   for (const binding of localReceivers) {
     if (dynamicScope) binding.receiver_closed = false;
@@ -283,7 +292,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
         if (target.contexts.has(fn) && target.contexts.get(fn) !== call) return null;
         results.push({ ...target, bindings: [{ name: binding.name, line: binding.line,
           scopeType: binding.scopeType, role,
-          functionName: fn.node.id.name, callLine: call.loc.start.line }, ...target.bindings],
+          functionName: fn.name, callLine: call.loc.start.line }, ...target.bindings],
           contexts: new Map([...target.contexts, [fn, call]]) });
       }
       if (results.length > 64) return null;
@@ -440,20 +449,21 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     if (!node || depth > 32) return null;
     if (localHelperCall(node)) {
       const fn = bindingFor(node.callee), body = fn.node.body;
+      const expression = body.type === 'BlockStatement'
+        ? body.body.length === 1 && body.body[0].type === 'ReturnStatement' ? body.body[0].argument : null
+        : fn.node.type === 'ArrowFunctionExpression' ? body : null;
       if (!fn.closed || seen.has(fn) || fn.node.async || fn.node.generator
-        || fn.node.params.some(p => p.type !== 'Identifier') || body.body.length !== 1
-        || body.body[0].type !== 'ReturnStatement' || node.optional
+        || fn.node.params.some(p => p.type !== 'Identifier') || !expression || node.optional
         || node.arguments.some(argument => argument.type === 'SpreadElement')) return null;
-      const expression = body.body[0].argument;
       const returned = lookup(expression, scopes.get(expression), new Set([...seen, fn]), depth + 1);
       if (!returned) return null;
       // Parameter resolution includes every closed caller. Keep only this
       // syntactic invocation, retaining outer helper contexts independently.
       const targets = returned.filter(target => !target.contexts.has(fn) || target.contexts.get(fn) === node);
       return targets.length ? targets.map(target => ({ ...target,
-        bindings: [{ name: fn.node.id.name, line: fn.node.loc.start.line,
-          scopeType: 'FunctionDeclaration', role: 'closed_helper_item_return',
-          functionName: fn.node.id.name, callLine: node.loc.start.line }, ...target.bindings],
+        bindings: [{ name: fn.name, line: fn.line,
+          scopeType: fn.node.type, role: 'closed_helper_item_return',
+          functionName: fn.name, callLine: node.loc.start.line }, ...target.bindings],
         contexts: new Map([...target.contexts, [fn, node]]) })) : null;
     }
     if (nativeItemCall(node)) {

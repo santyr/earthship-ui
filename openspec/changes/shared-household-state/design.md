@@ -749,3 +749,13 @@ unsafe enumeration cannot leave a direct-property proof on an exposed record.
 String identities require a separate typed Item lookup before receiver use.
 This extends source evidence only and grants no loaded-callback, policy or
 equipment authority.
+
+## Const helper bindings in consumer evidence
+
+Give direct const arrow/function initializers lexical function identity and
+complete caller/reference closure without assuming arbitrary callbacks or
+mutable function variables are stable. Preserve binding names, parameter/row
+contexts and limits. Qualify typed returns only from independently recognized
+Item expressions with supported return shape; retain escape/export/unknown
+caller, mutation, temporal-reference and dynamic-evaluation refusal. Source
+bindings do not grant loaded-runtime, override-write or policy authority.

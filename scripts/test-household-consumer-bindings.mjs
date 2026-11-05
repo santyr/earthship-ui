@@ -695,6 +695,109 @@ test('record iteration strings cannot masquerade as typed Item receivers',async(
  assert.equal(typed.unresolved.length,0);assert.deepEqual(targets(typed),['A']);
 });
 
+test('const arrow helpers retain closed literal callers',async()=>{
+ const r=await analyze(`const read=name=>String(items.getItem(name).state);read('A');read('B');`);
+ assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['A','B']);
+ const proof=r.operations.find(x=>x.operation==='lookup');
+ assert.equal(proof.bindings[0].functionName,'read');
+ assert.equal(proof.bindings[0].scopeType,'ArrowFunctionExpression');
+});
+
+test('const function expressions retain lexical binding names',async()=>{
+ for(const expression of ['function(name){return items.getItem(name).state;}',
+  'function inner(name){return items.getItem(name).state;}']){
+  const r=await analyze(`const read=${expression};read('A');`);
+  assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['A']);
+  assert(r.operations.every(x=>x.bindings.some(b=>b.functionName==='read')));
+ }
+});
+
+test('typed Item returns through const arrows and function expressions preserve invocation identity',async()=>{
+ for(const expression of ['name=>items.getItem(name)','name=>{return items.getItem(name);}',
+  'function(name){return items.getItem(name);}']){
+  const r=await analyze(`const item=${expression};item('A').postUpdate('x');item('B').sendCommand('OFF');`);
+  assert.equal(r.unresolved.length,0);
+  assert.deepEqual(r.operations.filter(x=>x.operation==='postUpdate').map(x=>x.item),['A']);
+  assert.deepEqual(r.operations.filter(x=>x.operation==='sendCommand').map(x=>x.item),['B']);
+ }
+});
+
+test('const helper chains and scalar records retain original caller correlation',async()=>{
+ const r=await analyze(`const read=(a,b)=>items.getItem(a+b);const forward=(x,y)=>read(x,y);forward('A','');forward('','B');`);
+ assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['A','B']);
+ const record=await analyze(`const P={a:'A',b:'B'};const read=name=>items.getItem(name).state;for(const name of Object.values(P)){read(name);}`);
+ assert.equal(record.unresolved.length,0);assert.deepEqual(targets(record),['A','B']);
+});
+
+test('const helper Item parameters require actual typed receivers',async()=>{
+ const typed=await analyze(`const post=item=>item.postUpdate('x');post(items.getItem('A'));`);
+ assert.equal(typed.unresolved.length,0);assert.deepEqual(targets(typed),['A']);
+ for(const argument of ["'A'",'event.item','{}']){
+  const r=await analyze(`const post=item=>item.postUpdate('x');post(${argument});`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('one unknown caller or escape prevents partial const helper closure',async()=>{
+ for(const use of ["read(event.name);",'register(read);','const alias=read;',"read.call(null,'B');",
+  "read=other;",'read(...event.args);','read?.("B");']){
+  const r=await analyze(`const read=name=>items.getItem(name);read('A');${use}`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('mutable function bindings and exported const helpers remain unqualified',async()=>{
+ for(const declaration of ['let read=name=>items.getItem(name);','var read=function(name){return items.getItem(name);};',
+  'export const read=name=>items.getItem(name);']){
+  const r=await analyze(declaration+"read('A');");
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('const helper parameters cannot be mutated by bodies closures or defaults',async()=>{
+ for(const declaration of ["const read=name=>{name='B';items.getItem(name);};",
+  "const read=(name,other=(name='B'))=>items.getItem(name);",
+  "const read=name=>{function change(){name='B';}change();items.getItem(name);};"]){
+  const r=await analyze(declaration+"read('A');");
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('const helper receivers refuse async generator and non-single-return bodies',async()=>{
+ for(const expression of ['async name=>items.getItem(name)','function*(name){return items.getItem(name);}',
+  'name=>{check();return items.getItem(name);}',"name=>event.ok?items.getItem(name):other"]){
+  const r=await analyze(`const item=${expression};item('A').postUpdate('x');`);
+  assert(!r.operations.some(x=>x.operation==='postUpdate'));
+  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+ }
+});
+
+test('const helper recursion early references and dynamic evaluation remain unqualified',async()=>{
+ for(const source of ["const read=name=>{items.getItem(name);read(name);};read('A');",
+  "const read=function inner(name){items.getItem(name);inner(name);};read('A');",
+  "read('A');const read=name=>items.getItem(name);",
+  "const read=name=>items.getItem(name);eval('unknown');read('A');"]){
+  const r=await analyze(source);assert.deepEqual(targets(r),[]);assert(r.unresolved.length);
+ }
+});
+
+test('nested helper shadowing and named function parameter collisions stay lexical',async()=>{
+ const r=await analyze(`const read=name=>items.getItem(name);read('Outer');function run(){const read=name=>items.getItem(name);read('Inner');}run();`);
+ assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['Inner','Outer']);
+ const same=await analyze(`const read=function inner(inner){items.getItem(inner);};read('A');`);
+ assert.equal(same.unresolved.length,0);assert.deepEqual(targets(same),['A']);
+});
+
+test('const helper call alternatives and resolution depth remain bounded',async()=>{
+ const many=await analyze(`const read=name=>items.getItem(name);`+Array.from({length:65},()=>"read('A');").join(''));
+ assert.deepEqual(targets(many),[]);assert.equal(many.unresolved.length,1);
+ const chain=Array.from({length:40},(_,i)=>39-i).map(i=>`const f${i}=name=>f${i+1}(name);`).join('');
+ const deep=await analyze("const f40=name=>items.getItem(name);"+chain+"f0('A');");
+ assert.deepEqual(targets(deep),[]);assert(deep.unresolved.length);
+ const short=await analyze("const f4=name=>items.getItem(name);"+Array.from({length:4},(_,i)=>3-i).map(i=>`const f${i}=name=>f${i+1}(name);`).join('')+"f0('A');");
+ assert.equal(short.unresolved.length,0);assert.deepEqual(targets(short),['A']);
+});
+
 test('closed loop values preserve outer helper invocation correlation',async()=>{
  const r=await analyze(`function run(a,b){const P={x:a,y:b};for(const [key,value] of Object.entries(P)){items.getItem(key+value);}}run('A','');run('','B');`);
  assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['x','xA','y','yB']);

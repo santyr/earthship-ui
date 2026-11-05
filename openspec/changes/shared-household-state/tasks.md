@@ -3872,3 +3872,16 @@ analysis changes; every previously resolved group and module/host result is
 preserved. Loaded callbacks, remaining consumers/roots, migration, retirement
 and all wider plan gates remain open. See
 `docs/operations/household-state-record-iteration-consumers-20261105.md`.
+
+## Const helper consumer binding qualification
+
+- [x] Extend bounded complete-caller evidence to direct const arrow/function initializers, preserving lexical identity, typed receiver and invocation contexts with escape/export/mutation/unknown/depth refusals; pass affected regressions, preserve all prior corpus groups/module evidence and reproduce the new read binding from stable installed source/current Item declarations without executing or enabling a policy.
+
+152 method cases pass. The remaining recognized policy lookup resolves to the
+manual OverrideSwitch read: 121/164 original groups are resolved and 43 remain,
+with 53 expanded unresolved diagnostics kept separate. The policy source's 30
+recognized potential Item operations now resolve over seven declared targets;
+all other retained source results and module/host references are unchanged.
+Loaded runtime, remaining consumer roots, migration, retirement and all wider
+plan gates remain open. See
+`docs/operations/household-state-const-helper-consumers-20261105.md`.
