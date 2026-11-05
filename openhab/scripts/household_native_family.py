@@ -383,6 +383,12 @@ def _verify(output,*,guard,baseline_deployment_sha256=None,retained_serving=Fals
 
 
 OBSERVATION_SCHEDULE_SCHEMA='earthship-native-observation-schedule/v1'
+OBSERVATION_FILES={
+    'observation_capture_service':'household-observation-capture.service',
+    'observation_capture_timer':'household-observation-capture.timer',
+    'observation_delivery_service':'household-observation-delivery.service',
+    'observation_delivery_path':'household-observation-delivery.path',
+}
 
 
 def _observation_schedule_files(family,*,baseline_advice,openhab_projection,history_store):

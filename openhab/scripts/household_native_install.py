@@ -75,7 +75,7 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check):
     stages=[stage,deploy._directory(record['previous_forecast_stage']),deploy._directory(record['previous_score_stage'])]
     serving=selected['schema'] in ('earthship-native-thermal-service-family/v2','earthship-native-thermal-service-family/v3')
     def stage_record(path):
-        if record['schema'] in ('earthship-native-thermal-handoff/v3','earthship-native-thermal-handoff/v4') and path==stages[1]:
+        if 'previous_family' in record and path==stages[1]:
             pin=record['previous_deployment_sha256']['forecast']
             baseline=deploy.verify_handoff_baseline(path,expected_deployment_sha256=pin)
             cycle=json.loads(deploy._bytes(path/'cycle.json',private=True))
@@ -89,6 +89,10 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check):
     own=deploy._bytes(Path(__file__));changes=[]
     def unchanged():
         guard();history_check()
+        if record['schema']=='earthship-native-thermal-handoff/v5':
+            handoff_api._observation_units_inactive(root)
+            if handoff_api._observation_enablement(root)!=record['observation_enablement']:
+                raise ValueError('observation enablement changed during installation')
         if selected.get('common_capture') is not None:
             from household_native_source_upgrade import verify_common_writer_revision
             verify_common_writer_revision(common_capture=selected['common_capture'],
@@ -104,11 +108,14 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check):
                 raise ValueError('installation base unit or timer changed')
     try:
         unchanged()
-        for role in ('forecast','score','score_timer','preparer_service','preparer_timer',*(['forecast_timer'] if 'forecast_timer' in record['changes'] else [])):
+        roles=('forecast','score','score_timer','preparer_service','preparer_timer',
+            *(['forecast_timer'] if 'forecast_timer' in record['changes'] else []),
+            *(family_api.OBSERVATION_FILES if record['schema']=='earthship-native-thermal-handoff/v5' else ()))
+        for role in roles:
             row=record['changes'][role];target=deploy._path(row['target'])
             replacement=None if row['desired'] is None else deploy._bytes(row['desired']['path'],private=True)
             if replacement is not None and sha256(replacement).hexdigest()!=row['desired']['sha256']:raise ValueError('desired unit file changed')
-            if replacement is None and (role!='forecast_timer' or row['previous'] is None):raise ValueError('only obsolete owned capture timer may be removed')
+            if replacement is None and (role not in {'forecast_timer',*family_api.OBSERVATION_FILES} or row['previous'] is None):raise ValueError('only explicitly owned obsolete schedules may be removed')
             previous=None
             if row['previous'] is not None:
                 previous=deploy._bytes(target,private=True)
@@ -263,6 +270,8 @@ def _reload_handoff_transaction(output,*,guard,_activate_preparer,_reservation,f
     This function is not exposed as a live command or an admission substitute.
     """
     record=handoff_api.verify(output,guard=guard)
+    if record['schema']=='earthship-native-thermal-handoff/v5':
+        raise ValueError('observation schedule activation requires external lifecycle coordination')
     root=deploy._path(record['originals']['forecast_service']['path']).parent
     family=deploy._directory(record['family']);own=deploy._bytes(Path(__file__))
     changes=[];installed=False;preparer_lease=None

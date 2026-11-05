@@ -22,6 +22,29 @@ paired native/writer release, approved weather descriptors, compatible rollback,
 installed timing, latency, expiry or natural coupled operation. Those release
 and original full-plan gates remain mandatory.
 
+## Observation files in the native handoff transaction
+
+Use an explicit v5 native handoff when adding, replacing or removing observation
+scheduling. Bind the original selected/previous schedule manifests to the exact
+corresponding native families and reconstruct all four unit targets/old/new
+bytes. Retain v1–v4 behavior when no observation scheduling exists; an ordinary
+handoff must refuse existing observation definitions or enable links rather than
+ignore them. Namespace checks remain conservative for broken links.
+
+Before the file transaction and between writes, require all observation actors
+inactive, service PIDs zero, exact owned fragments/no extra drop-ins and stable
+enable links. Timers/paths have no MainPID property in the actual manager API.
+Use the existing native installer and undo log for the additional files. A
+failure restores previous native/observation bytes, preserves concurrent operator
+edits and identifies unresolved roles. File operations do not enable schedules
+or reload/start services.
+
+The existing live reload/activation route explicitly refuses v5 before mutation
+until the external reservation/recovery owner handles observation triggers and
+workers. File-transaction fixtures cannot substitute for that lifecycle,
+independent closed packaging, approved paired descriptors or full operational
+backward/forward recovery. Existing model/history/storage/readiness gates remain.
+
 ## Analytics collection session
 
 Preserve the existing census-only interface while exposing a scoped session

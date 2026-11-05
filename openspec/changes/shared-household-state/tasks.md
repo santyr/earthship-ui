@@ -3676,3 +3676,12 @@ cases with no development production imports. Actual family/schedule readback
 and matching component runtime pass, while the weather dependency remains
 explicitly unapproved. No full rollback, combined admission, live cadence or
 remaining original acceptance gate is closed by this package.
+
+- [x] Bind selected/previous observation schedules to exact native families in a versioned handoff, extend the existing file transaction and undo log to their four fixed targets, refuse unpaired installed namespaces and actor/enablement drift, and qualify interrupted replacement/removal and concurrent edits without enabling v5 activation before external lifecycle support.
+
+142 final source/fixture cases pass with identical source hashes and zero
+memory/task limit events. The actual read-only manager-shape guard also passes
+against absent observation units. This qualifies file reconciliation/undo only;
+external reservation/recovery coordination, fresh closed packaging, approved
+descriptors, complete backward/forward operation and natural cadence remain open.
+See `docs/operations/household-state-observation-handoff-20261105.md`.
