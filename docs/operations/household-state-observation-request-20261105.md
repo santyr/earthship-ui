@@ -64,6 +64,36 @@ The fixture was corrected to supply those inputs; catalog validation was kept.
 All logs, source hashes and final counts are retained privately under
 `artifacts/shared-observation-request-20261105.local` in the main workspace.
 
+## Actual-input and cold recovery probe
+
+Committed source `89e60ec762c8d88639195c479fbd1f30ddea330d` completed a bounded
+actual-source acquisition and private publication at **2026-11-05 05:51:58 UTC**.
+All state/history targets and the worker lock were in the new isolated probe
+directory. It retained the original capsule and request, recorded history and
+confirmed its actual private pointer. Six energy fields were available at that
+clock; two fields retained unsupported-native-clock reasons and one retained a
+source-unqualified reason. No forecast or advice was present in this archive,
+so actual advice against the live forecast is not qualified by this probe.
+
+The production pointer digest and native selection matched in the bounded
+before/after acquisition reads. A separate admitted cold interpreter recovered
+the exact request at **05:53:04 UTC**, reconstructing real current configuration
+and decoder bindings. Physical collection and owner HTTP transport were forbidden
+in that interpreter. It returned `observation_already_published`, verified exact
+original snapshot and root confirmation, and left every private archive/history
+file's bytes unchanged. There was no new inference, history interpretation,
+publication, source acquisition or observation-clock renewal.
+
+The request's original expiry was **05:53:07 UTC**; the cold result does not
+extend it. Fields that expire between collection and cold recovery retain their
+original deadlines. Recovery of expired unpublished requests is a software
+refusal case, not an actual production attempt. The probes use real source
+bindings and receipts with isolated writer exclusion; production exclusion,
+automatic delivery, live consumer continuity and natural cadence remain open.
+Private originals, logs and identified qualification metadata are retained in
+the dated request artifact directory. Do not chmod or rewrite its nested archive
+files, whose stat signatures are bound to custody receipts.
+
 ## Remaining integration
 
 There is no automatic observation readiness pointer, claim, admission dispatch,
