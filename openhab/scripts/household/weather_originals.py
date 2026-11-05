@@ -3,6 +3,7 @@
 These objects share the existing state's archive quota and writer lock. They
 never create an OpenHAB emission or renew original forecast/model clocks.
 """
+from .state_storage import OPPORTUNITY_FILES
 from .state_storage import MAX_ARCHIVE_BYTES
 import base64,gzip,io,os,secrets,fcntl,stat,shutil
 from contextlib import contextmanager
@@ -569,7 +570,7 @@ def read_weather_original(root,weather):
 def archive_inventory(root,*,reserve=0):
     """One existing total object/byte budget, including weather custody."""
     result=[]
-    for name in ('forecast-opportunity.json','forecast-capture-ready.json','forecast-capture-request.json'):
+    for name in OPPORTUNITY_FILES:
         checkpoint=Path(root)/name
         if checkpoint.exists() or checkpoint.is_symlink():
             raw,_=_private_file(checkpoint,4096);result.append((checkpoint,len(raw)))

@@ -9,6 +9,8 @@ MAX_OBJECTS=16384
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
 MAX_ARCHIVE_BYTES=4*1024**3
+OPPORTUNITY_FILES=('forecast-opportunity.json','forecast-capture-ready.json','forecast-capture-request.json',
+    'observation-capture-ready.json','observation-capture-request.json')
 
 
 def read_private_file(path,maximum,*,directory_fd=None):

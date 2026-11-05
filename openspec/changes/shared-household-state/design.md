@@ -490,3 +490,20 @@ selected matching frame can recover committed-root truth after expiry without
 new history/advice/inference or freshness renewal. Automatic readiness/claiming,
 request selection after unknown outcomes, scheduling and compatible live rollout
 remain required work.
+
+
+## Observation readiness and dispatch
+
+Split optional observation acquisition and delivery into invocations of the same
+worker. Release worker exclusion before exposing ready metadata. Bind both ready
+and claimed controls to exact immutable requests/deadlines; register their byte
+budget and request dependencies alongside forecast controls, keeping filename
+roles distinct. Claim before one unchanged production admission attempt; do not
+automatically select old claimed work after failure, refusal or supervisor loss.
+Retain refused signals off the watched path and leave originals untouched. The
+admitted worker requalifies the exact source-bound request and acknowledges only
+its own operational metadata, separately from publication truth. Enter dispatch
+before numerical imports. No installed scheduler, startup permission, coupled
+cadence, compatible release closure or activation follows from these source
+changes. Long forecast holds and strict predecessor refusals remain explicit
+coupled-operation gates.

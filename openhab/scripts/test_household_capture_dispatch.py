@@ -7,6 +7,15 @@ from household.forecast_opportunity import transition,mark_capture_ready,read_ca
 from household.capture_dispatch import dispatch,FLAG
 
 
+@pytest.mark.parametrize('flag',['--shared-observations','--shared-observation-capture',
+    '--shared-observation-request='+'a'*64,'--shared-dispatch-observations'])
+def test_observation_flags_cannot_claim_forecast_signal(tmp_path,monkeypatch,flag):
+    c,args,pin,argv=ready(tmp_path,monkeypatch)
+    with pytest.raises(ValueError,match='separate modes'):
+        dispatch(argv+[flag],launch=lambda command:pytest.fail('mixed observation invocation admitted'))
+    assert read_capture_ready(c.store)[0]==pin and not (c.store/REQUEST).exists()
+
+
 def ready(tmp_path,monkeypatch):
     c,args=captured(tmp_path,monkeypatch);pin,_=transition(**args)
     mark_capture_ready(store=c.store,document=c.document,clock_now=c.args['clock_now'],guard=lambda:None,maximum_store_bytes=16*1024**2)

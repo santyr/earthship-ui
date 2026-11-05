@@ -4,6 +4,7 @@ Physical objects have path-and-byte identities; semantic IDs can occur in more
 than one custody bucket. No expiry policy, consumer completeness or permission
 to collect is inferred from a successful filesystem scan.
 """
+from .state_storage import OPPORTUNITY_FILES
 from pathlib import Path
 from hashlib import sha256
 import os,re,stat
@@ -36,9 +37,16 @@ def _summary(bucket,v,stem):
         if not isinstance(pin,str) or not re.fullmatch('[a-f0-9]{64}',pin):raise ValueError('original archive reference required')
         deps.append(bucket+'/'+pin+'.json')
     if bucket=='opportunity':
-        from .forecast_opportunity import POINTER
-        if schema!=POINTER or set(v)!=set('schema checkpoint_sha256 pointer_id'.split()):raise ValueError('closed forecast opportunity pointer required')
-        _identified(v,'pointer_id');dep('weather-blobs',v['checkpoint_sha256'])
+        from .observation_ready import POINTER as OBSERVATION_POINTER,READY,REQUEST,validate_pointer
+        observation_name=stem+'.json' in (READY,REQUEST)
+        if observation_name:
+            if schema!=OBSERVATION_POINTER:raise ValueError('observation control filename requires its original pointer type')
+            validate_pointer(v);dep('weather-blobs',v['request_sha256'])
+        else:
+            if schema==OBSERVATION_POINTER:raise ValueError('observation pointer requires its original control filename')
+            from .forecast_opportunity import POINTER
+            if schema!=POINTER or set(v)!=set('schema checkpoint_sha256 pointer_id'.split()):raise ValueError('closed forecast opportunity pointer required')
+            _identified(v,'pointer_id');dep('weather-blobs',v['checkpoint_sha256'])
     elif bucket in ('objects','pointer'):
         from .state_contracts import validate_household_state
         validate_household_state(v,now=v['published_at'])
@@ -217,6 +225,12 @@ def _read_catalog_row(root,path,bucket,*,guard):
         elif bucket=='weather-blobs' and any(kind=='observation_source_binding' for kind,pin in external):
             from .observation_request import read_request
             read_request(root,path.stem,guard=guard)
+        elif bucket=='opportunity' and v['schema']=='earthship-observation-dispatch-pointer/v1':
+            from .observation_ready import pointer_for
+            from .observation_request import read_request
+            request,_=read_request(root,v['request_sha256'],guard=guard)
+            if pointer_for(v['request_sha256'],request)!=v or signature(path)!=before:
+                raise ValueError('observation dispatch pointer differs from original request')
     elif bucket=='root' and path.name=='publication.lock':pass
     elif not re.fullmatch(r'\.(?:pending|interrupted|state)-[a-f0-9]{32}',path.name):raise ValueError('unclassified archive entry refused')
     row=dict(id=identity(dict(path=relative,bytes_sha256=pin)),path=relative,bytes=len(raw),bytes_sha256=pin,
@@ -265,7 +279,7 @@ def capture(store,*,guard=lambda:None):
         if path.name in BUCKETS:
             _directory(path);directories[path.name]=signature(path)
             for child in sorted(entries(path)):read(child,path.name)
-        elif path.is_file() or path.is_symlink():read(path,'pointer' if path.name=='current.json' else 'opportunity' if path.name in ('forecast-opportunity.json','forecast-capture-ready.json','forecast-capture-request.json') else 'root')
+        elif path.is_file() or path.is_symlink():read(path,'pointer' if path.name=='current.json' else 'opportunity' if path.name in OPPORTUNITY_FILES else 'root')
         else:raise ValueError('unexpected archive directory refused')
     return _assemble_catalog(root,directories,rows,total,guard=guard)
 

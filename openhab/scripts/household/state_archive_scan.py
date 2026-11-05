@@ -3,6 +3,7 @@
 Segments share exact file/directory signatures and parser-source bytes. No part
 grants collection authority. Final assembly refuses changed inputs or gaps.
 """
+from .state_storage import OPPORTUNITY_FILES
 from pathlib import Path
 from hashlib import sha256
 from .codec import canonical,loads,identity
@@ -17,8 +18,7 @@ PARSER_ROOT=Path(__file__).resolve().parent.parent
 
 
 def _root_bucket(name):
-    return 'pointer' if name=='current.json' else 'opportunity' if name in (
-        'forecast-opportunity.json','forecast-capture-ready.json','forecast-capture-request.json') else 'root'
+    return 'pointer' if name=='current.json' else 'opportunity' if name in OPPORTUNITY_FILES else 'root'
 
 
 def _sources(guard):

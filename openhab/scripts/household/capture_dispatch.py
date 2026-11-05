@@ -29,6 +29,9 @@ def dispatch(argv,*,launch=_launch):
     if (any(argv.count(flag)!=1 for flag in required) or '--shared-common-capture' in argv or
             '--shared-common-request-checkpoint' in argv):
         raise ValueError('one explicit separate common numerical dispatch required')
+    if any(arg.split('=',1)[0] in ('--shared-observations','--shared-observation-capture',
+            '--shared-observation-request','--shared-dispatch-observations') for arg in argv):
+        raise ValueError('observation and common forecast dispatch require separate modes')
     parser=argparse.ArgumentParser(add_help=False,allow_abbrev=False)
     parser.add_argument('--shared-state-store',type=Path,required=True)
     args,_=parser.parse_known_args(argv)

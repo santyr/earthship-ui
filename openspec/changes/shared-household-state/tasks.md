@@ -3553,3 +3553,9 @@ No production source, archive, device or service changed.
 - [x] Qualify missing/mixed/corrupt request/originals, source/producer/selection/deadline refusals, quota/custody/catalog boundaries and actual process interruption before/after pointer exposure; keep automatic readiness/claiming/scheduling and production activation open.
 
 - [x] Qualify committed exact-request retention with bounded actual source collection into an isolated archive/history and cold existing-worker recovery under reconstructed real source bindings, forbid new physical acquisition and verify unchanged archive/history bytes and dated production pointer/selection reads without claiming operational dispatch or cadence.
+
+## Observation readiness and bounded dispatch
+
+- [x] Add bounded observation ready/claimed metadata pointing to exact retained requests, register both controls and hard dependencies in shared inventory/catalog paths, and preserve originals, request deadlines, forecast signals and newer operational pointers across claim/acknowledgement.
+- [x] Add explicit capture-only and lightweight dispatch modes of the existing worker: release worker exclusion before ready exposure, claim before one unchanged production admission attempt, recover only the exact request inside the admitted worker and acknowledge operational metadata separately from publication truth without automatic retry.
+- [x] Qualify capture-to-claim-to-existing-worker publication, lock and metadata races, quota/expiry/custody refusals, interrupted lifecycle boundaries and launcher outcomes; leave coupled cadence, installed scheduling, immutable compatible releases and production activation open.

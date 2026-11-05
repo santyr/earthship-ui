@@ -110,3 +110,8 @@ Existing observation-reader compatibility does not qualify an old writer or old
 archive tool that lacks the new request dependencies. No live source, state,
 history, unit, timer, selected release, memory limit or equipment changed during
 the software qualification.
+
+Subsequent source work adds explicit capture-only readiness and single-attempt
+dispatch through the same worker; see
+`household-state-observation-dispatch-20261105.md`. Installed automatic delivery,
+coupled cadence and production activation remain separate open gates.

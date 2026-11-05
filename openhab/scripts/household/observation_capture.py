@@ -56,7 +56,7 @@ def _opportunity(request,*,clock_now,already_current=False):
 
 def capture_and_consume(*, selected, store, producer_revision, history_store,
                         baseline_advice, clock_now, guard, maximum_store_bytes,
-                        opportunity_started_at,opportunity_expires_at):
+                        opportunity_started_at,opportunity_expires_at,capture_only=False):
     from household_cycle_deadline import observation_deadline,MAX_OBSERVATION_SECONDS
     from .state_publication import read_current
     from .energy_configuration import PreparedEnergyConfiguration
@@ -64,6 +64,7 @@ def capture_and_consume(*, selected, store, producer_revision, history_store,
     from .observation_update_storage import retain_observation_update
     from .observation_request import retain_request
     from .observation_worker import consume
+    if type(capture_only) is not bool:raise ValueError('explicit observation capture-only mode required')
     deadline=time.monotonic()+MAX_OBSERVATION_SECONDS
     def remaining():
         guard();left=deadline-time.monotonic()
@@ -91,12 +92,16 @@ def capture_and_consume(*, selected, store, producer_revision, history_store,
     pin,request=retain_request(store=store,retention=retention,selected=selected,producer_revision=producer_revision,
         source_binding_sha256=context.binding,started_at=opportunity_started_at,expires_at=opportunity_expires_at,
         clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes)
+    captured=dict(update_id=update.to_dict()['update_id'],retention=retention,
+        captured_at=sources['captured_at'],original_snapshot_id=sources['power_receipt']['snapshot']['snapshot_id'],
+        request_sha256=pin,request_id=request['request_id'],automatic_actuation=False)
+    if capture_only:
+        return dict(status='observation_inputs_captured',observation_capture=captured,
+            production_states_written=False,models_executed=False,forecast_reissued=False,automatic_actuation=False)
     result=consume(store=store,retention=retention,runtime_manifest=context.collector.runtime,
         producer_revision=producer_revision,history_store=history_store,baseline_advice=baseline_advice,
         clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes)
-    result['observation_capture']=dict(update_id=update.to_dict()['update_id'],retention=retention,
-        captured_at=sources['captured_at'],original_snapshot_id=sources['power_receipt']['snapshot']['snapshot_id'],
-        request_sha256=pin,request_id=request['request_id'],automatic_actuation=False)
+    result['observation_capture']=captured
     return result
 
 
