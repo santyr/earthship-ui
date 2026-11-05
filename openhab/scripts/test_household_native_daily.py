@@ -6,7 +6,8 @@ import pytest
 
 
 def daily():
-    path=Path(__file__).with_name('household_native_daily.py')
+    import household_native_daily as implementation
+    path=Path(implementation.__file__).resolve()
     assert path.exists(), 'daily native scheduler has not been implemented'
     spec=importlib.util.spec_from_file_location('daily_test_subject',path)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
