@@ -59,6 +59,33 @@ They do not establish fresh live telemetry, executing production source,
 operational dispatch, or natural cadence. Private logs/hashes are under
 `artifacts/shared-observation-acquisition-20261105.local` in the main workspace.
 
+## Actual-source isolated probe
+
+At **2026-11-05 03:13:31 UTC**, committed source
+`b0a20ec0b6ba2ab2b8ea9a22b96428622e3597c4` ran the new worker mode with
+bounded original read-only database/Item acquisition and actual native selection
+reads. All publication/history targets and the worker lock were under a private
+workspace probe directory. Projection and actuation were disabled; no live
+writer lock was claimed and no service or timer was paused.
+
+The isolated publication succeeded with **six available energy fields** at its
+actual preparation clock. Hallway and mass-proxy fields remained unavailable
+because their native observation clocks were unsupported; the outdoor field
+remained source unqualified. History ingestion succeeded, and the actual selected
+private root had an exact original marker and readback confirmation. The graph
+report recorded zero calls and zero inference attempts. The private archive had
+no forecast or advice, so this probe does not qualify actual advice against the
+live selected forecast; that is a separate integration gate.
+
+Production pointer digests and native selection were identical in the reads
+before/after this bounded probe. A separate cold interpreter matched the current
+declared decoder manifest, replayed the exact original capsule/snapshot, and
+verified root confirmation and exact history references without reacquiring
+sources or renewing freshness. This is actual-input/private-publication evidence,
+not installed-writer exclusion, immutable packaging, natural cadence, production
+consumer continuity or rollback acceptance. Retained originals and receipts must
+not be chmodded or rewritten, because their file signatures bind custody.
+
 ## Remaining gates
 
 The CLI route is source implemented, with no installed invocation or scheduler
@@ -69,7 +96,7 @@ outcome. Existing retained-original recovery is a separate callable step.
 
 Coupled observation/forecast scheduling must preserve the captured opportunity
 and worker exclusion. Compatible forward/rollback source and archive closure,
-cold packaging, actual-input qualification, explicit activation, reader/UI
+cold packaging, actual-input qualification of the installed coupled route, explicit activation, reader/UI
 continuity and natural bounded cadence remain open. The original full-plan
 scientific, migration, lifecycle and operational acceptance gates remain open.
 No live state/history, unit, timer, runtime selection, memory limit or equipment
