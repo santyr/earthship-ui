@@ -3685,3 +3685,13 @@ against absent observation units. This qualifies file reconciliation/undo only;
 external reservation/recovery coordination, fresh closed packaging, approved
 descriptors, complete backward/forward operation and natural cadence remain open.
 See `docs/operations/household-state-observation-handoff-20261105.md`.
+
+- [x] Extend the existing external reservation/recovery owner with explicit original/selected observation schedules, trigger quiescence and deadline-bound worker drain; require exact live v5 reservation/target binding inside installer undo, verify inactive effective units, and qualify independent-process recovery, mixtures, changed references, operator/worker drift and ordinary native lifecycle regressions without production selection.
+
+294 final source/fixture cases pass against unchanged final source bytes, with
+zero memory/task limit events. The private manager double survives mutation-owner
+process-group loss and restores only coherent families. Ordinary controller/
+retraining inheritance, closed packaging/latency, approved paired descriptors,
+real owner rollout/recovery, first enablement, linked retirement, capacity and
+natural cadence remain open. See
+`docs/operations/household-state-observation-external-lifecycle-20261105.md`.

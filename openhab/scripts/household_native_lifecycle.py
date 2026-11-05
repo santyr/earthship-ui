@@ -18,6 +18,109 @@ from uuid import uuid4
 TIMERS=('thermal-provisional-forecast.timer','thermal-provisional-score.timer','thermal-native-geometry-prepare.timer')
 SCORE=TIMERS[1]
 TRANSITIONS=('ActiveEnterTimestampMonotonic','ActiveExitTimestampMonotonic','InactiveEnterTimestampMonotonic','InactiveExitTimestampMonotonic','InvocationID')
+OBSERVATION_TRIGGERS=('household-observation-capture.timer','household-observation-delivery.path')
+OBSERVATION_SERVICES=('household-observation-capture.service','household-observation-delivery.service')
+_OBSERVATION_UNSET=object()
+
+
+def _observation_reference(path):
+    from household_cycle_deploy import _directory,_bytes
+    path=_directory(path)/'observation-schedule.json'
+    return dict(path=str(path),sha256=sha256(_bytes(path,private=True,maximum=65536)).hexdigest())
+
+
+def _observation_manifest(reference,family):
+    """Small pinned read only; complete verification stays in the admitted leaf."""
+    from household_cycle_deploy import _path,_bytes
+    if not isinstance(reference,dict) or set(reference)!={'path','sha256'}:
+        raise ValueError('pinned observation schedule reference required')
+    path=_path(reference['path']);raw=_bytes(path,private=True,maximum=65536)
+    if path.name!='observation-schedule.json' or sha256(raw).hexdigest()!=reference['sha256']:
+        raise ValueError('original observation schedule changed')
+    value=json.loads(raw)
+    from household_native_family import OBSERVATION_SCHEDULE_SCHEMA,OBSERVATION_FILES
+    if (value.get('schema')!=OBSERVATION_SCHEDULE_SCHEMA or value.get('family_path')!=str(family) or
+            set(value.get('file_sha256',{}))!=set(OBSERVATION_FILES.values())):
+        raise ValueError('observation schedule must bind exact family and units')
+    for name,pin in value['file_sha256'].items():
+        if sha256(_bytes(path.parent/name,private=True)).hexdigest()!=pin:
+            raise ValueError('observation schedule source changed')
+    return value
+
+
+def _observation_for_family(data,family):
+    if data.get('manage_observations') is not True:return None
+    old=Path(data['previous']['stage']).parent/'family'
+    if Path(family)==old:return data.get('previous_observation_schedule')
+    if str(family)==data.get('family'):return data.get('observation_schedule')
+    raise ValueError('observation verification requires original or selected family')
+
+
+def _reservation_triggers(data):
+    return TIMERS+OBSERVATION_TRIGGERS if data.get('manage_observations') is True else TIMERS
+
+
+def _reservation_dependencies(root,data):
+    result=_dependencies(root)
+    if data.get('manage_observations') is True:
+        from household_native_handoff import _observation_enablement
+        result.update(_observation_enablement(root))
+    return result
+
+
+def _reservation_targets(root,family,data):
+    result=_targets(root,family)
+    if data.get('manage_observations') is True:
+        from household_native_family import OBSERVATION_FILES
+        reference=_observation_for_family(data,family)
+        value=None if reference is None else _observation_manifest(reference,family)
+        result.update({str(root/name):None if value is None else value['file_sha256'][name]
+            for name in OBSERVATION_FILES.values()})
+    return result
+
+
+def _unmanaged_observations(root,data):
+    if data.get('manage_observations') is True:return
+    from household_native_family import OBSERVATION_FILES
+    paths=[root/name for name in OBSERVATION_FILES.values()]
+    paths.extend(root/directory/name for directory,name in (
+        ('timers.target.wants',OBSERVATION_TRIGGERS[0]),('default.target.wants',OBSERVATION_TRIGGERS[1])))
+    if any(p.exists() or p.is_symlink() for p in paths):
+        raise ValueError('observation scheduling requires explicit external ownership')
+
+
+def _verify_observation_bindings(record,current):
+    data=record['request']
+    if data.get('manage_observations') is not True:return
+    root=Path(data['root']);old=Path(record['old_family'])
+    if _reservation_targets(root,old,data)!=record['old_targets']:
+        raise ValueError('original observation reservation targets changed')
+    if record.get('new_family') is not None:
+        if (current.get('observation_schedule')!=record.get('new_observation_schedule') or
+                current.get('family')!=record['new_family'] or
+                _reservation_targets(root,Path(record['new_family']),current)!=record['new_targets']):
+            raise ValueError('selected observation reservation targets changed')
+
+
+def drain_observations(*,guard,read_state,monotonic=time.monotonic,sleep=time.sleep):
+    """Allow the existing 105-second parent bound, never kill or renew it."""
+    end=monotonic()+105;identities={};settled=set()
+    while True:
+        guard();finished=True
+        for unit in OBSERVATION_SERVICES:
+            state=read_state(unit);pid=state.get('MainPID')
+            if (state.get('LoadState') not in ('loaded','not-found') or not isinstance(pid,str) or
+                    not pid.isdecimal() or state.get('ActiveState') not in ('active','activating','deactivating','inactive')):
+                raise ValueError('explicit stable observation worker state required')
+            if pid!='0':
+                if unit in settled:raise ValueError('observation worker restarted during drain')
+                if unit in identities and identities[unit]!=pid:raise ValueError('observation worker changed during drain')
+                identities[unit]=pid
+            if state['ActiveState']!='inactive' or pid!='0':finished=False
+            else:settled.add(unit)
+        if finished:return
+        if monotonic()>=end:raise TimeoutError('original observation workers did not drain within105 seconds')
+        sleep(.25)
 
 
 @contextmanager
@@ -189,6 +292,20 @@ def _owned_pause(record,unit,after):
     """Accept only the sealed forecast override transition, never a timer restart."""
     before=record['paused'][unit]
     if same_pause(before,after):return True
+    if unit in OBSERVATION_TRIGGERS and record['request'].get('manage_observations') is True:
+        if not record.get('new_targets') or after.get('ActiveState')!='inactive' or after.get('DropInPaths',''):return False
+        root=Path(record['request']['root']);target=str(root/unit)
+        old,new=record['old_targets'],record['new_targets']
+        if not (_matches({target:old.get(target)}) or _matches({target:new.get(target)})):return False
+        if after.get('LoadState')=='not-found':
+            # No observer is restarted when a fully removed, unenabled schedule
+            # is selected. Collection of its inactive unit may clear timestamps.
+            return new.get(target) is None and _matches(new) and after.get('FragmentPath','')==''
+        if (after.get('LoadState')!='loaded' or after.get('FragmentPath')!=target or
+                after.get('UnitFileState') not in ('disabled','static',before.get('UnitFileState')) or
+                any(after.get(k)!=before.get(k) for k in TRANSITIONS)):
+            return False
+        return Path(target).is_file()
     if unit!=TIMERS[0] or record.get('new_family') is None or not record.get('new_targets'):return False
     # A reload changes definitions while preserving the original inactive epoch.
     # During interrupted installation/undo each file may be old or new; recovery
@@ -253,7 +370,7 @@ def _finished_attempt(path):
 
 
 class Reservation:
-    def __init__(self,state,run,previous,*,guard):
+    def __init__(self,state,run,previous,*,guard,manage_observations=False,previous_observation_schedule=None):
         from household_native_training import directory
         from household_cycle_deploy import verify_stage,_systemctl
         repo=Path(__file__).resolve().parents[2]
@@ -277,6 +394,16 @@ class Reservation:
             root=str(Path(record['service_file']).parent),shared_lock=settings['shared_lock'],
             expires=time.monotonic()+min(600,max(0,getattr(guard,'deadline',time.monotonic()+600)-time.monotonic())),
             phase='reserve',family=None,handoff_deadline=None,start_attempted=False,sources=source_snapshot(repo),source_sha256=sha256(Path(__file__).read_bytes()).hexdigest())
+        if type(manage_observations) is not bool or previous_observation_schedule is not None and not manage_observations:
+            raise ValueError('explicit observation lifecycle selection required')
+        if manage_observations:
+            reference=None if previous_observation_schedule is None else _observation_reference(previous_observation_schedule)
+            if reference is not None:
+                from household_native_family import verify_observation_schedule
+                value=verify_observation_schedule(Path(reference['path']).parent,guard=guard)
+                if value['family_path']!=str(stage.parent/'family'):raise ValueError('previous observation family differs')
+            self.data.update(manage_observations=True,previous_observation_schedule=reference,observation_schedule=None)
+        _unmanaged_observations(Path(self.data['root']),self.data)
         # All source/selection/settings/prior-attempt preflight precedes publication.
         guard();directory(root);directory(self.directory)
         dispatched=False
@@ -289,6 +416,7 @@ class Reservation:
             start_owner(self.unit,before_start=before_start)
             self.wait('reserved')
             drain_score(guard=self.check,read_pid=lambda:_systemctl('show','thermal-provisional-score.service','-p','MainPID','--value'))
+            if manage_observations:drain_observations(guard=self.check,read_state=_timer)
         except BaseException as error:
             if not dispatched:
                 self.data['phase']='never_armed';save(self.request,self.data)
@@ -316,8 +444,37 @@ class Reservation:
         if time.monotonic()>=self.data['expires']:raise TimeoutError('activation reservation expired')
         value=read(self.status)
         if value['phase'] not in ('reserved','stopping','quiesced') or process_identity(value['manager'][0])!=value['manager']:raise ValueError('external activation owner lost')
-    def quiesce(self,family):
-        self.check();self.data.update(phase='handoff',family=str(family),handoff_deadline=min(self.data['expires'],time.monotonic()+15));save(self.request,self.data);self.wait('quiesced')
+    def quiesce(self,family,*,observation_schedule=_OBSERVATION_UNSET):
+        self.check()
+        if self.data.get('manage_observations') is True:
+            if observation_schedule is _OBSERVATION_UNSET:
+                raise ValueError('explicit selected observation schedule required')
+            reference=None if observation_schedule is None else _observation_reference(observation_schedule)
+            if reference is None and self.data.get('previous_observation_schedule') is None:
+                raise ValueError('explicit observation schedule transition required')
+            if reference is not None:_observation_manifest(reference,Path(family))
+            self.data['observation_schedule']=reference
+        elif observation_schedule is not _OBSERVATION_UNSET and observation_schedule is not None:raise ValueError('observation transition was not reserved')
+        self.data.update(phase='handoff',family=str(family),handoff_deadline=min(self.data['expires'],time.monotonic()+15));save(self.request,self.data);self.wait('quiesced')
+    def require_observation_transition(self,handoff):
+        self.check();status=read(self.status)
+        expected=dict(selected=self.data.get('observation_schedule'),previous=self.data.get('previous_observation_schedule'))
+        if (self.data.get('manage_observations') is not True or status['phase']!='quiesced' or
+                handoff.get('schema')!='earthship-native-thermal-handoff/v5' or
+                handoff.get('observation_schedules')!=expected or handoff.get('family')!=self.data.get('family') or
+                status.get('new_family')!=handoff.get('family')):
+            raise ValueError('exact externally quiesced observation transition required')
+        current=_current_request(self.request,status['request'])
+        if current!=self.data:raise ValueError('observation reservation changed')
+        _verify_observation_bindings(status,current)
+        root=Path(self.data['root'])
+        if (Path(handoff['originals']['forecast_service']['path']).parent!=root or
+                status.get('new_targets')!=_reservation_targets(root,Path(handoff['family']),self.data) or
+                any(status['new_targets'].get(row['target'])!=(None if row['desired'] is None else row['desired']['sha256'])
+                    for row in handoff['changes'].values())):
+            raise ValueError('observation reservation target bindings differ')
+        from household_native_handoff import _observation_units_inactive
+        _observation_units_inactive(root)
     def close(self):
         self.data['phase']='release';save(self.request,self.data)
         end=time.monotonic()+30
@@ -376,6 +533,15 @@ def _verification_worker(request,pin,family,output,*,effective=False):
     else:
         from household_native_family import verify
         result=verify(family,guard=guard)
+    if data.get('manage_observations') is True:
+        reference=_observation_for_family(data,family)
+        if reference is not None:
+            from household_native_family import verify_observation_schedule
+            value=verify_observation_schedule(Path(reference['path']).parent,guard=guard)
+            if value!=_observation_manifest(reference,family):raise ValueError('admitted observation family differs')
+        if effective:
+            from household_native_install import _verify_effective_observation_schedule
+            result=dict(result,observation_schedule=_verify_effective_observation_schedule(reference,family,Path(data['root']),guard=guard))
     guard();verify_sources(data)
     if _request_pin(read(request))!=pin:raise ValueError('verification request changed')
     save(output,dict(schema='earthship-native-family-check/v1',request_sha256=pin,
@@ -426,7 +592,9 @@ def _verify_family(directory,family,*,effective=False):
 
 def _current_request(request,data):
     current=read(request)
-    if {k:v for k,v in current.items() if k not in ('phase','family','handoff_deadline')}!={k:v for k,v in data.items() if k not in ('phase','family','handoff_deadline')}:
+    mutable={'phase','family','handoff_deadline'}
+    if data.get('manage_observations') is True:mutable.add('observation_schedule')
+    if {k:v for k,v in current.items() if k not in mutable}!={k:v for k,v in data.items() if k not in mutable}:
         raise ValueError('reservation owner record changed')
     if current['phase']=='handoff' and (type(current.get('handoff_deadline')) not in (float,int) or
         not 0<current['handoff_deadline']<=min(data['expires'],time.monotonic()+15)):raise ValueError('bounded handoff acknowledgement deadline required')
@@ -441,11 +609,12 @@ def watch(directory):
     verify_sources(data)
     manager_binding=verify_manager_domain(data)
     old=Path(data['previous']['stage']).parent/'family'
-    root=Path(data['root']);baseline=_dependencies(root);timers={unit:_timer(unit) for unit in TIMERS}
+    root=Path(data['root']);_unmanaged_observations(root,data)
+    baseline=_reservation_dependencies(root,data);timers={unit:_timer(unit) for unit in _reservation_triggers(data)}
     if any(v.get('ActiveState') not in ('active','inactive') for v in timers.values()):raise ValueError('stable original timer activity required')
     info=Path(data['shared_lock']).lstat();lock_identity=[info.st_dev,info.st_ino]
     record=dict(phase='preparing',manager=process_identity(os.getpid()),manager_binding=manager_binding,original=timers,paused={},dependencies=baseline,
-        lock_identity=lock_identity,old_family=str(old),old_targets=_targets(root,old),new_family=None,new_targets=None,request=data)
+        lock_identity=lock_identity,old_family=str(old),old_targets=_reservation_targets(root,old,data),new_family=None,new_targets=None,request=data)
     if not _matches(record['old_targets']):raise ValueError('original family files changed')
     record['original_target_identities']={path:_target_fingerprint(path) for path in record['old_targets']}
     save(status,record)
@@ -458,13 +627,17 @@ def watch(directory):
     verify_sources(data)
     latest=_current_request(request,data)
     if latest['phase']!='reserve' or process_identity(data['owner'][0])!=data['owner'] or time.monotonic()>=data['expires']:return
-    if (verify_manager_domain(data)!=manager_binding or _dependencies(root)!=baseline or
-        any(_timer(unit)!=timers[unit] for unit in TIMERS) or
+    if (verify_manager_domain(data)!=manager_binding or _reservation_dependencies(root,data)!=baseline or
+        any(_timer(unit)!=timers[unit] for unit in _reservation_triggers(data)) or
         any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items())):
         raise ValueError('pre-arm ownership changed during verification')
     record['phase']='armed';save(status,record)
     def pause(unit):
-        if unit!=SCORE:
+        if data.get('manage_observations') is True and unit in OBSERVATION_TRIGGERS:
+            current=_current_request(request,data)
+            if (current['phase']!='reserve' or process_identity(data['owner'][0])!=data['owner'] or time.monotonic()>=data['expires']):
+                raise ValueError('observation pause authorization elapsed')
+        if unit!=SCORE and not (data.get('manage_observations') is True and unit in OBSERVATION_TRIGGERS):
             current=_current_request(request,data)
             if (current['phase']!='handoff' or current['family']!=record['new_family'] or
                 process_identity(data['owner'][0])!=data['owner'] or time.monotonic()>=current['handoff_deadline']):
@@ -476,13 +649,18 @@ def watch(directory):
         stopped=_timer(unit)
         if stopped['ActiveState']!='inactive':raise ValueError('timer did not stop')
         record['paused'][unit]=stopped;record.pop('stopping',None);save(status,record)
-    pause(SCORE);record['phase']='reserved';save(status,record)
+    pause(SCORE)
+    if data.get('manage_observations') is True:
+        for unit in OBSERVATION_TRIGGERS:pause(unit)
+    record['phase']='reserved';save(status,record)
     while True:
         current=_current_request(request,data)
+        _unmanaged_observations(root,data)
+        _verify_observation_bindings(record,current)
         verify_sources(data,full=False)
         if verify_manager_domain(data)!=manager_binding:raise ValueError('external manager binding changed')
         if data['source_sha256']!=sha256(Path(__file__).read_bytes()).hexdigest():raise ValueError('owner source changed')
-        if _dependencies(root)!=baseline:raise ValueError('reservation definitions or enablement changed')
+        if _reservation_dependencies(root,data)!=baseline:raise ValueError('reservation definitions or enablement changed')
         if any(not _owned_pause(record,u,_timer(u)) for u in record['paused']):raise ValueError('observable timer ownership changed')
         if record['new_family'] is None and any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
             raise ValueError('original unit file identity changed before handoff')
@@ -497,15 +675,23 @@ def watch(directory):
             if latest!=current:raise ValueError('handoff request changed during verification')
             if time.monotonic()>=min(data['expires'],latest['handoff_deadline']):return
             verify_sources(data)
-            if verify_manager_domain(data)!=manager_binding or _dependencies(root)!=baseline:
+            if verify_manager_domain(data)!=manager_binding or _reservation_dependencies(root,data)!=baseline:
                 raise ValueError('handoff ownership changed during verification')
-            if any((_timer(u)!=timers[u] if u not in record['paused'] else not same_pause(record['paused'][u],_timer(u))) for u in TIMERS):
+            if any((_timer(u)!=timers[u] if u not in record['paused'] else not same_pause(record['paused'][u],_timer(u))) for u in _reservation_triggers(data)):
                 raise ValueError('timer ownership changed during verification')
             if any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
                 raise ValueError('original files changed during verification')
-            record.update(new_family=str(family),new_targets=_targets(root,family));save(status,record)
-            for unit in TIMERS:
-                if unit!=SCORE:pause(unit)
+            if data.get('manage_observations') is True:
+                from household_native_handoff import _observation_units_inactive,_observation_enablement
+                _observation_units_inactive(root)
+                if current.get('observation_schedule') is None and any(v is not None for v in _observation_enablement(root).values()):
+                    raise ValueError('observation removal requires enablement reconciliation')
+            record.update(new_family=str(family),new_targets=_reservation_targets(root,family,current))
+            if data.get('manage_observations') is True:
+                record['new_observation_schedule']=current.get('observation_schedule')
+            save(status,record)
+            for unit in _reservation_triggers(data):
+                if unit not in record['paused']:pause(unit)
             record['phase']='quiesced';save(status,record)
         time.sleep(.25)
 
@@ -521,6 +707,8 @@ def recover(directory):
     data=record['request'];root=Path(data['root'])
     try:
         current=_current_request(directory/'request.json',data)
+        _unmanaged_observations(root,data)
+        _verify_observation_bindings(record,current)
         verify_sources(data)
         if verify_manager_domain(data)!=record['manager_binding']:raise ValueError('external manager identity changed')
         if data['source_sha256']!=sha256(Path(__file__).read_bytes()).hexdigest():raise ValueError('recovery source changed')
@@ -528,7 +716,7 @@ def recover(directory):
             # No stop intent or mutation is legal in this phase. Ordinary
             # services may run; close only after the exact baseline is re-read.
             if (record['paused'] or record.get('stopping') or record['new_family'] is not None or record['new_targets'] is not None or
-                _dependencies(root)!=record['dependencies'] or
+                _reservation_dependencies(root,data)!=record['dependencies'] or
                 any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()) or
                 any(_timer(unit)!=original for unit,original in record['original'].items())):
                 raise ValueError('pre-arm original state changed')
@@ -539,18 +727,21 @@ def recover(directory):
         if current['phase']!='release' and process_identity(data['owner'][0])==data['owner']:raise ValueError('live mutation owner requires reconciliation')
         if record['new_family'] is None and any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items()):
             raise ValueError('original unit file identity changed before handoff')
-        if record.get('stopping') or _dependencies(root)!=record['dependencies']:raise ValueError('uncertain stop or changed unit dependencies')
+        if record.get('stopping') or _reservation_dependencies(root,data)!=record['dependencies']:raise ValueError('uncertain stop or changed unit dependencies')
         if any(not _owned_pause(record,u,_timer(u)) for u in record['paused']):raise ValueError('timer ownership changed')
         info=Path(data['shared_lock']).lstat()
         if [info.st_dev,info.st_ino]!=record['lock_identity']:raise ValueError('original serving lock replaced')
         with SharedScoreLock(data['shared_lock']) as lock:
+            if data.get('manage_observations') is True:
+                from household_native_handoff import _observation_units_inactive
+                _observation_units_inactive(root)
             family=record['old_family'] if _matches(record['old_targets']) else record['new_family'] if record['new_targets'] and _matches(record['new_targets']) else None
             if family is None:raise ValueError('mixed or absent family files require reconciliation')
             if record['new_family'] is not None:
                 _systemctl('daemon-reload');_verify_family(directory,Path(family),effective=True)
                 lock.verify();verify_sources(data)
                 latest=_current_request(directory/'request.json',data)
-                if latest!=current or verify_manager_domain(data)!=record['manager_binding'] or _dependencies(root)!=record['dependencies']:
+                if latest!=current or verify_manager_domain(data)!=record['manager_binding'] or _reservation_dependencies(root,data)!=record['dependencies']:
                     raise ValueError('recovery ownership changed during verification')
                 targets=record['old_targets'] if family==record['old_family'] else record['new_targets']
                 if not _matches(targets):raise ValueError('family files changed during recovery verification')
@@ -559,7 +750,9 @@ def recover(directory):
                 raise ValueError('timer ownership changed during recovery verification')
             for unit,paused in record['paused'].items():
                 if not _owned_pause(record,unit,_timer(unit)):raise ValueError('timer ownership changed during recovery')
-                if record['original'][unit]['ActiveState']=='active':_systemctl('start',unit)
+                if (record['original'][unit]['ActiveState']=='active' and
+                        (unit not in OBSERVATION_TRIGGERS or _observation_for_family(current,Path(family)) is not None)):
+                    _systemctl('start',unit)
             record['phase']='restored';record['restored_family']=family;save(path,record)
     except BaseException as error:
         record.update(phase='reconciliation_required',reason=str(error));save(path,record);raise

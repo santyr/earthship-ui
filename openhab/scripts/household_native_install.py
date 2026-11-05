@@ -146,7 +146,7 @@ TIMERS=('thermal-provisional-forecast.timer','thermal-provisional-score.timer')
 
 
 def _effective_state(unit):
-    keys=('LoadState','ActiveState','MainPID','ExecStart','TimeoutStartUSec','FragmentPath','DropInPaths',
+    keys=('LoadState','ActiveState','MainPID','ExecStart','TimeoutStartUSec','TimeoutStopUSec','Restart','FragmentPath','DropInPaths','Paths',
         'TimersCalendar','AccuracyUSec','RandomizedDelayUSec','Persistent','Unit','UnitFileState',*deploy.EFFECTIVE_LIMITS)
     raw=deploy._systemctl('show',unit,*['--property='+key for key in keys])
     result={};calendars=[]
@@ -165,6 +165,57 @@ def _effective_state(unit):
 
 
 def _timer_state(unit):return _effective_state(unit)
+
+
+def _verify_effective_observation_schedule(reference,family,root,*,guard):
+    """Admitted readback of inactive observation definitions, never enablement."""
+    from household_native_lifecycle import _observation_manifest
+    handoff_api._observation_units_inactive(root);guard()
+    if reference is None:
+        for name in family_api.OBSERVATION_FILES.values():
+            path=root/name
+            if path.exists() or path.is_symlink() or _effective_state(name).get('LoadState')!='not-found':
+                raise ValueError('unselected observation definitions remain')
+        return dict(status='observation_definitions_absent',automatic_actuation=False)
+    value=family_api.verify_observation_schedule(Path(reference['path']).parent,guard=guard)
+    if value!=_observation_manifest(reference,family):raise ValueError('verified observation schedule differs')
+    folder=Path(reference['path']).parent
+    for name in family_api.OBSERVATION_FILES.values():
+        guard();state=_effective_state(name);raw=deploy._bytes(folder/name,private=True)
+        if deploy._bytes(root/name,private=True)!=raw:raise ValueError('installed observation bytes differ')
+        if state.get('LoadState')!='loaded' or state.get('FragmentPath')!=str(root/name) or state.get('DropInPaths',''):
+            raise ValueError('effective observation fragment differs')
+        if name.endswith('.service'):
+            expected={**deploy.EFFECTIVE_LIMITS,'TimeoutStartUSec':'1min 45s','TimeoutStopUSec':'15s','Restart':'no'}
+            if any(state.get(k)!=v for k,v in expected.items()) or not _observation_entry_matches(state,raw):
+                raise ValueError('effective observation service command or limits differ')
+        elif name.endswith('.timer'):
+            if (state.get('TimersCalendar')!=['*-*-* *:*:00,30 UTC'] or state.get('AccuracyUSec')!='1s' or
+                    state.get('RandomizedDelayUSec')!='0' or state.get('Persistent')!='no' or
+                    state.get('Unit')!='household-observation-capture.service'):
+                raise ValueError('effective observation capture calendar differs')
+        else:
+            expected=[line.split('=',1)[1] for line in raw.decode().splitlines() if line.startswith('PathExists=')]
+            if (len(expected)!=1 or state.get('Paths')!=expected[0]+' (PathExists)' or
+                    state.get('Unit')!='household-observation-delivery.service'):
+                raise ValueError('effective observation readiness path differs')
+    guard()
+    if value!=family_api.verify_observation_schedule(folder,guard=guard):raise ValueError('observation schedule changed during effective verification')
+    return dict(status='observation_effective_schedule_verified',triggers_inactive=True,services_inactive=True,automatic_actuation=False)
+
+
+def _observation_entry_matches(state,raw):
+    """Match systemd's argv form for either the launcher or retained Python."""
+    import shlex
+    lines=[line[10:] for line in raw.decode().splitlines() if line.startswith('ExecStart=') and line!='ExecStart=']
+    if len(lines)!=1:raise ValueError('one observation worker command required')
+    command=lines[0];parts=shlex.split(command)
+    if not parts:return False
+    actual=state.get('ExecStart','')
+    if actual==command:return True
+    entries=re.findall(r'\{ path=([^ ;]+) ; argv\[\]=(.*?) ;[^{}]*\}',actual)
+    return (len(entries)==1 and len(re.findall(r'\bpath=',actual))==1 and actual.count('argv[]=')==1
+        and entries[0]==(parts[0],command))
 
 
 def _services_inactive(root):
@@ -271,11 +322,12 @@ def _reload_handoff_transaction(output,*,guard,_activate_preparer,_reservation,f
     """
     record=handoff_api.verify(output,guard=guard)
     if record['schema']=='earthship-native-thermal-handoff/v5':
-        raise ValueError('observation schedule activation requires external lifecycle coordination')
+        if _reservation is None:raise ValueError('observation schedule activation requires external lifecycle coordination')
+        _reservation.require_observation_transition(record)
     root=deploy._path(record['originals']['forecast_service']['path']).parent
     family=deploy._directory(record['family']);own=deploy._bytes(Path(__file__))
     changes=[];installed=False;preparer_lease=None
-    upgrade=record['schema'] in ('earthship-native-thermal-handoff/v3','earthship-native-thermal-handoff/v4')
+    upgrade='previous_family' in record
     enable_link=root/'timers.target.wants'/'thermal-native-geometry-prepare.timer'
     enabled_identity=_enable_link_identity(enable_link) if upgrade else None
     if upgrade and enabled_identity[-1]!=str(root/'thermal-native-geometry-prepare.timer'):
@@ -283,6 +335,7 @@ def _reload_handoff_transaction(output,*,guard,_activate_preparer,_reservation,f
     def checked():
         guard()
         if deploy._bytes(Path(__file__))!=own:raise ValueError('installer source changed')
+        if record['schema']=='earthship-native-thermal-handoff/v5':_reservation.require_observation_transition(record)
         if upgrade:
             try:unchanged=_enable_link_identity(enable_link)==enabled_identity
             except (OSError,ValueError):unchanged=False
@@ -295,6 +348,9 @@ def _reload_handoff_transaction(output,*,guard,_activate_preparer,_reservation,f
             result=_install_files(output,guard=checked,_undo_log=changes,_dispatch_final_check=final_check);installed=True
             checked();deploy._systemctl('daemon-reload');checked()
             effective=_verify_effective_family(family,guard=checked)
+            if record['schema']=='earthship-native-thermal-handoff/v5':
+                effective=dict(effective,observation_schedule=_verify_effective_observation_schedule(
+                    record['observation_schedules']['selected'],family,root,guard=checked))
             checked()
             if _activate_preparer and not upgrade:
                 preparer_lease=_enable_preparer(root,guard=checked)

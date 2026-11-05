@@ -39,11 +39,20 @@ failure restores previous native/observation bytes, preserves concurrent operato
 edits and identifies unresolved roles. File operations do not enable schedules
 or reload/start services.
 
-The existing live reload/activation route explicitly refuses v5 before mutation
-until the external reservation/recovery owner handles observation triggers and
-workers. File-transaction fixtures cannot substitute for that lifecycle,
-independent closed packaging, approved paired descriptors or full operational
-backward/forward recovery. Existing model/history/storage/readiness gates remain.
+The live reload/activation route requires an exact externally quiesced observation
+reservation for v5, checked again within the original undo boundary. The optional
+external lifecycle binds original and selected schedule references and all native/
+observation targets, pauses observation triggers before draining their workers,
+and resumes only one complete verified family. Its existing deadlines, admitted
+verification leaves and source/model/history/storage/readiness gates remain.
+Independent closed packaging, approved paired descriptors and full operational
+backward/forward recovery still require separate evidence.
+
+The lifecycle preserves original trigger activity and enable links. First
+installation leaves previously inactive observation triggers inactive; it does
+not authorize first enablement. Removing a still-enabled observation schedule
+requires separate enablement reconciliation. Unknown/mixed definitions, changed
+schedule references, operator edits or busy/restarted workers refuse recovery.
 
 ## Analytics collection session
 

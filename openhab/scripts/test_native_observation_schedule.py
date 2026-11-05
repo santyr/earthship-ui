@@ -33,7 +33,7 @@ def test_capture_is_admitted_and_delivery_claims_before_admission(tmp_path,monke
     for role in ('capture','delivery'):
         raw=(out/f'household-observation-{role}.service').read_text()
         commands[role]=shlex.split(next(row[10:] for row in raw.splitlines() if row.startswith('ExecStart=')))
-        assert 'Restart=no' in raw and 'MemorySwapMax=0' in raw and 'TimeoutStartSec=105' in raw
+        assert 'Restart=no' in raw and 'MemorySwapMax=0' in raw and 'TimeoutStartSec=105' in raw and 'CPUQuota=20%' in raw
         args=commands[role]
         for flag,key in [('--profile','profile_path'),('--state','state'),('--view','view'),('--observation','observation_path'),('--shared-state-store','shared_state_store')]:
             assert args[args.index(flag)+1]==common[key]

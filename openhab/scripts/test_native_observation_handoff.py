@@ -161,6 +161,34 @@ def test_live_reload_is_refused_until_external_lifecycle_covers_observation_trig
     assert files(root)==before
 
 
+@pytest.mark.parametrize('lose_reservation',[False,True])
+def test_v5_reload_keeps_external_reservation_checks_inside_full_undo_boundary(tmp_path,monkeypatch,lose_reservation):
+    _,handoff,family,kw,root,selected=fixture(tmp_path,monkeypatch)
+    handoff.prepare(family,**kw);before=files(root);calls=[]
+    class Reservation:
+        def check(self):calls.append('check')
+        def require_observation_transition(self,record):
+            assert record['schema']=='earthship-native-thermal-handoff/v5'
+            calls.append('proof')
+            if lose_reservation and (root/'household-observation-delivery.path').exists():
+                raise ValueError('observation reservation lost')
+    monkeypatch.setattr(install.deploy,'_systemctl',lambda *args:calls.append(args))
+    monkeypatch.setattr(install,'_verify_effective_family',lambda *a,**k:dict(status='native_effective_family_verified'))
+    def observation(reference,path,base,*,guard):
+        guard();assert path==family and base==root and reference['path']==str(selected/'observation-schedule.json')
+        assert all((root/name).read_bytes()==(selected/name).read_bytes() for name in family_api.OBSERVATION_FILES.values())
+        calls.append('effective-observations');return dict(status='observation_effective_schedule_verified')
+    monkeypatch.setattr(install,'_verify_effective_observation_schedule',observation)
+    if lose_reservation:
+        with pytest.raises(ValueError,match='reservation lost'):
+            install._reload_handoff(kw['output'],guard=lambda:None,_reservation=Reservation())
+        assert files(root)==before and ('daemon-reload',) not in calls
+    else:
+        result=install._reload_handoff(kw['output'],guard=lambda:None,_reservation=Reservation())
+        assert result['unit_manager_reloaded'] and 'effective-observations' in calls
+    assert calls.count('proof')>2
+
+
 @pytest.mark.parametrize('remove',[False,True])
 def test_owned_upgrade_can_replace_or_explicitly_remove_four_schedule_files(tmp_path,monkeypatch,remove):
     _,handoff,family,kw,targets,old_family=upgrade_fixture(tmp_path,monkeypatch)

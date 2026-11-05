@@ -427,7 +427,7 @@ def _observation_schedule_files(family,*,baseline_advice,openhab_projection,hist
         return ('[Unit]\nDescription='+description+'\n\n[Service]\nType=oneshot\n'
             'WorkingDirectory='+str(stage/'sources')+'\n'+environment+'ExecStart='+command+'\n'
             'TimeoutStartSec=105\nTimeoutStopSec=15\nRestart=no\nUMask=0077\n'
-            'MemoryMax=256M\nMemorySwapMax=0\nTasksMax=24\nNice=15\nIOSchedulingClass=idle\nIOWeight=10\n').encode()
+            'MemoryMax=256M\nMemorySwapMax=0\nTasksMax=24\nCPUQuota=20%\nNice=15\nIOSchedulingClass=idle\nIOWeight=10\n').encode()
     capture=('/usr/bin/python3 '+str(scripts/'household_job_run.py')+
         ' --production --minimum-mib 256 --preferred-mib 768 --tasks 24 --seconds 90 -- '+
         interpreter+' '+str(worker)+' '+shared+' --shared-observation-capture')
