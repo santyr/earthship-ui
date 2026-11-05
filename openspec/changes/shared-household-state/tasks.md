@@ -3391,3 +3391,16 @@ real three-family/cold-dispatch verification. The rollback retains the candidate
 among its unchanged-bound 63 references. No source selection or unit mutation
 occurred. The real bounded full-controller/reservation rehearsal, guarded paired
 activation, normal live observations and all remaining original gates stay open.
+
+
+## Closed Item receiver parameters
+
+- [x] Follow proven Item receivers through closed helper parameters and immutable receiver aliases, preserving caller correlation and rejecting mutation, missing/unknown/spread callers, recursion and escaped helpers.
+- [x] Verify complete analyzer regressions and reanalyze the same original source capture without executing installed target code; keep loaded-runtime, migration and retirement acceptance separate.
+
+See `docs/operations/household-state-consumer-inventory-20261104.md`.
+All 75 method checks pass. The same 39 sources resolve 111/164 original records,
+with five new resolutions, no regression and 53 originals/65 expanded diagnostics
+still unresolved. This is source analysis only. The operational controller
+rehearsal separately awaits explicit approval after automatic review rejected
+its live timer pause before launch; no service action was performed.

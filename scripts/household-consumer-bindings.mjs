@@ -205,6 +205,26 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     return result.length ? result : null;
   }
 
+  function parameterTargets(binding, seen, depth, resolver, role) {
+    const fn = binding.declaration;
+    if (binding.mutable || !fn.closed || !fn.callers.length) return null;
+    const results = [];
+    for (const call of fn.callers) {
+      const next = resolver(call.arguments[binding.index], scopes.get(call),
+        new Set([...seen, binding]), depth + 1);
+      if (!next) return null; // Never hide an unknown caller behind known ones.
+      for (const target of next) {
+        if (target.contexts.has(fn) && target.contexts.get(fn) !== call) return null;
+        results.push({ ...target, bindings: [{ name: binding.name, line: binding.line,
+          scopeType: binding.scopeType, role,
+          functionName: fn.node.id.name, callLine: call.loc.start.line }, ...target.bindings],
+          contexts: new Map([...target.contexts, [fn, call]]) });
+      }
+      if (results.length > 64) return null;
+    }
+    return results;
+  }
+
   function resolve(node, scope, seen = new Set(), depth = 0) {
     resolutionStep();
     if (!node || depth > 32) return null;
@@ -216,22 +236,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       const binding = owner?.bindings.get(node.name);
       if (!binding || binding === UNKNOWN || seen.has(binding)) return null;
       if (binding.kind === 'parameter') {
-        const fn = binding.declaration;
-        if (binding.mutable || !fn.closed || !fn.callers.length) return null;
-        const results = [];
-        for (const call of fn.callers) {
-          const next = resolve(call.arguments[binding.index], scopes.get(call), new Set([...seen, binding]), depth + 1);
-          if (!next) return null; // Never hide an unknown caller behind known ones.
-          for (const target of next) {
-            if (target.contexts.has(fn) && target.contexts.get(fn) !== call) return null;
-            results.push({ ...target, bindings: [{ name: binding.name, line: binding.line,
-              scopeType: binding.scopeType, role: 'closed_helper_parameter',
-              functionName: fn.node.id.name, callLine: call.loc.start.line }, ...target.bindings],
-              contexts: new Map([...target.contexts, [fn, call]]) });
-          }
-          if (results.length > 64) return null;
-        }
-        return results;
+        return parameterTargets(binding, seen, depth, resolve, 'closed_helper_parameter');
       }
       if (binding.kind === 'function') return null;
       const next = resolve(binding.expression, binding.scope, new Set([...seen, binding]), depth + 1);
@@ -311,6 +316,10 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     while (owner && !owner.bindings.has(node.name)) owner = owner.parent;
     const binding = owner?.bindings.get(node.name);
     if (!binding || binding === UNKNOWN || seen.has(binding)) return null;
+    if (binding.kind === 'parameter') {
+      return parameterTargets(binding, seen, depth, lookup, 'closed_helper_item_parameter');
+    }
+    if (binding.kind === 'function') return null;
     const target = lookup(binding.expression, binding.scope,
       new Set([...seen, binding]), depth + 1);
     return target && target.map(item => ({ ...item, bindings: [{ name: binding.name,
@@ -322,7 +331,8 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       return;
     }
     for (const item of target) operations.push({ operation, item: item.value, line: node.loc.start.line,
-      installed: installed.has(item.value), resolution: item.bindings.some(x => x.role === 'closed_helper_item_return')
+      installed: installed.has(item.value), resolution: item.bindings.some(x => x.role === 'closed_helper_item_parameter')
+        ? 'closed_helper_item_parameter' : item.bindings.some(x => x.role === 'closed_helper_item_return')
         ? 'closed_helper_item_return' : item.bindings.some(x => x.role === 'closed_helper_parameter')
         ? 'closed_helper_calls' : item.bindings.some(x => x.role === 'closed_record_property')
           ? 'closed_record_property' : item.bindings.length ? 'lexical_const' : 'literal',

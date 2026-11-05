@@ -349,3 +349,75 @@ test('deep typed receiver-return chains retain the existing depth bound',async()
  const r=await analyze(source);assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
 });
+
+
+test('closed helper receiver parameters retain Item identity',async()=>{
+ const r=await analyze(`function update(target,value){target.postUpdate(value);}update(items.getItem('A'),'x');`);
+ const proof=r.operations.find(x=>x.operation==='postUpdate');assert.equal(proof?.item,'A');
+ assert(proof.bindings.some(x=>x.role==='closed_helper_item_parameter'));assert.equal(r.unresolved.length,0);
+});
+test('Item-return helpers can supply closed receiver parameters with unused defaults',async()=>{
+ const r=await analyze(`function item(name){return items.getItem(name);}function update(target,value,extra=false){target.postUpdate(value);}update(item('A'),'x');update(item('B'),'y',true);`);
+ assert.deepEqual(r.operations.filter(x=>x.operation==='postUpdate').map(x=>x.item).sort(),['A','B']);
+ assert.equal(r.unresolved.length,0);
+});
+test('immutable aliases of typed helper parameters preserve original proofs',async()=>{
+ const r=await analyze(`function write(target){const alias=target;alias.sendCommand('OFF');}write(items.getItem('A'));`);
+ const proof=r.operations.find(x=>x.operation==='sendCommand');assert.equal(proof?.item,'A');
+ assert(proof.bindings.some(x=>x.name==='alias'));assert(proof.bindings.some(x=>x.role==='closed_helper_item_parameter'));
+});
+test('typed receiver parameters cross nested closed callers',async()=>{
+ const r=await analyze(`function write(target){target.postUpdate('x');}function forward(target){write(target);}forward(items.getItem('A'));forward(items.getItem('B'));`);
+ assert.deepEqual(r.operations.filter(x=>x.operation==='postUpdate').map(x=>x.item).sort(),['A','B']);
+ assert.equal(r.unresolved.length,0);
+});
+test('typed parameter returns keep syntactic helper calls correlated',async()=>{
+ const r=await analyze(`function item(name){return items.getItem(name);}function retain(target){return target;}retain(item('A')).postUpdate('x');retain(item('B')).sendCommand('OFF');`);
+ assert.deepEqual(r.operations.filter(x=>x.operation==='postUpdate').map(x=>x.item),['A']);
+ assert.deepEqual(r.operations.filter(x=>x.operation==='sendCommand').map(x=>x.item),['B']);
+});
+test('strings arbitrary objects and missing receiver arguments never become Items',async()=>{
+ for(const argument of ["'A'",'event.target','{}','']){
+  const r=await analyze(`function write(target){target.postUpdate('x');}write(${argument});`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+ }
+});
+test('one unknown receiver caller prevents partial proof across known callers',async()=>{
+ for(const extra of ['write(event.target);','write();',"write(...event.args);"]){
+  const r=await analyze(`function write(target){target.postUpdate('x');}write(items.getItem('A'));${extra}`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+ }
+});
+test('mutated receiver parameters and default-argument writes stay unknown',async()=>{
+ for(const declaration of [
+  `function write(target){target=items.getItem('B');target.postUpdate('x');}`,
+  `function write(target,extra=(target=items.getItem('B'))){target.postUpdate('x');}`,
+  `function write(target){({target}=event);target.postUpdate('x');}`]){
+  const r=await analyze(declaration+`write(items.getItem('A'));`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ }
+});
+test('escaped and recursive receiver-parameter helpers remain unqualified',async()=>{
+ for(const source of [
+  `function write(target){target.postUpdate('x');}register(write);write(items.getItem('A'));`,
+  `function write(target){write(target);target.postUpdate('x');}write(items.getItem('A'));`,
+  `function write(target){forward(target);target.postUpdate('x');}function forward(target){write(target);}write(items.getItem('A'));`]){
+  const r=await analyze(source);assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ }
+});
+test('state reads through closed typed receiver parameters retain identity',async()=>{
+ const r=await analyze(`function read(target){return target.state;}read(items.getItem('A'));`);
+ assert.equal(r.operations.find(x=>x.operation==='state_read')?.item,'A');
+});
+test('typed receiver parameters preserve the closed-caller count bound',async()=>{
+ const source=`function write(target){target.sendCommand('OFF');}`+Array.from({length:65},()=>`write(items.getItem('A'));`).join('');
+ const r=await analyze(source);assert.equal(r.operations.filter(x=>x.operation==='sendCommand').length,0);
+ assert(r.unresolved.some(x=>x.operation==='dynamic_sendCommand'));
+});
+test('typed receiver forwarding preserves the depth bound',async()=>{
+ const source=[`function f0(target){target.postUpdate('x');}`,...Array.from({length:40},(_,i)=>`function f${i+1}(target){f${i}(target);}`),`f40(items.getItem('A'));`].join('');
+ const r=await analyze(source);assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+});

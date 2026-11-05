@@ -232,3 +232,38 @@ analysis without executing installed target code. It does not change production,
 prove loaded-runtime behavior, migrate consumers, authorize collection or retire
 an owner. Remaining mutable receiver/parameter, module, service/API and full-plan
 requirements remain open.
+
+
+## Closed Item receiver parameters
+
+The analyzer now follows a syntactically proven Item receiver passed to a closed
+helper parameter, including existing Item-return helper calls and immutable
+receiver aliases. Scalar-name and typed-receiver parameters share the same
+bounded caller/context checks. A returned string or arbitrary runtime object
+cannot become a receiver through this path. Missing/unknown/spread callers,
+parameter writes (including default-argument/destructuring writes), escaped
+helpers and recursive forwarding remain unqualified. Caller contexts remain
+correlated when a parameter is returned through another Item helper. Unused
+other default parameters do not hide a write to the target parameter.
+
+This extends captured-source interpretation under the existing native lookup
+assumptions. Loaded namespaces, callback execution, actual host objects and
+service/device behavior still require their separate runtime qualification.
+The 32-level, 64-caller/target and global resolution-work bounds are preserved.
+State reads through typed parameters retain the same original source proofs.
+
+The first 73-test suite passes 67 and fails six against the previous analyzer.
+The implementation passes all 73; final caller-count/depth checks bring the
+complete suite to **75/75**. The same four original capture references and 39
+source hashes now resolve **111/164** original dynamic operations, leaving
+**53 original records** and **65 expanded diagnostics** unresolved. The original
+comparison sequence is identical, no prior resolution regresses and all resolved
+Item targets exist in the captured registry.
+
+The five new original resolutions are one each in `hex_southoutlet_cycle`,
+`lightning_goats_held_canary2`, `88bd9ec4de`, `lightning_goats_held_canary` and
+`hex_night_load_override`. Private red/final logs, exact reanalysis and
+qualification are in `artifacts/shared-consumer-item-params-20261104.local/`.
+No captured target code was executed and no installed owner, Item, rule, model,
+service or control authority changed. Full consumer migration, loaded-runtime
+and retirement acceptance remain open.

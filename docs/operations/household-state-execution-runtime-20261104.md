@@ -89,3 +89,25 @@ normal scoring and original expiry. Exercise the applicable rollback boundaries
 without discarding forward originals. No such production selection or service
 mutation is established by this preparation. Full S20/S21/S22 and every other
 remaining original plan requirement remain open.
+
+
+## Operational approval boundary
+
+The proposed no-install controller rehearsal was rejected by automatic approval
+review before process creation: its temporary stop/restore of live forecast,
+scoring and geometry timers requires explicit operational approval beyond the
+general plan goal. No rehearsal, reservation, timer pause, selection or unit
+mutation occurred. The earlier `4c16de3` recovery/budget approval was not reused.
+
+Read-only follow-up confirms the same selected model, all three active timers,
+exact equality of nine controller source files, valid prepared input/script pins
+and about 5.14 GiB of host available memory at that observation. The requested
+parent remains 512 MiB; the older recovery rehearsal peaked at 275,816,448 bytes.
+That older measurement does not qualify execution of this candidate.
+
+The exact six-script/seven-input request, source review, read-only preflight and
+rejection record are retained in
+`artifacts/shared-execution-rollout-20261104.local/full-controller-rehearsal-1/`.
+Explicit approval is pending for the bounded no-install rehearsal only. No new
+approval is inferred from a preselected response or from the passage of time.
+The operational runtime task remains open; independent source work continues.
