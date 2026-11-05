@@ -3375,3 +3375,19 @@ The execution report is bounded to 8 KiB and the existing result checkpoint to
 16 KiB; unknown API/query counts, failure/delivery distinctions and process-local
 restart semantics remain explicit. Production selection and every remaining
 original S20/S21/full-plan requirement stay open.
+
+
+## Execution monitoring runtime qualification
+
+- [x] Prepare a signed minimal deployed-source candidate and unselected same-model immutable stage, matching runtime-only descriptors and exact paired entry-point/rollback artifacts; preserve current models, inputs, lifetimes, limits and originals.
+- [x] Verify minimal and closed-stage execution/recovery checks, original numerical parity and read-only family/controller qualification before any selection change.
+- [ ] Select the coherently qualified monitoring runtime through the existing guarded release owner and verify normal persisted observations, consumer continuity and actual rollback boundaries before claiming operational monitoring acceptance.
+
+See `docs/operations/household-state-execution-runtime-20261104.md`.
+Minimal signed source `d1c74ad` and the original-source rollback package preserve
+the same model/configuration. Closed-stage 111 unit, 26 restart and 124 family
+checks pass, with seven dated original outputs matching exactly and repeatable
+real three-family/cold-dispatch verification. The rollback retains the candidate
+among its unchanged-bound 63 references. No source selection or unit mutation
+occurred. The real bounded full-controller/reservation rehearsal, guarded paired
+activation, normal live observations and all remaining original gates stay open.
