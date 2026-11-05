@@ -505,3 +505,86 @@ test('local mutable-syntax receiver aliases retain the existing depth bound',asy
  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
 });
+
+test('module inventory records static import and re-export sources without loading them',async()=>{
+ const r=await analyze(`import value from 'not-installed-one';export {value} from './two.js';export * from 'three';`);
+ assert.deepEqual(r.moduleReferences.map(x=>[x.kind,x.specifier]),[['import','not-installed-one'],['export','./two.js'],['export','three']]);
+ assert.equal(r.unresolvedModuleReferences.length,0);assert.equal(r.targetCodeExecuted,false);
+});
+test('module inventory follows bounded immutable require specifiers',async()=>{
+ const r=await analyze(`const BASE='./helpers/';const MODULE=BASE+'reader.js';require(MODULE);`);
+ assert.deepEqual(r.moduleReferences.map(x=>x.specifier),['./helpers/reader.js']);
+ assert.equal(r.moduleReferences[0].kind,'require');assert.equal(r.moduleReferences[0].bindings[0].name,'MODULE');
+ assert.equal(r.unresolvedModuleReferences.length,0);
+});
+test('unknown and spread require arguments remain explicit',async()=>{
+ const r=await analyze(`require(runtimePath);require(...['hidden']);`);
+ assert.equal(r.moduleReferences.length,0);assert.equal(r.unresolvedModuleReferences.length,2);
+});
+test('shadowed require is not attributed to the native loader',async()=>{
+ const r=await analyze(`function f(require){require('not-proven');}f(loader);`);
+ assert.equal(r.moduleReferences.length,0);assert.equal(r.unresolvedModuleReferences[0].reason,'shadowed_loader');
+});
+test('escaped loader aliases keep module completeness unqualified',async()=>{
+ const r=await analyze(`const load=require;load('./hidden.js');register(require);`);
+ assert.equal(r.moduleReferences.length,0);assert.equal(r.unresolvedModuleReferences.length,2);
+ assert(r.unresolvedModuleReferences.every(x=>x.reason==='escaped_loader'));
+});
+test('loader resolution-only and unsupported namespaces remain explicit',async()=>{
+ const r=await analyze(`require.resolve('./probe');module.require('./other');`);
+ assert.equal(r.moduleReferences.length,0);assert.equal(r.unresolvedModuleReferences.length,2);
+});
+test('dynamic imports record source names and retain unknown targets',async()=>{
+ const r=await analyze(`import('./known.js');import(runtimeName);`);
+ assert.deepEqual(r.moduleReferences.map(x=>[x.kind,x.specifier]),[['dynamic_import','./known.js']]);
+ assert.equal(r.unresolvedModuleReferences.length,1);
+});
+test('Java bridge types are host references rather than file modules',async()=>{
+ const r=await analyze(`const TYPE='java.time.Instant';Java.type(TYPE);Java.type(runtimeType);`);
+ assert.equal(r.moduleReferences.length,0);assert.deepEqual(r.hostReferences.map(x=>x.specifier),['java.time.Instant']);
+ assert.equal(r.unresolvedModuleReferences.length,1);
+});
+test('shadowed and escaped Java bridges remain unqualified',async()=>{
+ const r=await analyze(`function f(Java){Java.type('not-proven');}const bridge=Java;bridge.type('unknown');`);
+ assert.equal(r.hostReferences.length,0);assert.equal(r.unresolvedModuleReferences.length,2);
+});
+test('comments and unrelated payloads cannot invent module references',async()=>{
+ const r=await analyze(`// require('ignored')\nconst payload="require('ignored-too')";const obj={require:'ordinary'};`);
+ assert.deepEqual(r.moduleReferences,[]);assert.deepEqual(r.hostReferences,[]);assert.deepEqual(r.unresolvedModuleReferences,[]);
+});
+test('opaque dynamic evaluation prevents a closed module inventory',async()=>{
+ const r=await analyze(`eval(runtimeCode);new Function(runtimeBody);require('visible');`);
+ assert.deepEqual(r.moduleReferences.map(x=>x.specifier),['visible']);
+ assert.equal(r.unresolvedModuleReferences.filter(x=>x.reason==='dynamic_evaluation').length,2);
+});
+test('module specifiers retain the existing string and resolution bounds',async()=>{
+ const r=await analyze(`require('${'x'.repeat(257)}');require('');`);
+ assert.equal(r.moduleReferences.length,0);assert.equal(r.unresolvedModuleReferences.length,2);
+});
+test('typeof native loader names is an availability probe rather than an escaped loader',async()=>{
+ const r=await analyze(`if(typeof Java!=='undefined')Java.type('java.time.Instant');if(typeof require==='function')require('openhab');`);
+ assert.equal(r.loaderProbes.length,2);assert.equal(r.unresolvedModuleReferences.length,0);
+ assert.deepEqual(r.moduleReferences.map(x=>x.specifier),['openhab']);assert.equal(r.hostReferences.length,1);
+});
+test('native loader property aliases and global namespace calls stay unresolved',async()=>{
+ const r=await analyze(`globalThis.require('hidden');const load=module.require;load('other');`);
+ assert.equal(r.moduleReferences.length,0);assert.equal(r.unresolvedModuleReferences.length,2);
+});
+test('shadowed typeof probes do not establish a native runtime namespace',async()=>{
+ const r=await analyze(`function f(Java,require){return [typeof Java,typeof require];}`);
+ assert.deepEqual(r.loaderProbes,[]);assert.deepEqual(r.hostReferences,[]);assert.deepEqual(r.moduleReferences,[]);
+});
+test('module paths from closed helper callers retain every source binding',async()=>{
+ const r=await analyze(`function load(name){require(name);}load('openhab');load('./helper.js');`);
+ assert.deepEqual(r.moduleReferences.map(x=>x.specifier),['openhab','./helper.js']);
+ assert(r.moduleReferences.every(x=>x.bindings.some(y=>y.role==='closed_helper_parameter')));
+ assert.equal(r.unresolvedModuleReferences.length,0);
+});
+test('one unknown helper caller prevents partial module closure',async()=>{
+ const r=await analyze(`function load(name){require(name);}load('openhab');load(runtimeName);`);
+ assert.equal(r.moduleReferences.length,0);assert.equal(r.unresolvedModuleReferences.length,1);
+});
+test('module reference lists never leak between analyzed sources',async()=>{
+ await analyze(`require('first');Java.type('java.time.Instant');`);const r=await analyze(`require(runtimeName);`);
+ assert.deepEqual(r.moduleReferences,[]);assert.deepEqual(r.hostReferences,[]);assert.equal(r.unresolvedModuleReferences.length,1);
+});

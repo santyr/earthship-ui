@@ -3758,6 +3758,18 @@ compatible rollback, actual owner/effective timing and natural operation before
 runtime acceptance. No service or selector changed. See
 `docs/operations/household-state-controller-verifier-budget-20261105.md`.
 
+## Retained consumer module-reference inventory
+
+- [x] Extend the existing non-executing Item analyzer to retain module/host-class references and distinguish native availability probes, keeping unknown specifiers, shadowed/escaped loaders and dynamic evaluation explicit under existing bounds.
+- [x] Qualify the dependency method with 105 passing cases and reanalyze all 39 hash-bound retained sources, rechecking original inputs/method and exact previous Item-operation results without executing target code or claiming loaded namespace/retirement acceptance.
+
+The captured source inventory identifies 37 `openhab` references, 66 Java class
+references across 19 classes and ten Java availability probes. Recognized loader
+unknowns are zero; the 51 original unresolved Item operations remain unchanged.
+Loaded host/OSGi paths, actual bundled scripting namespace, complete service/API
+inventory and migration/retirement remain open. See
+`docs/operations/household-state-consumer-module-references-20261105.md`.
+
 ## Calibrated verifier immutable release
 
 - [x] Stage calibrated revision `ef3cbdb` without changing selected models or prior packages; cold-qualify all 619 sources and 637 unique cases, run the actual admitted preflight from staged source, prepare pending coherent descriptors/schedule and recheck original review inputs and preserved checkout fingerprints.

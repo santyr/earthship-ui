@@ -1,5 +1,14 @@
 # Design
 
+## Non-executing consumer dependency references
+
+Extend the existing Item-binding source analyzer with module/Java-class
+references and availability probes. Reuse bounded lexical-string/closed-caller
+evidence; never load target code or infer the installed host namespace. Retain
+unknown paths, shadowed/escaped loaders and opaque evaluation explicitly.
+Preserve earlier Item results exactly. The reference list is a prerequisite
+for loaded-helper review, not proof of complete call graphs or retirement.
+
 ## Calibrated read-only verifier allowance
 
 Following explicit user budget authorization, allow 20/28 seconds for preflight/

@@ -308,6 +308,68 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     return null;
   }
   const operations = [], unresolved = [], relatedConstants = [];
+  const moduleReferences = [], hostReferences = [], unresolvedModuleReferences = [], loaderProbes = [];
+  // This is a source dependency inventory, not a module resolver. Never invoke
+  // a loader, import target code, or infer the host's installed namespace.
+  function dependency(kind, node, expression, destination = moduleReferences) {
+    const targets = resolve(expression, scopes.get(expression));
+    if (!targets?.length || targets.some(target => !target.value)) {
+      unresolvedModuleReferences.push({ kind, line: node.loc.start.line, reason: 'unknown_specifier' });
+      return;
+    }
+    for (const target of targets) destination.push({ kind, specifier: target.value,
+      line: node.loc.start.line, bindings: target.bindings, loadedRuntimeQualified: false });
+  }
+  function opaqueDependency(kind, node, reason) {
+    unresolvedModuleReferences.push({ kind, line: node.loc.start.line, reason });
+  }
+  function inspectDependencies(node) {
+    if (['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(node.type)
+      && node.source) dependency(node.type === 'ImportDeclaration' ? 'import' : 'export', node, node.source);
+    if (node.type === 'ImportExpression') dependency('dynamic_import', node, node.source);
+    if (['CallExpression','NewExpression'].includes(node.type)) {
+      const name = callee(node.callee);
+      if (['eval','Function'].includes(name)) opaqueDependency('evaluation', node, 'dynamic_evaluation');
+      if (node.callee.type === 'Identifier' && name === 'require') {
+        if (bindingFor(node.callee) !== undefined) opaqueDependency('require', node, 'shadowed_loader');
+        else if (node.type !== 'CallExpression' || node.arguments.length !== 1
+          || node.arguments[0].type === 'SpreadElement') opaqueDependency('require', node, 'unsupported_loader_call');
+        else dependency('require', node, node.arguments[0]);
+      }
+      if (node.callee.type === 'MemberExpression') {
+        const object = node.callee.object;
+        if (object.name === 'require' || name === 'require') {
+          opaqueDependency('require', node, 'unsupported_loader_namespace');
+        }
+        if (object.name === 'Java' && name === 'type') {
+          if (bindingFor(object) !== undefined) opaqueDependency('java_type', node, 'shadowed_loader');
+          else if (node.type !== 'CallExpression' || node.arguments.length !== 1
+            || node.arguments[0].type === 'SpreadElement') opaqueDependency('java_type', node, 'unsupported_loader_call');
+          else dependency('java_type', node, node.arguments[0], hostReferences);
+        }
+      }
+    }
+    if (node.type === 'MemberExpression' && member(node) === 'require') {
+      const parent = parents.get(node);
+      if (!(['CallExpression','NewExpression'].includes(parent?.type) && parent.callee === node)) {
+        opaqueDependency('require', node, 'unsupported_loader_namespace');
+      }
+    }
+    if (node.type === 'Identifier' && reference(node) && bindingFor(node) === undefined) {
+      const parent = parents.get(node), grandparent = parents.get(parent);
+      if (['require','Java','eval','Function'].includes(node.name)
+        && parent?.type === 'UnaryExpression' && parent.operator === 'typeof') {
+        loaderProbes.push({ name: node.name, line: node.loc.start.line, loadedRuntimeQualified: false });
+        return;
+      }
+      const directCall = ['CallExpression','NewExpression'].includes(parent?.type) && parent.callee === node;
+      const memberCall = parent?.type === 'MemberExpression' && parent.object === node
+        && ['CallExpression','NewExpression'].includes(grandparent?.type) && grandparent.callee === parent;
+      if (node.name === 'require' && !directCall && !memberCall) opaqueDependency('require', node, 'escaped_loader');
+      if (node.name === 'Java' && !(memberCall && member(parent) === 'type')) opaqueDependency('java_type', node, 'escaped_loader');
+      if (['eval','Function'].includes(node.name) && !directCall) opaqueDependency('evaluation', node, 'escaped_evaluation');
+    }
+  }
   function localHelperCall(node) {
     return node?.type === 'CallExpression' && node.callee.type === 'Identifier'
       && bindingFor(node.callee)?.kind === 'function';
@@ -374,6 +436,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       bindings: item.bindings });
   }
   function inspect(node) {
+    inspectDependencies(node);
     const text = literal(node);
     if (text !== null && text.length <= 256 && /^(Forecast_|Predicted_|Thermal_|Household_|Shade_|Vent_|Astro_)[A-Za-z0-9_]*$/.test(text)) {
       relatedConstants.push({ item: text, line: node.loc.start.line, installed: installed.has(text) });
@@ -398,5 +461,6 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
   }
   inspect(tree);
   return { schema: 'earthship-consumer-binding-evidence/v1', operations, unresolved, relatedConstants,
+    moduleReferences, hostReferences, unresolvedModuleReferences, loaderProbes,
     targetCodeExecuted: false, executionEligibilityQualified: false };
 }
