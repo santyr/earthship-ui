@@ -37,7 +37,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
   const installed = new Set(itemNames);
   const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true,
     allowReturnOutsideFunction: true });
-  const scopes = new WeakMap(), parents = new WeakMap(), functions = [], records = [];
+  const scopes = new WeakMap(), parents = new WeakMap(), functions = [], records = [], localReceivers = [];
   let count = 0, resolutions = 0;
   function resolutionStep() {
     if (++resolutions > 200000) throw new RangeError('Bounded binding resolution required');
@@ -73,8 +73,17 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     }
     return fields;
   }
+  function localFunctionScope(scope) {
+    while (scope && !scope.functionScope) scope = scope.parent;
+    return scope && FUNCTIONS.has(scope.type) ? scope : null;
+  }
+  function scopeContains(scope, ancestor) {
+    while (scope && scope !== ancestor) scope = scope.parent;
+    return scope === ancestor;
+  }
   // Build every declaration first, so hoisted vars and parameters cannot be
-  // mistaken for an outer const. Mutable bindings deliberately stay unknown.
+  // mistaken for an outer const. Scalar mutable bindings stay unknown; local
+  // receiver candidates require an independent complete-reference proof.
   function bind(node, parent) {
     if (++count > 200000) throw new RangeError('Bounded syntax tree required');
     let scope = parent;
@@ -107,6 +116,8 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       let target = scope;
       if (node.kind === 'var') while (!target.functionScope) target = target.parent;
       for (const declaration of node.declarations) {
+        const prior = declaration.id.type === 'Identifier' ? target.bindings.get(declaration.id.name) : UNKNOWN;
+        if (prior?.kind === 'local_receiver') prior.receiver_closed = false;
         bindUnknown(target, declaration.id);
         if (node.kind === 'const' && declaration.id.type === 'Identifier') {
           const binding = { expression: declaration.init, scope, declaration: node,
@@ -116,6 +127,20 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
             Object.assign(binding, { record_fields: fields, record_closed: true }); records.push(binding);
           }
           target.bindings.set(declaration.id.name, binding);
+        } else if (['let','var'].includes(node.kind) && declaration.init && declaration.id.type === 'Identifier' && prior === undefined) {
+          const functionScope = localFunctionScope(scope);
+          let loop = false;
+          for (let parentNode = parents.get(node); parentNode && !FUNCTIONS.has(parentNode.type);
+            parentNode = parents.get(parentNode)) {
+            if (['ForStatement','ForInStatement','ForOfStatement','WhileStatement','DoWhileStatement'].includes(parentNode.type)) loop = true;
+          }
+          if (functionScope && !loop) {
+            const binding = { kind: 'local_receiver', expression: declaration.init, scope,
+              declaration: node, declarationKind: node.kind, receiver_function: functionScope,
+              receiver_closed: true, name: declaration.id.name, line: declaration.loc.start.line,
+              scopeType: scope.type };
+            target.bindings.set(declaration.id.name, binding); localReceivers.push(binding);
+          }
         }
       }
     }
@@ -172,6 +197,10 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
         else binding.closed = false;
       }
       if (binding?.kind === 'parameter' && written(node)) binding.mutable = true;
+      if (binding?.kind === 'local_receiver' && (written(node)
+        || node.start < binding.expression.end
+        || localFunctionScope(scopes.get(node)) !== binding.receiver_function
+        || !scopeContains(scopes.get(node), binding.scope))) binding.receiver_closed = false;
       if (binding?.record_fields) {
         let use = parents.get(parent);
         while (use?.type === 'ChainExpression') use = parents.get(use);
@@ -187,6 +216,9 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
   callers(tree);
   for (const fn of functions) {
     if (dynamicScope || parents.get(fn.node)?.type.startsWith('Export') || fn.callers.length > 64) fn.closed = false;
+  }
+  for (const binding of localReceivers) {
+    if (dynamicScope) binding.receiver_closed = false;
   }
   for (const record of records) {
     if (dynamicScope || parents.get(record.declaration)?.type.startsWith('Export')) record.record_closed = false;
@@ -238,7 +270,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       if (binding.kind === 'parameter') {
         return parameterTargets(binding, seen, depth, resolve, 'closed_helper_parameter');
       }
-      if (binding.kind === 'function') return null;
+      if (binding.kind === 'function' || binding.kind === 'local_receiver') return null;
       const next = resolve(binding.expression, binding.scope, new Set([...seen, binding]), depth + 1);
       return next && next.map(target => ({ ...target, bindings: [{ name: binding.name,
         line: binding.line, scopeType: binding.scopeType }, ...target.bindings] }));
@@ -319,11 +351,13 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     if (binding.kind === 'parameter') {
       return parameterTargets(binding, seen, depth, lookup, 'closed_helper_item_parameter');
     }
-    if (binding.kind === 'function') return null;
+    if (binding.kind === 'function' || binding.kind === 'local_receiver' && !binding.receiver_closed) return null;
     const target = lookup(binding.expression, binding.scope,
       new Set([...seen, binding]), depth + 1);
     return target && target.map(item => ({ ...item, bindings: [{ name: binding.name,
-      line: binding.line, scopeType: binding.scopeType, role: 'item_receiver' }, ...item.bindings] }));
+      line: binding.line, scopeType: binding.scopeType,
+      ...(binding.kind === 'local_receiver' ? { role: 'closed_local_item_receiver', declarationKind: binding.declarationKind,
+        functionScopeType: binding.receiver_function.type } : { role: 'item_receiver' }) }, ...item.bindings] }));
   }
   function record(operation, node, target) {
     if (!target) {
@@ -331,7 +365,8 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       return;
     }
     for (const item of target) operations.push({ operation, item: item.value, line: node.loc.start.line,
-      installed: installed.has(item.value), resolution: item.bindings.some(x => x.role === 'closed_helper_item_parameter')
+      installed: installed.has(item.value), resolution: item.bindings.some(x => x.role === 'closed_local_item_receiver')
+        ? 'closed_local_item_receiver' : item.bindings.some(x => x.role === 'closed_helper_item_parameter')
         ? 'closed_helper_item_parameter' : item.bindings.some(x => x.role === 'closed_helper_item_return')
         ? 'closed_helper_item_return' : item.bindings.some(x => x.role === 'closed_helper_parameter')
         ? 'closed_helper_calls' : item.bindings.some(x => x.role === 'closed_record_property')

@@ -267,3 +267,38 @@ qualification are in `artifacts/shared-consumer-item-params-20261104.local/`.
 No captured target code was executed and no installed owner, Item, rule, model,
 service or control authority changed. Full consumer migration, loaded-runtime
 and retirement acceptance remain open.
+
+
+## Closed function-local Item aliases
+
+A function-local `let`/`var` receiver can now retain the same syntactically proven
+Item identity as a constant receiver. It needs one initialized declaration,
+all captured references after the initializer within the declaration scope and
+the same function, and no rebinding or duplicate declaration. Parameter/name
+collisions, pre-initialization use, escape into a nested function, loop-created
+bindings, static-block scope and dynamic evaluation remain unqualified. Mutable
+scalar names and all global `let`/`var` handles remain unknown. This is source
+identity evidence; path execution and actual loaded host objects remain separate.
+
+The proof records declaration kind and function scope, follows typed helper
+returns/parameters and local alias chains, and preserves the existing recursion,
+caller, depth and resolution-work limits. Existing var hoisting cannot expose
+an outer constant when the local value is unavailable. No declaration is changed
+and captured rule code is never executed.
+
+The initial 85-check suite passes 82 and fails three against the previous method.
+After implementation all 85 pass; added hoisting/depth checks bring the final
+suite to **87/87**. Reanalysis of the same four input references and 39 captured
+source hashes resolves **113/164** original records. **51 original records** and
+**63 expanded diagnostics** remain unresolved. The original record sequence is
+identical; no previous resolution regresses and all resolved targets exist in
+the captured Item registry. One new original resolution is in
+`hex_dcdata_native_scale_side_by_side`; the other is in the captured
+`/etc/openhab/automation/js/battery-icon.js` source.
+
+Private red/final logs, reanalysis and qualification are retained under
+`artifacts/shared-consumer-local-receivers-20261104.local/`. This changes neither
+installed rules nor source/model selection, controls or runtime authority.
+Loaded-module, consumer-migration, archive-root and retirement acceptance remain
+open. The separately prepared live controller rehearsal still awaits explicit
+approval after automatic review rejected its temporary timer pause before launch.

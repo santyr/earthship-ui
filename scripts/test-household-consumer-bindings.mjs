@@ -421,3 +421,87 @@ test('typed receiver forwarding preserves the depth bound',async()=>{
  const r=await analyze(source);assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
  assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
 });
+
+
+test('single initialized local var Item handles resolve without accepting scalar variables',async()=>{
+ for(const kind of ['var','let']){
+  const r=await analyze(`function update(){${kind} target=items.getItem('A');target.postUpdate('x');target.state;}update();`);
+  const proof=r.operations.find(x=>x.operation==='postUpdate');assert.equal(proof?.item,'A');
+  assert(proof.bindings.some(x=>x.role==='closed_local_item_receiver'&&x.declarationKind===kind));
+  assert.equal(r.operations.find(x=>x.operation==='state_read')?.item,'A');assert.equal(r.unresolved.length,0);
+ }
+ const scalar=await analyze(`function update(){var name='A';items.getItem(name);}update();`);
+ assert.equal(scalar.operations.filter(x=>x.operation==='lookup').length,0);
+});
+test('local receiver proofs work in callback functions and nested lexical blocks',async()=>{
+ const r=await analyze(`register(()=>{try{var target=items.getItem('A');if(ok){target.postUpdate('x');}}catch(error){}});`);
+ assert.equal(r.operations.find(x=>x.operation==='postUpdate')?.item,'A');
+});
+test('local receiver alias chains and closed helper targets preserve caller identity',async()=>{
+ const r=await analyze(`function item(name){return items.getItem(name);}function update(name){var target=item(name);let alias=target;alias.sendCommand('OFF');}update('A');update('B');`);
+ assert.deepEqual(r.operations.filter(x=>x.operation==='sendCommand').map(x=>x.item).sort(),['A','B']);
+ assert.equal(r.unresolved.length,0);
+});
+test('mutable scalar and global Item variables stay unqualified',async()=>{
+ for(const source of [
+  `var target=items.getItem('A');target.postUpdate('x');`,
+  `let target=items.getItem('A');target.postUpdate('x');`,
+  `function update(){var target='A';events.postUpdate(target,'x');}update();`]){
+  const r=await analyze(source);assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ }
+});
+test('any local receiver write invalidates its whole alias proof',async()=>{
+ for(const write of ["target=items.getItem('B');","target++;","({target}=event);","for(target of event.values){}"]){
+  const r=await analyze(`function update(){var target=items.getItem('A');target.postUpdate('x');${write}}update();`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ }
+});
+test('duplicate var declarations and parameter collisions cannot prove local aliases',async()=>{
+ for(const source of [
+  `function update(){var target=items.getItem('A');target.postUpdate('x');var target;}`,
+  `function update(){var target=items.getItem('A');var target=items.getItem('B');target.postUpdate('x');}`,
+  `function update(target){var target=items.getItem('A');target.postUpdate('x');}`]){
+  const r=await analyze(source+`update();`);assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ }
+});
+test('uses before local initialization or outside its declaration block remain unknown',async()=>{
+ for(const body of [
+  `target.postUpdate('x');var target=items.getItem('A');`,
+  `if(ok){var target=items.getItem('A');}target.postUpdate('x');`,
+  `var target=items.getItem(target);target.postUpdate('x');`]){
+  const r=await analyze(`function update(){${body}}update();`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ }
+});
+test('locals captured by another function do not qualify receiver flow',async()=>{
+ const r=await analyze(`function update(){var target=items.getItem('A');register(()=>target.postUpdate('x'));}update();`);
+ assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+});
+test('loop-created mutable local aliases stay unknown',async()=>{
+ for(const body of [
+  `for(let i=0;i<2;i++){var target=items.getItem('A');target.postUpdate('x');}`,
+  `while(ok){let target=items.getItem('A');target.postUpdate('x');}`,
+  `do{var target=items.getItem('A');target.postUpdate('x');}while(ok);`]){
+  const r=await analyze(`function update(){${body}}update();`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ }
+});
+test('dynamic scope and static-block var scopes cannot qualify local receivers',async()=>{
+ for(const body of [`var target=items.getItem('A');eval(event.code);target.postUpdate('x');`,`var target=items.getItem('A');arguments[0]=event.target;target.postUpdate('x');`]){
+  const r=await analyze(`function update(){${body}}update();`);
+  assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ }
+ const r=await analyze(`function update(){class Holder{static{var target=items.getItem('A');target.postUpdate('x');}}}update();`);
+ assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+});
+
+test('hoisted local receiver declarations never expose an outer const Item',async()=>{
+ const r=await analyze(`const target=items.getItem('A');function update(){target.postUpdate('x');if(ok){var target=items.getItem('B');}}update();`);
+ assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+});
+test('local mutable-syntax receiver aliases retain the existing depth bound',async()=>{
+ const source=[`var a0=items.getItem('A');`,...Array.from({length:40},(_,i)=>`var a${i+1}=a${i};`),`a40.postUpdate('x');`].join('');
+ const r=await analyze(`function update(){${source}}update();`);
+ assert.equal(r.operations.filter(x=>x.operation==='postUpdate').length,0);
+ assert(r.unresolved.some(x=>x.operation==='dynamic_postUpdate'));
+});

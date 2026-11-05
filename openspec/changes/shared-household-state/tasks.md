@@ -3404,3 +3404,15 @@ with five new resolutions, no regression and 53 originals/65 expanded diagnostic
 still unresolved. This is source analysis only. The operational controller
 rehearsal separately awaits explicit approval after automatic review rejected
 its live timer pause before launch; no service action was performed.
+
+
+## Closed function-local Item aliases
+
+- [x] Prove one initialized function-local let/var Item alias only when captured-source references follow its initializer within the same function/declaration scope and no writes, redeclarations, loop initialization or dynamic scope occur; retain unknown mutable scalars and globals.
+- [x] Verify positive and refusal cases plus same-original inventory accounting without target-code execution or runtime/migration/retirement claims.
+
+See `docs/operations/household-state-consumer-inventory-20261104.md`.
+The 87 method checks pass. The same captured source set now resolves 113/164
+original operations with no regression, leaving 51 originals and 63 expanded
+diagnostics unresolved. No target code or live service action was executed;
+all broader loaded-runtime, migration, collection and original gates remain open.
