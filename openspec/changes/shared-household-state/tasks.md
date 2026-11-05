@@ -3416,3 +3416,12 @@ The 87 method checks pass. The same captured source set now resolves 113/164
 original operations with no regression, leaving 51 originals and 63 expanded
 diagnostics unresolved. No target code or live service action was executed;
 all broader loaded-runtime, migration, collection and original gates remain open.
+
+## Current registered rule-source custody
+
+- [x] Capture bounded GET-only rule/Item metadata around a stable installed-JavaScript file inventory, compare current execution definitions to the original capture, and preserve actual observation clocks and source signatures.
+- [x] Inspect registered configuration source texts against exact captured function spans, retaining ambiguity and unbound closure/module authority; document current evidence separately from historical source analysis and retirement eligibility.
+
+See `docs/operations/household-state-rule-source-custody-20261104.md`.
+Both scoped custody tasks are complete; loaded runtime, full consumer inventory,
+migration, retirement and all original acceptance gates remain open.
