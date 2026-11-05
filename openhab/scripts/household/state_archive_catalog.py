@@ -151,6 +151,12 @@ def _summary(bucket,v,stem):
                     runtime=conditioning['admission']['runtime_manifest']
                 external.extend(('thermal_conditioning_original',ref['sha256']) for ref in refs)
                 external.extend(('thermal_conditioning_runtime',pin) for pin in runtime.values())
+        elif retained.get('schema')=='earthship-observation-request/v1':
+            from .observation_request import validate
+            request=validate(retained);dep('weather-blobs',request['retention']['blob_sha256'])
+            external.extend([('producer_revision',request['producer_revision']),
+                ('native_deployment',request['selected']['deployment_sha256']),
+                ('observation_source_binding',request['source_binding_sha256'])])
         elif retained.get('schema')=='earthship-prepared-observation-update/v1':
             from .observation_update import PreparedObservationUpdate
             update=PreparedObservationUpdate(raw).to_dict()
@@ -208,6 +214,9 @@ def _read_catalog_row(root,path,bucket,*,guard):
             from .observation_originals import read_snapshot_original
             marker,_=read_snapshot_original(root,v['snapshot_id'],guard=guard)
             if canonical(marker)!=raw:raise ValueError('observation marker changed during catalog read')
+        elif bucket=='weather-blobs' and any(kind=='observation_source_binding' for kind,pin in external):
+            from .observation_request import read_request
+            read_request(root,path.stem,guard=guard)
     elif bucket=='root' and path.name=='publication.lock':pass
     elif not re.fullmatch(r'\.(?:pending|interrupted|state)-[a-f0-9]{32}',path.name):raise ValueError('unclassified archive entry refused')
     row=dict(id=identity(dict(path=relative,bytes_sha256=pin)),path=relative,bytes=len(raw),bytes_sha256=pin,

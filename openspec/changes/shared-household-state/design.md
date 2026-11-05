@@ -474,3 +474,19 @@ Keep original source/native clocks and forecast dispatch intact. Projection
 delivery remains guarded and distinct from pointer truth. Do not select or
 schedule this source from software tests; durable request delivery/restart,
 compatible release closure, actual-input and natural-cadence gates remain open.
+
+
+## Exact observation requests
+
+Retain an immutable request between original custody and consumption, using the
+existing blob namespace, common lock and aggregate admission. Bind selected
+deployment/producer, original capsule reference, configuration/runtime fingerprint
+and the original worker start/expiry. Hash private configuration/custody instead
+of retaining credentials. Register and cross-check request -> capsule catalog
+edges without manufacturing deletion lifetimes or readiness. An explicit request
+mode reconstructs current bindings but does not acquire physical inputs. Refuse
+changed bindings, expired unpublished work or changed predecessors. An already
+selected matching frame can recover committed-root truth after expiry without
+new history/advice/inference or freshness renewal. Automatic readiness/claiming,
+request selection after unknown outcomes, scheduling and compatible live rollout
+remain required work.

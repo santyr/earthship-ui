@@ -3545,3 +3545,9 @@ No production source, archive, device or service changed.
 - [x] Qualify explicit mode boundaries, original collector regression, end-to-end disposable acquisition/publication and source/resource/predecessor refusals; preserve original limits and leave production scheduling, durable dispatch/recovery, compatible release packaging and natural cadence acceptance open.
 
 - [x] Qualify the committed observation mode with actual bounded read-only source acquisition into an isolated archive/history under a private worker lock, preserve unsupported-field reasons, verify zero numerical execution and unchanged dated production pointer/selection reads, and cold-replay exact originals/root/history without claiming production writer or cadence acceptance.
+
+## Exact observation request recovery
+
+- [x] Retain identified immutable observation requests binding original custody, selected deployment, producer, source/configuration fingerprint and original publication deadline under existing archive exclusion/quota/disk bounds; register exact original dependencies in flat/paged catalog scans.
+- [x] Add explicit request recovery to the existing observation worker mode, reconstruct and compare current source bindings without physical acquisition, preserve original deadline for unpublished work and return already-committed truth without history/advice/numerical reruns.
+- [x] Qualify missing/mixed/corrupt request/originals, source/producer/selection/deadline refusals, quota/custody/catalog boundaries and actual process interruption before/after pointer exposure; keep automatic readiness/claiming/scheduling and production activation open.

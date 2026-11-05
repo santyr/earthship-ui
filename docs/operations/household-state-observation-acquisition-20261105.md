@@ -101,3 +101,8 @@ continuity and natural bounded cadence remain open. The original full-plan
 scientific, migration, lifecycle and operational acceptance gates remain open.
 No live state/history, unit, timer, runtime selection, memory limit or equipment
 was changed by this software qualification.
+
+Subsequent source work adds immutable exact request retention and explicit
+existing-worker recovery; see `household-state-observation-request-20261105.md`.
+Automatic readiness, claiming, request selection and installed scheduling remain
+separate open gates.
