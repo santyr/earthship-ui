@@ -18,8 +18,7 @@
     closeWeatherDetail,
     weatherDetailStore,
   } from '../weather/detailStore.js';
-  import { rainAmountText } from '../openhab/values.js';
-  import OhIcon from './OhIcon.svelte';
+  import ForecastConditionIcon from './ForecastConditionIcon.svelte';
   import AtmosphericContext from './AtmosphericContext.svelte';
   import ProductionForecastDetails from './ProductionForecastDetails.svelte';
   import ForecastShadowDetails from './ForecastShadowDetails.svelte';
@@ -27,7 +26,7 @@
   $effect(()=>{if(!$weatherDetailStore.open)shadowDetailsOpen=false;});
   import { observeElementSize } from './observeElementSize.js';
   import { colors } from './tokens.js';
-  import { forecastCondition, forecastDisplayDay } from '../weather/presentation.js';
+  import { forecastCondition, forecastDisplayDay, forecastWind, forecastPrecipitation, forecastAmountText } from '../weather/presentation.js';
 
   const TITLE_ID = 'weather-detail-modal-title';
   const DESCRIPTION_ID = 'weather-detail-modal-description';
@@ -67,6 +66,8 @@
       return day ? forecastDisplayDay(day, { nowMs: forecastNowMs(), timezone: forecast.timezone }) : null; })(),
   );
   const selectedCondition = $derived(forecastCondition({ ...selectedDay?.summary, isDay: true, hours: selectedDay?.hours ?? [] }));
+  const selectedWind = $derived(forecastWind(selectedDay?.hours ?? []));
+  const selectedRain = $derived(forecastPrecipitation(selectedDay?.summary ?? {}));
   const capabilities = $derived(parseWeatherCapabilities($weatherCapabilityRaw, { nowMs: $weatherCapabilityClock }));
   const selectedWindow = $derived(
     selectedDay
@@ -102,9 +103,9 @@
     selectedCondition.label,
     `high ${metric(selectedDay.summary.highF, ' degrees')}`,
     `low ${metric(selectedDay.summary.lowF, ' degrees')}`,
-    selectedDay.summary.precipPct !== null ? `precipitation ${metric(selectedDay.summary.precipPct, ' percent')}`
-      : `precipitation ${rainAmountText(selectedDay.summary.precipSumIn) ?? (selectedDay.summary.precipSumIn === 0 ? '0 inches' : 'unavailable')}`,
-    ...(selectedDay.summary.precipitationScope === 'remaining' ? ['precipitation covers remaining complete hours'] : []),
+    ...(selectedWind ? [selectedWind.text] : []),
+    ...(selectedRain.visible ? [`precipitation ${selectedRain.text}`] : []),
+    ...(selectedRain.visible && selectedDay.summary.precipitationScope === 'remaining' ? ['precipitation covers remaining complete hours'] : []),
     ...(selectedDay.summary.temperatureScope === 'remaining' ? ['temperature range covers remaining hours'] : []),
     ...(SHARED_STATE_ENABLED || selectedDay.summary.pvKwh === null ? [] : [`modeled PV ${metric(selectedDay.summary.pvKwh, ' kilowatt-hours')}`]),
   ].join(', ') : 'Hourly detail unavailable');
@@ -275,20 +276,17 @@
           <h2 id={TITLE_ID}>{$weatherDetailStore.label || 'Selected day'} Forecast</h2>
           {#if selectedDay}
             <p class="weather-detail-summary">
-              <OhIcon
-                icon={selectedCondition.icon}
-                size="1.15rem"
-                color={selectedCondition.color ?? 'currentColor'}
-              />
+              <ForecastConditionIcon condition={selectedCondition} size="1.15rem" />
               <span>{selectedCondition.label}</span>
               <span>{metric(selectedDay.summary.highF, '°')} / {metric(selectedDay.summary.lowF, '°')}{selectedDay.summary.temperatureScope === 'remaining' ? ' · remaining hours' : ''}</span>
-              <span>
-                {#if selectedDay.summary.precipPct !== null}{metric(selectedDay.summary.precipPct, '%')} precip{/if}
-                {#if rainAmountText(selectedDay.summary.precipSumIn)}
-                  <span data-testid="modal-day-rain-amount" style="color: {colors.rain}">{rainAmountText(selectedDay.summary.precipSumIn)}</span>
-                {:else if selectedDay.summary.precipPct === null}<span>{selectedDay.summary.precipSumIn === 0 ? '0.00″ precipitation' : 'Precipitation unavailable'}</span>{/if}
+              {#if selectedWind}<span title={selectedWind.title}>{selectedWind.text}</span>{/if}
+              {#if selectedRain.visible}<span>
+                {#if selectedRain.probability}{selectedRain.probability} precip{/if}
+                {#if selectedRain.amount}
+                  <span data-testid="modal-day-rain-amount" style="color: {colors.rain}">{selectedRain.amount}</span>
+                {:else if selectedRain.unavailable}<span>Precipitation unavailable</span>{/if}
                 {#if selectedDay.summary.precipitationScope === 'remaining'}<span title={`From ${selectedDay.summary.precipitationFromAt} through ${selectedDay.summary.precipitationThroughAt}`}> · remaining full hours</span>{/if}
-              </span>
+              </span>{/if}
               {#if !SHARED_STATE_ENABLED && selectedDay.summary.pvKwh !== null}<span>PV {metric(selectedDay.summary.pvKwh, ' kWh')}</span>{/if}
             </p>
           {/if}
@@ -340,11 +338,7 @@
               >
                 <span class="hour-time">{slotLabels[index]}</span>
                 {#if hour.missing}<span>Unavailable</span>{:else}
-                <OhIcon
-                  icon={condition.icon}
-                  size="1.2rem"
-                  color={condition.color ?? 'currentColor'}
-                />
+                <ForecastConditionIcon {condition} />
                 <span class="hour-temp">{metric(hour.tempF, '°')}</span>
                 {#if native}
                   {#if native.rangeStatus === 'available'}
@@ -352,10 +346,10 @@
                   {:else}<span class="hour-range">Raw range unavailable</span>{/if}
                   {#if native.p50F !== null}<span class="hour-range">Raw median: {metric(native.p50F, '°')}</span>{/if}
                 {/if}
-                {#if hour.precipPct !== null}<span class="hour-precip">{metric(hour.precipPct, '%')}</span>{/if}
+                {#if hour.precipPct > 0}<span class="hour-precip">{metric(hour.precipPct, '%')}</span>{/if}
                 {#if hour.cloudPct !== null}<span class="hour-cloud">{metric(hour.cloudPct, '% cloud')}</span>{/if}
-                {#if rainAmountText(hour.precipIn)}
-                  <span class="hour-rain" data-testid="modal-hour-rain-amount" style="color: {colors.rain}">{rainAmountText(hour.precipIn)}</span>
+                {#if forecastAmountText(hour.precipIn)}
+                  <span class="hour-rain" data-testid="modal-hour-rain-amount" style="color: {colors.rain}">{forecastAmountText(hour.precipIn)}</span>
                 {/if}
                 <span class="hour-radiation">{metric(hour.radiationWm2, ' W/m²')}</span>
                 <span class="hour-wind" title={hour.windStatistic === 'local_hour_mean' ? `Local station hourly mean; native instantaneous wind ${metric(hour.nativeWindMph, ' mph')}` : hour.windStatistic === 'native_instantaneous' ? 'Native instantaneous wind; local hourly mean unavailable' : undefined}>{metric(hour.windMph, ' mph')}</span>

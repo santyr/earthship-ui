@@ -3942,3 +3942,13 @@ helper's terminal action-id selection failure remains recorded separately.
 No production, service, Item, policy, resource limit or equipment change was
 made. The full remaining-consumer task and all broader gates stay open. See
 `docs/operations/household-state-circadian-consumers-20261105.md`.
+
+
+## Forecast wind and dry precipitation display
+
+User follow-ups: add forecast wind to the UI, hide precipitation below 0.01 inches, and indicate windiness in weather icons when supported.
+
+- [x] Show wind from the selected forecast in daily cards, the hourly strip and shared weather views, retaining source statistics and mph; add wind badges without replacing sky/hazard icons, hide precipitation amounts below 0.01 inches without changing source values or treating missing data as zero, and qualify components, forecast mapping and supported browser geometry.
+- [ ] Package the UI change against its actual selected production base and complete the documented install/review gate, then verify wind and dry precipitation behavior in the naturally served UI; source checks alone do not complete deployment.
+
+Source/fixture qualification: 91 unit/component cases and 28 supported browser cases pass; the revised UI-only package builds with all other backend/config bytes preserved. Selection and natural browser evidence remain separate. See `docs/operations/forecast-wind-ui-20261105.md`.

@@ -42,6 +42,16 @@ afterEach(() => {
 const baseHour = { h: '9 AM', t: 70, p: 20, r: 100, w: 1 };
 
 describe('HourlyStrip', () => {
+  it('shows hourly wind including calm and omits zero precipitation from the tooltip',async()=>{
+    const {container}=render(HourlyStrip,{hours:[{...baseHour,p:0,a:0,windMph:0},{...baseHour,windMph:8.4},{...baseHour,p:null,a:0.009,windMph:21}]});
+    await waitFor(()=>expect(mocks.chart.setOption).toHaveBeenCalled());
+    expect(screen.getByText('0 mph')).toBeTruthy();expect(screen.getByText('8 mph')).toBeTruthy();
+    const option=mocks.chart.setOption.mock.calls.at(-1)[0];
+    expect(option.tooltip.formatter([{dataIndex:0}])).toContain('Wind 0 mph');
+    expect(option.tooltip.formatter([{dataIndex:0}])).not.toContain('precip:');
+    expect(container.querySelector('[data-forecast-wind="windy"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hour-rain-amount"]')).toBeNull();
+  });
   it('renders the rain amount for an hour when its precip amount is positive', async () => {
     const { container } = render(HourlyStrip, {
       props: { hours: [{ ...baseHour, a: 0.24 }] },

@@ -11,7 +11,7 @@ const names = {
     'weather-cloudy', 'weather-fog', 'weather-lightning', 'weather-night',
     'weather-night-partly-cloudy', 'weather-partly-cloudy', 'weather-pouring',
     'weather-rainy', 'weather-snowy', 'weather-snowy-heavy', 'weather-sunny',
-    'weather-sunset', 'weather-sunset-down', 'weather-sunset-up', 'white-balance-sunny',
+    'weather-sunset', 'weather-sunset-down', 'weather-sunset-up', 'weather-windy', 'white-balance-sunny',
     ...['new', 'waxing-crescent', 'first-quarter', 'waxing-gibbous', 'full',
       'waning-gibbous', 'last-quarter', 'waning-crescent'].map(phase => `moon-${phase}`),
     ...Array.from({ length: 9 }, (_, step) => `battery-${(step + 1) * 10}`),

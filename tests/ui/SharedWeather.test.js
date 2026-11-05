@@ -18,7 +18,7 @@ it('withdraws held forecast values on the existing client clock without another 
  const state=await parseHouseholdState(readFileSync('tests/fixtures/shared-state-fitted-weather.json','utf8'),{nowMs:Date.now()});
  const fetch=vi.fn();vi.stubGlobal('fetch',fetch);operationalHouseholdState.set(state);
  const view=render(SharedWeather);await tick();
- expect(view.container.querySelectorAll('article').length).toBeGreaterThan(1);expect(view.container.textContent).toContain('Precipitation probability: Unavailable');expect(view.container.textContent).toContain('UV forecast unavailable');
+ expect(view.container.querySelectorAll('article').length).toBeGreaterThan(1);expect(view.container.textContent).toContain('Wind 1–2 mph');expect(view.container.textContent).not.toContain('Precipitation probability: Unavailable');expect(view.container.textContent).toContain('UV forecast unavailable');
  expect(view.container.querySelector('button,input,form,select,a')).toBeNull();
  expect(view.container.querySelector('section').dataset.bundleId).toBe(state.forecast.bundle_id);
  await vi.advanceTimersByTimeAsync(Date.parse(state.forecast.valid_until)-Date.now()+1000);await tick();

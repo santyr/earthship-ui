@@ -1,9 +1,53 @@
 export { forecastDisplayDay } from './forecastRange.js';
 import { CONDITION_COLORS, wmoIcon, wmoLabel, wmoColor } from '../ui/wmo.js';
+import { rainAmountText } from '../openhab/values.js';
 const finite = value => typeof value === 'number' && Number.isFinite(value);
+
+export const forecastAmountText = value => finite(value) && value >= 0.01 ? rainAmountText(value) : null;
+
+// Display bands informed by NWS forecast terminology; these point/hour-mean
+// forecasts do not establish sustained-wind duration or an official warning.
+export function forecastWindIndicator(row = {}) {
+  const wind = forecastWind(Array.isArray(row.hours) ? row.hours : [row]);
+  if (!wind || wind.maximum < 15) return null;
+  const level = wind.maximum >= 20 ? 'windy' : 'breezy';
+  const label = `${level === 'windy' ? 'Windy' : 'Breezy'}${Array.isArray(row.hours) ? ' forecast periods' : ' forecast'}`;
+  return {level, label, icon: 'mdi:weather-windy', color: level === 'windy' ? '#f59e0b' : '#94a3b8',
+    title: `${label} · ${wind.text}. ${wind.title}`};
+}
+
+/** Range of available forecast speeds, retaining the source's wind statistic. */
+export function forecastWind(hours = []) {
+  const rows = hours.filter(h => !h.missing && finite(h.windMph) && h.windMph >= 0);
+  if (!rows.length) return null;
+  const speeds = rows.map(h => h.windMph), minimum = Math.min(...speeds), maximum = Math.max(...speeds);
+  const low = Math.round(minimum), high = Math.round(maximum);
+  const statistics = new Set(rows.map(h => h.windStatistic ?? 'hourly_forecast'));
+  const scope = statistics.size > 1 ? 'mixed local hourly mean and native forecast points'
+    : statistics.has('local_hour_mean') ? 'local hourly mean forecasts'
+      : statistics.has('native_instantaneous') ? 'native instantaneous forecast points' : 'hourly forecasts';
+  return {minimum, maximum, count: rows.length, text: `Wind ${low === high ? low : `${low}–${high}`} mph`,
+    title: `Range across ${rows.length} available ${scope}.`};
+}
+
+/** Zero is known dry, while absent depth and probability remain unavailable. */
+export function forecastPrecipitation(row = {}, {hourly = false} = {}) {
+  const depth = hourly ? row.precipIn : row.precipSumIn;
+  const probability = finite(row.precipPct) && row.precipPct > 0
+    ? row.precipPct < 0.5 ? '<1%' : `${Math.round(row.precipPct)}%` : null;
+  const amount = forecastAmountText(depth);
+  const unavailable = !finite(row.precipPct) && !finite(depth);
+  const text = unavailable ? 'Precipitation unavailable' : [probability, amount].filter(Boolean).join(' · ');
+  return {probability, amount, unavailable, text, visible: Boolean(text)};
+}
 
 /** Presentation derived from forecast quantities, never a synthetic source WMO code. */
 export function forecastCondition(row = {}) {
+  const condition = skyCondition(row), wind = forecastWindIndicator(row);
+  return {...condition, wind, label: wind ? `${condition.label} · ${wind.label}` : condition.label};
+}
+
+function skyCondition(row = {}) {
   const code = row.weatherCode;
   if (finite(code) && code >= 0 && wmoLabel(code, row) !== '—') {
     return { icon: wmoIcon(code, row), label: wmoLabel(code, row), color: wmoColor(code, row), basis: 'weather-code' };
@@ -82,8 +126,9 @@ function dailyCondition(row) {
 export function precipitationMetric(hours) {
   const probability = hours.some(h => finite(h.precipPct));
   const values = hours.map(h => (probability ? h.precipPct : h.precipIn) ?? null);
-  return { probability, unit: probability ? '%' : 'in', values,
-    hasValues: values.some(finite), max: probability ? 100 : Math.max(0.01, ...values.filter(finite)),
-    format: value => !finite(value) ? '—' : probability ? `${Math.round(value)}%`
+  const displayValues = values.map(v => !probability && finite(v) && v < 0.01 ? null : v);
+  return { probability, unit: probability ? '%' : 'in', values, displayValues,
+    hasValues: displayValues.some(v => finite(v) && v > 0), max: probability ? 100 : Math.max(0.01, ...values.filter(finite)),
+    format: value => !finite(value) ? '—' : probability ? value > 0 && value < 0.5 ? '<1%' : `${Math.round(value)}%`
       : value > 0 && value < 0.005 ? '<0.01 in' : `${value.toFixed(2)} in` };
 }

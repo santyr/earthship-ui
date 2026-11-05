@@ -1,6 +1,8 @@
 <script>
   import {operationalHouseholdState,householdStateClock} from '../lib/household/stateMode.js';
   import {sharedWeatherSummary} from '../lib/household/sharedWeatherSummary.js';
+  import {forecastWind,forecastPrecipitation,forecastCondition} from '../lib/weather/presentation.js';
+  import ForecastConditionIcon from '../lib/ui/ForecastConditionIcon.svelte';
   const view = $derived(sharedWeatherSummary($operationalHouseholdState, $householdStateClock));
   const number = (value, suffix, digits=1) => value === null || value === undefined ? 'Unavailable' : `${value.toFixed(digits)}${suffix}`;
 </script>
@@ -9,14 +11,20 @@
   {#if view.days.length}
     <div class="days">
       {#each view.days as day}
+        {@const wind=forecastWind(day.hours)}
+        {@const rain=forecastPrecipitation(day.summary)}
+        {@const condition=forecastCondition({...day.summary,hours:day.hours,isDay:true})}
         <article>
-          <h2>{day.label} <small>{day.date}</small></h2>
+          <h2><span role="img" aria-label={condition.label} title={condition.label}><ForecastConditionIcon {condition} /></span> {day.label} <small>{day.date}</small></h2>
           <strong>{number(day.summary.highF, '°F')} / {number(day.summary.lowF, '°F')}</strong>
           <p>{day.summary.temperatureScope === 'remaining' ? 'Remaining-day' : 'Forecast day'} high / low</p>
-          <p>Precipitation: {number(day.summary.precipSumIn, ' in', 2)}{day.summary.precipitationScope === 'remaining' ? ' (remaining)' : ''}</p>
-          <p>Precipitation probability: {number(day.summary.precipPct, '%', 0)}</p>
+          {#if wind}<p title={wind.title}>{wind.text}</p>{/if}
+          {#if rain.visible}<p>{rain.unavailable ? rain.text : `Precipitation: ${rain.text}`}{day.summary.precipitationScope === 'remaining' ? ' (remaining)' : ''}</p>{/if}
           <details><summary>Hourly forecast</summary>
-            {#each day.hours as hour}<p>{new Date(hour.atMs).toLocaleTimeString('en-US',{timeZone:'America/Denver',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}: {number(hour.tempF,'°F')} · rain {number(hour.precipIn,' in',2)} · wind {number(hour.windMph,' mph')}</p>{/each}
+            {#each day.hours as hour}
+              {@const hourlyRain=forecastPrecipitation(hour,{hourly:true})}
+              <p>{new Date(hour.atMs).toLocaleTimeString('en-US',{timeZone:'America/Denver',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}: {number(hour.tempF,'°F')}{#if hourlyRain.visible} · {hourlyRain.unavailable ? hourlyRain.text : `rain ${hourlyRain.text}`}{/if} · wind {number(hour.windMph,' mph')}</p>
+            {/each}
           </details>
         </article>
       {/each}

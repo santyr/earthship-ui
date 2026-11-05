@@ -54,12 +54,13 @@ describe('DailyForecast', () => {
     expect(onselect).toHaveBeenCalledWith(legacy[0]);
   });
 
-  it('names each button with date, condition, temperatures, and precipitation', () => {
+  it('names each button with condition and temperatures while omitting zero precipitation', () => {
     render(DailyForecast, { props: { days: [days[0]], variant: 'home' } });
 
     expect(screen.getByRole('button', {
-      name: /Today.*sunny.*high 80 degrees.*low 50 degrees.*precipitation 0 percent/i,
+      name: /Today.*sunny.*high 80 degrees.*low 50 degrees/i,
     })).toBeTruthy();
+    expect(screen.getByRole('button').getAttribute('aria-label')).not.toMatch(/precipitation/);
   });
 
   it('renders producer-corrected daily temperatures without applying another correction', () => {
@@ -102,12 +103,29 @@ describe('DailyForecast', () => {
   });
 });
 
+it.each(['home','weather'])('shows forecast wind and hides dry-day precipitation in %s',variant=>{
+ const dry=[{...days[0],summary:{...days[0].summary,precipSumIn:0},hours:[{windMph:0},{windMph:12.4}]}];
+ const {container}=render(DailyForecast,{days:dry,variant});
+ expect(screen.getByText('Wind 0–12 mph')).toBeTruthy();
+ expect(screen.getByRole('button').getAttribute('aria-label')).toContain('Wind 0–12 mph');
+ expect(container.textContent).not.toMatch(/0%|0.00″|Rain unavailable/);
+});
+
+it('adds a windy badge beside the sky icon and suppresses amounts below 0.01 inches',()=>{
+ const forecast=[{...days[0],summary:{...days[0].summary,precipPct:null,precipSumIn:0.009},hours:[{windMph:25}]}];
+ const {container}=render(DailyForecast,{days:forecast});
+ expect(container.querySelector('[data-forecast-wind="windy"]')).not.toBeNull();
+ expect(container.querySelectorAll('.day-icon svg')).toHaveLength(2);
+ expect(screen.getByRole('button').getAttribute('aria-label')).toContain('Windy forecast periods');
+ expect(container.textContent).not.toMatch(/0.01″|Rain unavailable/);
+});
+
 
 it('shows cloud-derived Google conditions and rainfall without empty probability/PV placeholders',()=>{
  const google=[{...days[0],summary:{highF:65,lowF:46,precipPct:null,precipSumIn:0.0008,pvKwh:null,weatherCode:null,cloudPct:40,temperatureScope:'remaining',precipitationScope:'remaining'}}];
  const {container}=render(DailyForecast,{days:google});
  expect(container.querySelector('[data-condition-basis="cloud-cover"]')).not.toBeNull();
- expect(container.textContent).toContain('<0.01″');expect(container.textContent).not.toContain('remaining');
+ expect(container.textContent).not.toContain('<0.01″');expect(container.textContent).not.toContain('remaining');
  expect(container.textContent).not.toContain('PV —');expect(container.textContent).not.toContain('—');
 });
 

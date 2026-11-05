@@ -46,7 +46,7 @@ describe('weather detail chart', () => {
       { axisValue: '8 AM', seriesName: 'Wind', value: 5 },
     ]);
     expect(tooltip).toContain('60°F');
-    expect(tooltip).toContain('0%');
+    expect(tooltip).not.toContain('Precipitation:');
     expect(tooltip).toContain('0 W/m²');
     expect(tooltip).toContain('5 mph');
   });
@@ -59,6 +59,13 @@ it('plots forecast depth in inches when no precipitation probability exists',()=
  expect(option.yAxis[1].max).not.toBe(100);
  expect(option.series.find(s=>s.name==='Precipitation').data).toEqual(Array(10).fill(0.02));
  expect(option.tooltip.formatter([{axisValue:'8 AM',seriesName:'Precipitation',value:0.02}])).toContain('0.02 in');
+});
+
+it('suppresses trace-depth bars and tooltips while retaining the 0.01-inch boundary',()=>{
+ const option=buildWeatherDetailOption({hours:[{...hours[0],precipPct:null,precipIn:0.009},{...hours[1],precipPct:null,precipIn:0.01}]});
+ expect(option.series.find(s=>s.name==='Precipitation').data).toEqual([null,0.01]);
+ expect(option.tooltip.formatter([{seriesName:'Precipitation',value:0.009}])).not.toContain('Precipitation:');
+ expect(option.tooltip.formatter([{seriesName:'Precipitation',value:0.01}])).toContain('Precipitation: 0.01 in');
 });
 
 it('keeps the native instantaneous wind fallback separate from the local hourly-mean curve',()=>{

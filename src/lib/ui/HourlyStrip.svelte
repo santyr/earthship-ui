@@ -13,9 +13,9 @@
   import { getEcharts } from '../charts/loadEcharts.js';
   import { escapeHtml } from '../charts/options.js';
   import { echartsTheme, colors } from './tokens.js';
-  import { num, rainAmountText } from '../openhab/values.js';
-  import OhIcon from './OhIcon.svelte';
-  import { forecastCondition, precipitationMetric } from '../weather/presentation.js';
+  import { num } from '../openhab/values.js';
+  import ForecastConditionIcon from './ForecastConditionIcon.svelte';
+  import { forecastCondition, forecastWind, forecastAmountText, precipitationMetric } from '../weather/presentation.js';
 
   let { hours = [], height = 180 } = $props();
 
@@ -28,7 +28,7 @@
     const labels = rows.map((r) => r.h ?? '');
     const temps = rows.map((r) => num(r.t));
     const precipitation = precipitationMetric(rows.map(r => ({ precipPct: num(r.p), precipIn: num(r.a) })));
-    const precip = precipitation.values;
+    const precip = precipitation.displayValues;
     const radiation = rows.map((r) => num(r.r));
     const maxRad = Math.max(1, ...radiation.map((v) => v ?? 0));
 
@@ -82,7 +82,8 @@
           return [
             `<b>${escapeHtml(row.h ?? '')}</b>`,
             `temp: ${t === null ? '—' : Math.round(t) + '°'}`,
-            `precip: ${precipitation.format(precip[i])}`,
+            ...(precip[i] > 0 ? [`precip: ${precipitation.format(precip[i])}`] : []),
+            ...(forecastWind([row]) ? [forecastWind([row]).text] : []),
             `radiation: ${r === null ? '—' : Math.round(r) + ' W/m²'}`,
           ].join('<br/>');
         },
@@ -169,11 +170,13 @@
   {:else}
     <div class="hs-icons">
       {#each hours as row, i (i)}
-        {@const condition = forecastCondition({weatherCode:row.w,cloudPct:row.c,precipIn:row.a,isDay:row.isDay,at:row.at})}
+        {@const condition = forecastCondition({weatherCode:row.w,cloudPct:row.c,precipIn:row.a,isDay:row.isDay,at:row.at,windMph:row.windMph,windStatistic:row.windStatistic})}
+        {@const wind = forecastWind([row])}
         <div class="hs-icon-col" title={condition.label} data-condition-basis={condition.basis}>
-          <OhIcon icon={condition.icon} size="1.1rem" color={condition.color ?? 'currentColor'} />
-          {#if rainAmountText(row.a)}
-            <span class="hs-rain" data-testid="hour-rain-amount" style="color: {colors.rain}">{rainAmountText(row.a)}</span>
+          <ForecastConditionIcon {condition} size="1.1rem" />
+          {#if wind}<span class="hs-wind" title={wind.title}>{wind.text.replace('Wind ', '')}</span>{/if}
+          {#if forecastAmountText(row.a)}
+            <span class="hs-rain" data-testid="hour-rain-amount" style="color: {colors.rain}">{forecastAmountText(row.a)}</span>
           {/if}
         </div>
       {/each}
@@ -210,7 +213,7 @@
     gap: 0.05rem;
     color: #c7cfd9;
   }
-  .hs-rain {
+  .hs-rain, .hs-wind {
     font-size: 0.6rem;
     line-height: 1;
     white-space: nowrap;

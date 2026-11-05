@@ -2,10 +2,9 @@
   import { dailyPvRaw, dailyPvClock } from '../energy/dailyPvState.js';
   import { parseDailyPvPotential, dailyPvForDate } from '../energy/dailyPvPotential.js';
   const dailyPv = $derived(showPv ? parseDailyPvPotential($dailyPvRaw, { nowMs: $dailyPvClock }) : null);
-  import OhIcon from './OhIcon.svelte';
+  import ForecastConditionIcon from './ForecastConditionIcon.svelte';
   import { colors } from './tokens.js';
-  import { rainAmountText } from '../openhab/values.js';
-  import { forecastCondition } from '../weather/presentation.js';
+  import { forecastCondition, forecastWind, forecastPrecipitation } from '../weather/presentation.js';
 
   let { days = [], variant = 'home', showPv = true, onselect = () => {} } = $props();
 
@@ -30,8 +29,9 @@
     day.summary.temperatureScope === 'remaining' ? 'remaining hours' : 'full day',
     `high ${value(day.summary.highF, ' degrees')}`,
     `low ${value(day.summary.lowF, ' degrees')}`,
-    day.summary.precipPct !== null ? `precipitation ${value(day.summary.precipPct, ' percent')}` : `precipitation ${rainAmountText(day.summary.precipSumIn) ?? (day.summary.precipSumIn === 0 ? '0.00 inches' : 'unavailable')}`,
-    ...(day.summary.precipitationScope === 'remaining' ? ['precipitation covers remaining complete hours'] : []),
+    ...(forecastWind(day.hours) ? [forecastWind(day.hours).text] : []),
+    ...(forecastPrecipitation(day.summary).visible ? [`precipitation ${forecastPrecipitation(day.summary).text}`] : []),
+    ...(forecastPrecipitation(day.summary).visible && day.summary.precipitationScope === 'remaining' ? ['precipitation covers remaining complete hours'] : []),
   ].join(', ');
 </script>
 
@@ -42,6 +42,8 @@
   {#each days as day, index (`${day.date ?? 'legacy'}-${day.label}-${index}`)}
     {@const condition = forecastCondition({ ...day.summary, isDay: true, hours: day.hours ?? [] })}
     {@const pv = dailyPvForDate(dailyPv, day.date)}
+    {@const wind = forecastWind(day.hours)}
+    {@const rain = forecastPrecipitation(day.summary)}
     <button
       type="button"
       class="forecast-day"
@@ -51,20 +53,21 @@
       onclick={() => onselect(day)}
     >
       <span class="day-label">{day.label}</span>
-      <span class="day-icon" title={condition.label} data-condition-basis={condition.basis}><OhIcon icon={condition.icon} size="1.2rem" color={condition.color ?? 'currentColor'} /></span>
+      <span class="day-icon" title={condition.label} data-condition-basis={condition.basis}><ForecastConditionIcon {condition} /></span>
       <span class="day-hilo">
         {value(day.summary.highF, '°')} / {value(day.summary.lowF, '°')}
         {#if variant !== 'home' && day.summary.temperatureScope === 'remaining'}<small class="range-note">remaining</small>{/if}
       </span>
       <span class="day-meta">
-        {#if day.summary.precipPct !== null}<span>{value(day.summary.precipPct, '%')}</span>{/if}
-        {#if rainAmountText(day.summary.precipSumIn)}
-          <span data-testid="day-rain-amount" style="color: {colors.rain}">{rainAmountText(day.summary.precipSumIn)}</span>
+        {#if wind}<span class="day-wind" title={wind.title}>{wind.text}</span>{/if}
+        {#if rain.probability}<span>{rain.probability}</span>{/if}
+        {#if rain.amount}
+          <span data-testid="day-rain-amount" style="color: {colors.rain}">{rain.amount}</span>
         {/if}
-        {#if day.summary.precipPct === null && !rainAmountText(day.summary.precipSumIn)}<span>{day.summary.precipSumIn === 0 ? '0.00″' : 'Rain unavailable'}</span>{/if}
-        {#if variant !== 'home' && day.summary.precipitationScope === 'remaining'}<small class="range-note" title={`Rain forecast from ${day.summary.precipitationFromAt} through ${day.summary.precipitationThroughAt}`}>remaining</small>{/if}
-        {#if pv}<span aria-hidden="true"> · </span><span data-testid="daily-pv-potential" title={pvTitle(pv)}>PV {pv.potentialKwh.toFixed(1)} kWh</span>
-        {:else if showPv && day.summary.pvKwh !== null}<span aria-hidden="true"> · </span><span>PV {value(day.summary.pvKwh, ' kWh')}</span>{/if}
+        {#if rain.unavailable}<span>Rain unavailable</span>{/if}
+        {#if rain.visible && variant !== 'home' && day.summary.precipitationScope === 'remaining'}<small class="range-note" title={`Rain forecast from ${day.summary.precipitationFromAt} through ${day.summary.precipitationThroughAt}`}>remaining</small>{/if}
+        {#if pv}{#if rain.visible}<span aria-hidden="true"> · </span>{/if}<span data-testid="daily-pv-potential" title={pvTitle(pv)}>PV {pv.potentialKwh.toFixed(1)} kWh</span>
+        {:else if showPv && day.summary.pvKwh !== null}{#if rain.visible}<span aria-hidden="true"> · </span>{/if}<span>PV {value(day.summary.pvKwh, ' kWh')}</span>{/if}
       </span>
     </button>
   {/each}
@@ -181,8 +184,10 @@
   .day-meta {
     color: #94a3b8;
     font-size: 0.58rem;
+    line-height: 1.05;
     white-space: nowrap;
   }
+  .day-wind { display: block; color: #cbd5e1; }
 
   .daily-forecast[data-forecast-variant='weather'] .day-meta {
     font-size: 0.66rem;

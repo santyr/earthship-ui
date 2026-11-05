@@ -119,6 +119,22 @@ describe('WeatherDetailModal', () => {
     document.body.style.overflow = '';
   });
 
+  it('shows daily wind while omitting zero precipitation in summary, hours and accessible description',async()=>{
+    const issue=JSON.parse(payload());
+    issue.days[0].summary.precipPct=0;issue.days[0].summary.precipSumIn=0;
+    issue.days[0].hours.forEach(h=>{h.precipPct=0;h.precipIn=0.009;});
+    issue.days[0].hours.at(-1).windMph=25;
+    items.set({Forecast_10Day_JSON:JSON.stringify(issue)});
+    render(WeatherDetailModal);openWeatherDetail({date:'2026-07-19',label:'Tomorrow'});
+    const dialog=await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Wind 5–25 mph');
+    expect(dialog.querySelector('.weather-detail-summary [data-forecast-wind="windy"]')).not.toBeNull();
+    expect(dialog.querySelectorAll('[data-testid="modal-hour-rain-amount"]')).toHaveLength(0);
+    expect(dialog.querySelector('.weather-detail-summary').textContent).not.toMatch(/precip|0%|0.00″/i);
+    expect(dialog.querySelectorAll('.hour-precip')).toHaveLength(0);
+    expect(document.getElementById('weather-detail-modal-description').textContent).not.toMatch(/precipitation 0/);
+  });
+
   it('announces missing coverage and leaves the missing time visible in the chart and accessible strip', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-19T06:30:00-06:00'));

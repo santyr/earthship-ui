@@ -20,6 +20,7 @@ function forecastDetail() {
           highF: 78 + dayIndex,
           lowF: 48 + dayIndex,
           precipPct: dayIndex * 7,
+          precipSumIn: 0.009,
           weatherCode: dayIndex % 4,
           pvKwh: 5.2 + dayIndex / 2,
         },
@@ -30,7 +31,8 @@ function forecastDetail() {
             tempF: 50 + hour + dayIndex,
             precipPct: (hour * 5) % 100,
             radiationWm2: hour >= 6 && hour <= 19 ? (hour - 5) * 65 : 0,
-            windMph: 4 + (hour % 9),
+            windMph: index === 11 ? 25 : 4 + (hour % 9),
+            precipIn: 0.009,
             weatherCode: (hour + dayIndex) % 4,
           });
         }),
@@ -168,11 +170,21 @@ for (const target of TARGETS) {
       const errors = await openFixture(page, route, target);
       const buttons = page.locator('[data-forecast-day]');
       await expect(buttons).toHaveCount(10);
+      await expect(buttons.nth(1).locator('.day-wind')).toHaveText('Wind 4–25 mph');
+      await expect(buttons.nth(1).locator('[data-forecast-wind="windy"]')).toBeVisible();
+      await expect(buttons.first()).not.toContainText('0%');
+      const cardBounds=await buttons.nth(1).evaluate(el=>({height:el.clientHeight,content:el.scrollHeight,width:el.clientWidth,contentWidth:el.scrollWidth}));
+      expect(cardBounds.content).toBeLessThanOrEqual(cardBounds.height);
+      expect(cardBounds.contentWidth).toBeLessThanOrEqual(cardBounds.width);
+      if(route==='weather')await expect(page.locator('.hs-wind').first()).toBeVisible();
       const opener = buttons.nth(1);
       await opener.click();
 
       const dialog = page.getByRole('dialog', { name: /forecast/i });
       await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.weather-detail-summary')).toContainText('Wind 4–25 mph');
+      await expect(dialog.locator('.weather-detail-summary [data-forecast-wind="windy"]')).toBeVisible();
+      await expect(dialog.locator('[data-testid="modal-hour-rain-amount"]')).toHaveCount(0);
       await expect(dialog.locator('[data-testid="weather-detail-hour"]')).toHaveCount(12);
       expect(await dialog.locator('[data-testid="weather-detail-hour"] .hour-time').allTextContents()).toEqual([
         '7 AM', '8 AM', '9 AM', '10 AM', '11 AM', '12 PM',
