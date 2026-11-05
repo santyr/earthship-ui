@@ -29,3 +29,36 @@ The enabled natural issue at 05:10:15 UTC exited successfully at 05:11:15 UTC. I
 Sixteen reader/projection checks pass, including independently resealed mixed-bundle and renewed-advice rejection. A three-request read-only check at 05:36:51 UTC passed against the actual published Item, preserving original 05:50:15 UTC expiry. This qualifies the reader on live input; no operational consumer was rewired by that check.
 
 MainUI migration must separately prove automatic expiry when the projection Item stops updating. The official expression documentation supports JSON parsing and dayjs and describes reevaluation when referenced Item state changes: https://www.openhab.org/docs/ui/widget-expressions-variables . A date comparison alone does not establish that reevaluation occurs at expiry. No independent qualified UI clock was identified in the bounded inventory of 467 Item names/types. Do not publish a held numeric forecast as indefinitely current or substitute an unrelated measurement timestamp for its original expiry. The read-only browser preview and stalled-input expiry gate remain open.
+
+
+## Reader custody correction, November 5 source qualification
+
+The source reader now refuses withheld-advice envelopes containing only one of
+`advisory_id` and `advice_valid_until`. Original v2 publication retains these
+references together even after the body is withheld. Before the correction,
+two independently resealed orphan cases were accepted (12 checks passed, two
+failed). The storage-product identity check was already enforced and receives an
+explicit regression check; it was not a newly discovered defect.
+
+All 45 reader/view/delivery/transport checks pass after the correction, including
+paired expired advice with usable storage and the no-advice case with both
+references absent. Six named S19 checks are now present:
+`test_projection_no_model_call`, `test_projection_ids_match`,
+`test_scalar_updates_not_atomic_decision`,
+`test_forecast_does_not_overwrite_measured_item`,
+`test_expired_projection_unavailable`, and `test_no_new_owner_permissions`.
+The last three integration additions publish a real disposable committed state,
+use real fixed delivery/transport code with a disposable REST peer, and consume
+the resulting JSON with the reader. Changed scalar values cannot change its
+selected minimum or renew it at expiry. BMS/current observations remain intact;
+the only PUT targets the fixed projection state endpoint. Arbitrary measured or
+equipment Item targets refuse without a transport request. This qualifies source
+behavior, not actual REST authorization or physical equipment behavior.
+
+Private source/test pins and logs are in
+`artifacts/shared-projection-parent-contract-20261105.local/`. Normal measured
+512–1024 MiB/24-task/90-second admission, 3-GiB host reserve and 6-GiB pool were
+preserved. No production source selection, UI/rule rewiring, service action or
+Item write occurred. This reader correction still needs immutable packaging and
+selection before production acceptance. MainUI stalled-input expiry, complete
+consumer migration and S19/S21/full-plan acceptance remain open.

@@ -62,3 +62,34 @@ def test_advice_expiry_does_not_erase_independently_valid_storage():
     result=read_openhab_projection(reseal(p),now=early)
     assert result['storage_available'] and not result['advice_available']
     assert result['projection']['advice']['valid_until']==early
+
+
+def test_available_storage_requires_its_original_product_identity():
+    p=original();p['product_id']=None
+    with pytest.raises(ValueError,match='storage minimum'):
+        read_openhab_projection(reseal(p),now=p['evaluated_at'])
+
+
+@pytest.mark.parametrize('missing',['advisory_id','advice_valid_until'])
+def test_withheld_advice_retains_paired_original_identity_and_expiry(missing):
+    p=original();p['advice_available']=False;p['advice']=None;p[missing]=None
+    with pytest.raises(ValueError,match='advice identity and expiry'):
+        read_openhab_projection(reseal(p),now=p['evaluated_at'])
+
+
+def test_expired_withheld_advice_keeps_both_original_references():
+    from datetime import timedelta
+    from household.state_fields import clock
+    p=original();early=(clock(p['published_at'])+timedelta(minutes=1)).isoformat()
+    p['advice_available']=False;p['advice']=None;p['advice_valid_until']=early
+    p['evaluated_at']=early
+    result=read_openhab_projection(reseal(p),now=early)
+    assert result['storage_available'] and not result['advice_available']
+    assert result['projection']['advisory_id']==p['advisory_id']
+    assert result['projection']['advice_valid_until']==early
+
+
+def test_absent_advice_has_neither_identity_nor_expiry():
+    p=original();p.update(advice_available=False,advice=None,advisory_id=None,advice_valid_until=None)
+    result=read_openhab_projection(reseal(p),now=p['evaluated_at'])
+    assert result['storage_available'] and not result['advice_available']

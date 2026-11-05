@@ -3438,3 +3438,15 @@ records numeric-prefix parsing, missing local freshness validation and DC-bus
 energy semantics. Generic analyzer unknowns remain unchanged; loaded runtime,
 consumer migration and all-source inventory completeness remain open.
 See `docs/operations/household-state-native-quantity-review-20261105.md`.
+
+
+## Projection parent custody and S19 integration checks
+
+- [x] Reject a withheld advice envelope that loses either its original advisory identity or expiry, while preserving paired expired advice references and independently available storage.
+- [x] Verify the six named S19 projection invariants through source checks and real disposable committed-state/delivery/transport/reader integration, without claiming live consumer migration or production activation.
+
+45 affected checks pass; initial two orphan-reference failures are retained.
+See the November 5 source-qualification section of
+`docs/operations/household-state-projection-rollout-20261101.md`.
+This closes the two scoped source tasks only; production selection and full
+consumer migration/retirement remain open.

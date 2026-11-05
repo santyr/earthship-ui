@@ -32,7 +32,7 @@ def test_v2_projection_includes_initial_low_without_mutating_forecast():
     assert projection['projection_id']==identity({k:v for k,v in projection.items() if k!='projection_id'})
     assert state==before
 
-def test_v2_expired_product_is_unavailable_without_forecast_evaluation(monkeypatch):
+def test_expired_projection_unavailable(monkeypatch):
     import household.forecast_graph as graph
     monkeypatch.setattr(graph,'evaluate_forecast_products',lambda **kw:(_ for _ in ()).throw(AssertionError('projection called model')))
     state=forecast_state();projection=openhab_projection(state,now=state['forecast']['valid_until'],version=2)
@@ -92,3 +92,65 @@ def test_projection_ids_match():
     assert projection['scenario_id']==bundle['scenario_id']==storage['scenario_id']
     assert projection['product_id']==storage['product_id']
     assert projection['issued_at']==bundle['origin'] and projection['valid_until']==bundle['valid_until']
+
+
+def delivered_forecast(tmp_path,monkeypatch):
+    """Real committed-state/delivery/transport path, with a disposable REST peer."""
+    import json
+    from household.state_publication import publish_household_state
+    from household.state_projection_delivery import deliver_openhab_projection,ITEM
+    from household.state_projection_transport import ProjectionTransport
+    from openhab_runtime_io import ReadBudget
+    state=forecast_state()
+    publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None)
+    values={'BMS_SOC':'17 %','DCData_Current':'-4 A','Predicted_Low_SOC':'88'};calls=[]
+    transport=ProjectionTransport(base='http://127.0.0.1:8080/rest',token_reader=lambda:'fixture',
+        budget=ReadBudget(10,max_requests=4))
+    def request(path,**kwargs):
+        method=kwargs.get('method','GET');calls.append((method,path))
+        if path=='/items/'+ITEM:
+            return json.dumps(dict(name=ITEM,type='String',editable=False,tags=['household-state'])).encode()
+        if path=='/links':return b'[]'
+        assert path=='/items/'+ITEM+'/state'
+        if method=='PUT':values[ITEM]=kwargs['raw'];return b''
+        assert method=='GET';return values[ITEM].encode()
+    monkeypatch.setattr(transport,'_request',request)
+    transport.preflight(before_request=lambda:None)
+    result=deliver_openhab_projection(tmp_path,
+        update_state=lambda item,raw:transport.put(item,raw,before_request=lambda:None),
+        read_state=lambda item:transport.read_state(item,before_request=lambda:None),
+        clock_now=lambda:state['published_at'],guard=lambda:None)
+    assert result['status']=='confirmed' and result['readback_verified']
+    return state,values,calls,transport
+
+
+def test_scalar_updates_not_atomic_decision(tmp_path,monkeypatch):
+    from household.state_projection_reader import read_openhab_projection
+    from household.state_projection_delivery import ITEM
+    state,values,_,_=delivered_forecast(tmp_path,monkeypatch)
+    raw=values[ITEM];fresh=read_openhab_projection(raw,now=state['published_at'])
+    values['Predicted_Low_SOC']='1'
+    assert read_openhab_projection(values[ITEM],now=state['published_at'])==fresh
+    values['Predicted_Low_SOC']='99'
+    stalled=read_openhab_projection(values[ITEM],now=state['forecast']['valid_until'])
+    assert not stalled['available'] and not stalled['storage_available']
+    assert values[ITEM]==raw
+
+
+def test_forecast_does_not_overwrite_measured_item(tmp_path,monkeypatch):
+    from household.state_projection_delivery import ITEM
+    _,values,calls,_=delivered_forecast(tmp_path,monkeypatch)
+    assert values['BMS_SOC']=='17 %' and values['DCData_Current']=='-4 A'
+    assert [path for method,path in calls if method=='PUT']==['/items/'+ITEM+'/state']
+
+
+def test_no_new_owner_permissions(tmp_path,monkeypatch):
+    import pytest
+    from household.state_projection_delivery import ITEM
+    _,_,calls,transport=delivered_forecast(tmp_path,monkeypatch);before=list(calls)
+    for item in ('BMS_SOC','OverrideSwitch','SouthOutlet_Outlet1_Switch'):
+        with pytest.raises(ValueError):transport.put(item,'ON',before_request=lambda:None)
+        with pytest.raises(ValueError):transport.read_state(item,before_request=lambda:None)
+    assert calls==before
+    assert calls==[('GET','/items/'+ITEM),('GET','/links'),
+        ('PUT','/items/'+ITEM+'/state'),('GET','/items/'+ITEM+'/state')]

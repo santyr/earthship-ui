@@ -38,6 +38,8 @@ def read_openhab_projection(raw,*,now):
             raise ValueError('source-bound storage minimum required')
     elif any(p[k] is not None for k in ('product_id','minimum_soc_pct','minimum_at')):
         raise ValueError('unavailable storage is not zero')
+    if (p['advisory_id'] is None)!=(p['advice_valid_until'] is None):
+        raise ValueError('original advice identity and expiry must remain paired')
     advice=p['advice']
     if p['advice_available']:
         if (not isinstance(advice,dict) or set(advice)!=ADVICE_FIELDS or advice['schema']!='earthship-household-advisory/v1' or
