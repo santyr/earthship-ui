@@ -3561,3 +3561,9 @@ No production source, archive, device or service changed.
 - [x] Qualify capture-to-claim-to-existing-worker publication, lock and metadata races, quota/expiry/custody refusals, interrupted lifecycle boundaries and launcher outcomes; leave coupled cadence, installed scheduling, immutable compatible releases and production activation open.
 
 - [x] Qualify committed capture-only readiness with actual read-only sources and private unpublished state, then exact claim/publication/acknowledgement in a separate admitted audit with reacquisition forbidden and an explicitly injected production-launch boundary; retain original-expiry/latency evidence and unchanged dated production reads without claiming installed cadence.
+
+## Observation release closure
+
+- [ ] Measure the complete committed observation source archive against the current selected native stage, preserve all protected/native model hashes and establish a finite source-count bound with actual closure size/byte evidence and boundary tests.
+- [ ] Stage the complete immutable source with the original selected model/configuration/receipt and preserved historical dispatch references without installing or selecting it; qualify its actual source closure and declared runtime descriptors separately from live activation.
+- [ ] Cold-qualify observation lifecycle, exact recovery and original worker behavior from the staged package with all source hashes rechecked; leave compatible rollback, paired operational selection, coupled cadence and full original acceptance gates open.

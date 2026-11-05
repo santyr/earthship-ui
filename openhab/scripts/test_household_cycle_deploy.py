@@ -82,6 +82,28 @@ def test_stage_preserves_core_and_registry_layout_with_private_configuration(tmp
     assert '/sources/openhab/scripts/household_cycle.py' in dropin
     assert '--code-revision '+args['code_revision'] in dropin
 
+
+@pytest.mark.parametrize('count',[616,640,641])
+def test_complete_source_count_boundary_keeps_original_model_checks(tmp_path,count):
+    args,files=active_fixture(tmp_path)
+    baseline=api().stage_deployment(**args)
+    original=api().verify_stage(args['stage'])
+    current=len(original['source_manifest'])
+    assert current<count
+    for i in range(count-current):write(args['repo_root']/f'openhab/scripts/retained_extension_{i:04d}.py',b'# bounded source closure\n',0o644)
+    for command in (['add','.'],['-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','source closure']):
+        subprocess.run(['git','-C',str(args['repo_root']),*command],check=True,capture_output=True)
+    revision=subprocess.check_output(['git','-C',str(args['repo_root']),'rev-parse','HEAD'],text=True).strip()
+    args={**args,'stage':tmp_path/'expanded-stage','code_revision':revision}
+    if count>api().MAX_STAGED_SOURCES:
+        with pytest.raises(ValueError,match='bounded complete committed source set'):api().stage_deployment(**args)
+        assert not args['stage'].exists()
+    else:
+        result=api().stage_deployment(**args);staged=api().verify_stage(args['stage'])
+        assert result['source_count']==count==len(staged['source_manifest'])
+        assert staged['protected_runtime_sources']==original['protected_runtime_sources']
+        assert staged['native_runtime_sources']==original['native_runtime_sources']
+
 def test_stage_binds_optional_source_intake_without_changing_model_configuration(tmp_path):
     from household_cycle_sources import load_cycle_settings
     args,_=active_fixture(tmp_path);original=args['forecast_config'].read_bytes()
@@ -309,8 +331,8 @@ def test_600_source_package_retains_all_original_checks_at_the_bound(tmp_path):
     with pytest.raises(ValueError):api().verify_stage(args['stage'])
 
 
-def test_more_than_600_sources_refuses_before_staging(tmp_path):
-    args,_=active_fixture(tmp_path);pad_committed_sources(args,601)
+def test_more_than_supported_source_bound_refuses_before_staging(tmp_path):
+    args,_=active_fixture(tmp_path);pad_committed_sources(args,api().MAX_STAGED_SOURCES+1)
     with pytest.raises(ValueError,match='bounded complete committed source'):api().stage_deployment(**args)
     assert not args['stage'].exists()
 

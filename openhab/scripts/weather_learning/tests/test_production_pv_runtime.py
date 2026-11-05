@@ -43,6 +43,23 @@ def test_profile_model_or_physical_configuration_changes_refuse_before_projectio
  write(path,profile);calibration=Path(profile['model_path']);calibration.write_bytes(calibration.read_bytes()+b'\n')
  with pytest.raises(ValueError):owner.verify()
 
+
+@pytest.mark.parametrize('dependency',[
+ 'household/observation_update.py','household/observation_update_storage.py',
+ 'household/observation_originals.py','household/observation_worker.py',
+ 'household/observation_capture.py','household/observation_request.py',
+ 'household/observation_ready.py','household/observation_dispatch.py',
+ 'household_cycle_sources.py','household_cycle_deadline.py','household/energy_configuration_capture.py'])
+def test_selected_profile_refuses_changed_observation_execution_dependency(owner_files,monkeypatch,dependency):
+ owner,path,profile,model=owner_files;module=api();original=module._read
+ profile_bytes=path.read_bytes();model_bytes=Path(profile['model_path']).read_bytes()
+ def changed(path,maximum,*,source=False):
+  raw=original(path,maximum,source=source)
+  return raw+b'\n# changed observation dependency\n' if source and path==module.ROOT/'openhab/scripts'/dependency else raw
+ monkeypatch.setattr(module,'_read',changed)
+ with pytest.raises(ValueError):owner.verify()
+ assert path.read_bytes()==profile_bytes and Path(profile['model_path']).read_bytes()==model_bytes
+
 def test_expiry_before_publication_refuses_stale_compilation_without_clock_renewal(owner_files):
  owner,_,_,model=owner_files
  from weather_learning.production_pv import load_calibration
