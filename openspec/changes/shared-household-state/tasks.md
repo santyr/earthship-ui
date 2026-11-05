@@ -3520,3 +3520,10 @@ snapshot continuations; mismatch/quota/native-order failures leave the old point
 See `docs/operations/household-state-observation-publication-20261105.md`.
 Fast-observation scheduling must still preserve a common forecast opportunity
 when the current physical frame has advanced; no production source is activated.
+
+Actual retained-receipt qualification additionally verifies marker-before-pointer,
+unchanged custody on a second isolated state publication, exact original native
+clocks/references and flat/paged catalog identity. All nine physical fields remain
+unavailable at the actual later clock. The actual older packaged reader accepts
+the public body read-only; old writer/archive rollback remains unqualified.
+No production source, archive, device or service changed.

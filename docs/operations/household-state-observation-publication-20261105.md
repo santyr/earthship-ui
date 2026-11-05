@@ -77,3 +77,29 @@ account for its bucket. The prepared monitoring-only candidate and rollback stay
 unchanged and must not be reused as an observation-feature rollback package.
 Complete capacity/lifetime, rollout, natural-operation and full-plan gates remain
 open, including S02/S03/S05/S20/S22.
+
+
+## Actual retained-receipt probe and older reader
+
+Signed source `1932de0006ddb64391cd297d02fadd54b502b54e` completed a private
+publication at `2026-11-05T02:16:27.070094+00:00` using the previously retained
+real PowerSnapshot receipt. A synthetic empty baseline supplies the isolated
+current pointer; no production state is copied or replaced. This is a source-only
+probe with explicit empty history and withheld advice, not a fresh telemetry
+collector or a qualified operational consume.
+
+The actual marker is present while the prior disposable pointer remains selected.
+The new source state then commits and a second ordinary state publication inherits
+its marker without a new retention argument. Marker bytes and mtime are identical;
+the source's original native clocks, digests and epochs also remain identical.
+All nine physical fields are unavailable at this later clock. No TTL was renewed.
+Flat/paged catalog identity agrees and protected planning keeps every original.
+`ACTUAL_PUBLICATION_PROBE.json` retains identities and scope separately from tests.
+
+A new interpreter using the actual older immutable packaged publication,
+contract and field modules accepts the exact new public state body. Module paths
+and byte hashes are retained in `OLD_READER_STRUCTURAL.json`. This proves only
+read-only structural compatibility; it does not qualify the old writer, its
+archive accounting, full binary/source environment, rollback or production
+selection. Those flags remain explicitly false. The source/controller/history/
+advice and storage-aware rollout boundaries above remain mandatory.
