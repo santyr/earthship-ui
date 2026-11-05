@@ -426,3 +426,19 @@ frozen original input separately from the latest physical frame, with explicit
 signal/recovery and current-pointer binding tests before installation. Existing
 monitoring-only forward/rollback packages do not implement the new storage
 contract; observation rollout needs its own compatible reader/writer/custody pair.
+
+
+## Captured forecast with newer committed observations
+
+A completed forecast capture retains its frozen model inputs when a newer
+physical frame already has verified observation-original custody. Validate that
+custody before using the current frame and history as the exact publication
+predecessor; numerical qualification and computation still consume only the
+captured originals. Do not record the older capture as new current history.
+Captured recovery may start against this newer predecessor. Prepared recovery
+requires its exact recorded predecessor; unknown preparing work is never
+recomputed. Already-selected candidates can be confirmed after an observation
+advance without numerical reruns. An advance during computation still fails
+publication CAS and remains an explicit integration gate, not a result rebase.
+This source behavior grants no readiness producer, source authority, new resource
+limits, installation or natural-runtime qualification.

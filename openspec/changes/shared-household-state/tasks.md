@@ -3527,3 +3527,8 @@ clocks/references and flat/paged catalog identity. All nine physical fields rema
 unavailable at the actual later clock. The actual older packaged reader accepts
 the public body read-only; old writer/archive rollback remains unqualified.
 No production source, archive, device or service changed.
+
+## Captured forecast with newer committed observations
+
+- [x] Preserve a completed original forecast capture when a newer snapshot has verified observation-original custody, retaining current facts as the exact publication predecessor while qualifying/consuming only the frozen original model inputs.
+- [x] Verify distinct current/original SoC, captured/preparing/prepared recovery, already-selected reuse, missing/unbound capture refusal and in-flight predecessor-race refusal with no numerical recomputation; keep original source/deadline guards and production selection unchanged.

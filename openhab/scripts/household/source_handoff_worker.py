@@ -1075,13 +1075,21 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     if clock(now)>=clock(document['sources']['captured_at'])+timedelta(seconds=85):return None
     previous=read_current(shared_state_store)
     physical_at=clock(document['sources']['power_receipt']['snapshot']['as_of'])
-    recovering=False
+    recovering=False;retaining_current=False
     if previous is not None and clock(previous['snapshot']['as_of'])>=physical_at:
         if preparation is None:return None
         from .forecast_opportunity import read_for_input
         checkpoint=read_for_input(shared_state_store,document)
         if checkpoint is None:return None
-        if previous['snapshot']['operating_context'].get('original_snapshot_id')!=document['sources']['power_receipt']['snapshot']['snapshot_id']:return None
+        same_source=previous['snapshot']['operating_context'].get('original_snapshot_id')==document['sources']['power_receipt']['snapshot']['snapshot_id']
+        newer_observation=(clock(previous['snapshot']['as_of'])>physical_at and
+            previous['component_status'].get('observation_original')==dict(available=True,reason=None))
+        if not same_source and not newer_observation:return None
+        if newer_observation:
+            from .observation_originals import read_snapshot_original
+            _,observed=read_snapshot_original(shared_state_store,previous['snapshot']['snapshot_id'],guard=guard)
+            if observed.to_dict()['snapshot']!=previous['snapshot']:
+                raise ValueError('current observation snapshot differs from its original')
         _,record,_=checkpoint
         if record['phase']=='prepared' and previous['forecast'] is not None and previous['forecast']['bundle_id']==record['candidate_bundle_id']:
             from .forecast_originals import read_original
@@ -1093,8 +1101,14 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                 forecast_bundle_id=previous['forecast']['bundle_id'],production_states_written=False,forecast_reissued=False,
                 models_executed=False,automatic_actuation=False,shared_state=dict(status='already_published',state_id=previous['state_id'],source_only=False,
                     **_advice_confirmation_status(shared_state_store,previous),**_root_confirmation_status(shared_state_store,previous,guard=guard)))
-        if record['physical_state_id'] is not None and record['physical_state_id']!=previous['state_id']:return None
-        recovering=True
+        if record['phase']=='captured' and newer_observation:
+            # The original input is still untouched. Use the already committed
+            # newer facts as publication predecessor, never as model inputs.
+            if previous['forecast'] is not None and clock(previous['forecast']['origin'])>=clock(document['sources']['issue']):return None
+            retaining_current=True
+        else:
+            if record['physical_state_id'] is not None and record['physical_state_id']!=previous['state_id']:return None
+            recovering=True
     capture_status=None;captured=None
     if capture_inputs is not None:
         try:
@@ -1133,14 +1147,14 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     now=clock_now().isoformat()  # Decoding time cannot keep an expired field or bundle fresh.
     snapshot=source_snapshot(document,runtime_manifest=runtime,code_revision=producer_revision,now=now,original_replay=original_replay)
     history={};history_failed=False
-    if history_store is not None and not recovering:
+    if history_store is not None and not recovering and not retaining_current:
         from .state_history import HistoryStore
         from .action_history import record_snapshot_facts
         try:
             history=record_snapshot_facts(snapshot.to_dict(),store=HistoryStore(history_store),available_at=now,guard=check,
                 original_snapshot=document['sources']['power_receipt']['snapshot'])['references']
         except (OSError,ValueError):history_failed=True
-    if recovering:
+    if recovering or retaining_current:
         state=previous;forecast=state['forecast'];history=state['history']
         # Recovery may follow a pointer commit whose marker write failed. Only
         # the still-selected root can be confirmed, using the actual owner clock.
@@ -1172,9 +1186,9 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
             confirm_publication=True,clock_now=clock_now,
             advice_context=advice_context if state['advisories'] is not None else None,
             advice_baseline_enabled=False if preparation is None else preparation.baseline_advice,advice_forecast_snapshot=advice_snapshot)
-    result=dict(status='source_state_already_published' if recovering else 'source_state_published',state_id=state['state_id'],
+    result=dict(status='source_state_retained_for_forecast' if retaining_current else 'source_state_already_published' if recovering else 'source_state_published',state_id=state['state_id'],
         handoff_id=document['handoff_id'],forecast_bundle_id=None if forecast is None else forecast['bundle_id'],
-        production_states_written=not recovering,history_available=not history_failed and bool(history),
+        production_states_written=not (recovering or retaining_current),history_available=not history_failed and bool(history),
         forecast_reissued=False,models_executed=False,automatic_actuation=False)
     result['shared_state']=dict(status='published',state_id=state['state_id'],source_only=True,
         **_advice_confirmation_status(shared_state_store,state),
