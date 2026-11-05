@@ -3495,3 +3495,16 @@ At its actual later clock all nine physical fields remained unavailable; no TTL
 was refreshed. Exact old forecast preservation and stable source/pointer checks
 pass. This is diagnostic source evidence only, without a fresh source feed,
 executing-runtime qualification, production history/advice or publication.
+
+## Observation-update archive custody
+
+- [x] Retain/read exact observation-update capsules through existing shared blob storage, publication exclusion and aggregate byte/object/disk bounds; return identified actual-clock custody receipts without pointer/readiness/source-selection changes.
+- [x] Register self-contained observation capsule dependencies in the archive catalog, preserve unknown lifetimes, and qualify ordinary quota/custody refusals, real interrupted-process recovery, flat/paged/segmented compatibility and exact actual-capsule cold readback in disposable archives.
+
+166 affected checks pass; the 36-check custody suite also verifies the new
+capsule itself through segmented catalog capture/reassembly. Actual private
+capsule retention adds exactly 24,926 bytes, preserves the disposable pointer,
+and has exact separate-process readback. No production archive or pointer changes.
+See `docs/operations/household-state-observation-custody-20261105.md`.
+State-to-capsule publication binding, current source/decoder selection, history,
+advice, readiness/recovery and natural fast observation integration remain open.

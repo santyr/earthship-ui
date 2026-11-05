@@ -145,6 +145,13 @@ def _summary(bucket,v,stem):
                     runtime=conditioning['admission']['runtime_manifest']
                 external.extend(('thermal_conditioning_original',ref['sha256']) for ref in refs)
                 external.extend(('thermal_conditioning_runtime',pin) for pin in runtime.values())
+        elif retained.get('schema')=='earthship-prepared-observation-update/v1':
+            from .observation_update import PreparedObservationUpdate
+            update=PreparedObservationUpdate(raw).to_dict()
+            previous=update['expected_previous_state_id']
+            if previous is not None:historical.append('objects/'+previous+'.json')
+            external.append(('producer_revision',update['producer_revision']))
+            external.extend(('observation_decoder_runtime',pin) for pin in update['power_receipt']['runtime_manifest'].values())
         elif retained.get('schema')=='earthship-forecast-opportunity/v1':
             from .forecast_opportunity import validate
             record=validate(retained);dep('weather-blobs',record['input_retention']['blob_sha256'])

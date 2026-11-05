@@ -391,3 +391,17 @@ The capsule binds expected predecessor but grants no current source or writer
 authority. Its shared archive retention/dependencies, readiness claim, admission,
 sole-owner consume/recovery and paired release remain required integration work.
 Do not extend original TTL or reissue a forecast to cover snapshot cadence gaps.
+
+
+## Observation-update shared custody
+
+Retain prepared observation originals using the existing shared lossless blob
+format, common publication lock and unchanged aggregate quota/object/disk bounds.
+Identified receipts bind original content, update, file signature and actual
+retention time; a later custody receipt cannot renew native freshness. Decode
+and replay actual bytes on reads, with final custody checks after caller guards.
+Register embedded originals and external decoder/producer requirements in the
+catalog, preserving expected predecessors as historical identities and unknown
+lifetimes. State-to-original publication binding remains a required next layer:
+standalone retention cannot expose a new state or qualify current source/lease,
+history/advice, signal claiming, natural operation or collection authority.
