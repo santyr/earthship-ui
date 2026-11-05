@@ -1,5 +1,27 @@
 # Design
 
+## Observation inheritance in the native controller
+
+Capture only the complete installed observation definitions of the pinned
+previous native family before reserving a training handoff. Reconstruct exact
+unit bytes from its family and original delivery options, retain a separate
+private capsule, and preserve the original family/installed files. An empty
+namespace also requires absent links and no residual loaded units; ambiguous,
+partial or changed definitions refuse rather than becoming an absent schedule.
+
+Carry explicit previous ownership into the existing reservation. Reconstruct the
+successor with the same advice/projection/history choices and bind both schedule
+references/native selections in a versioned private transition. The existing
+activation caller must supply the selected schedule to quiesce and both schedules
+to v5 preparation. Original inactive-installation and external recovery guards
+remain mandatory. Capture does not install, enable, promote or command equipment.
+
+Retain old retry checkpoints unchanged; new schedule-aware checkpoints additionally
+pin the transition and validate its underlying sources before and after derived
+assembly. A retry cannot replace the original installed schedule or expand the
+allowed source-change/refit authority. Source tests, cold packages, effective
+manager operation and natural scheduled migration remain separate evidence.
+
 ## Optional observation schedule packaging
 
 Extend the existing native-family packager with an explicitly requested, separate

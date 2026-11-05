@@ -183,25 +183,31 @@ def _verify_effective_observation_schedule(reference,family,root,*,guard):
     for name in family_api.OBSERVATION_FILES.values():
         guard();state=_effective_state(name);raw=deploy._bytes(folder/name,private=True)
         if deploy._bytes(root/name,private=True)!=raw:raise ValueError('installed observation bytes differ')
-        if state.get('LoadState')!='loaded' or state.get('FragmentPath')!=str(root/name) or state.get('DropInPaths',''):
-            raise ValueError('effective observation fragment differs')
-        if name.endswith('.service'):
-            expected={**deploy.EFFECTIVE_LIMITS,'TimeoutStartUSec':'1min 45s','TimeoutStopUSec':'15s','Restart':'no'}
-            if any(state.get(k)!=v for k,v in expected.items()) or not _observation_entry_matches(state,raw):
-                raise ValueError('effective observation service command or limits differ')
-        elif name.endswith('.timer'):
-            if (state.get('TimersCalendar')!=['*-*-* *:*:00,30 UTC'] or state.get('AccuracyUSec')!='1s' or
-                    state.get('RandomizedDelayUSec')!='0' or state.get('Persistent')!='no' or
-                    state.get('Unit')!='household-observation-capture.service'):
-                raise ValueError('effective observation capture calendar differs')
-        else:
-            expected=[line.split('=',1)[1] for line in raw.decode().splitlines() if line.startswith('PathExists=')]
-            if (len(expected)!=1 or state.get('Paths')!=expected[0]+' (PathExists)' or
-                    state.get('Unit')!='household-observation-delivery.service'):
-                raise ValueError('effective observation readiness path differs')
+        _verify_observation_definition(state,name,root,raw)
     guard()
     if value!=family_api.verify_observation_schedule(folder,guard=guard):raise ValueError('observation schedule changed during effective verification')
     return dict(status='observation_effective_schedule_verified',triggers_inactive=True,services_inactive=True,automatic_actuation=False)
+
+
+def _verify_observation_definition(state,name,root,raw):
+    """Pure definition checks shared by active capture and inactive readback."""
+    if name not in family_api.OBSERVATION_FILES.values():raise ValueError("fixed observation unit required")
+    if state.get('LoadState')!='loaded' or state.get('FragmentPath')!=str(root/name) or state.get('DropInPaths',''):
+        raise ValueError('effective observation fragment differs')
+    if name.endswith('.service'):
+        expected={**deploy.EFFECTIVE_LIMITS,'TimeoutStartUSec':'1min 45s','TimeoutStopUSec':'15s','Restart':'no'}
+        if any(state.get(k)!=v for k,v in expected.items()) or not _observation_entry_matches(state,raw):
+            raise ValueError('effective observation service command or limits differ')
+    elif name.endswith('.timer'):
+        if (state.get('TimersCalendar')!=['*-*-* *:*:00,30 UTC'] or state.get('AccuracyUSec')!='1s' or
+                state.get('RandomizedDelayUSec')!='0' or state.get('Persistent')!='no' or
+                state.get('Unit')!='household-observation-capture.service'):
+            raise ValueError('effective observation capture calendar differs')
+    else:
+        expected=[line.split('=',1)[1] for line in raw.decode().splitlines() if line.startswith('PathExists=')]
+        if (len(expected)!=1 or state.get('Paths')!=expected[0]+' (PathExists)' or
+                state.get('Unit')!='household-observation-delivery.service'):
+            raise ValueError('effective observation readiness path differs')
 
 
 def _observation_entry_matches(state,raw):

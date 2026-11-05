@@ -371,6 +371,9 @@ def retained_retry_case(tmp_path,monkeypatch):
         return dict(path=str(output),sha256=sha256(output.read_bytes()).hexdigest())
     monkeypatch.setattr(family,'prepare_score_dispatch',dispatch)
     monkeypatch.setattr(family,'prepare',lambda *args,**kwargs:kwargs['guard']())
+    # This fixture doubles installed-manager discovery along with Reservation;
+    # real definition capture/refusal has separate observation-training cases.
+    monkeypatch.setattr('household_native_observation_training.capture_installed_schedule',lambda *args,**kwargs:None)
     monkeypatch.setattr(training,'selected_family_interpreter',lambda *args,**kwargs:{'path':'/private/python3.12','sha256':'f'*64})
     owners=[]
     class Reservation:

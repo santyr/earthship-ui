@@ -3731,3 +3731,17 @@ Controller/retraining inheritance, approved coupled descriptors, compatible
 rollback, actual paired owner lifecycle/latency, live cloud/daylight icons and
 all wider acceptance requirements remain open. No service/selector was changed.
 See `docs/operations/household-state-astro-observation-package-20261105.md`.
+
+## Native controller observation inheritance
+
+- [x] Capture and retain only a complete reconstructible installed observation schedule for the pinned previous native family, verify original definitions/effective properties/links with no lifecycle mutation, and preserve ordinary empty-namespace behavior while refusing partial or foreign state.
+- [x] Carry original schedule ownership/options through native successor construction, the existing reservation/quiesce/v5 activation path and versioned retained-retry custody; preserve inactive-installation gates, original source/model/history/retry limits and operator-change refusals.
+- [x] Qualify actual activation-caller propagation, schedule/reservation mismatch, concurrent retry-scope change and all affected native/observation regressions; separately observe the actual empty installed namespace without creating a reservation or claiming natural schedule migration.
+
+405 distinct source/fixture cases pass with final source bytes rechecked. The
+read-only real namespace observation confirms the current ordinary absence case.
+The new controller revision is not cold-packaged, installed or naturally used;
+the older immutable 618-source package remains unchanged. Complete fresh source
+closure, reviewed coupled descriptors, compatible rollback, real owner/latency
+and scheduled migration/cadence, live weather icons and every wider plan gate.
+See `docs/operations/household-state-observation-training-20261105.md`.
