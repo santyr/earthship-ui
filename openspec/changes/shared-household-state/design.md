@@ -507,3 +507,22 @@ before numerical imports. No installed scheduler, startup permission, coupled
 cadence, compatible release closure or activation follows from these source
 changes. Long forecast holds and strict predecessor refusals remain explicit
 coupled-operation gates.
+
+## Observation-compatible publication ownership handoff
+
+Public snapshot parsing alone cannot qualify an older writer: its publication
+can drop the observation-original declaration and omit marker/control files from
+the shared archive quota. Native handoff preparation and readback must preserve
+the existing shared store. Require observation-compatible publication sources
+when the preceding stage already contains the observation producer, even before
+its first write, or when the archive has observation marker/control namespaces
+or a current observation declaration. Interrupted metadata and broken links do
+not make an older writer admissible.
+
+Recognize only the exact component source closure currently qualified by the
+executing implementation; compare it against the already verified target stage
+manifest. Module presence alone is insufficient, and a different closure needs
+separate compatibility qualification. This source check grants no model review,
+source selection, original clock renewal, collection authority or live rollback
+acceptance. The existing full stage/model/family, historical dispatch, paired
+writer and final installation checks remain mandatory.

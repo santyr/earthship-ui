@@ -3585,3 +3585,14 @@ eight original model/admission pairs, ten unchanged original gate files and all
 Private pending-review descriptors are correctly refused by the actual weather
 owner; original approval is not transferred to new bytes. Full runtime review,
 combined descriptors, compatible rollback and all operational gates remain open.
+
+- [x] Prevent native handoff preparation/readback from selecting an observation-incompatible component writer or redirecting the existing shared store; qualify the gate against disposable lifecycle tests and actual retained source packages, without claiming a fully qualified rollback release.
+
+65 source/fixture checks pass. The actual 588-source old writer reads a new
+synthetic observation state but drops its custody declaration on continuation
+and omits its marker from archive accounting; the new gate refuses that target
+and accepts the complete 616-source writer closure. All source hashes and prior
+immutable private state bytes are rechecked. No live shared store or unit was
+changed. The existing immutable package is unchanged; fresh packaging and the
+full rollback/descriptor/operational gates remain open. See
+`docs/operations/household-state-observation-storage-rollback-20261105.md`.

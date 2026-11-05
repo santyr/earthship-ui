@@ -151,3 +151,7 @@ selection, startup/launcher qualification, coupled observation/forecast cadence,
 actual consumer continuity and all full-plan acceptance gates remain open. An
 older monitoring package/rollback is not observation-storage compatible merely
 because it uses the same native fitted model.
+
+The subsequent source-only handoff correction and executed negative old-writer
+probe are recorded in `household-state-observation-storage-rollback-20261105.md`.
+They do not modify this immutable package or qualify a complete rollback release.

@@ -14,6 +14,40 @@ FILES={'forecast':'forecast.conf','score':'score.conf','score_timer':'score-time
        'preparer_service':'thermal-native-geometry-prepare.service','preparer_timer':'thermal-native-geometry-prepare.timer'}
 
 
+def _require_shared_storage_compatibility(selected,previous,record,previous_record,*,guard):
+    """Refuse an unqualified writer downgrade after observation custody enters.
+
+    Stage/family verification belongs to the caller. This recognizes only the
+    exact currently executing component closure, not a filename capability or
+    numerical/model approval. A different compatible closure needs its own
+    qualification before it can be admitted here.
+    """
+    guard()
+    store=selected.get('shared_state_store')
+    old_store=None if previous is None else previous.get('shared_state_store')
+    if old_store is not None and store!=old_store:
+        raise ValueError('handoff must preserve the existing shared publication store')
+    if store is None:return
+    root=deploy._path(store)
+    marker='openhab/scripts/household/observation_originals.py'
+    required=previous_record is not None and marker in previous_record['source_manifest']
+    # Presence is conservative, including an empty directory or a broken link.
+    # Never parse or repair pending metadata to make a downgrade admissible.
+    for name in ('observation-originals','observation-capture-ready.json','observation-capture-request.json'):
+        path=root/name
+        required=required or path.exists() or path.is_symlink()
+    if not required and (root/'current.json').exists():
+        from household.state_publication import read_current
+        state=read_current(root)
+        required=state is not None and 'observation_original' in state['component_status']
+    if required:
+        from weather_learning.production_pv_runtime import runtime_manifest
+        expected=runtime_manifest()
+        if any(record['source_manifest'].get(name)!=pin for name,pin in expected.items()):
+            raise ValueError('observation storage requires a qualified compatible component writer')
+    guard()
+
+
 def _unit_definition(path):
     raw=deploy._systemctl('show',path.name,'--property=FragmentPath','--property=DropInPaths')
     return dict(row.split('=',1) for row in raw.splitlines() if '=' in row)
@@ -111,6 +145,8 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
         if path==stage:return deploy.verify_stage(path,**({'expected_deployment_sha256':selected['deployment_sha256']} if serving else {}))
         return deploy.verify_handoff_baseline(path)
     records=[stage_record(path) for path in (stage,forecast,score)]
+    _require_shared_storage_compatibility(selected,old_selected,records[0],
+        records[1] if upgrade else None,guard=guard)
     if serving:
         from household_forecast_score import read_score_dispatch
         dispatch=read_score_dispatch(stage,deployment_sha256=selected['deployment_sha256'],guard=guard)
