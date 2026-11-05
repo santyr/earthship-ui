@@ -405,3 +405,24 @@ catalog, preserving expected predecessors as historical identities and unknown
 lifetimes. State-to-original publication binding remains a required next layer:
 standalone retention cannot expose a new state or qualify current source/lease,
 history/advice, signal claiming, natural operation or collection authority.
+
+
+## Observation-original publication dependency
+
+Keep the public snapshot/context schema intact. An explicit existing-shape
+component-status declaration requires a private marker keyed by snapshot ID,
+linking to its retained observation capsule. The sole publisher verifies exact
+snapshot/retention availability, predecessor/producer and native ordering under
+its common lock, reserves marker bytes/objects/disk, and retains/rechecks custody
+before pointer exposure. Unchanged-snapshot continuations inherit the dependency
+and reuse immutable marker bytes, even when a later writer revision publishes a
+forecast/advice update. Catalog edges preserve state -> marker -> original; no
+lifetime or collection qualification follows.
+
+Current-source/decoder/configuration guards and actual advice/history remain
+owner responsibilities. Fast observation admission must not discard a common
+forecast capture merely because the physical snapshot advanced. Preserve its
+frozen original input separately from the latest physical frame, with explicit
+signal/recovery and current-pointer binding tests before installation. Existing
+monitoring-only forward/rollback packages do not implement the new storage
+contract; observation rollout needs its own compatible reader/writer/custody pair.

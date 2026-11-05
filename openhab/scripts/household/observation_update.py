@@ -108,3 +108,50 @@ def replay_observation_update(update, *, runtime_manifest, expected_previous_sta
             or value['expected_previous_state_id'] != expected_previous_state_id):
         raise ValueError('original observation runtime or preceding state differs')
     return checked
+
+
+def validate_observation_advance(update, *, previous_state, now):
+    """Check original predecessor and native ordering, without acquiring a lease."""
+    from .state_contracts import validate_household_state
+    if not isinstance(update, PreparedObservationUpdate):
+        raise ValueError('immutable observation update required')
+    value = update.to_dict()
+    previous = None if previous_state is None else validate_household_state(previous_state, now=now)
+    if value['expected_previous_state_id'] != (None if previous is None else previous['state_id']):
+        raise ValueError('observation update preceding state differs')
+    if clock(value['prepared_at']) > clock(now):
+        raise ValueError('observation preparation unavailable at assembly')
+    snapshot = value['snapshot']
+    if previous is not None:
+        before = previous['snapshot']
+        if any(clock(snapshot[key]) < clock(before[key]) for key in ('as_of', 'known_at')):
+            raise ValueError('older observation snapshot refused')
+        for key in set(before['fields']) & set(snapshot['fields']):
+            old, new = before['fields'][key], snapshot['fields'][key]
+            same_epoch = all(old[name] == new[name] for name in
+                ('source_id', 'source_epoch', 'hardware_epoch', 'mapping_epoch'))
+            if (same_epoch and old['observed_at'] is not None and new['observed_at'] is not None
+                    and clock(new['observed_at']) < clock(old['observed_at'])):
+                raise ValueError('reordered native observation refused')
+    return previous
+
+
+def assemble_observation_state(update, *, previous_state, advisories, history, now):
+    """Prepare a state requiring retained-original custody at publication.
+
+    Caller supplies its separately assessed advice/history and source guards.
+    The previous forecast is retained byte-for-byte, including its original TTL.
+    """
+    from .state_contracts import validate_household_state, seal
+    from .state_publication import assemble_household_state
+    if not isinstance(update, PreparedObservationUpdate):
+        raise ValueError('immutable observation update required')
+    update = PreparedObservationUpdate(update.content); value = update.to_dict()
+    previous = validate_observation_advance(update, previous_state=previous_state, now=now)
+    snapshot = value['snapshot']
+    state = assemble_household_state(snapshot=snapshot,
+        forecast=None if previous is None else previous['forecast'], advisories=advisories,
+        history=history, applicability={}, previous_state=previous, now=now,
+        producer_revision=value['producer_revision'])
+    state['component_status']['observation_original'] = dict(available=True, reason=None)
+    return validate_household_state(seal({k:v for k,v in state.items() if k!='state_id'}, 'state_id'), now=now)

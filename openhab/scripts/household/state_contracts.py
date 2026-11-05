@@ -70,6 +70,9 @@ def validate_household_state(value,*,now):
     if set(v['applicability'])-{'forecast_input_snapshot_id','current_snapshot_id','same_snapshot','products'}:raise ValueError('closed applicability required')
     for section in v['component_status'].values():
         if set(section)!={'available','reason'} or type(section['available']) is not bool:raise ValueError('closed component availability required')
+    if ('observation_original' in v['component_status']
+            and v['component_status']['observation_original']!=dict(available=True,reason=None)):
+        raise ValueError('explicit retained observation original dependency required')
     for name in ('applicability','history','learning_status','component_status'):
         if not isinstance(v[name],dict):raise ValueError('explicit component status required')
     return v

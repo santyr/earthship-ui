@@ -12,7 +12,7 @@ from .state_storage import MAX_OBJECTS,entries,MAX_ARCHIVE_BYTES
 from .state_retention import plan_retention
 from household_observation import _directory,_private_file
 
-BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions')
+BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions','observation-originals')
 MAX_FILE=16*1024**2
 MAX_TOTAL=MAX_ARCHIVE_BYTES
 NAME=re.compile(r'[a-f0-9]{64}\.json')
@@ -58,7 +58,13 @@ def _summary(bucket,v,stem):
                 external.extend(('forecast_parent',pin) for pin in p['parent_ids'] if pin not in embedded)
         a=v['advisories']
         if a and 'retained_baseline_comfort_comparison' in a['reasons']:dep('advice-originals',v['state_id'])
+        if 'observation_original' in v['component_status']:dep('observation-originals',v['snapshot']['snapshot_id'])
         external.append(('producer_revision',v['producer_revision']))
+    elif bucket=='observation-originals':
+        from .observation_originals import validate_marker
+        marker=validate_marker(v)
+        if marker['snapshot_id']!=stem:raise ValueError('observation original filename differs')
+        dep('weather-blobs',marker['retention']['blob_sha256'])
     elif bucket=='weather-originals':
         if schema not in ('earthship-cycle-weather-capsule/v1','earthship-cycle-weather-capsule/v2','earthship-cycle-weather-capsule/v3'):raise ValueError('unsupported weather custody schema')
         _identified(v,'capsule_id')
@@ -198,6 +204,10 @@ def _read_catalog_row(root,path,bucket,*,guard):
         v=loads(raw)
         if not isinstance(v,dict) or canonical(v)!=raw:raise ValueError('canonical archive original required')
         deps,external,historical=_summary(bucket,v,path.stem);schema=v['schema'];state_pin=v.get('state_bytes_sha256')
+        if bucket=='observation-originals':
+            from .observation_originals import read_snapshot_original
+            marker,_=read_snapshot_original(root,v['snapshot_id'],guard=guard)
+            if canonical(marker)!=raw:raise ValueError('observation marker changed during catalog read')
     elif bucket=='root' and path.name=='publication.lock':pass
     elif not re.fullmatch(r'\.(?:pending|interrupted|state)-[a-f0-9]{32}',path.name):raise ValueError('unclassified archive entry refused')
     row=dict(id=identity(dict(path=relative,bytes_sha256=pin)),path=relative,bytes=len(raw),bytes_sha256=pin,

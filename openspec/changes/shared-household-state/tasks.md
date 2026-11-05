@@ -3508,3 +3508,15 @@ and has exact separate-process readback. No production archive or pointer change
 See `docs/operations/household-state-observation-custody-20261105.md`.
 State-to-capsule publication binding, current source/decoder selection, history,
 advice, readiness/recovery and natural fast observation integration remain open.
+
+## Observation-original publication binding
+
+- [x] Bind an observation-derived snapshot to exact retained originals before existing-owner pointer exposure, enforce original availability/predecessor/producer/native ordering and shared quota/disk accounting, and inherit custody across unchanged-snapshot forecast/advice continuations.
+- [x] Qualify missing/mixed/corrupt originals, dropped dependencies, competing preparations and actual pre/post-pointer process exits; preserve as-issued forecasts, public context and default legacy publication behavior without production activation.
+
+271 affected checks pass, including 25 transaction cases and real exits before
+and after durable pointer replacement. Original custody survives unchanged-
+snapshot continuations; mismatch/quota/native-order failures leave the old pointer.
+See `docs/operations/household-state-observation-publication-20261105.md`.
+Fast-observation scheduling must still preserve a common forecast opportunity
+when the current physical frame has advanced; no production source is activated.
