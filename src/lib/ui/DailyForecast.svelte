@@ -170,6 +170,7 @@
   .day-hilo {
     color: #e6edf3;
     font-size: 0.8rem;
+    line-height: 1.05;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     white-space: nowrap;
@@ -188,6 +189,7 @@
     white-space: nowrap;
   }
   .day-wind { display: block; color: #cbd5e1; }
+  .day-meta .range-note { display: inline; margin-left: .2rem; }
 
   .daily-forecast[data-forecast-variant='weather'] .day-meta {
     font-size: 0.66rem;
