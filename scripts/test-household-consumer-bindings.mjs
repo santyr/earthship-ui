@@ -3,6 +3,70 @@ import assert from 'node:assert/strict';
 const analyze=async source=>(await import('./household-consumer-bindings.mjs')).analyzeItemBindings(source,{itemNames:['A','B','C','Outer','Inner','BMS_SOC']});
 const targets=result=>[...new Set(result.operations.map(x=>x.item))].sort();
 
+test('empty closed records retain inactive operations separately from target bindings',async()=>{
+ const r=await analyze(`const P={};for(const [id,policy] of Object.entries(P)){items.getItem(id).state;items.getItem('A').postUpdate('OFF');}`);
+ assert.deepEqual(r.operations,[]);assert.deepEqual(r.unresolved,[]);
+ assert.equal(r.inactiveOperations.length,4);
+ for(const x of r.inactiveOperations){
+  assert.equal(x.proof.reason,'closed_empty_record_iteration');
+  assert.equal(x.proof.recordName,'P');assert.equal(x.proof.iteration,'entries');
+  assert.equal(x.proof.intrinsicRuntimeQualified,false);assert(!('item' in x));
+ }
+ assert.equal(r.targetCodeExecuted,false);
+});
+
+test('empty values loops distinguish body operations from header and following operations',async()=>{
+ const r=await analyze(`const P={};for(const id of Object.values(P)){items.getItem(id);}items.getItem('A');`);
+ assert.deepEqual(targets(r),['A']);assert.equal(r.inactiveOperations.length,1);
+ const header=await analyze(`const P={};for(const id of (items.getItem('B'),Object.values(P))){items.getItem(id);}`);
+ assert.deepEqual(targets(header),['B']);assert.equal(header.inactiveOperations.length,0);assert(header.unresolved.length);
+});
+
+test('empty record proofs refuse mutation escapes exports and dynamic evaluation',async()=>{
+ for(const setup of [`const P={};P.x='A';`,`const P={};use(P);`,`export const P={};`,
+  `let P={};`,`var P={};`,`const P={};eval('change');`,`const P={};Object.assign(P,{x:'A'});`]){
+  const r=await analyze(setup+`for(const id of Object.values(P)){items.getItem(id);}`);
+  assert.equal(r.inactiveOperations.length,0);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('empty record proofs refuse changed or shadowed intrinsic enumerators',async()=>{
+ for(const setup of [`const Object=custom;`,`Object.values=custom;`,`const O=Object;`,
+  `globalThis.Object=custom;`,`Array.prototype[Symbol.iterator]=custom;`,`const f=Object.values;`]){
+  const r=await analyze(setup+`const P={};for(const id of Object.values(P)){items.getItem(id);}`);
+  assert.equal(r.inactiveOperations.length,0);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('empty record proofs do not cross deferred function bodies',async()=>{
+ const r=await analyze(`const P={};for(const id of Object.values(P)){items.getItem(id);var f=()=>items.getItem(unknown);}f();`);
+ assert.equal(r.inactiveOperations.length,1);assert.equal(r.unresolved.length,1);
+ const nested=await analyze(`const P={};const callback=()=>{for(const id of Object.values(P)){items.getItem(id);}};register(callback);`);
+ assert.equal(nested.inactiveOperations.length,1);assert.equal(nested.unresolved.length,0);
+});
+
+test('empty record proofs require supported synchronous loop and initialized binding shapes',async()=>{
+ for(const source of [
+  `const P={};for await(const id of Object.values(P)){items.getItem(id);}`,
+  `const P={};for(let id of Object.values(P)){items.getItem(id);}`,
+  `const P={};for(const [id,...rest] of Object.entries(P)){items.getItem(id);}`,
+  `for(const id of Object.values(P)){items.getItem(id);}const P={};`,
+  `const P={};for(const id of Object.values?.(P)){items.getItem(id);}`,
+  `const P={...other};for(const id of Object.values(P)){items.getItem(id);}`]){
+  const r=await analyze(source);assert.equal(r.inactiveOperations.length,0);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('empty record proofs follow lexical identity and preserve nonempty sibling targets',async()=>{
+ const r=await analyze(`const P={a:'A'};for(const id of Object.values(P)){items.getItem(id);}{const P={};for(const id of Object.values(P)){items.getItem(id);}}`);
+ assert.deepEqual(targets(r),['A']);assert.equal(r.inactiveOperations.length,1);assert.equal(r.unresolved.length,0);
+});
+
+test('empty record proofs do not suppress independently callable nested declarations',async()=>{
+ const r=await analyze(`const P={};for(const id of Object.values(P)){function read(name){items.getItem(name);}}read('A');`);
+ assert.equal(r.inactiveOperations.length,0);assert(r.unresolved.length);
+});
+
 test('comments and payload strings are not operation targets',async()=>{
  const r=await analyze(`// items.getItem('Ignored')\nitems.getItem('A').state; events.postUpdate('B','Payload'); items.getItem('C').sendCommand('ON');`);
  assert.deepEqual(targets(r),['A','B','C']);assert.equal(r.unresolved.length,0);

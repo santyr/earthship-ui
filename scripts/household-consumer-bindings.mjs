@@ -373,7 +373,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     // of an immutable target, even when their declaration uses const.
     return null;
   }
-  const operations = [], unresolved = [], relatedConstants = [];
+  const operations = [], unresolved = [], inactiveOperations = [], relatedConstants = [];
   const moduleReferences = [], hostReferences = [], unresolvedModuleReferences = [], loaderProbes = [];
   // This is a source dependency inventory, not a module resolver. Never invoke
   // a loader, import target code, or infer the host's installed namespace.
@@ -488,7 +488,36 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       ...(binding.kind === 'local_receiver' ? { role: 'closed_local_item_receiver', declarationKind: binding.declarationKind,
         functionScopeType: binding.receiver_function.type } : { role: 'item_receiver' }) }, ...item.bindings] }));
   }
+  function emptyIterationProof(node) {
+    if (dynamicScope || unsafeEnumerators) return null;
+    // A deferred body can be invoked independently of its enclosing syntax.
+    // Never use an outer loop to suppress operations across that boundary.
+    let child = node;
+    for (let parent = parents.get(child); parent; child = parent, parent = parents.get(parent)) {
+      if (FUNCTIONS.has(parent.type) || parent.type.startsWith('Class')) return null;
+      if (parent.type !== 'ForOfStatement' || child !== parent.body || parent.await) continue;
+      const left = parent.left;
+      if (left.type !== 'VariableDeclaration' || left.kind !== 'const' || left.declarations.length !== 1) continue;
+      const pattern = left.declarations[0].id;
+      const entries = pattern.type === 'ArrayPattern' && pattern.elements.length === 2
+        && pattern.elements.every(x => x?.type === 'Identifier')
+        && pattern.elements[0].name !== pattern.elements[1].name;
+      if (pattern.type !== 'Identifier' && !entries) continue;
+      const source = enumeration(parent.right), record = source?.record;
+      if (!source || source.kind !== (entries ? 'entries' : 'values') || !record?.record_closed
+        || record.record_fields.size !== 0 || record.expression.end > parent.right.start) continue;
+      return {reason: 'closed_empty_record_iteration', recordName: record.name,
+        recordLine: record.line, loopLine: parent.loc.start.line, iteration: source.kind,
+        intrinsicRuntimeQualified: false};
+    }
+    return null;
+  }
   function record(operation, node, target) {
+    const inactive = emptyIterationProof(node);
+    if (inactive) {
+      inactiveOperations.push({operation, line: node.loc.start.line, proof: inactive});
+      return;
+    }
     if (!target) {
       unresolved.push({ operation: 'dynamic_' + operation, line: node.loc.start.line });
       return;
@@ -528,7 +557,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     for (const child of children(node)) inspect(child);
   }
   inspect(tree);
-  return { schema: 'earthship-consumer-binding-evidence/v1', operations, unresolved, relatedConstants,
+  return { schema: 'earthship-consumer-binding-evidence/v1', operations, unresolved, inactiveOperations, relatedConstants,
     moduleReferences, hostReferences, unresolvedModuleReferences, loaderProbes,
     targetCodeExecuted: false, executionEligibilityQualified: false };
 }

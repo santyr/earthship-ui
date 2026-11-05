@@ -3896,3 +3896,28 @@ all other retained source results and module/host references are unchanged.
 Loaded runtime, remaining consumer roots, migration, retirement and all wider
 plan gates remain open. See
 `docs/operations/household-state-const-helper-consumers-20261105.md`.
+
+## Empty sensor-policy consumer evidence
+
+Continued the existing open remaining-helper/consumer inventory without closing
+its full acceptance task. The installed sensor-supervision source still has
+the retained empty literal physical-device policy. A bounded nonexecuting
+analyzer extension now preserves operations in supported closed empty-record
+loops as explicit source-inactive evidence, separately from resolved Item
+targets and unresolved groups. No target identities are manufactured.
+
+160 affected method cases pass, including eight new before/after cases. All 39
+retained sources and the original 164-group denominator are preserved: 121
+resolved, 9 source-inactive and 34 unresolved groups, with 12 inactive and 41
+unresolved expanded diagnostics kept separate. All prior resolved targets and
+module/host/loader evidence remain present. Two stable current 467-Item metadata
+GETs and unchanged installed source reproduce the retained result. Recorded
+capture/analysis peak is 62,705,664 bytes with zero memory/task events under the
+unchanged admitted profile. Dirty checkout/index fingerprints remain unchanged.
+
+Source qualification is complete for this narrow extension. Loaded host
+intrinsics/callback eligibility, RTL-SDR station-outage behavior, remaining
+consumer roots, migration, retirement and all broader gates stay open. No
+production selection, service, Item, policy, resource limit or physical action
+changed. See
+`docs/operations/household-state-empty-policy-consumers-20261105.md`.
