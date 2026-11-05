@@ -3848,3 +3848,15 @@ all immutable originals and the original proof preserved. Runtime review,
 approved combined descriptors, installed paired ownership/effective readback,
 restoration/expiry/latency and natural coupled operation remain open. See
 `docs/operations/household-state-baseline-fallback-package-20261105.md`.
+
+## Native quantity consumer binding qualification
+
+- [x] Add a bounded complete-AST review of the native quantity scaler with literal typed mappings, preserved source locations/units and refusal of modified/dynamic/escaping inputs; pass method and existing analyzer regressions, recheck all retained inputs without changing other source results, and independently confirm current rule/type identity through fixed read-only captures without executing target code or changing any owner.
+
+124 method/regression cases pass. All 30 mappings and 153 potential operation
+records reproduce against current metadata. Four original unresolved groups
+close: 117/164 are resolved and 47 remain; expanded diagnostics remain a separate
+58. The other 38 retained source analyses are unchanged. Loaded runtime,
+remaining dynamic consumers, complete roots, migration/retirement and all wider
+plan gates remain open. See
+`docs/operations/household-state-native-quantity-consumers-20261105.md`.

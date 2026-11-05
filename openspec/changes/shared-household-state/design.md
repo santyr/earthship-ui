@@ -726,3 +726,14 @@ The original root file need not remain to validate that self-contained physical
 context. No numerical replay, new acquisition, expiry renewal, equipment authority
 or increased archive/resource limit follows. Fresh coherent packaging, rollback,
 installed cadence and natural coupled-operation qualification remain open.
+
+## Closed native quantity source review
+
+Resolve the retained native quantity scaler through a bounded, non-executing
+complete-AST contract with literal, typed mapping rows. Preserve exact callsite
+and row provenance, seconds units and conditional update semantics. Refuse any
+algorithm change, dynamic table/target, mutation/escape or ambiguous declaration.
+Do not extend these source-specific results to arbitrary mutable receiver flow.
+Keep original operation groups separate from expanded diagnostics and current
+rule/type observations separate from loaded runtime/physical qualification.
+Retirement and all other unresolved consumer paths remain independently gated.
