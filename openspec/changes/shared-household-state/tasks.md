@@ -3824,3 +3824,14 @@ source/package/read-only only: external runtime review, approved descriptors,
 compatible rollback, actual owner/effective readback and natural cadence remain
 open. See the fresh package section of
 `docs/operations/household-state-controller-verifier-budget-20261105.md`.
+
+## Baseline computation fallback source candidate
+
+- [x] Qualify a separately branched baseline preparation/predecessor implementation retaining current custody, capture, worker exclusions and execution-health adapters; pass original/restart/race/refusal regressions and execute forward/fallback/forward publishers on disposable state, preserving original source/package bytes and dirty checkout fingerprints without installation.
+
+296 distinct source/fixture cases pass. The literal-source probe checks all 619
+runtime source hashes, with only the intended computation adapter differing,
+and preserves observation originals, snapshot clocks and quota accounting.
+Immutable fallback packaging, reviewed profiles/descriptors, installed paired
+ownership/restoration and natural operation remain open. See
+`docs/operations/household-state-baseline-fallback-20261105.md`.
