@@ -117,6 +117,48 @@ def collector_fixture(tmp_path,monkeypatch,*,metric_raw=None,load_topology_raw=N
     collector=module.CycleSourceCollector(token_file=token,openhab_base='http://127.0.0.1:8080/rest',code_revision='c'*40,clock=lambda:NOW,owner_reader=owner,rule_reader=lambda **kw:'[]',policy_reader=lambda **kw:None)
     return collector,raw,owner_calls,connections,NOW
 
+def test_observation_collection_has_no_forecast_issue_or_forecast_consumers(tmp_path,monkeypatch):
+    collector,raw,calls,connections,now=collector_fixture(tmp_path,monkeypatch)
+    import household_ac_load_store
+    def forbidden(*a,**kw):pytest.fail('observation intake requested forecast/weather/control context')
+    monkeypatch.setattr(household_ac_load_store,'read_current',forbidden)
+    collector.rule_reader=collector.policy_reader=collector._measured_http=forbidden
+    result=collector.collect_observations(remaining=lambda:6.,guard=lambda:None)
+    assert set(result)==set('schema captured_at power_receipt energy_configuration owner_bindings automatic_actuation'.split())
+    assert result['schema']=='earthship-household-observation-sources/v1'
+    assert result['captured_at']==now.isoformat()
+    assert len(calls)==12 and connections and all(c.closed for c in connections)
+    assert result['power_receipt']['snapshot']['domains']['energy']['inverter_output_w']['value']==1000
+    assert result['owner_bindings']['before']['Power_Evidence_JSON']['raw']==raw['Power_Evidence_JSON']
+    assert result['automatic_actuation'] is False
+
+
+def test_observation_collection_still_refuses_owner_restart(tmp_path,monkeypatch):
+    collector,raw,calls,_,now=collector_fixture(tmp_path,monkeypatch)
+    original=collector.owner_reader
+    def changed(item,**kwargs):
+        value=original(item,**kwargs)
+        if len(calls)>4 and item=='Inverter_AC_Evidence_JSON':
+            body=json.loads(value);body['streamEpoch']='00000000-0000-0000-0000-000000000099';return json.dumps(body)
+        return value
+    collector.owner_reader=changed
+    with pytest.raises(ValueError):collector.collect_observations(remaining=lambda:6.,guard=lambda:None)
+
+
+@pytest.mark.parametrize('seconds',[-1,10,11])
+def test_observation_collection_rejects_clock_changes(tmp_path,monkeypatch,seconds):
+    from datetime import timedelta
+    collector,_,calls,_,now=collector_fixture(tmp_path,monkeypatch)
+    collector.clock=lambda:now+timedelta(seconds=seconds if calls else 0)
+    with pytest.raises(ValueError):collector.collect_observations(remaining=lambda:6.,guard=lambda:None)
+
+
+def test_observation_collection_keeps_external_deadline(tmp_path,monkeypatch):
+    collector,_,calls,_,_=collector_fixture(tmp_path,monkeypatch)
+    with pytest.raises(ValueError):collector.collect_observations(remaining=lambda:0.,guard=lambda:None)
+    assert calls==[]
+
+
 def test_real_collector_compiles_exact_sources_with_unknown_native_fields(tmp_path,monkeypatch):
     from household.power_snapshot import replay_power_snapshot
     collector,raw,calls,connections,now=collector_fixture(tmp_path,monkeypatch)

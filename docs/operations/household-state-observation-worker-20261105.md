@@ -74,3 +74,7 @@ its dependencies. Immutable packaging, actual-input qualification, current-sourc
 selection, live consumer continuity, natural operation and the remaining full
 S00-S22/Q01-Q34/H01-H06/G0-G7 acceptance remain open. No production source, state,
 history, release selection, service, timer, memory limit or equipment changed.
+
+Subsequent source integration adds an explicit mode of the same component worker;
+see `household-state-observation-acquisition-20261105.md`. That later software
+qualification does not install or schedule the mode in production.

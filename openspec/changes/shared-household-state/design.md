@@ -459,3 +459,18 @@ and advice confirmation independently of committed pointer truth. This callable
 step does not itself select executing decoders, acquire inputs, establish a lease,
 produce/claim readiness, change resource admission, install a source or qualify
 natural operation. See the dated observation-worker operations record.
+
+
+## Observation acquisition in the existing worker
+
+Add an explicit physical-only mode to the existing component worker, sharing
+its writer lock, original resource opportunity and current native selection
+guard. The original collector needs no forecast issue in this mode; preserve
+its native/owner epoch bindings, original decoder/configuration checks and
+ten-second acquisition alarm without forecast/weather-model/control-context
+work. Bind the selected deployment/cycle and actual settings custody, retain
+original observations and publish with the exact pre-acquisition predecessor.
+Keep original source/native clocks and forecast dispatch intact. Projection
+delivery remains guarded and distinct from pointer truth. Do not select or
+schedule this source from software tests; durable request delivery/restart,
+compatible release closure, actual-input and natural-cadence gates remain open.

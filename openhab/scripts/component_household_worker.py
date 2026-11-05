@@ -96,7 +96,7 @@ def _already_published(store,*,origin,profile_sha256,guard):
     return value
  return None
 
-def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,source_handoff_store=None,shared_independent_capture=False,shared_independent_prepare=False,shared_common_capture=False,shared_common_prepare=False,shared_common_request_checkpoint=None,shared_thermal_weather_selection=None,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
+def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,source_handoff_store=None,shared_independent_capture=False,shared_independent_prepare=False,shared_common_capture=False,shared_common_prepare=False,shared_common_request_checkpoint=None,shared_thermal_weather_selection=None,shared_observations=False,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
  from household_cycle_pressure import PublicationHeadroom
  if type(shared_baseline_advice) is not bool or shared_baseline_advice and shared_state_store is None:raise ValueError('explicit common-owner baseline advice selection required')
  if type(shared_extended_pv) is not bool or shared_extended_pv and shared_state_store is None:raise ValueError('extended PV requires the common state owner')
@@ -114,6 +114,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  if type(shared_common_prepare) is not bool or shared_common_prepare and (not shared_independent_prepare or shared_common_capture):raise ValueError('common numerical preparation requires separate retained-input mode')
  if shared_common_request_checkpoint is not None and (not shared_common_prepare or not isinstance(shared_common_request_checkpoint,str) or re.fullmatch('[a-f0-9]{64}',shared_common_request_checkpoint) is None):raise ValueError('explicit original common request checkpoint required')
  if shared_thermal_weather_selection is not None and not shared_common_capture:raise ValueError('thermal weather selection requires common raw capture')
+ if type(shared_observations) is not bool or shared_observations and (not publish or shared_state_store is None):raise ValueError('observation mode requires the explicit published shared-state owner')
+ if shared_observations and (shared_independent_capture or shared_independent_prepare or shared_common_capture or shared_common_prepare or shared_common_request_checkpoint is not None or shared_thermal_weather_selection is not None or shared_extended_pv or shared_multiday_candidates):raise ValueError('observation mode requires a separate existing-worker invocation')
  state=directory(state);store=directory(state/'forecasts');started=time.monotonic();pressure=PublicationHeadroom()
  def check():
   guard();pressure.check()
@@ -156,6 +158,25 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
    return observed(result)
  with collector_lock(state/'worker.lock'):
   check();selected=effective_selection();stage=Path(selected['stage']);verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
+  if shared_observations:
+   from household.native_selection_reader import NativeSelectionReader
+   from household.observation_capture import capture_and_consume
+   with NativeSelectionReader(expected=selected) as read_selection:
+    def observation_guard():
+     check()
+     if read_selection()!=selected:raise ValueError('selected observation owner changed')
+    observation_guard()
+    result=capture_and_consume(selected=selected,store=shared_state_store,producer_revision=shared_state_revision,
+        history_store=shared_history_store,baseline_advice=shared_baseline_advice,clock_now=clock,
+        guard=observation_guard,maximum_store_bytes=shared_state_max_bytes)
+    if shared_openhab_projection:
+     from household.state_projection_transport import publish_committed_projection
+     try:
+      delivery=publish_committed_projection(shared_state_store,guard=observation_guard,clock_now=lambda:clock().isoformat())
+     except (OSError,ValueError,TimeoutError):
+      delivery=dict(status='FAILED_AFTER_STATE_PUBLICATION',automatic_actuation=False)
+     result['shared_state']['openhab_projection']=delivery
+   return observed(result)
   if source_handoff_store is not None:
    from household.source_handoff_worker import consume
    selection_context=nullcontext(effective_selection)
@@ -386,10 +407,10 @@ def main(argv=None):
  p.add_argument('--observation',type=Path,default=Path.home()/'.local/state/household-intel/observation.json')
  p.add_argument('--profile',type=Path,required=True);p.add_argument('--profile-sha256',required=True);p.add_argument('--producer-reference',type=Path)
  p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);p.add_argument('--shared-history-store',type=Path);p.add_argument('--shared-weather-config',type=Path);p.add_argument('--shared-baseline-advice',action='store_true');p.add_argument('--shared-openhab-projection',action='store_true');p.add_argument('--shared-extended-pv',action='store_true');p.add_argument('--shared-multiday-candidates',action='store_true');p.add_argument('--source-handoff-store',type=Path);p.add_argument('--shared-independent-capture',action='store_true')
- p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);a=p.parse_args(argv);os.umask(0o077)
+ p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);p.add_argument('--shared-observations',action='store_true',help='acquire and publish physical observations through the existing shared owner without forecast inference');a=p.parse_args(argv);os.umask(0o077)
  try:
   producer=None if a.producer_reference is None else loads(_private_file(a.producer_reference,32768)[0])
-  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection)
+  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection,shared_observations=a.shared_observations)
   # Add bounded observations to the existing result file, after publication.
   # Monitoring failure cannot erase or relabel a confirmed emission.
   if a.shared_state_store is not None:

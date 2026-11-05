@@ -3537,3 +3537,9 @@ No production source, archive, device or service changed.
 
 - [x] Consume a retained observation capsule through the existing publisher with explicit caller source/resource guards, original runtime/producer/predecessor checks, actual-clock history ingestion and policy-bound advice using the retained forecast original without numerical recomputation.
 - [x] Qualify first publication, already-committed recovery without duplicate history/advice, changed-predecessor refusal, original/native expiry preservation, source/policy/custody/resource failures and separate publication-confirmation outcomes in disposable archives; leave scheduling, live selection and paired rollout open.
+
+## Fresh observation mode of the existing worker
+
+- [x] Reuse the bounded original native/power collector without a forecast issue, preserve before/after source-epoch and configuration/runtime checks, and omit forecast/weather-model/owner-control work from observation acquisition.
+- [x] Add an explicit observation-only mode of the existing component worker using its existing worker exclusion, native selection and resource guards; acquire, prepare, retain, ingest history/advice and publish through the common owner without consuming or acknowledging forecast dispatch.
+- [x] Qualify explicit mode boundaries, original collector regression, end-to-end disposable acquisition/publication and source/resource/predecessor refusals; preserve original limits and leave production scheduling, durable dispatch/recovery, compatible release packaging and natural cadence acceptance open.

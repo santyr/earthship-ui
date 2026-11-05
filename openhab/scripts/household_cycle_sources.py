@@ -265,6 +265,14 @@ class CycleSourceCollector:
         return raw
 
     def __call__(self,*,issue,remaining,guard,native_reader=None,native_cutoff=None):
+        return self._collect(issue=utc(issue),remaining=remaining,guard=guard,
+            native_reader=native_reader,native_cutoff=native_cutoff)
+
+    def collect_observations(self,*,remaining,guard):
+        """Original physical acquisition without a forecast or fabricated issue."""
+        return self._collect(issue=None,remaining=remaining,guard=guard,observation_only=True)
+
+    def _collect(self,*,issue,remaining,guard,native_reader=None,native_cutoff=None,observation_only=False):
         from household.capture import RECEIPT_ITEMS,NATIVE_ROLES,fetch_receipt
         from household.power_capture import collect_power_inputs,fetch_power_receipt
         from household.power_snapshot import SOURCES,POWER_ROLES,compile_power_inputs,replay_power_snapshot
@@ -276,12 +284,15 @@ class CycleSourceCollector:
         from earthship_energy.bms_evidence import parse_evidence
         from pv_day_evidence import parse_pv_receipt
         from household_snapshot import _read
-        started=utc(self.clock());issue=utc(issue)
+        started=utc(self.clock())
         def check():
             guard();value=remaining()
             if type(value) not in (int,float) or not math.isfinite(value) or not 0<value<=MAX_OBSERVATION_SECONDS:
                 raise ValueError('external issue budget unavailable')
-            if utc(self.clock())>=issue:raise ValueError('original sources arrived after issue')
+            if observation_only:
+                if not started<=utc(self.clock())<started+timedelta(seconds=MAX_OBSERVATION_SECONDS):
+                    raise ValueError('original observation collection clock exceeded')
+            elif utc(self.clock())>=issue:raise ValueError('original sources arrived after issue')
             return value
         def read_native(**request):
             timeout=request['remaining_timeout']
@@ -294,10 +305,11 @@ class CycleSourceCollector:
         check();before={};after={}
         from household_ac_load_store import read_current,AC_LOAD_ROOT
         ac_load_source=None
-        try:
-            ac_load_source=read_current(AC_LOAD_ROOT,assessed_at=utc(self.clock()),guard=check)
-        except (OSError,ValueError):
-            pass
+        if not observation_only:
+            try:
+                ac_load_source=read_current(AC_LOAD_ROOT,assessed_at=utc(self.clock()),guard=check)
+            except (OSError,ValueError):
+                pass
         check()
         # The daily forecast state/receipt is retired. New plans bind their
         # Google/PV scenario directly to the same frozen source snapshot.
@@ -323,7 +335,7 @@ class CycleSourceCollector:
             base_epochs[role]=self.phases[stream]
         power_epochs={kind:expected[item] for kind,(item,_) in SOURCES.items()}
         configuration=collect_configuration(clock=self.clock,remaining=check)
-        measured=collect_measured_weather(clock=self.clock,remaining=check,source_getter=self._measured_http)
+        measured=None if observation_only else collect_measured_weather(clock=self.clock,remaining=check,source_getter=self._measured_http)
         base_policy=dict(requirements={'battery_display':['battery_soc'],'thermal_forecast':list(NATIVE_ROLES),'pv_day_display':['pv_day_wh']},
             max_age_seconds={role:120 for role in base_epochs},max_skew_seconds=60)
         power_policy=dict(requirements={'current_energy':['battery_soc',*POWER_ROLES],'full_energy':['usable_battery_kwh','physical_bank_epoch','estimated_load_w']},
@@ -339,6 +351,15 @@ class CycleSourceCollector:
         receipt=compile_power_inputs(bundle,managed=loads(self.registry['managed']),ownership=loads(self.registry['ownership']),
             code_revision=self.code_revision,runtime_manifest=self.runtime)
         if replay_power_snapshot(receipt,runtime_manifest=self.runtime)!=receipt:raise ValueError('original source replay differs')
+        if observation_only:
+            check();self.verify_unchanged(check);finished=utc(self.clock())
+            if not started<=finished<started+timedelta(seconds=MAX_OBSERVATION_SECONDS):
+                raise ValueError('original observation collection clock changed')
+            result=dict(schema='earthship-household-observation-sources/v1',captured_at=finished.isoformat(),
+                power_receipt=receipt,energy_configuration=configuration.to_dict(),
+                owner_bindings=dict(before=before,after=after),automatic_actuation=False)
+            if len(canonical(result))>1048576:raise ValueError('bounded original observation sources required')
+            check();return result
         from household.owner_sources import ENDPOINT,coordination_from_rules
         from household.capabilities import CapabilityRegistry
         owner_source=None
