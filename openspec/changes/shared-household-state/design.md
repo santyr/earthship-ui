@@ -442,3 +442,20 @@ advance without numerical reruns. An advance during computation still fails
 publication CAS and remains an explicit integration gate, not a result rebase.
 This source behavior grants no readiness producer, source authority, new resource
 limits, installation or natural-runtime qualification.
+
+
+## Existing-owner observation consumption
+
+Consume retained observation capsules only within the existing caller's writer
+exclusion and selected-source/resource opportunity. Require supplied original
+decoder/producer agreement, custody and exact predecessor before interpretation.
+Record native history using actual interpretation time; preserve preceding
+references if ingestion is unavailable and report ingestion separately. Refresh
+advice using the effective policy and retained original forecast input, preserving
+the forecast body and original expiry. Recheck policy/source guards at the common
+publisher's CAS. A selected matching observation original recovers without new
+history/advice work, even after a same-frame forecast continuation. Report root
+and advice confirmation independently of committed pointer truth. This callable
+step does not itself select executing decoders, acquire inputs, establish a lease,
+produce/claim readiness, change resource admission, install a source or qualify
+natural operation. See the dated observation-worker operations record.

@@ -3532,3 +3532,8 @@ No production source, archive, device or service changed.
 
 - [x] Preserve a completed original forecast capture when a newer snapshot has verified observation-original custody, retaining current facts as the exact publication predecessor while qualifying/consuming only the frozen original model inputs.
 - [x] Verify distinct current/original SoC, captured/preparing/prepared recovery, already-selected reuse, missing/unbound capture refusal and in-flight predecessor-race refusal with no numerical recomputation; keep original source/deadline guards and production selection unchanged.
+
+## Existing-owner observation consumption
+
+- [x] Consume a retained observation capsule through the existing publisher with explicit caller source/resource guards, original runtime/producer/predecessor checks, actual-clock history ingestion and policy-bound advice using the retained forecast original without numerical recomputation.
+- [x] Qualify first publication, already-committed recovery without duplicate history/advice, changed-predecessor refusal, original/native expiry preservation, source/policy/custody/resource failures and separate publication-confirmation outcomes in disposable archives; leave scheduling, live selection and paired rollout open.
