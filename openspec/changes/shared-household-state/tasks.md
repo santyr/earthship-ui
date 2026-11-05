@@ -3695,3 +3695,14 @@ retraining inheritance, closed packaging/latency, approved paired descriptors,
 real owner rollout/recovery, first enablement, linked retirement, capacity and
 natural cadence remain open. See
 `docs/operations/household-state-observation-external-lifecycle-20261105.md`.
+
+## WeatherNext forecast icon audit
+
+- [x] Audit the deployed WeatherNext condition mapping, assets and all forecast views against the application's exact selected source; separate successful glyph rendering from missing daylight and unsupported condition-type inputs.
+- [ ] Retain and pass qualified original Astro context through the shared selected-weather capture/provider/replay path; verify source/availability/expiry custody, frozen/restart behavior, correct hourly day/night icons and daylight-summary precipitation timing without borrowing another issue or inferring unsupported precipitation types.
+
+41 existing mapping/render cases and 164 actual live SVG checks pass, but the
+held shared product has null daylight for all 232 hours and reports solar
+`NOT_PROVIDED`. The audit attributes that gap to the existing selected-publication
+call omitting optional Astro context. No repair or deployment is claimed. See
+`docs/operations/household-state-weather-icon-audit-20261105.md`.
