@@ -457,3 +457,71 @@ def test_reviewed_retirement_pair_is_not_inherited_by_a_future_current_scorer(tm
     path=future/scorer;path.write_bytes(path.read_bytes()+b'\n# unknown future source\n')
     monkeypatch.setattr(history,'__file__',str(future/'openhab/scripts/household_native_history.py'))
     assert history._policy({'source_manifest':manifest}) is False
+
+
+REVIEWED_OCT25_VARIANTS=(
+    ('daa4f0c92163c29ee7f1e718396ef1808ee8d38a26c3104b9675326ad76ee5d3','909b123003d7b4eb9077727e0c53d287b181af9e9f51a86bdce065190fe5f921'),
+    ('2361845839a0217e3ae7856abbc185fb5954ec40aa12d97807c84d9028f11aec','3914670ce1535ee6291032ae00a2375e57d8db051e0af318e12bd5839f5671e1'))
+
+
+def reviewed_oct25_policy(variant=0):
+    from hashlib import sha256
+    import household_native_history as history
+    root=Path(__file__).resolve().parents[2]
+    manifest={n:sha256((root/n).read_bytes()).hexdigest() for n in history.POLICIES}
+    scorer,retained=REVIEWED_OCT25_VARIANTS[variant]
+    manifest.update({'openhab/scripts/household_forecast_score.py':scorer,
+        'openhab/scripts/household_retained_native_score.py':retained,
+        'openhab/scripts/household_profiled_score.py':'d742b98ab9e1018f2deb7412b05d7567a6b61dea1ecd223f85388b8bf26aebd3',
+        'openhab/scripts/native_thermal_live.py':'61851a694333d3cd66c24e8e71aab016631844a34b09411c6816c74e0e5c11f8'})
+    return manifest
+
+
+@pytest.mark.parametrize('variant',[0,1])
+def test_exact_reviewed_policy_snapshot_is_eligible_for_dependency_assessment(variant):
+    import household_native_history as history
+    assert history._policy({'source_manifest':reviewed_oct25_policy(variant)}) is True
+
+
+@pytest.mark.parametrize('damage',['hybrid','unreviewed','missing','different_other_policy'])
+def test_full_policy_review_does_not_admit_partial_or_mixed_snapshots(damage):
+    import household_native_history as history
+    manifest=reviewed_oct25_policy()
+    if damage=='hybrid':manifest['openhab/scripts/household_retained_native_score.py']=REVIEWED_OCT25_VARIANTS[1][1]
+    elif damage=='unreviewed':manifest['openhab/scripts/household_profiled_score.py']='f'*64
+    elif damage=='missing':manifest.pop('openhab/scripts/native_thermal_live.py')
+    else:manifest['openhab/scripts/household_pv_score.py']='f'*64
+    assert history._policy({'source_manifest':manifest}) is False
+
+
+def test_complete_policy_review_is_not_inherited_by_unknown_current_sources(tmp_path,monkeypatch):
+    import household_native_history as history
+    root=Path(__file__).resolve().parents[2];future=tmp_path/'future'
+    for name in history.POLICIES:
+        target=future/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes((root/name).read_bytes())
+    changed=future/'openhab/scripts/household_profiled_score.py';changed.write_bytes(changed.read_bytes()+b'\n# future unreviewed policy\n')
+    manifest=reviewed_oct25_policy()
+    monkeypatch.setattr(history,'__file__',str(future/'openhab/scripts/household_native_history.py'))
+    assert history._policy({'source_manifest':manifest}) is False
+
+
+@pytest.mark.parametrize('variant',[0,1])
+def test_reviewed_policy_does_not_retire_a_stage_with_a_new_native_binding(tmp_path,monkeypatch,variant):
+    from copy import deepcopy
+    from hashlib import sha256
+    from household.codec import identity
+    from test_native_active_score_history import fixture
+    import household_native_history as history
+    import household_cycle_deploy as deploy
+    _,refs,binding,now=fixture(tmp_path,monkeypatch)
+    original_verify=deploy.verify_stage;first=Path(refs[0]['stage']);record=deepcopy(original_verify(first,expected_deployment_sha256=refs[0]['deployment_sha256']))
+    record['source_manifest']=reviewed_oct25_policy(variant);save(first/'deployment.json',record)
+    refs[0]['deployment_sha256']=sha256((first/'deployment.json').read_bytes()).hexdigest()
+    monkeypatch.setattr(deploy,'verify_stage',lambda stage,expected_deployment_sha256:record if Path(stage)==first else original_verify(stage,expected_deployment_sha256=expected_deployment_sha256))
+    proof=history.assess(refs,now=now,guard=lambda:None);assert refs[0] in proof['retired']
+    value=json.loads(binding.read_bytes());value.update(stage=refs[0]['stage'],deployment_sha256=refs[0]['deployment_sha256'],capture_sha256='e'*64)
+    value['binding_sha256']=identity({k:v for k,v in value.items() if k!='binding_sha256'})
+    added=binding.parent/('e'*64+'.native-serving-model-binding-v1.json');save(added,value);original=added.read_bytes()
+    assert refs[0] in history.assess(refs,now=now,guard=lambda:None)['retained']
+    with pytest.raises(ValueError,match='retired|changed'):history.revalidate(proof,now=now,guard=lambda:None)
+    assert added.read_bytes()==original

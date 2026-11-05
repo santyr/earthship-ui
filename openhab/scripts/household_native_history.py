@@ -31,6 +31,18 @@ REVIEWED_SCORER_RETENTION_PAIRS=frozenset({(
     '6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e',
     'cec36311ba9faadab0c3e79768fb66651f6bbf86d86876667524d2abc0d79c0b',
 )})
+# Full eleven-file policy snapshots, not interchangeable per-file exceptions.
+# Oct25 retained variants differ in coordinator/query/publication guards and
+# restrictive profile-header filtering. Their native archive selection suffix,
+# three-day folders and seven-day auxiliary/index dependency rules are reviewed
+# unchanged. Both original and current snapshot identities must match exactly;
+# this only admits the complete read-only dependency assessment below.
+REVIEWED_POLICY_RETENTION_PAIRS=frozenset({
+    ('265bc4f76b11597a90485d8042aee7a77d8ca88f237a09af516b487e77269663',
+     '01a1435ed10a4ac59193aee10203c296c22ebfdd980dfdd4ad0219ac82223ba3'),
+    ('1b552db1885f3f153f5410b838bca4ddf16cdc82a138fc4a8357707ed3e25c33',
+     '01a1435ed10a4ac59193aee10203c296c22ebfdd980dfdd4ad0219ac82223ba3'),
+})
 STORES={
     'battery-outcomes':('earthship-household-battery-sample-index/v1','plan','.household-model-plan-v6.json',False),
     'energy-outcomes':('earthship-household-solar-storage-samples/v1','forecast','.household-energy-forecast-v1.json',False),
@@ -141,6 +153,8 @@ def _policy(record):
     root=Path(__file__).resolve().parents[2]
     actual={name:sha256((root/name).read_bytes()).hexdigest() for name in POLICIES}
     original=record['source_manifest'];scorer='openhab/scripts/household_forecast_score.py'
+    snapshot={name:original.get(name) for name in POLICIES}
+    if (identity(snapshot),identity(actual)) in REVIEWED_POLICY_RETENTION_PAIRS:return True
     if any(original.get(name)!=pin for name,pin in actual.items() if name!=scorer):return False
     return (original.get(scorer)==actual[scorer] or
         (original.get(scorer),actual[scorer]) in REVIEWED_SCORER_RETENTION_PAIRS)

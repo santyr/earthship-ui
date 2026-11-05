@@ -1,5 +1,17 @@
 # Design
 
+## Complete frozen retention-policy snapshots
+
+Recognize reviewed historical dependency semantics only through an exact pair
+of complete eleven-field original/current policy identities. Do not combine
+per-file exceptions or transfer qualification to future current sources.
+Qualification of the frozen native archive-selection suffix and auxiliary
+windows only admits the ordinary full dependency assessment; new bindings,
+indexes, original byte/namespace drift and final revalidation remain mandatory.
+Retirement means eligibility for operational score-dispatch omission, not archive
+collection or model/numerical approval. Always preserve the incumbent and apply
+the original history, inventory, resource and caller deadline bounds.
+
 ## Explicit observation scope in source activation
 
 The existing source-upgrade activation context may declare exact previous and

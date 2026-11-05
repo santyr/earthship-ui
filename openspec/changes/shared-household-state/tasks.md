@@ -3771,6 +3771,17 @@ coupled descriptors, actual owner/effective operation and natural cadence are
 still open. No installed state changed. See
 `docs/operations/household-state-source-observation-pair-package-20261105.md`.
 
+## Exact frozen retention-policy qualification
+
+- [x] Review both complete eleven-field policy snapshots covering seven frozen stages, verify original bytes and native/auxiliary dependency semantics with strict AST projections and eight method checks, and recognize only the exact original/current identity pairs without widening windows or approving numerical/storage equivalence.
+- [x] Qualify hybrid/missing/future-source refusals and retained native-binding races with 159 passing source cases; assess and revalidate actual original history under existing bounds, retaining all preliminary diagnostic/environment refusals and proving seven additional eligible nonincumbent references without changing a dispatch or archive.
+
+The dated read-only assessment finds eight eligible nonincumbents among nine
+retired references, while preserving all 63 original references and excluding
+the incumbent. Fresh immutable source, actual-clock reassessment, recovery-chain
+packaging, full rollback, approved coupled descriptors and live operation remain
+open. See `docs/operations/household-state-history-policy-review-20261105.md`.
+
 ## Retained consumer module-reference inventory
 
 - [x] Extend the existing non-executing Item analyzer to retain module/host-class references and distinguish native availability probes, keeping unknown specifiers, shadowed/escaped loaders and dynamic evaluation explicit under existing bounds.
