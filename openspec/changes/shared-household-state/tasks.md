@@ -3770,6 +3770,16 @@ Loaded host/OSGi paths, actual bundled scripting namespace, complete service/API
 inventory and migration/retirement remain open. See
 `docs/operations/household-state-consumer-module-references-20261105.md`.
 
+## Observation transitions in the source-upgrade caller
+
+- [x] Carry explicit first-enable/preserve/remove schedule references through the existing source-upgrade activation, reservation, quiesce and v5 handoff; bind exact original context/native-family/unit bytes and refuse scope changes before installation while retaining ordinary activation and all full verification gates.
+- [x] Permit only an explicit schedule-presence toggle to reuse identical qualified numerical sources, preserving exact model/runtime/original-receipt/configuration checks and the existing no-op/intake gates; qualify actual caller propagation, post-pause/preparation changes and affected lifecycle regressions with 408 distinct passing cases.
+
+This is source/fixture qualification only. Fresh immutable source closure,
+coherent descriptors and compatible paired rollback, actual manager readback,
+normal observation cadence and all wider plan requirements remain open.
+See `docs/operations/household-state-source-observation-activation-20261105.md`.
+
 ## Calibrated verifier immutable release
 
 - [x] Stage calibrated revision `ef3cbdb` without changing selected models or prior packages; cold-qualify all 619 sources and 637 unique cases, run the actual admitted preflight from staged source, prepare pending coherent descriptors/schedule and recheck original review inputs and preserved checkout fingerprints.

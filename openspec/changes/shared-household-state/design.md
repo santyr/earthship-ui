@@ -1,5 +1,18 @@
 # Design
 
+## Explicit observation scope in source activation
+
+The existing source-upgrade activation context may declare exact previous and
+selected observation manifest references, with null only for first enablement
+or removal. Match the attached external reservation's original scope and bind
+manifest/unit bytes to the corresponding native family/deployment. Carry these
+through existing quiesce/v5 handoff and retain all full admitted/installer checks.
+Recheck original context and schedule bindings before installation, including
+after pause and handoff preparation. A schedule presence toggle may reuse exact
+qualified numerical sources; preserving a schedule alone cannot bypass the
+changed-source/no-op gate. No new model, fit, freshness or installation authority
+follows. Coherent immutable packaging and actual reversal remain separate gates.
+
 ## Non-executing consumer dependency references
 
 Extend the existing Item-binding source analyzer with module/Java-class
