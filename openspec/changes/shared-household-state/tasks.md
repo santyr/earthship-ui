@@ -3921,3 +3921,24 @@ consumer roots, migration, retirement and all broader gates stay open. No
 production selection, service, Item, policy, resource limit or physical action
 changed. See
 `docs/operations/household-state-empty-policy-consumers-20261105.md`.
+
+## Exact circadian consumer source review
+
+Continued the existing open consumer inventory with an exact-byte, typed Item
+review of the installed circadian rule. All six remaining original groups in
+that source resolve through three literal bulb records and two literal helper
+status targets. Raw TP-Link device request identities/methods remain explicit
+outside the Item inventory. No target code or device request was executed.
+
+169 source cases pass after nine source failures before implementation. An
+initial parallel Node task-limit failure is preserved; sequential files pass
+within unchanged limits. All 39 sources, prior resolved targets, inactive
+proofs and module/host results are preserved: 127 resolved, 9 source-inactive,
+28 unresolved original groups; 31 expanded unresolved and 12 inactive records.
+Four current GET responses independently reproduce the retained review with
+stable 467-Item metadata and matching action/trigger definitions. The capture
+helper's terminal action-id selection failure remains recorded separately.
+
+No production, service, Item, policy, resource limit or equipment change was
+made. The full remaining-consumer task and all broader gates stay open. See
+`docs/operations/household-state-circadian-consumers-20261105.md`.
