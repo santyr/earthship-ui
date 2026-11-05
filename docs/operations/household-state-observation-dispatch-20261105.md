@@ -68,6 +68,37 @@ signals, mixed modes/types, newer-signal preservation, admission/child outcomes,
 readiness failure and acknowledgement failure after actual private publication.
 No permission, resource limit or retry policy is relaxed to make a test pass.
 
+## Actual-source isolated lifecycle probe
+
+Committed source `e56b856216b46f8824292f297ac591e2899af19e` completed actual
+read-only acquisition and ready exposure at **2026-11-05 06:41:56 UTC**. The
+private store had no current pointer and no history ingestion at capture return;
+the actual worker lock was released. A separately admitted audit job then claimed
+that exact ready signal and exercised the existing worker's delivery mode, with
+physical acquisition forbidden. It published and confirmed a private root,
+recorded history, acknowledged both operational pointers and made zero admissions
+on a second dispatch call. Original capsule/request bytes were unchanged.
+
+The dispatcher launcher boundary was an injected callback inside that admitted
+audit job. Its production command prefix and exact request were checked, but
+production startup/admission and installed path-unit behavior were not exercised.
+No forecast or advice was present in the private archive. This qualifies actual
+inputs and private lifecycle behavior, not installed automatic operation.
+
+Six energy fields were available at original preparation; two unsupported-clock
+and one source-unqualified field stayed unavailable. The private publication at
+**06:42:27 UTC** was **33.447 seconds** after snapshot preparation. Five fields
+remained qualified then: inverter AC power had crossed its original short expiry.
+That deadline was preserved, not renewed. The separate-job/tool handoff is not an
+installed latency estimate, and acceptable coupled cadence remains unproven.
+
+Production pointer digests and native selections matched in the bounded
+before/after reads for each phase. No production store, service, timer, release
+selection, projection or equipment was written. The exact probe results,
+originals, publication-freshness assessment and launcher-boundary statement are
+retained privately in the dated dispatch artifact directory. Nested custody
+files must not be chmodded or rewritten.
+
 ## Remaining full-plan gates
 
 No service, path unit, timer, release selection or production state/history was
