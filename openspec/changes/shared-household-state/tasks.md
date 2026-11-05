@@ -1050,6 +1050,15 @@ Design and evidence scope: `extended-pv-backbone-design.md` and
 - [x] Complete ordinary prior/forward scorer recovery (23:45:50–23:46:09 and 23:50:58–23:51:18 UTC, both exit zero). Admit the genuine 23:00:15 hourly candidate while immature with zero acquisitions; verify all four actual schedule dependency originals/1,085,047 bytes and zero collection, exact forward configuration and preserved registry/protected/original bytes.
 - [ ] Observe mature production candidate outcomes after their real targets; complete continuing namespace/consumer/lease lifecycle, chronological comparisons and all remaining S00–S22 requirements.
 
+- [x] Audit the actual retained production candidate index after maturity, validate original report/candidate/availability bindings, and cold-replay one genuinely scored 72-hour report through its saved sources/interpreter without reacquisition or promotion; retain matched endpoint diagnostics separately from full chronological qualification.
+
+The November 5 read-only audit validates 58 original reports, including nine
+scored 72-hour endpoints; one complete 72-hour report replays exactly. Candidate
+SoC MAE is worse than hold-initial at 24 and 72 hours in the captured cohort.
+No horizon/model selection follows. Missing-source and delayed-assessment rows,
+continuing lifecycle, chronological experiments and every full-plan gate remain
+open. See `docs/operations/household-state-mature-production-outcomes-20261105.md`.
+
 - [x] Add a bounded read-only census of all retained v1/v2 candidate markers, including unsampled captures, with original-byte/directory revalidation and protected pending roots. Pass 14 schedule/census checks; qualify all 17 actual markers/35 dependency originals/9,469,181 bytes across multiple batches with zero collection candidates.
 - [ ] Complete remaining owner/parent/runtime/database/consumer inventory, reader leases and lifecycle/collection recovery; preserve the separate pending mature production comparisons and full S00–S22 scope.
 
