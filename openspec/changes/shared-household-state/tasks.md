@@ -3758,6 +3758,19 @@ compatible rollback, actual owner/effective timing and natural operation before
 runtime acceptance. No service or selector changed. See
 `docs/operations/household-state-controller-verifier-budget-20261105.md`.
 
+## Immutable source-activation package and scheduling fallback
+
+- [x] Stage the committed source-upgrade observation caller with the original selected model/configuration/receipt and preserved dispatch capacity; cold-qualify all affected lifecycle paths from the 619-source namespace with 408 unique passing cases and recheck all package/review bytes.
+- [x] Prepare an unselected same-model, storage-compatible scheduling-reversal package preserving all forward history plus its stage; qualify exact family/activation scope and actual admitted read-only verifiers for both packages, retaining refused two-slot/recovery proposals and complete review boundaries separately from installation.
+
+The forward/reversal packages retain 62/63 historical references. Both normal
+verifiers pass in about 12.43 seconds under unchanged 256-MiB limits. The real
+producer refuses the further recovery's 64 references; recovery capacity and
+full source rollback remain unqualified. External runtime review, approved
+coupled descriptors, actual owner/effective operation and natural cadence are
+still open. No installed state changed. See
+`docs/operations/household-state-source-observation-pair-package-20261105.md`.
+
 ## Retained consumer module-reference inventory
 
 - [x] Extend the existing non-executing Item analyzer to retain module/host-class references and distinguish native availability probes, keeping unknown specifiers, shadowed/escaped loaders and dynamic evaluation explicit under existing bounds.
