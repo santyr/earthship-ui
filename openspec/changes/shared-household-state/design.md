@@ -1,5 +1,27 @@
 # Design
 
+## Optional observation schedule packaging
+
+Extend the existing native-family packager with an explicitly requested, separate
+unselected schedule artifact. Reconstruct its exact unit bytes from a verified
+native family and its pinned common-capture configuration, retaining the same
+state/store/profile/revision, original quota and retained interpreter. The normal
+family API and existing immutable family shapes remain unchanged.
+
+The capture timer wakes the existing component worker every half minute through
+normal production resource admission and its capture-only observation route.
+A separate readiness path invokes that worker's lightweight dispatch route,
+which claims the original request before its one normal admission attempt.
+No new publisher implementation, numerical schedule, automatic retry or equipment
+authority is introduced. State-owner exclusion remains in the existing worker.
+Explicit history/advice/projection options retain their original worker meaning.
+
+The schedule manifest is reconstructible from originals and explicitly denies
+installation authority. Its source tests and calendar validation do not prove a
+paired native/writer release, approved weather descriptors, compatible rollback,
+installed timing, latency, expiry or natural coupled operation. Those release
+and original full-plan gates remain mandatory.
+
 ## Analytics collection session
 
 Preserve the existing census-only interface while exposing a scoped session

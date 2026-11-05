@@ -382,6 +382,113 @@ def _verify(output,*,guard,baseline_deployment_sha256=None,retained_serving=Fals
     return family
 
 
+OBSERVATION_SCHEDULE_SCHEMA='earthship-native-observation-schedule/v1'
+
+
+def _observation_schedule_files(family,*,baseline_advice,openhab_projection,history_store):
+    """Render separate wakeups of the existing owner; never a second publisher."""
+    import household_cycle_deploy as deploy
+    from household_native_common_capture import read_config
+    if type(baseline_advice) is not bool or type(openhab_projection) is not bool:
+        raise ValueError('explicit observation presentation flags required')
+    reference=family.get('common_capture')
+    if reference is None or family.get('shared_state_store') is None:
+        raise ValueError('existing common capture and shared publication owner required')
+    common,_=read_config(reference['path'],reference['sha256'])
+    if common['shared_state_store']!=family['shared_state_store']:
+        raise ValueError('same observation and forecast publication store required')
+    stage=deploy._path(family['stage']);scripts=stage/'sources/openhab/scripts'
+    worker=scripts/'component_household_worker.py'
+    if not all(flag in deploy._bytes(worker) for flag in
+            (b'--shared-observations',b'--shared-observation-capture',b'--shared-dispatch-observations')):
+        raise ValueError('complete staged existing-owner observation entry required')
+    interpreter=family.get('interpreter',{}).get('path','/usr/bin/python3')
+    # verify() owns stage/interpreter custody; this helper cannot install files.
+    record=_stage_record(stage,family['deployment_sha256'])
+    revision=record['code_revision']
+    arguments=['--publish','--shared-observations','--state',common['state'],
+        '--view',common['view'],'--observation',common['observation_path'],
+        '--profile',common['profile_path'],'--profile-sha256',common['profile_sha256'],
+        '--shared-state-store',common['shared_state_store'],'--shared-state-revision',revision,
+        '--shared-state-max-bytes',str(common['maximum_store_bytes'])]
+    if baseline_advice:arguments.append('--shared-baseline-advice')
+    if openhab_projection:arguments.append('--shared-openhab-projection')
+    if history_store is not None:arguments.extend(['--shared-history-store',str(deploy._path(history_store))])
+    shared=' '.join(arguments)
+    environment=('Environment=PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\n'
+        'Environment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n')
+    def service(description,command):
+        return ('[Unit]\nDescription='+description+'\n\n[Service]\nType=oneshot\n'
+            'WorkingDirectory='+str(stage/'sources')+'\n'+environment+'ExecStart='+command+'\n'
+            'TimeoutStartSec=105\nTimeoutStopSec=15\nRestart=no\nUMask=0077\n'
+            'MemoryMax=256M\nMemorySwapMax=0\nTasksMax=24\nNice=15\nIOSchedulingClass=idle\nIOWeight=10\n').encode()
+    capture=('/usr/bin/python3 '+str(scripts/'household_job_run.py')+
+        ' --production --minimum-mib 256 --preferred-mib 768 --tasks 24 --seconds 90 -- '+
+        interpreter+' '+str(worker)+' '+shared+' --shared-observation-capture')
+    # The lightweight existing-worker entry claims readiness BEFORE launching
+    # the unchanged bounded admission attempt. It never nests admission scopes.
+    delivery=interpreter+' '+str(worker)+' '+shared+' --shared-dispatch-observations'
+    return {
+        'household-observation-capture.service':service('Capture original household observations through the existing owner',capture),
+        'household-observation-capture.timer':('[Unit]\nDescription=Capture household observations between forecast issues\n\n[Timer]\n'
+            'OnCalendar=*-*-* *:*:00,30 UTC\nAccuracySec=1s\nRandomizedDelaySec=0\nPersistent=false\n'
+            'Unit=household-observation-capture.service\n\n[Install]\nWantedBy=timers.target\n').encode(),
+        'household-observation-delivery.service':service('Deliver retained observations through the existing owner',delivery),
+        'household-observation-delivery.path':('[Unit]\nDescription=Deliver ready original household observations\n\n[Path]\n'
+            'PathExists='+common['shared_state_store']+'/observation-capture-ready.json\n'
+            'Unit=household-observation-delivery.service\n\n[Install]\nWantedBy=default.target\n').encode(),
+    }
+
+
+def prepare_observation_schedule(family,output,*,guard,baseline_advice=False,openhab_projection=False,history_store=None):
+    """Stage optional scheduling separately from approved native-family selection."""
+    import household_cycle_deploy as deploy
+    family=deploy._directory(family);output=deploy._path(output);guard()
+    original=deploy._bytes(family/'family.json',private=True);selected=verify(family,guard=guard)
+    options=dict(baseline_advice=baseline_advice,openhab_projection=openhab_projection,
+        history_store=None if history_store is None else str(deploy._path(history_store)))
+    files=_observation_schedule_files(selected,**options)
+    metadata=dict(schema=OBSERVATION_SCHEDULE_SCHEMA,family_path=str(family),
+        family_sha256=sha256(original).hexdigest(),options=options,
+        file_sha256={name:sha256(raw).hexdigest() for name,raw in files.items()},
+        install_authorized=False,live_units_changed=False,automatic_actuation=False)
+    guard()
+    if deploy._bytes(family/'family.json',private=True)!=original or verify(family,guard=guard)!=selected:
+        raise ValueError('observation family changed during preparation')
+    if output.exists() or output.is_symlink():raise ValueError('distinct private observation schedule output required')
+    deploy._directory(output.parent);output.mkdir(mode=0o700)
+    for name,raw in files.items():deploy._write(output/name,raw)
+    deploy._write(output/'observation-schedule.json',deploy._encode(metadata))
+    return verify_observation_schedule(output,guard=guard)
+
+
+def verify_observation_schedule(output,*,guard):
+    """Reconstruct every unit from the original verified family and options."""
+    import household_cycle_deploy as deploy
+    output=deploy._directory(output);guard()
+    raw=deploy._bytes(output/'observation-schedule.json',private=True);metadata=json.loads(raw)
+    fields={'schema','family_path','family_sha256','options','file_sha256',
+        'install_authorized','live_units_changed','automatic_actuation'}
+    if (set(metadata)!=fields or metadata['schema']!=OBSERVATION_SCHEDULE_SCHEMA or
+            any(metadata[k] is not False for k in ('install_authorized','live_units_changed','automatic_actuation')) or
+            set(metadata['options'])!={'baseline_advice','openhab_projection','history_store'}):
+        raise ValueError('closed unselected observation schedule required')
+    family=deploy._directory(metadata['family_path']);original=deploy._bytes(family/'family.json',private=True)
+    if sha256(original).hexdigest()!=metadata['family_sha256']:raise ValueError('original observation family differs')
+    selected=verify(family,guard=guard);files=_observation_schedule_files(selected,**metadata['options'])
+    if (metadata['file_sha256']!={name:sha256(content).hexdigest() for name,content in files.items()} or
+            {p.name for p in output.iterdir()}!=set(files)|{'observation-schedule.json'} or
+            any(deploy._bytes(output/name,private=True)!=content for name,content in files.items())):
+        raise ValueError('observation schedule membership or service bytes differ')
+    guard()
+    if (deploy._bytes(output/'observation-schedule.json',private=True)!=raw or
+            deploy._bytes(family/'family.json',private=True)!=original or verify(family,guard=guard)!=selected or
+            _observation_schedule_files(selected,**metadata['options'])!=files or
+            any(deploy._bytes(output/name,private=True)!=content for name,content in files.items())):
+        raise ValueError('observation schedule originals changed during verification')
+    return metadata
+
+
 def prepare_score_dispatch(*,historical_selections,output,guard):
     """Bind only Google serving history, without a legacy scorer or self pin."""
     import household_cycle_deploy as deploy

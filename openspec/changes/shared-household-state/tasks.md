@@ -3658,3 +3658,13 @@ The unselected 617-source candidate and retained evidence are documented in
 `docs/operations/household-state-observation-concurrency-release-20261105.md`.
 Full rollback/family and combined descriptor qualification, external weather
 review, installed cadence and natural coupled operation remain open.
+
+## Observation schedule packaging
+
+- [x] Extend the existing native-family packager with explicitly requested, reconstructible observation capture/delivery units using the same verified family, original profile/store/quota/interpreter, normal admission and claim-before-admission dispatch; qualify malformed/unpaired/changed originals and final guard refusals without installation.
+- [ ] Cold-package and independently qualify the complete observation schedule with coherent descriptors, parent/child resource/startup/refusal behavior and compatible rollback/forward recovery; integrate the existing installation/restoration lifecycle before enabling triggers, then verify actual cadence, original expiry and natural coupled operation.
+
+48 affected source/fixture checks pass, including the actual systemd calendar
+evaluator. The schedule is unselected and explicitly has no install authority.
+Source, qualification scope and remaining release gates are recorded in
+`docs/operations/household-state-observation-schedule-20261105.md`.
