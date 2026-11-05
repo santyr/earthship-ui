@@ -30,7 +30,7 @@ def _identified(v,key):
         raise ValueError('original archive document identity differs')
 
 
-def _summary(bucket,v,stem):
+def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
     """Registered custody edges; domain semantics retain their own validators."""
     schema=v.get('schema');deps=[];external=[];historical=[]
     def dep(bucket,pin):
@@ -172,8 +172,8 @@ def _summary(bucket,v,stem):
             if previous is not None:historical.append('objects/'+previous+'.json')
             external.append(('producer_revision',update['producer_revision']))
             external.extend(('observation_decoder_runtime',pin) for pin in update['power_receipt']['runtime_manifest'].values())
-        elif retained.get('schema')=='earthship-forecast-opportunity/v1':
-            from .forecast_opportunity import validate
+        elif retained.get('schema') in ('earthship-forecast-opportunity/v1','earthship-forecast-opportunity/v2'):
+            from .forecast_opportunity import validate,OBSERVATION_SCHEMA
             record=validate(retained);dep('weather-blobs',record['input_retention']['blob_sha256'])
             if record['previous_checkpoint'] is not None:
                 # Recovery stops at captured. Its predecessor belongs to an
@@ -184,6 +184,15 @@ def _summary(bucket,v,stem):
             if record['physical_state_id'] is not None:dep('objects',record['physical_state_id'])
             if record['candidate_state_id'] is not None:dep('objects',record['candidate_state_id'])
             if record['numerical_original'] is not None:dep('weather-blobs',record['numerical_original'])
+            if record['schema']==OBSERVATION_SCHEMA:
+                for pin in record['observation_predecessor_ids']:dep('objects',pin)
+                if store is not None:
+                    from .forecast_opportunity import read_checkpoint
+                    from .observation_originals import verify_observation_successors
+                    prior=read_checkpoint(store,record['previous_checkpoint'])
+                    ids=list(reversed(verify_observation_successors(store,prior['physical_state_id'],record['physical_state_id'],
+                            guard=guard,return_state_ids=True)))
+                    if ids!=record['observation_predecessor_ids']:raise ValueError('exact checkpoint observation dependencies required')
     elif bucket=='state-emissions':
         from .state_confirmation import validate_marker
         validate_marker(v)
@@ -217,7 +226,7 @@ def _read_catalog_row(root,path,bucket,*,guard):
     if bucket in ('pointer','opportunity') or bucket in BUCKETS and NAME.fullmatch(path.name):
         v=loads(raw)
         if not isinstance(v,dict) or canonical(v)!=raw:raise ValueError('canonical archive original required')
-        deps,external,historical=_summary(bucket,v,path.stem);schema=v['schema'];state_pin=v.get('state_bytes_sha256')
+        deps,external,historical=_summary(bucket,v,path.stem,store=root,guard=guard);schema=v['schema'];state_pin=v.get('state_bytes_sha256')
         if bucket=='observation-originals':
             from .observation_originals import read_snapshot_original
             marker,_=read_snapshot_original(root,v['snapshot_id'],guard=guard)

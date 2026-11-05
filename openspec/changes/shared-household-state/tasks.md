@@ -3608,3 +3608,14 @@ conditioning runtime checks pass while weather review remains pending. Exact
 handoff proof binding/revalidation, complete rollback/combined descriptors and
 all operational gates remain open. See
 `docs/operations/household-state-observation-rebased-release-20261105.md`.
+
+- [x] Preserve completed original forecast computations across verified observation-only advances before candidate assembly, retain an explicit versioned predecessor-chain checkpoint with complete archive dependencies and exact recovery, and qualify refusals/restarts without changing source clocks, deadlines, resource limits or production selection.
+
+135 distinct final cases pass. The immutable parent fails the new in-flight
+publication case as expected, with all 616 parent hashes rechecked and no
+production import leaks. Prepared checkpoint v2 explicitly retains all required
+observation predecessors; ordinary v1 and exact durable-candidate recovery remain.
+No inference, acquisition, clock or limit is renewed. New packaging/compatible
+rollback, installed exclusion/cadence, weather review and natural coupled
+operation remain open. See
+`docs/operations/household-state-observation-inflight-20261105.md`.

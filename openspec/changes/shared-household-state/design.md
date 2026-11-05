@@ -438,8 +438,10 @@ captured originals. Do not record the older capture as new current history.
 Captured recovery may start against this newer predecessor. Prepared recovery
 requires its exact recorded predecessor; unknown preparing work is never
 recomputed. Already-selected candidates can be confirmed after an observation
-advance without numerical reruns. An advance during computation still fails
-publication CAS and remains an explicit integration gate, not a result rebase.
+advance without numerical reruns. Before candidate assembly, an observation-only
+advance during computation can supply a verified physical predecessor as
+specified below. Durable candidates still require their exact predecessor;
+changes during final publication retain the existing CAS refusal.
 This source behavior grants no readiness producer, source authority, new resource
 limits, installation or natural-runtime qualification.
 
@@ -526,3 +528,32 @@ separate compatibility qualification. This source check grants no model review,
 source selection, original clock renewal, collection authority or live rollback
 acceptance. The existing full stage/model/family, historical dispatch, paired
 writer and final installation checks remain mandatory.
+
+## Observations arriving during numerical preparation
+
+Retain the original captured model inputs and already computed numerical
+products. Before a candidate is assembled, the publisher can use a newer
+physical predecessor only through a complete immutable observation-only chain
+from its original physical state. Require increasing physical clocks,
+consecutive generations, unchanged preceding forecast, exact original capsule
+custody and producer/predecessor checks at every step. Recheck original bytes
+and custody under the caller's existing source and deadline guards. Bound the
+chain to 32 advances within the unchanged original opportunity; no retry loop,
+new inference, acquisition or renewed expiry follows.
+
+Refresh advice from the latest qualified facts and retained original forecast
+input. The preparing checkpoint keeps the original physical predecessor. A
+rebased prepared checkpoint uses `earthship-forecast-opportunity/v2` and declares
+the complete ordered original-to-current state identity list, at most 33 states.
+The publisher validates this list under its existing lock; recovery verifies the
+same chain. Catalog readers register every listed state as a hard dependency,
+with its existing marker/capsule dependencies, and validate actual original
+custody. Ordinary checkpoint bytes and v1 semantics remain unchanged. A resealed
+v1 record cannot claim the changed-predecessor contract.
+
+An already durable candidate is never assembled again against a different
+frame. Unknown preparing outcomes remain non-recomputable. Competing forecasts,
+same-frame continuations, missing custody and a final publication race refuse
+instead of overwriting current facts. New immutable packaging, compatible
+readers/rollback, actual worker exclusion/cadence and natural coupled-operation
+qualification remain required before operational acceptance.

@@ -17,6 +17,8 @@ HEAD='forecast-opportunity.json'
 READY='forecast-capture-ready.json'
 REQUEST='forecast-capture-request.json'
 SCHEMA='earthship-forecast-opportunity/v1'
+OBSERVATION_SCHEMA='earthship-forecast-opportunity/v2'
+MAX_OBSERVATION_PREDECESSORS=33
 POINTER='earthship-forecast-opportunity-pointer/v1'
 MAX_BYTES=131072
 FIELDS=set('schema checkpoint_id previous_checkpoint phase handoff_id input_retention runtime_manifest recorded_at physical_state_id candidate_state_id candidate_bundle_id numerical_original automatic_actuation'.split())
@@ -24,7 +26,9 @@ FIELDS=set('schema checkpoint_id previous_checkpoint phase handoff_id input_rete
 
 def validate(value):
     try:
-        if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!=SCHEMA or
+        rebased=isinstance(value,dict) and value.get('schema')==OBSERVATION_SCHEMA
+        if (not isinstance(value,dict) or set(value)!=(FIELDS|{'observation_predecessor_ids'} if rebased else FIELDS)
+                or value['schema'] not in (SCHEMA,OBSERVATION_SCHEMA) or
                 len(canonical(value))>MAX_BYTES or value['automatic_actuation'] is not False or
                 value['checkpoint_id']!=identity({k:v for k,v in value.items() if k!='checkpoint_id'}) or
                 value['phase'] not in ('captured','preparing','prepared')):raise ValueError()
@@ -36,6 +40,11 @@ def validate(value):
                 value['phase']!='captured' and value['physical_state_id'] is None or
                 value['phase']=='preparing' and any(value[k] is not None for k in ('candidate_state_id','candidate_bundle_id','numerical_original')) or
                 value['phase']=='prepared' and any(value[k] is None for k in ('candidate_state_id','candidate_bundle_id','numerical_original'))):raise ValueError()
+        if rebased:
+            ids=value['observation_predecessor_ids']
+            if (value['phase']!='prepared' or not isinstance(ids,list) or not 2<=len(ids)<=MAX_OBSERVATION_PREDECESSORS
+                    or any(not isinstance(pin,str) or not DIGEST.fullmatch(pin) for pin in ids)
+                    or len(set(ids))!=len(ids) or ids[-1]!=value['physical_state_id']):raise ValueError()
         if not isinstance(value['runtime_manifest'],dict) or not 1<=len(value['runtime_manifest'])<=4096:raise ValueError()
         for k,v in value['runtime_manifest'].items():
             if not isinstance(k,str) or not isinstance(v,str) or not DIGEST.fullmatch(v):raise ValueError()
@@ -101,6 +110,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
         if not clock(data['captured_at'])<=at<clock(source['captured_at'])+timedelta(seconds=85):raise ValueError('original forecast checkpoint opportunity elapsed or future')
         if phase=='captured' and at>clock(source['issue']):raise ValueError('pre-issue checkpoint completed after issue')
         if read_forecast_inputs(root,reference).content!=frozen.content:raise ValueError('same retained forecast input required')
+        observation_ids=None
         previous=read_head(root);same=previous is not None and previous[1]['handoff_id']==data['handoff']['handoff_id']
         if same:
             prior=previous[1]
@@ -112,7 +122,15 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
                         candidate_state['forecast']['selection_id']!=prior['numerical_original']):raise ValueError('original retained numerical result required')
                 return previous
             if order.index(phase)!=order.index(prior['phase'])+1:raise ValueError('monotonic forecast phase required')
-            if phase=='prepared' and physical_state_id!=prior['physical_state_id']:raise ValueError('original physical predecessor required')
+            if phase=='prepared' and physical_state_id!=prior['physical_state_id']:
+                from .observation_originals import verify_observation_successors
+                from .state_publication import read_current
+                current=read_current(root)
+                if (current is None or current['state_id']!=physical_state_id or candidate_state is None
+                        or candidate_state['previous_state_id']!=physical_state_id):
+                    raise ValueError('current observation predecessor required')
+                observation_ids=list(reversed(verify_observation_successors(root,prior['physical_state_id'],physical_state_id,
+                    guard=guard,return_state_ids=True)))
         elif phase!='captured':raise ValueError('original captured opportunity required')
         elif previous is not None:
             from .weather_originals import read_forecast_inputs
@@ -123,6 +141,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
             handoff_id=data['handoff']['handoff_id'],input_retention=reference,runtime_manifest=runtime_manifest,recorded_at=now,
             physical_state_id=physical_state_id,candidate_state_id=None if candidate_state is None else candidate_state['state_id'],
             candidate_bundle_id=None if candidate is None else candidate['bundle_id'],numerical_original=None if candidate is None else candidate['selection_id'],automatic_actuation=False)
+        if observation_ids is not None:value.update(schema=OBSERVATION_SCHEMA,observation_predecessor_ids=observation_ids)
         value['checkpoint_id']=identity(value);validate(value);pin,encoded=_blob(value)
         pointer=dict(schema=POINTER,checkpoint_sha256=pin);pointer['pointer_id']=identity(pointer);head=canonical(pointer)
         path=root/'weather-blobs'/(pin+'.json');path.parent.mkdir(mode=0o700,exist_ok=True);_directory(path.parent)
@@ -177,6 +196,12 @@ def _read_for_input(store,document,*,captured_only=False):
             raise ValueError('original forecast checkpoint chain differs')
         order=('captured','preparing','prepared')
         if order.index(prior['phase'])+1!=order.index(cursor['phase']):raise ValueError('original forecast phase order differs')
+        if (prior['phase']=='preparing' and cursor['physical_state_id']!=prior['physical_state_id']):
+            from .observation_originals import verify_observation_successors
+            ids=list(reversed(verify_observation_successors(store,prior['physical_state_id'],cursor['physical_state_id'],return_state_ids=True)))
+            if cursor['schema']!=OBSERVATION_SCHEMA or cursor['observation_predecessor_ids']!=ids:
+                raise ValueError('exact retained observation predecessor chain required')
+        elif cursor['schema']==OBSERVATION_SCHEMA:raise ValueError('original observation predecessor change required')
         cursor=prior;capture_pin=parent
     if cursor['phase']!='captured':raise ValueError('bounded original forecast phase chain required')
     issue=clock(document['sources']['issue'])

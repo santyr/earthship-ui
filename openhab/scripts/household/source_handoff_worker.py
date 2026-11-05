@@ -471,8 +471,9 @@ class ForecastIntakePreparation:
     def publish(self,*,physical_state,store,maximum_store_bytes):
         """Commit capable products and their originals after physical facts.
 
-        No model runs here. The original physical predecessor is required; a
-        concurrent newer state is never rebased onto this forecast opportunity.
+        No model runs here. Before a candidate is durable, a verified chain of
+        observation-only advances can supply its physical predecessor. Retained
+        candidates keep their exact original predecessor and advice.
         """
         from .forecast_originals import original_bundle,read_original
         from .state_publication import publish_household_state,read_current
@@ -502,6 +503,11 @@ class ForecastIntakePreparation:
             confirm_committed_state(store,current,clock_now=self.clock,guard=check,maximum_store_bytes=maximum_store_bytes)
             confirm_weather(current)
             return current
+        if (self._candidate_state is None and current is not None
+                and current['state_id']!=physical_state['state_id']):
+            from .observation_originals import verify_observation_successors
+            physical_state=verify_observation_successors(store,physical_state['state_id'],current['state_id'],guard=check)
+            if physical_state!=current:raise ValueError('current observation predecessor differs')
         policy,context,policy_guard=_advice_policy(store,now=self.clock().isoformat())
         advice_snapshot=None
         if self._candidate_state is not None:

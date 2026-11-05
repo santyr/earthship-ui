@@ -14,7 +14,50 @@ BUCKET = 'observation-originals'
 COMPONENT = 'observation_original'
 SCHEMA = 'earthship-observation-snapshot-original/v1'
 MAX_BYTES = 8192
+MAX_FORECAST_OBSERVATION_ADVANCES = 32
 FIELDS = set('schema marker_id snapshot_id update_id retention automatic_actuation'.split())
+
+
+def verify_observation_successors(store, previous_state_id, current_state_id, *, guard=lambda:None, return_state_ids=False):
+    """Verify a bounded immutable observation-only path, without inference.
+
+    This checks historical objects, not current selection or writer authority.
+    The caller still owns source/deadline checks and publication CAS.
+    """
+    from .state_contracts import MAX_STATE_BYTES,validate_household_state
+    if type(return_state_ids) is not bool:raise ValueError('explicit observation dependency result required')
+    for pin in (previous_state_id,current_state_id):
+        if not isinstance(pin,str) or not DIGEST.fullmatch(pin):
+            raise ValueError('exact observation continuation state identities required')
+    originals=[];chain=[];pin=current_state_id
+    for _ in range(MAX_FORECAST_OBSERVATION_ADVANCES+1):
+        guard();path=Path(store)/'objects'/(pin+'.json')
+        raw=_private_file(path,MAX_STATE_BYTES)[0];state=loads(raw)
+        validate_household_state(state,now=state['published_at'])
+        if state['state_id']!=pin:raise ValueError('observation continuation object identity differs')
+        originals.append((path,raw))
+        if pin==previous_state_id:break
+        chain.append(state);pin=state['previous_state_id']
+        if pin is None:raise ValueError('observation continuation does not reach original predecessor')
+    else:raise ValueError('bounded observation continuation required')
+    previous=state;baseline=state['forecast'];markers=[]
+    for child in reversed(chain):
+        guard()
+        if (child['previous_state_id']!=previous['state_id'] or child['forecast']!=baseline
+                or child['generation_sequence']!=previous['generation_sequence']+1
+                or clock(child['published_at'])<clock(previous['published_at'])
+                or clock(child['snapshot']['as_of'])<=clock(previous['snapshot']['as_of'])):
+            raise ValueError('only newer observations may advance the forecast predecessor')
+        marker=publication_original(child,previous=previous,store=store,guard=guard)
+        markers.append((child,previous,marker));previous=child
+    guard()
+    for path,raw in originals:
+        if _private_file(path,MAX_STATE_BYTES)[0]!=raw:
+            raise ValueError('observation continuation original changed')
+    for child,parent,raw in markers:
+        if publication_original(child,previous=parent,store=store,guard=guard)!=raw:
+            raise ValueError('observation continuation custody changed')
+    guard();return tuple(path.stem for path,raw in originals) if return_state_ids else previous
 
 
 def validate_marker(value):

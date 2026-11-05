@@ -18,6 +18,25 @@ def captured(tmp_path,monkeypatch):
     return c,arguments
 
 
+@pytest.mark.parametrize('count',[2,33,34])
+def test_observation_checkpoint_declares_bounded_exact_state_dependencies(count):
+    from household.forecast_opportunity import OBSERVATION_SCHEMA,validate,_blob
+    from household.state_archive_catalog import _summary
+    from household.codec import loads
+    ids=[format(i+1,'064x') for i in range(count)]
+    value=dict(schema=OBSERVATION_SCHEMA,phase='prepared',previous_checkpoint='a'*64,handoff_id='b'*64,
+        input_retention=dict(schema='earthship-retained-forecast-inputs/v1',blob_sha256='c'*64),runtime_manifest={'source':'d'*64},
+        recorded_at='2026-11-05T09:00:00+00:00',physical_state_id=ids[-1],candidate_state_id='e'*64,
+        candidate_bundle_id='f'*64,numerical_original='0'*64,observation_predecessor_ids=ids,automatic_actuation=False)
+    value['checkpoint_id']=identity(value)
+    if count==34:
+        with pytest.raises(ValueError):validate(value)
+    else:
+        assert validate(value)==value
+        pin,raw=_blob(value);deps,_,_=_summary('weather-blobs',loads(raw),pin)
+        assert all('objects/'+state_id+'.json' in deps for state_id in ids)
+
+
 def test_durable_capture_is_idempotent_without_renewing_any_clock(tmp_path,monkeypatch):
     c,args=captured(tmp_path,monkeypatch);first=transition(**args);before=(c.store/HEAD).read_bytes()
     assert transition(**args)==first and (c.store/HEAD).read_bytes()==before
