@@ -3462,3 +3462,17 @@ physical observation clocks unavailable. This is dated committed-snapshot health
 not proof of live telemetry failure or continuous monitor deployment.
 See `docs/operations/household-state-observation-monitoring-20261105.md`.
 All remaining S02/S05/S20 and full-plan gates remain open.
+
+
+## Current observation cadence finding
+
+The existing open S02/S05 fresh-observation integration remains incomplete.
+Read-only capture at 01:17:12 UTC proves five valid newer same-stream native
+energy observations while their committed counterparts had expired. Effective
+path properties show only forecast-capture readiness; the source-only consumer
+still receives a bounded original forecast handoff. Preserve its 85-second gate
+and original receipts; neither stale trigger restoration nor expiry extension
+qualifies a fast observation route. Implement and separately qualify that route
+through the existing sole publication owner with complete source/archive custody.
+See `docs/operations/household-state-observation-cadence-20261105.md`.
+No production changes or broad task completions are claimed from this diagnosis.
