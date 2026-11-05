@@ -72,3 +72,27 @@ readback, owner timing/cleanup, scheduled migration and natural cadence remain
 required. Live Astro/cloud-icon delivery and the broader revision-4 acceptance
 are still open. Main and original worktree status/index fingerprints remain
 unchanged.
+
+## Fresh calibrated immutable package
+
+The subsequent `ef3cbdb` package at
+`artifacts/shared-verifier-calibrated-release-20261105.local/` contains all 619
+sources, deployment hash
+`0260a8aea5802738851fb6de156652b835984e84794e3b288e48d193bb5c4fea`.
+Its actual admitted verifier executes from staged source and passes in
+12.374 seconds with all source bytes unchanged. It retains the same native
+artifact and 62 historical references. Matching component/native/observation
+schedule drafts and the 63-file shared-runtime review inventory are prepared;
+weather approval and combined descriptor/rollback qualification remain pending.
+
+All 15 final cold groups pass 637 distinct cases without skips or production
+checkout imports. Every source and original weather-review input hash is checked
+again at closure. Scope peaks are 267,661,312 bytes and five tasks, with zero
+memory/task limit events under 256-MiB minimum/512-MiB preferred, 24 tasks and
+90 seconds. Main and original worktree status/index hashes remain unchanged.
+`QUALIFICATION.private.json` SHA-256 is
+`4a712d952564b82b30c7faaed7eeecad7ae3da8a114dc8e01dad651f46af2146`. The initial
+Astro collection-error receipt is preserved separately: the harness omitted the
+test-only `weather_learning/tests` helper path. The corrected harness keeps
+production imports in the immutable stage and rechecks every source hash.
+No original package, service, selection or equipment state is changed.

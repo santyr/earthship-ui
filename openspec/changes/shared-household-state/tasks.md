@@ -3757,3 +3757,14 @@ The calibrated revision needs fresh cold packaging, coupled descriptor review,
 compatible rollback, actual owner/effective timing and natural operation before
 runtime acceptance. No service or selector changed. See
 `docs/operations/household-state-controller-verifier-budget-20261105.md`.
+
+## Calibrated verifier immutable release
+
+- [x] Stage calibrated revision `ef3cbdb` without changing selected models or prior packages; cold-qualify all 619 sources and 637 unique cases, run the actual admitted preflight from staged source, prepare pending coherent descriptors/schedule and recheck original review inputs and preserved checkout fingerprints.
+
+The staged verifier passes in 12.374 seconds under the unchanged 256-MiB cap.
+All cold groups finish with zero memory/task limit events. Qualification remains
+source/package/read-only only: external runtime review, approved descriptors,
+compatible rollback, actual owner/effective readback and natural cadence remain
+open. See the fresh package section of
+`docs/operations/household-state-controller-verifier-budget-20261105.md`.
