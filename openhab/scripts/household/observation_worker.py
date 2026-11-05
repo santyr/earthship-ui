@@ -8,7 +8,7 @@ from .state_fields import clock
 
 def consume(*, store, retention, runtime_manifest, producer_revision,
             history_store, baseline_advice, clock_now, guard,
-            maximum_store_bytes=16*1024**2):
+            maximum_store_bytes=16*1024**2,predecessor_context=None):
     """Publish retained facts and refresh advice without changing the forecast.
 
     runtime_manifest is the caller-qualified original decoder selection, not a
@@ -48,10 +48,22 @@ def consume(*, store, retention, runtime_manifest, producer_revision,
         return _result(store,previous,guard=guard,clock_now=clock_now,
             maximum_store_bytes=maximum_store_bytes,status='observation_already_published',written=False,
             history_available=bool(previous['history']),history_recorded=False,history_ingestion='already_published')
+    captured_previous=None;publication_context=None
     if value['expected_previous_state_id']!=(None if previous is None else previous['state_id']):
-        raise ValueError('observation consumption preceding state differs')
+        if predecessor_context is None:raise ValueError('observation consumption preceding state differs')
+        from .observation_predecessor import read,applicable
+        context=read(store,predecessor_context,guard=guard)
+        if context.to_dict()['retention']!=retention:raise ValueError('observation consumption predecessor original differs')
+        captured_previous=applicable(context,update,previous);publication_context=predecessor_context
+        from pathlib import Path
+        from .observation_originals import BUCKET
+        marker_path=Path(store)/BUCKET/(value['snapshot']['snapshot_id']+'.json')
+        if marker_path.exists() or marker_path.is_symlink():
+            marker,_=read_snapshot_original(store,value['snapshot']['snapshot_id'],guard=guard)
+            if marker.get('predecessor_context')!=predecessor_context or marker['retention']!=retention:
+                raise ValueError('immutable observation publication context differs')
     from .observation_update import validate_observation_advance
-    validate_observation_advance(update,previous_state=previous,now=clock_now().isoformat())
+    validate_observation_advance(update,previous_state=previous if captured_previous is None else captured_previous,now=clock_now().isoformat())
     history={} if previous is None else previous['history']
     history_available=bool(history);history_recorded=False;history_ingestion='not_requested'
     if history_store is not None:
@@ -85,13 +97,13 @@ def consume(*, store, retention, runtime_manifest, producer_revision,
         candidate_scenarios=[],capability_registry={},policy=policy,
         previous_report=None if previous is None else previous['advisories'],now=now,
         baseline_thermal_enabled=baseline_advice,forecast_snapshot=original_snapshot)
-    state=assemble_observation_state(update,previous_state=previous,advisories=advice,history=history,now=now)
+    state=assemble_observation_state(update,previous_state=previous,advisories=advice,history=history,now=now,captured_previous_state=captured_previous)
     def check():guard();policy_guard()
     check()
-    publish_household_state(state,store=store,expected_current_id=value['expected_previous_state_id'],
+    publish_household_state(state,store=store,expected_current_id=None if previous is None else previous['state_id'],
         guard=check,maximum_store_bytes=maximum_store_bytes,observation_retention=retention,
         advice_context=context if advice is not None else None,advice_baseline_enabled=baseline_advice,
-        advice_forecast_snapshot=original_snapshot,confirm_publication=True,clock_now=clock_now)
+        advice_forecast_snapshot=original_snapshot,confirm_publication=True,clock_now=clock_now,observation_predecessor=publication_context)
     return _result(store,state,guard=guard,clock_now=clock_now,maximum_store_bytes=maximum_store_bytes,
         status='observation_published',written=True,history_available=history_available,
         history_recorded=history_recorded,history_ingestion=history_ingestion)

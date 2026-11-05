@@ -11,13 +11,15 @@ from .weather_originals import encode_input_blob,archive_inventory,retain_under_
 from household_observation import _directory,_private_file
 
 SCHEMA='earthship-observation-request/v1'
+PREDECESSOR_SCHEMA='earthship-observation-request/v2'
 MAX_BYTES=4096
 MAX_STORAGE=8192
 FIELDS=set('schema request_id selected producer_revision retention source_binding_sha256 started_at recorded_at expires_at automatic_actuation'.split())
 
 
 def validate(value):
-    if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!=SCHEMA
+    contextual=isinstance(value,dict) and value.get('schema')==PREDECESSOR_SCHEMA
+    if (not isinstance(value,dict) or set(value)!=(FIELDS|{'predecessor_context'} if contextual else FIELDS) or value['schema'] not in (SCHEMA,PREDECESSOR_SCHEMA)
             or value['request_id']!=identity({k:v for k,v in value.items() if k!='request_id'})
             or value['automatic_actuation'] is not False or len(canonical(value))>MAX_BYTES):
         raise ValueError('closed identified observation request required')
@@ -34,6 +36,11 @@ def validate(value):
     captured,recorded,expires=(clock(value[k]) for k in ('started_at','recorded_at','expires_at'))
     if not captured<=clock(reference['retained_at'])<=recorded<expires<=captured+timedelta(seconds=80):
         raise ValueError('original bounded observation request deadline required')
+    if contextual:
+        from .observation_predecessor import _reference as context_reference
+        context=context_reference(value['predecessor_context'])
+        if not clock(reference['retained_at'])<=clock(context['retained_at'])<=recorded:
+            raise ValueError('original observation predecessor context chronology required')
     return loads(canonical(value))
 
 
@@ -54,13 +61,17 @@ def read_request(store,pin,*,guard):
     if (body['producer_revision']!=value['producer_revision']
             or not clock(value['started_at'])<=clock(body['prepared_at'])<=clock(value['retention']['retained_at'])):
         raise ValueError('observation request original producer or chronology differs')
+    if value['schema']==PREDECESSOR_SCHEMA:
+        from .observation_predecessor import read
+        if read(store,value['predecessor_context'],guard=guard).to_dict()['retention']!=value['retention']:
+            raise ValueError('observation request predecessor context differs')
     guard()
     if _private_file(path,MAX_STORAGE)!=original:raise ValueError('observation request changed during read')
     return value,update
 
 
 def retain_request(*,store,retention,selected,producer_revision,source_binding_sha256,
-                   started_at,expires_at,clock_now,guard,maximum_store_bytes):
+                   started_at,expires_at,clock_now,guard,maximum_store_bytes,predecessor_context=None):
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded observation request archive budget required')
     guard();update=read_observation_update(store,retention,guard=guard)
@@ -71,6 +82,7 @@ def retain_request(*,store,retention,selected,producer_revision,source_binding_s
     value=dict(schema=SCHEMA,selected=selected,producer_revision=producer_revision,retention=retention,
         source_binding_sha256=source_binding_sha256,started_at=started_at,
         recorded_at=clock_now().isoformat(),expires_at=expires_at,automatic_actuation=False)
+    if predecessor_context is not None:value.update(schema=PREDECESSOR_SCHEMA,predecessor_context=predecessor_context)
     value['request_id']=identity(value);value=validate(value)
     raw=canonical(value);pin=sha256(raw).hexdigest();encoded=encode_input_blob(raw)
     if len(encoded)>MAX_STORAGE:raise ValueError('bounded observation request storage required')

@@ -32,6 +32,7 @@ def runtime_manifest():
         'openhab/scripts/household/forecast_opportunity.py',
         'openhab/scripts/household/capture_dispatch.py',
         'openhab/scripts/household/observation_update.py','openhab/scripts/household/observation_update_storage.py',
+        'openhab/scripts/household/observation_predecessor.py',
         'openhab/scripts/household/observation_originals.py','openhab/scripts/household/observation_worker.py',
         'openhab/scripts/household/observation_capture.py','openhab/scripts/household/observation_request.py',
         'openhab/scripts/household/observation_ready.py','openhab/scripts/household/observation_dispatch.py',

@@ -73,6 +73,7 @@ def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
         marker=validate_marker(v)
         if marker['snapshot_id']!=stem:raise ValueError('observation original filename differs')
         dep('weather-blobs',marker['retention']['blob_sha256'])
+        if marker.get('predecessor_context') is not None:dep('weather-blobs',marker['predecessor_context']['blob_sha256'])
     elif bucket=='weather-originals':
         if schema not in ('earthship-cycle-weather-capsule/v1','earthship-cycle-weather-capsule/v2','earthship-cycle-weather-capsule/v3'):raise ValueError('unsupported weather custody schema')
         _identified(v,'capsule_id')
@@ -159,12 +160,20 @@ def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
                     runtime=conditioning['admission']['runtime_manifest']
                 external.extend(('thermal_conditioning_original',ref['sha256']) for ref in refs)
                 external.extend(('thermal_conditioning_runtime',pin) for pin in runtime.values())
-        elif retained.get('schema')=='earthship-observation-request/v1':
+        elif retained.get('schema') in ('earthship-observation-request/v1','earthship-observation-request/v2'):
             from .observation_request import validate
             request=validate(retained);dep('weather-blobs',request['retention']['blob_sha256'])
+            if request.get('predecessor_context') is not None:dep('weather-blobs',request['predecessor_context']['blob_sha256'])
             external.extend([('producer_revision',request['producer_revision']),
                 ('native_deployment',request['selected']['deployment_sha256']),
                 ('observation_source_binding',request['source_binding_sha256'])])
+        elif retained.get('schema')=='earthship-observation-predecessor-context/v1':
+            from .observation_predecessor import PredecessorContext,_validate_update
+            prepared=PredecessorContext(raw);context=prepared.to_dict();dep('weather-blobs',context['retention']['blob_sha256'])
+            if store is not None:
+                from .observation_update_storage import read_observation_update
+                _validate_update(prepared,read_observation_update(store,context['retention'],guard=guard))
+            historical.append('objects/'+context['original_state']['state_id']+'.json')
         elif retained.get('schema')=='earthship-prepared-observation-update/v1':
             from .observation_update import PreparedObservationUpdate
             update=PreparedObservationUpdate(raw).to_dict()

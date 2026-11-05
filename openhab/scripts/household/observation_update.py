@@ -136,7 +136,7 @@ def validate_observation_advance(update, *, previous_state, now):
     return previous
 
 
-def assemble_observation_state(update, *, previous_state, advisories, history, now):
+def assemble_observation_state(update, *, previous_state, advisories, history, now,captured_previous_state=None):
     """Prepare a state requiring retained-original custody at publication.
 
     Caller supplies its separately assessed advice/history and source guards.
@@ -147,7 +147,13 @@ def assemble_observation_state(update, *, previous_state, advisories, history, n
     if not isinstance(update, PreparedObservationUpdate):
         raise ValueError('immutable observation update required')
     update = PreparedObservationUpdate(update.content); value = update.to_dict()
-    previous = validate_observation_advance(update, previous_state=previous_state, now=now)
+    previous = validate_observation_advance(update, previous_state=previous_state if captured_previous_state is None else captured_previous_state, now=now)
+    if captured_previous_state is not None:
+        if (previous_state is None or previous_state['snapshot']!=previous['snapshot']
+                or previous_state['generation_sequence']<=previous['generation_sequence']
+                or clock(previous_state['published_at'])<clock(previous['published_at'])):
+            raise ValueError('observation predecessor physical snapshot changed')
+        previous=validate_household_state(previous_state,now=now)
     snapshot = value['snapshot']
     state = assemble_household_state(snapshot=snapshot,
         forecast=None if previous is None else previous['forecast'], advisories=advisories,

@@ -47,7 +47,7 @@ def test_profile_model_or_physical_configuration_changes_refuse_before_projectio
 @pytest.mark.parametrize('dependency',[
  'household/observation_update.py','household/observation_update_storage.py',
  'household/observation_originals.py','household/observation_worker.py',
- 'household/observation_capture.py','household/observation_request.py',
+ 'household/observation_capture.py','household/observation_request.py','household/observation_predecessor.py',
  'household/observation_ready.py','household/observation_dispatch.py',
  'household_cycle_sources.py','household_cycle_deadline.py','household/energy_configuration_capture.py'])
 def test_selected_profile_refuses_changed_observation_execution_dependency(owner_files,monkeypatch,dependency):

@@ -46,13 +46,13 @@ def _write(path,encoded):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
-def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None,confirm_publication=False,clock_now=None,observation_retention=None):
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None,confirm_publication=False,clock_now=None,observation_retention=None,observation_predecessor=None):
     if type(confirm_publication) is not bool or confirm_publication and not callable(clock_now):raise ValueError('explicit owner confirmation clock required')
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
     observation_bound='observation_original' in v['component_status']
-    if observation_retention is not None and not observation_bound:
+    if (observation_retention is not None or observation_predecessor is not None) and not observation_bound:
         raise ValueError('retained observations require a declared original dependency')
     from .weather_originals import validate_weather_original,read_weather_original,archive_inventory,retain_under_lock,MAX_ORIGINAL
     from .weather_blob_storage import encode as encode_weather_storage
@@ -109,7 +109,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         observation_raw=None;observation_path=None;prior_observation=None
         if observation_bound:
             from .observation_originals import publication_original,BUCKET as OBSERVATION_BUCKET
-            observation_raw=publication_original(v,previous=previous,store=root,reference=observation_retention,guard=guard)
+            observation_raw=publication_original(v,previous=previous,store=root,reference=observation_retention,guard=guard,predecessor=observation_predecessor)
             observation_path=root/OBSERVATION_BUCKET/(v['snapshot']['snapshot_id']+'.json')
             try:prior_observation=_private_file(observation_path,8192)[0]
             except FileNotFoundError:pass

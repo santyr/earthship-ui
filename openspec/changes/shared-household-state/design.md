@@ -581,6 +581,25 @@ publication guard are provided.
 
 The installed exclusions/cadence are unchanged until coherent immutable source
 and compatible rollback are qualified and selected. Preissue capture exclusion,
-delayed observation requests overtaken by forecast-only same-frame continuations,
 actual latency/expiry and natural coupled operation remain separate integration
 requirements.
+
+## Captured physical predecessor across forecast continuation
+
+Retain an identified bounded copy of the original predecessor during observation
+capture, binding its immutable observation capsule. Request v2 carries the exact
+context reference. A delayed delivery may use the actual current root only when
+its physical snapshot equals that captured predecessor exactly, its generation
+increased and publication time did not regress. Preserve original source/epoch,
+selection, native ordering and request deadlines. Retain the current forecast,
+refresh dependent advice and compare-and-swap against the actual current root.
+
+Rebased publications use observation-original marker v2 with the same context;
+ordinary marker/request v1 semantics remain. Never rewrite an already durable
+v1 marker to change its predecessor contract. Recover a durable v2 marker only
+with its exact original context. Context/capsule are hard archive dependencies;
+the copied root identity is historical, avoiding a permanent hard ancestry chain.
+The original root file need not remain to validate that self-contained physical
+context. No numerical replay, new acquisition, expiry renewal, equipment authority
+or increased archive/resource limit follows. Fresh coherent packaging, rollback,
+installed cadence and natural coupled-operation qualification remain open.

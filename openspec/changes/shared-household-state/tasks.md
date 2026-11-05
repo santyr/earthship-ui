@@ -3631,3 +3631,11 @@ rechecked and no production import leaks. Installed cadence, preissue capture
 exclusion, delayed observation requests overtaken by forecast-only continuations,
 new packages/rollback, weather review and all operational gates remain open.
 See `docs/operations/household-state-owner-phases-20261105.md`.
+
+- [x] Deliver an original captured observation across a forecast-only same-physical-frame continuation using retained predecessor context, preserving original capsule/request/source bindings and expiry, immutable prepared markers, current forecast and archive dependencies; qualify source/recovery/refusal paths separately from deployment.
+
+173 distinct cases have final passing outcomes. Source implementation and
+disposable qualification are recorded in
+`docs/operations/household-state-observation-predecessor-20261105.md`. Coherent
+packaging, compatible rollback, paired installed scheduling and natural coupled
+operation remain separate open release gates.
