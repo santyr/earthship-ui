@@ -85,7 +85,62 @@ current candidate and failure evidence unchanged; build a fresh source/package
 if reconciliation changes its bytes. Complete the paired descriptor proof and
 storage-aware rollback before selecting anything.
 
-## Remaining package and operational requirements
+## Exact weather runtime review preparation
+
+The complete source remains the candidate; none of its three changes was
+discarded to match an old approval. Read-only assessment against the retained
+incumbent used at staging establishes:
+
+- The site-calibration module's existing AST is unchanged after removing only
+  the added `predict_retrospective` function. The addition retains an explicitly
+  retrospective receipt and is used by the required thermal experiments.
+- The admission runner is byte-identical to the separately qualified launcher
+  worktree. Its default path still selects immediate admission; bounded waiting
+  remains opt-in and cannot retry after a spawn attempt.
+- The publication timer changes only its explicit UTC qualifier. The hourly
+  phase remains 47 minutes; local DST semantics deliberately change. The actual
+  systemd calendar evaluator passes both Denver clock-transition cases.
+- All **25 production numerical source hashes** match the original reviewed
+  manifest. All **eight selected weather model/admission pairs** pass the
+  original retained-artifact loader and admission validator at their original
+  admission clocks. These checks establish preserved original custody, not
+  renewed serving validity, predictive skill or a new runtime approval.
+- All **ten original gate evidence files** and every assessed original input
+  hash are rechecked unchanged. All **616 staged source hashes** are rechecked.
+
+**71 staged-source checks pass** across admission, cold launcher startup,
+calibration, thermal residual experiments, weather selection and weather custody.
+No production imports come from the external test checkout. Recorded scope peak
+was 146,837,504 bytes with zero memory/task limit events. Two additional timer
+checks pass. The earlier 305-case qualification is recorded separately.
+
+The initial review harness lacked a fixture import path and its policy working
+directory; its failures are retained. A stale cold-start stub also omitted
+`start_scope`. The test now stubs both imports and obtains the implementation
+from the imported module, so it checks the actual staged launcher. No production
+admission, bytecode or immutable-source guard was relaxed.
+
+Private drafts pin the candidate runtime, unchanged selected models, original
+authorization and original gate references. Their release decision is
+`PENDING_RUNTIME_REVIEW`, with no reviewer or review clock. The actual
+`CycleWeather` constructor refuses them with
+`original selected weather release identity required`. The original release,
+profile, configuration, models and evidence remain unchanged. The original gate
+results do not certify the changed runtime. No approved descriptor was authored,
+and no combined descriptor, rollback or cutover qualification follows.
+
+Evidence under the private release directory:
+
+- `WEATHER_REVIEW_PREPARATION.private.json`, SHA-256
+  `e3ea92a9dcac7853d093ae3bf011910ab35bb82c51127c338959b60b7c9dde95`.
+- `WEATHER_DESCRIPTOR_DRAFTS.private.json`, SHA-256
+  `c40f57e3c5dc5b378dba65b65c0ca91cdbf3d7a4671817e73173a000f2d5810e`.
+- `WEATHER_REVIEW_VERIFIED.log`, `REVIEW_VERIFIED_WEATHER_REVIEW_V2_RESULT.private.json`
+  and `WEATHER_TIMER_REVIEW.log` retain the final checks.
+- `assess-weather-review.py`, `prepare-weather-drafts.py` and
+  `test-weather-review-verified.py` retain the exact read-only/private procedures.
+
+## Remaining operational requirements
 
 The actual same-model stage and closed-source checks above are complete; combined
 runtime descriptors, compatible rollback and operational qualification remain.

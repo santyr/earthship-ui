@@ -3576,3 +3576,12 @@ and site-calibration source. No release/profile was relabelled or selected.
 See `docs/operations/household-state-observation-release-20261105.md`.
 
 - [ ] Reconcile the three weather-runtime deltas against reviewed release/model/authorization contracts while preserving the full plan, trained/reviewed artifact bytes and qualified outer admission behavior; qualify coherent descriptors and compatible rollback before operational selection.
+
+- [x] Prepare exact pending-review weather descriptors for the complete observation stage, verify retained numerical/model/admission/gate custody and the actual owner's refusal of unapproved descriptors, and qualify the three source deltas without rewriting approval or selecting a release.
+
+The exact runtime review preparation verifies 25 unchanged numerical files,
+eight original model/admission pairs, ten unchanged original gate files and all
+616 staged sources. 71 staged-source tests and two systemd calendar checks pass.
+Private pending-review descriptors are correctly refused by the actual weather
+owner; original approval is not transferred to new bytes. Full runtime review,
+combined descriptors, compatible rollback and all operational gates remain open.
