@@ -12,7 +12,9 @@ LEGACY_FIELDS={
  'mass_temperature':('thermal/mass_proxy/temperature/sensor_location','degF'),
  'outdoor_temperature':('weather/outdoor/air_temperature/sensor_location','degF')}
 
-def snapshot_from_legacy(snapshot,*,known_at,code_revision=None,include_unavailable=False,source_only=False):
+def snapshot_from_legacy(snapshot,*,known_at,code_revision=None,include_unavailable=False,source_only=False,retain_incomplete_sources=False):
+    if type(retain_incomplete_sources) is not bool or retain_incomplete_sources and not include_unavailable:
+        raise ValueError('explicit unavailable-source retention required')
     if identity({k:v for k,v in snapshot.items() if k!='snapshot_id'})!=snapshot.get('snapshot_id'):raise ValueError('original snapshot integrity differs')
     fields=[]
     bindings=dict(LEGACY_FIELDS)
@@ -36,7 +38,17 @@ def snapshot_from_legacy(snapshot,*,known_at,code_revision=None,include_unavaila
             # Unit boundaries remain those of the historical kernels.
             if row['unit']!=unit:raise ValueError('legacy field unit differs')
             observed=ref.get('observed_at');available=ref.get('available_at')
-            if available is None or ref.get('digest') is None or ref.get('valid_until') is None:continue
+            if available is None or ref.get('digest') is None or ref.get('valid_until') is None:
+                if not retain_incomplete_sources:continue
+                source_id=ref.get('source_id',role)
+                spec=dict(key=key,value_type='number',unit=unit,source_id=source_id,source_epoch=ref.get('source_epoch'),
+                    hardware_epoch=ref.get('hardware_epoch'),mapping_epoch=identity({'binding':'legacy_role_binding/v1',
+                    'source_identity':ref.get('source_identity'),'source_epoch':ref.get('source_epoch'),'hardware_epoch':ref.get('hardware_epoch')}),
+                    transform_version='legacy_receipt/v1',temporal_kind='point',max_age_seconds=snapshot['temporal_policy']['max_age_seconds'][role])
+                fields.append(normalize_observation(dict(value=None,reason=row.get('reason') or 'native_clock_or_source_unavailable',
+                    observed_at=observed,received_at=ref.get('received_at'),valid_until=ref.get('valid_until'),
+                    source_ref=ref.get('digest'),source_id=source_id),field_spec=spec,available_at=available))
+                continue
             source_id=ref['source_id'] if 'source_id' in ref else role
             source_ref=ref['digest']
             spec=dict(key=key,value_type='number',unit=unit,source_id=source_id,source_epoch=ref.get('source_epoch'),

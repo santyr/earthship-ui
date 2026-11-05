@@ -3476,3 +3476,15 @@ qualifies a fast observation route. Implement and separately qualify that route
 through the existing sole publication owner with complete source/archive custody.
 See `docs/operations/household-state-observation-cadence-20261105.md`.
 No production changes or broad task completions are claimed from this diagnosis.
+
+## Observation-only preparation from acquired originals
+
+- [x] Prepare an immutable observation-update capsule from the existing complete PowerSnapshot receipt and original declared energy configuration, replay exact original decoding and preserve source clocks without any forecast opportunity, acquisition, model evaluation or publication authority.
+- [x] Preserve explicit incomplete-source fields only under opt-in, keep existing default adapter bytes and closed public context, and qualify independent current-snapshot assembly with exact original forecast preservation plus declared-runtime/predecessor replay refusals.
+
+162 affected tests and two subtests pass; one actual retained source frame has
+byte-identical default adapter replay against the selected immutable version.
+This completes preparation source work only. Shared archive custody, actual
+readiness/publisher integration, source selection and natural fast observation
+updates remain mandatory under the existing open S02/S05/full-plan tasks.
+See `docs/operations/household-state-observation-update-20261105.md`.

@@ -378,3 +378,16 @@ The complete result checkpoint retains the existing 16-KiB metadata reservation;
 oversize observations cannot grow that reserve. Existing result save failures
 retain their actual delivery status. Production
 installation and full API/queue/drift/quality/alarms remain separate S20 gates.
+
+
+## Observation-only preparation
+
+Reuse the existing full PowerSnapshot original receipt and declared energy
+configuration for an identified pure observation-update capsule, independent of
+forecast issue/handoff. Retain original native clocks and decoder context and
+require exact replay. Explicit incomplete native sources remain unavailable
+fields under opt-in; historical adapter defaults and public context stay intact.
+The capsule binds expected predecessor but grants no current source or writer
+authority. Its shared archive retention/dependencies, readiness claim, admission,
+sole-owner consume/recovery and paired release remain required integration work.
+Do not extend original TTL or reissue a forecast to cover snapshot cadence gaps.
