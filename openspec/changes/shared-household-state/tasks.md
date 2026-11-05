@@ -3712,7 +3712,22 @@ call omitting optional Astro context. That audit changed no source or deployment
 
 The subsequent source repair passes 228 distinct Python and 41 UI cases. A
 read-only actual Item observation verifies ten qualified days and the original
-expiry; it is not a forecast-cycle or UI-delivery receipt. Cold packaging,
-reviewed combined release/rollback and actual common-owner/UI qualification are
-still open, so the encompassing Astro acceptance task remains unchecked. See
+expiry; it is not a forecast-cycle or UI-delivery receipt. Subsequent cold
+packaging is recorded below. Reviewed combined release/rollback and actual
+common-owner/UI qualification remain open, so the encompassing Astro acceptance
+task remains unchecked. See
 `docs/operations/household-state-weather-astro-capture-20261105.md`.
+
+## Combined Astro and observation source package
+
+- [x] Stage the complete committed Astro and external observation lifecycle source with the actual selected native model/configuration/receipt, original protected source maps and qualified dispatch-history/rollback capacity, preserving all originals and recording any candidate source-mode preflight refusal separately.
+- [x] Cold-qualify original Astro capture/replay, compatibility and complete native/observation lifecycle tests from the immutable 618-source namespace; recheck every source and original review/fixture input, reject production checkout imports and retain exact resource/case evidence separately from actual manager operation.
+- [x] Prepare exact pending weather and matching component/native/observation schedule drafts for this package, preserve original model/gate/authorization fields, verify the actual owner refuses unapproved weather, and inventory the complete shared-runtime review scope without transferring approval or selecting a release.
+
+Source `9ceb66f` passes 524 distinct closed-stage cases with all 618 hashes
+unchanged, no production checkout imports and zero memory/task limit events.
+The complete review delta is 30 added and 31 modified production sources.
+Controller/retraining inheritance, approved coupled descriptors, compatible
+rollback, actual paired owner lifecycle/latency, live cloud/daylight icons and
+all wider acceptance requirements remain open. No service/selector was changed.
+See `docs/operations/household-state-astro-observation-package-20261105.md`.

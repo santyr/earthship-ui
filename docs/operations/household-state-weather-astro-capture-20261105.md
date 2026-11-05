@@ -2,8 +2,10 @@
 
 The shared weather source can now retain and replay the original Astro daylight
 context. This repairs the source omission identified in the icon audit. The
-source is qualified; it has not been packaged, installed or naturally served by
-the operational forecast owner. Live icon acceptance remains open.
+source qualification below is followed by a complete unselected cold package in
+`household-state-astro-observation-package-20261105.md`. It has not been installed
+or naturally served by the operational forecast owner. Live icon acceptance
+remains open.
 
 ## Capture and original custody
 
@@ -84,8 +86,9 @@ or UI delivery.
 
 ## Remaining acceptance
 
-Cold-package the complete source, qualify coherent reviewed descriptors and
-compatible rollback, then use the existing paired owner lifecycle. Verify an
+The complete source is subsequently cold-packaged with 524 passing staged cases;
+see the package report above. Qualify coherent reviewed descriptors and compatible
+rollback, then use the existing paired owner lifecycle. Verify an
 actual pre-issue capture, original availability/expiry, subsequent common
 publication and the exact selected UI product's hourly/day-summary icons.
 Keep the wider revision-4 acceptance gates open. WeatherNext precipitation-type
