@@ -3639,3 +3639,13 @@ disposable qualification are recorded in
 `docs/operations/household-state-observation-predecessor-20261105.md`. Coherent
 packaging, compatible rollback, paired installed scheduling and natural coupled
 operation remain separate open release gates.
+
+- [x] Stage the combined observation-concurrency source against the actual incumbent native model, preserve original model/configuration and reserve scoring-history rollback capacity, cold-check the focused request/predecessor/forecast/handoff paths and independently verify component/conditioning/pending-weather descriptor boundaries without production selection.
+
+132 distinct cold cases have final passing outcomes, with all 617 source hashes
+rechecked and no production import leaks. Component and conditioning checks pass;
+the weather graph matches the pending review without transferring approval.
+The unselected 617-source candidate and retained evidence are documented in
+`docs/operations/household-state-observation-concurrency-release-20261105.md`.
+Full rollback/family and combined descriptor qualification, external weather
+review, installed cadence and natural coupled operation remain open.
