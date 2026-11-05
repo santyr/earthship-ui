@@ -3425,3 +3425,16 @@ all broader loaded-runtime, migration, collection and original gates remain open
 See `docs/operations/household-state-rule-source-custody-20261104.md`.
 Both scoped custody tasks are complete; loaded runtime, full consumer inventory,
 migration, retirement and all original acceptance gates remain open.
+
+
+## Native quantity source review evidence
+
+Continued the existing open installed-rule helper/consumer review without closing
+its broad task. The exact retained native MPPT scaler contains 30 literal raw to
+scaled paths; all 60 endpoint declarations match their expected Number/dimension
+metadata. Full source review preserves its measured acquisition/scaling owner,
+conditional state writes and separate status Item. Source-specific evidence also
+records numeric-prefix parsing, missing local freshness validation and DC-bus
+energy semantics. Generic analyzer unknowns remain unchanged; loaded runtime,
+consumer migration and all-source inventory completeness remain open.
+See `docs/operations/household-state-native-quantity-review-20261105.md`.
