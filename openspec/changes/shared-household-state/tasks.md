@@ -3758,6 +3758,16 @@ compatible rollback, actual owner/effective timing and natural operation before
 runtime acceptance. No service or selector changed. See
 `docs/operations/household-state-controller-verifier-budget-20261105.md`.
 
+## Immutable observation scheduling recovery chain
+
+- [x] Package the exact reviewed history-policy source with forward/reversal/recovery dispatches of 61/62/63 references, preserving the selected model/receipt/configuration, all predecessor references and originals; retain a final-check refusal caused by the seven-day boundary and reconcile the same immutable candidate through existing proof refresh with all aged-out originals preserved.
+- [x] Prepare exact native/schedule scopes for the full scheduling chain, cold-qualify 558 distinct affected cases from its 619-source namespace and pass normal admitted read-only preflights for all three packages; recheck original review inputs, complete source closure and preserved checkout fingerprints without installation or approval transfer.
+
+The scheduling recovery capacity gap is resolved in unselected package metadata.
+Full source rollback, approved coupled descriptors, external runtime review,
+actual owner/effective operation, natural cadence and every wider plan gate remain
+open. See `docs/operations/household-state-observation-recovery-chain-20261105.md`.
+
 ## Immutable source-activation package and scheduling fallback
 
 - [x] Stage the committed source-upgrade observation caller with the original selected model/configuration/receipt and preserved dispatch capacity; cold-qualify all affected lifecycle paths from the 619-source namespace with 408 unique passing cases and recheck all package/review bytes.
