@@ -3954,3 +3954,27 @@ User follow-ups: add forecast wind to the UI, hide precipitation below 0.01 inch
 Source/fixture qualification: 91 unit/component cases and 28 supported browser cases pass; the revised UI-only package builds with all other backend/config bytes preserved. Selection and natural browser evidence remain separate. See `docs/operations/forecast-wind-ui-20261105.md`.
 
 Deployment/live qualification: the production-base UI overlay (`8174d7f`, `4018d09`) passes 114 component/selector/station cases and 28 supported browser cases. Final v5 is selected and active, preserving backend/config/resource bytes and the original working selector. Four natural Home/Weather viewport checks match shared forecast issue/bundle identity, wind values, rain suppression and badge decisions; every card/modal fits, with no page errors or HTTP mutations. Current winds are below badge thresholds; fixtures prove breezy/windy glyphs. Initial selector packaging/rollback, stale station-fixture failures and measured row-spacing corrections remain recorded separately. The full plan stays open. See `docs/operations/forecast-wind-ui-20261105.md`.
+
+## Night Load Override consumer target review
+
+Continued the existing unchecked remaining-binding/call-graph/service/API task
+with an exact-source review of the Night Load Override owner. Its helper domain
+is five Switch Items; override matrices address only the dishwasher and Shureflo,
+while the separately validated manual-device path retains the camera target.
+Request/result Items remain Strings, and FeederOverride is read-only in this
+owner. No controller code or command is executed, altered or enabled.
+
+178 method cases pass after nine new before/after cases. All 39 retained sources,
+prior resolved targets, inactive proofs and module/host/loader records are
+preserved. Seven more original groups resolve: 134 resolved, 9 source-inactive
+and 21 unresolved of the same original 164; 23 expanded unresolved and 12
+inactive records stay separate. Four current GETs verify matching action/trigger
+definitions and stable 467-Item metadata, independently reproducing the review.
+Recorded capture/analysis peak is 59,760,640 bytes with zero memory/task events
+under unchanged admission; original dirty checkout/index fingerprints persist.
+
+Source qualification is complete for this owner target review. Upstream request
+generators, remaining consumers/roots, loaded host/callback eligibility,
+migration, retirement and broader gates stay open. No production service, Item,
+configuration, controller, model, policy or UI selection changed. See
+`docs/operations/household-state-night-load-consumers-20261105.md`.
