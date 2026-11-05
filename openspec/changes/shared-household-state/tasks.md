@@ -3668,3 +3668,11 @@ review, installed cadence and natural coupled operation remain open.
 evaluator. The schedule is unselected and explicitly has no install authority.
 Source, qualification scope and remaining release gates are recorded in
 `docs/operations/household-state-observation-schedule-20261105.md`.
+
+- [x] Stage the complete scheduling source against the actual unchanged incumbent model with bounded scoring-history rollback capacity; cold-check the schedule/handoff/storage paths and independently reconstruct an actual unselected native family and schedule, preserving the component model and pending weather-owner refusal without installation.
+
+The complete `454521b` package has 617 rechecked sources and 48 passing closed
+cases with no development production imports. Actual family/schedule readback
+and matching component runtime pass, while the weather dependency remains
+explicitly unapproved. No full rollback, combined admission, live cadence or
+remaining original acceptance gate is closed by this package.

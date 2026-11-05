@@ -71,3 +71,49 @@ The shared-state endpoint still returned the publication from 03:01:13 UTC at
 the beginning of this work. The UI's independently fresh native-weather fallback
 does not prove fresh shared publication. The whole S00–S22/Q01–Q34/G0–G7/H01–H06
 objective remains active; this slice supplies missing scheduling software only.
+
+## Immutable package and actual draft family
+
+Signed source `454521b0be326e89d980fb92006a2029f97dd7f9` was subsequently staged
+as a complete 617-source package at
+`artifacts/shared-observation-schedule-release-454521b-20261105.local/candidate-454521b/final`.
+Its deployment SHA-256 is
+`30bd761dcd3cf46a6825a52d7790d59f1e39c9ff4c7e7a4433426092fc5a90aa`.
+The actual incumbent deployment at staging remained `917e4284`; its original
+native artifact `96c717d7`, fitted runtime, receipt, protected/native maps and
+forecast configuration bytes were preserved. Fresh complete history assessment
+and revalidation retain 62 scoring references and reserve one rollback slot.
+One eligible reference is omitted only from this unselected dispatch; no
+original or operational dispatch was deleted or changed.
+
+All 48 affected cases pass again with production imports exclusively from that
+immutable stage. These repeat the source cases and are not 48 additional unique
+cases. All 617 source hashes are rechecked. Cold scope peak was 104,501,248 bytes
+with zero memory/task limit events.
+
+A separate actual-stage preparation derives the matching component profile by
+changing only its runtime identity and verifies it through the actual component
+owner. It prepares and independently reconstructs a real draft native family
+and all four schedule files. Advice/projection/history options are copied only
+from the actual existing owner invocation. Original common configuration,
+component profile and owner drop-in bytes remain unchanged. The draft common
+configuration points to the explicitly pending weather descriptor; the actual
+weather owner still refuses it with
+`original selected weather release identity required`.
+
+Thus native-family byte verification and schedule reconstruction pass, while
+combined approved-descriptor admission remains false. This is a draft family
+with an unapproved dependency, not a runnable approved release or compatible
+rollback qualification. No unit is installed or enabled. Scope peak for actual
+preparation was 109,309,952 bytes with zero memory/task limit events. Both checks
+used the original 256/512-MiB, 24-task, 90-second admission and existing reserves.
+
+`QUALIFICATION.private.json` in that release artifact root binds stage, closed
+checks, actual draft preparation and unchanged main/original checkout status
+and index hashes. Its SHA-256 is
+`16532543ee2d07b1a0a5c492f64bcc700cb3d1a65014c3e6ed7131c7f0abfcd9`.
+`PREPARATION_NOTE.txt` retains an initial relative-path driver preparation failure
+that occurred before any workload was launched. Earlier immutable packages
+remain unchanged. Weather review, full backward/forward recovery, lifecycle
+installation/restoration, parent/child runtime, actual cadence and the whole
+revision-4 goal remain open.
