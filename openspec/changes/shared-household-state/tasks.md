@@ -2738,9 +2738,12 @@ Scope, exact evidence and remaining gates:
 - [x] Verify five live route responses and shared-state/performance APIs after
   activation, including selected producer revision and 400,631-byte public
   envelope. This does not claim browser geometry or sustained reliability.
-- [ ] Observe the next normal learner workflow (installed timer next due
+- [x] Observe the next normal learner workflow (installed timer next due
   2026-11-04 07:50 UTC), retaining any real admission deferral separately from
   fitting/activation failure. Do not manually fit or reset retry counters.
+  Reconciled from the original receipt and matching historical journal: 07:50
+  deferred before fitting; 08:05/08:20 retried naturally and 08:35 hit the
+  preserved start limit. No fit/activation success is credited to these attempts.
 - [x] Qualify the two selected UI public-copy reads against absent historical
   originals, in-flight archived-file removal, namespace mutation and atomic
   pointer replacement. Pass 18 focused checks with zero limit events; bind
@@ -2965,9 +2968,13 @@ descendant below; its original refusal/recovery evidence remains retained.
   peak 271.6 MB, zero limit events, original cutoff passed, owner restored and
   terminated, path/timers active. Verify normal/control bindings, exact critical
   source bytes and unchanged model/config/resource/retry budget at 11:09:17 UTC.
-- [ ] Verify genuine post-activation thermal preparation/publication before
+- [x] Verify genuine post-activation thermal preparation/publication before
   original expiry and subsequent normal learner/scorer operation; retain all
   remaining full-plan acceptance gates.
+  Reconciled against original 8cf parser/model/root/confirmation and retained
+  normal scoring/learner receipts. Initial-receipt handoff expiry and later
+  bundle publication expiry are verified separately; later normal retraining
+  uses its own source/model evidence. Sustained/full-plan gates remain open.
 
 - [x] Verify first genuine 8cf4fde scheduled 11:10:15 UTC publication: confirmed
   original state, all nine numerical products/components available, unchanged
@@ -3115,8 +3122,12 @@ descendant below; its original refusal/recovery evidence remains retained.
 - [x] Bind signed launcher b3110f1 and explicit 120-second wait at 14:22:13 UTC;
   preserve selected 9dc0a1d numerical source, all original properties/counters,
   exact 14:35 restart and original model. No service manually started/restarted.
-- [ ] Observe actual original automatic retry, admitted execution, model/fit
+- [x] Observe actual original automatic retry, admitted execution, model/fit
   disposition and serving continuity; keep every full-plan acceptance gate open.
+  Original 14:35 retry disposition is start-limit refusal before launcher/fit.
+  The follow-up admitted execution is the later unchanged 20:06 automatic retry:
+  bounded-wait launcher, native fit/activation and natural 20:20 complete issue
+  verify independently. No original refusal is relabeled as a successful run.
 
 
 - [x] Verify original 14:35 retry was blocked by unchanged systemd three-start/

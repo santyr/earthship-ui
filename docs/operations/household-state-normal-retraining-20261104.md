@@ -114,3 +114,9 @@ qualify new-model skill, physical calibration, action effects, multiday thermal
 products, complete reversal/recovery, sustained retention or full S22 acceptance.
 No service, source, memory limit, model selection or equipment state changed
 through this follow-up.
+
+The historical learner/expiry observation follow-ups were independently
+reconciled with matching journals, original parser/source/model receipts and
+preserved failure dispositions in
+`household-state-learner-checklist-reconciliation-20261105.md`. This updates only
+those bounded observation checkboxes; all wider acceptance gates remain open.
