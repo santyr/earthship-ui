@@ -1,5 +1,18 @@
 # Design
 
+## Calibrated read-only verifier allowance
+
+Following explicit user budget authorization, allow 20/28 seconds for preflight/
+effective verifier workers inside 24/32-second admitted leaves. Keep 256 MiB,
+24 tasks, host/pool admission and the original reservation expiry and geometry
+cutoff. Containing acknowledgement waits are 35 seconds and cleanup 45 seconds.
+Use existing invocation-local historical validation with full initial and final
+cold checks, publishing success only after final checks and original source/
+request guards. Current family/configuration validation remains fresh. Measured
+actual read-only preflight is 12.37 seconds; effective installed readback and
+natural coupled timing require separate evidence. These source changes grant
+no production selection or numerical/equipment authority.
+
 ## Observation inheritance in the native controller
 
 Capture only the complete installed observation definitions of the pinned

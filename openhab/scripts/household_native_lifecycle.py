@@ -21,6 +21,13 @@ TRANSITIONS=('ActiveEnterTimestampMonotonic','ActiveExitTimestampMonotonic','Ina
 OBSERVATION_TRIGGERS=('household-observation-capture.timer','household-observation-delivery.path')
 OBSERVATION_SERVICES=('household-observation-capture.service','household-observation-delivery.service')
 _OBSERVATION_UNSET=object()
+# Calibrated on the complete 619-source/62-history package. These are bounded
+# read-only/control waits, not renewed model freshness or reservation authority.
+VERIFY_WORKER_SECONDS={False:20,True:28}
+VERIFY_SCOPE_SECONDS={False:24,True:32}
+RESERVATION_ACK_SECONDS=35
+HANDOFF_ACK_SECONDS=35
+CLEANUP_ACK_SECONDS=45
 
 
 def _observation_reference(path):
@@ -429,7 +436,7 @@ class Reservation:
                 except BaseException as cleanup:error.add_note('external pause reconciliation required: '+type(cleanup).__name__)
             raise
     def wait(self,phase):
-        end=min(self.data['expires'],time.monotonic()+15)
+        end=min(self.data['expires'],time.monotonic()+RESERVATION_ACK_SECONDS)
         if phase=='quiesced':end=min(end,self.data['handoff_deadline'])
         while time.monotonic()<end:
             self.guard()
@@ -455,7 +462,7 @@ class Reservation:
             if reference is not None:_observation_manifest(reference,Path(family))
             self.data['observation_schedule']=reference
         elif observation_schedule is not _OBSERVATION_UNSET and observation_schedule is not None:raise ValueError('observation transition was not reserved')
-        self.data.update(phase='handoff',family=str(family),handoff_deadline=min(self.data['expires'],time.monotonic()+15));save(self.request,self.data);self.wait('quiesced')
+        self.data.update(phase='handoff',family=str(family),handoff_deadline=min(self.data['expires'],time.monotonic()+HANDOFF_ACK_SECONDS));save(self.request,self.data);self.wait('quiesced')
     def require_observation_transition(self,handoff):
         self.check();status=read(self.status)
         expected=dict(selected=self.data.get('observation_schedule'),previous=self.data.get('previous_observation_schedule'))
@@ -477,7 +484,7 @@ class Reservation:
         _observation_units_inactive(root)
     def close(self):
         self.data['phase']='release';save(self.request,self.data)
-        end=time.monotonic()+30
+        end=time.monotonic()+CLEANUP_ACK_SECONDS
         while time.monotonic()<end:
             value=read(self.status)
             if value['phase']=='restored':return
@@ -524,24 +531,27 @@ def _verification_worker(request,pin,family,output,*,effective=False):
     if family not in (Path(data['previous']['stage']).parent/'family',Path(data['run'])/'family'):
         raise ValueError('original or candidate family required')
     verify_sources(data)
-    end=time.monotonic()+(20 if effective else 8)
+    end=time.monotonic()+VERIFY_WORKER_SECONDS[bool(effective)]
     def guard():
         if time.monotonic()>=end:raise TimeoutError('bounded family verification expired')
-    if effective:
-        from household_native_install import _verify_effective_family
-        result=_verify_effective_family(family,guard=guard)
-    else:
-        from household_native_family import verify
-        result=verify(family,guard=guard)
-    if data.get('manage_observations') is True:
-        reference=_observation_for_family(data,family)
-        if reference is not None:
-            from household_native_family import verify_observation_schedule
-            value=verify_observation_schedule(Path(reference['path']).parent,guard=guard)
-            if value!=_observation_manifest(reference,family):raise ValueError('admitted observation family differs')
+    from household_dispatch_validation import installation_dispatch_validation
+    with installation_dispatch_validation(guard) as final_check:
         if effective:
-            from household_native_install import _verify_effective_observation_schedule
-            result=dict(result,observation_schedule=_verify_effective_observation_schedule(reference,family,Path(data['root']),guard=guard))
+            from household_native_install import _verify_effective_family
+            result=_verify_effective_family(family,guard=guard)
+        else:
+            from household_native_family import verify
+            result=verify(family,guard=guard)
+        if data.get('manage_observations') is True:
+            reference=_observation_for_family(data,family)
+            if reference is not None:
+                from household_native_family import verify_observation_schedule
+                value=verify_observation_schedule(Path(reference['path']).parent,guard=guard)
+                if value!=_observation_manifest(reference,family):raise ValueError('admitted observation family differs')
+            if effective:
+                from household_native_install import _verify_effective_observation_schedule
+                result=dict(result,observation_schedule=_verify_effective_observation_schedule(reference,family,Path(data['root']),guard=guard))
+        final_check()
     guard();verify_sources(data)
     if _request_pin(read(request))!=pin:raise ValueError('verification request changed')
     save(output,dict(schema='earthship-native-family-check/v1',request_sha256=pin,
@@ -551,9 +561,10 @@ def _verification_worker(request,pin,family,output,*,effective=False):
 def _verify_family(directory,family,*,effective=False):
     """Keep full verification off the CPU20% pause owner's control path.
 
-    A separately charged 256MiB/24-task shared leaf is read-only. Pre-handoff
-    verification retains ten seconds; final effective verification gets 24
-    seconds for its two complete history checks, below close()'s 30-second wait.
+    A separately charged 256MiB/24-task shared leaf is read-only. Its calibrated
+    24/32-second scopes contain 20/28-second worker budgets. The 35-second
+    acknowledgement and 45-second cleanup waits contain those scopes; the
+    original reservation expiry and caller's geometry cutoff remain binding.
     The original launcher revokes/kills its owned scope on cancellation/failure;
     the kernel runtime bound also applies if the external owner itself is lost.
     """
@@ -567,7 +578,7 @@ def _verify_family(directory,family,*,effective=False):
     relative=_systemctl('show',POOL_NAME,'--value','-p','ControlGroup')
     expected=f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/earthship.slice/'+POOL_NAME
     if relative!=expected:raise ValueError('original shared work pool required')
-    seconds=24 if effective else 10
+    seconds=VERIFY_SCOPE_SECONDS[bool(effective)]
     end=time.monotonic()+seconds
     def checked():
         check_host_pressure()
@@ -597,7 +608,7 @@ def _current_request(request,data):
     if {k:v for k,v in current.items() if k not in mutable}!={k:v for k,v in data.items() if k not in mutable}:
         raise ValueError('reservation owner record changed')
     if current['phase']=='handoff' and (type(current.get('handoff_deadline')) not in (float,int) or
-        not 0<current['handoff_deadline']<=min(data['expires'],time.monotonic()+15)):raise ValueError('bounded handoff acknowledgement deadline required')
+        not 0<current['handoff_deadline']<=min(data['expires'],time.monotonic()+HANDOFF_ACK_SECONDS)):raise ValueError('bounded handoff acknowledgement deadline required')
     return current
 
 

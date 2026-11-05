@@ -183,7 +183,7 @@ def test_family_verification_uses_bounded_admitted_readonly_worker(tmp_path,monk
     monkeypatch.setattr(deploy,'_systemctl',lambda *args:f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/earthship.slice/earthship-work.slice')
     def launch(command,**kwargs):
         assert kwargs['minimum_bytes']==kwargs['preferred_bytes']==256*1024**2
-        assert kwargs['tasks']==24 and kwargs['seconds']==10 and kwargs['production'] is True
+        assert kwargs['tasks']==24 and kwargs['seconds']==life.VERIFY_SCOPE_SECONDS[False] and kwargs['production'] is True
         assert command[0]==sys.executable and command[1]=='-B'
         assert command[2]==str(Path(life.__file__))
         values=dict(zip(command[3::2],command[4::2]))
@@ -201,7 +201,7 @@ def test_family_verification_uses_bounded_admitted_readonly_worker(tmp_path,monk
                 path=Path(command[command.index('--verification-output')+1]);value=life.read(path)
                 value['request_sha256']='0'*64;life.save(path,value)
             else:
-                clock=life.time.monotonic;now=clock();monkeypatch.setattr(life.time,'monotonic',lambda:now+11)
+                clock=life.time.monotonic;now=clock();monkeypatch.setattr(life.time,'monotonic',lambda:now+life.VERIFY_SCOPE_SECONDS[False]+1)
             return result
         with monkeypatch.context() as patch:
             # Restore the clock explicitly because damaged uses the outer fixture.
@@ -214,3 +214,42 @@ def test_family_verification_uses_bounded_admitted_readonly_worker(tmp_path,monk
         return {'checked':str(path)}
     monkeypatch.setattr(family,'verify',changed)
     with pytest.raises(ValueError,match='verification request changed'):life._verify_family(root,old)
+
+
+def test_calibrated_verifier_waits_remain_nested_and_bounded():
+    assert life.VERIFY_WORKER_SECONDS=={False:20,True:28}
+    assert life.VERIFY_SCOPE_SECONDS=={False:24,True:32}
+    for effective in (False,True):
+        assert life.VERIFY_WORKER_SECONDS[effective]<life.VERIFY_SCOPE_SECONDS[effective]<life.RESERVATION_ACK_SECONDS
+        assert life.VERIFY_SCOPE_SECONDS[effective]<life.HANDOFF_ACK_SECONDS<life.CLEANUP_ACK_SECONDS
+
+
+def test_readonly_worker_rechecks_historical_bytes_before_success(tmp_path,monkeypatch):
+    import pytest
+    import household_dispatch_validation as history
+    from household_native_training import directory
+    root=directory(tmp_path/'reservation');old=directory(tmp_path/'old/family')
+    request=dict(run=str(tmp_path/'new'),previous={'stage':str(tmp_path/'old/final')},
+        sources={str(Path(life.__file__)):life.fingerprint(Path(life.__file__))},
+        source_sha256=sha256(Path(life.__file__).read_bytes()).hexdigest())
+    path=root/'request.json';life.save(path,request);output=root/'verification-result.json';calls=[]
+    def cold(stage,pin):
+        calls.append((stage,pin))
+        if len(calls)==2:raise ValueError('original historical bytes changed')
+        return {'schema':'retained-stage'}
+    monkeypatch.setattr(history,'_cold',cold)
+    def verify(path,guard):
+        guard()
+        for _ in range(3):history.historical_stage_record(tmp_path/'history','a'*64)
+        assert len(calls)==1 and not output.exists()
+        return {'checked':True}
+    monkeypatch.setattr(family,'verify',verify)
+    with pytest.raises(ValueError,match='original historical bytes changed'):
+        life._verification_worker(path,life._request_pin(request),old,output)
+    assert len(calls)==2 and not output.exists() and history._frame.get() is None
+    # A new invocation gets a fresh cold read and final read, without a leaked cache.
+    calls.clear()
+    monkeypatch.setattr(history,'_cold',lambda stage,pin:calls.append((stage,pin)) or {'schema':'retained-stage'})
+    life._verification_worker(path,life._request_pin(request),old,output)
+    assert len(calls)==2 and life.read(output)['result']=={'checked':True}
+    assert history._frame.get() is None

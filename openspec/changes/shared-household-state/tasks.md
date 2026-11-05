@@ -3745,3 +3745,15 @@ the older immutable 618-source package remains unchanged. Complete fresh source
 closure, reviewed coupled descriptors, compatible rollback, real owner/latency
 and scheduled migration/cadence, live weather icons and every wider plan gate.
 See `docs/operations/household-state-observation-training-20261105.md`.
+
+## Controller package and authorized verifier calibration
+
+- [x] Cold-package controller inheritance and the staged daily loader with the original selected model/configuration/receipt; qualify all 619 source hashes and 635 distinct cold-stage cases, retaining pending descriptor/review scope and original verifier refusal separately.
+- [x] Calibrate read-only verifier timing from the complete retained history following explicit user budget authorization; contain worker/leaf budgets in acknowledgement/cleanup waits while preserving memory/task admission, original expiry and geometry cutoffs, and full final historical/source/request checks.
+- [x] Run the actual admitted read-only preflight against the complete family/observation package and affected source regressions; retain the 12.37-second result and 190 passing cases separately from immutable packaging, effective installed readback and natural cadence.
+
+The earlier immutable `31125ef` package retains its original lifecycle bytes.
+The calibrated revision needs fresh cold packaging, coupled descriptor review,
+compatible rollback, actual owner/effective timing and natural operation before
+runtime acceptance. No service or selector changed. See
+`docs/operations/household-state-controller-verifier-budget-20261105.md`.
