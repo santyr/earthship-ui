@@ -3,11 +3,39 @@ from .state_storage import MAX_ARCHIVE_BYTES
 from .state_contracts import validate_household_state
 from .state_fields import clock
 
-def audit_household_state(state,*,now,resource_observations=None):
+def audit_household_state(state,*,now,resource_observations=None,previous_state=None):
     s=validate_household_state(state,now=now);t=clock(now);b=s['forecast']
-    fields={k:{'age_seconds':None if f['observed_at'] is None else max(0,(t-clock(f['observed_at'])).total_seconds()),'available':f['status']=='available' and t<clock(f['valid_until']) and (t-clock(f['observed_at'])).total_seconds()<=f['max_age_seconds'],'source_ref':f['source_ref'],'hardware_epoch':f['hardware_epoch']} for k,f in s['snapshot']['fields'].items()}
+    fields={}
+    for key,f in s['snapshot']['fields'].items():
+        age=None if f['observed_at'] is None else (t-clock(f['observed_at'])).total_seconds()
+        reason=f['reason']
+        if f['status']=='available':
+            reason=('original_validity_expired' if t>=clock(f['valid_until']) else
+                    'native_max_age_exceeded' if age>f['max_age_seconds'] else None)
+        fields[key]=dict(age_seconds=age,available=reason is None,reason=reason,
+            **{name:f[name] for name in ('source_ref','source_id','producer_id','source_epoch',
+                'hardware_epoch','mapping_epoch','observed_at','received_at','available_at',
+                'valid_until','max_age_seconds','kind','unit')})
+    lineage=dict(status='baseline_not_supplied',previous_state_id=None,changes=None)
+    if previous_state is not None:
+        previous=validate_household_state(previous_state,now=now)
+        if (s['previous_state_id']!=previous['state_id'] or
+                s['generation_sequence']!=previous['generation_sequence']+1):
+            raise ValueError('exact preceding state required for observation lineage')
+        before=previous['snapshot']['fields'];after=s['snapshot']['fields'];changes=[]
+        for key in sorted(set(before)|set(after)):
+            if key not in before:changes.append(dict(key=key,change='field_added'))
+            elif key not in after:changes.append(dict(key=key,change='field_removed'))
+            else:
+                for name in ('source_id','producer_id','source_epoch','hardware_epoch','mapping_epoch'):
+                    if before[key][name]!=after[key][name]:
+                        changes.append(dict(key=key,change=name,before=before[key][name],after=after[key][name]))
+        lineage=dict(status='compared_adjacent_states',previous_state_id=previous['state_id'],changes=changes)
+    available=sum(f['available'] for f in fields.values());total=len(fields)
     return dict(schema='earthship-household-state-health/v1',state_id=s['state_id'],snapshot_id=s['snapshot']['snapshot_id'],bundle_id=None if b is None else b['bundle_id'],
       evaluated_at=now,fields=fields,forecast_available=b is not None and t<clock(b['valid_until']),
+      observation_lineage=lineage,field_availability=dict(total=total,available=available,unavailable=total-available,
+          fraction=None if not total else available/total,scope='registered_current_fields_only',qualified_prediction_coverage=None),
       product_horizons_hours={} if b is None else {p['target']:(clock(p['horizon_end'])-clock(p['origin'])).total_seconds()/3600 for p in b['products']},
       resources=resource_observations or {'status':'not_measured'},scientific_performance='requires_matched_mature_outcomes',
       action_effect_qualification='separate_review_required',automatic_actuation=False)

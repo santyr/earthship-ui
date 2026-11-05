@@ -3450,3 +3450,15 @@ See the November 5 source-qualification section of
 `docs/operations/household-state-projection-rollout-20261101.md`.
 This closes the two scoped source tasks only; production selection and full
 consumer migration/retirement remain open.
+
+## Observation-clock and epoch monitoring
+
+- [x] Preserve original field clocks/source and mapping epochs in state-health output, distinguish original expiry/native-age/missing-clock reasons, and compare only an exact retained predecessor without treating registered-field availability as qualified predictive coverage.
+- [x] Add read-only state-health inspection to the existing audit command; verify missing/corrupt predecessor and pointer/mode refusals, unchanged original files and existing monitoring, then retain a dated live sample separately from production monitor activation.
+
+92 affected checks pass. One read-only live sample retains the exact predecessor
+and original clocks: forecast valid, six field validities expired and three
+physical observation clocks unavailable. This is dated committed-snapshot health,
+not proof of live telemetry failure or continuous monitor deployment.
+See `docs/operations/household-state-observation-monitoring-20261105.md`.
+All remaining S02/S05/S20 and full-plan gates remain open.

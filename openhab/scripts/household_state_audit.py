@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only retention inspection or isolated shadow rehearsal. No live writes."""
+"""Read-only state/retention inspection or isolated shadow rehearsal. No live writes."""
 import argparse,json,os
 from hashlib import sha256
 from pathlib import Path
@@ -18,7 +18,26 @@ def main(argv=None):
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
     p.add_argument('--analytics-row-id',type=int,action='append')
     p.add_argument('--retention-report-dir',type=Path)
+    p.add_argument('--state-health-store',type=Path)
+    p.add_argument('--compare-preceding-state',action='store_true')
     a=p.parse_args(argv);os.umask(0o077)
+    if a.state_health_store:
+        if any(value for name,value in vars(a).items() if name not in ('state_health_store','compare_preceding_state')):
+            p.error('state health inspection is separate from retention/shadow modes')
+        from household.state_publication import read_current
+        from household.state_contracts import MAX_STATE_BYTES
+        from household.state_monitoring import audit_household_state
+        state=read_current(a.state_health_store)
+        if state is None:raise ValueError('committed state required for health inspection')
+        previous=None
+        if a.compare_preceding_state and state['previous_state_id'] is not None:
+            previous=loads(_private_file(a.state_health_store/'objects'/(state['previous_state_id']+'.json'),MAX_STATE_BYTES)[0])
+        report=audit_household_state(state,now=datetime.now(timezone.utc).isoformat(),previous_state=previous)
+        current=read_current(a.state_health_store)
+        if current is None or current['state_id']!=state['state_id']:
+            raise ValueError('selected state changed during health inspection')
+        print(canonical(report).decode());return 0
+    if a.compare_preceding_state:p.error('state health store required for predecessor comparison')
     if a.retention_store:
         if any([a.producer_revision,a.current_selected,a.plan,a.energy,a.component,a.shadow_store]):p.error('retention inspection and shadow assembly are separate modes')
         if bool(a.analytics_snapshot)!=bool(a.analytics_snapshot_sha256) or a.analytics_row_id is not None and a.analytics_snapshot is None:p.error('explicit snapshot and byte pin required for analytics roots')
