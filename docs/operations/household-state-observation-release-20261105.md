@@ -32,13 +32,63 @@ refusal/failure logs are retained separately from the final passing run.
 Private census, source hashes and qualification logs are retained under
 `artifacts/shared-observation-release-20261105.local` in the main workspace.
 
+## Actual unselected package
+
+Committed source `a8101cf23256c64c6dd2e44a6f3f936ec968ba40` was staged at
+`candidate-a8101cf/final` in the private release artifact directory. Deployment
+digest is `4a74d82cd69bde27911a46ae162a17d47d53cc6647ec1426003d44e7205b8901`.
+All 616 sources are present and verified. The source-mode preflight found no
+additional production files needing normalization after the eight-file fix.
+
+The actual incumbent had advanced independently through normal training since
+the earlier census. Staging preserved that incumbent's fitted artifact
+`f99742c2a15f46908678d533375afa7c6b3928fcb1bd40254b6c2f740ed61fcd`,
+model runtime, receipt, protected/native source maps and forecast configuration
+bytes. All 62 historical dispatch references plus that incumbent are retained
+within the original 63-reference bound. No reference was retired, no source was
+selected, and no live unit changed. These are same-model/source-package checks,
+not model-skill or activation acceptance.
+
+## Closed-stage qualification
+
+**305 distinct closed-stage checks pass**: 172 metadata/catalog/request/packager,
+102 original worker/observation lifecycle, 18 component runtime, and 13 exact
+recovery cases. Critical modules load from the staged namespace, no production
+imports leak back to the checkout, and every one of its 616 source hashes is
+rechecked afterward. Test fixtures remain outside the package. Cold CLI tests
+derive their implementation path from the staged module, not the test file.
+
+The first runtime audit rejected pytest's checkout package initializer, despite
+its 18 passing tests. The harness now explicitly loads that parent initializer
+from the package, and the strict import audit passes; the guard was not relaxed.
+Maximum recorded test-scope memory peak across the four passing groups was
+172,560,384 bytes. Memory/task limit events were zero. Original audit limits and
+pool deferrals were retained. Source/earlier overlapping tests are not added to
+the 305-case count.
+
+## Descriptor integration refusal
+
+A component profile with only `runtime_sha256` refreshed was prepared and its
+model/profile fields verified unchanged. The next guard correctly refused the
+paired weather descriptor: the candidate differs from the reviewed weather
+runtime in `deploy/weathernext-publish.timer`,
+`openhab/scripts/household_job_run.py`, and
+`openhab/scripts/weather_learning/site_calibration.py`. The admission runner
+matches the separately qualified admission worktree, but that fact alone cannot
+reidentify the reviewed weather runtime. No weather release/profile or trained
+model was rewritten to make the guard pass.
+
+The combined runtime descriptor and serving family are therefore **not ready**.
+Reconcile the separate weather, resource-controller and observation authorities
+while preserving the original scope and qualified admission behavior. Retain the
+current candidate and failure evidence unchanged; build a fresh source/package
+if reconciliation changes its bytes. Complete the paired descriptor proof and
+storage-aware rollback before selecting anything.
+
 ## Remaining package and operational requirements
 
-Stage the exact committed source with the original model/configuration/receipt
-and complete historical dispatch references, recheck protected/native equality,
-and verify actual runtime descriptors from its closed source namespace. Cold
-observation lifecycle/recovery and original-worker qualification must import
-that namespace and recheck every source afterward.
+The actual same-model stage and closed-source checks above are complete; combined
+runtime descriptors, compatible rollback and operational qualification remain.
 
 No package selection, unit mutation or new model admission follows from this
 source correction. Compatible storage-aware rollback, paired operational

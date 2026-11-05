@@ -246,7 +246,8 @@ class NoNumericalWorkers(importlib.abc.MetaPathFinder):
    raise RuntimeError('numerical worker import before admission: '+fullname)
 sys.meta_path.insert(0,NoNumericalWorkers())
 ''')
-    scripts=Path(__file__).resolve().parent
+    from household import observation_dispatch
+    scripts=Path(observation_dispatch.__file__).resolve().parents[1]
     process=subprocess.run([sys.executable,'-B',str(scripts/'component_household_worker.py'),FLAG,
         '--publish','--shared-observations','--shared-state-store',str(store)],capture_output=True,timeout=20,
         env={**os.environ,'PYTHONPATH':str(guard)+':'+str(scripts),'PYTHONDONTWRITEBYTECODE':'1'})

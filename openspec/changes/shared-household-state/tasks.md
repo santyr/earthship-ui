@@ -3564,6 +3564,15 @@ No production source, archive, device or service changed.
 
 ## Observation release closure
 
-- [ ] Measure the complete committed observation source archive against the current selected native stage, preserve all protected/native model hashes and establish a finite source-count bound with actual closure size/byte evidence and boundary tests.
+- [x] Measure the complete committed observation source archive against the current selected native stage, preserve all protected/native model hashes and establish a finite source-count bound with actual closure size/byte evidence and boundary tests.
 - [ ] Stage the complete immutable source with the original selected model/configuration/receipt and preserved historical dispatch references without installing or selecting it; qualify its actual source closure and declared runtime descriptors separately from live activation.
-- [ ] Cold-qualify observation lifecycle, exact recovery and original worker behavior from the staged package with all source hashes rechecked; leave compatible rollback, paired operational selection, coupled cadence and full original acceptance gates open.
+- [x] Cold-qualify observation lifecycle, exact recovery and original worker behavior from the staged package with all source hashes rechecked; leave compatible rollback, paired operational selection, coupled cadence and full original acceptance gates open.
+
+The complete `a8101cf` source is staged with unchanged current native model and
+all 63 history references. 305 closed-stage checks pass with no production
+import leaks and all 616 hashes rechecked. The paired-descriptor task remains
+open: reviewed weather runtime mismatches the candidate timer, admission runner
+and site-calibration source. No release/profile was relabelled or selected.
+See `docs/operations/household-state-observation-release-20261105.md`.
+
+- [ ] Reconcile the three weather-runtime deltas against reviewed release/model/authorization contracts while preserving the full plan, trained/reviewed artifact bytes and qualified outer admission behavior; qualify coherent descriptors and compatible rollback before operational selection.

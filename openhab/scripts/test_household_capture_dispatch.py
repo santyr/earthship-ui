@@ -106,7 +106,8 @@ def test_resource_main_is_reused_with_original_arguments_and_argv_is_restored(mo
 
 
 def test_entry_dispatches_before_model_imports_and_disables_bytecode(tmp_path):
-    source=Path(__file__).with_name('component_household_worker.py')
+    from household import capture_dispatch
+    source=Path(capture_dispatch.__file__).resolve().parents[1]/'component_household_worker.py'
     (tmp_path/source.name).write_bytes(source.read_bytes())
     package=tmp_path/'household';package.mkdir();(package/'__init__.py').write_text('')
     (package/'capture_dispatch.py').write_text("import sys\ndef main():\n assert 'component_household_files' not in sys.modules\n assert 'weather_learning.production_pv_runtime' not in sys.modules\n return 75\n")
