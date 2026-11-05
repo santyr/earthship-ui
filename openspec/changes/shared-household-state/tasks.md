@@ -3619,3 +3619,15 @@ No inference, acquisition, clock or limit is renewed. New packaging/compatible
 rollback, installed exclusion/cadence, weather review and natural coupled
 operation remain open. See
 `docs/operations/household-state-observation-inflight-20261105.md`.
+
+- [x] Let the existing observation worker acquire/publish during explicit retained-forecast numerics while preserving global non-observation exclusion, a durable preparing claim, exclusive publication/projection and deadline-bound owner reacquisition; qualify actual locks, worker wiring, frozen computations and failure/restart paths without changing production selection.
+
+141 final cases pass. Real process-level lock probes preserve global exclusion
+while observations use the short owner exclusion. Publication/projection require
+reacquisition; a failed numerical scope cannot publish its in-memory result.
+All 30 numerical statements match the parent AST. The actual immutable parent
+fails the new concurrency test at its global lock, with 616 source hashes
+rechecked and no production import leaks. Installed cadence, preissue capture
+exclusion, delayed observation requests overtaken by forecast-only continuations,
+new packages/rollback, weather review and all operational gates remain open.
+See `docs/operations/household-state-owner-phases-20261105.md`.

@@ -12,6 +12,11 @@ from household.state_publication import read_current
 @pytest.fixture
 def observation_case(cycle,tmp_path,monkeypatch):
     worker,args,_=cycle
+    import household.observation_update_storage as storage
+    import household.weather_originals as custody
+    # Synthetic forecast fixtures can import this alias while their timestamp
+    # shim is active. This fixture requires actual current filesystem custody.
+    monkeypatch.setattr(storage,'_input_blob_signature',custody._input_blob_signature)
     acquisition=tmp_path/'acquisition';acquisition.mkdir(mode=0o700)
     collector,raw,calls,connections,_=collector_fixture(acquisition,monkeypatch)
     selected=worker.effective_selection();stage=__import__('pathlib').Path(selected['stage']);stage.mkdir(mode=0o700)
@@ -59,11 +64,11 @@ def test_existing_worker_acquires_retains_and_publishes_without_forecast_dispatc
     assert all(f['value'] is None for f in state['snapshot']['fields'].values())
 
 
-def test_observation_acquisition_holds_original_worker_exclusion(observation_case):
+def test_observation_acquisition_holds_state_owner_exclusion(observation_case):
     import fcntl,os
     worker,args,collector,_,_,_=observation_case;real=collector.collect_observations;seen=[]
     def collect(**kwargs):
-        fd=os.open(args['state']/'worker.lock',os.O_RDWR)
+        fd=os.open(args['state']/worker.STATE_OWNER_LOCK,os.O_RDWR)
         try:
             with pytest.raises(BlockingIOError):fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
             seen.append(True)
@@ -71,6 +76,22 @@ def test_observation_acquisition_holds_original_worker_exclusion(observation_cas
         return real(**kwargs)
     collector.collect_observations=collect
     assert worker.run(**args)['status']=='observation_published' and seen==[True]
+
+
+def test_observation_can_run_while_forecast_job_exclusion_is_held(observation_case):
+    from weather_learning.worker import collector_lock
+    worker,args,_,_,_,_=observation_case
+    with collector_lock(args['state']/'worker.lock'):
+        assert worker.run(**args)['status']=='observation_published'
+
+
+def test_busy_state_owner_refuses_observation_before_acquisition(observation_case):
+    from weather_learning.worker import collector_lock
+    worker,args,_,calls,connections,_=observation_case
+    before=(len(calls),len(connections))
+    with collector_lock(args['state']/worker.STATE_OWNER_LOCK):
+        with pytest.raises(BlockingIOError):worker.run(**args)
+    assert (len(calls),len(connections))==before
 
 
 def test_native_selection_change_after_acquisition_refuses_publication(observation_case,monkeypatch):

@@ -557,3 +557,30 @@ same-frame continuations, missing custody and a final publication race refuse
 instead of overwriting current facts. New immutable packaging, compatible
 readers/rollback, actual worker exclusion/cadence and natural coupled-operation
 qualification remain required before operational acceptance.
+
+## Short shared-state owner exclusion
+
+Keep the existing component `worker.lock` exclusive across every non-observation
+job. Add a short `state-owner.lock` used by observation acquisition/consumption
+and every normal component publication path. Ordinary/private and preissue raw
+capture paths retain both exclusions for their existing whole invocation.
+Only explicit common retained-forecast preparation releases the short exclusion,
+after retaining its preparing claim and before running the original numerical
+body. The global worker lock, source/native leases, source guards and resource
+opportunity remain live, preventing another forecast job while observations can
+advance through the short owner exclusion.
+
+Reacquire the same short lock under the existing source/80-second worker guards
+before returning to candidate assembly. Numerical source verification permits
+the computation phase; publication and projection have separate held-exclusion
+checks. Reacquisition refusal is terminal and poisons the preparation, including
+already completed in-memory results. No new deadline, inferred permission,
+numerical retry or observation-clock renewal is introduced. Keep the default
+preparation API fully excluded unless the explicit numerical scope and separate
+publication guard are provided.
+
+The installed exclusions/cadence are unchanged until coherent immutable source
+and compatible rollback are qualified and selected. Preissue capture exclusion,
+delayed observation requests overtaken by forecast-only same-frame continuations,
+actual latency/expiry and natural coupled operation remain separate integration
+requirements.

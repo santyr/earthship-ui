@@ -15,8 +15,8 @@ if __name__=='__main__' and any(flag in _sys.argv[1:] for flag in ('--shared-dis
 from pathlib import Path
 from datetime import datetime,timedelta,timezone
 from hashlib import sha256
-from contextlib import nullcontext
-import argparse,json,os,stat,shutil,time,traceback,re
+from contextlib import nullcontext,contextmanager
+import argparse,json,os,stat,shutil,time,traceback,re,fcntl
 from household.codec import canonical,loads,identity
 from household.state_storage import MAX_ARCHIVE_BYTES
 from household.control_contracts import instant
@@ -33,6 +33,48 @@ from weather_learning.worker import collector_lock
 
 EMISSION_SUFFIX='.component-emission-v1.json'
 MAX_RESULT_BYTES=16*1024  # Existing publication metadata reservation.
+STATE_OWNER_LOCK='state-owner.lock'
+
+
+class _StateOwnerExclusion:
+ """Short owner exclusion; the original non-observation worker lock stays held."""
+ def __init__(self,path):
+  self.path=Path(path);self.fd=None;self.phase='closed';self.failure=None
+ def __enter__(self):
+  self.fd=os.open(self.path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK,0o600)
+  try:
+   self._identity();fcntl.flock(self.fd,fcntl.LOCK_EX|fcntl.LOCK_NB);self.phase='held'
+  except BaseException:
+   os.close(self.fd);self.fd=None;raise
+  return self
+ def __exit__(self,*args):
+  if self.fd is not None:os.close(self.fd);self.fd=None
+  self.phase='closed'
+ def _identity(self):
+  meta=os.fstat(self.fd);named=self.path.stat(follow_symlinks=False)
+  if (not stat.S_ISREG(meta.st_mode) or meta.st_uid!=os.getuid() or meta.st_mode&0o077
+      or (meta.st_dev,meta.st_ino)!=(named.st_dev,named.st_ino)):
+   raise ValueError('same private state owner lock required')
+ def verify(self):
+  if self.failure is not None:raise self.failure
+  if self.phase not in ('held','numerical'):raise ValueError('active state owner exclusion required')
+  self._identity()
+ def require_held(self):
+  self.verify()
+  if self.phase!='held':raise ValueError('exclusive state owner phase required')
+ @contextmanager
+ def numerical(self,*,guard):
+  self.require_held();guard();fcntl.flock(self.fd,fcntl.LOCK_UN);self.phase='numerical'
+  try:yield
+  finally:
+   try:
+    while True:
+     guard();self._identity()
+     try:fcntl.flock(self.fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+     except BlockingIOError:time.sleep(.05);continue
+     self.phase='held';guard();self.require_held();break
+   except BaseException as error:
+    self.failure=error;self.phase='failed';raise
 
 def capacity(state,additional,*,guard):
  count=0;used=0;pending=[(Path(state),0)]
@@ -145,7 +187,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
    def source_guard():
     check()
     if read_selection()!=selected:raise ValueError('selected source-only owner changed')
-   with collector_lock(state/'worker.lock'):
+   with collector_lock(state/'worker.lock'),collector_lock(state/STATE_OWNER_LOCK):
     source_guard();verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
     result=capture_common_opportunity(selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
         weather_config=shared_weather_config,conditioning_selection=shared_thermal_weather_selection,
@@ -169,7 +211,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
    def observation_guard():
     check()
     if read_selection()!=selected:raise ValueError('selected observation owner changed')
-   with collector_lock(state/'worker.lock'):
+   with collector_lock(state/STATE_OWNER_LOCK):
     observation_guard();verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
     if shared_observation_request is None:
      beginning=clock()-timedelta(seconds=time.monotonic()-started)
@@ -204,7 +246,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      delivery=dict(status='readiness_failed',reason=type(error).__name__)
     result['observation_dispatch']=delivery
   return observed(result)
- with collector_lock(state/'worker.lock'):
+ owner_scope=_StateOwnerExclusion(state/STATE_OWNER_LOCK) if shared_common_prepare else collector_lock(state/STATE_OWNER_LOCK)
+ with collector_lock(state/'worker.lock'),owner_scope as owner_exclusion:
   check();selected=effective_selection();stage=Path(selected['stage']);verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
   if source_handoff_store is not None:
    from household.source_handoff_worker import consume
@@ -214,9 +257,11 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     selection_context=NativeSelectionReader(expected=selected)
    with selection_context as read_selection:
     def delivery_guard():
+     if shared_common_prepare:owner_exclusion.require_held()
      operational_check()
      if read_selection()!=selected:raise ValueError('selected source-only owner changed')
     def source_guard():
+     if shared_common_prepare:owner_exclusion.verify()
      check()
      if read_selection()!=selected:raise ValueError('selected source-only owner changed')
     if shared_common_prepare:
@@ -235,7 +280,9 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     if shared_independent_capture:
      from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
      if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock,require_captured=shared_common_prepare,baseline_advice=shared_baseline_advice,
-         extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,guard=source_guard),multiday_candidates=shared_multiday_candidates)
+         extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,guard=source_guard),multiday_candidates=shared_multiday_candidates,
+         numerical_scope=None if not shared_common_prepare else lambda:owner_exclusion.numerical(guard=source_guard),
+         publication_guard=None if not shared_common_prepare else owner_exclusion.require_held)
      def capture_inputs(item):
       capture=capture_selected_inputs if preparation is None else preparation.capture
       return capture(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,

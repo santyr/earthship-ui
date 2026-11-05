@@ -171,6 +171,20 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
   calls.append('consume');assert kw['preparation'].require_captured is True
   assert kw['preparation'].baseline_advice is True
   assert kw['preparation'].multiday_candidates is True
+  import fcntl,os
+  def locked(path):
+   fd=os.open(path,os.O_RDWR)
+   try:
+    try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);return False
+    except BlockingIOError:return True
+   finally:os.close(fd)
+  assert locked(args['state']/'worker.lock') and locked(args['state']/worker.STATE_OWNER_LOCK)
+  with kw['preparation']._numerical_scope():
+   assert locked(args['state']/'worker.lock') and not locked(args['state']/worker.STATE_OWNER_LOCK)
+   with pytest.raises(ValueError,match='exclusive state owner phase'):kw['delivery_guard']()
+   with pytest.raises(ValueError,match='exclusive state owner phase'):kw['preparation']._publication_guard()
+  assert locked(args['state']/worker.STATE_OWNER_LOCK)
+  kw['delivery_guard']()
   # A completed preparation can expire before observational delivery/ack.
   owner=kw['preparation'].publication_owner
   owner._verification_refusal=ValueError('original numerical opportunity expired')

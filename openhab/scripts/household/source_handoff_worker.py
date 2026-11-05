@@ -170,12 +170,17 @@ def _root_confirmation_status(store,state,*,guard):
 
 class ForecastIntakePreparation:
     """One existing writer opportunity over pre-issue selections and originals."""
-    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False):
+    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False,numerical_scope=None,publication_guard=None):
         from .forecast_graph import ForecastOpportunity
         if not isinstance(publication_owner,ForecastOpportunity):raise ValueError('common forecast opportunity required')
         if type(require_captured) is not bool:raise ValueError('explicit retained capture requirement required')
         if type(baseline_advice) is not bool:raise ValueError('explicit baseline advice selection required')
         if type(multiday_candidates) is not bool:raise ValueError('explicit multiday candidate selection required')
+        if numerical_scope is not None and not callable(numerical_scope):raise ValueError('explicit numerical exclusion scope required')
+        if publication_guard is not None and not callable(publication_guard):raise ValueError('explicit publication exclusion guard required')
+        self._numerical_scope=numerical_scope
+        self._publication_guard=publication_guard
+        self._numerical_failure=None
         self.multiday_candidates=multiday_candidates;self._multiday_attempted=False
         if (extended_store is None)!=(extended_reserve is None) or extended_reserve is not None and not callable(extended_reserve):
             raise ValueError('existing extended PV store and capacity owner required')
@@ -360,6 +365,7 @@ class ForecastIntakePreparation:
             runtime_sources=_UnchangedSources((ROOT/name for name in self._runtime),validate_runtime)
             original_guard=common.guard
             def guard():
+                if self._numerical_failure is not None:raise self._numerical_failure
                 original_guard();qualified.verify_source();self._selections['verify_bindings']()
                 runtime_sources.verify()
             common.guard=guard
@@ -395,78 +401,91 @@ class ForecastIntakePreparation:
             self._checkpoint=transition(store=self._store,phase='preparing',frozen=frozen,reference=reference,
                 runtime_manifest=self._runtime,clock_now=self.clock,guard=common.verify,maximum_store_bytes=self._maximum,
                 physical_state_id=self._physical_state_id)
-        # Thermal's measured initial state has the earliest original expiry.
-        # Deliver its immutable domain result before preparing slower siblings;
-        # later root assembly must preserve this first availability and clocks.
-        thermal=None
-        thermal_status=dict(attempted=thermal_inputs is not None,available=False,
-            reason='selected_thermal_inputs_unavailable' if thermal_inputs is None else 'selected_thermal_numerical_preparation_unavailable')
-        if thermal_inputs is not None:
-            try:
-                original_thermal=self._thermal_owner.prepare(thermal_inputs,qualified=qualified,common=common,weather=weather,weather_owner=weather_owner)
-                from .weather_originals import retain_thermal_result
-                thermal=retain_thermal_result(original_thermal,thermal_inputs,store=qualified._store,clock_now=self.clock,
-                    guard=common.verify,maximum_store_bytes=self._maximum if self._maximum is not None else 16*1024**2,weather=weather,
-                    weather_retention=data['weather_retention'] if weather_owner is not None else None)
-            except (OSError,ValueError,ArithmeticError) as error:
-                self.thermal_failure=_preparation_failure(error,'thermal_preparation')
-                common.verify();self._thermal_owner.verify(thermal_inputs,guard=common.verify)
-            if thermal is not None:thermal_status.update(available=True,reason=None)
-        source=data['handoff']['sources'];now=self.clock()
-        private=bind_independent_energy_snapshot(source_receipt=source['power_receipt'],
-            energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),
-            issue=origin.isoformat(),created_at=now.isoformat(),code_revision=data['input_snapshot']['code_revision'])
-        native=data['native_forecast'] if weather is None else weather.to_dict()['native_forecast']
-        energy=project_independent_inputs(component,snapshot=private,forecast=native,positions=frozen.positions(weather),
-            topology_source=source['load_topology_source'],load_source=source['ac_load_source'],now=now,publication_owner=common)
-        common.verify();weather_prepared=None;weather_evidence=None
-        if weather_owner is not None:
-            try:
-                weather_prepared=weather_owner.prepare_inputs(weather)
-                weather_evidence=weather_owner.original_inputs(weather,weather_prepared,input_snapshot=data['input_snapshot'],
-                    source_receipt=source['power_receipt'],input_retention=data['weather_retention'])
-            except (ValueError,ArithmeticError):
-                common.verify();weather_owner.verify()
-                weather_prepared=None;weather_evidence=None
-        extension=None;extension_status=None
-        if data['schema']=='earthship-frozen-forecast-intake/v3':
-            extension_status=dict(available=False,reason='selected_independent_extended_pv_unavailable')
-            try:
-                if self._extended_store is None or component is None or weather_evidence is None:
-                    raise ValueError('selected independent future PV support unavailable')
-                from .independent_extended_pv import prepare as prepare_extension
-                extension=prepare_extension(frozen=frozen,input_retention=reference,weather=weather,weather_evidence=weather_evidence,
-                    weather_view=weather_prepared['weather'],energy=energy,owner=component,store=self._extended_store,
-                    shared_store=qualified._store,reserve=self._extended_reserve,clock_now=self.clock,guard=common.verify)
-                self._bind_extension(extension)
-            except (OSError,ValueError,ArithmeticError,KeyError,TypeError):
-                common.verify()
-                if component is not None:component.verify()
-                if weather_owner is not None:weather_owner.verify()
-                extension=None
-            if extension is not None:extension_status=dict(available=True,reason=None)
-        common.verify();completed=self.clock().isoformat()
-        view=None if weather_prepared is None else weather_prepared['weather']
-        from .state_cycle import THERMAL_FORCING_PROJECTION
-        projection_contract=THERMAL_FORCING_PROJECTION if data['schema']=='earthship-frozen-forecast-intake/v3' else None
-        bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
-            available_at=completed,weather_view=view,thermal=thermal,
-            thermal_status=thermal_status if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3') else None,
-            extended_pv=extension,extended_pv_status=extension_status,projection_contract=projection_contract)
-        value=dict(schema='earthship-independent-forecast-preparation/v1',inputs_id=data['inputs_id'],input_retention=reference,
-            runtime_manifest=self._runtime,
-            source_qualification=qualified.evidence(),prepared_at=completed,energy_snapshot=private.to_dict(),energy=energy,
-            weather=view,weather_evidence_id=None if weather_evidence is None else weather_evidence['evidence_id'],
-            weather_status=dict(attempted=weather_owner is not None,available=view is not None,
-                reason=None if view is not None else 'selected_weather_owner_unavailable' if weather_owner is None else 'selected_weather_numerical_preparation_unavailable'),
-            automatic_actuation=False)
-        if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3'):
-            value.update(schema='earthship-independent-forecast-preparation/v2',thermal=thermal,thermal_status=thermal_status)
-        if data['schema']=='earthship-frozen-forecast-intake/v3':
-            value.update(schema='earthship-independent-forecast-preparation/v4',extended_pv=extension,extended_pv_status=extension_status,projection_contract=projection_contract)
-        value['preparation_id']=identity(value);common.verify()
-        self._prepared=loads(canonical(value));self._bundle=bundle;self._weather_evidence=weather_evidence
-        return self.prepared
+        if self._numerical_scope is not None:
+            if self._publication_guard is None:raise ValueError('publication exclusion guard required for numerical release')
+            if self._checkpoint is None or self._checkpoint[1]['phase']!='preparing':
+                raise ValueError('durable preparing claim required before releasing owner exclusion')
+        def numerical():
+            # Thermal's measured initial state has the earliest original expiry.
+            # Deliver its immutable domain result before preparing slower siblings;
+            # later root assembly must preserve this first availability and clocks.
+            thermal=None
+            thermal_status=dict(attempted=thermal_inputs is not None,available=False,
+                reason='selected_thermal_inputs_unavailable' if thermal_inputs is None else 'selected_thermal_numerical_preparation_unavailable')
+            if thermal_inputs is not None:
+                try:
+                    original_thermal=self._thermal_owner.prepare(thermal_inputs,qualified=qualified,common=common,weather=weather,weather_owner=weather_owner)
+                    from .weather_originals import retain_thermal_result
+                    thermal=retain_thermal_result(original_thermal,thermal_inputs,store=qualified._store,clock_now=self.clock,
+                        guard=common.verify,maximum_store_bytes=self._maximum if self._maximum is not None else 16*1024**2,weather=weather,
+                        weather_retention=data['weather_retention'] if weather_owner is not None else None)
+                except (OSError,ValueError,ArithmeticError) as error:
+                    self.thermal_failure=_preparation_failure(error,'thermal_preparation')
+                    common.verify();self._thermal_owner.verify(thermal_inputs,guard=common.verify)
+                if thermal is not None:thermal_status.update(available=True,reason=None)
+            source=data['handoff']['sources'];now=self.clock()
+            private=bind_independent_energy_snapshot(source_receipt=source['power_receipt'],
+                energy_configuration=PreparedEnergyConfiguration(canonical(source['energy_configuration'])),
+                issue=origin.isoformat(),created_at=now.isoformat(),code_revision=data['input_snapshot']['code_revision'])
+            native=data['native_forecast'] if weather is None else weather.to_dict()['native_forecast']
+            energy=project_independent_inputs(component,snapshot=private,forecast=native,positions=frozen.positions(weather),
+                topology_source=source['load_topology_source'],load_source=source['ac_load_source'],now=now,publication_owner=common)
+            common.verify();weather_prepared=None;weather_evidence=None
+            if weather_owner is not None:
+                try:
+                    weather_prepared=weather_owner.prepare_inputs(weather)
+                    weather_evidence=weather_owner.original_inputs(weather,weather_prepared,input_snapshot=data['input_snapshot'],
+                        source_receipt=source['power_receipt'],input_retention=data['weather_retention'])
+                except (ValueError,ArithmeticError):
+                    common.verify();weather_owner.verify()
+                    weather_prepared=None;weather_evidence=None
+            extension=None;extension_status=None
+            if data['schema']=='earthship-frozen-forecast-intake/v3':
+                extension_status=dict(available=False,reason='selected_independent_extended_pv_unavailable')
+                try:
+                    if self._extended_store is None or component is None or weather_evidence is None:
+                        raise ValueError('selected independent future PV support unavailable')
+                    from .independent_extended_pv import prepare as prepare_extension
+                    extension=prepare_extension(frozen=frozen,input_retention=reference,weather=weather,weather_evidence=weather_evidence,
+                        weather_view=weather_prepared['weather'],energy=energy,owner=component,store=self._extended_store,
+                        shared_store=qualified._store,reserve=self._extended_reserve,clock_now=self.clock,guard=common.verify)
+                    self._bind_extension(extension)
+                except (OSError,ValueError,ArithmeticError,KeyError,TypeError):
+                    common.verify()
+                    if component is not None:component.verify()
+                    if weather_owner is not None:weather_owner.verify()
+                    extension=None
+                if extension is not None:extension_status=dict(available=True,reason=None)
+            common.verify();completed=self.clock().isoformat()
+            view=None if weather_prepared is None else weather_prepared['weather']
+            from .state_cycle import THERMAL_FORCING_PROJECTION
+            projection_contract=THERMAL_FORCING_PROJECTION if data['schema']=='earthship-frozen-forecast-intake/v3' else None
+            bundle=bundle_from_independent_energy(snapshot=data['input_snapshot'],energy_snapshot=private,energy=energy,
+                available_at=completed,weather_view=view,thermal=thermal,
+                thermal_status=thermal_status if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3') else None,
+                extended_pv=extension,extended_pv_status=extension_status,projection_contract=projection_contract)
+            value=dict(schema='earthship-independent-forecast-preparation/v1',inputs_id=data['inputs_id'],input_retention=reference,
+                runtime_manifest=self._runtime,
+                source_qualification=qualified.evidence(),prepared_at=completed,energy_snapshot=private.to_dict(),energy=energy,
+                weather=view,weather_evidence_id=None if weather_evidence is None else weather_evidence['evidence_id'],
+                weather_status=dict(attempted=weather_owner is not None,available=view is not None,
+                    reason=None if view is not None else 'selected_weather_owner_unavailable' if weather_owner is None else 'selected_weather_numerical_preparation_unavailable'),
+                automatic_actuation=False)
+            if data['schema'] in ('earthship-frozen-forecast-intake/v2','earthship-frozen-forecast-intake/v3'):
+                value.update(schema='earthship-independent-forecast-preparation/v2',thermal=thermal,thermal_status=thermal_status)
+            if data['schema']=='earthship-frozen-forecast-intake/v3':
+                value.update(schema='earthship-independent-forecast-preparation/v4',extended_pv=extension,extended_pv_status=extension_status,projection_contract=projection_contract)
+            value['preparation_id']=identity(value);common.verify()
+            self._prepared=loads(canonical(value));self._bundle=bundle;self._weather_evidence=weather_evidence
+            return self.prepared
+
+        from contextlib import nullcontext
+        try:
+            with (nullcontext() if self._numerical_scope is None else self._numerical_scope()):
+                return numerical()
+        except BaseException as error:
+            if self._numerical_scope is not None:self._numerical_failure=error
+            raise
 
     def publish(self,*,physical_state,store,maximum_store_bytes):
         """Commit capable products and their originals after physical facts.
@@ -480,6 +499,7 @@ class ForecastIntakePreparation:
         if self._qualified is None or self._prepared is None:raise ValueError('qualified numerical preparation required')
         policy_guard=lambda:None
         def check():
+            if self._publication_guard is not None:self._publication_guard()
             self._qualified.verify();self.publication_owner.verify()
             policy_guard()
             if self._extension_binding is not None:self._extension_binding.verify()

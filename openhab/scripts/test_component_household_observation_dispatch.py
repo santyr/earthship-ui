@@ -8,13 +8,13 @@ from household.observation_dispatch import dispatch,FLAG
 from household.state_publication import read_current
 
 
-def test_capture_releases_worker_before_ready_and_does_not_publish(observation_case,monkeypatch):
+def test_capture_releases_owner_before_ready_and_does_not_publish(observation_case,monkeypatch):
     worker,args,_,_,_,_=observation_case
     import household.observation_ready as readiness
     import household.observation_worker as consumer
     real=readiness.mark_ready;checked=[]
     def mark(**kwargs):
-        fd=os.open(args['state']/'worker.lock',os.O_RDWR)
+        fd=os.open(args['state']/worker.STATE_OWNER_LOCK,os.O_RDWR)
         try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);checked.append(True)
         finally:os.close(fd)
         return real(**kwargs)
