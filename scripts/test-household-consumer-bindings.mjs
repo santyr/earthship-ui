@@ -588,3 +588,121 @@ test('module reference lists never leak between analyzed sources',async()=>{
  await analyze(`require('first');Java.type('java.time.Instant');`);const r=await analyze(`require(runtimeName);`);
  assert.deepEqual(r.moduleReferences,[]);assert.deepEqual(r.hostReferences,[]);assert.equal(r.unresolvedModuleReferences.length,1);
 });
+
+test('closed string-record value loops retain each Item and source property',async()=>{
+ const r=await analyze(`const POLICY={a:'A',b:'B'};for(const name of Object.values(POLICY)){items.getItem(name).postUpdate('OFF');}`);
+ assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['A','B']);
+ const proof=r.operations.find(x=>x.operation==='postUpdate'&&x.item==='B');
+ assert.equal(proof.resolution,'closed_record_iteration');
+ assert(proof.bindings.some(x=>x.role==='closed_record_iteration'&&x.property==='b'&&x.iteration==='values'));
+});
+
+test('record entry key/value correlation cannot manufacture cross-row targets',async()=>{
+ const r=await analyze(`const P={A:'',B:''};for(const [key,value] of Object.entries(P)){items.getItem(key+value);}`);
+ assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['A','B']);
+ const paired=await analyze(`const P={x:'A',y:'B'};for(const [key,value] of Object.entries(P)){items.getItem(key+value);}`);
+ assert.deepEqual(targets(paired),['xA','yB']);
+ assert.equal(paired.operations.length,2);
+});
+
+test('loop Item receivers and closed helper parameters retain record evidence',async()=>{
+ const r=await analyze(`const P={a:'A',b:'B'};function post(name){const item=items.getItem(name);item.postUpdate('x');}function run(){for(const name of Object.values(P)){post(name);}}run();`);
+ assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['A','B']);
+ assert(r.operations.filter(x=>x.operation==='postUpdate').every(x=>x.bindings.some(b=>b.role==='closed_record_iteration')));
+});
+
+test('record enumeration copies do not make the original record escape',async()=>{
+ const r=await analyze(`const P={a:'A',b:'B'};register(Object.values(P).map(name=>name));for(const name of Object.values(P)){items.getItem(name);}`);
+ assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['A','B']);
+});
+
+test('record mutation escape and dynamic evaluation invalidate iteration proofs',async()=>{
+ for(const change of ["P.a='C';",'register(P);',"delete P.a;",'Object.defineProperty(P,"a",{value:"C"});',"eval('unknown');"]){
+  const r=await analyze(`const P={a:'A',b:'B'};${change}for(const name of Object.values(P)){items.getItem(name);}`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('mixed unknown or oversized record values cannot hide behind known alternatives',async()=>{
+ for(const record of ["{a:'A',b:event.name}","{a:'A',b:42}","{a:'A',get b(){return 'B'}}",'{'+Array.from({length:65},(_,i)=>`k${i}:'A'`).join(',')+'}']){
+  const r=await analyze(`const P=${record};for(const name of Object.values(P)){items.getItem(name);}`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('shadowed replaced escaped or reflective Object enumerators are not intrinsic proofs',async()=>{
+ for(const change of ['const Object=custom;',"Object.values=custom;",'const alias=Object;alias.values=custom;',
+  'globalThis.Object.values=custom;','const root=globalThis;root[dynamic]=custom;',
+  'Reflect.set(Object,"values",custom);','register(this);']){
+  const r=await analyze(`const P={a:'A'};${change}for(const name of Object.values(P)){items.getItem(name);}`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('unsupported loop bindings and optional or indirect enumerators remain unknown',async()=>{
+ for(const [loop,target] of [["for(let name of Object.values(P))",'name'],['for(var name of Object.values(P))','name'],
+  ['for(const [key,...rest] of Object.entries(P))','rest'],['for(const [key,name="B"] of Object.entries(P))','name'],
+  ['for(const name of Object.values?.(P))','name'],['for(const name of Object?.values(P))','name'],
+  ['for(const name of Object.values.call(null,P))','name'],['for(const name of Object.values(P,other))','name']]){
+  const r=await analyze(`const P={a:'A'};${loop}{items.getItem(${target});}`);
+  assert(r.unresolved.length);assert.deepEqual(targets(r),[]);
+ }
+});
+
+test('source-level iterator replacement and writes cannot qualify literal record loops',async()=>{
+ for(const change of ['Array.prototype[Symbol.iterator]=custom;','const symbol=Symbol.iterator;register(symbol);']){
+  const r=await analyze(`const P={a:'A'};${change}for(const name of Object.values(P)){items.getItem(name);}`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+ const written=await analyze(`const P={a:'A'};for(const name of Object.values(P)){name='B';items.getItem(name);}`);
+ assert.deepEqual(targets(written),[]);assert.equal(written.unresolved.length,1);
+});
+
+test('unsafe enumeration cannot leave a false direct record-property proof',async()=>{
+ const r=await analyze(`const P={a:'A'};Object.values=custom;Object.values(P);items.getItem(P.a);`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+});
+
+test('prototype and constructor aliases cannot replace recognized enumerators',async()=>{
+ for(const change of ['({}).constructor.values=custom;','const C=({}).constructor;C.values=custom;',
+  'const p={};p.__proto__.constructor.entries=custom;','alias.values=custom;']){
+  const r=await analyze(`const P={a:'A'};${change}for(const name of Object.values(P)){items.getItem(name);}`);
+  assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ }
+});
+
+test('loop scope and full alternative bounds refuse shadowed self references and partial sets',async()=>{
+ const self=await analyze(`const P={a:'A'};for(const P of Object.values(P)){items.getItem(P);}`);
+ assert.deepEqual(targets(self),[]);assert.equal(self.unresolved.length,1);
+ const rows=Array.from({length:64},(_,i)=>`k${i}:'A'`).join(',');
+ const full=await analyze(`const P={${rows}};for(const name of Object.values(P)){items.getItem(name);}`);
+ assert.equal(full.unresolved.length,0);assert.equal(full.operations.length,64);
+ const limit=await analyze(`function run(value){const P={a:value,b:value};for(const name of Object.values(P)){items.getItem(name);}}`+Array.from({length:33},()=>"run('A');").join(''));
+ assert.deepEqual(targets(limit),[]);assert.equal(limit.unresolved.length,1);
+});
+
+test('record iteration eligibility is isolated between analyzed sources',async()=>{
+ const bad=await analyze(`const P={a:'A'};Object.values=custom;for(const name of Object.values(P)){items.getItem(name);}`);
+ assert.deepEqual(targets(bad),[]);
+ const good=await analyze(`const P={a:'A'};for(const name of Object.values(P)){items.getItem(name);}`);
+ assert.equal(good.unresolved.length,0);assert.deepEqual(targets(good),['A']);
+});
+
+test('record iteration strings cannot masquerade as typed Item receivers',async()=>{
+ const r=await analyze(`const P={a:'A'};for(const item of Object.values(P)){item.postUpdate('ON');}`);
+ assert.deepEqual(targets(r),[]);assert.equal(r.unresolved.length,1);
+ const typed=await analyze(`const P={a:'A'};for(const name of Object.values(P)){const item=items.getItem(name);item.postUpdate('ON');}`);
+ assert.equal(typed.unresolved.length,0);assert.deepEqual(targets(typed),['A']);
+});
+
+test('closed loop values preserve outer helper invocation correlation',async()=>{
+ const r=await analyze(`function run(a,b){const P={x:a,y:b};for(const [key,value] of Object.entries(P)){items.getItem(key+value);}}run('A','');run('','B');`);
+ assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['x','xA','y','yB']);
+});
+
+test('shadowed inner record names and nested loops keep separate identities',async()=>{
+ const r=await analyze(`const P={a:'A'};for(const name of Object.values(P)){items.getItem(name);{const P={b:'B'};for(const name of Object.values(P)){items.getItem(name);}}}`);
+ assert.equal(r.unresolved.length,0);assert.deepEqual(targets(r),['A','B']);
+ const nested=await analyze(`const P={a:'A',b:'B'};for(const x of Object.values(P)){for(const y of Object.values(P)){items.getItem(x+y);}}`);
+ assert.deepEqual(targets(nested),['AA','AB','BA','BB']);
+});

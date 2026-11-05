@@ -142,6 +142,20 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
             target.bindings.set(declaration.id.name, binding); localReceivers.push(binding);
           }
         }
+        const loop = parents.get(node);
+        if (node.kind === 'const' && loop?.type === 'ForOfStatement' && !loop.await
+          && loop.left === node && node.declarations.length === 1) {
+          const pattern = declaration.id;
+          const names = pattern.type === 'Identifier' ? [pattern]
+            : pattern.type === 'ArrayPattern' && pattern.elements.length === 2
+              && pattern.elements.every(x => x?.type === 'Identifier')
+              && pattern.elements[0].name !== pattern.elements[1].name ? pattern.elements : [];
+          for (const [index, identifier] of names.entries()) target.bindings.set(identifier.name,
+            {kind: 'record_iteration', name: identifier.name, line: identifier.loc.start.line,
+              scopeType: scope.type, scope, loop, pattern: pattern.type,
+              component: pattern.type === 'Identifier' ? 'value' : index === 0 ? 'key' : 'value',
+              iteration_closed: true});
+        }
       }
     }
     if (node.type === 'ImportDeclaration') {
@@ -174,8 +188,19 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       || parent.type === 'UpdateExpression' && parent.argument === node
       || ['ForOfStatement','ForInStatement'].includes(parent.type) && parent.left === node);
   }
-  let dynamicScope = false;
+  let dynamicScope = false, unsafeEnumerators = false;
+  function enumeration(node) {
+    if (node?.type !== 'CallExpression' || node.optional || node.arguments.length !== 1
+      || node.arguments[0]?.type !== 'Identifier' || node.callee.type !== 'MemberExpression'
+      || node.callee.optional || node.callee.object.type !== 'Identifier'
+      || node.callee.object.name !== 'Object' || bindingFor(node.callee.object) !== undefined
+      || !['values','entries'].includes(member(node.callee))) return null;
+    return {kind: member(node.callee), record: bindingFor(node.arguments[0])};
+  }
   function callers(node) {
+    if (node.type === 'ThisExpression' || node.type === 'MemberExpression'
+      && (['Object','constructor','__proto__','prototype'].includes(member(node))
+        || ['values','entries'].includes(member(node)) && written(node))) unsafeEnumerators = true;
     if (node.type === 'MemberExpression' && ['eval','Function'].includes(member(node))) dynamicScope = true;
     if (node.type === 'FunctionDeclaration') {
       const parent = parents.get(node);
@@ -186,6 +211,11 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     }
     if (node.type === 'Identifier' && reference(node)) {
       const binding = bindingFor(node), parent = parents.get(node);
+      if (binding === undefined && ['globalThis','global','window','self','Reflect','Array','Symbol'].includes(node.name)) unsafeEnumerators = true;
+      if (binding === undefined && node.name === 'Object') {
+        const call = parents.get(parent);
+        if (parent?.type !== 'MemberExpression' || parent.object !== node || !enumeration(call)) unsafeEnumerators = true;
+      }
       // Sloppy-mode arguments aliases and dynamically evaluated bindings cannot
       // establish a closed source call graph.
       if (['eval','Function','arguments'].includes(node.name)) dynamicScope = true;
@@ -197,6 +227,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
         else binding.closed = false;
       }
       if (binding?.kind === 'parameter' && written(node)) binding.mutable = true;
+      if (binding?.kind === 'record_iteration' && written(node)) binding.iteration_closed = false;
       if (binding?.kind === 'local_receiver' && (written(node)
         || node.start < binding.expression.end
         || localFunctionScope(scopes.get(node)) !== binding.receiver_function
@@ -204,7 +235,9 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       if (binding?.record_fields) {
         let use = parents.get(parent);
         while (use?.type === 'ChainExpression') use = parents.get(use);
-        if (parent.type !== 'MemberExpression' || parent.object !== node
+        const copy = enumeration(parent);
+        if (copy?.record === binding) binding.enumerated = true;
+        else if (parent.type !== 'MemberExpression' || parent.object !== node
           || !binding.record_fields.has(member(parent)) || written(parent)
           || use?.type === 'UnaryExpression' && use.operator === 'delete'
           || ['CallExpression','NewExpression'].includes(use?.type) && use.callee === parent
@@ -221,7 +254,8 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     if (dynamicScope) binding.receiver_closed = false;
   }
   for (const record of records) {
-    if (dynamicScope || parents.get(record.declaration)?.type.startsWith('Export')) record.record_closed = false;
+    if (dynamicScope || record.enumerated && unsafeEnumerators
+      || parents.get(record.declaration)?.type.startsWith('Export')) record.record_closed = false;
   }
 
   const value = text => ({ value: text, bindings: [], contexts: new Map() });
@@ -257,6 +291,28 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
     return results;
   }
 
+  function iterationTargets(binding, seen, depth) {
+    if (dynamicScope || unsafeEnumerators || !binding.iteration_closed) return null;
+    const source = enumeration(binding.loop.right), record = source?.record;
+    if (!source || source.kind !== (binding.pattern === 'Identifier' ? 'values' : 'entries')
+      || !record?.record_closed || !record.record_fields.size || seen.has(record)) return null;
+    const results = [];
+    for (const [property, expression] of record.record_fields) {
+      const targets = resolve(expression, record.scope, new Set([...seen, binding, record]), depth + 1);
+      if (!targets?.length) return null; // A mixed/unknown row forbids partial closure.
+      for (const target of targets) {
+        if (target.contexts.has(binding.loop) && target.contexts.get(binding.loop) !== property) return null;
+        results.push({...target, value: binding.component === 'key' ? property : target.value,
+          bindings: [{name: binding.name, line: binding.line, scopeType: binding.scopeType,
+            role: 'closed_record_iteration', iteration: source.kind, component: binding.component,
+            property, recordName: record.name, recordLine: record.line}, ...target.bindings],
+          contexts: new Map([...target.contexts, [binding.loop, property]])});
+      }
+      if (results.length > 64) return null;
+    }
+    return results;
+  }
+
   function resolve(node, scope, seen = new Set(), depth = 0) {
     resolutionStep();
     if (!node || depth > 32) return null;
@@ -270,6 +326,7 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
       if (binding.kind === 'parameter') {
         return parameterTargets(binding, seen, depth, resolve, 'closed_helper_parameter');
       }
+      if (binding.kind === 'record_iteration') return iterationTargets(binding, seen, depth);
       if (binding.kind === 'function' || binding.kind === 'local_receiver') return null;
       const next = resolve(binding.expression, binding.scope, new Set([...seen, binding]), depth + 1);
       return next && next.map(target => ({ ...target, bindings: [{ name: binding.name,
@@ -431,7 +488,8 @@ export function analyzeItemBindings(source, { itemNames = [] } = {}) {
         ? 'closed_local_item_receiver' : item.bindings.some(x => x.role === 'closed_helper_item_parameter')
         ? 'closed_helper_item_parameter' : item.bindings.some(x => x.role === 'closed_helper_item_return')
         ? 'closed_helper_item_return' : item.bindings.some(x => x.role === 'closed_helper_parameter')
-        ? 'closed_helper_calls' : item.bindings.some(x => x.role === 'closed_record_property')
+        ? 'closed_helper_calls' : item.bindings.some(x => x.role === 'closed_record_iteration')
+        ? 'closed_record_iteration' : item.bindings.some(x => x.role === 'closed_record_property')
           ? 'closed_record_property' : item.bindings.length ? 'lexical_const' : 'literal',
       bindings: item.bindings });
   }

@@ -3860,3 +3860,15 @@ close: 117/164 are resolved and 47 remain; expanded diagnostics remain a separat
 remaining dynamic consumers, complete roots, migration/retirement and all wider
 plan gates remain open. See
 `docs/operations/household-state-native-quantity-consumers-20261105.md`.
+
+## Closed record iteration consumer bindings
+
+- [x] Add bounded native record iteration with const loop bindings, complete string alternatives and correlated entry/caller contexts; qualify mutation/escape/namespace/iterator/scope/type refusals and existing regressions, reanalyze the retained corpus without losing prior groups or module evidence, and reproduce the new bindings from unchanged installed source and stable current Item declarations without executing or enabling a policy.
+
+140 method cases pass. Three original shade-policy groups now resolve to the
+same four declared Switch Items: 120/164 original groups are resolved and 44
+remain. Expanded diagnostics remain a separate 55. Only that source's retained
+analysis changes; every previously resolved group and module/host result is
+preserved. Loaded callbacks, remaining consumers/roots, migration, retirement
+and all wider plan gates remain open. See
+`docs/operations/household-state-record-iteration-consumers-20261105.md`.

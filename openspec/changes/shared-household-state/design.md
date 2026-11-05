@@ -737,3 +737,15 @@ Do not extend these source-specific results to arbitrary mutable receiver flow.
 Keep original operation groups separate from expanded diagnostics and current
 rule/type observations separate from loaded runtime/physical qualification.
 Retirement and all other unresolved consumer paths remain independently gated.
+
+## Bounded record iteration in consumer evidence
+
+Follow direct native `Object.values`/`Object.entries` only over closed const
+records whose complete rows resolve to bounded strings. Const loop bindings
+carry property and invocation contexts, preserving key/value correlation while
+independent loops retain separate contexts. Keep native namespace/iterator
+shadowing, mutation, escape, dynamic evaluation and unsupported forms explicit;
+unsafe enumeration cannot leave a direct-property proof on an exposed record.
+String identities require a separate typed Item lookup before receiver use.
+This extends source evidence only and grants no loaded-callback, policy or
+equipment authority.
