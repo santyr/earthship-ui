@@ -845,7 +845,7 @@ def _thermal_sources(value):
 
 
 class _CaptureSelections:
-    __slots__=('key','root','site','weather_owner','component_owner','calendar','extended_calendar','verify_bindings')
+    __slots__=('key','root','site','weather_owner','component_owner','calendar','extended_calendar','verify_bindings','astro_source')
     def __init__(self,*a,**kw):raise TypeError('capture selections come from the original selected owners')
     def __setattr__(self,*a):raise AttributeError('immutable capture selections')
 
@@ -857,7 +857,7 @@ def _capture_selection_key(selected,origin,profile_path,profile_sha256,weather_c
 
 
 def select_capture_inputs(*,selected,origin,profile_path,profile_sha256,weather_config,clock_now,guard,extended_pv=False):
-    """Resolve existing owners once before acquisition; no inference or source fetch."""
+    """Resolve owners and optional Astro before numerical acquisition; no inference."""
     from pathlib import Path
     from hashlib import sha256
     from .codec import loads
@@ -912,11 +912,19 @@ def select_capture_inputs(*,selected,origin,profile_path,profile_sha256,weather_
                 extended_calendar=read_selected_calendar_window(dates,clock_now(),selection_reader=lambda:(selected['stage'],selected['deployment_sha256']),
                     expected_site=dict(latitude=site.latitude,longitude=site.longitude,altitude_m=None))
             except (OSError,ValueError,TimeoutError):check()
+    astro_source=None
+    if weather_owner is not None:
+        from .weather_astro import capture_astro_source
+        token_path=Path(settings['token_file'])
+        def token_reader():
+            raw=_private_file(token_path,4096);bindings[token_path]=(raw,4096)
+            return raw[0].decode().strip()
+        astro_source=capture_astro_source(base=settings['openhab_base'],token_reader=token_reader,clock=clock_now,guard=check)
     check()
     result=object.__new__(_CaptureSelections)
     for name,value in dict(key=_capture_selection_key(selected,origin,profile_path,profile_sha256,weather_config,extended_pv),
             root=root,site=site,weather_owner=weather_owner,component_owner=component_owner,calendar=calendar,
-            extended_calendar=extended_calendar,verify_bindings=verify_bindings).items():object.__setattr__(result,name,value)
+            extended_calendar=extended_calendar,verify_bindings=verify_bindings,astro_source=astro_source).items():object.__setattr__(result,name,value)
     return result
 
 
@@ -957,6 +965,7 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
     result=capture_forecast_inputs(item,native_forecast=native,weather_owner=owners.weather_owner,component_owner=owners.component_owner,
         calendar=owners.calendar,producer_revision=producer_revision,store=store,maximum_store_bytes=maximum_store_bytes,
         clock_now=clock_now,guard=check,thermal_sources=thermal_sources,thermal_capture=retained_thermal is not None,
+        **(dict(astro_source=owners.astro_source) if owners.astro_source is not None else {}),
         **(dict(extended_calendar=owners.extended_calendar,extended_pv=True) if extended_pv else {}))
     if selection_context is not None:
         if not isinstance(selection_context,dict) or selection_context:raise ValueError('one original intake selection context required')
@@ -965,7 +974,7 @@ def capture_selected_inputs(item,*,selected,profile_path,profile_sha256,weather_
 
 
 def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner,calendar,
-                           producer_revision,store,maximum_store_bytes,clock_now,guard,thermal_sources=None,thermal_capture=False,extended_calendar=None,extended_pv=False):
+                           producer_revision,store,maximum_store_bytes,clock_now,guard,thermal_sources=None,thermal_capture=False,extended_calendar=None,extended_pv=False,astro_source=None):
     """Freeze supplied selections under the intake lease before decoder replay.
 
     No source acquisition, model execution or forecast/state pointer is allowed
@@ -1012,7 +1021,8 @@ def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner
         except ValueError:contexts={}
         check()
         weather=weather_owner.capture_inputs(native_forecast=native_forecast,origin_contexts=contexts,
-            inputs_available_by=clock_now().isoformat(),input_snapshot_id=snapshot['snapshot_id'],source_receipt_sha256=receipt['receipt_sha256'])
+            inputs_available_by=clock_now().isoformat(),input_snapshot_id=snapshot['snapshot_id'],source_receipt_sha256=receipt['receipt_sha256'],
+            **(dict(astro_source=astro_source) if astro_source is not None else {}))
         weather_ref=retain_weather_inputs(weather,store=store,clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes)
     selection=None
     if component_owner is not None:

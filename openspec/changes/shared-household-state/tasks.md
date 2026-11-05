@@ -3701,8 +3701,18 @@ natural cadence remain open. See
 - [x] Audit the deployed WeatherNext condition mapping, assets and all forecast views against the application's exact selected source; separate successful glyph rendering from missing daylight and unsupported condition-type inputs.
 - [ ] Retain and pass qualified original Astro context through the shared selected-weather capture/provider/replay path; verify source/availability/expiry custody, frozen/restart behavior, correct hourly day/night icons and daylight-summary precipitation timing without borrowing another issue or inferring unsupported precipitation types.
 
+- [x] Implement a bounded original Astro read before common numerical acquisition, bind private configuration, retain qualified raw bytes/availability in a versioned frozen weather capsule and restore the exact source through provider/replay while preserving v1 capsules and fatal source/resource refusals.
+- [x] Qualify Astro capture, cold-process/frozen/phased preparation, common intake, shared publication/readback and numerical replay with the existing compatibility and icon/timing cases; separately verify actual Astro Item availability without publishing or changing services.
+
 41 existing mapping/render cases and 164 actual live SVG checks pass, but the
 held shared product has null daylight for all 232 hours and reports solar
 `NOT_PROVIDED`. The audit attributes that gap to the existing selected-publication
-call omitting optional Astro context. No repair or deployment is claimed. See
+call omitting optional Astro context. That audit changed no source or deployment. See
 `docs/operations/household-state-weather-icon-audit-20261105.md`.
+
+The subsequent source repair passes 228 distinct Python and 41 UI cases. A
+read-only actual Item observation verifies ten qualified days and the original
+expiry; it is not a forecast-cycle or UI-delivery receipt. Cold packaging,
+reviewed combined release/rollback and actual common-owner/UI qualification are
+still open, so the encompassing Astro acceptance task remains unchecked. See
+`docs/operations/household-state-weather-astro-capture-20261105.md`.

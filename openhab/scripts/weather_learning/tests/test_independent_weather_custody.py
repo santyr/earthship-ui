@@ -65,9 +65,15 @@ def retained_weather(serving,selected,tmp_path,monkeypatch,request):
     owner.archive=archive;owner.product=None;owner.gates={}
     owner.files={p:(_private_file(p,131072),131072) for p in (profile_path,release_path,config_path)}
     parameters=getattr(getattr(request.node,'callspec',None),'params',{})
-    contexts=source_temperature_contexts(receipt) if getattr(request,'param',parameters.get('independent',True)) else {}
+    options=getattr(request,'param',parameters.get('independent',True))
+    if not isinstance(options,dict):options=dict(temperature=options)
+    contexts=source_temperature_contexts(receipt) if options.get('temperature',True) else {}
+    astro={}
+    if options.get('astro'):
+        from astro_serving_fixtures import astro_source
+        astro['astro_source']=astro_source(NOW)
     frozen=owner.capture_inputs(native_forecast=native,origin_contexts=contexts,
-        inputs_available_by=now[0].isoformat(),input_snapshot_id=snapshot['snapshot_id'],source_receipt_sha256=receipt['receipt_sha256'])
+        inputs_available_by=now[0].isoformat(),input_snapshot_id=snapshot['snapshot_id'],source_receipt_sha256=receipt['receipt_sha256'],**astro)
     import household.weather_originals as module
     owner._test_real_signature=module._input_blob_signature
     # The fixture's modeled clock is historical. Supply an explicitly synthetic
@@ -115,6 +121,24 @@ def test_partial_weather_roundtrip_confirmation_replay_and_catalog_use_one_origi
     resolved=resolve_weather_evidence(capture(store))
     assert resolved['unresolved']==[] and resolved['originals'][0]['public_view_validated']
     assert resolved['numerical_original_replay_qualified'] is False
+
+
+@pytest.mark.parametrize('retained_weather',[{'astro':True}],indirect=True)
+def test_astro_custody_survives_shared_publication_readback_and_numerical_replay(tmp_path,independent,monkeypatch):
+    state,evidence,owner,frozen,_=independent;weather=state['forecast']['weather'];store=tmp_path/'shared'
+    assert frozen.to_dict()['schema']=='earthship-frozen-cycle-weather-inputs/v2'
+    solar=weather['detail']['solarSource']
+    assert solar['status']=='AVAILABLE'
+    assert all(type(hour['isDay']) is bool for day in weather['detail']['days'] for hour in day['hours'])
+    def forbidden(*a,**kw):pytest.fail('source reacquisition during publication custody')
+    monkeypatch.setattr(owner.archive,'read',forbidden);monkeypatch.setattr(owner.archive,'eligible_snapshot',forbidden)
+    publish_household_state(state,store=store,expected_current_id=None,guard=lambda:None,weather_evidence=evidence)
+    retained=read_weather_original(store,weather)
+    assert retained['frozen_inputs']['astro_source']==frozen.to_dict()['astro_source']
+    assert read_current(store)['forecast']['weather']['detail']['solarSource']==solar
+    assert replay_weather_original(retained,weather).to_dict()==evidence['production']
+    confirmed=confirm_weather_publication(state,store=store,now=(NOW+timedelta(seconds=3)).isoformat(),guard=lambda:None,maximum_store_bytes=16*1024**2)
+    assert confirmed['issued'] and confirmed['evidence_id']==evidence['evidence_id']
 
 
 @pytest.mark.parametrize('damage',['source_receipt','snapshot','source_cutoff','context','model_order','receipt_raw'])
