@@ -3596,3 +3596,15 @@ immutable private state bytes are rechecked. No live shared store or unit was
 changed. The existing immutable package is unchanged; fresh packaging and the
 full rollback/descriptor/operational gates remain open. See
 `docs/operations/household-state-observation-storage-rollback-20261105.md`.
+
+- [x] Stage the signed storage-compatible source against the actual newly selected native model, cold-qualify its handoff path, and use fresh complete history assessment/revalidation to reserve rollback dispatch capacity within the existing bound without deleting originals or changing live selection; independently check component/conditioning/weather descriptor boundaries.
+
+Source `1c318c6` is staged with 616 sources and the actual incumbent's unchanged
+native artifact `96c717d7`. A fresh assessment plus pre/post staging revalidation
+allows one unnecessary reference to leave only the new unselected dispatch,
+which retains 62 references and reserves rollback capacity within 63. All original
+files remain. 65 cold checks pass with no production import leaks; component and
+conditioning runtime checks pass while weather review remains pending. Exact
+handoff proof binding/revalidation, complete rollback/combined descriptors and
+all operational gates remain open. See
+`docs/operations/household-state-observation-rebased-release-20261105.md`.

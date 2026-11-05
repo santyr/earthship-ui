@@ -71,3 +71,8 @@ The 63-reference scoring limit, preserved history, weather runtime review,
 paired descriptors/selection and natural coupled-operation gates remain open.
 The accepted candidate writer closure alone is not a fully qualified rollback
 release. No production installation or ownership rollback occurred.
+
+Subsequent immutable packaging, rebasing on normal retraining and dated scoring
+capacity evidence are recorded in
+`household-state-observation-rebased-release-20261105.md`. The complete rollback
+and operational gates remain open.
