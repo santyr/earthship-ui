@@ -90,3 +90,8 @@ forward recovery and actual natural cadence before operational acceptance.
 Weather runtime review remains external and pending. No production store,
 selector, service, timer, Item or equipment command was changed. The complete
 revision-4 plan remains open.
+
+Subsequent same-model immutable forward/fallback/recovery packaging and
+independent cold/read-only qualification are recorded in
+`household-state-baseline-fallback-package-20261105.md`. Approved descriptors and
+actual installed-operation gates remain open.

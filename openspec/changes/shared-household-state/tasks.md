@@ -3835,3 +3835,16 @@ and preserves observation originals, snapshot clocks and quota accounting.
 Immutable fallback packaging, reviewed profiles/descriptors, installed paired
 ownership/restoration and natural operation remain open. See
 `docs/operations/household-state-baseline-fallback-20261105.md`.
+
+## Immutable baseline computation fallback chain
+
+- [x] Package the separately qualified baseline source between fresh same-model forward/recovery stages with 61/62/63 dispatch references; cold-qualify the immutable fallback, prepare exact target-owned profiles/families and explicit schedule removal/restoration, pass normal admitted read-only preflights and literal staged-publisher custody transitions, and independently reconcile current history while preserving original packages/proofs and checkout fingerprints without installation or approval transfer.
+
+260 distinct cold-stage cases pass. Every package preserves the actual incumbent
+model/receipt/configuration and protected source maps; only the qualified
+baseline computation adapter differs. Final history revalidation passes after
+existing refresh reconciles one naturally replaced mutable score index, with
+all immutable originals and the original proof preserved. Runtime review,
+approved combined descriptors, installed paired ownership/effective readback,
+restoration/expiry/latency and natural coupled operation remain open. See
+`docs/operations/household-state-baseline-fallback-package-20261105.md`.
