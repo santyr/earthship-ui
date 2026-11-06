@@ -17,6 +17,9 @@ retains input capture `2026-11-04T22:50:06.567704+00:00` and completion
 `2026-11-04T22:51:11.561183+00:00`. Validation reconstructs the original bundle
 `1b08f95b639d6865717aa65435210853e1b9e5dc3c4dff1b9ff9543d6dee4187`
 without executing forecast inference or replacing inputs with current values.
+This is the intermediate bundle returned by `validate_original`; the subsequent
+retained-reader validator reconstructs the bundle with the preparation's byte
+identity separately, as documented below.
 
 The declared recursive parent closure contains 36 objects. Before and after
 validation, every original file must retain its snapshot-recorded signature
@@ -37,5 +40,7 @@ It does not prove all 411 preparations or all thermal-result records, support
 portable replay after the original namespace disappears, register derived
 lifetime rules, assign a lifetime, or authorize collection. The reusable bounded
 parent-custody adapter, complete coverage and fault qualification remain open.
-The separate 5,929-blob lifetime inspection continues under its original frozen
-source/index bindings.
+The separate 5,929-blob lifetime inspection has since completed under its
+original frozen source/index bindings. The reusable validator and complete
+preparation coverage continuation are documented in
+[Original preparation parent validator](household-state-original-parent-validator-20261106.md).

@@ -1,5 +1,23 @@
 # Design
 
+## Original parent custody for derived results
+
+Bind the dated copy catalog to an explicitly pinned snapshot manifest and its
+literal original namespace. Verify the older capture's complete source closure
+without rewriting its index or executing older code. Keep ordinary scan-index
+namespace requirements unchanged. Check each declared parent in both namespaces
+before/after full domain validation; copied identities never replace original
+receipt signatures. Scope original reads to those parents and close with checks
+that cannot invoke mutating callbacks. Permit unrelated new original files while
+requiring the copied catalog and all referenced original files to remain stable.
+
+Read a retained preparation, original inputs and derived bundle in one full
+validation pass, retaining public-root expected-bundle checks and complete
+weather/thermal custody. Reuse only the existing bounded immutable decoding
+lease, with raw byte/signature checks on every access. Report verified original
+thermal handoffs separately. Per-record clock proof does not establish complete
+coverage, a lifetime policy, portable copy-only replay or collection authority.
+
 ## Explicit embedded-payload lifetime contracts
 
 Policy v2 names both the content-addressed blob wrapper and one registered

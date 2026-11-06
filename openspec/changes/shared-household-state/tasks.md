@@ -4587,3 +4587,25 @@ contracts, complete external/live ownership and consumer roots, operational
 policy selection, actual collection/recovery and the wider original plan remain
 open. No compound checkbox is closed; no operational policy, service, model or
 equipment authority changes.
+
+## Reusable original preparation parent custody
+
+Implement a bounded adapter binding the pinned older snapshot, dated catalog,
+actual original namespace and independent private copies. Full domain reads
+remain inside the declared unchanged parent closure, preserving actual receipt
+signatures, original clocks and default read behavior. A single-pass retained
+reader and the existing bounded decoding lease preserve full weather/thermal
+checks without repeating preparation validation. Source and frozen scopes each
+pass 94 affected cases; nine additional source/cold lease cases pass separately.
+
+The actual pilot reproduces every preceding semantic field and verifies the
+v2 thermal handoff with all 36 parents read, no inference or signature
+substitution, and zero limit events. The first four-record batch passes under
+the measured budget. All 411 preparations are indexed; the complete four-record
+batch run is active at this checkpoint, with twenty preparations passed and
+zero limit events. Do not infer complete preparation or 375-result thermal
+coverage from those records. Record source, tests, actual reads and remaining
+coverage/integration/portable-custody gates separately in
+`docs/operations/household-state-original-parent-validator-20261106.md`.
+No compound task is closed and no operational lifetime, collection, deployment,
+model or equipment authority is selected.
