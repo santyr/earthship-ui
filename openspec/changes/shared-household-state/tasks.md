@@ -4310,3 +4310,27 @@ boundary. Source review is complete; release approval, installation/rollback,
 natural operation and broader plan acceptance remain unchecked. Task totals do
 not change. Evidence:
 `docs/operations/household-state-complete-source-review-20261105.md`.
+
+## Reviewed corrections in a fresh source chain
+
+Port the exact reviewed lifecycle/runner corrections to an isolated baseline
+fallback branch, preserving its worker byte-for-byte, and pass all 272 distinct
+source cases in completed bounded batches. Stage fresh forward/fallback/recovery
+namespaces of 619 sources and 61/62/63 history references against the actual
+unchanged selected model, config, receipt and protected maps. Preserve original
+packages, omitted references and proof bytes.
+
+All 535 distinct cold cases pass from the target namespaces with no checkout
+production imports and every source hash rechecked. Separate actual read-only
+stage/model/history checks pass. Retain two test-scope expiries and three audit
+wrapper failures separately; correct the premature unprepared-family reference
+without changing a runtime source or treating incomplete output as a pass.
+Accepted staging/audit/cold scopes record a 203608064-byte peak and zero recorded
+memory/task limit events. Existing admission and source deadlines remain.
+
+Matching reviewed descriptors, family/schedule preparation and normal preflights
+remain open, followed by actual coupled selection, rollback/recovery, effective
+operation and natural cadence. No installed state or original approval changes.
+Do not close the encompassing release/operational tasks from this source-chain
+qualification. Evidence:
+`docs/operations/household-state-reviewed-source-chain-20261105.md`.
