@@ -111,7 +111,7 @@ class OriginalParentCustody:
 
     def validate_preparation(self,object_id):
         from . import weather_originals as storage
-        from .forecast_originals import original_bundle,read_original
+        from .forecast_originals import read_preparation_original
         names=self._closure(object_id);name=self.ids[object_id]
         self._check_bytes(names)
         outer=loads(_read_copy(self.copied/name))
@@ -131,10 +131,9 @@ class OriginalParentCustody:
                 raise ValueError('original read outside declared unchanged parent closure')
             opened.add(relative)
         thermal_result=None
-        with storage.original_read_guard(checked):
-            frozen=storage.read_forecast_inputs(self.live,value['input_retention'])
-            bundle=original_bundle(value,frozen,store=self.live)
-            if read_original(self.live,bundle)!=value:raise ValueError('complete retained original differs')
+        with storage.original_read_guard(checked),storage.retained_input_reads():
+            original,frozen,bundle=read_preparation_original(self.live,Path(name).stem)
+            if original!=value:raise ValueError('complete retained original differs')
             thermal=value.get('thermal')
             if thermal is not None and thermal.get('handoff') is not None:
                 ref=thermal['handoff'];payload=loads(storage._read_input_blob(self.live,ref));target='weather-blobs/'+ref['blob_sha256']+'.json'

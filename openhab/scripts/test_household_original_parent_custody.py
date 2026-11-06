@@ -32,12 +32,17 @@ def binding(retained,**changes):
 
 def test_full_preparation_uses_original_parents_without_inference(retained,monkeypatch):
     c,_=retained
+    import household.forecast_originals as originals
+    validate=originals.validate_original;validations=[]
+    def counted(*a,**kw):validations.append(True);return validate(*a,**kw)
+    monkeypatch.setattr(originals,'validate_original',counted)
     def forbidden(*a,**kw):pytest.fail('forecast inference during custody validation')
     monkeypatch.setattr(c.owner,'project',forbidden)
     monkeypatch.setattr('household_ac_load_model.project_load',forbidden)
     context,object_id=binding(retained)
     original_before={p:signature(p) for p in c.c.store.rglob('*') if p.is_file()}
     result=context.validate_preparation(object_id)
+    assert len(validations)==1
     assert result['prepared_at']==c.session.prepared['prepared_at']
     assert result['preparation_id']==c.session.prepared['preparation_id']
     assert result['original_clock_qualified'] and result['original_read_paths']
@@ -75,7 +80,7 @@ def test_domain_read_cannot_escape_declared_closure(retained,monkeypatch):
     context,object_id=binding(retained);path=context.live/'unrelated';path.write_bytes(b'new');path.chmod(0o600)
     from household import weather_originals as storage
     def escaped(*a,**kw):return storage._private_file(path,16)
-    monkeypatch.setattr('household.forecast_originals.read_original',escaped)
+    monkeypatch.setattr('household.forecast_originals.read_preparation_original',escaped)
     with pytest.raises(ValueError,match='outside declared'):context.validate_preparation(object_id)
 
 
