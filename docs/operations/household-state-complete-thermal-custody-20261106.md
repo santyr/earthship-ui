@@ -55,3 +55,12 @@ fixture hashes. Critical production imports resolve to the frozen namespace.
 These runs qualify software behavior only. The ten repeated cases do not count
 as twenty distinct tests. Actual complete thermal coverage remains open until
 the combined assessment succeeds with its own resource and provenance evidence.
+
+## Actual attempt deferred before execution
+
+The first actual launch ends with exit 75 after the normal 120-second unreserved
+admission wait. Other managed reservations leave insufficient room for the
+requested 512-MiB scope plus 1,536 MiB of production headroom. No assessment
+worker starts and no actual result is credited. Preserve `ACTUAL.log` and
+`ADMISSION_DEFERRED.private.json`; retry only after fresh admission and weather
+checks. Global/production limits, services and existing jobs remain unchanged.
