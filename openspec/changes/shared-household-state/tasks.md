@@ -4456,3 +4456,38 @@ the remaining separately admitted batches, full assembly and protected-plan
 execution remain pending. Original source/index fingerprints and current
 natural forecast publication are preserved. These facts extend the same open
 retention tasks; no compound completion or operating authority is inferred.
+
+All 31 actual lifetime segments now pass with complete 1,888-receipt coverage;
+assembly and the protected five-partition plan pass from the unchanged 620-file
+namespace. All indexed source signatures/hashes and zero scope limit events are
+checked at closure. Preserve the earlier checkpoint and failed full attempts.
+The unselected demonstration plan's candidates are not removal permission and
+do not include a later consumer census. Complete evidence:
+`docs/operations/household-state-lifecycle-segments-20261106.md`.
+
+## Shared-weather database and recovery consumer binding
+
+Continue the same open domain/root requirement with an existing-database,
+query-only consistent census and exact registration/target/attempt/all-scope
+score binding. Retain every registered receipt as a cross-store dependency and
+every not-yet-discovered receipt through recovery namespace roots; do not infer
+release from expiry or a cursor. Explicit protected-plan integration preserves
+dated-only, unresolved external observation and false global/live/collection
+qualifications. The final affected source scope passes 65 overlapping checks;
+the initial frozen test-package import failure and test-only correction remain
+separate from cold/actual results. Record typed current data qualification in
+`docs/operations/household-state-weather-consumers-20261106.md`. Other roots,
+lifetimes, live sessions/authority and the original full-plan tasks remain open;
+no checkbox or task total is changed by this partial domain continuation.
+
+The corrected 621-source consumer closure passes all 65 cold checks. Typed
+actual census binds 1,480 registrations, 2,302 targets, 55 scores and 408 recovery
+discovery receipts, protecting every one of the dated 1,888 weather receipts.
+Retain the original cap-reaching run as resource-unqualified. A source memory
+correction passes the 65-case source/cold scopes and reproduces identical census
+and proof bytes with zero limit events under the same 512-MiB cap. Actual
+protected planning retains all 16,525 objects with zero candidates and verifies
+the exact proof from five bounded partitions. Source/index preservation and
+current natural forecast publication pass separately. External observation
+custody, complete live root/session coverage, other lifetimes and all remaining
+operational/full-plan requirements stay open; task totals remain unchanged.

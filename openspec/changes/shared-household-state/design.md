@@ -497,6 +497,14 @@ preserving all consumer, unknown-lifetime and authority gates. This private-copy
 audit path does not qualify live mutable inventory, operational latency or
 collection. Evidence: `docs/operations/household-state-lifecycle-segments-20261106.md`.
 
+Weather scoring has a separate dated query-only SQLite census and literal
+shared-archive root binder. All retained registrations/scopes and not-yet-known
+recovery receipts remain dependencies, including expired targets; recovery
+cursors never release originals. Protected planning explicitly accepts the
+detached census only at or after its capture time. Numerical score replay,
+external observation custody, complete live root/session coverage and collection
+authority remain separate. See `docs/operations/household-state-weather-consumers-20261106.md`.
+
 Large catalogs can be parsed in bounded segments under one literal optimistic
 file/directory and parser-source inventory. Every segment and final assembly
 revalidate this inventory; incomplete namespace coverage and misclassified root

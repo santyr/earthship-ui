@@ -90,3 +90,31 @@ No production source, service, policy or collector is selected. Other record
 lifetimes, complete current domain/consumer roots, sustainable operating latency,
 policy/authority admission, collection/recovery and every remaining revision-4
 acceptance requirement remain open. No original is deleted.
+
+## Complete dated qualification
+
+All 31 segments now pass, covering every eligible receipt exactly once. The
+coordinator's remaining-batch wall time is 863.787 seconds with two admitted
+jobs at most; the longest individual segment is 60.226 seconds. Maximum segment
+peak is 199,700,480 bytes. Assembly passes in 21.105 seconds with a
+221,126,656-byte peak. Protected planning passes in 34.822 seconds with a
+162,185,216-byte peak. Each scope retains its 512-MiB cap and records zero
+memory/task limit events. All 620 source hashes and indexed parser signatures
+are independently rechecked at closure.
+
+Assessment `2df1d3e2f50d544b8aaf276d82573383ab622962190472c8889a8c4177f015f4`
+assigns original confirmation-clock deadlines to all 1,888 weather receipts;
+14,637 other catalog objects retain unknown lifetimes. The demonstration plan
+has five partitions, at most 8,323 local nodes, and reproduces the exact
+assessment ID. Without complete consumer roots, its unselected 60-second policy
+lists those 1,888 receipts / 132,664,743 bytes as metadata candidates and retains
+14,637 objects / 3,460,269,260 bytes. These are not authorized removals. The
+weather database/recovery consumer binding is qualified separately and is not
+silently substituted into this earlier assessment's time/source context.
+
+The original 16-receipt checkpoint remains immutable. Complete source/data/
+resource qualification is separately sealed in
+`artifacts/shared-lifecycle-segments-20261106.local/QUALIFICATION.private.json`,
+SHA-256 `54e40d997f02f7b7c0678bc262b92ebad98accbb5856ddb2e57f5bddb67217b1`.
+No production source, policy, consumer lease or collector is selected by these
+dated private-copy checks.
