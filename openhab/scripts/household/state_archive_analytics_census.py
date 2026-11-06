@@ -157,10 +157,11 @@ def bind_census_roots(catalog, *, census_path, census_sha256, guard=lambda: None
     return result
 
 
-def protected_census_plan(catalog, binding, *, now, guard=lambda: None):
+def protected_census_plan(catalog, binding, *, now, guard=lambda: None, partition_rows=None):
     expected=bind_census_roots(catalog,census_path=binding['census_path'],census_sha256=binding['census_sha256'],guard=guard)
     if canonical(expected)!=canonical(binding): raise ValueError('detached census root binding refused')
-    plan=protected_plan(catalog,now=now,consumer_roots=expected['roots'],guard=guard)
+    plan=protected_plan(catalog,now=now,consumer_roots=expected['roots'],guard=guard,
+        **({} if partition_rows is None else {'partition_rows':partition_rows}))
     plan.update(analytics_census_binding_id=expected['binding_id'],original_projection_replay_qualified=False)
     plan.pop('plan_id');plan['plan_id']=identity(plan)
     return plan

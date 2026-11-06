@@ -1,5 +1,17 @@
 # Design
 
+## Explicit partitioned catalog protection
+
+Keep default protected planning and its monolithic bound unchanged. An explicit
+partition size routes the exact same catalog rows, consumer roots, lifecycle
+assignments and confirmation-pair edges through the existing partition engine.
+Validate all roots before assigning slices, and split slices further when their
+imports would exceed the unchanged local graph bound. Limit partitions to 64
+and preserve all existing byte/edge/metadata guards. Slice names are logical
+metadata partitions, not independent filesystem ownership or collection grants.
+The census wrapper exposes the same explicit option; neither path upgrades its
+dated inventory, lifecycle or execution qualification.
+
 ## Aggregate archive inventory and bounded local planning
 
 Carry the separately qualified serving allowance of 32,768 aggregate objects

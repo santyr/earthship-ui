@@ -4394,3 +4394,16 @@ snapshot/history contracts. These do not complete the encompassing live-root,
 lifetime, operational collection or full-plan tasks; totals do not change.
 Fresh dated actual capture and bounded partition integration remain next.
 Evidence: `docs/operations/household-state-aggregate-catalog-20261106.md`.
+
+## Catalog-to-partition protection bridge
+
+Add an explicit bounded partition option to the existing protected catalog and
+census planners, reusing all original rows, consumer/lifecycle assignments and
+confirmation-pair edges. Validate named roots before slice filtering, preserve
+16,384 local nodes including imports and the existing 64-partition/byte/edge
+guards, and leave default outputs and all authority qualifications unchanged.
+The final 113-check affected scope passes after retaining the missing-API and
+malformed-root diagnostics. Actual retained-catalog and closed-source execution
+remain separate next gates; complete roots/lifetimes/collection and every
+remaining original requirement stay open. Totals do not change.
+Evidence: `docs/operations/household-state-catalog-partition-plan-20261106.md`.

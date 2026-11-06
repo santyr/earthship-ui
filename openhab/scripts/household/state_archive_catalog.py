@@ -10,7 +10,7 @@ from hashlib import sha256
 import os,re,stat
 from .codec import canonical,loads,identity
 from .state_storage import MAX_OBJECTS,MAX_ARCHIVE_OBJECTS,entries,MAX_ARCHIVE_BYTES
-from .state_retention import plan_retention
+from .state_retention import plan_retention,ROOT_KINDS
 from household_observation import _directory,_private_file
 
 BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions','observation-originals')
@@ -338,9 +338,15 @@ def revalidate(catalog,*,guard=lambda:None):
     return True
 
 
-def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None):
+def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None):
+    if partition_rows is not None and (type(partition_rows) is not int or not 1<=partition_rows<=4096):
+        raise ValueError('bounded explicit catalog partition size required')
     catalog=snapshot_catalog(catalog)
     consumer_roots=loads(canonical({'roots':{} if consumer_roots is None else consumer_roots}))['roots']
+    if (not isinstance(consumer_roots,dict) or set(consumer_roots)-ROOT_KINDS or
+            any(not isinstance(values,list) or len(values)>MAX_OBJECTS or
+                any(not isinstance(v,str) for v in values) for values in consumer_roots.values())):
+        raise ValueError('bounded named consumer roots required')
     lifecycle=None
     if lifecycle_policy is not None:
         from .state_archive_lifecycle import snapshot_policy,assess_lifecycle
@@ -378,7 +384,9 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         for kind,values in thermal_proof['roots'].items():
             roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
     roots['current_state']=list(dict.fromkeys([catalog['current_id'],*roots.get('current_state',[])]))
-    result=plan_retention(rows,roots=roots,now=now);result.update(catalog_id=catalog['catalog_id'],external_consumer_inventory_qualified=False,
+    result=(plan_retention(rows,roots=roots,now=now) if partition_rows is None else
+        _partitioned_catalog_plan(rows,roots=roots,now=now,catalog_id=catalog['catalog_id'],partition_rows=partition_rows,guard=guard))
+    result.update(catalog_id=catalog['catalog_id'],external_consumer_inventory_qualified=False,
         confirmation_custody_pairs=sorted(pairs,key=lambda p:p['state_object_id']))
     if lifecycle is not None:
         result.update(lifecycle_assessment_id=lifecycle['assessment_id'],lifecycle_policy_id=lifecycle['policy_id'],
@@ -393,6 +401,49 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         result['shared_thermal_consumer_proof_id']=thermal_proof['proof_id']
     revalidate(catalog,guard=guard)
     result.pop('plan_id');result['plan_id']=identity(result);return result
+
+
+def _partitioned_catalog_plan(rows,*,roots,now,catalog_id,partition_rows,guard):
+    """Project exact graph slices into the existing bounded partition engine.
+
+    Slices are metadata partitions of one catalog, never new filesystem owners.
+    Validate every supplied root before filtering; an unresolved root must not
+    disappear merely because it belongs to no slice.
+    """
+    from .state_retention import ROOT_KINDS
+    from .state_retention_partitions import compose_custody_partitions,plan_partitioned_retention
+    if not isinstance(rows,list) or not 1<=len(rows)<=MAX_CATALOG_OBJECTS:
+        raise ValueError('bounded complete catalog graph required')
+    ids={row['id'] for row in rows}
+    if len(ids)!=len(rows) or not isinstance(roots,dict) or set(roots)-ROOT_KINDS:
+        raise ValueError('unique original catalog graph and known roots required')
+    for values in roots.values():
+        if not isinstance(values,list) or len(values)>MAX_OBJECTS or any(not isinstance(v,str) or v not in ids for v in values):
+            raise ValueError('all named consumer roots must resolve')
+    ordered=sorted(rows,key=lambda row:row['id'])
+    pending=[ordered[n:n+partition_rows] for n in range(0,len(ordered),partition_rows)]
+    slices=[]
+    while pending:
+        guard()
+        if len(pending)+len(slices)>64:raise ValueError('catalog partition count budget exhausted')
+        chunk=pending.pop(0);owned={row['id'] for row in chunk}
+        imports={dep for row in chunk for dep in row['dependencies'] if dep not in owned}
+        if len(chunk)+len(imports)>MAX_OBJECTS:
+            if len(chunk)==1:raise ValueError('catalog node and imports exceed local planner bound')
+            middle=len(chunk)//2;pending[0:0]=[chunk[:middle],chunk[middle:]]
+            continue
+        slices.append(chunk)
+    proofs=[]
+    for number,chunk in enumerate(slices):
+        guard();owned={row['id'] for row in chunk}
+        artifact=dict(schema='earthship-catalog-retention-slice/v1',catalog_id=catalog_id,
+            objects=chunk,roots={kind:[v for v in values if v in owned] for kind,values in roots.items()})
+        proofs.append(dict(authority='catalog_slice_%03d'%number,artifact=artifact,artifact_sha256=identity(artifact)))
+    composition=compose_custody_partitions(proofs,guard=guard)
+    result=plan_partitioned_retention(composition,now=now,guard=guard)
+    result.update(inventory_id=identity(ordered),roots_id=identity({k:sorted(v) for k,v in roots.items()}),
+        max_local_plan_nodes=composition['max_local_plan_nodes'],catalog_partition_count=len(slices))
+    return result
 
 
 def lookup_paths(catalog,paths,*,guard=lambda:None):
