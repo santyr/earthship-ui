@@ -22,7 +22,7 @@ def audit_state_archive(store,*,maximum_store_bytes,now):
     import os,fcntl,shutil
     from pathlib import Path
     from .weather_originals import archive_inventory
-    from .state_storage import MAX_OBJECTS
+    from .state_storage import MAX_ARCHIVE_OBJECTS as MAX_OBJECTS
     from household_observation import _directory
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded state retention budget required')
