@@ -4537,3 +4537,19 @@ This is dated read-only audit integration; complete live ownership, other
 lifetimes, operational policy/reference retirement, collection/recovery and
 the original full-plan compound requirements remain open. Task totals do not
 change and no producer, service or policy is selected.
+
+## Explicit original blob lifetime contracts
+
+Continue the incomplete lifetime/custody requirement with policy-v2 rules that
+name registered embedded payload schemas. Validate original common/weather
+inputs and checkpoint clocks; preserve unknown lifetimes for other payloads.
+Segment-v2 evidence must cover every inspected blob, including unknown types,
+and assembly must refuse omissions, forged assignments or source/byte drift.
+The source implementation and expanded fixture scope pass; a frozen 624-source
+closure passes all 146 cold regression checks. The complete typed inventory
+covers 5,929 dated blobs. Actual index and first 64-object segment pass with zero
+resource-limit events; remaining segments are running at the documentation
+checkpoint. Full actual assembly/planning remains unproven. See
+`docs/operations/household-state-blob-lifecycle-20261106.md` for immutable evidence
+and precise source/test/actual separation. No compound checkbox is closed and
+no operational policy, collection or equipment authority is selected.
