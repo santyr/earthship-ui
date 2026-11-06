@@ -1,5 +1,14 @@
 # Design
 
+## Revalidate absent observation definitions before native-only inheritance
+
+An empty installed file/link namespace does not prove that the manager still
+has no cached or transient observation actor. The retraining adapter checks all
+four fixed effective definitions again before returning no schedule. Both
+rounds require not-found/inactive with no fragment or drop-ins; any late change
+refuses. Keep guarded filesystem rechecks and subsequent reservation/activation
+ownership checks. Discovery never stops, adopts or enables an actor.
+
 ## Complete frozen retention-policy snapshots
 
 Recognize reviewed historical dependency semantics only through an exact pair

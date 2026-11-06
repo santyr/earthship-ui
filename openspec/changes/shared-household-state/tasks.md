@@ -4084,3 +4084,20 @@ No runtime source/selection, page, Item, service or equipment state changes.
 Evidence: `docs/operations/household-state-mainui-task-reconciliation-20261105.md`.
 All compound full-inventory/algorithm/scenario/learning/lifecycle/retirement
 requirements and the two external shade-history bindings remain open.
+
+## Observation absence race correction
+
+Continued the open observation/controller/retraining lifecycle requirement.
+Reproduced a late manager-state race in empty-namespace capture: all sixteen
+new cases fail while 103 existing controller/retry/schedule cases pass. Recheck
+all four manager definitions before returning the ordinary native-only path;
+retain guarded file/link checks and every later lifecycle ownership gate.
+All 119 affected cases and 70 lifecycle/installer cases pass, 189 distinct
+final cases with no skips. No test executes actual installation or equipment.
+
+A read-only host probe verifies eight actual manager reads, the current empty
+namespace and unchanged selected native family in 0.279 seconds; no reservation
+or live state change. Main/original checkout fingerprints remain preserved.
+The broad runtime-review/packaging/activation/rollback/natural-operation task
+stays unchecked. Evidence and exact source/deployment limits are in
+`docs/operations/household-state-observation-absence-race-20261105.md`.

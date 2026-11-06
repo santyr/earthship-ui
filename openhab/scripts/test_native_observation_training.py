@@ -81,6 +81,28 @@ def test_empty_namespace_preserves_ordinary_native_api_and_creates_no_schedule(c
     assert capture(case) is None and not case.capture.exists()
 
 
+@pytest.mark.parametrize('name',list(family.OBSERVATION_FILES.values()))
+@pytest.mark.parametrize('change',[
+    {'LoadState':'loaded'}, {'ActiveState':'active'},
+    {'FragmentPath':'/transient/observation.service'}, {'DropInPaths':'/operator.conf'},
+])
+def test_empty_namespace_rechecks_late_manager_changes_before_return(case,monkeypatch,name,change):
+    # Files and enable links remain absent: a newly loaded/transient actor must
+    # not be mistaken for an ordinary native-only reservation.
+    for unit,row in case.states.items():
+        (case.root/unit).unlink();row.update(LoadState='not-found',ActiveState='inactive',FragmentPath='')
+    reads=[]
+    def state(unit):
+        reads.append(unit)
+        return deepcopy(case.states[unit])
+    monkeypatch.setattr(install,'_effective_state',state)
+    def guard():
+        if len(reads)==4:case.states[name].update(change)
+    with pytest.raises(ValueError,match='observation namespace changed during capture'):
+        capture(case,guard=guard)
+    assert not case.capture.exists() and list(case.root.iterdir())==[]
+
+
 @pytest.mark.parametrize('damage',['partial','dangling','orphan_link','cached_unit','dropin','fragment','cpu','command','calendar','path','failed','mixed_flags'])
 def test_foreign_partial_or_mismatched_namespace_refuses_without_stopping(case,damage):
     service='household-observation-delivery.service';timer='household-observation-capture.timer'

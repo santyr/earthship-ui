@@ -17,6 +17,11 @@ SCHEMA='earthship-native-training-observation-transition/v1'
 def _selection(value):return {k:value[k] for k in ('stage','deployment_sha256')}
 
 
+def _absent_definition(state):
+    return (state.get('LoadState')=='not-found' and state.get('ActiveState')=='inactive'
+        and not state.get('FragmentPath','') and not state.get('DropInPaths',''))
+
+
 def _root(previous):
     record=family._stage_record(deploy._path(previous['stage']),previous['deployment_sha256'])
     return deploy._path(record['service_file']).parent
@@ -45,10 +50,14 @@ def capture_installed_schedule(previous,output,*,guard):
     for path in paths:
         guard();states[path.name]=_effective_state(path.name)
     if not any(present):
-        if any(v is not None for v in links.values()) or any(
-                s.get('LoadState')!='not-found' or s.get('ActiveState')!='inactive' or
-                s.get('FragmentPath','') or s.get('DropInPaths','') for s in states.values()):
+        if any(v is not None for v in links.values()) or any(not _absent_definition(s) for s in states.values()):
             raise ValueError('unowned observation namespace requires reconciliation')
+        # A transient or cached manager unit need not create a source file or
+        # enable link. Recheck the manager too before taking the native-only path.
+        for path in paths:
+            guard()
+            if not _absent_definition(_effective_state(path.name)):
+                raise ValueError('observation namespace changed during capture')
         guard()
         if any(p.exists() or p.is_symlink() for p in paths) or _observation_enablement(root)!=links:
             raise ValueError('observation namespace changed during capture')
