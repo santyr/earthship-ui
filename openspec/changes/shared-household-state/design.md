@@ -1,5 +1,15 @@
 # Design
 
+## Historical snapshot compatibility evidence
+
+Compare the current legacy v1 constructor with immutable synthetic fixture bytes
+generated using the original `24316f3` codec/evidence/snapshot implementation.
+Pin the complete fixture independently of the current builder. Reconstruct only
+original clocks and evidence, forbid replay file reads, and verify exact canonical
+identity and immutable copies. Keep this legacy path separate from current public
+v7 publication. This evidence narrows an S01 test gap without establishing full
+S01 or source-binding completion.
+
 ## Complete original-custody result verification
 
 Require complete ordered preparation coverage and successful same-worker

@@ -15,6 +15,65 @@ def snapshot(fields):
     return build_household_snapshot(observations=fields, estimates=[],entity_registry={'epoch':'e1'},
         operating_context={}, as_of=NOW,known_at=NOW,temporal_policy={'groups':{}},code_revision='a'*40,config_revision='b'*64)
 class Contracts(unittest.TestCase):
+    def test_old_snapshot_replay_unchanged(self):
+        """Replay a synthetic golden snapshot made by the original v1 commit."""
+        from datetime import datetime
+        from hashlib import sha256
+        from pathlib import Path
+        from unittest.mock import patch
+        from household.codec import canonical, loads
+        from household.evidence import EvidenceRef, Observation, ROLES
+        from household.snapshot import HouseholdSnapshot, build_snapshot
+
+        raw = Path(__file__).with_name('fixtures').joinpath(
+            'household-snapshot-original-v1.json').read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(),
+                         '813f5cb9be59e51e788fa1d89cbe884865768150ef556466b5ad2a0af6919650')
+        fixture = loads(raw)
+        self.assertIs(fixture['synthetic'], True)
+        self.assertEqual(fixture['origin_revision'],
+                         '24316f32a4a6986969e986a228456e12c956e679')
+        original = fixture['snapshot']
+        body = {key: value for key, value in original.items() if key != 'snapshot_id'}
+        content = canonical(body)
+        self.assertEqual(sha256(content).hexdigest(), original['snapshot_id'])
+        self.assertEqual(ROLES, {
+            'battery_soc': ('energy', 'percent'), 'pv_day_wh': ('energy', 'Wh'),
+            'air_temperature': ('thermal', 'degF'), 'mass_temperature': ('thermal', 'degF'),
+            'outdoor_temperature': ('weather', 'degF'), 'water_inventory': ('water', 'litre')})
+        observations = []
+        clocks = ('observed_at', 'received_at', 'available_at', 'valid_until', 'assessed_at')
+        for domain in original['domains'].values():
+            for row in domain.values():
+                if row['evidence'] is None:
+                    continue
+                evidence = dict(row['evidence'])
+                for key in clocks:
+                    if evidence[key] is not None:
+                        evidence[key] = datetime.fromisoformat(evidence[key])
+                evidence['parent_digests'] = tuple(evidence['parent_digests'])
+                observations.append(Observation(EvidenceRef(**evidence), row['value'], row['unit']))
+
+        # Replay is evaluated at its original clock, even after the source expiry.
+        with patch('builtins.open', side_effect=AssertionError('live replay read')), \
+             patch.object(Path, 'read_bytes', side_effect=AssertionError('live replay read')):
+            replayed = build_snapshot(observations,
+                as_of=datetime.fromisoformat(original['as_of']),
+                created_at=datetime.fromisoformat(original['created_at']),
+                code_revision=original['code_revision'], config_revision=original['config_revision'],
+                **original['temporal_policy'])
+            restored = HouseholdSnapshot(content)
+            self.assertEqual(replayed.content, content)
+            self.assertEqual(replayed.to_dict(), original)
+            self.assertEqual(restored.to_dict(), original)
+            detached = restored.to_dict()
+            detached['domains']['energy']['battery_soc']['value'] = 0
+            self.assertEqual(restored.to_dict(), original)
+        self.assertEqual(original['schema'], 'earthship-household-snapshot/v1')
+        self.assertEqual(original['completeness'], {'battery_display': True, 'thermal_forecast': False})
+        with self.assertRaises(ValueError):
+            Observation(observations[0].ref, True, observations[0].unit)
+
     def test_two_zone_temperatures_keep_identity(self):
         fields=[normalize_observation(receipt(),field_spec=spec(),available_at=NOW),normalize_observation({**receipt(72),'source_id':'bed'},field_spec=spec('bed'),available_at=NOW)]
         s=snapshot(fields); self.assertEqual(len(s.to_dict()['fields']),2)

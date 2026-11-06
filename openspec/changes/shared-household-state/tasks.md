@@ -15,6 +15,13 @@ The concrete unselected candidate and approval boundary are in `docs/operations/
 
 - [ ] S00 Establish the local baseline and implementation boundaries
 - [ ] S01 Version the shared input and entity contracts
+
+  Historical compatibility evidence: the named `test_old_snapshot_replay_unchanged`
+  now compares the legacy constructor with a pinned synthetic original-v1 fixture.
+  Contract unittest discovery passes 21 cases; the affected regression run passes
+  78 cases including those contracts. This does not close S01; see
+  `docs/operations/household-state-legacy-snapshot-20261106.md` for source,
+  regression-attempt and live-observation boundaries.
 - [ ] S02 Bind actual observations and capability context once
 - [ ] S03 Retain append-only state, action and outcome evidence
 - [ ] S04 Make charge state and accounting explicit
