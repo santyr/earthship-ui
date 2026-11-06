@@ -13,15 +13,34 @@ from hashlib import sha256
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
 from .state_storage import entries,MAX_ARCHIVE_OBJECTS as MAX_OBJECTS,recover_pending_links
-from household_observation import _private_file,_directory
+from household_observation import _private_file as _read_private_original,_directory
 
 MAX_ORIGINAL=16*1024**2
 THERMAL_RESULT_HANDOFF='earthship-retained-thermal-result/v1'
 THERMAL_RESULT_HANDOFF_V2='earthship-retained-thermal-result/v2'
 _INPUT_READS=ContextVar('household_retained_input_reads',default=None)
 _ORIGINAL_VALIDATIONS=ContextVar('household_original_validations',default=None)
+_ORIGINAL_READ_GUARDS=ContextVar('household_original_read_guards',default=())
 FIELDS=set('schema evidence_id weather_id input_snapshot_id plan_receipt_sha256 native_forecast provider production production_available_by configuration_originals configuration_sha256s numerical_policy runtime_manifest automatic_actuation'.split())
 FIELDS_V2=(FIELDS-{'plan_receipt_sha256'})|{'source_receipt_sha256','source_receipt','input_snapshot','frozen_inputs','input_retention'}
+
+
+@contextmanager
+def original_read_guard(check):
+    """Scope additional original-custody checks without changing file identities."""
+    checks=_ORIGINAL_READ_GUARDS.get()
+    if not callable(check) or len(checks)>=8:raise ValueError('bounded original read guard required')
+    token=_ORIGINAL_READ_GUARDS.set((*checks,check))
+    try:yield
+    finally:_ORIGINAL_READ_GUARDS.reset(token)
+
+
+def _private_file(path,*args,**kwargs):
+    checks=_ORIGINAL_READ_GUARDS.get()
+    for check in checks:check(Path(path))
+    result=_read_private_original(path,*args,**kwargs)
+    for check in checks:check(Path(path))
+    return result
 
 
 def _input_blob_signature(path):

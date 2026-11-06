@@ -152,7 +152,7 @@ def encode_original(value,frozen,*,expected_bundle=None,**originals):
 
 
 def read_original(store,bundle):
-    from household_observation import _private_file
+    from .weather_originals import _private_file
     from .weather_blob_storage import _unpack
     from .weather_originals import read_forecast_inputs
     from .forecast_contracts import validate_forecast_bundle

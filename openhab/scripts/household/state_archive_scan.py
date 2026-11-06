@@ -22,10 +22,12 @@ def _root_bucket(name):
     return 'pointer' if name=='current.json' else 'opportunity' if name in OPPORTUNITY_FILES else 'root'
 
 
-def _sources(guard):
+def _sources(guard,*,root=None):
+    root=PARSER_ROOT if root is None else Path(root)
+    if not root.is_absolute() or root.resolve()!=root:raise ValueError('literal parser source root required')
     result={};total=0
-    for path in sorted(PARSER_ROOT.rglob('*.py')):
-        relative=path.relative_to(PARSER_ROOT)
+    for path in sorted(root.rglob('*.py')):
+        relative=path.relative_to(root)
         if path.name.startswith('test_') or 'tests' in relative.parts:continue
         guard()
         if path.resolve()!=path or len(result)>=1024:raise ValueError('bounded literal parser sources required')
@@ -45,10 +47,12 @@ def _snapshot(value,schema,key,fields):
     return value
 
 
-def _index(value):
+def _index(value,*,parser_root=None):
+    parser_root=PARSER_ROOT if parser_root is None else Path(parser_root)
+    if not parser_root.is_absolute() or parser_root.resolve()!=parser_root:raise ValueError('literal indexed parser root required')
     value=_snapshot(value,INDEX,'index_id',set('schema index_id store directories files total_bytes parser_root parser_sources'.split()))
     files=value['files'];directories=value['directories'];root=Path(value['store'])
-    if (not root.is_absolute() or root.resolve()!=root or value['parser_root']!=str(PARSER_ROOT) or
+    if (not root.is_absolute() or root.resolve()!=root or value['parser_root']!=str(parser_root) or
             not isinstance(files,list) or not 1<=len(files)<=MAX_CATALOG_OBJECTS or not isinstance(directories,dict) or
             '.' not in directories or set(directories)-{'.',*catalog.BUCKETS} or
             type(value['total_bytes']) is not int or not 0<=value['total_bytes']<=catalog.MAX_TOTAL):
