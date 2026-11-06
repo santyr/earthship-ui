@@ -4714,3 +4714,9 @@ classification and all original source bindings; no inference or receipt
 synthesis occurs. Frozen replay and full-corpus assembly/replay remain open.
 The second full-corpus launch defers before execution under unchanged admission
 guards. No compound task closes from these source results.
+
+Replay-capable source `1f26fb5` is frozen separately as 631 files. All 39 distinct
+frozen cases pass in disjoint 10-replay, 10-assembler and 19-preparation scopes
+under 256 MiB, zero limit events. Peaks are 134,909,952 / 193,130,496 /
+166,866,944 bytes. Actual assembly and full-corpus exact replay remain separate
+open qualifications. Keep global/production admission and resource limits intact.

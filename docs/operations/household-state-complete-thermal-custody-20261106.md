@@ -1,5 +1,10 @@
 # Complete dated thermal custody assembly
 
+Current source status: replay-capable commit `1f26fb5` passes all 39 distinct
+frozen cases in three bounded processes. Actual complete assembly and full-corpus
+replay still require their own successful evidence. No production activation or
+lifecycle policy is selected.
+
 This source change combines the preparation-linked thermal census with independent
 original-result restoration in one closing scope. It advances the retained
 archive evidence required by the revision-4 shared-state plan; it does not select
@@ -87,3 +92,22 @@ scopes are distinct; frozen replay and actual full-corpus execution remain open.
 A second combined-assessment launch also ends with exit 75 before worker startup.
 Retain `ACTUAL_RETRY.log`, its separate fresh live-weather preflight and
 `ADMISSION_RETRY_DEFERRED.private.json`; do not overwrite the first deferral.
+
+## Replay-capable frozen verification
+
+Commit `1f26fb590ecebbad41350dcbdfba4176325d27ef` is separately frozen under
+`attempt2/closed/sources`: 631 files, 613 runtime Python and eighteen auxiliary.
+The earlier frozen package remains unchanged. Three distinct, complete groups
+pass under fixed 268,435,456-byte caps and 1,536 MiB of production admission
+headroom: replay 10 cases / 49.69 seconds / 134,909,952-byte peak; assembler
+10 cases / 48.31 seconds / 193,130,496-byte peak; preparation 19 cases /
+70.95 seconds / 166,866,944-byte peak. Each has zero memory/task limit events,
+rechecks closed production and fixture hashes, and imports critical production
+modules from the frozen namespace. This is 39 distinct frozen cases; no aggregate
+resource peak is manufactured across separate processes.
+
+Full-corpus assembly and replay use separate fixed-512-MiB scopes. Their prepared
+390-second internal / 420-second scope bounds allow the measured prior 176-second
+preparation and 59-second independent validation plus combined closing checks.
+Global/production limits, batch limits, concurrency and admission guards do not
+change. Neither prepared runner constitutes execution evidence.
