@@ -1,5 +1,8 @@
 # Derived original-clock lifecycle proposals
 
+Current status: source and dated full-catalog diagnostic planning are qualified.
+Operational policy selection, live ownership and collection/recovery remain open.
+
 This source change connects complete dated preparation/thermal custody to explicit
 retention proposals and the existing dependency-aware planner. It does not select
 an operational retention policy or authorize collection.
@@ -92,3 +95,37 @@ time. `run-actual-v2.py` adds read-only custody-return and payload-read counters
 without changing frozen production functions. `ACTUAL_V2.log`/result paths are
 separate from the failed attempt. A retry is not qualification; its final
 assessment, graph, resource and preservation evidence must still pass.
+
+## Qualified dated full-catalog proposal
+
+The separately retained retry succeeds in 659.45 seconds, peak 373,968,896 bytes
+under 536,870,912 bytes, with zero memory/task limit events. Read-only probes
+record one complete custody return, all 5,929 weather payload reads, one lifecycle
+return and zero numerical kernel entries. The final checked original/copy parent
+union contains 7,905 objects; graph accounting covers all 16,525 catalog nodes.
+
+All 2,267 previous assignment records are byte-for-byte equivalent as canonical
+metadata. The new six schema contracts add 786 generation-clock minima for all
+411 preparations and 375 thermal results. Total assignments are 3,053; 13,472
+objects keep unknown lifecycles. The diagnostic graph retains 15,080 objects and
+marks 1,445 candidates, preserving current/dependency/unknown protection under
+the original partition bounds. These candidates are not a removal proposal or
+collection permission: live/global/external consumer roots and filesystem
+ownership remain unqualified, with execution and operational policy flags false.
+
+The sixty-second durations are diagnostic continuity with the prior demonstration
+policy. No live retention window is selected. Generation timestamps do not
+become availability/delivery times. Natural fresh weather is observed before and
+after the audit; no production source, service, quota, telemetry or equipment
+setting changes. The first 600-second timeout and its failed resource receipt
+remain separate and receive no success credit.
+
+Final qualification verifies all 137 distinct source cases and their 137 matching
+frozen cases, every source/evidence hash, exact previous assignments, original
+checkout/index preservation and live observations.
+Qualification identity: `53586009f13566e28d509a1cfc2cf3ee4d96c895654b9d35e721f0e6ddfd0dc4`.
+Qualification file SHA-256: `96757e4afdab98fd997468b9133faa0f6d61fd064eba2cc23c0b18cbb43c24ec`.
+Assessment identity: `91fc7f82d282e77b33d927d53873853f656bba80557cce7cbe25cabdfdaedbc5`.
+Plan identity: `f5c653742e4458ce775c9c609d2a7e591b57c56ee0e320a5f65c8e584e8fad1d`.
+Full-plan completion, operational lifecycle, live ownership and collection
+authorization remain false.

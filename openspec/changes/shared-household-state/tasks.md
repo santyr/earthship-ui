@@ -4780,3 +4780,20 @@ unchanged 16,384 directory/local-graph bounds without changing any runtime quota
 service or resource setting. Private flag/source readbacks are retained under
 `artifacts/shared-derived-lifecycle-20261106.local/`; this partial baseline
 correction does not complete owner/consumer inventory or S00.
+
+## Qualified dated derived lifecycle and protected planning
+
+Frozen source `82710dd` completes the actual diagnostic planner in 659.45
+seconds, peak 373,968,896 bytes under 512 MiB, with zero limit events and zero
+monitored numerical kernel entries. It inspects all 5,929 weather payloads and
+checks 7,905 original/copy parents. All 2,267 prior assignments remain unchanged;
+786 derived generation minima cover 411 preparations and 375 thermal results.
+The full 16,525-node graph retains 15,080 objects, with 1,445 diagnostic candidates
+and 13,472 unknown lifecycles. Both sets retain original identities and exact
+byte accounting; no candidate is collected. Qualification
+`53586009f13566e28d509a1cfc2cf3ee4d96c895654b9d35e721f0e6ddfd0dc4`
+verifies matching 137-case source/cold coverage, all evidence/source pins,
+original checkout/index preservation and fresh live weather. Retain the first
+600-second timeout separately. Operational durations, complete live/external
+consumer ownership, collection/recovery and all compound S00–S22 gates remain
+open. See `docs/operations/household-state-derived-lifecycle-20261106.md`.
