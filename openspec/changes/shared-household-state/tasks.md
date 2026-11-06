@@ -4202,3 +4202,22 @@ original recovery AST/source in all three staged roles; preserve immutable
 packages and SOURCE_CORRECTION_REQUIRED. Full runtime review, coherent corrected
 packaging and operational acceptance remain unchecked. Evidence:
 `docs/operations/household-state-observation-restore-review-20261105.md`.
+
+## Runtime review: weather admission spawn deadline
+
+Review the three standalone weather-runtime differences. Reproduce five cases
+where a positive optional admission wait expires during the admission attempt
+but the spawn callback still runs. Check the deadline at spawn, preserving
+zero-wait defaults, original budgets and started-work handling. All 79 affected
+launcher/resource cases and 57 calibration/historical cases pass, 136 distinct
+cases with no skips. No live launcher or package changes.
+
+Retain four installed-parser calendar evaluations: explicit UTC preserves
+hourly spacing across the observed November fold, where the local expression
+skips 08:47 UTC; the tested March window matches. Prove the retrospective helper
+is the only calibration AST addition and retains explicit non-prospective
+claims. Recheck original numerical/model/gate input bytes without transferring
+approval. Bind SOURCE_CORRECTION_REQUIRED to the exact runner in all three
+staged roles. Remaining shared review, corrected coherent packaging and real
+activation/cadence stay open. Evidence:
+`docs/operations/household-state-admission-spawn-review-20261105.md`.

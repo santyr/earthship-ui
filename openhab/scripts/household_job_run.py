@@ -36,6 +36,8 @@ def launch_with_admission_wait(command, *, wait_seconds=0, launch=None,
 
     def once(*args, **options):
         nonlocal spawned
+        if wait_seconds and clock() >= deadline:
+            raise AdmissionDeferred('admission wait expired before scope start')
         spawned = True  # Even a failed spawn must never be retried here.
         return spawn(*args, **options)
 

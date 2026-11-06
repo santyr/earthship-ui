@@ -1,5 +1,13 @@
 # Design
 
+## Admission wait expiry at the spawn boundary
+
+Optional positive admission waiting covers the period before scope creation,
+including serialized lock/counter work. Check expiry again inside the spawn
+callback before marking or starting work. Zero optional wait preserves the
+normal immediate admission path; after a spawn, original runtime/health policy
+continues and no admission retry is introduced.
+
 ## Revalidate absent observation definitions before native-only inheritance
 
 An empty installed file/link namespace does not prove that the manager still

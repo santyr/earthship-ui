@@ -37,6 +37,65 @@ def test_deadline_never_launches_another_attempt_after_wait_expires():
         run(['/usr/bin/true'],wait_seconds=3,launch=launch,clock=clock,sleep=clock.sleep)
     assert attempts==[0,2] and clock.sleeps==[2,1] and clock()==3
 
+@pytest.mark.parametrize('when',['first','after_defer'])
+@pytest.mark.parametrize('admitted_at',[5,6])
+def test_wait_deadline_is_rechecked_at_spawn_after_slow_admission(when,admitted_at):
+    clock=Clock();attempts=[];spawns=[]
+    def spawn(*a,**kw):spawns.append(True);return object()
+    def launch(command,**kwargs):
+        attempts.append(clock())
+        if when=='after_defer' and len(attempts)==1:raise AdmissionDeferred('busy')
+        clock.now=admitted_at
+        kwargs['spawn'](command)
+        return 0
+    with pytest.raises(AdmissionDeferred):
+        run(['/usr/bin/true'],wait_seconds=5,launch=launch,spawn=spawn,clock=clock,sleep=clock.sleep)
+    assert not spawns and len(attempts)==(2 if when=='after_defer' else 1)
+    assert clock.sleeps==([2] if when=='after_defer' else [])
+
+
+def test_zero_wait_preserves_normal_single_admission_start():
+    clock=Clock();spawns=[]
+    def launch(command,**kwargs):
+        clock.now=5;kwargs['spawn'](command);return 0
+    assert run(['/usr/bin/true'],wait_seconds=0,launch=launch,spawn=lambda *a,**kw:spawns.append(True),
+        clock=clock,sleep=clock.sleep)==0
+    assert spawns==[True] and clock.sleeps==[]
+
+
+def test_wait_expiry_after_spawn_does_not_cancel_or_repeat_started_work():
+    clock=Clock();spawns=[]
+    def launch(command,**kwargs):
+        clock.now=4;kwargs['spawn'](command);clock.now=8;return 75
+    assert run(['/usr/bin/true'],wait_seconds=5,launch=launch,spawn=lambda *a,**kw:spawns.append(True),
+        clock=clock,sleep=clock.sleep)==75
+    assert spawns==[True] and clock.sleeps==[]
+
+
+def test_expired_spawn_releases_actual_admission_gate_without_creating_a_scope(tmp_path):
+    import fcntl,os
+    from household_job_launch import launch_job
+    from household_job_budget import GiB
+    from test_household_job_pool import pool
+    root,child=pool(tmp_path)
+    for path in child.iterdir():path.unlink()
+    child.rmdir();(root/'memory.current').write_text('0')
+    gate=tmp_path/'gate.lock';clock=Clock();spawns=[]
+    class Process:
+        def poll(self):return 0
+        def cancel(self):pass
+    def spawn(*a,**kw):spawns.append(True);return Process()
+    def slow_health():clock.now=5
+    with pytest.raises(AdmissionDeferred):
+        run(['/usr/bin/true'],wait_seconds=5,launch=launch_job,spawn=spawn,clock=clock,sleep=clock.sleep,
+            pool_path=root,lock_path=gate,minimum_bytes=256*MiB,preferred_bytes=256*MiB,
+            reserve_bytes=3*GiB,available=lambda:5*GiB,health=slow_health)
+    assert spawns==[] and not list(root.glob('earthship-job-*'))
+    fd=os.open(gate,os.O_RDWR)
+    try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    finally:os.close(fd)
+
+
 def test_pressure_after_any_spawn_is_not_retried():
     clock=Clock();calls=[];spawns=[]
     def spawn(*args,**kwargs):spawns.append(True);return object()
