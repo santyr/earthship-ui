@@ -75,7 +75,73 @@ All 304 completed preparation proofs remain qualified. The remaining 107
 records have resumed through `run-batches-v2.py --label REMAINING`, one 512-MiB
 job at a time with the production reserve and fresh-weather dispatch gate.
 
-Full record coverage, complete actual assembly, any uncovered thermal originals,
+## Complete dated execution and resource refusals
+
+The serialized coordinator exits zero at 11:38:29 UTC with all 411 preparations
+covered by 103 successful batches. The highest batch peak is 318,013,440 bytes;
+the longest batch takes 75.89 seconds. All batch memory/task event counters are
+zero. These are complete worker results, separate from whole-corpus assessment.
+
+The independent frozen verifier completes twice and produces identical logical
+assessments except for assessment time and identity. Both independently classify
+all retained blobs, rebind all 411 preparations and verify 370 of the 375 thermal
+result records. Five thermal object IDs have no preparation proof:
+
+```
+4434a86ea17332e9d5ba720da9ac782354d6d70e663edf2e8416347b02df192d
+534e22d9248b5f5e35e746f9fa660609ba8e4c0152fdb7660ed063b06d9a4168
+7ecbc1ca910032017deb0d0dc5409347bdcead4798b9b0de05a53196a37ffed3
+85fc60460160f161b506382438206ebca2bc2e2f21b4afc6edf2bd40f93caab1
+ad2cfa90e46f7f7371844d863362a339c3b04f97696fcbaea4a772c9a58fd60c
+```
+
+Neither whole-corpus run is resource-qualified. The first takes 177.13 seconds,
+reaches its 797,966,336-byte admitted cap and records 4,918 `memory.events max`
+events. The repeat takes 176.59 seconds, reaches its 759,169,024-byte cap and
+records 3,719 max events. Neither reports OOM, killed processes or task events.
+Anonymous memory is approximately 200 MB at closing, while file-cache charges
+are approximately 530–569 MB. Logical success does not override these counters.
+The full qualification scripts remain unexecuted because they require zero
+events and a peak below the cap.
+
+A reviewed helper releases only clean pages for the 16,525 private snapshot
+copies after checking their unchanged signatures. It does not materially reduce
+shared-pool usage and does not touch live originals. The host has approximately
+10 GB available and zero reported memory-pressure averages; the pool retains its 6-GiB cap and
+5-GiB high threshold. The 3-GiB host reserve and 1,536-MiB additional production
+headroom remain unchanged.
+
+Automatic approval review rejects a proposed 3-GiB preferred job allowance,
+citing scarce shared-pool memory and the earlier production-admission incident.
+That command does not run. The safer repeat requests a 1-GiB preference, but
+admission selects the smaller actual cap recorded above. No larger pool or
+production allowance is installed. Retain the rejection and both assessment
+attempts rather than treating the repeat as qualified.
+
+Live weather is fresh before both attempts: the latest pre-repeat observation
+at 11:46:27 UTC has a state published at 11:46:04 UTC and weather valid through
+12:00:15 UTC. This is independent natural publication evidence, not an archive
+qualification result.
+After both attempts, the 11:54:01 UTC readback is also fresh: state published at
+11:51:05 UTC, weather valid through 12:05:15 UTC. Pool max/high remain
+6,442,450,944 / 5,368,709,120 bytes. Original checkout status/index fingerprints
+still match the retained baseline. Strict OpenSpec validation passes.
+
+Artifacts are in `attempt2/`: `ACTUAL_RESULT.private.json`,
+`ACTUAL_ASSESSMENT.private.json`, their `_V2` counterparts, batch receipt pins,
+`PRIVATE_COPY_CACHE_RELEASE_V2.private.json`, `PREFERRED_ALLOWANCE_REVIEW.private.json`
+and the live observations. `COMPLETE_LOGICAL_FINDINGS.private.json` records the
+complete worker coverage, matching logical results and failed resource gate.
+
+Next, investigate the original-byte reader's cache behavior under the existing
+pool and production reserves. The current kernel is 7.0 and its installed
+`linux/fs.h` defines `RWF_DONTCACHE`; compatibility, semantics and a bounded reader
+still require implementation and tests. No such reader is implemented or
+qualified by these observations, and no live-original cache eviction is allowed.
+Separately validate the five unmatched thermal records without manufacturing
+missing handoff/delivery evidence or running numerical inference.
+
+Resource-qualified complete actual assembly, any uncovered thermal originals,
 durable replay/integration with explicit lifetime policy, complete consumer and
 ownership coverage, portable custody and collection/recovery remain required.
 No production source, timer, model or equipment selection is performed by this

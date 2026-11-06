@@ -4657,8 +4657,14 @@ contract, with zero resource-limit events and original checkout preservation.
 
 Record the software-only qualification in
 `docs/operations/household-state-parent-custody-assembly-20261106.md`. The full
-411-record run has resumed for the remaining 107 records under the validated
-single-job/production-reserve policy. Complete actual assessment, uncovered
-thermal records, durable replay, lifetime-policy integration, live ownership and
+411-record run completes through 103 qualified worker batches under the validated
+single-job/production-reserve policy. Two independent complete assessments agree
+on all preparation data and 370 verified thermal results, exposing five of 375
+thermal records without preparation proofs. Both complete assessments hit their
+admitted memory caps and remain resource-unqualified; their logical success does
+not close the resource gate. Retain both attempts, private-copy cache release and
+the automatic review rejection of a larger preference. A safer 1-GiB preference
+does not change global or production limits. Resource-qualified complete actual
+assessment, uncovered thermal records, durable replay, lifetime-policy integration, live ownership and
 collection/recovery remain open. No compound task is closed or collection,
 deployment, model or equipment authority selected.
