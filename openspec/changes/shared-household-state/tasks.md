@@ -4566,3 +4566,24 @@ lifetime assignment, policy selection or production write occurs. Evidence and
 remaining full-coverage/portable-custody requirements are recorded in
 `docs/operations/household-state-derived-parent-custody-20261106.md`. This scoped
 pilot does not close a compound task or qualify all derived records.
+
+## Complete dated blob lifetime inspection
+
+All 93 source-bound segments now cover the complete 5,929-blob inventory.
+Assembly verifies 2,267 original assignments and preserves 14,258 unknown
+lifetimes. Initial logically successful assembly/planning hit the 1-GiB cap
+and remain resource-unqualified. After measuring actual cache/host usage,
+private-copy-only cache release and fixed 3-GiB guarded repeats produce identical
+result bytes with zero limit events. The five-part protected plan covers all
+16,525 objects. Four additional source/cold cases verify direct/segmented plan
+equivalence and retained-consumer protection. The sealed qualification verifies
+parser hashes, every segment, resource receipts and original checkout/index
+preservation; natural weather publication is verified separately afterward.
+
+Record the exact identities, metadata-candidate scope and resource evidence in
+`docs/operations/household-state-blob-lifecycle-20261106.md`. This qualifies dated
+inspection/assessment/planning for the registered classes. Derived-result
+contracts, complete external/live ownership and consumer roots, operational
+policy selection, actual collection/recovery and the wider original plan remain
+open. No compound checkbox is closed; no operational policy, service, model or
+equipment authority changes.

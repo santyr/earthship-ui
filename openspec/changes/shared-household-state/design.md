@@ -1,5 +1,18 @@
 # Design
 
+## Explicit embedded-payload lifetime contracts
+
+Policy v2 names both the content-addressed blob wrapper and one registered
+embedded schema. Existing full domain validators establish original common and
+weather-input capture clocks or checkpoint recording clocks; file age and
+forecast expiry establish no lifetime. Unregistered payloads remain unknown.
+Segment v2 explicitly records every inspected object, including payloads with
+no assignment. Require complete, nonoverlapping inspection coverage and exact
+original-byte/clock rebinding under unchanged parser and catalog identities
+before assembly. Retained consumers and dependency closure still protect
+expired originals. Demonstration assessment cannot select an operational policy
+or grant collection, ownership, global/live-root or equipment authority.
+
 ## Explicit partitioned catalog protection
 
 Keep default protected planning and its monolithic bound unchanged. An explicit
