@@ -4720,3 +4720,22 @@ frozen cases pass in disjoint 10-replay, 10-assembler and 19-preparation scopes
 under 256 MiB, zero limit events. Peaks are 134,909,952 / 193,130,496 /
 166,866,944 bytes. Actual assembly and full-corpus exact replay remain separate
 open qualifications. Keep global/production admission and resource limits intact.
+
+## Qualified complete dated thermal custody and exact replay
+
+The final replay-capable source `1f26fb5` passes complete actual assembly for
+411 preparations and 375 thermal results: 370 preparation-linked plus five
+independent originals, with 4,565 distinct original/copy parent objects.
+Assembly / separate exact replay take 247.30 / 247.65 seconds, peak
+269,369,344 / 270,229,504 bytes under 512 MiB, with zero memory/task limit
+events and zero monitored numerical kernel entries. The replay reproduces
+all canonical assessment bytes and original clocks/identities. Final
+qualification `e6f7743f477ba02c1e1c9223577be9e0d2e8d6a4cf2b6858cbc92f70f99a0942`
+verifies 39 distinct frozen cases, ten replay source cases, all evidence hashes,
+original checkout/index preservation and fresh natural weather observations.
+Five original availability values remain null and no delivery is inferred.
+Retain prior pre-execution admission deferrals. See
+`docs/operations/household-state-complete-thermal-custody-20261106.md`.
+Derived lifetime-policy integration, complete live ownership, portable recovery,
+collection/recovery and all remaining compound S00–S22 gates remain open.
+No compound checkbox is closed by dated custody qualification.

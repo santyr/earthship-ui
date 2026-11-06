@@ -2,7 +2,7 @@
 
 Current source status: replay-capable commit `1f26fb5` passes all 39 distinct
 frozen cases in three bounded processes. Actual complete assembly and full-corpus
-replay still require their own successful evidence. No production activation or
+exact replay are qualified, including original checkout/index preservation. No production activation or
 lifecycle policy is selected.
 
 This source change combines the preparation-linked thermal census with independent
@@ -111,3 +111,42 @@ Full-corpus assembly and replay use separate fixed-512-MiB scopes. Their prepare
 preparation and 59-second independent validation plus combined closing checks.
 Global/production limits, batch limits, concurrency and admission guards do not
 change. Neither prepared runner constitutes execution evidence.
+
+## Complete actual assembly and fresh-process replay
+
+The replay-capable frozen source completes the dated 411-preparation /
+375-thermal assessment: 370 thermal records have preparation links and five
+remain explicitly unmatched, with independent original custody. The full union
+contains 4,565 distinct original/copy parent objects. Assembly takes 247.30
+seconds, peaks at 269,369,344 bytes under 536,870,912 bytes, and records zero
+memory/task limit events. Monitoring records one control entry and zero native
+numerical kernel entries. Exact prior preparation metadata and all five
+independent proof payloads agree, excluding their explicitly newer verifier
+binding/proof identities.
+
+A fresh process then reads the pinned private assessment and reconstructs it
+with the exact recorded assessment time. All resulting canonical bytes match
+the original assessment. Replay takes 247.65 seconds, peaks at 270,229,504 bytes
+under the same cap, and records zero limit events and zero monitored kernel
+entries. The assessment identity is
+`820d8d8e563e3d725201a021eebb6d7eaa928f05aadb3c5471010be6f096d186`.
+
+Fresh API observations before/after each actual scope retain natural available
+weather. Original result availability for the five independent records remains
+null. This qualifies dated original/copy custody and exact retained-namespace
+replay, not portable copy-only recovery, full live ownership, operational
+retention selection, delivery or collection. Production services, source, quotas,
+resource limits and equipment authority are unchanged. The first two
+pre-execution admission deferrals remain retained separately.
+
+## Final dated qualification
+
+`attempt2/QUALIFICATION.private.json` seals all current frozen test, actual
+assembly/replay, source-pin and live-observation evidence. It verifies the
+original dirty checkout/index hashes and clean retained runtime worktrees.
+Qualification identity: `e6f7743f477ba02c1e1c9223577be9e0d2e8d6a4cf2b6858cbc92f70f99a0942`.
+Qualification file SHA-256: `c7d3982ff426d6fd988580675147cbcb839539683880599bcad959efbd14f65e`.
+All original source namespaces remain unchanged. Complete dated custody and
+exact original-namespace replay are true; full-plan completion, portable
+copy-only custody, original result availability/delivery, full live ownership,
+operational policy selection, lifecycle assignment and collection remain false.
