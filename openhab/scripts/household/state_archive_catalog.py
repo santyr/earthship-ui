@@ -338,10 +338,15 @@ def revalidate(catalog,*,guard=lambda:None):
     return True
 
 
-def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None,lifecycle_segments=None):
+def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None,lifecycle_segments=None,shared_weather_census=None):
     if partition_rows is not None and (type(partition_rows) is not int or not 1<=partition_rows<=4096):
         raise ValueError('bounded explicit catalog partition size required')
     catalog=snapshot_catalog(catalog)
+    if shared_weather_census is not None:
+        from .shared_weather_retention import _snapshot as snapshot_weather_census
+        from .state_fields import clock
+        shared_weather_census=snapshot_weather_census(shared_weather_census)
+        if clock(shared_weather_census['captured_at'])>clock(now):raise ValueError('weather census cannot postdate retention assessment')
     consumer_roots=loads(canonical({'roots':{} if consumer_roots is None else consumer_roots}))['roots']
     if (not isinstance(consumer_roots,dict) or set(consumer_roots)-ROOT_KINDS or
             any(not isinstance(values,list) or len(values)>MAX_OBJECTS or
@@ -394,6 +399,12 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         thermal_proof=capture_thermal(shared_thermal_config,catalog=catalog,now=now,guard=guard,owner_exclusion=owner_exclusion)
         for kind,values in thermal_proof['roots'].items():
             roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
+    weather_proof=None
+    if shared_weather_census is not None:
+        from .shared_weather_retention import bind_census
+        weather_proof=bind_census(shared_weather_census,catalog=catalog,guard=guard)
+        for kind,values in weather_proof['roots'].items():
+            roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
     roots['current_state']=list(dict.fromkeys([catalog['current_id'],*roots.get('current_state',[])]))
     result=(plan_retention(rows,roots=roots,now=now) if partition_rows is None else
         _partitioned_catalog_plan(rows,roots=roots,now=now,catalog_id=catalog['catalog_id'],partition_rows=partition_rows,guard=guard))
@@ -410,6 +421,8 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         from .shared_thermal_retention import revalidate as revalidate_thermal
         revalidate_thermal(thermal_proof,catalog=catalog,guard=guard)
         result['shared_thermal_consumer_proof_id']=thermal_proof['proof_id']
+    if weather_proof is not None:
+        result.update(shared_weather_consumer_proof_id=weather_proof['proof_id'],shared_weather_live_consumer_inventory_qualified=False)
     revalidate(catalog,guard=guard)
     result.pop('plan_id');result['plan_id']=identity(result);return result
 
