@@ -4358,3 +4358,25 @@ expiry and natural coupled cadence remain open, including the encompassing
 observation-schedule task. No installed source or numerical/equipment authority
 changes. Evidence:
 `docs/operations/household-state-reviewed-descriptors-20261105.md`.
+
+## Aggregate object-capacity outage and same-model recovery
+
+A fresh read-only census finds the installed archive at exactly 16,384 objects,
+with byte quota and disk space still available. Actual new-object reservation
+refuses and the selected forecast is expired. Prioritize this live outage.
+Recovery revision `c03a180`, based on the exact selected source, separates a
+32,768 aggregate serving ceiling from unchanged 16,384 directory/planner bounds.
+The final affected source and immutable stage each pass 146 checks. Both normal
+preflights pass under the original 8/10-second and 256-MiB/24-task limits.
+
+The guarded paired source switch completes with effective family readback,
+unchanged model/byte quota/resource properties and exact scoring-timer
+restoration. First natural capture/publication and exact OpenHAB projection
+readback succeed; the actual Home/Weather browser passes at both widths, and
+the daily-PV API returns HTTP 200. A second scheduled publication and projection
+readback succeed; the closing seal verifies current validity and preserved
+originals after the expected nonblocking publication-lock refusal. Keep original failures,
+reviewed packages and all retention/operational/full-plan tasks open. The sealed
+619-source observation chain needs fresh incumbent/capacity reconciliation
+before selection. Task totals do not change from this recovery record.
+Evidence: `docs/operations/household-state-object-capacity-recovery-20261105.md`.
