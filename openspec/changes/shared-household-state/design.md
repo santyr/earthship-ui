@@ -1,5 +1,19 @@
 # Design
 
+## Complete original-custody result verification
+
+Require complete ordered preparation coverage and successful same-worker
+resource receipts. Independently classify the dated catalog's retained blob
+payloads so index omissions cannot hide preparations. Rebind clocks, content
+identities, bundle wire composition and exact parent closure without rerunning
+forecast inference. Check all referenced original/copy bytes and close with
+unchanged sources/files. Keep worker and newer verifier provenance distinct.
+Verify full package bytes separately from the runtime Python namespace map;
+auxiliary policies, configuration, Java, services and fixture files stay pinned.
+Deduplicate verified thermal handoffs and expose any thermal records lacking a
+preparation proof. Complete preparation coverage does not grant live ownership,
+operational lifetime, collection or physical/numerical skill qualification.
+
 ## Production headroom during background custody audits
 
 Passing a background scope's resource checks does not establish natural

@@ -4628,3 +4628,23 @@ drain, bounded pilot and API observations separately in
 `docs/operations/household-state-audit-production-headroom-20261106.md`.
 Complete coverage/assessment, general fairness/monitoring and the original
 compound requirements remain open; no checkbox is closed by this recovery.
+
+## Complete preparation custody verifier source
+
+Implement exact worker/index coverage and independent retained-payload census,
+original clock/content/bundle/parent rebinding, full worker-package verification
+and separate newer verifier provenance. Refuse forged, incomplete, overlapping
+or resource-unqualified worker results. Report thermal handoffs and uncovered
+thermal originals separately. Initial source regressions pass 30 cases; the
+actual package/runtime-count mismatch is retained and corrected, with seventeen
+source cases and a final 31-case frozen scope passing. A real four-of-411 input
+is refused specifically for incomplete coverage under the corrected package
+contract, with zero resource-limit events and original checkout preservation.
+
+Record the software-only qualification in
+`docs/operations/household-state-parent-custody-assembly-20261106.md`. The full
+411-record run has resumed for the remaining 107 records under the validated
+single-job/production-reserve policy. Complete actual assessment, uncovered
+thermal records, durable replay, lifetime-policy integration, live ownership and
+collection/recovery remain open. No compound task is closed or collection,
+deployment, model or equipment authority selected.
