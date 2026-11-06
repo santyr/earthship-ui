@@ -23,6 +23,13 @@ The concrete unselected candidate and approval boundary are in `docs/operations/
   `docs/operations/household-state-legacy-snapshot-20261106.md` for source,
   regression-attempt and live-observation boundaries.
 - [ ] S02 Bind actual observations and capability context once
+
+  Source-path evidence: `test_household_state_sources.py` covers the six named
+  restored/autoupdate, unchanged-poll, MPPT/inverter, unknown-vent and mapping-epoch
+  cases through existing adapters, typed projection, history and features.
+  Together with affected regressions and a no-reacquisition integration check,
+  82 cases pass. This does not close actual binding or commissioning acceptance;
+  see `docs/operations/household-state-source-integration-20261106.md`.
 - [ ] S03 Retain append-only state, action and outcome evidence
 - [ ] S04 Make charge state and accounting explicit
 - [ ] S05 Assemble the common household read model
