@@ -103,7 +103,9 @@ def _worker(index,path,pin,guard):
     return manifest,before
 
 
-def assemble_parent_custody(catalog,*,index,batches,worker_manifest_path,worker_manifest_sha256,now,guard=lambda:None):
+def assemble_parent_custody(catalog,*,index,batches,worker_manifest_path,worker_manifest_sha256,now,guard=lambda:None,original_hash_mode='buffered/v1'):
+    if original_hash_mode not in ('buffered/v1','rwf_dontcache/v1'):
+        raise ValueError('explicit supported original hash mode required')
     at=clock(now);index=_snapshot(index,INDEX,'index_id',INDEX_FIELDS)
     raw=canonical(dict(batches=batches))
     if len(raw)>MAX_FILE:raise ValueError('bounded complete original custody batches required')
@@ -191,7 +193,9 @@ def assemble_parent_custody(catalog,*,index,batches,worker_manifest_path,worker_
             name='weather-blobs/'+data['thermal_pin']+'.json';pin=context.rows[name]['id']
             if pin not in thermal or result!=thermal[pin]:raise ValueError('exact original thermal handoff rebinding required')
             covered.setdefault(pin,[]).append(proof['object_id'])
-    context._check_bytes(parents);context._verify()
+    if original_hash_mode=='buffered/v1':context._check_bytes(parents)
+    else:context._check_bytes(parents,original_hash_mode=original_hash_mode)
+    context._verify()
     _worker(index,worker_manifest_path,worker_manifest_sha256,guard)
     if signature(Path(worker_manifest_path))!=manifest_signature:raise ValueError('worker manifest changed at closing boundary')
     context._terminal(parents)
@@ -206,6 +210,8 @@ def assemble_parent_custody(catalog,*,index,batches,worker_manifest_path,worker_
         original_bytes_rechecked=True,original_signatures_substituted=False,numerical_inference_executed=False,
         complete_live_ownership_qualified=False,operational_policy_selected=False,lifecycle_assigned=False,
         production_modified=False,collection_authorized=False,automatic_actuation=False)
+    if original_hash_mode!='buffered/v1':
+        result.update(schema='earthship-complete-preparation-custody-assessment/v2',original_hash_mode=original_hash_mode)
     result['assessment_id']=identity(result)
     if len(canonical(result))>MAX_FILE:raise ValueError('bounded complete custody assessment required')
     return result

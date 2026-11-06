@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 import pytest
 from household.codec import canonical,identity
-from household.state_archive_catalog import capture
+from household.state_archive_catalog import capture,signature
 from household.state_archive_snapshot import capture_snapshot
 from household.state_archive_scan import _sources
 from household.state_original_parent_custody import OriginalParentCustody
@@ -56,6 +56,26 @@ def test_complete_results_rebind_original_identity_without_repeating_worker(comp
     assert result['thermal_result_count']==0 and result['complete_thermal_result_coverage_qualified']
     assert not result['collection_authorized'] and not result['operational_policy_selected'] and not result['lifecycle_assigned']
     assert not result['complete_live_ownership_qualified'] and not result['numerical_inference_executed']
+
+
+def test_explicit_streaming_mode_changes_only_verifier_read_contract(complete,monkeypatch):
+    from household import state_original_hash
+    seen=[]
+    def original_hash(path,*,expected_signature,guard):
+        guard();assert signature(path)==expected_signature;seen.append(path)
+        return sha256(path.read_bytes()).hexdigest()
+    monkeypatch.setattr(state_original_hash,'original_sha256',original_hash)
+    ordinary=assemble(complete)
+    streamed=assemble(complete,original_hash_mode='rwf_dontcache/v1')
+    assert seen and streamed['schema']=='earthship-complete-preparation-custody-assessment/v2'
+    assert streamed['original_hash_mode']=='rwf_dontcache/v1'
+    ignored={'schema','assessment_id','original_hash_mode'}
+    assert {k:v for k,v in ordinary.items() if k not in ignored}=={k:v for k,v in streamed.items() if k not in ignored}
+
+
+def test_unknown_original_read_mode_refused(complete):
+    with pytest.raises(ValueError,match='supported original hash mode'):
+        assemble(complete,original_hash_mode='assume-cached')
 
 
 @pytest.mark.parametrize('damage',['gap','duplicate','clock','bundle','parents','source','resource','empty-resource','authority','thermal'])

@@ -96,12 +96,18 @@ class OriginalParentCustody:
             names.add(name);pending.extend(self.rows[name]['required_paths'])
         return names
 
-    def _check_bytes(self,names):
+    def _check_bytes(self,names,*,original_hash_mode='buffered/v1'):
+        if original_hash_mode not in ('buffered/v1','rwf_dontcache/v1'):
+            raise ValueError('explicit supported original hash mode required')
         for name in sorted(names):
             self.guard();row=self.rows[name];path=self.live/name
             if signature(path)!=self.originals[name]['signature']:raise ValueError('original parent signature changed')
-            raw=read_private_file(path,MAX_FILE)[0]
-            if signature(path)!=self.originals[name]['signature'] or sha256(raw).hexdigest()!=row['bytes_sha256']:
+            if original_hash_mode=='rwf_dontcache/v1':
+                from .state_original_hash import original_sha256
+                pin=original_sha256(path,expected_signature=self.originals[name]['signature'],guard=self.guard)
+            else:
+                raw=read_private_file(path,MAX_FILE)[0];pin=sha256(raw).hexdigest()
+            if signature(path)!=self.originals[name]['signature'] or pin!=row['bytes_sha256']:
                 raise ValueError('original parent bytes changed')
             path=self.copied/name
             if signature(path)!=row['signature']:raise ValueError('copied parent signature changed')

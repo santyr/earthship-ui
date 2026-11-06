@@ -1,5 +1,16 @@
 # Design
 
+## Explicit bounded original hashing
+
+For complete-corpus closing byte checks, permit an explicit streaming
+`rwf_dontcache/v1` read mode with unchanged original path/signature/privacy/size
+checks. Refuse unsupported I/O; do not replace original bytes/signatures or
+request eviction of preexisting original cache. Preserve buffered defaults.
+Record the selected mode in a version-2 complete assessment. The Linux flag is
+best-effort: require cold source and actual whole-corpus resource verification
+before claiming the memory failure repaired. Preserve both failed attempts and
+all existing pool, host, deadline and production-reserve guards.
+
 ## Historical snapshot compatibility evidence
 
 Compare the current legacy v1 constructor with immutable synthetic fixture bytes
