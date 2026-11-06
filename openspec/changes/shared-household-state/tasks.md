@@ -4101,3 +4101,25 @@ or live state change. Main/original checkout fingerprints remain preserved.
 The broad runtime-review/packaging/activation/rollback/natural-operation task
 stays unchecked. Evidence and exact source/deployment limits are in
 `docs/operations/household-state-observation-absence-race-20261105.md`.
+
+## Corrected controller cold package
+
+Staged signed `c4d0b95` as a new unselected 619-source package with the actual
+incumbent model/receipt/configuration and protected/native maps unchanged.
+Compared with the previous forward candidate, only the observation-training
+helper differs among those 619 sources. All 217 distinct cold controller/retry,
+lifecycle/installer and family/common cases pass with staged production imports,
+no checkout production leaks and full source-hash rechecks. Test bytes match
+their signed source commit.
+
+Fresh history assessment and final derived revalidation retain the incumbent
+and 61 dispatch references, reserving two existing slots without deleting any
+original. Matching component profile, native family and observation schedule
+reconstruct. Fresh weather review preparation rechecks 25 numerical files,
+eight original model/admission pairs and ten gate files; pending descriptors
+are correctly refused by the actual owner. No approval is transferred.
+
+No live unit, selector, pointer, Item, service or equipment changes. Combined
+runtime review/approval, corrected compatible rollback, effective installation
+and natural coupled cadence remain open under the existing unchecked lifecycle
+task. Evidence: `docs/operations/household-state-observation-controller-package-20261105.md`.
