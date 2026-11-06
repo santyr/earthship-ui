@@ -16,7 +16,9 @@ MAX_POLICY_BYTES=8192
 MAX_RETENTION_SECONDS=10*366*24*60*60
 # Only registered original clocks can anchor a configured minimum lifetime.
 ANCHORS={('objects','earthship-household-state/v1'):'published_at',
-         ('state-emissions','earthship-confirmed-shared-state/v1'):'confirmed_at'}
+         ('state-emissions','earthship-confirmed-shared-state/v1'):'confirmed_at',
+         ('weather-emissions','earthship-confirmed-shared-weather-emission/v1'):'confirmed_at',
+         ('weather-emissions','earthship-confirmed-shared-weather-emission/v2'):'confirmed_at'}
 
 
 def snapshot_policy(policy,*,now):
@@ -65,9 +67,13 @@ def assess_lifecycle(catalog,*,policy,now,guard=lambda:None):
         if key[0]=='objects':
             from .state_contracts import validate_household_state
             validate_household_state(value,now=value['published_at'])
-        else:
+        elif key[0]=='state-emissions':
             from .state_confirmation import validate_marker
             validate_marker(value)
+        else:
+            from .shared_weather_emissions import read_shared_weather_emission
+            receipt,_,_=read_shared_weather_emission(root,path.stem)
+            if canonical(receipt)!=raw:raise ValueError('same original weather confirmation required')
         anchor=ANCHORS[key];original_at=value[anchor]
         try:until=(clock(original_at)+timedelta(seconds=rule['minimum_retention_seconds'])).isoformat()
         except OverflowError:raise ValueError('representable original lifecycle deadline required') from None
