@@ -1,5 +1,18 @@
 # Design
 
+## Production headroom during background custody audits
+
+Passing a background scope's resource checks does not establish natural
+publication continuity. Limit resumed custody work to one 512-MiB job and leave
+1,536 MiB additional admission headroom using the existing launcher. Apply that
+headroom rule to all background checks during the live continuation. Retain
+normal pool/host/pressure/deadline guards and producer limits. Require verified
+fresh live weather before dispatch and stop new work if it becomes stale.
+Drain owned audit children before stopping a dispatcher; retain complete index
+scope and all completed ranges. Verify natural publication under the resumed
+budget before permitting unattended continuation. No timer or model selection
+change follows from this background scheduling policy.
+
 ## Original parent custody for derived results
 
 Bind the dated copy catalog to an explicitly pinned snapshot manifest and its

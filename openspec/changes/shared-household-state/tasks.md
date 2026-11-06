@@ -4609,3 +4609,22 @@ coverage/integration/portable-custody gates separately in
 `docs/operations/household-state-original-parent-validator-20261106.md`.
 No compound task is closed and no operational lifetime, collection, deployment,
 model or equipment authority is selected.
+
+## Audit admission interference and natural publication recovery
+
+Actual monitoring finds expired weather despite passing audit worker scopes.
+Publisher logs prove audit reservations repeatedly consumed production admission
+headroom. Stop new audit dispatch, drain children, preserve all 288 completed
+proofs and terminate only the drained owned dispatcher. Normal native/publisher
+timers recover fresh weather without a production service, source, configuration
+or limit change. A measured one-job 512-MiB resume policy leaves 1,536 MiB of
+additional admission headroom and refuses new dispatch when live weather is
+stale. Apply the headroom requirement to other background checks as well.
+
+The four-batch resume pilot passes, bringing qualified preparation coverage to
+304/411. Fresh natural publication is verified during that pilot and again
+afterward. Retain the original outage, publisher admission failures, dispatcher
+drain, bounded pilot and API observations separately in
+`docs/operations/household-state-audit-production-headroom-20261106.md`.
+Complete coverage/assessment, general fairness/monitoring and the original
+compound requirements remain open; no checkbox is closed by this recovery.
