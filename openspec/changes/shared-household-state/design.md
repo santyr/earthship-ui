@@ -9,6 +9,12 @@ rounds require not-found/inactive with no fragment or drop-ins; any late change
 refuses. Keep guarded filesystem rechecks and subsequent reservation/activation
 ownership checks. Discovery never stops, adopts or enables an actor.
 
+The unmanaged reservation/watch/recovery boundary independently requires all
+four effective observation definitions to be absent, even without source files
+or enable links. Cached/transient actors and manager read failures require
+explicit reconciliation; filesystem absence alone cannot omit ownership.
+Managed flows retain their own complete schedule/drain/readback checks.
+
 ## Complete frozen retention-policy snapshots
 
 Recognize reviewed historical dependency semantics only through an exact pair

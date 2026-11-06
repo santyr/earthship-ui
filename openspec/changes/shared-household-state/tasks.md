@@ -4147,3 +4147,22 @@ All 65 source differences per role remain explicitly pending runtime review;
 no approval, operational rollback or natural cadence is inferred. The broad
 activation/lifecycle/retirement and full-plan requirements remain open.
 Evidence: `docs/operations/household-state-corrected-fallback-chain-20261105.md`.
+
+## Runtime review: unmanaged cached observation actors
+
+Partial source review found that the reservation/watch/recovery unmanaged gate
+checked only files and enable links. Reproduce 19 failures/one pass for cached
+manager actors, complete absence, read failure and pre-pause watch refusal.
+Require all four effective definitions to be absent before taking this path;
+preserve explicit managed scheduling and every later ownership gate.
+All 172 distinct affected manager/reservation/capture and observation/installer
+cases pass. Private manager fixtures explicitly model absent definitions and
+perform no real manager operations.
+
+A read-only host probe verifies four real definition reads in 0.032 seconds,
+with unchanged native selection and no reservation or live mutation. Bind the
+finding to the identical lifecycle source in all three staged roles and record
+SOURCE_CORRECTION_REQUIRED. Those immutable packages remain unchanged and do
+not acquire the new repair. Complete runtime review/approval, coherent corrected
+packaging and actual activation/cadence remain unchecked. Evidence:
+`docs/operations/household-state-unmanaged-observation-review-20261105.md`.

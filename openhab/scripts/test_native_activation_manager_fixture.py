@@ -10,6 +10,12 @@ import household_cycle_deploy as deploy
 
 def configure(root):
     life.verify_manager_domain=lambda data:{'private_process_double':True}
+    def absent_observation(unit):
+        assert unit in (*life.OBSERVATION_TRIGGERS,*life.OBSERVATION_SERVICES)
+        return dict(LoadState='not-found',ActiveState='inactive',FragmentPath='',DropInPaths='')
+    # This native-only private realm has no observation definitions; never
+    # consult the real manager for the additional ownership discovery reads.
+    install._effective_state=absent_observation
     def timer(unit):return life.read(root/'timers.json')[unit]
     def systemctl(action,unit=None):
         if action=='daemon-reload':return ''

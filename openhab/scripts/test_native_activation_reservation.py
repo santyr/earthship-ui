@@ -408,6 +408,8 @@ def reservation_constructor_fixture(tmp_path,monkeypatch):
     import household_native_lifecycle as life
     import household_native_training as training
     import household_cycle_deploy as deploy
+    monkeypatch.setattr('household_native_install._effective_state',lambda unit:dict(
+        LoadState='not-found',ActiveState='inactive',FragmentPath='',DropInPaths=''))
     state=training.directory(tmp_path/'state');stage=training.directory(tmp_path/'old/final')
     config=tmp_path/'config.json';training.save(config,{'shared_lock':str(tmp_path/'shared.lock')});training.save(stage/'cycle.json',{'forecast_config':str(config)})
     previous={'stage':str(stage),'deployment_sha256':'a'*64}

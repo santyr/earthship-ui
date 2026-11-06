@@ -94,6 +94,14 @@ def _unmanaged_observations(root,data):
         ('timers.target.wants',OBSERVATION_TRIGGERS[0]),('default.target.wants',OBSERVATION_TRIGGERS[1])))
     if any(p.exists() or p.is_symlink() for p in paths):
         raise ValueError('observation scheduling requires explicit external ownership')
+    # Cached/transient actors may have no source file or enable link. They
+    # still require explicit ownership before any reservation pause or recovery.
+    from household_native_install import _effective_state
+    for name in OBSERVATION_FILES.values():
+        state=_effective_state(name)
+        if (state.get('LoadState')!='not-found' or state.get('ActiveState')!='inactive'
+                or state.get('FragmentPath','') or state.get('DropInPaths','')):
+            raise ValueError('observation scheduling requires explicit external ownership')
 
 
 def _verify_observation_bindings(record,current):
