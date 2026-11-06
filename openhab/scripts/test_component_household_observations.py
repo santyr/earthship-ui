@@ -132,7 +132,11 @@ def test_resource_refusal_during_collection_refuses_publication(observation_case
     assert read_current(args['shared_state_store']) is None
 
 
-def test_predecessor_change_during_acquisition_keeps_winning_root(observation_case):
+@pytest.mark.parametrize('physical_changed',[False,True])
+def test_predecessor_change_during_acquisition_keeps_winning_root(observation_case,physical_changed):
+    from household.codec import identity
+    from household.observation_originals import read_snapshot_original
+    from household.observation_predecessor import read as read_predecessor
     from test_household_observation_publication import fixture
     from household.state_publication import assemble_household_state,publish_household_state
     worker,args,collector,_,_,_=observation_case
@@ -140,13 +144,29 @@ def test_predecessor_change_during_acquisition_keeps_winning_root(observation_ca
     real=collector.collect_observations;winner=[]
     def collect(**kwargs):
         result=real(**kwargs)
-        state=assemble_household_state(snapshot=previous['snapshot'],forecast=None,advisories=None,
-            history={},applicability={},previous_state=previous,now=args['clock']().isoformat())
+        at=args['clock']().isoformat();snapshot=dict(previous['snapshot'])
+        if physical_changed:
+            snapshot.update(as_of=at,known_at=at)
+            snapshot['snapshot_id']=identity({k:v for k,v in snapshot.items() if k!='snapshot_id'})
+        state=assemble_household_state(snapshot=snapshot,forecast=None,advisories=None,
+            history={},applicability={},previous_state=previous,now=at)
         publish_household_state(state,store=root,expected_current_id=previous['state_id'],guard=lambda:None)
         winner.append(state);return result
     collector.collect_observations=collect
-    with pytest.raises(ValueError,match='preceding state'):worker.run(**args)
-    assert read_current(root)==winner[0] and not args['shared_history_store'].exists()
+    if physical_changed:
+        with pytest.raises(ValueError,match='physical snapshot changed'):worker.run(**args)
+        assert read_current(root)==winner[0] and not args['shared_history_store'].exists()
+    else:
+        result=worker.run(**args);current=read_current(root)
+        assert result['status']=='observation_published' and result['production_states_written']
+        assert result['models_executed'] is result['forecast_reissued'] is result['automatic_actuation'] is False
+        assert current['previous_state_id']==winner[0]['state_id']
+        assert current['generation_sequence']==winner[0]['generation_sequence']+1
+        assert current['forecast']==winner[0]['forecast']
+        marker,update=read_snapshot_original(root,current['snapshot']['snapshot_id'])
+        assert current['snapshot']==update.to_dict()['snapshot']
+        context=read_predecessor(root,marker['predecessor_context'])
+        assert context.to_dict()['original_state']==previous
 
 
 def test_original_decoder_change_refuses_observation_publication(observation_case):

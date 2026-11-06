@@ -4221,3 +4221,25 @@ approval. Bind SOURCE_CORRECTION_REQUIRED to the exact runner in all three
 staged roles. Remaining shared review, corrected coherent packaging and real
 activation/cadence stay open. Evidence:
 `docs/operations/household-state-admission-spawn-review-20261105.md`.
+
+## Runtime review: observation custody and publication
+
+Review nine observation modules and four shared publication/storage/field
+changes against exact forward/fallback/recovery bytes. Retain per-file contract
+notes and a finite 65-path review ledger. Original source clocks, immutable
+custody, aggregate admission, bounded requests, physical predecessor semantics,
+publication CAS and separate confirmation remain intact; no additional runtime
+correction is identified in these thirteen paths.
+
+An old integration expectation incorrectly rejects an intervening publication
+with identical physical input. Retain its isolated failure, then qualify both
+allowed same-physics continuation and refused changed-physics replacement while
+proving the shared fixture and other test AST unchanged. All 260 distinct cases
+pass in bounded batches. Retain three actual scope runtime expiries separately;
+partial logs are not passing evidence. No runtime/package/selection changes.
+
+The ledger records thirteen scoped reviews, three prior standalone weather
+reviews, six partial lifecycle reviews and 43 pending paths. Existing findings
+keep SOURCE_CORRECTION_REQUIRED. Full review, coherent corrected packaging and
+operational acceptance remain unchecked; task totals do not change. Evidence:
+`docs/operations/household-state-observation-source-review-20261105.md`.
