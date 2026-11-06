@@ -4513,3 +4513,27 @@ policy or service is modified. Record the complete proof and remaining gates in
 Pending/other-domain roots, complete live/environment ownership, other lifetime
 contracts, operational collection/recovery and all original full-plan tasks
 remain open. This scoped continuation does not change compound task totals.
+
+## Canonical bounded audit integration
+
+Continue the open consumer/root and operating-audit requirement through the
+existing operator command: add explicit complete analytics-census and pinned
+weather/measurement options, bounded partition/deadline controls and isolated
+v5 report export. Preserve default modes and underlying limits. Recheck all
+source/page/parent identities and refuse changed evidence, deadline exhaustion
+or input/owner report aliases before successful output. The source and frozen
+623-source scopes each pass all 55 affected cases; retain the unsupported-option
+red separately.
+
+Actual canonical-script execution binds all 959 retained analytics rows,
+1,480 weather registrations, 408 recovery receipts and 55 score claims/fourteen
+measurement originals in one report. All three exported bindings are identical
+to their earlier qualified bytes. The shared archive plan retains all 16,525
+objects and the separate measurement plan all 69 nodes, both with zero
+candidates. All source hashes, scope limit events, original checkout/index
+preservation and continuing natural publication are checked separately. Evidence:
+`docs/operations/household-state-retention-audit-integration-20261106.md`.
+This is dated read-only audit integration; complete live ownership, other
+lifetimes, operational policy/reference retirement, collection/recovery and
+the original full-plan compound requirements remain open. Task totals do not
+change and no producer, service or policy is selected.
