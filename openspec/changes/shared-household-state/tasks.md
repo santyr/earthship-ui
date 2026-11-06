@@ -4031,3 +4031,26 @@ No reviewed source, pulse, command, update, migration, service/configuration/
 model/policy/UI selection change occurred. Loaded/runtime/linkage/physical,
 upstream/API/persistence, remaining roots and retirement gates stay open. See
 `docs/operations/household-state-feeder-consumers-20261105.md`.
+
+## Observation consumer target review
+
+Continued the existing unchecked remaining-binding/consumer task with exact
+source reviews of Schneider telemetry, two distinct canary persistence loops
+and the installed battery icon file. Five original groups resolve, retaining
+all 39 sources and the original 164-group denominator: 153 resolved,
+9 source-inactive and 2 unresolved. Expanded diagnostics retain 2 unresolved
+and 12 inactive operations. Two omitted battery state reads are recovered
+separately; event-only Schneider inputs and canary persistence references retain
+their distinct meanings.
+
+The baseline finishes with 198 passes and ten new failures; all 208 final cases
+pass. Eight fixed GETs and stable battery file bytes/signature establish the
+captured definitions and 467 declared Item types. Independent captured-input
+analysis exactly reproduces all four reviews. Prior resolved targets, inactive
+proofs and dependency references remain preserved. No controller execution,
+command, persistence write, runtime selection or equipment action occurs.
+
+The remaining shade-history factory bindings, broader consumers/roots,
+loaded registrations, migration and retirement remain open. Evidence and
+qualification boundaries:
+`docs/operations/household-state-observation-consumers-20261105.md`.

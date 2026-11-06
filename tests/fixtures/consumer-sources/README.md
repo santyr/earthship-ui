@@ -25,3 +25,9 @@ owner. This is not permission to run a pulse or activate v2. Reduced name/type
 metadata does not establish physical linkage or isolation of a test actuator.
 The captured legacy action separately matches `openhab/rules/feeder-owner.js`,
 SHA-256 `730053e0f3245cb83461e3fe6e3b05d49c8b508631e8cdb4a889c8be8d915978`.
+
+`schneider-safety-installed-source.txt` matches the retained/current
+`hex_schneider_safety` action, SHA-256
+`e905a6fdcdba22bef61e9b429390b982ead2aab31f2d5a8bfa971f83566fb3ec`.
+It is an input for target-domain review, not qualification of its timestamps,
+loaded callbacks, charge classification or any downstream equipment effect.

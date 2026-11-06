@@ -1,0 +1,161 @@
+/*
+ * Schneider operational telemetry safety publisher.
+ *
+ * Publishes coarse freshness timestamps and charge-state classification used by
+ * safety-critical load controllers. Startup/restored item states are evaluated
+ * but are not stamped fresh until an actual update event arrives.
+ */
+const { items } = require('openhab');
+
+const CFG = {
+  dcFreshItem: 'Schneider_DCData_LastUpdate',
+  mpptFreshItem: 'Schneider_MPPT60_Fast_LastUpdate',
+  chargerFreshItem: 'Schneider_ChargerStatus_LastUpdate',
+  acLoadFreshItem: 'Schneider_ACLoad_LastUpdate',
+  telemetryStatusItem: 'SchneiderTelemetry_Status',
+  chargeStateItem: 'SchneiderChargeState',
+  chargerStatusItem: 'ChargerStatus',
+  telemetryMaxAgeSeconds: 120,
+  acLoadMaxAgeSeconds: 180,
+};
+
+const DC_RAW_ITEMS = [
+  'DCData_Native_Voltage_Raw_cV',
+  'DCData_Native_Current_Raw_cA',
+  'DCData_Native_Power_Raw_W',
+];
+const MPPT_FAST_ITEMS = [
+  'MPPT60_Native_PV_Voltage_mV',
+  'MPPT60_Native_PV_Current_mA',
+  'MPPT60_Native_PV_Power_W',
+  'MPPT60_PV_Power',
+];
+const CHARGER_ITEMS = [
+  'MPPT60_Native_ChargerStatusCode',
+  'ChargerStatus',
+];
+const AC_LOAD_ITEMS = ['ConextGateway_ACPowerValue'];
+
+function state(name, fallback = 'NULL') {
+  try { return String(items.getItem(name).state); } catch (e) { return fallback; }
+}
+
+function post(name, value) {
+  try { items.getItem(name).postUpdate(String(value)); } catch (e) { console.warn('Schneider safety missing item ' + name + ': ' + e); }
+}
+
+function num(name, fallback = NaN) {
+  const raw = state(name, '').trim();
+  if (raw === '' || raw === 'NULL' || raw === 'UNDEF') return fallback;
+  const cleaned = raw.replace(/[^0-9.+-]/g, '');
+  if (cleaned === '' || cleaned === '+' || cleaned === '-' || cleaned === '.' || cleaned === '+.' || cleaned === '-.') return fallback;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function nowIso() { return new Date().toISOString(); }
+
+function parseOpenhabDateMs(value) {
+  const raw = String(value || '').trim();
+  if (raw === '' || raw === 'NULL' || raw === 'UNDEF') return 0;
+  const normalized = raw.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+  const t = Date.parse(normalized);
+  return Number.isFinite(t) ? t : 0;
+}
+
+function ageSeconds(item) {
+  const t = parseOpenhabDateMs(state(item));
+  if (!t) return Infinity;
+  return Math.max(0, (Date.now() - t) / 1000);
+}
+
+function normalizeToken(value) {
+  return String(value || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+}
+
+function classifyChargerStatus(status) {
+  const s = normalizeToken(status);
+  if (s === 'BULK' || s === 'ABSORB' || s === 'ABSORPTION' || s === 'FLOAT' || s === 'CHARGE' || s === 'CONSTANT_VI') return 'CHARGING';
+  if (s === 'OVERCHARGE' || s === 'CHARGE_FAULT' || s === 'GROUND_FAULT' || s === 'AC_FAULT') return 'FAULT';
+  if (s === 'EQUALIZE' || s === 'NO_FLOAT' || s === 'CHARGER_DISABLED' || s === 'CHARGER_SUSPEND') return 'PROTECT';
+  if (s === 'NOT_CHARGING' || s === 'QUALIFYING_AC' || s === 'QUALIFYING_APS' || s === 'ENGAGING_CHARGER' || s === 'AC_GOOD' || s === 'APS_GOOD' || s === 'AC_GOOD_PENDING') return 'TRANSITION';
+  return 'UNKNOWN';
+}
+
+function dcTelemetryValid() {
+  return Number.isFinite(num('DCData_Native_Voltage_Raw_cV')) && Number.isFinite(num('DCData_Native_Current_Raw_cA'));
+}
+
+function mpptFastTelemetryValid() {
+  return Number.isFinite(num('MPPT60_Native_PV_Power_W')) || Number.isFinite(num('MPPT60_PV_Power'));
+}
+
+function chargerTelemetryValid() {
+  return Number.isFinite(num('MPPT60_Native_ChargerStatusCode')) || normalizeToken(state(CFG.chargerStatusItem)) !== 'UNKNOWN';
+}
+
+function acLoadTelemetryValid() {
+  return Number.isFinite(num('ConextGateway_ACPowerValue'));
+}
+
+
+const STAMP_MIN_INTERVAL_SECONDS = 10;
+
+function stampIfFresh(itemName, targetItem, validator) {
+  if (!validator()) return;
+  // Rate-limit stamping: freshness only needs ~10s resolution against
+  // 120/180s staleness thresholds, and every stamp is a persisted change.
+  if (ageSeconds(targetItem) < STAMP_MIN_INTERVAL_SECONDS) return;
+  post(targetItem, nowIso());
+}
+
+function eventItemName(event) {
+  if (!event) return '';
+  return String(event.itemName || event.item || event.itemNameString || '').trim();
+}
+
+function stampForEvent(event) {
+  const itemName = eventItemName(event);
+  if (!itemName) return;
+  if (DC_RAW_ITEMS.indexOf(itemName) !== -1) stampIfFresh(itemName, CFG.dcFreshItem, dcTelemetryValid);
+  if (MPPT_FAST_ITEMS.indexOf(itemName) !== -1) stampIfFresh(itemName, CFG.mpptFreshItem, mpptFastTelemetryValid);
+  if (CHARGER_ITEMS.indexOf(itemName) !== -1) stampIfFresh(itemName, CFG.chargerFreshItem, chargerTelemetryValid);
+  if (AC_LOAD_ITEMS.indexOf(itemName) !== -1) stampIfFresh(itemName, CFG.acLoadFreshItem, acLoadTelemetryValid);
+}
+
+function evaluateStatus() {
+  const chargeState = classifyChargerStatus(state(CFG.chargerStatusItem));
+  if (state(CFG.chargeStateItem, '') !== chargeState) post(CFG.chargeStateItem, chargeState);
+
+  const sources = [
+    { name: 'dc', item: CFG.dcFreshItem, maxAge: CFG.telemetryMaxAgeSeconds },
+    { name: 'mppt', item: CFG.mpptFreshItem, maxAge: CFG.telemetryMaxAgeSeconds },
+    { name: 'charger', item: CFG.chargerFreshItem, maxAge: CFG.telemetryMaxAgeSeconds },
+    { name: 'acload', item: CFG.acLoadFreshItem, maxAge: CFG.acLoadMaxAgeSeconds },
+  ];
+  const stale = [];
+  const ages = [];
+  for (const s of sources) {
+    const age = ageSeconds(s.item);
+    const ageText = Number.isFinite(age) ? age.toFixed(0) : 'missing';
+    ages.push(s.name + ':' + ageText + '/' + s.maxAge);
+    if (!Number.isFinite(age) || age > s.maxAge) stale.push(s.name);
+  }
+  const prefix = stale.length ? 'STALE:' + stale.join('|') : 'OK';
+  // De-churn: only post the status string when the meaningful part (OK/STALE
+  // classification + chargeState) changes. The ages text changes every tick
+  // and was generating thousands of persisted state changes per hour.
+  const significant = prefix + ',chargeState=' + chargeState;
+  const previous = state(CFG.telemetryStatusItem, '');
+  const prevSignificant = previous.split(',ages=')[0];
+  if (prevSignificant !== significant) {
+    post(CFG.telemetryStatusItem, significant + ',ages=' + ages.join('|'));
+  }
+}
+
+function main(event) {
+  stampForEvent(event);
+  evaluateStatus();
+}
+
+main(typeof event !== 'undefined' ? event : undefined);
