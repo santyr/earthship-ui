@@ -112,7 +112,11 @@ def bind_census(census,*,catalog,guard=lambda:None):
             raise ValueError('original registered weather receipt differs')
         required=sorted(['objects/'+receipt['state_id']+'.json','weather-originals/'+receipt['weather_id']+'.json'])
         if row['required_paths']!=required:raise ValueError('exact weather consumer dependencies required')
-        receipts[pin]=receipt;roots['cross_store_dependency'].add(row['id']);validation.append(row['id'])
+        # Published hourly rows were byte/identity checked above. Only declared
+        # scoring rows and the common lineage fields are needed from here on;
+        # retain no second full copy of every public forecast in this census.
+        receipts[pin]={k:v for k,v in receipt.items() if k!='published_rows'}
+        roots['cross_store_dependency'].add(row['id']);validation.append(row['id'])
     # Recovery discovers every not-yet-registered receipt in this namespace.
     # A cursor is an optimization, not evidence that earlier files are unused.
     discovery=[]
