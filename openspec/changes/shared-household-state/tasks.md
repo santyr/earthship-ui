@@ -4243,3 +4243,25 @@ reviews, six partial lifecycle reviews and 43 pending paths. Existing findings
 keep SOURCE_CORRECTION_REQUIRED. Full review, coherent corrected packaging and
 operational acceptance remain unchecked; task totals do not change. Evidence:
 `docs/operations/household-state-observation-source-review-20261105.md`.
+
+## Runtime review: shared owner, acquisition and weather
+
+Review fourteen additional exact staged paths, including the distinct fallback
+worker. Preserve original forecast-worker exclusion, durable preparing custody,
+short-owner reacquisition, bounded observation successor checks, original model
+inputs/clocks, optional Astro replay and bounded monitoring. AST proofs retain
+the original numerical statement body in all three roles, original fallback
+locked consumption/publication semantics and the graph kernel apart from
+measurement branches. Component PV changes only its explicit runtime manifest.
+
+All 316 distinct affected cases pass. Retain the combined Astro scope timeout
+separately; split frozen-input tests complete close to their existing 90-second
+bound, so future cold qualification needs smaller batches. Preserve actual
+admission deferral, original resource limits, private inputs and dirty checkouts.
+No runtime source/package/installed selection changes.
+
+The cumulative ledger has thirty scoped reviews, six partial lifecycle reviews
+and 29 pending paths. Existing corrections keep SOURCE_CORRECTION_REQUIRED;
+full review, corrected coherent releases and operational acceptance remain
+unchecked. Task totals do not change. Evidence:
+`docs/operations/household-state-owner-source-review-20261105.md`.
