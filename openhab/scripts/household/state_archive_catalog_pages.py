@@ -17,6 +17,7 @@ from . import state_archive_catalog as legacy
 MAX_FILE=legacy.MAX_FILE
 MAX_METADATA_BYTES=64*MAX_FILE
 MAX_PAGE_ROWS=256
+MAX_CATALOG_OBJECTS=legacy.MAX_CATALOG_OBJECTS
 SCHEMA='earthship-shared-archive-catalog/v3'
 PAGE='earthship-shared-archive-catalog-page/v1'
 HEADER=set('schema store directories total_bytes current_id file_inventory_complete internal_paths_closed domain_original_replay_qualified external_consumer_inventory_qualified execution_authorized automatic_actuation'.split())
@@ -98,7 +99,7 @@ class CatalogPages:
         m=loads(self.content)
         if (canonical(m)!=self.content or set(m)!=set('schema header catalog_id object_count pages total_metadata_bytes flat_wire_bytes manifest_id'.split()) or
                 m['schema']!=SCHEMA or m['manifest_id']!=identity({k:v for k,v in m.items() if k!='manifest_id'}) or not _pin(m['catalog_id']) or
-                type(m['object_count']) is not int or not 1<=m['object_count']<=MAX_OBJECTS or
+                type(m['object_count']) is not int or not 1<=m['object_count']<=MAX_CATALOG_OBJECTS or
                 not isinstance(m['pages'],list) or not 1<=len(m['pages'])<=MAX_OBJECTS):
             raise ValueError('closed identified paged catalog manifest required')
         _header(m['header']);total=count=0
@@ -249,7 +250,7 @@ def _write_pages(header,objects,*,directory,page_rows,guard,expected_id=None,fin
         guard();_row(row);size=len(canonical(row));overhead=len(canonical(form([],len(pages))))
         if batch and (len(batch)>=page_rows or overhead+batch_bytes+size+len(batch)>MAX_FILE):flush();batch_bytes=0
         batch.append(row);batch_bytes+=size;count+=1
-        if count>MAX_OBJECTS:raise ValueError('archive object bound exhausted')
+        if count>MAX_CATALOG_OBJECTS:raise ValueError('archive object bound exhausted')
     if batch:flush()
     if not count:raise ValueError('nonempty original catalog required')
     def reread():

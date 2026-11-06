@@ -14,6 +14,7 @@ from household_observation import _directory
 INDEX='earthship-shared-archive-scan-index/v1'
 SEGMENT='earthship-shared-archive-scan-segment/v1'
 MAX_SEGMENT_OBJECTS=512
+MAX_CATALOG_OBJECTS=catalog.MAX_CATALOG_OBJECTS
 PARSER_ROOT=Path(__file__).resolve().parent.parent
 
 
@@ -48,7 +49,7 @@ def _index(value):
     value=_snapshot(value,INDEX,'index_id',set('schema index_id store directories files total_bytes parser_root parser_sources'.split()))
     files=value['files'];directories=value['directories'];root=Path(value['store'])
     if (not root.is_absolute() or root.resolve()!=root or value['parser_root']!=str(PARSER_ROOT) or
-            not isinstance(files,list) or not 1<=len(files)<=MAX_OBJECTS or not isinstance(directories,dict) or
+            not isinstance(files,list) or not 1<=len(files)<=MAX_CATALOG_OBJECTS or not isinstance(directories,dict) or
             '.' not in directories or set(directories)-{'.',*catalog.BUCKETS} or
             type(value['total_bytes']) is not int or not 0<=value['total_bytes']<=catalog.MAX_TOTAL):
         raise ValueError('bounded original archive scan index required')
@@ -101,7 +102,7 @@ def begin_capture(store,*,guard=lambda:None):
     def add(path,bucket):
         nonlocal total
         guard();sig=catalog.signature(path);total+=sig[5]
-        if len(files)>=MAX_OBJECTS or total>catalog.MAX_TOTAL:raise ValueError('archive catalog budget exhausted')
+        if len(files)>=MAX_CATALOG_OBJECTS or total>catalog.MAX_TOTAL:raise ValueError('archive catalog budget exhausted')
         files.append(dict(path=path.relative_to(root).as_posix(),bucket=bucket,signature=sig))
     for path in sorted(entries(root)):
         guard()

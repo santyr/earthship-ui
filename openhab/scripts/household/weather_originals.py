@@ -12,7 +12,7 @@ from pathlib import Path
 from hashlib import sha256
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
-from .state_storage import entries,MAX_OBJECTS,recover_pending_links
+from .state_storage import entries,MAX_ARCHIVE_OBJECTS as MAX_OBJECTS,recover_pending_links
 from household_observation import _private_file,_directory
 
 MAX_ORIGINAL=16*1024**2

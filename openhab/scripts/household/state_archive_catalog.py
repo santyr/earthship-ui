@@ -9,13 +9,17 @@ from pathlib import Path
 from hashlib import sha256
 import os,re,stat
 from .codec import canonical,loads,identity
-from .state_storage import MAX_OBJECTS,entries,MAX_ARCHIVE_BYTES
+from .state_storage import MAX_OBJECTS,MAX_ARCHIVE_OBJECTS,entries,MAX_ARCHIVE_BYTES
 from .state_retention import plan_retention
 from household_observation import _directory,_private_file
 
 BUCKETS=('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions','observation-originals')
 MAX_FILE=16*1024**2
 MAX_TOTAL=MAX_ARCHIVE_BYTES
+# Paged read-only inventory includes aggregate charged originals plus bounded
+# uncharged root controls/interrupted evidence. Flat catalogs and local graph
+# planning retain MAX_OBJECTS; this does not enlarge producer directories.
+MAX_CATALOG_OBJECTS=MAX_ARCHIVE_OBJECTS+MAX_OBJECTS
 NAME=re.compile(r'[a-f0-9]{64}\.json')
 SCHEMA='earthship-shared-archive-catalog/v2'
 

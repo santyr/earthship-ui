@@ -4380,3 +4380,17 @@ reviewed packages and all retention/operational/full-plan tasks open. The sealed
 619-source observation chain needs fresh incumbent/capacity reconciliation
 before selection. Task totals do not change from this recovery record.
 Evidence: `docs/operations/household-state-object-capacity-recovery-20261105.md`.
+
+## Aggregate collector inventory prerequisite
+
+Port the exact aggregate-only capacity distinction into the successor source
+and extend segmented/paged inventory to cover the aggregate archive plus its
+bounded uncharged root controls. Keep directory/local graph, flat/document,
+page/batch, byte/edge and authority limits unchanged. One new large fixture
+reproduces the original count refusal, then preserves all 16,384 interrupted
+originals plus state/control rows through complete paged assembly and reopen.
+Separate 120-check and 96-check scopes pass existing reader/consumer and
+snapshot/history contracts. These do not complete the encompassing live-root,
+lifetime, operational collection or full-plan tasks; totals do not change.
+Fresh dated actual capture and bounded partition integration remain next.
+Evidence: `docs/operations/household-state-aggregate-catalog-20261106.md`.

@@ -1,5 +1,16 @@
 # Design
 
+## Aggregate archive inventory and bounded local planning
+
+Carry the separately qualified serving allowance of 32,768 aggregate objects
+without changing 16,384-entry directory, history or local graph bounds. A
+segmented/paged catalog also inventories uncharged root controls and interrupted
+evidence, so derive its finite metadata count ceiling from both existing bounds.
+Keep flat catalogs, document sizes, page rows/count, lookup batches, byte/edge
+budgets and source/signature/namespace revalidation unchanged. A larger inventory
+does not qualify a monolithic retention plan or grant collection authority.
+Unknown interrupted originals keep unknown lifetimes and exact byte identities.
+
 ## Admission wait expiry at the spawn boundary
 
 Optional positive admission waiting covers the period before scope creation,
