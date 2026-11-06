@@ -15,6 +15,13 @@ or enable links. Cached/transient actors and manager read failures require
 explicit reconciliation; filesystem absence alone cannot omit ownership.
 Managed flows retain their own complete schedule/drain/readback checks.
 
+Before creating reservation artifacts or arming the external watch, verify the
+initial managed definitions too. No previous schedule means proven absence.
+An existing previous schedule means exact pinned installed bytes and existing
+effective-definition checks, with closing manifest/file identity rechecks.
+Repeat this proof after admitted preflight and before any timer pause. Running
+owned workers still use the original separate bounded drain.
+
 ## Complete frozen retention-policy snapshots
 
 Recognize reviewed historical dependency semantics only through an exact pair

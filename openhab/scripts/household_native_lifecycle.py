@@ -117,6 +117,30 @@ def _verify_observation_bindings(record,current):
             raise ValueError('selected observation reservation targets changed')
 
 
+def _initial_observations(root,data):
+    """Prove original effective definitions before reservation status or pauses."""
+    if data.get('manage_observations') is not True:
+        return _unmanaged_observations(root,data)
+    reference=data.get('previous_observation_schedule')
+    if reference is None:
+        # First enablement grants no ownership of an already loaded actor.
+        return _unmanaged_observations(root,{})
+    from household_cycle_deploy import _bytes
+    from household_native_install import _effective_state,_verify_observation_definition
+    original_family=Path(data['previous']['stage']).parent/'family'
+    value=_observation_manifest(reference,original_family);originals={}
+    for name,pin in value['file_sha256'].items():
+        path=root/name;before=fingerprint(path);raw=_bytes(path,private=True)
+        if sha256(raw).hexdigest()!=pin:
+            raise ValueError('original observation definition differs before reservation')
+        originals[name]=(before,raw)
+        _verify_observation_definition(_effective_state(name),name,root,raw)
+    if (_observation_manifest(reference,original_family)!=value or
+            any(fingerprint(root/name)!=before or _bytes(root/name,private=True)!=raw
+                for name,(before,raw) in originals.items())):
+        raise ValueError('original observation definitions changed before reservation')
+
+
 def drain_observations(*,guard,read_state,monotonic=time.monotonic,sleep=time.sleep):
     """Allow the existing 105-second parent bound, never kill or renew it."""
     end=monotonic()+105;identities={};settled=set()
@@ -418,7 +442,7 @@ class Reservation:
                 value=verify_observation_schedule(Path(reference['path']).parent,guard=guard)
                 if value['family_path']!=str(stage.parent/'family'):raise ValueError('previous observation family differs')
             self.data.update(manage_observations=True,previous_observation_schedule=reference,observation_schedule=None)
-        _unmanaged_observations(Path(self.data['root']),self.data)
+        _initial_observations(Path(self.data['root']),self.data)
         # All source/selection/settings/prior-attempt preflight precedes publication.
         guard();directory(root);directory(self.directory)
         dispatched=False
@@ -628,7 +652,7 @@ def watch(directory):
     verify_sources(data)
     manager_binding=verify_manager_domain(data)
     old=Path(data['previous']['stage']).parent/'family'
-    root=Path(data['root']);_unmanaged_observations(root,data)
+    root=Path(data['root']);_initial_observations(root,data)
     baseline=_reservation_dependencies(root,data);timers={unit:_timer(unit) for unit in _reservation_triggers(data)}
     if any(v.get('ActiveState') not in ('active','inactive') for v in timers.values()):raise ValueError('stable original timer activity required')
     info=Path(data['shared_lock']).lstat();lock_identity=[info.st_dev,info.st_ino]
@@ -646,6 +670,7 @@ def watch(directory):
     verify_sources(data)
     latest=_current_request(request,data)
     if latest['phase']!='reserve' or process_identity(data['owner'][0])!=data['owner'] or time.monotonic()>=data['expires']:return
+    _initial_observations(root,data)
     if (verify_manager_domain(data)!=manager_binding or _reservation_dependencies(root,data)!=baseline or
         any(_timer(unit)!=timers[unit] for unit in _reservation_triggers(data)) or
         any(_target_fingerprint(path)!=saved for path,saved in record['original_target_identities'].items())):

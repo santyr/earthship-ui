@@ -4166,3 +4166,22 @@ SOURCE_CORRECTION_REQUIRED. Those immutable packages remain unchanged and do
 not acquire the new repair. Complete runtime review/approval, coherent corrected
 packaging and actual activation/cadence remain unchecked. Evidence:
 `docs/operations/household-state-unmanaged-observation-review-20261105.md`.
+
+## Runtime review: initial managed observation definitions
+
+Reproduce eighteen actual-watch failures for cached actors on first enablement
+and mismatched effective existing schedule definitions. Add an initial ownership
+boundary before reservation/status creation and again before arming: prove
+absence without a previous schedule, otherwise bind installed file identities
+and exact effective definitions to the pinned previous family. Preserve the
+separate existing worker drain and inactive installation checks.
+
+All 251 distinct affected cases pass across initial/unmanaged/observation
+lifecycle, ordinary reservation/manager/capture and installation/source/handoff
+groups. A read-only host probe verifies ordinary and first-enable absence in
+eight definition reads with unchanged native selection and no reservation or
+manager mutation. Bind the finding to all three staged candidates using their
+actual relevant AST/source identities; retain SOURCE_CORRECTION_REQUIRED.
+Full runtime review, corrected coherent packaging and operational acceptance
+remain unchecked. Evidence:
+`docs/operations/household-state-initial-observation-review-20261105.md`.
