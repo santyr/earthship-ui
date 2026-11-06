@@ -104,3 +104,25 @@ def test_complete_empty_score_census_has_no_invented_measurement_roots(weather_q
     assert proof['objects']==proof['groups']==proof['resolved_score_observations']==[]
     assert proof['roots']=={'score':[]} and proof['retained_score_revisions']==0
     assert revalidate(proof) and not proof['execution_authorized']
+
+
+def test_original_hour_mean_wind_measurement_is_bound_without_health_promotion(weather_queue):
+    from household.shared_weather_scoring import score_shared_weather
+    from weather_learning.correction_monitor import wind_outcome
+    from weather_learning.marginal_outcomes import wind_observation,observation_key
+    queue,receipt,state=weather_queue
+    with queue.connect() as db:
+        key,pin,row,end,start=db.execute("SELECT id,emission,row,target,start FROM shared_weather_targets WHERE kind='wind' ORDER BY target LIMIT 1").fetchone()
+    start,end=clock(start),clock(end);now=end+timedelta(minutes=3)
+    values=[(start+timedelta(minutes=i),0. if i<30 else 10.) for i in range(61)]
+    original=wind_outcome(values,start=start,assessed_at=now,source_available_at=now,unit='mph')
+    observation=wind_observation(original,acquired_at=now,observation_policy_sha256='c'*64)
+    work=dict(kind='wind',start=start.isoformat(),end=end.isoformat());name=observation_key(work,'c'*64)
+    queue.state._write(queue.state.root/'weather-outcomes'/(name+'.marginal.json'),observation.to_dict(),immutable=True)
+    score=score_shared_weather(queue.shared_store,emission_id=pin,row_sha256=row,observation=observation,assessed_at=now.isoformat())
+    with queue.connect() as db:db.execute('INSERT INTO shared_weather_scores VALUES(?,?,?)',('d'*64,key,canonical(score).decode()))
+    proof=capture(capture_database(queue.db,now=now.isoformat()),catalog=catalog_capture(queue.shared_store))
+    header=proof['objects'][0]['binding']['header']
+    assert header['kind']=='wind' and header['unit']=='m_s' and header['target_start']!=header['target_end']
+    assert header['measurement_health_qualified'] is False and len(proof['groups'])==1
+    assert revalidate(proof) and not proof['forecast_score_replay_performed']
