@@ -4407,3 +4407,14 @@ malformed-root diagnostics. Actual retained-catalog and closed-source execution
 remain separate next gates; complete roots/lifetimes/collection and every
 remaining original requirement stay open. Totals do not change.
 Evidence: `docs/operations/household-state-catalog-partition-plan-20261106.md`.
+
+The current dated 16,525-file / 3,592,934,003-byte copy and all 33 segments now
+qualify. Complete 65-page assembly closes internal paths; every one of the 959
+dated analytics rows binds to exact parents. The explicit protected plan passes
+from the frozen 619-file namespace in five partitions, at most 8,323 local nodes,
+with all originals retained and zero candidates. All 113 affected checks pass
+again from that closed namespace. Source, dated data, resource outcomes and
+continued natural forecast readback are recorded separately. No policy,
+collection authority, producer or service is selected. Other current roots,
+lifetimes, operating collection/recovery and all remaining original gates stay
+open; task totals are unchanged. The `c079bbb` parser worktree remains frozen.

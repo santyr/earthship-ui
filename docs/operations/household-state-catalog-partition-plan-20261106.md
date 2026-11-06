@@ -41,3 +41,31 @@ and no archive object, model, Item or equipment state changes.
 The prior parser worktree remains frozen at `c079bbb` for replay of its literal
 source-bound archive index. This successor worktree continues implementation
 without invalidating that retained evidence.
+
+## Closed source and actual retained graph
+
+All 113 affected checks pass again from a frozen 619-file production namespace.
+Critical production imports stay in that namespace, test helpers are separately
+byte-pinned, and all source hashes recheck. Its peak is 138,240,000 bytes with
+zero memory/task-limit events. The first copy setup's incomplete test-support
+filter and resulting import failure remain separately retained; they supply no
+passing credit. The completed closure uses the actual staged-source selection
+rule, preserving both excluded test-support files as fixtures.
+
+The actual explicit plan then reconstructs all 959 census bindings and protects
+the complete 16,525-object / 3,592,934,003-byte dated catalog. It uses five
+partitions with at most 8,323 local nodes, retains every object and proposes zero
+collection candidates. It takes 41.590 seconds and peaks at 392,175,616 bytes,
+with zero memory/task-limit events. All 619 source hashes recheck afterward.
+
+Unknown lifetimes remain unknown. Global consumer completeness, filesystem
+collection ownership, live root qualification and execution authority remain
+false. This graph result does not select a lifetime policy or a collector.
+Complete other consumer/owner roots and original-clock lifetime contracts, then
+qualify operational collection/recovery and sustained capacity. Every remaining
+full-plan gate remains open.
+
+Actual reports are `ACTUAL_RESULT.private.json`,
+`ACTUAL_PARTITION_PLAN.private.json`, `COLD_RESULT.private.json` and
+`COLD_TESTS.xml` in the evidence directory above. The combined sealed evidence
+is referenced by the aggregate-catalog operations record.
