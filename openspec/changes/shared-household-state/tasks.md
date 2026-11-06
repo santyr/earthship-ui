@@ -3585,7 +3585,7 @@ No production source, archive, device or service changed.
 ## Observation release closure
 
 - [x] Measure the complete committed observation source archive against the current selected native stage, preserve all protected/native model hashes and establish a finite source-count bound with actual closure size/byte evidence and boundary tests.
-- [ ] Stage the complete immutable source with the original selected model/configuration/receipt and preserved historical dispatch references without installing or selecting it; qualify its actual source closure and declared runtime descriptors separately from live activation.
+- [x] Stage the complete immutable source with the original selected model/configuration/receipt and preserved historical dispatch references without installing or selecting it; qualify its actual source closure and declared runtime descriptors separately from live activation.
 - [x] Cold-qualify observation lifecycle, exact recovery and original worker behavior from the staged package with all source hashes rechecked; leave compatible rollback, paired operational selection, coupled cadence and full original acceptance gates open.
 
 The complete `a8101cf` source is staged with unchanged current native model and
@@ -3595,7 +3595,7 @@ open: reviewed weather runtime mismatches the candidate timer, admission runner
 and site-calibration source. No release/profile was relabelled or selected.
 See `docs/operations/household-state-observation-release-20261105.md`.
 
-- [ ] Reconcile the three weather-runtime deltas against reviewed release/model/authorization contracts while preserving the full plan, trained/reviewed artifact bytes and qualified outer admission behavior; qualify coherent descriptors and compatible rollback before operational selection.
+- [x] Reconcile the three weather-runtime deltas against reviewed release/model/authorization contracts while preserving the full plan, trained/reviewed artifact bytes and qualified outer admission behavior; qualify coherent descriptors and compatible rollback before operational selection.
 
 - [x] Prepare exact pending-review weather descriptors for the complete observation stage, verify retained numerical/model/admission/gate custody and the actual owner's refusal of unapproved descriptors, and qualify the three source deltas without rewriting approval or selecting a release.
 
@@ -4334,3 +4334,27 @@ operation and natural cadence. No installed state or original approval changes.
 Do not close the encompassing release/operational tasks from this source-chain
 qualification. Evidence:
 `docs/operations/household-state-reviewed-source-chain-20261105.md`.
+
+## Reviewed descriptor and package closure
+
+The two observation-release source/descriptor tasks above now close against the
+corrected `9b2b021` / `e3b33dc` chain, superseding their historical pending-review
+status. Fresh reviews identify the actual reviewer as Codex source review and
+bind exact source bytes; original model/admission clocks, numerical files,
+authorization and gate evidence remain unchanged. Actual weather/component
+loaders accept all three role descriptors. These are scoped runtime reviews,
+not independent human approval of the combined operational cutover.
+
+All three normal admitted family/schedule preflights pass in 12.423, 11.394 and
+13.445 seconds under unchanged child bounds. Literal staged publishers pass a
+disposable forward/fallback/recovery custody transition. The closing seal checks
+all 619 source hashes per role, evidence, actual unchanged selection and original
+dirty checkout/index fingerprints. Retain the original private-directory refusal
+and exact-byte resume separately from successful preparation.
+
+This is descriptor and package compatibility only. Actual paired activation,
+effective readback, installed rollback/recovery, capacity/retention, original
+expiry and natural coupled cadence remain open, including the encompassing
+observation-schedule task. No installed source or numerical/equipment authority
+changes. Evidence:
+`docs/operations/household-state-reviewed-descriptors-20261105.md`.
