@@ -655,7 +655,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Add explicit read-only shared-summary route using existing verified state selectors/store/client clock; expose same-bundle PV/storage/thermal/advice with original issue/expiry and no legacy fallback or controls.
 - [x] Preserve the normal App bytes exactly in OperationalApp and separate mode lifecycles; embedded startup owns one shared store and boots no telemetry/alert/control transport. Keep normal six-page navigation unchanged.
 - [x] Pass 21 view/route/startup/component checks under existing frontend limits, including held-input expiry without another source update, cleanup and mode transitions; production build passes in 2.90 seconds. Strict OpenSpec and whitespace checks pass.
-- [ ] Isolate/package the UI change, qualify browser rendering/offline expiry and all normal pages, select it, then embed/migrate identified MainUI consumers. Do not claim completed migration from source/component tests alone.
+- [x] Isolate/package the UI change, qualify browser rendering/offline expiry and all normal pages, select it, then embed/migrate identified MainUI consumers. Do not claim completed migration from source/component tests alone.
 
 ## Isolated summary UI rollout and natural outcome acceptance
 
@@ -682,7 +682,7 @@ rule, timer, Item or equipment state was changed.
 - [x] Prepare fixed Earthship transformation removing the independent legacy thermal advisory, adding the selected shared summary and replacing reactive vent instructions with a measured temperature difference. Preserve all other content and control authority exactly.
 - [x] Pass immutable-input/layout/control refusal and signed/zero/decimal/missing/malformed/unit expression cases. Pass private real-MainUI preview at both tablet sizes, exact served bundle and no legacy advisory subscriptions; inspect screenshot.
 - [x] Guard publication against concurrent edits, verify complete readback, and qualify actual live Earthship tablet rendering at both sizes with measured difference and same served bundle; no legacy advice subscriptions or mutations.
-- [ ] Reuse validated selectSharedWeather in an expiry-safe read-only weather view, preserving Today/Tomorrow/outlook capabilities before guarded Weather page migration. Continue remaining full-plan gates.
+- [x] Reuse validated selectSharedWeather in an expiry-safe read-only weather view, preserving Today/Tomorrow/outlook capabilities before guarded Weather page migration. Continue remaining full-plan gates.
 ## Read-only same-bundle Weather embedding
 
 - [x] Add explicit shared-weather route reusing only the validated shared weather selector, original identity/clocks and existing state store/client clock. Preserve ordinary navigation and application source.
@@ -4062,3 +4062,25 @@ aliased/computed and REST callers remain unqualified; the two dynamic bindings
 are not reclassified as inactive merely because the default mapping is empty.
 The completed privileged read-only scan supersedes a permission-limited attempt
 without changing installed source or permissions.
+
+## MainUI deliverable reconciliation, 2026-11-05
+
+Closed two earlier deliverables only after checking their later implementation,
+immutable packages, selection and browser evidence: summary UI rollout through
+identified MainUI page embedding, and the expiry-safe read-only weather route
+through guarded Weather page migration. All 2,887 summary-package files and
+2,891 weather-package files match their retained manifests. Historical private
+and live all-six-page/two-tablet checks and held-state summary/weather expiry
+proofs remain valid evidence of those releases, not new all-page runs.
+
+Six current fixed GETs confirm all three MainUI definitions still match their
+published migrations. A new Weather browser run passes at both tablet sizes
+with ten dates, matching served bundle/weather IDs, only the shared reader,
+no legacy forecast subscriptions and no mutations. Screenshots were inspected.
+Blocked external icon requests, the existing icon/- 404 and subscription cleanup
+diagnostics are retained; this is not a claim of zero network diagnostics.
+No runtime source/selection, page, Item, service or equipment state changes.
+
+Evidence: `docs/operations/household-state-mainui-task-reconciliation-20261105.md`.
+All compound full-inventory/algorithm/scenario/learning/lifecycle/retirement
+requirements and the two external shade-history bindings remain open.
