@@ -4123,3 +4123,27 @@ No live unit, selector, pointer, Item, service or equipment changes. Combined
 runtime review/approval, corrected compatible rollback, effective installation
 and natural coupled cadence remain open under the existing unchecked lifecycle
 task. Evidence: `docs/operations/household-state-observation-controller-package-20261105.md`.
+
+## Corrected fallback and forward recovery
+
+Ported only the signed observation-discovery fix/tests to the separate baseline
+fallback branch, preserving its computation worker exactly; source `2d156d5`
+passes 125 affected cases. Staged corrected fallback and exact forward-recovery
+packages against the unselected `c4d0b95` forward stage. All three have 619
+sources and the unchanged incumbent model/receipt/configuration/protected maps.
+History counts remain 61/62/63, retaining predecessor stages without deleting
+originals or changing the 63-reference bound.
+
+All 379 distinct fallback cold cases pass with staged production imports and
+complete hash rechecks. The separate literal forward/fallback/recovery probe
+preserves disposable observation originals, clocks and quota accounting. Matching
+role descriptors/schedule removal/restoration reconstruct; all three normal
+admitted family preflights pass under their unchanged child limits.
+
+Preserved missing-dependency/partial-test-store diagnostics, the isolated new
+checkout mode refusal and aggregate closing timeout. Bounded role/history audits
+and final byte/identity checks pass without changing guards or installed state.
+All 65 source differences per role remain explicitly pending runtime review;
+no approval, operational rollback or natural cadence is inferred. The broad
+activation/lifecycle/retirement and full-plan requirements remain open.
+Evidence: `docs/operations/household-state-corrected-fallback-chain-20261105.md`.
