@@ -4004,3 +4004,30 @@ command, update, service/configuration/model/policy/UI selection change occurred
 Loaded host/API eligibility, upstream owners, remaining consumers/roots,
 migration, retirement and every broader gate stay open. See
 `docs/operations/household-state-southoutlet-consumers-20261105.md`.
+
+## Separate feeder receiver inventories
+
+Continued the existing unchecked remaining-binding/consumer task with exact
+legacy and v2-fixture source reviews. UID/hash/Item namespaces, v1/v2 ledgers,
+counter validation, ownership and pulse code remain distinct and unchanged.
+Nullable/captured actuator, counter and ledger receivers retain fixed targets;
+six state reads omitted by the ordinary analyzer are now recorded separately.
+The fixture's name/type declarations do not establish physical isolation or
+permission to pulse, activate or migrate it.
+
+198 method cases pass after ten new before/after cases. All 39 retained sources,
+previous targets/inactive proofs and module/host/loader records are preserved.
+Eight original groups resolve: 148 resolved, 9 source-inactive and 7 unresolved
+of the same 164. Expanded diagnostics retain 8 unresolved and 12 inactive
+records; the six recovered reads are not new original groups. Legacy source
+has 23 potential operations over four targets; fixture source has 16 over four
+accessed targets and a separate String request-event contract.
+
+Six GETs verify both current action/trigger definitions and stable 467-Item
+metadata, independently reproducing the retained review. Recorded capture/
+analysis peak is 60,055,552 bytes with zero memory/task events under unchanged
+admission. Original dirty status/index fingerprints and controller bytes persist.
+No reviewed source, pulse, command, update, migration, service/configuration/
+model/policy/UI selection change occurred. Loaded/runtime/linkage/physical,
+upstream/API/persistence, remaining roots and retirement gates stay open. See
+`docs/operations/household-state-feeder-consumers-20261105.md`.
