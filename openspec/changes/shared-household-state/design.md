@@ -488,6 +488,15 @@ cannot supply missing original clocks. Dated qualification is recorded in
 `docs/operations/household-state-weather-lifetimes-20261106.md`; complete current
 consumer roots, other lifetime contracts and collection authority remain open.
 
+Explicit lifetime assessments can also run in source-pinned batches of at most
+64 eligible originals. A complete policy/catalog/time index and unchanged
+validation sources bind every batch; assembly rejects incomplete coverage and
+rereads original clock bytes before producing the monolithic assessment shape.
+Protected planning can consume the full bundle with matching policy/time, while
+preserving all consumer, unknown-lifetime and authority gates. This private-copy
+audit path does not qualify live mutable inventory, operational latency or
+collection. Evidence: `docs/operations/household-state-lifecycle-segments-20261106.md`.
+
 Large catalogs can be parsed in bounded segments under one literal optimistic
 file/directory and parser-source inventory. Every segment and final assembly
 revalidate this inventory; incomplete namespace coverage and misclassified root

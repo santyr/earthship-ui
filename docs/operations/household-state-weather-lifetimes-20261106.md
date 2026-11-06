@@ -42,14 +42,15 @@ uses the existing dated private snapshot and catalog; it does not claim a live
 consumer-root lease. Its deliberately short demonstration policy is unselected
 and does not represent an approved operational duration.
 
-The first complete real-data attempt is terminal at its explicit 270-second
-guard, before producing a qualified assessment. Its `ACTUAL.log` and unselected
-demonstration policy are retained separately. A second admitted attempt under
-`attempt2/` uses the same frozen source and data, a 512-MiB memory cap and
-900-second outer/840-second internal bounds. It records progress without
-changing the validator. Until that exact process is terminal and its output is
-checked, this document claims no complete real-data lifetime assessment. A
-long-running private audit is not operational collection-latency qualification.
+Both full real-data attempts are terminal without qualified assessments. The
+first reaches its explicit 270-second guard. The second, under `attempt2/`, uses
+the same frozen source and data, a 512-MiB memory cap and 900-second outer bound,
+then reaches its 840-second internal guard. Both progress logs and unselected
+demonstration policies are retained. Elapsed observation alone is not counted as
+completion or operational collection-latency qualification. The successor
+bounded validation/assembly implementation and qualification are tracked in
+`household-state-lifecycle-segments-20261106.md`. Neither failed full attempt
+selects a policy, deletes originals or changes production.
 
 The original source/index fingerprints of the two dirty checkouts match, and
 the frozen parser and selected production source remain clean at their original

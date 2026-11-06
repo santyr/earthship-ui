@@ -4433,3 +4433,26 @@ data qualification is recorded separately in
 `docs/operations/household-state-weather-lifetimes-20261106.md`. This is progress
 within the existing compound retention tasks, not completion of those tasks;
 task totals remain unchanged and no collector or policy is selected.
+
+## Bounded lifetime workers and protected-plan integration
+
+The real 270/840-second weather-lifetime attempts reach their guards without a
+qualified result. Preserve both as terminal diagnostic evidence. Continue the
+existing incomplete retention requirement with exact source/catalog/policy/time
+pinning, at most 64 eligible originals per worker, complete nonoverlapping
+assembly and original-byte/clock revalidation. Integrate complete batches with
+the existing flat and partitioned protected planner; preserve default calls,
+unknown lifetimes and all authority gates. The final affected scope passes 126
+overlapping checks. Cold-source fixture setup failures and actual data results
+are tracked separately in
+`docs/operations/household-state-lifecycle-segments-20261106.md`. This does not
+complete the compound live-root/lifetime/operational collection requirement or
+change task totals. No collector, source runtime or policy is selected.
+
+The corrected frozen-source run passes all 126 checks with all 620 source
+hashes and relative fixture inputs rechecked and zero memory/task limit events.
+The complete dated 1,888-receipt index and first real 16-receipt segment pass;
+the remaining separately admitted batches, full assembly and protected-plan
+execution remain pending. Original source/index fingerprints and current
+natural forecast publication are preserved. These facts extend the same open
+retention tasks; no compound completion or operating authority is inferred.
