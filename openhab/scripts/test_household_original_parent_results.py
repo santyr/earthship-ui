@@ -2,6 +2,7 @@
 from copy import deepcopy
 from datetime import datetime,timedelta,timezone
 from hashlib import sha256
+from pathlib import Path
 import pytest
 from household.codec import canonical,identity
 from household.state_archive_catalog import capture
@@ -117,3 +118,16 @@ def test_paired_thermal_result_is_rebound_without_another_kernel(case,tmp_path):
     assert result['thermal_result_ids_without_preparation_proof']==[]
     assert result['thermal_results'][0]['computed_at']==value['thermal']['computed_at']
     assert result['thermal_results'][0]['preparation_ids']==[object_id]
+
+
+def test_closed_package_can_include_pinned_non_namespace_files(complete):
+    import json
+    path=complete['worker_manifest_path'];manifest=json.loads(path.read_bytes())
+    base=Path(complete['index']['binding']['validator_root']).parent.parent
+    name='docs/operations/weathernext3-capabilities/deployment-policy.json'
+    manifest['sources'][name]=sha256((base/name).read_bytes()).hexdigest();manifest['source_count']+=1
+    raw=canonical(manifest);path.write_bytes(raw);pin=sha256(raw).hexdigest()
+    complete['worker_manifest_sha256']=pin;complete['index']['source_manifest_sha256']=pin;repin(complete['index'],'index_id')
+    for batch in complete['batches']:
+        batch['source_count']=manifest['source_count'];batch['index_id']=complete['index']['index_id'];repin(batch,'batch_id')
+    assert assemble(complete)['complete_preparation_coverage_qualified']

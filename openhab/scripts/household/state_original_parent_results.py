@@ -77,10 +77,29 @@ def _worker(index,path,pin,guard):
         raise ValueError('same closed worker source manifest required')
     root=Path(index['binding']['validator_root']);sources=_sources(guard,root=root)
     actual={'openhab/scripts/'+name:row['bytes_sha256'] for name,row in sources.items()}
-    if manifest['sources']!=actual or manifest['source_count']!=len(sources) or identity(sources)!=index['binding']['validator_sources_id']:
+    package=manifest['sources']
+    if (not isinstance(package,dict) or manifest['source_count']!=len(package) or
+            any(package.get(name)!=pin for name,pin in actual.items()) or
+            identity(sources)!=index['binding']['validator_sources_id']):
         raise ValueError('unchanged complete worker validation sources required')
+    # A closed delivery package also retains policies, Java helpers and fixture
+    # inputs outside the runtime Python namespace. Verify all package bytes;
+    # its count is intentionally distinct from the namespace signature map.
+    base=root.parent.parent;checked={}
+    for name,pin in sorted(package.items()):
+        guard();relative=Path(name)
+        if (not isinstance(name,str) or relative.is_absolute() or '..' in relative.parts or relative.as_posix()!=name or not _pin(pin)):
+            raise ValueError('literal byte-bound worker package source required')
+        path=base/relative
+        if path.resolve()!=path:raise ValueError('literal worker package file required')
+        before_file=signature(path);raw=path.read_bytes()
+        if len(raw)>MAX_FILE or len(raw)!=before_file[5] or signature(path)!=before_file or sha256(raw).hexdigest()!=pin:
+            raise ValueError('unchanged complete worker package bytes required')
+        checked[path]=before_file
     for name,row in sources.items():
         if signature(root/name)!=row['signature']:raise ValueError('worker source changed at closing boundary')
+    for path,before_file in checked.items():
+        if signature(path)!=before_file:raise ValueError('worker package changed at closing boundary')
     return manifest,before
 
 
