@@ -9,15 +9,16 @@ from .codec import canonical,loads,identity
 from .state_fields import DIGEST
 from .state_archive_catalog import snapshot_catalog,revalidate,catalog_rows,MAX_CATALOG_OBJECTS,MAX_FILE
 from .state_archive_scan import _snapshot,_sources,PARSER_ROOT
-from .state_archive_lifecycle import snapshot_policy,_original_assignment,_assessment
+from .state_archive_lifecycle import snapshot_policy,assignment_for_rules,group_rules,_assessment,SCHEMA_V2
 
 INDEX='earthship-household-lifecycle-index/v1'
 SEGMENT='earthship-household-lifecycle-segment/v1'
+SEGMENT_V2='earthship-household-lifecycle-segment/v2'
 MAX_SEGMENT_OBJECTS=64
 
 
 def _eligible(catalog,policy,guard):
-    rules={(r['bucket'],r['schema']):r for r in policy['rules']};found={}
+    rules=group_rules(policy);found={}
     for row in catalog_rows(catalog,guard=guard):
         guard();key=(Path(row['path']).parent.as_posix(),row['schema'])
         if key in rules:found[row['id']]=(row,rules[key])
@@ -60,11 +61,13 @@ def assess_segment(index,*,catalog,start,stop,guard=lambda:None):
             stop-start>MAX_SEGMENT_OBJECTS):raise ValueError('bounded explicit lifecycle segment required')
     catalog=snapshot_catalog(catalog);found=_verify(index,catalog,guard);assignments=[]
     for pin in index['eligible_ids'][start:stop]:
-        guard();row,rule=found[pin];assignments.append(_original_assignment(catalog,row,rule))
+        guard();row,rules=found[pin];assignment=assignment_for_rules(catalog,row,rules)
+        if assignment is not None:assignments.append(assignment)
     _verify(index,catalog,guard)
     value=dict(schema=SEGMENT,index_id=index['index_id'],start=start,stop=stop,assignments=assignments)
+    if index['policy']['schema']==SCHEMA_V2:value.update(schema=SEGMENT_V2,inspected_object_ids=index['eligible_ids'][start:stop])
     value['segment_id']=identity(value)
-    return _snapshot(value,SEGMENT,'segment_id',set('schema segment_id index_id start stop assignments'.split()))
+    return _snapshot(value,value['schema'],'segment_id',set('schema segment_id index_id start stop assignments'.split())|({'inspected_object_ids'} if value['schema']==SEGMENT_V2 else set()))
 
 
 def finish_assessment(index,*,catalog,segments,guard=lambda:None):
@@ -76,11 +79,15 @@ def finish_assessment(index,*,catalog,segments,guard=lambda:None):
     if not isinstance(parts,list) or len(parts)>MAX_CATALOG_OBJECTS:raise ValueError('bounded complete lifecycle segments required')
     checked=[]
     for value in parts:
-        part=_snapshot(value,SEGMENT,'segment_id',set('schema segment_id index_id start stop assignments'.split()))
+        v2=index['policy']['schema']==SCHEMA_V2
+        part=_snapshot(value,SEGMENT_V2 if v2 else SEGMENT,'segment_id',set('schema segment_id index_id start stop assignments'.split())|({'inspected_object_ids'} if v2 else set()))
         if (part['index_id']!=index['index_id'] or type(part['start']) is not int or type(part['stop']) is not int or
                 not 0<=part['start']<part['stop']<=len(index['eligible_ids']) or part['stop']-part['start']>MAX_SEGMENT_OBJECTS or
-                not isinstance(part['assignments'],list) or len(part['assignments'])!=part['stop']-part['start']):
+                not isinstance(part['assignments'],list) or
+                (len(part['assignments'])>part['stop']-part['start'] if v2 else len(part['assignments'])!=part['stop']-part['start'])):
             raise ValueError('complete bounded same-index lifecycle segments required')
+        if v2 and part['inspected_object_ids']!=index['eligible_ids'][part['start']:part['stop']]:
+            raise ValueError('complete original payload inspection required')
         checked.append(part)
     position=0
     for part in sorted(checked,key=lambda p:p['start']):
@@ -89,12 +96,18 @@ def finish_assessment(index,*,catalog,segments,guard=lambda:None):
     if position!=len(index['eligible_ids']):raise ValueError('complete lifecycle segment coverage required')
     found=_verify(index,catalog,guard);assignments=[]
     for part in sorted(checked,key=lambda p:p['start']):
-        for pin,supplied in zip(index['eligible_ids'][part['start']:part['stop']],part['assignments']):
-            guard();row,rule=found[pin]
+        supplied={r['object_id']:r for r in part['assignments'] if isinstance(r,dict) and isinstance(r.get('object_id'),str)}
+        if len(supplied)!=len(part['assignments']):raise ValueError('unique original lifecycle assignments required')
+        for pin in index['eligible_ids'][part['start']:part['stop']]:
+            guard();row,rules=found[pin]
             # Heavy original lineage validation ran under the pinned worker
             # sources. Rebind every assigned clock/deadline to actual bytes.
-            expected=_original_assignment(catalog,row,rule,validate=False)
-            if supplied!=expected:raise ValueError('exact original lifecycle clock assignment required')
-            assignments.append(expected)
+            expected=assignment_for_rules(catalog,row,rules,validate=False)
+            if expected is None:
+                if pin in supplied:raise ValueError('unregistered payload must retain unknown lifetime')
+            else:
+                if supplied.pop(pin,None)!=expected:raise ValueError('exact original lifecycle clock assignment required')
+                assignments.append(expected)
+        if supplied:raise ValueError('all lifecycle assignments must belong to their original segment')
     _verify(index,catalog,guard)
     return _assessment(catalog,index['policy'],index['now'],assignments)

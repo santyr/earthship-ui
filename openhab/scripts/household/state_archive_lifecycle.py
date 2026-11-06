@@ -11,6 +11,7 @@ from .codec import canonical,loads,identity
 from .state_fields import clock
 
 SCHEMA='earthship-household-archive-lifecycle-policy/v1'
+SCHEMA_V2='earthship-household-archive-lifecycle-policy/v2'
 ASSESSMENT='earthship-household-archive-lifecycle-assessment/v1'
 MAX_POLICY_BYTES=8192
 MAX_RETENTION_SECONDS=10*366*24*60*60
@@ -22,22 +23,27 @@ ANCHORS={('objects','earthship-household-state/v1'):'published_at',
 
 
 def snapshot_policy(policy,*,now):
+    from .state_blob_lifecycle import ANCHORS as BLOB_ANCHORS,BLOB_SCHEMA
     at=clock(now);raw=canonical(policy)
     if len(raw)>MAX_POLICY_BYTES:raise ValueError('bounded explicit lifecycle policy required')
     value=loads(raw)
-    if (set(value)!=set('schema policy_id created_at rules'.split()) or value['schema']!=SCHEMA or
+    if (set(value)!=set('schema policy_id created_at rules'.split()) or value['schema'] not in (SCHEMA,SCHEMA_V2) or
             value['policy_id']!=identity({k:v for k,v in value.items() if k!='policy_id'}) or
-            clock(value['created_at'])>at or not isinstance(value['rules'],list) or len(value['rules'])>len(ANCHORS)):
+            clock(value['created_at'])>at or not isinstance(value['rules'],list) or len(value['rules'])>len(ANCHORS)+(len(BLOB_ANCHORS) if value['schema']==SCHEMA_V2 else 0)):
         raise ValueError('closed original lifecycle policy required')
     seen=set()
     for rule in value['rules']:
-        if not isinstance(rule,dict) or set(rule)!=set('bucket schema minimum_retention_seconds'.split()):
+        payload=isinstance(rule,dict) and 'payload_schema' in rule
+        fields=set('bucket schema minimum_retention_seconds'.split())|({'payload_schema'} if payload and value['schema']==SCHEMA_V2 else set())
+        if not isinstance(rule,dict) or set(rule)!=fields:
             raise ValueError('closed registered lifecycle rule required')
         if not isinstance(rule['bucket'],str) or not isinstance(rule['schema'],str):raise ValueError('registered lifecycle rule required')
         key=(rule['bucket'],rule['schema']);seconds=rule['minimum_retention_seconds']
-        if key not in ANCHORS or key in seen or type(seconds) is not int or not 1<=seconds<=MAX_RETENTION_SECONDS:
+        registered=(key==('weather-blobs',BLOB_SCHEMA) and isinstance(rule['payload_schema'],str) and rule['payload_schema'] in BLOB_ANCHORS) if payload else key in ANCHORS
+        unique=(*key,rule.get('payload_schema'))
+        if not registered or unique in seen or type(seconds) is not int or not 1<=seconds<=MAX_RETENTION_SECONDS:
             raise ValueError('unique bounded registered lifecycle rule required')
-        seen.add(key)
+        seen.add(unique)
     return value
 
 
@@ -50,14 +56,28 @@ def assess_lifecycle(catalog,*,policy,now,guard=lambda:None):
     from .state_archive_catalog import snapshot_catalog,revalidate,catalog_rows
     catalog=snapshot_catalog(catalog);policy=snapshot_policy(policy,now=now)
     revalidate(catalog,guard=guard)
-    rules={(r['bucket'],r['schema']):r for r in policy['rules']};assignments=[]
+    rules=group_rules(policy);assignments=[]
     for row in catalog_rows(catalog,guard=guard):
         guard();relative=Path(row['path']);key=(relative.parent.as_posix(),row['schema'])
-        rule=rules.get(key)
-        if rule is None:continue
-        assignments.append(_original_assignment(catalog,row,rule))
+        candidates=rules.get(key)
+        if candidates is None:continue
+        assignment=assignment_for_rules(catalog,row,candidates)
+        if assignment is not None:assignments.append(assignment)
     revalidate(catalog,guard=guard)
     return _assessment(catalog,policy,now,assignments)
+
+
+def group_rules(policy):
+    rules={}
+    for rule in policy['rules']:rules.setdefault((rule['bucket'],rule['schema']),[]).append(rule)
+    return rules
+
+
+def assignment_for_rules(catalog,row,rules,*,validate=True):
+    if 'payload_schema' in rules[0]:
+        from .state_blob_lifecycle import assignment
+        return assignment(catalog,row,rules,validate=validate)
+    return _original_assignment(catalog,row,rules[0],validate=validate)
 
 
 def _original_assignment(catalog,row,rule,*,validate=True):
