@@ -4683,3 +4683,15 @@ native kernel entries. Source, test, actual and live evidence remain separate in
 Complete thermal coverage assembly, durable replay, lifetime-policy integration, live ownership and
 collection/recovery remain open. No compound task is closed or collection,
 deployment, model or equipment authority selected.
+
+## Complete thermal custody assembler source
+
+Implement one bounded assessment combining the complete preparation census and
+independent restoration of unmatched thermal originals. Rebind exact original
+metadata and recheck the full union of original/copy parents, parser sources and
+worker package at the closing boundary. Ten new source cases pass in 51.10
+seconds, peak 192,741,376 bytes under 512 MiB, with zero memory/task limit events.
+No availability, delivery, lifecycle, policy, production or collection authority
+is inferred. Frozen tests, actual complete assembly and durable replay remain
+open in `docs/operations/household-state-complete-thermal-custody-20261106.md`;
+no compound checkbox is closed by this source result.

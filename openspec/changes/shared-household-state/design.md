@@ -954,3 +954,17 @@ contexts and limits. Qualify typed returns only from independently recognized
 Item expressions with supported return shape; retain escape/export/unknown
 caller, mutation, temporal-reference and dynamic-evaluation refusal. Source
 bindings do not grant loaded-runtime, override-write or policy authority.
+
+## Complete dated thermal custody assembly
+
+Reuse the complete preparation assembler's independent derived-payload census,
+worker-package provenance and bounded original-byte reader. Independently
+restore only thermal originals without preparation proofs, preserving that
+unmatched classification, exact clocks/IDs and null original availability.
+Rebind each independent proof to the same original/copy catalog and snapshot;
+then recheck the complete union of parents, sources and worker package before a
+callback-free closing signature boundary. Embed both evidence families in one
+bounded assessment. Complete custody grants no delivery, lifecycle, live
+ownership, policy, production or collection qualification. Frozen/actual
+execution remains separately gated; see the complete-thermal-custody operation
+record for current evidence.
