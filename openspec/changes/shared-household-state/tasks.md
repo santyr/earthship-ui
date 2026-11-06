@@ -4553,3 +4553,16 @@ checkpoint. Full actual assembly/planning remains unproven. See
 `docs/operations/household-state-blob-lifecycle-20261106.md` for immutable evidence
 and precise source/test/actual separation. No compound checkbox is closed and
 no operational policy, collection or equipment authority is selected.
+
+## Actual derived preparation parent custody pilot
+
+Continue the unresolved derived lifetime/custody requirement by validating one
+actual preparation through its complete original parent namespace. The existing
+validator passes with a 36-object declared closure and thirteen actual parent
+reads. Original and copied bytes/signatures, parser hashes, catalog and snapshot
+manifest are checked separately at both boundaries; original signatures are not
+substituted. The admitted run records zero memory/task limit events. No inference,
+lifetime assignment, policy selection or production write occurs. Evidence and
+remaining full-coverage/portable-custody requirements are recorded in
+`docs/operations/household-state-derived-parent-custody-20261106.md`. This scoped
+pilot does not close a compound task or qualify all derived records.
