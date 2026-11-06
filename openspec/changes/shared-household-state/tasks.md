@@ -4286,3 +4286,27 @@ and eleven pending paths. Existing findings keep SOURCE_CORRECTION_REQUIRED;
 remaining native/scientific source review, coherent corrected packaging and all
 operational acceptance remain unchecked. Task totals do not change. Evidence:
 `docs/operations/household-state-archive-source-review-20261105.md`.
+
+## Runtime review: all 65 source differences reviewed
+
+Complete the final nine scientific/feature and eight native lifecycle/training/
+history source reviews. Retain original clocks, proxy/measurement distinctions,
+whole-day chronological comparisons, explicit missing causal/serving evidence,
+exact schedule inheritance, inactive installation, external recovery, bounded
+drain and paired complete history-policy identities. No further correction is
+identified beyond the recorded lifecycle/admission findings.
+
+All 92 new feature/experiment cases and eleven subtests pass. Separately recheck
+the retained 267 corrected lifecycle, 159 history-policy and 119 cold controller
+cases against their actual original source/evidence bindings; do not present
+them as one new corrected-package execution. Recheck all 619 sources in each
+frozen role. Exactly two current forward-runtime files differ: native lifecycle
+and the admission runner. The remaining 617 match.
+
+The finite 65-path source ledger has no pending/partial reviews. Existing frozen
+packages still need both source corrections, coherent descriptors and fresh
+cold qualification, preserving the fallback worker and every original approval
+boundary. Source review is complete; release approval, installation/rollback,
+natural operation and broader plan acceptance remain unchecked. Task totals do
+not change. Evidence:
+`docs/operations/household-state-complete-source-review-20261105.md`.
