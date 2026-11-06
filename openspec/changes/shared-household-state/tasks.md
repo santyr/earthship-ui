@@ -4054,3 +4054,11 @@ The remaining shade-history factory bindings, broader consumers/roots,
 loaded registrations, migration and retirement remain open. Evidence and
 qualification boundaries:
 `docs/operations/household-state-observation-consumers-20261105.md`.
+
+Follow-up root evidence: all eleven installed JavaScript files (42,811 bytes)
+have stable signatures/bytes and match the retained inventory. Explicit
+shade-history factory references occur only in the factory source. External,
+aliased/computed and REST callers remain unqualified; the two dynamic bindings
+are not reclassified as inactive merely because the default mapping is empty.
+The completed privileged read-only scan supersedes a permission-limited attempt
+without changing installed source or permissions.

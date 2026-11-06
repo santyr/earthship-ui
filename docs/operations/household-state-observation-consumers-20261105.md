@@ -70,3 +70,25 @@ Evidence: `artifacts/shared-observation-consumer-review-20261105.local/`.
 Remaining factory bindings, service/API consumers, loaded ownership/eligibility,
 migration, full root coverage and retirement remain open. This source review
 does not close the broad consumer task or the full shared-state plan.
+
+## Follow-up: installed JavaScript root
+
+The two remaining shade-history references take targets from validated external
+mapping rows. The empty prepared mapping prevents the file's own automatic
+registration, but exported callers can provide different rows. No target names
+or inactivity qualification are inferred from that default.
+
+A subsequent bounded, read-only scan covers all eleven regular `*.js` files
+under `/etc/openhab/automation/js`, totaling 42,811 bytes. File lists, full file
+signatures and bytes are rechecked for stability. All eleven hashes match the
+retained file inventory; only `shade-provider-history.js` contains the explicit
+factory/mapping-reader/path/rule-prefix references searched. This lexical
+evidence does not prove absence of aliased, computed, REST or external callers.
+The first unprivileged scan stopped on the installed supervision file's read
+permission; a privileged read-only scan then completed without changing modes,
+ownership or source. No inspected JavaScript was executed.
+
+Evidence: `artifacts/shared-shade-factory-root-review-20261105.local/`.
+`CURRENT_JS_ROOT.private.json` SHA-256:
+`21b357dcfd7c9bd6b640af58267146bd270d1b1e47b7d1fab1cee8ff86c7f8bc`.
+Both dynamic groups and the broader consumer/retirement task remain open.
