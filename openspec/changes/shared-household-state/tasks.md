@@ -4265,3 +4265,24 @@ and 29 pending paths. Existing corrections keep SOURCE_CORRECTION_REQUIRED;
 full review, corrected coherent releases and operational acceptance remain
 unchecked. Task totals do not change. Evidence:
 `docs/operations/household-state-owner-source-review-20261105.md`.
+
+## Runtime review: archive, readers and analytics census
+
+Review eighteen additional exact staged paths: original dependency/historical
+semantics, paged/segmented custody, lifecycle proposals, live reader/owner
+exclusions, separately authorized recoverable collection, database transaction
+drain and complete census/root binding, energy/thermal roots and isolated audits.
+Current protected plans remain ineligible; dated census/snapshot/receipts do not
+grant live collection authority. No additional runtime correction is identified.
+
+All 334 distinct cases pass in five original bounded resource scopes. Keep
+modeled database protocol and disposable filesystem/synthetic-authority evidence
+separate from live server pairing, operational consumer coverage and collection
+approval. Recheck prior owner/observation references and preserve dirty checkouts.
+No runtime source/package/installed state changes or real collection attempt.
+
+The cumulative ledger now has 48 scoped reviews, six partial lifecycle reviews
+and eleven pending paths. Existing findings keep SOURCE_CORRECTION_REQUIRED;
+remaining native/scientific source review, coherent corrected packaging and all
+operational acceptance remain unchecked. Task totals do not change. Evidence:
+`docs/operations/household-state-archive-source-review-20261105.md`.
