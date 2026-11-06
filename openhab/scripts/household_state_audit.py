@@ -15,12 +15,31 @@ def main(argv=None):
     p.add_argument('--retention-catalog',type=Path,help='completed paged catalog for this exact retention store')
     p.add_argument('--shared-score-owner',type=Path)
     p.add_argument('--shared-thermal-config',type=Path)
+    p.add_argument('--shared-weather-census',type=Path)
+    p.add_argument('--shared-weather-census-sha256')
+    p.add_argument('--weather-observation-custody',action='store_true')
+    p.add_argument('--analytics-census',type=Path)
+    p.add_argument('--analytics-census-sha256')
+    p.add_argument('--retention-partition-rows',type=int)
+    p.add_argument('--retention-seconds',type=int)
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
     p.add_argument('--analytics-row-id',type=int,action='append')
     p.add_argument('--retention-report-dir',type=Path)
     p.add_argument('--state-health-store',type=Path)
     p.add_argument('--compare-preceding-state',action='store_true')
     a=p.parse_args(argv);os.umask(0o077)
+    composed_retention=a.weather_observation_custody or any(v is not None for v in (
+        a.shared_weather_census,a.shared_weather_census_sha256,a.analytics_census,a.analytics_census_sha256,a.retention_partition_rows,a.retention_seconds))
+    if composed_retention:
+        if not a.retention_store:p.error('retention options require an explicit retention store')
+        from household.state_retention_audit import validate_options
+        try:
+            validate_options(analytics_census=a.analytics_census,analytics_census_sha256=a.analytics_census_sha256,
+                weather_census=a.shared_weather_census,weather_census_sha256=a.shared_weather_census_sha256,
+                observations=a.weather_observation_custody,partition_rows=a.retention_partition_rows,
+                seconds=60 if a.retention_seconds is None else a.retention_seconds,
+                analytics_snapshot=a.analytics_snapshot,analytics_snapshot_sha256=a.analytics_snapshot_sha256,analytics_row_ids=a.analytics_row_id)
+        except ValueError as error:p.error(str(error))
     if a.state_health_store:
         if any(value for name,value in vars(a).items() if name not in ('state_health_store','compare_preceding_state')):
             p.error('state health inspection is separate from retention/shadow modes')
@@ -40,6 +59,16 @@ def main(argv=None):
     if a.compare_preceding_state:p.error('state health store required for predecessor comparison')
     if a.retention_store:
         if any([a.producer_revision,a.current_selected,a.plan,a.energy,a.component,a.shadow_store]):p.error('retention inspection and shadow assembly are separate modes')
+        if composed_retention:
+            from household.state_retention_audit import run_retention_audit
+            report=run_retention_audit(a.retention_store,catalog_directory=a.retention_catalog,
+                analytics_census=a.analytics_census,analytics_census_sha256=a.analytics_census_sha256,
+                weather_census=a.shared_weather_census,weather_census_sha256=a.shared_weather_census_sha256,
+                observations=a.weather_observation_custody,partition_rows=a.retention_partition_rows,
+                seconds=60 if a.retention_seconds is None else a.retention_seconds,report_directory=a.retention_report_dir,
+                analytics_snapshot=a.analytics_snapshot,analytics_snapshot_sha256=a.analytics_snapshot_sha256,analytics_row_ids=a.analytics_row_id,
+                shared_score_owner=a.shared_score_owner,shared_thermal_config=a.shared_thermal_config)
+            print(canonical(report).decode());return 0
         if bool(a.analytics_snapshot)!=bool(a.analytics_snapshot_sha256) or a.analytics_row_id is not None and a.analytics_snapshot is None:p.error('explicit snapshot and byte pin required for analytics roots')
         if a.analytics_snapshot_sha256 is not None and (len(a.analytics_snapshot_sha256)!=64 or any(c not in '0123456789abcdef' for c in a.analytics_snapshot_sha256)):
             p.error('analytics snapshot byte pin must be a lowercase SHA-256 digest')
