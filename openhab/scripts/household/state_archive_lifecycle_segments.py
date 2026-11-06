@@ -9,7 +9,7 @@ from .codec import canonical,loads,identity
 from .state_fields import DIGEST
 from .state_archive_catalog import snapshot_catalog,revalidate,catalog_rows,MAX_CATALOG_OBJECTS,MAX_FILE
 from .state_archive_scan import _snapshot,_sources,PARSER_ROOT
-from .state_archive_lifecycle import snapshot_policy,assignment_for_rules,group_rules,_assessment,SCHEMA_V2
+from .state_archive_lifecycle import snapshot_policy,assignment_for_rules,group_rules,_assessment,SCHEMA_V2,SCHEMA_V3
 
 INDEX='earthship-household-lifecycle-index/v1'
 SEGMENT='earthship-household-lifecycle-segment/v1'
@@ -34,6 +34,7 @@ def _index(value):
             any(not isinstance(v,str) or not DIGEST.fullmatch(v) for v in ids) or ids!=sorted(set(ids))):
         raise ValueError('complete bounded original lifecycle index required')
     snapshot_policy(value['policy'],now=value['now'])
+    if value['policy']['schema']==SCHEMA_V3:raise ValueError('v3 lifecycle requires complete original custody, not legacy segments')
     return value
 
 
@@ -48,6 +49,7 @@ def _verify(index,catalog,guard):
 
 def begin_assessment(catalog,*,policy,now,guard=lambda:None):
     catalog=snapshot_catalog(catalog);policy=snapshot_policy(policy,now=now)
+    if policy['schema']==SCHEMA_V3:raise ValueError('v3 lifecycle requires complete original custody, not legacy segments')
     sources=_sources(guard);revalidate(catalog,guard=guard)
     value=dict(schema=INDEX,catalog_id=catalog['catalog_id'],policy=policy,now=now,
         eligible_ids=sorted(_eligible(catalog,policy,guard)),parser_root=str(PARSER_ROOT),parser_sources=sources)

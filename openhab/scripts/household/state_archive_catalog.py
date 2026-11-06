@@ -338,7 +338,7 @@ def revalidate(catalog,*,guard=lambda:None):
     return True
 
 
-def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None,lifecycle_segments=None,shared_weather_census=None):
+def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None,lifecycle_segments=None,shared_weather_census=None,derived_custody=None):
     if partition_rows is not None and (type(partition_rows) is not int or not 1<=partition_rows<=4096):
         raise ValueError('bounded explicit catalog partition size required')
     catalog=snapshot_catalog(catalog)
@@ -352,10 +352,17 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
             any(not isinstance(values,list) or len(values)>MAX_OBJECTS or
                 any(not isinstance(v,str) for v in values) for values in consumer_roots.values())):
         raise ValueError('bounded named consumer roots required')
-    lifecycle=None
+    lifecycle=None;close_lifecycle=None
     if lifecycle_policy is not None:
         from .state_archive_lifecycle import snapshot_policy,assess_lifecycle
         lifecycle_policy=snapshot_policy(lifecycle_policy,now=now)
+    if derived_custody is not None and (lifecycle_policy is None or lifecycle_policy['schema']!='earthship-household-archive-lifecycle-policy/v3'):
+        raise ValueError('derived custody requires an explicit v3 lifecycle policy')
+    if derived_custody is not None and lifecycle_segments is not None:
+        raise ValueError('complete derived custody cannot use legacy lifecycle segments')
+    if lifecycle_policy is not None and lifecycle_policy['schema']=='earthship-household-archive-lifecycle-policy/v3':
+        from .state_derived_lifecycle import _request
+        derived_custody=_request(derived_custody)
     if lifecycle_segments is not None:
         raw=canonical(lifecycle_segments)
         if len(raw)>MAX_FILE:raise ValueError('bounded lifecycle segments required')
@@ -368,7 +375,10 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
     rows=[dict(id=r['id'],bytes=r['bytes'],dependencies=r['dependencies'],retain_until=None) for r in catalog_rows(catalog,guard=guard)]
     if lifecycle_policy is not None:
         if lifecycle_segments is None:
-            lifecycle=assess_lifecycle(catalog,policy=lifecycle_policy,now=now,guard=guard)
+            if lifecycle_policy['schema']=='earthship-household-archive-lifecycle-policy/v3':
+                from .state_derived_lifecycle import _prepare_assessment
+                lifecycle,close_lifecycle=_prepare_assessment(catalog,policy=lifecycle_policy,now=now,guard=guard,derived_custody=derived_custody)
+            else:lifecycle=assess_lifecycle(catalog,policy=lifecycle_policy,now=now,guard=guard)
         else:
             from .state_archive_lifecycle_segments import finish_assessment
             lifecycle=finish_assessment(lifecycle_segments['index'],catalog=catalog,segments=lifecycle_segments['segments'],guard=guard)
@@ -413,6 +423,7 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
     if lifecycle is not None:
         result.update(lifecycle_assessment_id=lifecycle['assessment_id'],lifecycle_policy_id=lifecycle['policy_id'],
             lifecycle_policy_operationally_selected=False,lifecycle_qualified=False)
+        if 'derived_custody_assessment_id' in lifecycle:result['derived_custody_assessment_id']=lifecycle['derived_custody_assessment_id']
     if shared_proof is not None:
         from .shared_energy_retention import revalidate as revalidate_scores
         revalidate_scores(shared_proof,catalog=catalog,guard=guard)
@@ -424,6 +435,7 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
     if weather_proof is not None:
         result.update(shared_weather_consumer_proof_id=weather_proof['proof_id'],shared_weather_live_consumer_inventory_qualified=False)
     revalidate(catalog,guard=guard)
+    if close_lifecycle is not None:close_lifecycle()
     result.pop('plan_id');result['plan_id']=identity(result);return result
 
 

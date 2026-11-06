@@ -12,6 +12,8 @@ BLOB_SCHEMA='earthship-weather-original-blob/v1'
 ANCHORS={**{'earthship-frozen-forecast-intake/v'+str(v):'captured_at' for v in (1,2,3)},
          **{'earthship-frozen-cycle-weather-inputs/v'+str(v):'captured_at' for v in (1,2)},
          **{'earthship-forecast-opportunity/v'+str(v):'recorded_at' for v in (1,2)}}
+DERIVED_ANCHORS={**{'earthship-independent-forecast-preparation/v'+str(v):'prepared_at' for v in (1,2,3,4)},
+                 **{'earthship-thermal-result-original/v'+str(v):'computed_at' for v in (1,2)}}
 
 
 def assignment(catalog,row,rules,*,validate):
@@ -24,6 +26,12 @@ def assignment(catalog,row,rules,*,validate):
     payload=_unpack(outer['gzip_base64']);pin=sha256(payload).hexdigest()
     if type(outer['uncompressed_bytes']) is not int or len(payload)!=outer['uncompressed_bytes'] or pin!=outer['bytes_sha256'] or pin!=path.stem:
         raise ValueError('original lifecycle payload bytes differ')
+    return payload_assignment(row,rules,payload,validate=validate)
+
+
+def payload_assignment(row,rules,payload,*,validate):
+    """Existing clock contracts over independently byte-verified payload bytes."""
+    pin=sha256(payload).hexdigest()
     try:value=loads(payload)
     except ValueError:return None
     schema=value.get('schema') if isinstance(value,dict) else None

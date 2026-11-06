@@ -12,6 +12,7 @@ from .state_fields import clock
 
 SCHEMA='earthship-household-archive-lifecycle-policy/v1'
 SCHEMA_V2='earthship-household-archive-lifecycle-policy/v2'
+SCHEMA_V3='earthship-household-archive-lifecycle-policy/v3'
 ASSESSMENT='earthship-household-archive-lifecycle-assessment/v1'
 MAX_POLICY_BYTES=8192
 MAX_RETENTION_SECONDS=10*366*24*60*60
@@ -23,23 +24,24 @@ ANCHORS={('objects','earthship-household-state/v1'):'published_at',
 
 
 def snapshot_policy(policy,*,now):
-    from .state_blob_lifecycle import ANCHORS as BLOB_ANCHORS,BLOB_SCHEMA
+    from .state_blob_lifecycle import ANCHORS as BLOB_ANCHORS,DERIVED_ANCHORS,BLOB_SCHEMA
     at=clock(now);raw=canonical(policy)
     if len(raw)>MAX_POLICY_BYTES:raise ValueError('bounded explicit lifecycle policy required')
     value=loads(raw)
-    if (set(value)!=set('schema policy_id created_at rules'.split()) or value['schema'] not in (SCHEMA,SCHEMA_V2) or
+    blob_anchors={**BLOB_ANCHORS,**(DERIVED_ANCHORS if value.get('schema')==SCHEMA_V3 else {})}
+    if (set(value)!=set('schema policy_id created_at rules'.split()) or value['schema'] not in (SCHEMA,SCHEMA_V2,SCHEMA_V3) or
             value['policy_id']!=identity({k:v for k,v in value.items() if k!='policy_id'}) or
-            clock(value['created_at'])>at or not isinstance(value['rules'],list) or len(value['rules'])>len(ANCHORS)+(len(BLOB_ANCHORS) if value['schema']==SCHEMA_V2 else 0)):
+            clock(value['created_at'])>at or not isinstance(value['rules'],list) or len(value['rules'])>len(ANCHORS)+(len(blob_anchors) if value['schema']!=SCHEMA else 0)):
         raise ValueError('closed original lifecycle policy required')
     seen=set()
     for rule in value['rules']:
         payload=isinstance(rule,dict) and 'payload_schema' in rule
-        fields=set('bucket schema minimum_retention_seconds'.split())|({'payload_schema'} if payload and value['schema']==SCHEMA_V2 else set())
+        fields=set('bucket schema minimum_retention_seconds'.split())|({'payload_schema'} if payload and value['schema'] in (SCHEMA_V2,SCHEMA_V3) else set())
         if not isinstance(rule,dict) or set(rule)!=fields:
             raise ValueError('closed registered lifecycle rule required')
         if not isinstance(rule['bucket'],str) or not isinstance(rule['schema'],str):raise ValueError('registered lifecycle rule required')
         key=(rule['bucket'],rule['schema']);seconds=rule['minimum_retention_seconds']
-        registered=(key==('weather-blobs',BLOB_SCHEMA) and isinstance(rule['payload_schema'],str) and rule['payload_schema'] in BLOB_ANCHORS) if payload else key in ANCHORS
+        registered=(key==('weather-blobs',BLOB_SCHEMA) and isinstance(rule['payload_schema'],str) and rule['payload_schema'] in blob_anchors) if payload else key in ANCHORS
         unique=(*key,rule.get('payload_schema'))
         if not registered or unique in seen or type(seconds) is not int or not 1<=seconds<=MAX_RETENTION_SECONDS:
             raise ValueError('unique bounded registered lifecycle rule required')
@@ -47,7 +49,7 @@ def snapshot_policy(policy,*,now):
     return value
 
 
-def assess_lifecycle(catalog,*,policy,now,guard=lambda:None):
+def assess_lifecycle(catalog,*,policy,now,guard=lambda:None,derived_custody=None):
     """Bind explicit proposed durations to byte-verified original clocks.
 
     This produces assignments, never deletion authority. Other custody buckets
@@ -55,6 +57,10 @@ def assess_lifecycle(catalog,*,policy,now,guard=lambda:None):
     """
     from .state_archive_catalog import snapshot_catalog,revalidate,catalog_rows
     catalog=snapshot_catalog(catalog);policy=snapshot_policy(policy,now=now)
+    if policy['schema']==SCHEMA_V3:
+        from .state_derived_lifecycle import _prepare_assessment
+        return _prepare_assessment(catalog,policy=policy,now=now,derived_custody=derived_custody,guard=guard)[0]
+    if derived_custody is not None:raise ValueError('derived custody requires an explicit v3 lifecycle policy')
     revalidate(catalog,guard=guard)
     rules=group_rules(policy);assignments=[]
     for row in catalog_rows(catalog,guard=guard):
@@ -80,7 +86,7 @@ def assignment_for_rules(catalog,row,rules,*,validate=True):
     return _original_assignment(catalog,row,rules[0],validate=validate)
 
 
-def _original_assignment(catalog,row,rule,*,validate=True):
+def _original_assignment(catalog,row,rule,*,validate=True,read=None,validation_store=None):
     """Read exact original clocks; workers additionally validate full lineage.
 
     Assembly rechecks these same bytes and clocks after source-bound workers
@@ -90,7 +96,7 @@ def _original_assignment(catalog,row,rule,*,validate=True):
     from household_observation import _private_file
     root=Path(catalog['store']);relative=Path(row['path']);key=(relative.parent.as_posix(),row['schema']);path=root/relative
     if signature(path)!=row['signature']:raise ValueError('lifecycle original changed before read')
-    raw,_=_private_file(path,MAX_FILE)
+    raw=_private_file(path,MAX_FILE)[0] if read is None else read(path)
     if signature(path)!=row['signature'] or sha256(raw).hexdigest()!=row['bytes_sha256']:
         raise ValueError('same byte-bound lifecycle original required')
     value=loads(raw)
@@ -104,7 +110,7 @@ def _original_assignment(catalog,row,rule,*,validate=True):
             validate_marker(value)
         else:
             from .shared_weather_emissions import read_shared_weather_emission
-            receipt,_,_=read_shared_weather_emission(root,path.stem)
+            receipt,_,_=read_shared_weather_emission(root if validation_store is None else validation_store,path.stem)
             if canonical(receipt)!=raw:raise ValueError('same original weather confirmation required')
     anchor=ANCHORS[key];original_at=value[anchor]
     try:until=(clock(original_at)+timedelta(seconds=rule['minimum_retention_seconds'])).isoformat()

@@ -4739,3 +4739,18 @@ Retain prior pre-execution admission deferrals. See
 Derived lifetime-policy integration, complete live ownership, portable recovery,
 collection/recovery and all remaining compound S00–S22 gates remain open.
 No compound checkbox is closed by dated custody qualification.
+
+## Derived original-clock lifecycle integration source
+
+Implement explicit v3 preparation/thermal generation-clock minimum proposals
+after complete dated custody, mixed existing/derived rule validation, original
+weather receipt reads, full parent/source/worker closing checks and integration
+with the dependency-aware planner. Recheck the original namespace after outer
+graph callbacks. Preserve v1/v2 contracts and refuse legacy segments as a
+substitute for complete v3 custody. Sixteen new cases pass in 46.22 seconds,
+peak 141,111,296 bytes under 256 MiB; 121 existing lifecycle/retention cases pass
+in 41.77 seconds, peak 159,641,600 bytes. Both have zero limit events and source
+hashes rechecked. Retain the first assertion-message mismatch separately.
+Frozen execution, full dated-catalog assessment/plan, policy selection, complete
+live ownership and collection/recovery remain open; see
+`docs/operations/household-state-derived-lifecycle-20261106.md`.

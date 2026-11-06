@@ -978,3 +978,18 @@ including nested preparation and independent proofs and source bindings. Recheck
 the private assessment signature after assembly. Refuse altered provenance,
 clocks, coverage or authority even when metadata is resealed. Replay returns the
 original assessment without renewal, inferred availability or lifecycle authority.
+
+## Derived generation-clock retention proposals
+
+Use explicit policy v3 for schema-specific original preparation/thermal generation
+clocks, preserving v1/v2 contracts. Require complete original/copy custody before
+projecting any derived minimum; independently rebind each assignment to actual
+payload bytes and the validated original clock. A minimum from `prepared_at` or
+`computed_at` does not establish availability or delivery. Reuse existing domain
+validators for other registered payloads and original-namespace weather receipt
+reads. Keep private-copy cache handling distinct from original byte checks.
+Detach the v3 custody request before callbacks and recheck original/copy parents,
+source namespaces and the worker package at the outer planner boundary. Unknown
+lifetimes and transitive consumer/rollback/scoring protection survive. Legacy
+segments cannot substitute for complete v3 custody. Policy selection, live
+ownership, collection/recovery and full-plan qualification remain separate.
