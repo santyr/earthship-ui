@@ -4769,3 +4769,14 @@ timeout into success. Preserve the failure and fresh live observation. A separat
 1,500-second internal / 1,560-second scope retry uses the same memory/headroom
 guards and read-only progress counters, informed by the prior 93-segment total
 of 2,152.42 seconds. Its actual qualification remains open.
+
+## Current quota guidance correction
+
+Recheck the selected component worker's actual quota flag (4,294,967,296 bytes)
+and compare its storage/worker source bytes with preserved production `c03a180`.
+Correct the canonical operations guide's obsolete 2-GiB statement, retaining the
+2026-11-03 snapshot as historical evidence. Document the 32,768 aggregate and
+unchanged 16,384 directory/local-graph bounds without changing any runtime quota,
+service or resource setting. Private flag/source readbacks are retained under
+`artifacts/shared-derived-lifecycle-20261106.local/`; this partial baseline
+correction does not complete owner/consumer inventory or S00.

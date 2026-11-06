@@ -99,9 +99,12 @@ the 72-hour storage extension and H01–H05 comparative experiments are not deli
 by the initial shared-state slice. Their absence is recorded as remaining work,
 not as a passing test or a hardware prerequisite for all development.
 
-State retention defaults to 16 MiB and 16,384 objects per store, with no automatic
-pruning. The existing worker accepts `--shared-state-max-bytes` up to 2 GiB;
-both partial and complete issues use the same budget. Publication also preserves
+The worker's default byte budget remains 16 MiB, with no automatic pruning.
+The selected component worker configuration verified on 2026-11-06 uses
+`--shared-state-max-bytes 4294967296` (4 GiB), the supported ceiling. The serving
+archive has a 32,768-object aggregate bound; per-directory and local graph/planner
+bounds remain 16,384. Larger inventories require explicit bounded partitions.
+Both partial and complete issues use the same byte budget. Publication preserves
 32 MiB of free disk plus space for the immutable object and current pointer.
 It refuses optional writes rather than deleting originals or disturbing legacy
 publication. The original estimate of about 28 days counted only two state
@@ -109,9 +112,17 @@ objects per five-minute issue; it does not size the complete archive. Weather,
 advice, confirmation and forecast-opportunity originals also consume capacity.
 A metadata-only live snapshot at 2026-11-03 20:39:42 UTC measured 7,010 files and
 1,000,295,277 bytes across the shared store, including 1,644 state objects. The
-selected capture/publication configuration allows 2 GiB. This snapshot was not
+then-selected capture/publication configuration allowed 2 GiB. This snapshot was not
 atomic and establishes neither complete custody nor a collection decision;
 its evidence is `artifacts/shared-capture-reuse-rollout-20261103.local/ARCHIVE_CAPACITY_SNAPSHOT.json`.
+
+The current limit readback is retained in
+`artifacts/shared-derived-lifecycle-20261106.local/LIVE_RUNTIME_LIMIT_FLAGS.private.json`
+and `LIVE_RUNTIME_LIMIT_SOURCES.private.json`. The latter compares the selected
+stage's storage/worker bytes with preserved source `c03a180`. This documentation
+correction changes no quota, service or configuration. Parent service limits do
+not establish a child job's admitted cap; existing shared resource admission
+continues to apply.
 
 This is a finite evidence budget, not indefinite retention. The current catalog
 retains unknown lifecycles and follows predecessor links; a successful catalog
