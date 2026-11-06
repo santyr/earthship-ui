@@ -4695,3 +4695,10 @@ No availability, delivery, lifecycle, policy, production or collection authority
 is inferred. Frozen tests, actual complete assembly and durable replay remain
 open in `docs/operations/household-state-complete-thermal-custody-20261106.md`;
 no compound checkbox is closed by this source result.
+
+The complete thermal custody source at `761709e` is frozen as 631 files. All
+ten new cases repeat successfully from that namespace, and nineteen affected
+preparation-assembler regressions pass separately. Both frozen runs have zero
+limit events under 512 MiB; peaks are 194,150,400 and 165,531,648 bytes. Preserve
+source, frozen verification and actual assembly as separate qualification scopes.
+The actual combined assessment is still pending normal resource admission.

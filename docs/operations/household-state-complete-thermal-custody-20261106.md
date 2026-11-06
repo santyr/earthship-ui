@@ -42,3 +42,16 @@ retained under
 actual combined 411-preparation / 375-thermal assembly, durable replay and
 lifetime-policy integration remain unqualified until their own evidence exists.
 No broad OpenSpec task is closed by source implementation alone.
+
+## Frozen verification
+
+Commit `761709e56bdd2cd48bbd165fcc14bf1014f9b366` is frozen in the private
+`closed/sources` namespace: 631 files, comprising 613 runtime Python files and
+eighteen auxiliary files. All ten new cases pass again in 47.32 seconds, peak
+194,150,400 bytes under 512 MiB. All nineteen affected preparation-assembler
+regressions pass in a separate process in 70.46 seconds, peak 165,531,648 bytes.
+Both runs report zero memory/task limit events and recheck all closed source and
+fixture hashes. Critical production imports resolve to the frozen namespace.
+These runs qualify software behavior only. The ten repeated cases do not count
+as twenty distinct tests. Actual complete thermal coverage remains open until
+the combined assessment succeeds with its own resource and provenance evidence.
