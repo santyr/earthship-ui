@@ -1,5 +1,17 @@
 # Design
 
+## Independent thermal-result validation
+
+For retained thermal outputs without a preparation proof, reconstruct only the
+validation context from pinned original input/output bytes. Require exact
+capture/result identities and reuse the existing native/common-weather domain
+validators and result serializer. Keep original source signatures and declared
+parent-read boundaries. Recheck both namespaces and source closure at completion.
+Never synthesize a thermal retention/handoff receipt or rerun a numerical kernel.
+Qualify original computation clocks separately from unknown availability and
+delivery. Individual proofs establish neither complete thermal coverage nor a
+lifetime, current ownership, collection or production selection.
+
 ## Explicit bounded original hashing
 
 For complete-corpus closing byte checks, permit an explicit streaming

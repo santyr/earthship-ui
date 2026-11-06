@@ -559,6 +559,20 @@ THERMAL_PREPARATION_SCHEMA_V4='earthship-independent-thermal-preparation/v4'
 THERMAL_PREPARATION_FIELDS=set('schema inputs_id input_snapshot_id source_receipt_sha256 execution_runtime capture computed_at automatic_actuation thermal_id'.split())
 
 
+def original_thermal_origin_binding(frozen):
+    """Derive the original query binding from retained inputs, without new reads."""
+    if type(frozen) is not FrozenThermalInputs:raise ValueError('original frozen thermal inputs required')
+    data=frozen.to_dict();proof=data['inputs']['origin_temperatures']
+    from thermal_model.installed_shade_raw_score_sources import ORIGIN_SCHEMA
+    binding=dict(schema=ORIGIN_SCHEMA.removesuffix('/v1')+'/v2',origin_temperatures_sha256=sha256(canonical(proof)).hexdigest(),
+        issue_at=clock(data['issue']).isoformat(),assessed_at=clock(proof['assessed_at']).isoformat(),query_sources=data['inputs']['native_source_paths'],release_authority=False)
+    if data['source_profile']=='segmented-v1':
+        from weather_temperature_segmented_binding import SCHEMA as binding_schema
+        path=data['inputs']['native_source_paths']['air'];raw=frozen.original_sources()[path];manifest=loads(raw)
+        binding.update(schema=binding_schema,source_manifest_sha256=sha256(raw).hexdigest(),context_sha256=manifest['context_sha256'])
+    return binding
+
+
 def validate_thermal_preparation(value,frozen,*,weather=None):
     """Structural/original binding only; operational restore never infers."""
     try:
@@ -616,13 +630,7 @@ def _validate_thermal_preparation(value,frozen,*,weather=None):
             (not common_weather and capture.get('weather_conditioning')!=data['weather_conditioning'])):
         raise ValueError('original thermal numerical inputs differ')
     proof=data['inputs']['origin_temperatures']
-    from thermal_model.installed_shade_raw_score_sources import ORIGIN_SCHEMA
-    binding=dict(schema=ORIGIN_SCHEMA.removesuffix('/v1')+'/v2',origin_temperatures_sha256=sha256(canonical(proof)).hexdigest(),
-        issue_at=issue.isoformat(),assessed_at=clock(proof['assessed_at']).isoformat(),query_sources=data['inputs']['native_source_paths'],release_authority=False)
-    if segmented:
-        from weather_temperature_segmented_binding import SCHEMA as binding_schema
-        path=data['inputs']['native_source_paths']['air'];raw=frozen.original_sources()[path];manifest=loads(raw)
-        binding.update(schema=binding_schema,source_manifest_sha256=sha256(raw).hexdigest(),context_sha256=manifest['context_sha256'])
+    binding=original_thermal_origin_binding(frozen)
     if capture['native_origin_binding']!=binding:raise ValueError('original thermal query binding differs')
     output=capture['output'];candidate=capture['candidate'];profile=fit_profile(candidate['fit'])
     fields=set('schema status generated_at artifact_sha256 runtime_sha256 model_rule geometry_series_sha256 horizon_hours initial origin_actions trajectory confidence prediction_intervals advice graduated automatic_actuation'.split())

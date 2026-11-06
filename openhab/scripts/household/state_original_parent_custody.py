@@ -115,6 +115,64 @@ class OriginalParentCustody:
             if signature(path)!=row['signature'] or sha256(raw).hexdigest()!=row['bytes_sha256']:
                 raise ValueError('copied parent bytes changed')
 
+    def _blob_payload(self,name,names):
+        if name not in names or name not in self.rows or Path(name).parent.as_posix()!='weather-blobs':
+            raise ValueError('declared original blob parent required')
+        row=self.rows[name];path=self.copied/name
+        if signature(path)!=row['signature']:raise ValueError('copied blob parent changed')
+        raw=_read_copy(path);outer=loads(raw)
+        if (signature(path)!=row['signature'] or sha256(raw).hexdigest()!=row['bytes_sha256'] or canonical(outer)!=raw or
+                set(outer)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()) or outer['schema']!='earthship-weather-original-blob/v1'):
+            raise ValueError('same canonical original blob parent required')
+        payload=_unpack(outer['gzip_base64']);pin=sha256(payload).hexdigest()
+        if type(outer['uncompressed_bytes']) is not int or outer['uncompressed_bytes']!=len(payload) or outer['bytes_sha256']!=pin or Path(name).stem!=pin:
+            raise ValueError('same original blob payload bytes required')
+        return payload
+
+    def validate_thermal_result(self,object_id):
+        """Validate an independent retained result without inventing a handoff."""
+        try:return self._validate_thermal_result(object_id)
+        except (KeyError,TypeError,AttributeError,IndexError) as error:
+            raise ValueError('malformed original thermal result custody') from error
+
+    def _validate_thermal_result(self,object_id):
+        from . import weather_originals as storage
+        from .thermal_inputs import FrozenThermalInputs
+        from .thermal_result_originals import restore_thermal_result_original,SCHEMAS as THERMAL_SCHEMAS
+        names=self._closure(object_id);name=self.ids[object_id]
+        self._check_bytes(names,original_hash_mode='rwf_dontcache/v1')
+        value=loads(self._blob_payload(name,names))
+        if value.get('schema') not in THERMAL_SCHEMAS:raise ValueError('registered original thermal result required')
+        capsule=self._blob_payload('weather-blobs/'+value['input_capsule_sha256']+'.json',names);data=loads(capsule)
+        buffers=tuple((path,self._blob_payload('weather-blobs/'+entry['bytes_sha256']+'.json',names))
+            for path,entry in sorted(data['native_sources'].items()))
+        frozen=FrozenThermalInputs(capsule,buffers);opened=set()
+        def checked(path):
+            self.guard()
+            if not path.is_absolute() or path.resolve()!=path or not path.is_relative_to(self.live):
+                raise ValueError('literal original thermal parent read required')
+            relative=path.relative_to(self.live).as_posix()
+            if relative not in names or signature(path)!=self.originals[relative]['signature']:
+                raise ValueError('original thermal read outside declared unchanged parent closure')
+            opened.add(relative)
+        with storage.original_read_guard(checked),storage.retained_input_reads():
+            weather=None if value['schema']=='earthship-thermal-result-original/v1' else storage.read_weather_inputs(self.live,value['weather_input_retention'])
+            restored=restore_thermal_result_original(value,frozen=frozen,weather=weather)
+        self._check_bytes(names,original_hash_mode='rwf_dontcache/v1');self._verify();self._terminal(names)
+        result=dict(schema='earthship-thermal-result-parent-custody/v1',binding_id=self.binding['binding_id'],
+            catalog_id=self.catalog['catalog_id'],snapshot_id=self.snapshot_id,object_id=object_id,
+            original_bytes_sha256=self.rows[name]['bytes_sha256'],payload_schema=value['schema'],payload_bytes_sha256=Path(name).stem,
+            thermal_id=restored['thermal_id'],capture_sha256=restored['capture']['capture_sha256'],
+            issued_at=value['issued_at'],computed_at=value['computed_at'],original_input_captured_at=data['captured_at'],
+            input_capsule_sha256=value['input_capsule_sha256'],parent_object_ids=sorted(self.rows[n]['id'] for n in names),
+            original_read_paths=sorted(opened),original_hash_mode='rwf_dontcache/v1',original_clock_qualified=True,
+            original_signatures_substituted=False,numerical_inference_executed=False,retention_receipt_synthesized=False,
+            original_result_available_at=None,original_result_availability_qualified=False,
+            publication_or_delivery_qualified=False,complete_thermal_coverage_qualified=False,lifecycle_assigned=False,
+            production_modified=False,collection_authorized=False,automatic_actuation=False)
+        result['proof_id']=identity(result)
+        return result
+
     def validate_preparation(self,object_id):
         from . import weather_originals as storage
         from .forecast_originals import read_preparation_original
