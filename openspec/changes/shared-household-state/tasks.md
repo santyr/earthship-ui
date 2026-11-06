@@ -4671,6 +4671,15 @@ does not change global or production limits. The explicit bounded reader at
 Exact custody data agrees with the buffered result, preserving five unmatched
 thermal records. Retain first-stage collection failure and both prior resource
 failures separately; see `docs/operations/household-state-original-hash-reader-20261106.md`.
-Uncovered thermal records, durable replay, lifetime-policy integration, live ownership and
+The five unmatched thermal records subsequently pass independent restoration and
+original/copy parent validation at `e87d651`, preserving null result availability
+and refusing delivery/receipt synthesis. All 57 source cases and the same 57
+closed cases pass; closed execution is split into two complete, disjoint groups
+after an audit-only combined-run OOM. Retain that failure and the first partition
+runner failure. Actual five-record validation takes 59.25 seconds, peaks at
+239,546,368 bytes under 512 MiB, records zero limit events and zero monitored
+native kernel entries. Source, test, actual and live evidence remain separate in
+`docs/operations/household-state-independent-thermal-custody-20261106.md`.
+Complete thermal coverage assembly, durable replay, lifetime-policy integration, live ownership and
 collection/recovery remain open. No compound task is closed or collection,
 deployment, model or equipment authority selected.

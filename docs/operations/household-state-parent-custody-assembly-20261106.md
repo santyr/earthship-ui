@@ -154,7 +154,10 @@ gate while retaining both failed attempts and the larger-preference rejection.
 See [Bounded original hash reader](household-state-original-hash-reader-20261106.md)
 for frozen source, qualification pins and fresh natural publication evidence.
 
-Independent custody for the uncovered thermal originals,
+The five unmatched thermal originals subsequently receive independent
+source-bound custody proofs without synthesizing handoff or availability.
+See [Independent thermal-result custody](household-state-independent-thermal-custody-20261106.md).
+Complete thermal coverage assembly and closing checks,
 durable replay/integration with explicit lifetime policy, complete consumer and
 ownership coverage, portable custody and collection/recovery remain required.
 No production source, timer, model or equipment selection is performed by this
