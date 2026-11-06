@@ -47,23 +47,35 @@ def assess_lifecycle(catalog,*,policy,now,guard=lambda:None):
     This produces assignments, never deletion authority. Other custody buckets
     cannot inherit these rules through similarly named fields or timestamps.
     """
-    from .state_archive_catalog import snapshot_catalog,revalidate,signature,MAX_FILE,catalog_rows
-    from household_observation import _private_file
+    from .state_archive_catalog import snapshot_catalog,revalidate,catalog_rows
     catalog=snapshot_catalog(catalog);policy=snapshot_policy(policy,now=now)
     revalidate(catalog,guard=guard)
     rules={(r['bucket'],r['schema']):r for r in policy['rules']};assignments=[]
-    root=Path(catalog['store'])
     for row in catalog_rows(catalog,guard=guard):
         guard();relative=Path(row['path']);key=(relative.parent.as_posix(),row['schema'])
         rule=rules.get(key)
         if rule is None:continue
-        path=root/relative
-        if signature(path)!=row['signature']:raise ValueError('lifecycle original changed before read')
-        raw,_=_private_file(path,MAX_FILE)
-        if signature(path)!=row['signature'] or sha256(raw).hexdigest()!=row['bytes_sha256']:
-            raise ValueError('same byte-bound lifecycle original required')
-        value=loads(raw)
-        if canonical(value)!=raw or value['schema']!=row['schema']:raise ValueError('canonical registered lifecycle original required')
+        assignments.append(_original_assignment(catalog,row,rule))
+    revalidate(catalog,guard=guard)
+    return _assessment(catalog,policy,now,assignments)
+
+
+def _original_assignment(catalog,row,rule,*,validate=True):
+    """Read exact original clocks; workers additionally validate full lineage.
+
+    Assembly rechecks these same bytes and clocks after source-bound workers
+    have validated every eligible original. It never accepts a supplied clock.
+    """
+    from .state_archive_catalog import signature,MAX_FILE
+    from household_observation import _private_file
+    root=Path(catalog['store']);relative=Path(row['path']);key=(relative.parent.as_posix(),row['schema']);path=root/relative
+    if signature(path)!=row['signature']:raise ValueError('lifecycle original changed before read')
+    raw,_=_private_file(path,MAX_FILE)
+    if signature(path)!=row['signature'] or sha256(raw).hexdigest()!=row['bytes_sha256']:
+        raise ValueError('same byte-bound lifecycle original required')
+    value=loads(raw)
+    if canonical(value)!=raw or value['schema']!=row['schema']:raise ValueError('canonical registered lifecycle original required')
+    if validate:
         if key[0]=='objects':
             from .state_contracts import validate_household_state
             validate_household_state(value,now=value['published_at'])
@@ -74,12 +86,15 @@ def assess_lifecycle(catalog,*,policy,now,guard=lambda:None):
             from .shared_weather_emissions import read_shared_weather_emission
             receipt,_,_=read_shared_weather_emission(root,path.stem)
             if canonical(receipt)!=raw:raise ValueError('same original weather confirmation required')
-        anchor=ANCHORS[key];original_at=value[anchor]
-        try:until=(clock(original_at)+timedelta(seconds=rule['minimum_retention_seconds'])).isoformat()
-        except OverflowError:raise ValueError('representable original lifecycle deadline required') from None
-        assignments.append(dict(object_id=row['id'],original_bytes_sha256=row['bytes_sha256'],rule_id=identity(rule),
-            anchor_field=anchor,anchor_at=original_at,retain_until=until))
-    revalidate(catalog,guard=guard)
+    anchor=ANCHORS[key];original_at=value[anchor]
+    try:until=(clock(original_at)+timedelta(seconds=rule['minimum_retention_seconds'])).isoformat()
+    except OverflowError:raise ValueError('representable original lifecycle deadline required') from None
+    return dict(object_id=row['id'],original_bytes_sha256=row['bytes_sha256'],rule_id=identity(rule),
+        anchor_field=anchor,anchor_at=original_at,retain_until=until)
+
+
+def _assessment(catalog,policy,now,assignments):
+    from .state_archive_catalog import MAX_FILE
     result=dict(schema=ASSESSMENT,catalog_id=catalog['catalog_id'],policy_id=policy['policy_id'],assessed_at=now,
         assignments=sorted(assignments,key=lambda r:r['object_id']),unknown_lifecycle_objects=len(catalog['objects'])-len(assignments),
         policy_operationally_selected=False,live_consumer_inventory_qualified=False,lifecycle_qualified=False,

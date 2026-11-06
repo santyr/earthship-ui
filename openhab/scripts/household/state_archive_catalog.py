@@ -338,7 +338,7 @@ def revalidate(catalog,*,guard=lambda:None):
     return True
 
 
-def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None):
+def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None,lifecycle_segments=None):
     if partition_rows is not None and (type(partition_rows) is not int or not 1<=partition_rows<=4096):
         raise ValueError('bounded explicit catalog partition size required')
     catalog=snapshot_catalog(catalog)
@@ -351,11 +351,22 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
     if lifecycle_policy is not None:
         from .state_archive_lifecycle import snapshot_policy,assess_lifecycle
         lifecycle_policy=snapshot_policy(lifecycle_policy,now=now)
+    if lifecycle_segments is not None:
+        raw=canonical(lifecycle_segments)
+        if len(raw)>MAX_FILE:raise ValueError('bounded lifecycle segments required')
+        lifecycle_segments=loads(raw)
+        if (lifecycle_policy is None or not isinstance(lifecycle_segments,dict) or set(lifecycle_segments)!={'index','segments'} or
+                not isinstance(lifecycle_segments['index'],dict) or lifecycle_segments['index'].get('policy')!=lifecycle_policy or
+                lifecycle_segments['index'].get('now')!=now):raise ValueError('same explicit lifecycle policy and assessment time required')
     revalidate(catalog,guard=guard)
     # No publication expiry is silently promoted into an evidence-retention TTL.
     rows=[dict(id=r['id'],bytes=r['bytes'],dependencies=r['dependencies'],retain_until=None) for r in catalog_rows(catalog,guard=guard)]
     if lifecycle_policy is not None:
-        lifecycle=assess_lifecycle(catalog,policy=lifecycle_policy,now=now,guard=guard)
+        if lifecycle_segments is None:
+            lifecycle=assess_lifecycle(catalog,policy=lifecycle_policy,now=now,guard=guard)
+        else:
+            from .state_archive_lifecycle_segments import finish_assessment
+            lifecycle=finish_assessment(lifecycle_segments['index'],catalog=catalog,segments=lifecycle_segments['segments'],guard=guard)
         deadlines={r['object_id']:r['retain_until'] for r in lifecycle['assignments']}
         for row in rows:row['retain_until']=deadlines.get(row['id'])
     # Whole-root custody requires both original bytes and their retained marker.
