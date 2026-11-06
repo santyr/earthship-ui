@@ -22,6 +22,12 @@ effective-definition checks, with closing manifest/file identity rechecks.
 Repeat this proof after admitted preflight and before any timer pause. Running
 owned workers still use the original separate bounded drain.
 
+Before a new family is recorded, recovery uses that same original-definition
+proof before closing a preparing attempt or resuming the old schedule, and
+again after acquiring the serving lock before timer restarts. A late effective
+service change requires reconciliation. Completed handoffs keep their existing
+admitted effective-family verification and all original ownership checks.
+
 ## Complete frozen retention-policy snapshots
 
 Recognize reviewed historical dependency semantics only through an exact pair

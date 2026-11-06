@@ -4185,3 +4185,20 @@ actual relevant AST/source identities; retain SOURCE_CORRECTION_REQUIRED.
 Full runtime review, corrected coherent packaging and operational acceptance
 remain unchecked. Evidence:
 `docs/operations/household-state-initial-observation-review-20261105.md`.
+
+## Runtime review: original definitions during recovery
+
+Reproduce sixteen pre-handoff recovery failures for changed original effective
+service commands/CPU limits, cached services in an absent namespace, and changes
+at serving-lock acquisition. Reuse the unchanged initial-definition proof before
+closing/restoring the original state and immediately before timer restarts.
+Preserve completed handoffs' admitted effective verification and all existing
+source, target, domain, dependency and timer-epoch checks.
+
+All 267 distinct affected restoration/initial/unmanaged/observation, native
+reservation/manager/capture and installation/source/handoff cases pass. No live
+recovery or manager mutation is attempted. Bind the finding to the exact
+original recovery AST/source in all three staged roles; preserve immutable
+packages and SOURCE_CORRECTION_REQUIRED. Full runtime review, coherent corrected
+packaging and operational acceptance remain unchecked. Evidence:
+`docs/operations/household-state-observation-restore-review-20261105.md`.

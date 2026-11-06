@@ -753,6 +753,8 @@ def recover(directory):
         current=_current_request(directory/'request.json',data)
         _unmanaged_observations(root,data)
         _verify_observation_bindings(record,current)
+        if record.get('new_family') is None:
+            _initial_observations(root,data)
         verify_sources(data)
         if verify_manager_domain(data)!=record['manager_binding']:raise ValueError('external manager identity changed')
         if data['source_sha256']!=sha256(Path(__file__).read_bytes()).hexdigest():raise ValueError('recovery source changed')
@@ -792,6 +794,10 @@ def recover(directory):
             elif family!=record['old_family']:raise ValueError('unknown pre-handoff family')
             if any(not _owned_pause(record,unit,_timer(unit)) for unit in record['paused']):
                 raise ValueError('timer ownership changed during recovery verification')
+            if record['new_family'] is None:
+                # The old family has no admitted post-install verification.
+                # Recheck its original definitions after acquiring the lock.
+                _initial_observations(root,data)
             for unit,paused in record['paused'].items():
                 if not _owned_pause(record,unit,_timer(unit)):raise ValueError('timer ownership changed during recovery')
                 if (record['original'][unit]['ActiveState']=='active' and
