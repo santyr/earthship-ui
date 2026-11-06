@@ -505,6 +505,15 @@ detached census only at or after its capture time. Numerical score replay,
 external observation custody, complete live root/session coverage and collection
 authority remain separate. See `docs/operations/household-state-weather-consumers-20261106.md`.
 
+A separate weather-measurement custody artifact binds the dated retained-score
+observations to exact original observer files and replays their measurement
+arithmetic. Explicit score-to-measurement edges preserve shared physical nodes,
+original clocks and unknown lifetimes through the existing partition planner.
+Missing/changed originals or altered bindings/roots refuse. This is referenced
+measurement custody, not complete live ownership, numerical forecast replay or
+collection authority. See
+`docs/operations/household-state-weather-observation-custody-20261106.md`.
+
 Large catalogs can be parsed in bounded segments under one literal optimistic
 file/directory and parser-source inventory. Every segment and final assembly
 revalidate this inventory; incomplete namespace coverage and misclassified root

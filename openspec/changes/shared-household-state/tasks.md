@@ -4491,3 +4491,25 @@ the exact proof from five bounded partitions. Source/index preservation and
 current natural forecast publication pass separately. External observation
 custody, complete live root/session coverage, other lifetimes and all remaining
 operational/full-plan requirements stay open; task totals remain unchanged.
+
+## Retained weather measurement originals
+
+Continue the existing incomplete cross-domain root/custody requirement with
+exact observation-key/file binding and original measurement replay for retained
+shared-weather scores. Explicit virtual score groups depend on the original
+physical file; deduplicate shared files and preserve unknown lifetimes, roots,
+original clock/header identity and every false collection/live/global flag.
+The affected source scope and frozen 622-source scope each pass 52 checks; a
+separate hourly-wind source/cold case preserves unit/window and unsupported
+measurement-health semantics. The earlier missing-interface red is retained.
+
+All 55 claims in the unchanged dated census bind to fourteen originals (thirteen
+temperature, one wind) and a 69-node protected graph with zero candidates.
+Private-copy-only measurement replay reproduces original headers/clocks and
+identical plan bytes. Source hashes, original sources/indexes, scope resource
+events and continuing natural publication are checked separately. No original,
+policy or service is modified. Record the complete proof and remaining gates in
+`docs/operations/household-state-weather-observation-custody-20261106.md`.
+Pending/other-domain roots, complete live/environment ownership, other lifetime
+contracts, operational collection/recovery and all original full-plan tasks
+remain open. This scoped continuation does not change compound task totals.

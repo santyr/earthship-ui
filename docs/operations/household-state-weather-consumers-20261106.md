@@ -118,3 +118,9 @@ rollout and the remaining revision-4 acceptance gates remain open. Continue
 preserving original sources/indexes and ordinary production publication. No
 production service/source/policy is selected and no originals or database rows
 are deleted.
+
+The separate successor measurement artifact binds all 55 score claims in this
+dated census to fourteen exact original files and qualifies private-copy
+measurement replay. See `household-state-weather-observation-custody-20261106.md`.
+The earlier consumer proof's false external-custody flag and sealed bytes remain
+unchanged; the successor does not establish complete live/global ownership.
