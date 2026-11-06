@@ -4664,7 +4664,13 @@ thermal records without preparation proofs. Both complete assessments hit their
 admitted memory caps and remain resource-unqualified; their logical success does
 not close the resource gate. Retain both attempts, private-copy cache release and
 the automatic review rejection of a larger preference. A safer 1-GiB preference
-does not change global or production limits. Resource-qualified complete actual
-assessment, uncovered thermal records, durable replay, lifetime-policy integration, live ownership and
+does not change global or production limits. The explicit bounded reader at
+`6821749` subsequently qualifies the complete actual assessment:
+52 source / 52 cold cases, real filesystem probe, and actual 411-preparation /
+4,540-parent assessment with zero events and 251,465,728-byte peak under 512 MiB.
+Exact custody data agrees with the buffered result, preserving five unmatched
+thermal records. Retain first-stage collection failure and both prior resource
+failures separately; see `docs/operations/household-state-original-hash-reader-20261106.md`.
+Uncovered thermal records, durable replay, lifetime-policy integration, live ownership and
 collection/recovery remain open. No compound task is closed or collection,
 deployment, model or equipment authority selected.

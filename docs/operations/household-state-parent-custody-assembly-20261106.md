@@ -133,15 +133,28 @@ Artifacts are in `attempt2/`: `ACTUAL_RESULT.private.json`,
 and the live observations. `COMPLETE_LOGICAL_FINDINGS.private.json` records the
 complete worker coverage, matching logical results and failed resource gate.
 
-Next, investigate the original-byte reader's cache behavior under the existing
+These findings prompted investigation of the original-byte reader's cache behavior under the existing
 pool and production reserves. The current kernel is 7.0 and its installed
 `linux/fs.h` defines `RWF_DONTCACHE`; compatibility, semantics and a bounded reader
-still require implementation and tests. No such reader is implemented or
-qualified by these observations, and no live-original cache eviction is allowed.
+required implementation and tests at that checkpoint. These observations alone
+did not qualify such a reader, and no live-original cache eviction was authorized.
 Separately validate the five unmatched thermal records without manufacturing
 missing handoff/delivery evidence or running numerical inference.
 
-Resource-qualified complete actual assembly, any uncovered thermal originals,
+## Subsequent resource-qualified completion
+
+The explicit bounded reader at `6821749` passes 52 source and 52 closed-namespace
+cases plus a real same-filesystem kernel probe. Its complete actual assessment
+qualifies all 411 preparations and 4,540 original/copy parent objects in 176.47
+seconds, peaking at 251,465,728 bytes under a fixed 512-MiB cap with zero events.
+Custody data matches the buffered result; the newer version explicitly records
+read mechanics and verifier provenance. The five unmatched thermal records
+remain unchanged. This resolves the complete preparation assessment's resource
+gate while retaining both failed attempts and the larger-preference rejection.
+See [Bounded original hash reader](household-state-original-hash-reader-20261106.md)
+for frozen source, qualification pins and fresh natural publication evidence.
+
+Independent custody for the uncovered thermal originals,
 durable replay/integration with explicit lifetime policy, complete consumer and
 ownership coverage, portable custody and collection/recovery remain required.
 No production source, timer, model or equipment selection is performed by this
