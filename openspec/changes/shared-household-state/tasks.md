@@ -4702,3 +4702,15 @@ preparation-assembler regressions pass separately. Both frozen runs have zero
 limit events under 512 MiB; peaks are 194,150,400 and 165,531,648 bytes. Preserve
 source, frozen verification and actual assembly as separate qualification scopes.
 The actual combined assessment is still pending normal resource admission.
+
+## Durable thermal custody replay source
+
+Implement exact private-assessment replay through the original bounded assembler
+and original assessment time. Nine energy-only cases pass in 46.98 seconds,
+peak 125,947,904 bytes under 256 MiB; one independent thermal replay case passes
+in 8.45 seconds, peak 109,252,608 bytes. Both have zero memory/task limit events
+and recheck production source hashes. Preserve null availability, unmatched
+classification and all original source bindings; no inference or receipt
+synthesis occurs. Frozen replay and full-corpus assembly/replay remain open.
+The second full-corpus launch defers before execution under unchanged admission
+guards. No compound task closes from these source results.

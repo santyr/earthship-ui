@@ -64,3 +64,26 @@ requested 512-MiB scope plus 1,536 MiB of production headroom. No assessment
 worker starts and no actual result is credited. Preserve `ACTUAL.log` and
 `ADMISSION_DEFERRED.private.json`; retry only after fresh admission and weather
 checks. Global/production limits, services and existing jobs remain unchanged.
+
+## Durable replay source
+
+`replay_thermal_custody` reads an explicitly byte-pinned, canonical private
+assessment with a closed schema. It reassembles complete custody using the
+recorded assessment time, original index/batches and pinned original worker
+manifest, and requires exact equality. Run it in the retained verifier namespace:
+a newer source binding cannot silently replace original provenance. The private
+assessment receives a final signature check after assembly. Replay returns the
+unchanged original assessment and grants no availability, delivery or lifecycle
+authority.
+
+Nine energy-only replay cases pass in 46.98 seconds under 256 MiB, peak
+125,947,904 bytes with zero memory/task limit events. A separate independent
+thermal replay case passes in 8.45 seconds, peak 109,252,608 bytes under the same
+cap and zero events. It preserves null original availability and the unmatched
+classification while prohibiting numerical inference. All production source
+hashes are rechecked before/after each source run. The nine-case and one-case
+scopes are distinct; frozen replay and actual full-corpus execution remain open.
+
+A second combined-assessment launch also ends with exit 75 before worker startup.
+Retain `ACTUAL_RETRY.log`, its separate fresh live-weather preflight and
+`ADMISSION_RETRY_DEFERRED.private.json`; do not overwrite the first deferral.

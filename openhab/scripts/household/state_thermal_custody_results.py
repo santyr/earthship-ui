@@ -78,3 +78,38 @@ def assemble_thermal_custody(catalog,*,index,batches,worker_manifest_path,worker
     result['assessment_id']=identity(result)
     if len(canonical(result))>MAX_FILE:raise ValueError('bounded complete thermal custody assessment required')
     return result
+
+
+ASSESSMENT_FIELDS=set('schema assessed_at catalog_id snapshot_id verifier_binding preparation_assessment preparation_assessment_id '
+    'thermal_result_count preparation_linked_thermal_results independent_thermal_results thermal_results independent_result_proofs '
+    'thermal_result_ids_without_preparation_proof parent_object_ids complete_preparation_coverage_qualified complete_thermal_custody_qualified '
+    'original_bytes_rechecked original_hash_mode original_signatures_substituted numerical_inference_executed result_availability_inferred '
+    'publication_or_delivery_qualified complete_live_ownership_qualified operational_policy_selected lifecycle_assigned production_modified '
+    'collection_authorized automatic_actuation assessment_id'.split())
+
+
+def replay_thermal_custody(catalog,*,assessment_path,assessment_sha256,index,batches,
+        worker_manifest_path,worker_manifest_sha256,guard=lambda:None):
+    """Reproduce a pinned private assessment with its original runtime and time.
+
+    Run from the retained verifier namespace. A newer source binding cannot
+    silently replace it. Return the unchanged original assessment, never a new
+    availability time, retention decision or numerical forecast.
+    """
+    from hashlib import sha256
+    from .state_fields import DIGEST
+    from .state_storage import read_private_file
+    path=Path(assessment_path)
+    if (not path.is_absolute() or path.resolve()!=path or not isinstance(assessment_sha256,str) or
+            DIGEST.fullmatch(assessment_sha256) is None):
+        raise ValueError('literal pinned original thermal assessment required')
+    before=signature(path);raw=read_private_file(path,MAX_FILE)[0]
+    if signature(path)!=before or sha256(raw).hexdigest()!=assessment_sha256:
+        raise ValueError('same original thermal assessment bytes required')
+    recorded=_snapshot(loads(raw),SCHEMA,'assessment_id',ASSESSMENT_FIELDS)
+    if canonical(recorded)!=raw:raise ValueError('canonical original thermal assessment required')
+    fresh=assemble_thermal_custody(catalog,index=index,batches=batches,worker_manifest_path=worker_manifest_path,
+        worker_manifest_sha256=worker_manifest_sha256,now=recorded['assessed_at'],guard=guard)
+    if fresh!=recorded:raise ValueError('exact original thermal assessment replay required')
+    if signature(path)!=before:raise ValueError('original thermal assessment changed during replay')
+    return fresh

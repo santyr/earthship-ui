@@ -968,3 +968,13 @@ bounded assessment. Complete custody grants no delivery, lifecycle, live
 ownership, policy, production or collection qualification. Frozen/actual
 execution remains separately gated; see the complete-thermal-custody operation
 record for current evidence.
+
+## Durable complete thermal custody replay
+
+Read an explicitly pinned canonical private assessment with closed fields and
+reassemble its exact original custody using the retained verifier namespace,
+worker manifest, index, batches and assessment time. Require exact full equality,
+including nested preparation and independent proofs and source bindings. Recheck
+the private assessment signature after assembly. Refuse altered provenance,
+clocks, coverage or authority even when metadata is resealed. Replay returns the
+original assessment without renewal, inferred availability or lifecycle authority.
