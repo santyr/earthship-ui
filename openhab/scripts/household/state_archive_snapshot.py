@@ -23,7 +23,29 @@ def _now():return datetime.now(timezone.utc).isoformat()
 
 def _write_new(path,raw):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
-    with os.fdopen(fd,'wb') as stream:stream.write(raw)
+    with os.fdopen(fd,'wb') as stream:
+        stream.write(raw);stream.flush();os.fdatasync(stream.fileno())
+        _discard_private_cache(stream.fileno())
+
+
+def _discard_private_cache(fd):
+    # Only newly copied audit files reach this helper. Clean copied pages need
+    # not occupy the shared job's budget after their byte checks; original
+    # production files and all original custody/signature checks are untouched.
+    if hasattr(os,'posix_fadvise'):
+        os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED)
+
+
+def _read_copy(path):
+    raw,metadata=read_private_file(path,MAX_FILE)
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    try:
+        info=os.fstat(fd)
+        if (info.st_dev,info.st_ino,info.st_mode,info.st_size,info.st_mtime_ns,info.st_ctime_ns)!=tuple(metadata):
+            raise ValueError('private archive copy changed before cache release')
+        _discard_private_cache(fd)
+    finally:os.close(fd)
+    return raw
 
 
 def _validate(value,destination,guard):
@@ -53,7 +75,7 @@ def _validate(value,destination,guard):
     for row in private['files']:
         guard();pin=pins[row['path']]
         if not isinstance(pin,str) or not DIGEST.fullmatch(pin):raise ValueError('original copied byte digest required')
-        raw,_=read_private_file(root/row['path'],MAX_FILE)
+        raw=_read_copy(root/row['path'])
         if sha256(raw).hexdigest()!=pin:raise ValueError('private archive copy differs from original bytes')
     _verify(private,guard)
     return value

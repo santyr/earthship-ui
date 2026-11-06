@@ -45,3 +45,20 @@ then bind current consumer roots and bounded cross-partition planning. Complete
 root/lifetime/collection authority and actual collection/recovery/rollout gates
 before selecting a collector or claiming sustained retention. None follows from
 a larger read-only inventory. Current forecast service checks remain separate.
+
+## Private-copy cache boundary
+
+The first new actual copy is stopped by the running resource-health guard after
+9,621 files / 1,744,888,238 bytes. Its scope is terminal, has no completed
+manifest, and remains retained. The journal records a 1.6-GiB peak over 12.06
+seconds. The generic refusal does not identify the exact health subcondition.
+Producer service results remain successful; no archive original changes.
+
+Private snapshot writes now flush and synchronize each new audit file before
+advising release of its clean cached pages. Private validation likewise releases
+copied pages after complete byte checks and verifies descriptor identity first.
+Production descriptors never receive cache advice. All source/private byte,
+namespace, signature and clock checks remain, and host-pressure refusal remains
+unchanged. All 21 snapshot checks pass, including a new descriptor-target test
+that verifies synchronization/cache release touches only private audit files.
+This is a separate correction from the aggregate-count reader change.

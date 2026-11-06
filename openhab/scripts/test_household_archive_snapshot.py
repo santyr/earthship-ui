@@ -40,6 +40,25 @@ def test_snapshot_exact_bytes_and_metadata_preservation(original,tmp_path):
     assert all(stat.S_IMODE(p.stat().st_mode)==0o700 for p in [destination,archive,*[p for p in archive.iterdir() if p.is_dir()]])
 
 
+def test_cache_release_and_sync_apply_only_to_private_audit_files(original,tmp_path,monkeypatch):
+    destination=tmp_path/'evidence';before=originals(original);advised=[];synced=[]
+    advise=os.posix_fadvise;sync=os.fdatasync
+    def release(fd,start,length,advice):
+        path=Path(os.readlink('/proc/self/fd/'+str(fd)))
+        assert path.is_relative_to(destination) and not path.is_relative_to(original)
+        assert (start,length,advice)==(0,0,os.POSIX_FADV_DONTNEED)
+        advised.append(path);return advise(fd,start,length,advice)
+    def durable(fd):
+        path=Path(os.readlink('/proc/self/fd/'+str(fd)));assert path.is_relative_to(destination)
+        synced.append(path);return sync(fd)
+    monkeypatch.setattr(os,'posix_fadvise',release);monkeypatch.setattr(os,'fdatasync',durable)
+    result=capture_snapshot(original,destination=destination,maximum_store_bytes=1024**2)
+    assert advised and synced and originals(original)==before
+    expected={destination/'archive'/name for name in result['file_sha256']}
+    assert expected<=set(advised) and expected<=set(synced)
+    assert verify_snapshot(destination)==result
+
+
 def test_later_publication_cannot_change_dated_snapshot(original,tmp_path):
     destination=tmp_path/'evidence';result=capture_snapshot(original,destination=destination,maximum_store_bytes=1024**2)
     archive=destination/'archive';before=originals(archive);old=read_current(original)
