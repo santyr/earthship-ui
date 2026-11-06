@@ -6,6 +6,9 @@ Unlinked partial temporaries are retained as uninterpreted interrupted evidence.
 import os,re,stat
 from pathlib import Path
 MAX_OBJECTS=16384
+# Aggregate serving inventory only. Keep original per-directory, graph and
+# planner bounds; byte/disk quotas and collection authority remain separate.
+MAX_ARCHIVE_OBJECTS=32768
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
 MAX_ARCHIVE_BYTES=4*1024**3
