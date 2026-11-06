@@ -479,6 +479,15 @@ confirmation clocks, never prediction expiry or filesystem age. Unknown schemas
 retain unknown lifetimes; confirmed state/marker pairs remain mutually protected
 in planning. These proposals do not select a policy or authorize collection.
 
+Weather-emission receipt v1/v2 minimum-retention proposals use the original
+`confirmed_at` only after the existing full original-state/weather-lineage and
+versioned score-declaration reader succeeds and its canonical receipt equals the
+catalog's byte-verified original. This extends exact registered schema/bucket
+rules, not generic bucket expiry. Numerical replay, current inputs and file age
+cannot supply missing original clocks. Dated qualification is recorded in
+`docs/operations/household-state-weather-lifetimes-20261106.md`; complete current
+consumer roots, other lifetime contracts and collection authority remain open.
+
 Large catalogs can be parsed in bounded segments under one literal optimistic
 file/directory and parser-source inventory. Every segment and final assembly
 revalidate this inventory; incomplete namespace coverage and misclassified root

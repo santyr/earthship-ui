@@ -4418,3 +4418,18 @@ continued natural forecast readback are recorded separately. No policy,
 collection authority, producer or service is selected. Other current roots,
 lifetimes, operating collection/recovery and all remaining original gates stay
 open; task totals are unchanged. The `c079bbb` parser worktree remains frozen.
+
+## Original weather confirmation lifetime proposals
+
+Continue the open approved-lifetime/retention requirement by registering exact
+weather-emission v1/v2 receipt rules anchored to actual confirmation, validated
+through the existing original-state/weather/score-declaration reader and exact
+canonical receipt bytes. Preserve unknown lifetimes for other schemas and all
+policy/collection authority gates. The final affected scope passes 50 checks;
+the frozen 619-source namespace passes 82 overlapping catalog/lifetime checks,
+with all source hashes rechecked and no production import leakage or limit
+events. Retain fixture-setup and command-path failures separately. Actual dated
+data qualification is recorded separately in
+`docs/operations/household-state-weather-lifetimes-20261106.md`. This is progress
+within the existing compound retention tasks, not completion of those tasks;
+task totals remain unchanged and no collector or policy is selected.
