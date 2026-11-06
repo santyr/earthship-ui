@@ -3978,3 +3978,29 @@ generators, remaining consumers/roots, loaded host/callback eligibility,
 migration, retirement and broader gates stay open. No production service, Item,
 configuration, controller, model, policy or UI selection changed. See
 `docs/operations/household-state-night-load-consumers-20261105.md`.
+
+## Installed SouthOutlet consumer target review
+
+Continued the existing unchecked remaining-binding/consumer task against the
+actual two-pump REST action, not the repository's older staged single-pump
+rewrite. Four GETs confirm its retained source/trigger definitions and stable
+467-Item metadata. A clearly nonexecuting text fixture and exact-source reviewer
+preserve that distinction; the older source is explicitly refused. Neither
+controller version was changed or installed.
+
+188 method cases pass after ten new before/after cases. Both cycle callers,
+the two-target selector, captured timer receiver, helper inputs, atomic receipt,
+existing timing expressions and actual Item dimensions are retained. Thirty
+expanded operation records close six original groups: 140 resolved,
+9 source-inactive and 15 unresolved of the same 164; expanded diagnostics keep
+16 unresolved and 12 inactive records separate. The source has 62 potential
+operations over 14 declared targets. All other sources, prior bindings/inactive
+proofs and module/host/loader results remain unchanged.
+
+Recorded capture/analysis peak is 60,063,744 bytes with zero memory/task events
+under unchanged admission. Original dirty status/index fingerprints and staged
+controller bytes remain preserved. No code under review was executed and no
+command, update, service/configuration/model/policy/UI selection change occurred.
+Loaded host/API eligibility, upstream owners, remaining consumers/roots,
+migration, retirement and every broader gate stay open. See
+`docs/operations/household-state-southoutlet-consumers-20261105.md`.
