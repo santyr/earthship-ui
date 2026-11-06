@@ -6,7 +6,7 @@ from household.codec import canonical,identity
 from household.state_fields import clock
 from household.state_archive_catalog import capture as catalog_capture,protected_plan
 from household.shared_weather_retention import capture_database,bind_census
-from weather_learning.tests.test_shared_weather_queue import setup
+from test_shared_weather_queue import setup
 from test_household_weather_lifecycle import custody,selected,serving
 
 
