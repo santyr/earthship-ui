@@ -4761,3 +4761,11 @@ scopes, with peaks 139,685,888 / 159,879,168 bytes and zero limit events.
 The full diagnostic planner must independently preserve all prior clock
 assignments and prove derived minima/accounting under the existing resource,
 partition and no-collection boundaries; no broad task closes from frozen tests.
+
+The first full derived lifecycle diagnostic reaches its 600-second deadline
+during payload inspection, before final assessment/plan qualification. Peak
+362,553,344 bytes under 512 MiB and all limit counters zero do not turn that
+timeout into success. Preserve the failure and fresh live observation. A separate
+1,500-second internal / 1,560-second scope retry uses the same memory/headroom
+guards and read-only progress counters, informed by the prior 93-segment total
+of 2,152.42 seconds. Its actual qualification remains open.

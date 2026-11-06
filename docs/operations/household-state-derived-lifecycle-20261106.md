@@ -73,3 +73,22 @@ the observer, while kernel entry monitoring rejects numerical inference. The
 planner must preserve all 2,267 prior assignment records exactly and account for
 all 16,525 catalog nodes under the existing partition limits. Actual success and
 its resource/provenance qualification remain required before crediting this run.
+
+## First actual deadline and retained retry
+
+The first full diagnostic run exits 1 at its 600-second internal deadline during
+payload inspection, before lifecycle return and final graph qualification. It
+peaks at 362,553,344 bytes under 512 MiB, with zero memory/task limit events and
+zero monitored kernel entries. There is no completed assessment or plan and no
+actual success credit. Preserve `ACTUAL.log` and `ACTUAL_RESULT.private.json`.
+The live forecast remains fresh after this audit-only timeout.
+
+The earlier 93-segment baseline totals 2,152.42 seconds, median 23.34 seconds per
+segment; its repeated source/catalog checks are included. That evidence and the
+incomplete 600-second run justify a separately retained 1,500-second internal /
+1,560-second scope allowance. Memory remains fixed at 512 MiB, production
+headroom at 1,536 MiB, all pool/pressure guards intact and one audit worker at a
+time. `run-actual-v2.py` adds read-only custody-return and payload-read counters
+without changing frozen production functions. `ACTUAL_V2.log`/result paths are
+separate from the failed attempt. A retry is not qualification; its final
+assessment, graph, resource and preservation evidence must still pass.
