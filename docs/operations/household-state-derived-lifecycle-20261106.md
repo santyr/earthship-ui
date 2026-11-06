@@ -52,3 +52,24 @@ suites pass all 121 cases in 41.77 seconds, peak 159,641,600 bytes under 256 MiB
 with zero memory/task limit events and production source hashes rechecked. These
 are separate from the sixteen new cases. Source implementation is not deployment
 or full dated-catalog qualification.
+
+## Frozen verification
+
+Source `82710dd25b32b411f552e092cbacadc6ff46aecb` is frozen in the new
+`closed/sources` namespace: 632 files, 614 runtime Python and eighteen auxiliary.
+Prior source packages remain unchanged. All sixteen new cases pass in 41.87
+seconds, peak 139,685,888 bytes under 256 MiB. All 121 existing cases pass in a
+separate process in 36.26 seconds, peak 159,879,168 bytes under 256 MiB. Both
+scopes report zero memory/task limit events, recheck closed source/fixture hashes
+and resolve critical production imports to the closed namespace. These 137 cold
+cases repeat the 137 source cases; no aggregate resource peak is synthesized.
+
+The actual diagnostic run calls the existing protected planner with the same
+seven baseline clock rules and sixty-second demonstration minima, plus six
+explicit derived schema rules. No rule is operationally selected. A read-only
+interpreter return observer captures the original lifecycle result without
+replacing production functions; separate controlled start/return probes verify
+the observer, while kernel entry monitoring rejects numerical inference. The
+planner must preserve all 2,267 prior assignment records exactly and account for
+all 16,525 catalog nodes under the existing partition limits. Actual success and
+its resource/provenance qualification remain required before crediting this run.

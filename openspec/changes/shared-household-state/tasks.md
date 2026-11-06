@@ -4754,3 +4754,10 @@ hashes rechecked. Retain the first assertion-message mismatch separately.
 Frozen execution, full dated-catalog assessment/plan, policy selection, complete
 live ownership and collection/recovery remain open; see
 `docs/operations/household-state-derived-lifecycle-20261106.md`.
+
+The derived lifecycle source at `82710dd` is frozen as 632 files. All sixteen
+new cases and 121 existing cases repeat successfully in separate fixed-256-MiB
+scopes, with peaks 139,685,888 / 159,879,168 bytes and zero limit events.
+The full diagnostic planner must independently preserve all prior clock
+assignments and prove derived minima/accounting under the existing resource,
+partition and no-collection boundaries; no broad task closes from frozen tests.
