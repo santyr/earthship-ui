@@ -2395,3 +2395,23 @@ Scope, exact evidence and remaining gates:
 - [ ] Deploy the resource diagnostic with the next qualified source package;
   resolve conditioning-rollout headroom and verify its natural shared thermal
   inputs before claiming removal of the compatibility dependency in production.
+
+
+### Current shared forecast byte-capacity outage
+
+The selected c03a180 runtime reached its 4-GiB archive byte quota on Nov6; the
+last state at 15:56:06Z expired at 16:10:15Z. Both live and staged UI readers
+confirm the same expired source. Guarded publisher diagnostics identify byte
+retention refusal, not a newly deployed UI failure. The isolated candidate
+raises only the explicit archive source ceiling to 8 GiB, preserving defaults,
+original object/planner bounds, numerical sources and actuation restrictions.
+Source tests, immutable qualification, paired activation, exact timer/rollback
+and subsequent natural publication remain pending. See
+docs/operations/household-state-byte-capacity-recovery-20261106.md. The original
+plan scope and incomplete lifetime/retirement work remain required.
+
+Corrected source qualification passes 178/178 in 105.32s with the pinned
+analytics runtime available. Initial collection errors remain retained. The
+actual selected baseline is verified as c03a180 with 588 source files and
+unchanged model selection. Immutable cold qualification and installation remain
+pending; no operational quota or original byte was changed.

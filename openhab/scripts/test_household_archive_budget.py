@@ -10,19 +10,20 @@ from household.state_fields import clock
 from test_household_state_publication import Publication
 
 
-def test_explicit_four_gib_budget_keeps_defaults_and_finite_object_limit(tmp_path):
-    assert MAX_ARCHIVE_BYTES==4*1024**3 and MAX_OBJECTS==16384 and MAX_ARCHIVE_OBJECTS==32768
+@pytest.mark.parametrize('maximum',[4*1024**3,4*1024**3+1,8*1024**3])
+def test_explicit_budget_keeps_defaults_and_finite_object_limit(tmp_path,maximum):
+    assert MAX_ARCHIVE_BYTES==8*1024**3 and MAX_OBJECTS==16384 and MAX_ARCHIVE_OBJECTS==32768
     assert inspect.signature(publish_household_state).parameters['maximum_store_bytes'].default==16*1024**2
     state=Publication().state();now=clock(state['published_at'])+timedelta(seconds=1)
     publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None,
-        maximum_store_bytes=MAX_ARCHIVE_BYTES,confirm_publication=True,clock_now=lambda:now)
+        maximum_store_bytes=maximum,confirm_publication=True,clock_now=lambda:now)
     marker,original=read_confirmed_state(tmp_path,state['state_id'],guard=lambda:None)
     assert original==state and marker['confirmed_at']==now.isoformat()
     old=audit_state_archive(tmp_path,maximum_store_bytes=2*1024**3,now=now.isoformat())
-    new=audit_state_archive(tmp_path,maximum_store_bytes=MAX_ARCHIVE_BYTES,now=now.isoformat())
+    new=audit_state_archive(tmp_path,maximum_store_bytes=maximum,now=now.isoformat())
     assert old['used_bytes']==new['used_bytes'] and old['used_objects']==new['used_objects']
     assert new['maximum_objects']==old['maximum_objects']==32768
-    assert new['remaining_bytes']-old['remaining_bytes']==2*1024**3
+    assert new['remaining_bytes']-old['remaining_bytes']==maximum-2*1024**3
     assert read_current(tmp_path)==state
 
 
@@ -65,7 +66,7 @@ def test_new_finite_object_ceiling_refuses_before_pointer(tmp_path):
     assert sample.stat().st_mtime_ns==before.st_mtime_ns
 
 
-@pytest.mark.parametrize('maximum',[0,True,4*1024**3+1,4.0*1024**3])
+@pytest.mark.parametrize('maximum',[0,True,8*1024**3+1,8.0*1024**3])
 def test_outside_explicit_ceiling_cannot_publish_or_confirm(tmp_path,maximum):
     state=Publication().state();clock_now=lambda:clock(state['published_at'])
     with pytest.raises(ValueError,match='bounded'):
