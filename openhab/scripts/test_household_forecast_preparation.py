@@ -86,7 +86,7 @@ def test_qualification_is_not_a_caller_boolean_and_unqualified_inputs_cannot_run
     assert case.session.prepared is None and case.session.publication_owner.numerical_cache=={}
 
 
-@pytest.mark.parametrize('maximum',[16*1024**2,4*1024**3])
+@pytest.mark.parametrize('maximum',[16*1024**2,4*1024**3,8*1024**3])
 def test_missing_thermal_inputs_publish_capable_energy_with_explicit_thermal_unavailability(energy_case,monkeypatch,maximum):
     from household.state_publication import read_current
     from household.forecast_originals import read_original
