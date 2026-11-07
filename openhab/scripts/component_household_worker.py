@@ -30,26 +30,7 @@ from weather_learning.worker import collector_lock
 
 EMISSION_SUFFIX='.component-emission-v1.json'
 
-def capacity(state,additional,*,guard):
- count=0;used=0;pending=[(Path(state),0)]
- while pending:
-  root,depth=pending.pop()
-  if root.resolve()!=root:raise ValueError('resolved original household namespace required')
-  with os.scandir(root) as entries:
-   for entry in entries:
-    count+=1
-    if count+4>10000:raise ValueError('original household capacity exhausted')
-    if count%100==0:guard()
-    info=entry.stat(follow_symlinks=False)
-    if info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)&0o077:raise ValueError('private owned household namespace required')
-    if stat.S_ISDIR(info.st_mode):
-     if depth!=0 or entry.name not in ('forecasts','packages','owners','outcomes'):raise ValueError('bounded household capacity directories required')
-     pending.append((Path(entry.path),depth+1))
-    elif stat.S_ISREG(info.st_mode) and info.st_nlink==1:used+=info.st_size
-    else:raise ValueError('regular original household capacity files required')
-    if used+additional>2*1024**3:raise ValueError('original household capacity exhausted')
- if shutil.disk_usage(state).free<additional+32*1024**2:raise ValueError('household publication disk reserve exhausted')
- guard()
+from component_household_capacity import capacity
 
 def curated(receipt,prepared,*,generated):
  out=receipt['output'];origin=instant(out['issued_at']);storage=out['profiled_storage'];available=storage['status']=='conditional_nominal_simulation'

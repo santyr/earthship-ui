@@ -35,6 +35,7 @@ def runtime_manifest():
         'openhab/scripts/household/common_thermal_weather.py',
         'openhab/scripts/household/state_storage.py',
         'openhab/scripts/component_household_receipt.py','openhab/scripts/component_household_worker.py',
+        'openhab/scripts/component_household_capacity.py',
         'openhab/scripts/household/extended_pv.py','openhab/scripts/household/extended_pv_backbone.py','openhab/scripts/household/pv_original_capsule.py',
         'openhab/scripts/household/independent_extended_pv.py',
         'openhab/scripts/household/independent_multiday.py',

@@ -13,7 +13,11 @@ from .state_archive_ownership import CALIBRATED,HASH
 from household_observation import _directory,_private_file
 
 
-def capture_calibrated_owner(store,*,guard=lambda:None):
+from component_household_capacity import archive_limits
+
+
+def capture_calibrated_owner(store,*,guard=lambda:None,archive_policy=None):
+    maximum_entries,_=archive_limits(archive_policy)
     root=Path(store)
     if not root.is_absolute() or root.resolve()!=root:raise ValueError('resolved original owner required')
     _directory(root);directories={str(root):signature(root)};files=RuntimeFiles(guard);counts=Counter();sizes=Counter();paths=[];entries=0
@@ -22,7 +26,7 @@ def capture_calibrated_owner(store,*,guard=lambda:None):
         with os.scandir(folder) as stream:
             for entry in stream:
                 guard();entries+=1
-                if entries>10000:raise ValueError('existing owner entry budget exhausted')
+                if entries>maximum_entries:raise ValueError('existing owner entry budget exhausted')
                 path=Path(entry.path)
                 if path.resolve()!=path:raise ValueError('literal owner path required')
                 if entry.is_dir(follow_symlinks=False):
