@@ -31,7 +31,10 @@ def acquire_publication_lock(fd,*,guard):
         if previous is not None and monotonic()>=deadline:raise previous
         try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError as error:
-            previous=error;guard()
+            # A saved traceback would retain this frame, the caller's guard and
+            # its frozen input buffers after successful acquisition until GC.
+            # Keep the original refusal without retaining the helper frame.
+            previous=error.with_traceback(None);guard()
             remaining=deadline-monotonic()
             if remaining<=0:raise
             sleep(min(0.01,remaining))
