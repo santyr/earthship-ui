@@ -22,13 +22,32 @@ def test_selected_weather_restores_original_verification_context_without_inferen
     import weather_learning.native_forecast as forecasts
     retained=retained_weather;base=retained['owner'];native=retained['frozen'].to_dict()['native_forecast']
     stage=tmp_path/'stage';stage.mkdir(mode=0o700)
-    settings=tmp_path/'native-config.json';raw=canonical(dict(weather_source=dict(schema='earthship-weathernext-native-source/v1',archive_directory=str(base.archive.root),site=native['site'])))
+    token=tmp_path/'token';token.write_bytes(b'synthetic-weather-restart');token.chmod(0o600)
+    settings=tmp_path/'native-config.json';raw=canonical(dict(token_file=str(token),openhab_base='http://127.0.0.1:8080/rest',
+        weather_source=dict(schema='earthship-weathernext-native-source/v1',archive_directory=str(base.archive.root),site=native['site'])))
     settings.write_bytes(raw);settings.chmod(0o600)
     cycle=canonical(dict(forecast_config=str(settings)));(stage/'cycle.json').write_bytes(cycle);(stage/'cycle.json').chmod(0o600)
     deployment=canonical(dict(cycle_sha256=sha256(cycle).hexdigest(),original_bindings={str(settings):sha256(raw).hexdigest()}))
     (stage/'deployment.json').write_bytes(deployment);(stage/'deployment.json').chmod(0o600)
     producer=dict(stage=str(stage),deployment_sha256=sha256(deployment).hexdigest())
-    c=intake(tmp_path,monkeypatch,native=native,producer=producer,source_overrides=dict(power_receipt=retained['receipt']))
+    # This fixture stubs decoder selection, but retain a literal supported
+    # source namespace so the consumer's real file/byte custody guard still runs.
+    source_name='openhab/scripts/synthetic_weather_restart.py'
+    source_file=stage/'sources'/source_name;source_file.parent.mkdir(parents=True)
+    source_file.write_bytes(b'# synthetic decoder source fixture\n');source_file.chmod(0o644)
+    from household.power_snapshot import compile_power_inputs
+    original=retained['receipt']['inputs']
+    receipt=compile_power_inputs(original['bundle'],managed=original['managed'],ownership=original['ownership'],
+        code_revision=original['code_revision'],runtime_manifest={source_name:sha256(source_file.read_bytes()).hexdigest()})
+    c=intake(tmp_path,monkeypatch,native=native,producer=producer,source_overrides=dict(power_receipt=receipt))
+    import household.weather_astro as astro
+    astro_captures=[]
+    def unavailable_astro(**kwargs):
+        kwargs['guard']()
+        assert kwargs['token_reader']()=='synthetic-weather-restart'
+        astro_captures.append(kwargs['clock']())
+        return None
+    monkeypatch.setattr(astro,'capture_astro_source',unavailable_astro)
     config_path=next(p for p in base.files if loads(p.read_bytes()).get('schema')=='earthship-weather-production-config/v2')
     config=loads(config_path.read_bytes())|dict(archive=str(base.archive.root));config_path.write_bytes(canonical(config))
     # As in the retained-weather fixture, release installation/gate admission is
@@ -62,10 +81,12 @@ def test_selected_weather_restores_original_verification_context_without_inferen
             capture_inputs=lambda item:s.capture(item,**args),preparation=s,publish_forecast=True)
     first=session()
     with pytest.raises(Interrupted):run(first)
+    assert len(astro_captures)==1
     assert read_head(c.store)[1]['phase']=='prepared'
     expected=first.weather_evidence['production'];expiries=dict(first._selections['weather_owner'].owner._used_expiries);assert expiries
     monkeypatch.setattr(publication.os,'replace',replace);c.now[0]+=timedelta(seconds=2)
     def forbidden(*a,**kw):pytest.fail('weather inference/archive selection during recovery')
+    monkeypatch.setattr(astro,'capture_astro_source',forbidden)
     monkeypatch.setattr(forecasts,'load_native_forecast',forbidden)
     monkeypatch.setattr(base.archive,'read',forbidden);monkeypatch.setattr(base.archive,'eligible_snapshot',forbidden)
     monkeypatch.setattr('weather_learning.production_selection.prepare_production_forecast',forbidden)

@@ -25,7 +25,9 @@ from weather_learning.production_forecast import prepare_production_forecast
 from weather_learning.selected_publication import load_selected_publication_forecast
 
 FROZEN_SCHEMA='earthship-frozen-cycle-weather-inputs/v1'
+FROZEN_SCHEMA_V2='earthship-frozen-cycle-weather-inputs/v2'
 FROZEN_FIELDS=set('schema inputs_id native_forecast provider source_originals origin_contexts inputs_available_by input_snapshot_id source_receipt_sha256 captured_at authority automatic_actuation'.split())
+FROZEN_FIELDS_V2=FROZEN_FIELDS|{'astro_source'}
 FROZEN_MAX_BYTES=16*1024**2  # Existing private weather-original bound.
 _ORIGINAL_PROJECTIONS=ContextVar('household_literal_weather_projections',default=None)
 
@@ -117,7 +119,9 @@ def _rederive_frozen_provider(value):
             if reason=='INVALID_SOURCE':raise ValueError('captured source invalidity')
             if reason!='NO_ELIGIBLE_SOURCE':raise ValueError('unknown original weather unavailability')
             return None
-    rebuilt=load_selected_publication_forecast(FrozenArchive(),native_forecast=native)
+    from .weather_astro import restore_astro_source
+    astro=None if value['schema']==FROZEN_SCHEMA else restore_astro_source(value['astro_source'],native_forecast=native)
+    rebuilt=load_selected_publication_forecast(FrozenArchive(),native_forecast=native,astro_source=astro)
     if rebuilt.to_dict()!=body:raise ValueError('frozen provider differs from original sources')
     return rebuilt
 
@@ -129,7 +133,8 @@ class FrozenWeatherInputs:
     def __post_init__(self):
         if not isinstance(self.content,bytes) or not 1<=len(self.content)<=FROZEN_MAX_BYTES:raise ValueError('bounded frozen weather inputs required')
         value=loads(self.content)
-        if (not isinstance(value,dict) or set(value)!=FROZEN_FIELDS or value['schema']!=FROZEN_SCHEMA or
+        shapes={FROZEN_SCHEMA:FROZEN_FIELDS,FROZEN_SCHEMA_V2:FROZEN_FIELDS_V2}
+        if (not isinstance(value,dict) or not isinstance(value.get('schema'),str) or set(value)!=shapes.get(value['schema']) or
                 value['automatic_actuation'] is not False or canonical(value)!=self.content or
                 identity({k:v for k,v in value.items() if k!='inputs_id'})!=value['inputs_id']):
             raise ValueError('closed original frozen weather inputs required')
@@ -166,7 +171,7 @@ class FrozenWeatherInputs:
 
 def cycle_weather_runtime():
     root=Path(__file__).resolve().parent.parent
-    names=('household/cycle_weather.py','household/phased_weather.py','household/common_thermal_weather.py','household/weather_originals.py','household/weather_blob_storage.py','household/weather_score_targets.py','household/weather_production_view.py','household/weather_view.py',
+    names=('household/cycle_weather.py','household/weather_astro.py','household/phased_weather.py','household/common_thermal_weather.py','household/weather_originals.py','household/weather_blob_storage.py','household/weather_score_targets.py','household/weather_production_view.py','household/weather_view.py',
         'household/state_cycle.py','household/state_publication.py','household/state_storage.py','household/state_fields.py',
         'household/state_sources.py','household/codec.py','component_household_worker.py')
     return {**runtime_manifest(),**{'openhab/scripts/'+n:sha256((root/n).read_bytes()).hexdigest() for n in names}}
@@ -307,7 +312,7 @@ class CycleWeather:
             models=[dict(bundle_sha256=b.to_dict()['bundle_sha256'],admission_sha256=a['admission_sha256']) for b,a in self.owner.models],
             runtime_manifest=runtime)
 
-    def capture_inputs(self,*,native_forecast,origin_contexts,inputs_available_by,input_snapshot_id,source_receipt_sha256):
+    def capture_inputs(self,*,native_forecast,origin_contexts,inputs_available_by,input_snapshot_id,source_receipt_sha256,astro_source=None):
         """Freeze already-selected inputs before issue, without model execution.
 
         The caller supplies the same native weather and receipt context used by
@@ -325,18 +330,24 @@ class CycleWeather:
             raise ValueError('explicit existing origin contexts required')
         request=dict(native_forecast=native_forecast,origin_contexts={k:c.to_dict() for k,c in origin_contexts.items()},
             inputs_available_by=inputs_available_by,input_snapshot_id=input_snapshot_id,source_receipt_sha256=source_receipt_sha256)
+        if astro_source is not None:
+            from .weather_astro import serialize_astro_source
+            try:request['astro_source']=serialize_astro_source(astro_source,native_forecast=native_forecast)
+            except (ValueError,TypeError,KeyError,AttributeError):astro_source=None
         if getattr(self,'_captured_inputs',None) is not None:
-            if any(self._captured_inputs.to_dict()[k]!=v for k,v in request.items()):raise ValueError('one original weather capture per owner required')
+            prior=self._captured_inputs.to_dict()
+            if (('astro_source' in prior)!=('astro_source' in request) or
+                    any(prior[k]!=v for k,v in request.items())):raise ValueError('one original weather capture per owner required')
             return self._captured_inputs
         if self.clock()>instant(native_forecast['origin']):raise ValueError('weather selection after issue refused')
-        provider=load_selected_publication_forecast(self.archive,native_forecast=native_forecast)
+        provider=load_selected_publication_forecast(self.archive,native_forecast=native_forecast,astro_source=astro_source)
         native_source=_snapshot(_decode(native_forecast['source_original']))
         sources={}
         for source in publication_sources(provider):
             self._guard();pin=source['snapshot_sha256']
             sources[pin]=(native_source|{'snapshot_sha256':pin}) if pin==native_forecast['snapshot_sha256'] else self.archive.read(pin)
         self.verify()
-        value=dict(schema=FROZEN_SCHEMA,**request,provider=provider.to_dict(),source_originals=sources,
+        value=dict(schema=FROZEN_SCHEMA_V2 if astro_source is not None else FROZEN_SCHEMA,**request,provider=provider.to_dict(),source_originals=sources,
             captured_at=self.clock().isoformat(),authority=self._input_authority(),automatic_actuation=False)
         value['inputs_id']=identity(value)
         frozen=FrozenWeatherInputs(canonical(value))
