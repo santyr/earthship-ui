@@ -4,6 +4,7 @@ One private operational head references immutable records in the existing blob
 bucket. Every phase retains its predecessor. It grants no source/model authority
 and never replaces the public household-state pointer.
 """
+from .state_storage import acquire_publication_lock
 from .state_storage import MAX_ARCHIVE_BYTES
 from pathlib import Path
 from hashlib import sha256
@@ -93,7 +94,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
     fd=None
     if not under_lock:
         fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
-        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        try:acquire_publication_lock(fd,guard=guard)
         except BaseException:os.close(fd);raise
     temp=root/'weather-blobs'/('.pending-'+secrets.token_hex(16))
     try:
@@ -271,7 +272,7 @@ def mark_capture_ready(*,store,document,clock_now,guard,maximum_store_bytes):
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     temp=root/('.pending-'+secrets.token_hex(16))
     try:
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
+        acquire_publication_lock(fd,guard=check);check()
         captured=_read_for_input(root,document,captured_only=True)
         if captured is None:raise ValueError('complete captured opportunity required for dispatch')
         pin,_,_=captured;previous=read_capture_ready(root)
@@ -306,7 +307,7 @@ def acknowledge_capture_ready(*,store,checkpoint_sha256,guard):
     root=Path(store);_directory(root)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);guard()
+        acquire_publication_lock(fd,guard=guard);guard()
         ready=_read_pointer(root,READY)
         if ready is None:return dict(status='already_acknowledged')
         if ready[0]!=checkpoint_sha256:return dict(status='newer_capture_preserved')
