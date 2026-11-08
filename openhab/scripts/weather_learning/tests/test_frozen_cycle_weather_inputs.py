@@ -15,6 +15,84 @@ from weather_learning.probabilistic_issue import temperature_context, wind_conte
 from weather_learning.production_forecast import prepare_production_forecast
 
 
+def test_original_astro_survives_frozen_restart_without_archive_or_item_refresh(cycle,monkeypatch):
+    from astro_serving_fixtures import astro_source
+    from hashlib import sha256
+    from weather_learning.provider import forecast_payloads
+    from household.cycle_weather import _frozen_provider
+    source=astro_source(NOW)
+    frozen=cycle.owner.capture_inputs(**cycle.arguments,astro_source=source)
+    body=frozen.to_dict()
+    assert body['schema']=='earthship-frozen-cycle-weather-inputs/v2'
+    assert body['astro_source']==dict(raw=source['raw'],available_at=source['available_at'].isoformat())
+    assert body['native_forecast']==cycle.arguments['native_forecast']
+    def forbidden(*args,**kwargs):raise AssertionError('current archive or Item refresh forbidden')
+    monkeypatch.setattr(cycle.archive,'eligible_snapshot',forbidden)
+    monkeypatch.setattr(cycle.archive,'read',forbidden)
+    monkeypatch.setattr('urllib.request.OpenerDirector.open',forbidden)
+    restarted=FrozenWeatherInputs(frozen.content)
+    # A clean process cannot reuse an in-memory projection or this owner.
+    import subprocess,sys
+    code=('import sys; from household.cycle_weather import FrozenWeatherInputs,_frozen_provider; '
+          'from household.codec import canonical; '
+          'f=FrozenWeatherInputs(sys.stdin.buffer.read()); '
+          'sys.stdout.buffer.write(canonical(_frozen_provider(f.to_dict()).to_dict()))')
+    cold=subprocess.run([sys.executable,'-B','-c',code],input=frozen.content,
+        stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15,check=True)
+    assert cold.stdout==canonical(body['provider'])
+    hours,_,detail=forecast_payloads(_frozen_provider(restarted.to_dict()),now=NOW)
+    assert detail['solarSource']['status']=='AVAILABLE'
+    assert detail['solarSource']['sourceSha256']==sha256(source['raw'].encode()).hexdigest()
+    assert detail['solarSource']['availableAt']==source['available_at'].isoformat()
+    assert all(type(row['isDay']) is bool for row in hours)
+    cycle.now[0]=NOW+timedelta(seconds=1)
+    prepared=cycle.owner.prepare_inputs(restarted)
+    assert prepared['weather']['detail']['solarSource']==detail['solarSource']
+    assert any(row['isDay'] is True for day in detail['days'] for row in day['hours'])
+    assert any(row['isDay'] is False for day in detail['days'] for row in day['hours'])
+
+
+@pytest.mark.parametrize('damage',['future','expired','site','version','duplicate','late_cutoff','source_after_acquisition'])
+def test_unqualified_astro_withholds_daylight_without_losing_numerical_weather(cycle,damage):
+    from astro_serving_fixtures import astro_source
+    source=astro_source(NOW,damage)
+    if damage=='late_cutoff':source['available_at']=NOW-timedelta(seconds=29)
+    if damage=='source_after_acquisition':source['available_at']=NOW-timedelta(hours=1)
+    frozen=cycle.owner.capture_inputs(**cycle.arguments,astro_source=source)
+    body=frozen.to_dict()
+    assert body['schema']=='earthship-frozen-cycle-weather-inputs/v1'
+    assert 'astro_source' not in body and body['provider']['solar_context'] is None
+    cycle.now[0]=NOW+timedelta(seconds=1)
+    prepared=cycle.owner.prepare_inputs(frozen)
+    assert prepared['weather']['detail']['solarSource']['status']=='UNAVAILABLE'
+    assert prepared['weather']['production']['selected_row_count']>0
+
+
+@pytest.mark.parametrize('damage',['raw','availability','late_cutoff','expired','missing','extra','null'])
+def test_reidentified_capsule_cannot_forge_original_astro(cycle,damage):
+    from astro_serving_fixtures import astro_source
+    body=cycle.owner.capture_inputs(**cycle.arguments,astro_source=astro_source(NOW)).to_dict()
+    if damage=='raw':body['astro_source']['raw']+=' '
+    elif damage=='availability':body['astro_source']['available_at']=(NOW-timedelta(minutes=9)).isoformat()
+    elif damage=='late_cutoff':body['astro_source']['available_at']=(NOW-timedelta(seconds=29)).isoformat()
+    elif damage=='expired':body['astro_source']['raw']=astro_source(NOW,'expired')['raw']
+    elif damage=='missing':body.pop('astro_source')
+    elif damage=='extra':body['astro_source']['latest']=True
+    elif damage=='null':body['astro_source']=None
+    body['inputs_id']=identity({k:v for k,v in body.items() if k!='inputs_id'})
+    with pytest.raises(ValueError):FrozenWeatherInputs(canonical(body))
+
+
+def test_one_capture_cannot_add_remove_or_replace_original_astro(cycle):
+    from astro_serving_fixtures import astro_source
+    source=astro_source(NOW)
+    frozen=cycle.owner.capture_inputs(**cycle.arguments,astro_source=source)
+    assert cycle.owner.capture_inputs(**cycle.arguments,astro_source=source).content==frozen.content
+    for replacement in (None,source|dict(available_at=source['available_at']+timedelta(seconds=1))):
+        with pytest.raises(ValueError,match='one original'):
+            cycle.owner.capture_inputs(**cycle.arguments,astro_source=replacement)
+
+
 @pytest.fixture
 def cycle(serving):
     archive=serving['read_source'].__self__

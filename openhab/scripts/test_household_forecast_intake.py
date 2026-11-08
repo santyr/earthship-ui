@@ -125,6 +125,28 @@ def test_weather_parent_is_retained_once_without_later_archive_reads(tmp_path,mo
     assert frozen.validate_weather(weather)
 
 
+def test_astro_original_survives_common_intake_retention_and_weather_restore(tmp_path,monkeypatch,cycle):
+    from astro_serving_fixtures import astro_source
+    from household.weather_originals import read_weather_inputs
+    from household.cycle_weather import _frozen_provider
+    from weather_learning.provider import forecast_payloads
+    c=intake(tmp_path,monkeypatch,native=cycle.arguments['native_forecast'])
+    cycle.owner.clock=c.args['clock_now'];source=astro_source(c.origin)
+    frozen,reference,weather=capture_forecast_inputs(c.item,**(c.args|dict(weather_owner=cycle.owner,astro_source=source)))
+    assert frozen.validate_weather(weather) and cycle.calls==[]
+    def forbidden(*a,**kw):pytest.fail('later source reacquisition')
+    monkeypatch.setattr(cycle.archive,'read',forbidden)
+    monkeypatch.setattr(cycle.archive,'eligible_snapshot',forbidden)
+    retained=read_forecast_inputs(c.store,reference)
+    restored=read_weather_inputs(c.store,retained.to_dict()['weather_retention'])
+    assert restored.content==weather.content
+    assert restored.to_dict()['astro_source']['raw']==source['raw']
+    hours,_,detail=forecast_payloads(_frozen_provider(restored.to_dict()),now=c.origin)
+    assert detail['solarSource']['status']=='AVAILABLE'
+    assert all(type(row['isDay']) is bool for row in hours)
+    assert len(list((c.store/'weather-blobs').glob('*.json')))==2
+
+
 def test_calendar_originals_replay_without_current_geometry_files(tmp_path,monkeypatch):
     from test_native_calendar_geometry import reader_fixture,NOW
     from site_daylight import read_selected_calendar_window

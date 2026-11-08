@@ -75,6 +75,30 @@ def test_default_unstaged_preparation_keeps_original_product_and_prefix_does_not
     assert c.cycle.prepare_inputs(c.frozen)['production']==baseline
 
 
+@pytest.mark.parametrize('case',['different_sources'],indirect=True)
+def test_phased_preparation_preserves_original_astro_without_reacquisition(case,monkeypatch):
+    from astro_serving_fixtures import astro_source
+    c=case;body=c.frozen.to_dict();c.now[0]=NOW-timedelta(seconds=1)
+    cycle=object.__new__(CycleWeather);cycle.__dict__=dict(c.cycle.__dict__)
+    cycle.__dict__.pop('_captured_inputs',None)
+    cycle.owner=load_shared(c.serving,c.selected);cycle.owner.clock=cycle.clock
+    source=astro_source(NOW)
+    frozen=cycle.capture_inputs(native_forecast=body['native_forecast'],
+        origin_contexts=_restore_origin_contexts(body['origin_contexts']),inputs_available_by=body['inputs_available_by'],
+        input_snapshot_id=body['input_snapshot_id'],source_receipt_sha256=body['source_receipt_sha256'],astro_source=source)
+    def forbidden(*a,**kw):pytest.fail('phased preparation reacquired a weather source')
+    monkeypatch.setattr(cycle.archive,'read',forbidden);monkeypatch.setattr(cycle.archive,'eligible_snapshot',forbidden)
+    c.now[0]=NOW+timedelta(seconds=1)
+    prefix=cycle.prepare_near_term_inputs(frozen)
+    prepared=cycle.prepare_inputs(frozen)
+    assert prefix['inputs_id']==frozen.to_dict()['inputs_id']
+    detail=prepared['weather']['detail']
+    assert detail['solarSource']['status']=='AVAILABLE'
+    assert detail['solarSource']['availableAt']==source['available_at'].isoformat()
+    assert all(type(row['isDay']) is bool for day in detail['days'] for row in day['hours'])
+    assert cycle.prepare_inputs(frozen)==prepared
+
+
 def test_changed_original_after_prefix_cannot_prepare_remainder(case):
     c=case;c.cycle.prepare_near_term_inputs(c.frozen)
     path=next(iter(c.cycle.owner._files));path.write_bytes(path.read_bytes()+b' ')
