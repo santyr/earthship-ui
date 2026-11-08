@@ -2,11 +2,36 @@
 from .state_storage import MAX_ARCHIVE_BYTES
 from pathlib import Path
 import os,secrets,fcntl,shutil
+from time import monotonic,sleep
 from .codec import canonical,loads
 from .state_contracts import SCHEMA,MAX_STATE_BYTES,seal,validate_household_state
 from .state_fields import clock
 from .state_storage import recover_pending_links,entries
 from household_observation import _private_file,_directory
+
+MAX_READER_DRAIN_SECONDS=2.0
+
+def _acquire_publication_lock(fd,*,guard):
+    """Drain brief readers before mutation, within the caller's original budget.
+
+    Retrying this nonblocking lock request never repeats publication or inference.
+    A collector/long reader still refuses with the original BlockingIOError;
+    the caller's deadline can refuse earlier. No queue or freshness renewal.
+    """
+    deadline=monotonic()+MAX_READER_DRAIN_SECONDS
+    previous=None
+    while True:
+        guard()
+        if previous is not None and monotonic()>=deadline:raise previous
+        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            previous=error;guard()
+            remaining=deadline-monotonic()
+            if remaining<=0:raise
+            sleep(min(0.01,remaining))
+        else:
+            guard();return
+
 
 def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now,producer_revision=None):
     if hasattr(snapshot,'to_dict'):snapshot=snapshot.to_dict()
@@ -67,7 +92,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     lockfd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     temp=root/('.state-'+secrets.token_hex(16))
     try:
-        fcntl.flock(lockfd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        _acquire_publication_lock(lockfd,guard=guard)
         recover_pending_links(objects,maximum=MAX_STATE_BYTES)
         for name in ('weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions'):
             if (root/name).exists():recover_pending_links(root/name,maximum=MAX_ORIGINAL)
