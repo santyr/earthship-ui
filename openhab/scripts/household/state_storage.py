@@ -3,7 +3,8 @@
 Run link recovery only under the writer lock. Immutable bytes never change.
 Unlinked partial temporaries are retained as uninterpreted interrupted evidence.
 """
-import os,re,stat
+import os,re,stat,fcntl
+from time import monotonic,sleep
 from pathlib import Path
 MAX_OBJECTS=16384
 # Aggregate serving inventory only. Keep original per-directory, graph and
@@ -12,6 +13,32 @@ MAX_ARCHIVE_OBJECTS=32768
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
 MAX_ARCHIVE_BYTES=8*1024**3
+
+
+MAX_READER_DRAIN_SECONDS=2.0
+
+def acquire_publication_lock(fd,*,guard):
+    """Drain brief readers before mutation, within the caller's original budget.
+
+    Retrying this nonblocking lock request never repeats publication or inference.
+    A collector/long reader still refuses with the original BlockingIOError;
+    the caller's deadline can refuse earlier. No queue or freshness renewal.
+    """
+    deadline=monotonic()+MAX_READER_DRAIN_SECONDS
+    previous=None
+    while True:
+        guard()
+        if previous is not None and monotonic()>=deadline:raise previous
+        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            previous=error;guard()
+            remaining=deadline-monotonic()
+            if remaining<=0:raise
+            sleep(min(0.01,remaining))
+        else:
+            guard();return
+
+
 
 
 def read_private_file(path,maximum,*,directory_fd=None):

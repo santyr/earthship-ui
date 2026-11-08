@@ -5,6 +5,7 @@ from pathlib import Path
 import threading
 import pytest
 from household import state_publication as publication
+from household import state_storage as storage
 from contextlib import contextmanager
 
 
@@ -49,7 +50,7 @@ def test_real_reader_drains_before_one_atomic_publication(tmp_path,monkeypatch):
         # This is reached only after the real kernel refuses the writer's EX.
         assert publication.read_current(tmp_path)==first
         release.set();assert closed.wait(2)
-    monkeypatch.setattr(publication,'sleep',drain)
+    monkeypatch.setattr(storage,'sleep',drain)
     try:
         assert ready.wait(2)
         second=state(first)
@@ -68,9 +69,9 @@ def test_busy_owner_keeps_original_pointer_and_refuses_at_bounded_deadline(tmp_p
     first=state();publication.publish_household_state(first,store=tmp_path,
         expected_current_id=None,guard=lambda:None)
     original=(tmp_path/'current.json').read_bytes();elapsed=[0.0];pauses=[]
-    monkeypatch.setattr(publication,'monotonic',lambda:elapsed[0])
+    monkeypatch.setattr(storage,'monotonic',lambda:elapsed[0])
     def pause(seconds):elapsed[0]+=seconds;pauses.append(seconds)
-    monkeypatch.setattr(publication,'sleep',pause)
+    monkeypatch.setattr(storage,'sleep',pause)
     with owner(tmp_path):
         with pytest.raises(BlockingIOError):
             publication.publish_household_state(state(first),store=tmp_path,
@@ -88,7 +89,7 @@ def test_original_job_guard_can_refuse_before_reader_drain_budget(tmp_path,monke
     def guard():
         calls.append(True)
         if len(calls)==2:raise TimeoutError('original job deadline')
-    monkeypatch.setattr(publication,'sleep',lambda _:pytest.fail('deadline ignored'))
+    monkeypatch.setattr(storage,'sleep',lambda _:pytest.fail('deadline ignored'))
     with publication_reader(tmp_path):
         with pytest.raises(TimeoutError,match='original job deadline'):
             publication.publish_household_state(state(first),store=tmp_path,
@@ -100,8 +101,8 @@ def test_original_job_guard_can_refuse_before_reader_drain_budget(tmp_path,monke
 def test_other_lock_errors_are_not_retried(tmp_path,monkeypatch):
     path=tmp_path/'lock';path.write_bytes(b'');fd=os.open(path,os.O_RDONLY)
     def refused(*args):raise PermissionError('lock denied')
-    monkeypatch.setattr(publication.fcntl,'flock',refused)
-    monkeypatch.setattr(publication,'sleep',lambda _:pytest.fail('noncontention retried'))
+    monkeypatch.setattr(storage.fcntl,'flock',refused)
+    monkeypatch.setattr(storage,'sleep',lambda _:pytest.fail('noncontention retried'))
     try:
         with pytest.raises(PermissionError,match='lock denied'):
             publication._acquire_publication_lock(fd,guard=lambda:None)
