@@ -33,15 +33,18 @@ def test_weather_confirmation_drains_reader_without_renewing_root(independent,tm
 
 
 def test_thermal_result_retention_drains_reader_without_recomputing(case,monkeypatch):
-    from household.weather_originals import retain_thermal_result,read_thermal_result_handoff
+    from household import weather_originals
     from household.thermal_inputs import thermal_before_handoff
+    retain=weather_originals.retain_thermal_result;originals=[]
+    def contended(thermal,frozen,**kwargs):
+        originals.append(thermal)
+        with monkeypatch.context() as scoped:
+            return with_short_reader(kwargs['store'],lambda:retain(thermal,frozen,**kwargs),scoped)
+    monkeypatch.setattr(weather_originals,'retain_thermal_result',contended)
+    input_bytes=case[4].content
     with numeric_calls() as calls:
         _,_,_,value,_=prepared(case)
-        thermal=value['thermal'];bare=thermal_before_handoff(thermal);root=case[1].store
-        before={p.name:p.read_bytes() for p in (root/'weather-blobs').iterdir()}
-        result=with_short_reader(root,lambda:retain_thermal_result(bare,case[4],store=root,
-            clock_now=case[1].args['clock_now'],guard=lambda:None,
-            maximum_store_bytes=16*1024**2),monkeypatch)
-        assert result==thermal and read_thermal_result_handoff(root,result)==bare
-        assert {p.name:p.read_bytes() for p in (root/'weather-blobs').iterdir()}==before
-        assert calls['numeric']==1
+        thermal=value['thermal'];bare=thermal_before_handoff(thermal)
+        assert originals==[bare]
+        assert weather_originals.read_thermal_result_handoff(case[1].store,thermal)==bare
+        assert case[4].content==input_bytes and calls['numeric']==1
