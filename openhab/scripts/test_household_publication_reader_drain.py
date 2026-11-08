@@ -5,7 +5,23 @@ from pathlib import Path
 import threading
 import pytest
 from household import state_publication as publication
-from household.state_reader_lease import publication_reader,publication_exclusive
+from contextlib import contextmanager
+
+
+@contextmanager
+def _owner(store,operation):
+    # This retained publisher predates the newer reader helper. Exercise its
+    # exact existing kernel lock with local test fixtures, without adding a
+    # production dependency or weakening any publication checks.
+    fd=os.open(Path(store)/'publication.lock',os.O_RDONLY|os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd,operation|fcntl.LOCK_NB)
+        yield
+    finally:os.close(fd)
+
+
+def publication_reader(store):return _owner(store,fcntl.LOCK_SH)
+def publication_exclusive(store):return _owner(store,fcntl.LOCK_EX)
 from test_household_state_contracts import snapshot,NOW
 
 
