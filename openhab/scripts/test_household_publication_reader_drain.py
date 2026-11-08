@@ -3,6 +3,8 @@ import fcntl
 import os
 from pathlib import Path
 import threading
+import gc
+import weakref
 import pytest
 from household import state_publication as publication
 from household import state_storage as storage
@@ -107,3 +109,27 @@ def test_other_lock_errors_are_not_retried(tmp_path,monkeypatch):
         with pytest.raises(PermissionError,match='lock denied'):
             publication._acquire_publication_lock(fd,guard=lambda:None)
     finally:os.close(fd)
+
+
+def test_successful_drain_releases_input_guard_without_cyclic_collection(tmp_path,monkeypatch):
+    class InputGuard:
+        def __call__(self):pass
+
+    path=tmp_path/'lock';path.write_bytes(b'')
+    held=[os.open(path,os.O_RDONLY)];writer=os.open(path,os.O_RDWR)
+    fcntl.flock(held[0],fcntl.LOCK_SH|fcntl.LOCK_NB)
+    def release_reader(seconds):
+        assert 0<seconds<=0.01
+        os.close(held.pop())
+    monkeypatch.setattr(storage,'sleep',release_reader)
+    enabled=gc.isenabled();gc.disable()
+    try:
+        guard=InputGuard();reference=weakref.ref(guard)
+        storage.acquire_publication_lock(writer,guard=guard)
+        assert not held,'real reader contention must have drained'
+        del guard
+        assert reference() is None,'successful lock must release frozen-input ownership immediately'
+    finally:
+        os.close(writer)
+        for fd in held:os.close(fd)
+        if enabled:gc.enable()
