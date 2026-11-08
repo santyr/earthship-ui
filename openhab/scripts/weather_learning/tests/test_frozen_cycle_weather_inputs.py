@@ -93,6 +93,46 @@ def test_one_capture_cannot_add_remove_or_replace_original_astro(cycle):
             cycle.owner.capture_inputs(**cycle.arguments,astro_source=replacement)
 
 
+def test_original_astro_only_changes_daylight_metadata_not_forecast_numbers(cycle):
+    from copy import deepcopy
+    from astro_serving_fixtures import astro_source
+    baseline=cycle.owner
+    treatment=object.__new__(CycleWeather)
+    treatment.owner=type(baseline.owner)()
+    treatment.archive=baseline.archive
+    treatment.files=dict(baseline.files)
+    treatment.gates=dict(baseline.gates)
+    treatment.config=deepcopy(baseline.config)
+    treatment.clock=baseline.clock
+    treatment.guard=baseline.guard
+    treatment.product=None
+    plain=baseline.capture_inputs(**cycle.arguments)
+    daylight=treatment.capture_inputs(**cycle.arguments,astro_source=astro_source(NOW))
+    assert plain.to_dict()['schema']=='earthship-frozen-cycle-weather-inputs/v1'
+    assert daylight.to_dict()['schema']=='earthship-frozen-cycle-weather-inputs/v2'
+    cycle.now[0]=NOW+timedelta(seconds=1)
+    a=baseline.prepare_inputs(plain)
+    b=treatment.prepare_inputs(daylight)
+    # Only provider/issue identities change when the original daylight context
+    # becomes part of input custody; retain every numerical row and model field.
+    identifiers={'provider_snapshot_sha256','issue_sha256'}
+    assert a['production']['provider_snapshot_sha256']!=b['production']['provider_snapshot_sha256']
+    assert {k:v for k,v in a['production'].items() if k not in identifiers}=={k:v for k,v in b['production'].items() if k not in identifiers}
+    assert len(a['weather']['detail']['days'])==len(b['weather']['detail']['days'])
+    solar={row['day']:row for row in daylight.to_dict()['provider']['solar_context']['days']}
+    for old,new in zip(a['weather']['detail']['days'],b['weather']['detail']['days']):
+        assert old['date']==new['date']
+        assert old['summary']['daylightSeconds'] is None
+        assert new['summary']['daylightSeconds']==solar[new['date']]['daylightSeconds']
+        assert {k:v for k,v in old['summary'].items() if k!='daylightSeconds'}=={k:v for k,v in new['summary'].items() if k!='daylightSeconds'}
+        assert len(old['hours'])==len(new['hours'])
+        for x,y in zip(old['hours'],new['hours']):
+            assert x['isDay'] is None and type(y['isDay']) is bool
+            assert {k:v for k,v in x.items() if k!='isDay'}=={k:v for k,v in y.items() if k!='isDay'}
+    for key in ['origin','computed_at','available_at','valid_until','input_snapshot_id']:
+        assert a['weather'][key]==b['weather'][key]
+
+
 @pytest.fixture
 def cycle(serving):
     archive=serving['read_source'].__self__
