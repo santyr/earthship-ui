@@ -9,10 +9,13 @@ from pathlib import Path
 MAX_OBJECTS=16384
 # Aggregate serving inventory only. Keep original per-directory, graph and
 # planner bounds; byte/disk quotas and collection authority remain separate.
-MAX_ARCHIVE_OBJECTS=32768
+MAX_ARCHIVE_OBJECTS=65536
+# Storage enumeration is independent of the original graph/planner limit.
+# Only archive inventory and interrupted-link recovery opt into this bound.
+MAX_DIRECTORY_OBJECTS=32768
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
-MAX_ARCHIVE_BYTES=8*1024**3
+MAX_ARCHIVE_BYTES=16*1024**3
 
 
 MAX_READER_DRAIN_SECONDS=2.0
@@ -73,15 +76,18 @@ def require_private_directory(path):
         raise ValueError('owned private cache directory required')
     return info.st_dev,info.st_ino,info.st_mode
 
-def entries(directory,*,reserve=0):
+def entries(directory,*,reserve=0,maximum=MAX_OBJECTS):
+    if (type(maximum) is not int or not 1<=maximum<=MAX_DIRECTORY_OBJECTS
+            or type(reserve) is not int or not 0<=reserve<=maximum):
+        raise ValueError('bounded directory inventory required')
     result=[]
     for path in Path(directory).iterdir():
-        if len(result)>=MAX_OBJECTS-reserve:raise ValueError('state archive object-count budget exhausted')
+        if len(result)>=maximum-reserve:raise ValueError('state archive object-count budget exhausted')
         result.append(path)
     return result
 
 def recover_pending_links(directory,*,maximum):
-    paths=entries(directory);pending=[p for p in paths if re.fullmatch(r'\.pending-[a-f0-9]{32}',p.name)]
+    paths=entries(directory,maximum=MAX_DIRECTORY_OBJECTS);pending=[p for p in paths if re.fullmatch(r'\.pending-[a-f0-9]{32}',p.name)]
     for path in pending:
         info=path.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o777!=0o600 or info.st_size>maximum:raise ValueError('unexpected interrupted state object')
