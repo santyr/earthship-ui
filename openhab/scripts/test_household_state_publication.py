@@ -1,3 +1,4 @@
+from household.state_storage import MAX_ARCHIVE_BYTES
 import tempfile,unittest,copy
 from test_household_state_contracts import snapshot,NOW
 from household.state_publication import assemble_household_state,publish_household_state,read_current
@@ -37,7 +38,7 @@ class Publication(unittest.TestCase):
             self.assertEqual(read_current(d),a)
     def test_unbounded_or_noninteger_budget_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
-            for budget in (0,True,1.5,16*1024**3+1):
+            for budget in (0,True,1.5,MAX_ARCHIVE_BYTES+1):
                 with self.assertRaisesRegex(ValueError,'retention budget'):publish_household_state(self.state(),store=d,expected_current_id=None,guard=lambda:None,maximum_store_bytes=budget)
     def test_bank_change_withdraws_storage_without_erasing_independent_pv(self):
         from pathlib import Path
