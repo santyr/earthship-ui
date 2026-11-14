@@ -49,3 +49,14 @@ Runtime work remains open until its actual deployed behavior is verified.
 
 - Archive this OpenSpec change only after all tracked tasks are proven complete.
 - Keep original failures and source-specific receipts available after archive.
+
+## Scoped shared-archive capacity recovery, November 14
+
+- [ ] Verify the actual 32769-entry weather-blob refusal and resource margins; preserve current model, runtime selection, originals and all resource/equipment controls.
+- [ ] Qualify explicit storage enumeration65536, aggregate131072 and supported32GiB byte ceiling while retaining default/planner16384 and default byte budgets. Test actual old-limit crossing and new finite-bound refusal.
+- [ ] Prepare a same-model paired native/writer release from exact deployed aca08a0 sources, preserving all historical dispatch references and private non-runtime configuration, compatible readers, compute limits and exact rollback.
+- [ ] Activate only after original release gates; separately verify scheduled capture/writer/publication, prepared forecasts and browser behavior. No archive collection is authorized.
+
+The source candidate is isolated in shared-archive-headroom-20261114. Production
+remains unchanged. Source capability changes do not select installed quotas; the
+original private configuration remains16GiB until a qualified paired selection.
