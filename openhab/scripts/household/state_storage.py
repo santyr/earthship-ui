@@ -7,15 +7,15 @@ import os,re,stat,fcntl
 from time import monotonic,sleep
 from pathlib import Path
 MAX_OBJECTS=16384
-# Aggregate serving inventory only. Keep original per-directory, graph and
-# planner bounds; byte/disk quotas and collection authority remain separate.
-MAX_ARCHIVE_OBJECTS=65536
+# Aggregate serving inventory only. Default enumeration and graph/planner
+# bounds stay unchanged; byte quotas and collection authority remain separate.
+MAX_ARCHIVE_OBJECTS=131072
 # Storage enumeration is independent of the original graph/planner limit.
 # Only archive inventory and interrupted-link recovery opt into this bound.
-MAX_DIRECTORY_OBJECTS=32768
+MAX_DIRECTORY_OBJECTS=65536
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
-MAX_ARCHIVE_BYTES=16*1024**3
+MAX_ARCHIVE_BYTES=32*1024**3
 
 
 MAX_READER_DRAIN_SECONDS=2.0
