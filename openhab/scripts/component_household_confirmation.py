@@ -8,6 +8,7 @@ from household.control_contracts import instant
 from household_observation import _private_file
 from component_household_receipt import validate,SUFFIX,MAX_BYTES
 from component_household_worker import EMISSION_SUFFIX,curated
+from component_household_capacity import FORECAST_READER_MAX_ENTRIES
 
 def read_emission(path):
  path=Path(path);raw=_private_file(path,32768)[0];emission=loads(raw)
@@ -33,7 +34,7 @@ def _emission_paths(store,guard):
  rows=[]
  with os.scandir(store) as entries:
   for i,entry in enumerate(entries):
-   if i>=10000:raise ValueError('bounded original component emission inventory required')
+   if i>=FORECAST_READER_MAX_ENTRIES:raise ValueError('bounded original component emission inventory required')
    if i%100==0:guard()
    if not entry.name.endswith(EMISSION_SUFFIX):continue
    if not entry.is_file(follow_symlinks=False):raise ValueError('regular original component emission required')
