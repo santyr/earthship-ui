@@ -6,6 +6,7 @@ import pytest
 
 LEGACY='legacy-v1'
 RECOVERY='expanded-4g-20k-20261107-v1'
+NAMESPACE='expanded-8g-32k-forecast20k-20261114-v1'
 
 
 def namespace(tmp_path, monkeypatch, count, used=0, *, disk_free=10*1024**3,
@@ -42,8 +43,10 @@ def test_explicit_recovery_admits_the_observed_size_without_removing_originals(t
 @pytest.mark.parametrize('policy,count,used,additional,accept',[
     (LEGACY,9996,0,0,True),(LEGACY,9997,0,0,False),
     (RECOVERY,19996,0,0,True),(RECOVERY,19997,0,0,False),
+    (NAMESPACE,32764,0,0,True),(NAMESPACE,32765,0,0,False),
     (LEGACY,1,2*1024**3-1,1,True),(LEGACY,1,2*1024**3,1,False),
     (RECOVERY,1,4*1024**3-1,1,True),(RECOVERY,1,4*1024**3,1,False),
+    (NAMESPACE,1,8*1024**3-1,1,True),(NAMESPACE,1,8*1024**3,1,False),
 ])
 def test_selected_byte_and_entry_boundaries_remain_finite(tmp_path,monkeypatch,policy,count,used,additional,accept):
     module,root,_=namespace(tmp_path,monkeypatch,count,used)

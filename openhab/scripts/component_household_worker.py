@@ -16,6 +16,7 @@ from contextlib import nullcontext
 import argparse,json,os,stat,shutil,time,traceback,re
 from household.codec import canonical,loads,identity
 from household.state_storage import MAX_ARCHIVE_BYTES
+from component_household_capacity import FORECAST_READER_MAX_ENTRIES
 from household.control_contracts import instant
 from household_native_training import effective_selection,directory,save
 from household_cycle_deploy import verify_stage
@@ -66,7 +67,7 @@ def curated(receipt,prepared,*,generated):
 def _already_published(store,*,origin,profile_sha256,guard):
  with os.scandir(store) as entries:
   for i,entry in enumerate(entries):
-   if i>=10000:raise ValueError('bounded original household emission inventory required')
+   if i>=FORECAST_READER_MAX_ENTRIES:raise ValueError('bounded original household emission inventory required')
    if i%100==0:guard()
    if not entry.name.endswith(EMISSION_SUFFIX):continue
    raw=_private_file(Path(entry.path),32768)[0];value=loads(raw)

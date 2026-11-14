@@ -6,22 +6,26 @@ import pytest
 
 LEGACY='legacy-v1'
 RECOVERY='expanded-4g-20k-20261107-v1'
+NAMESPACE='expanded-8g-32k-forecast20k-20261114-v1'
 
 
 @pytest.mark.parametrize('policy,files,admitted',[
     (LEGACY,9995,True),(LEGACY,9996,False),
     (RECOVERY,9996,True),(RECOVERY,9997,False),
+    (NAMESPACE,9997,True),(NAMESPACE,19996,True),(NAMESPACE,19997,False),
 ])
-def test_forecast_bucket_keeps_the_existing_reader_ceiling(tmp_path,monkeypatch,policy,files,admitted):
+@pytest.mark.parametrize('bucket_name',['forecasts','outcomes','owners','packages'])
+def test_bucket_policy_preserves_legacy_and_other_reader_ceilings(tmp_path,monkeypatch,policy,files,admitted,bucket_name):
     import component_household_capacity as owner
-    root=tmp_path.resolve();bucket=root/'forecasts';bucket.mkdir(mode=0o700);uid=os.getuid()
+    root=tmp_path.resolve();bucket=root/bucket_name;bucket.mkdir(mode=0o700);uid=os.getuid()
+    if bucket_name!='forecasts' and policy==NAMESPACE:admitted=files<=9996
     def entry(name,path,directory=False):
         return SimpleNamespace(name=name,path=str(path),stat=lambda follow_symlinks=False:
             SimpleNamespace(st_uid=uid,st_mode=(stat.S_IFDIR|0o700) if directory else (stat.S_IFREG|0o600),st_nlink=1,st_size=0))
     class Entries:
         def __init__(self,path):self.path=Path(path)
         def __enter__(self):
-            if self.path==root:yield entry('forecasts',bucket,True)
+            if self.path==root:yield entry(bucket_name,bucket,True)
             else:
                 assert self.path==bucket
                 for i in range(files):yield entry('original-'+str(i),bucket/str(i))
