@@ -203,11 +203,28 @@ def wait_phase(root,phase):
         try:
             record=life.read(path) if path.exists() else None
         except ValueError as error:
-            if str(error)!='runtime source changed':raise
+            if str(error) not in ('runtime source changed','runtime source changed while reading'):raise
             record=None  # The manager atomically replaced its status during this poll.
         if record is not None and record['phase']==phase:return record
         time.sleep(.02)
     raise AssertionError('external owner missed phase '+phase)
+
+
+@pytest.mark.parametrize('reason',['runtime source changed','runtime source changed while reading','unexpected corruption'])
+def test_phase_poll_retries_only_atomic_status_replacement(tmp_path,monkeypatch,reason):
+    import household_native_lifecycle as life
+    path=tmp_path/'reservation/status.json';path.parent.mkdir(mode=0o700);path.write_bytes(b'private fixture')
+    calls=[]
+    def read(path):
+        calls.append(True)
+        if len(calls)==1:raise ValueError(reason)
+        return {'phase':'quiesced'}
+    monkeypatch.setattr(life,'read',read)
+    if reason=='unexpected corruption':
+        with pytest.raises(ValueError,match=reason):wait_phase(tmp_path,'quiesced')
+        assert len(calls)==1
+    else:
+        assert wait_phase(tmp_path,'quiesced')=={'phase':'quiesced'} and len(calls)==2
 
 
 @pytest.mark.parametrize('files',['old','new','mixed','absent'])
