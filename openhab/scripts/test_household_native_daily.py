@@ -525,3 +525,38 @@ def test_admission_deferral_does_not_expose_unregistered_exception_text():
     from household_job_budget import AdmissionDeferred
     assert daily().failure_details(AdmissionDeferred('private unexpected detail'))=={
         'error':'AdmissionDeferred','reason':'native_refresh_failed'}
+
+
+@pytest.mark.parametrize('reason',[
+    'effective role CPU budget differs',
+    'effective native service definition differs',
+    'effective native timer definition differs',
+    'prepared geometry handoff window elapsed',
+    'installation source or family changed',
+    'daily training coverage must advance',
+])
+def test_fixed_activation_validation_reason_survives_child_boundary(reason):
+    import subprocess
+    module=daily()
+    failure=module.failure_details(ValueError(reason))
+    assert failure=={'error':'ValueError','reason':reason}
+    parent=subprocess.CalledProcessError(1,['private-command'])
+    parent.native_primary_failure=failure
+    assert module.failure_details(parent)==failure
+
+
+@pytest.mark.parametrize('reason',[
+    'effective native service definition differs: private-command secret',
+    '/private/path token=secret',
+    'effective native timer definition differs\nprivate payload',
+    'x'*10000,
+])
+def test_activation_validation_reason_requires_exact_registered_literal(reason):
+    module=daily()
+    assert module.failure_details(ValueError(reason))=={
+        'error':'ValueError','reason':'native_refresh_failed'}
+    import subprocess
+    parent=subprocess.CalledProcessError(1,['private-command'])
+    parent.native_primary_failure={'error':'ValueError','reason':reason}
+    assert module.failure_details(parent)=={
+        'error':'CalledProcessError','reason':'native_refresh_failed'}

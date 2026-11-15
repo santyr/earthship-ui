@@ -59,7 +59,25 @@ FAILURE_REASONS=frozenset(('external activation owner acknowledgment missing',
     'external cleanup acknowledgment missing','activation reservation expired',
     'native activation child failed','activation child deadline exceeded','native_refresh_failed',
     'another job is being admitted','insufficient shared RAM headroom',
-    'sustained host memory pressure','emergency host RAM reserve reached'))
+    'sustained host memory pressure','emergency host RAM reserve reached',
+    # Exact literal validation messages only: never include file names, command
+    # arguments, dynamically formatted exceptions, or traceback contents here.
+    'exact previous preparer timer enablement required',
+    'existing preparer enablement changed',
+    'installation source or family changed',
+    'installation original stage changed',
+    'installation base unit or timer changed',
+    'installed unit files changed',
+    'effective role CPU budget differs',
+    'effective native service definition differs',
+    'effective native timer definition differs',
+    'native family changed during effective verification',
+    'prepared geometry handoff window elapsed',
+    'prepared handoff geometry changed',
+    'active model changed while daily training was running',
+    'daily training coverage must advance',
+    'qualified handoff opportunity elapsed',
+    'next-issue model-bound geometry required before handoff'))
 FAILURE_TYPES=frozenset(('ValueError','RuntimeError','TimeoutError','CalledProcessError',
     'OSError','FileNotFoundError','PermissionError','BlockingIOError','KeyboardInterrupt','Exception','AdmissionDeferred'))
 
