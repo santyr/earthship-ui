@@ -382,6 +382,32 @@ def _verification_worker(request,pin,family,output,*,effective=False):
         family=str(family),effective=effective,result=result))
 
 
+def _admit_cleanup_verification(launch,*,deadline,guard,monotonic=time.monotonic,sleep=time.sleep):
+    """Retry only pre-start RAM admission within the original absolute deadline.
+
+    A launched verifier is never retried, even if subsequent pressure raises the
+    same exception. Every attempt uses normal admission; no memory is promised
+    by this bounded wait and no timer or reservation deadline is renewed.
+    """
+    import math
+    from household_job_budget import AdmissionDeferred
+    while True:
+        guard()
+        left=deadline-monotonic()
+        if left<=0:raise TimeoutError('bounded family verification expired')
+        started=False
+        def mark_started():
+            nonlocal started
+            started=True
+        try:return launch(seconds=max(1,math.ceil(left)),mark_started=mark_started)
+        except AdmissionDeferred:
+            if started:raise
+            guard()
+            left=deadline-monotonic()
+            if left<=1:raise
+            sleep(min(1,left))
+
+
 def _verify_family(directory,family,*,effective=False):
     """Keep full verification off the CPU20% pause owner's control path.
 
@@ -392,7 +418,7 @@ def _verify_family(directory,family,*,effective=False):
     the kernel runtime bound also applies if the external owner itself is lost.
     """
     import sys
-    from household_job_launch import launch_job
+    from household_job_launch import launch_job,start_scope
     from household_job_pool import POOL_NAME,check_host_pressure
     from household_cycle_deploy import _systemctl
     directory=Path(directory);family=Path(family);request=directory/'request.json'
@@ -411,9 +437,16 @@ def _verify_family(directory,family,*,effective=False):
         '--verify-family',str(family),'--verification-request',str(request),
         '--verification-pin',pin,'--verification-output',str(output)]
     if effective:command+=['--verify-effective']
-    result=launch_job(command,pool_path=Path('/sys/fs/cgroup')/relative.lstrip('/'),
-        lock_path=Path('/run/user')/str(os.getuid())/'earthship-job-admission.lock',
-        minimum_bytes=256*1024**2,preferred_bytes=256*1024**2,production=True,tasks=24,seconds=seconds,health=checked)
+    def launch(*,seconds,mark_started=lambda:None):
+        def spawn(*args,**kwargs):
+            mark_started()
+            return start_scope(*args,**kwargs)
+        return launch_job(command,pool_path=Path('/sys/fs/cgroup')/relative.lstrip('/'),
+            lock_path=Path('/run/user')/str(os.getuid())/'earthship-job-admission.lock',
+            minimum_bytes=256*1024**2,preferred_bytes=256*1024**2,production=True,tasks=24,
+            seconds=seconds,health=checked,spawn=spawn)
+    result=(_admit_cleanup_verification(launch,deadline=end,guard=checked)
+            if effective else launch(seconds=seconds))
     checked();verify_sources(data)
     if result:raise ValueError('external family verification failed')
     value=read(output)
