@@ -62,3 +62,19 @@ preserved. No production source selection, UI/rule rewiring, service action or
 Item write occurred. This reader correction still needs immutable packaging and
 selection before production acceptance. MainUI stalled-input expiry, complete
 consumer migration and S19/S21/full-plan acceptance remain open.
+
+### November 20 verification of the opt-in rollout
+
+The immutable publisher manifest matched all 2,892 files. The private fresh
+issue matched its operational reference on all nine numerical products, including
+intervals, units, model IDs and horizons. The frozen reader validated the forecast
+weather and its confirmation. Both naturally published state IDs still resolve
+to the original bundles, advice and confirmation markers.
+
+The contemporaneous records verified original-source dispatch with delivery off.
+After the opt-in flag was enabled, the fixed OpenHAB Item readback matched the
+committed state and the HTTP consumer. The historical rollout records distinguish
+those live observations from the November 20 read-only archive checks. The
+source/profile qualification and guarded opt-in delivery checks are complete.
+Remaining consumer migration and producer retirement retain their own gates.
+Evidence is in `artifacts/shared-state-handoff-20261120.local/r76/projection-rollout/`.

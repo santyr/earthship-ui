@@ -252,3 +252,27 @@ path and failed imports; the corrected complete workload passed without test
 removal or limit changes. These source changes require a new runtime profile and
 immutable worker selection before natural result-file health can be claimed.
 The operational worker remains storage release 372f8ae.
+
+### November 20 verification of the storage rollout
+
+The original November 1 measurement, shadow publication and activation records
+establish their order. The implementation commit recorded the 24 preselection
+checks, including fitted numerical replay and failed-pointer recovery. Shadow
+publication reused 19 blobs at the exact quota before worker selection.
+
+A fresh check verified the 2,858 files in the v1 source manifest and the 2,860
+files in the deduplicating release manifest. The original five v1 packets again
+produced 11,074,009 bytes in v1 storage and 3,431,940 bytes using shared blobs.
+Each v1 forecast reproduced its entire production result using its own runtime.
+The first natural v2 issue also reproduced its original production result and
+matched its confirmed root bytes. All 24 frozen tests passed in the original
+release working directory. Both source manifests matched again after the run.
+The first test invocation used a working directory without the release-relative
+fixture and failed collection.
+
+The OpenSpec checks for deduplication and predeployment qualification are
+complete. Evidence is in
+`artifacts/shared-state-handoff-20261120.local/r76/weather-storage/` in the
+implementation worktree. Historical activation artifacts remain under
+`/home/sat/earthship-ui/artifacts/shared-weather-storage-20261101.local/`.
+Archive-wide lifecycle and retirement requirements remain open.
