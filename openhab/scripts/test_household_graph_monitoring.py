@@ -159,3 +159,39 @@ def test_invalid_graph_is_aborted_without_a_model_attempt():
     c=cache.observations()['counts']
     assert c['graph_aborted']==1 and c['missing_dependencies']==2
     assert c['inference_attempts']==0
+
+
+def test_nested_graph_shares_one_encoded_byte_budget(monkeypatch):
+    from household import forecast_graph as module
+    cache = NumericalCache()
+    one = len(canonical({'value': 2}))
+    monkeypatch.setattr(module, 'MAX_NUMERICAL_CACHE_BYTES', 2 * one)
+    def nested(_):
+        graph(cache, inputs={'weather': 2}, evaluate=lambda inputs: 2)
+        return 2
+    with pytest.raises(ValueError, match='cache byte budget'):
+        graph(cache, inputs={'weather': 1}, evaluate=nested)
+    assert sum(map(len, cache.values())) == 2 * one
+    assert len(cache) == 2
+    # Both completed inner evaluations remain reusable at the exact limit.
+    graph(cache, inputs={'weather': 2}, evaluate=lambda _: pytest.fail('unexpected inference'))
+
+
+def test_oversized_graph_result_never_enters_cache(monkeypatch):
+    from household import forecast_graph as module
+    monkeypatch.setattr(module, 'MAX_NUMERICAL_CACHE_BYTES', 70)
+    for cache in ({}, NumericalCache()):
+        with pytest.raises(ValueError, match='cache byte budget'):
+            graph(cache, inputs={'weather': 1}, evaluate=lambda _: 'x'*70)
+        assert not cache
+
+def test_nested_byte_refusal_aborts_outer_graph(monkeypatch):
+    from household import forecast_graph as module
+    monkeypatch.setattr(module, 'MAX_NUMERICAL_CACHE_BYTES', 4)
+    cache = NumericalCache()
+    def nested(_):
+        return graph(cache, inputs={'weather': 2})
+    with pytest.raises(module.NumericalCacheExhausted):
+        graph(cache, inputs={'weather': 1}, evaluate=nested)
+    assert cache.observations()['counts']['graph_aborted'] == 2
+    assert not cache

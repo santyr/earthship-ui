@@ -6,6 +6,23 @@ from HTTP/UI requests. Pass an independent cache for numerical audit replay.
 from .codec import canonical,loads,identity
 
 
+# Allow two full 16 MiB thermal input envelopes per opportunity. Small
+# products share the same allowance. Keys and observations have separate caps.
+MAX_NUMERICAL_CACHE_BYTES = 32 * 1024**2
+MAX_NUMERICAL_CACHE_ENTRIES = 1024
+
+
+class NumericalCacheExhausted(ValueError):
+    """Abort this opportunity when its shared result storage is full."""
+
+
+def _check_cache_capacity(cache, *, added_bytes=0, added_entries=0):
+    if len(cache) + added_entries > MAX_NUMERICAL_CACHE_ENTRIES:
+        raise NumericalCacheExhausted('bounded inference cache exhausted')
+    if added_bytes + sum(map(len, cache.values())) > MAX_NUMERICAL_CACHE_BYTES:
+        raise NumericalCacheExhausted('numerical cache byte budget exhausted')
+
+
 class NumericalCache(dict):
     """Process-local numerical cache with bounded execution observations.
 
@@ -143,6 +160,7 @@ def evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,configu
 
 def _evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,configuration,models,cache,guard,metrics):
     if not isinstance(scenarios,list) or not 1<=len(scenarios)<=8 or len(models)>32:raise ValueError('bounded numerical graph required')
+    _check_cache_capacity(cache)
     result={}
     for scenario in scenarios:
         sid=scenario['scenario_id']
@@ -165,12 +183,15 @@ def _evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,config
                 dependencies={key:context[key] for key in m['dependencies']}
                 key=identity({'model_id':m['model_id'],'runtime_id':m.get('runtime_id'),'dependencies':dependencies})
                 if key not in cache:
-                    if len(cache)>=1024:raise ValueError('bounded inference cache exhausted')
+                    if len(cache)>=MAX_NUMERICAL_CACHE_ENTRIES:raise NumericalCacheExhausted('bounded inference cache exhausted')
                     if metrics is not None:metrics._node(key,m,'inference_attempts')
                     try:
                         value=m['evaluate'](loads(canonical(dependencies)))
                         # Freeze results so a later adapter cannot edit cached ancestors.
                         encoded=canonical({'value':value})
+                    except NumericalCacheExhausted:
+                        if metrics is not None:metrics._node(key,m,'inference_aborted')
+                        raise
                     except (ValueError,ArithmeticError):
                         if metrics is not None:metrics._node(key,m,'inference_failed')
                         # A model failure only withholds its descendants. Source,
@@ -182,6 +203,11 @@ def _evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,config
                         raise
                     if metrics is not None:metrics._node(key,m,'inference_completed')
                     guard()
+                    # A model may evaluate another graph against this same cache.
+                    # Recount after it returns, before publishing the new entry.
+                    previous = cache.get(key, b'')
+                    _check_cache_capacity(cache, added_bytes=len(encoded)-len(previous),
+                                          added_entries=int(key not in cache))
                     cache[key]=encoded
                 elif metrics is not None:metrics._node(key,m,'cache_hits')
                 value=loads(cache[key])['value'];context[name]=value
