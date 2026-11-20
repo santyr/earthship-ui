@@ -9,6 +9,17 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(calls,[{'action_schedule':[]}]);self.assertIsNone(v['shade']['joint_effect']['value']);self.assertEqual(specs,before)
     def test_baseline_and_eight_scenario_bound(self):
         with self.assertRaises(ValueError):evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={},scenario_specs=[],models={},policy={},cache={},guard=lambda:None)
+        specs = [{'scenario_id': name, 'input_snapshot_id': 'a'*64, 'inputs': {}}
+                 for name in ['baseline', *(f'case{i}' for i in range(8))]]
+        def run(rows):
+            return evaluate_household_scenarios(snapshot={'snapshot_id': 'a'*64},
+                selected_inputs={}, scenario_specs=rows, models={}, policy={}, cache={}, guard=lambda: None)
+        self.assertEqual(len(run(specs[:8])), 8)
+        with self.assertRaises(ValueError):
+            run(specs)
+        with self.assertRaises(ValueError):
+            run(specs[1:])
+
     def test_unknown_coupling_keeps_baseline_but_withholds_alternative(self):
         for domain,models in [('fan',{'thermal':{'model_id':'t','dependencies':['action_schedule'],'evaluate':lambda d:72}}),
                               ('shade',{'thermal':{'model_id':'t','dependencies':[],'evaluate':lambda d:72}})]:
@@ -140,3 +151,55 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(result['fan_off']['demand']['value'], 0)
         self.assertIsNone(result['fan_off']['joint_effect']['value'])
         self.assertIsNone(result['fan_off']['tradeoff']['value'])
+
+    def test_already_off_fan_preserves_interval_load_and_thermal_products(self):
+        # Synthetic baseline intervals exercise schedule composition and cache identity.
+        # A current switch reading alone cannot provide this forecast baseline.
+        hours = [f'2026-10-31T{hour}:00:00Z' for hour in (12, 13, 14, 15)]
+        original = list(zip(hours[:3], ['OFF', 'ON', 'ON']))
+        def fan_states(inputs):
+            schedule = inputs['action_schedule']
+            return [next((a['value'] for a in schedule if a['entity_id'] == 'fan1'
+                          and a['start'] <= at < a['end']), state)
+                    for at, state in inputs['original_fan_states']]
+        models = {
+            'fan_states': {'model_id': 'test-fan', 'dependencies': ['action_schedule', 'original_fan_states'],
+                           'evaluate': fan_states},
+            'demand': {'model_id': 'test-load', 'dependencies': ['fan_states'],
+                       'evaluate': lambda d: [100 + 20 * (s == 'ON') for s in d['fan_states']]},
+            'thermal': {'model_id': 'test-thermal', 'dependencies': ['fan_states'],
+                        'evaluate': lambda d: [71 - (s == 'ON') for s in d['fan_states']]},
+        }
+        def spec(name, end=None):
+            action = {'entity_id': 'fan1', 'domain': 'fan', 'value': 'OFF', 'effect_qualified': True,
+                      'start': hours[0], 'end': end}
+            return {'input_snapshot_id': 'a'*64, 'scenario_id': name,
+                    'inputs': {'action_schedule': [action] if end else []}}
+        results = evaluate_household_scenarios(snapshot={'snapshot_id': 'a'*64},
+            selected_inputs={'original_fan_states': original},
+            scenario_specs=[spec('baseline'), spec('already_off', hours[1]), spec('overlap', hours[2])],
+            policy={}, models=models, cache={}, guard=lambda: None)
+        for name in ('demand', 'thermal'):
+            self.assertEqual(results['already_off'][name], results['baseline'][name])
+        self.assertEqual(results['baseline']['demand']['value'], [100, 120, 120])
+        self.assertEqual(results['overlap']['demand']['value'], [100, 100, 120])
+        self.assertEqual(results['baseline']['thermal']['value'], [71, 70, 70])
+        self.assertEqual(results['overlap']['thermal']['value'], [71, 71, 70])
+
+    def test_no_action_feedback_recursion(self):
+        def evaluate(_):
+            self.fail('a forecast that feeds its controller cannot be evaluated')
+
+        models = {
+            'controls': {'model_id': 'test-controller', 'dependencies': ['thermal', 'action_schedule'],
+                         'evaluate': evaluate},
+            'thermal': {'model_id': 'test-temperature', 'dependencies': ['controls'],
+                        'evaluate': evaluate},
+        }
+        specs = [{'scenario_id': 'baseline', 'input_snapshot_id': 'a'*64, 'inputs': {}}]
+        cache = {}
+        with self.assertRaisesRegex(ValueError, 'cyclic numerical graph'):
+            evaluate_household_scenarios(snapshot={'snapshot_id': 'a'*64},
+                selected_inputs={}, scenario_specs=specs, models=models, policy={}, cache=cache,
+                guard=lambda: None)
+        self.assertEqual(cache, {})
