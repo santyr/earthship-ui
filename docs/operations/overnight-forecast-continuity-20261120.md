@@ -55,3 +55,39 @@ literal policy files. The initial mixed-source run refused the helper hash
 and the first private package refused a symlinked policy directory. The
 diagnostic has not been installed. Receipts and the read-only reproduction
 are in `capture-steps.log` and `verify_capture_steps.py`.
+
+### Archive scan qualification
+
+The selected archive reader builds a Path object and evaluates a filename
+pattern for each entry whenever it checks for interrupted writes. Thermal
+input retention repeats this check under the publication lock. Source
+`a598a35` on `repair/forecast-archive-scan-20261120` enumerates the same
+bounded directory once per check and constructs paths only for pending
+files and their potential hard-link peers. Every entry counts toward the
+ceiling before recovery changes any file. The parent reader's SHA-256 was
+identical to the deployed module.
+
+The live blob directory contained 53,073 entries when sampled. Both
+implementations ran on the same host, in the same CPU and memory envelope,
+against private directories of that size with regular digest-shaped filenames.
+The control and candidate alternated order after warm-up.
+
+| Timed operation | Samples per implementation | Deployed source median | Candidate median |
+| --- | ---: | ---: | ---: |
+| One recovery scan without pending writes | 8 | 0.163 s | 0.031 s |
+| Retain four thermal input blobs, including five recovery scans | 3 | 1.821 s | 0.615 s |
+
+Each batch wrote the same four content identities and passed a separate full
+readback after timing. The batch used a synthetic thermal capture and private
+issue clocks. It measures time saved before the checkpoint; it does not
+measure a complete forecast cycle or establish a household availability gain.
+The 42-check private run included publication, thermal input custody, recovery
+and the batch benchmark. The initial checkout needed its tracked runtime
+source permissions restored before the byte-custody fixtures would run. A
+subsequent test run was interrupted by the audit guard; the successful run
+used disk-backed scratch. Benchmark and test logs are in the overnight
+continuity evidence directory. No production release was selected.
+
+A separate 26-check run covered archive byte budgets, recovery past the old
+32,768-entry threshold, admission at 65,536 directory entries and refusal at
+65,537. Together the two successful runs passed 68 checks.
