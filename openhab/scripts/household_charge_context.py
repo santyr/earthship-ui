@@ -1,9 +1,29 @@
 """Charge phase, terminal direction and completion are independent evidence."""
 from household.state_fields import clock,DIGEST
 from math import isfinite
+from itertools import groupby
 
 def _usable(e,now):
     return isinstance(e,dict) and e.get('qualified') is True and all(k in e for k in ('observed_at','available_at','valid_until','source_ref')) and isinstance(e['source_ref'],str) and DIGEST.fullmatch(e['source_ref']) is not None and clock(e['observed_at'])<=clock(e['available_at'])<=now<clock(e['valid_until'])
+def _first_transition(rows, target, epoch, valid, reached):
+    if not isinstance(epoch,str) or not 1 <= len(epoch) <= 128:
+        return None
+    previous = None
+    stream = (r for r in rows if r.get('target') == target)
+    for observed, group in groupby(stream, key=lambda r:clock(r['observed_at'])):
+        simultaneous = list(group)
+        value = simultaneous[0].get('value')
+        if any(r.get('qualified') is not True or r.get('hardware_epoch') != epoch
+               or observed > clock(r['available_at']) or not valid(r.get('value'))
+               or r['value'] != value for r in simultaneous):
+            previous = None
+            continue
+        if previous is not None and reached(value) and not reached(previous):
+            return min(r['observed_at'] for r in simultaneous)
+        previous = value
+    return None
+
+
 def derive_charge_context(*,phase_evidence,soc_evidence,battery_power_evidence,voltage_evidence=None,completion_evidence=None,history=None,policy=None,now):
     t=clock(now);phase=phase_evidence.get('value') if _usable(phase_evidence,t) else None
     # Preserve all native mapper stages plus the original generic contexts.
@@ -22,25 +42,15 @@ def derive_charge_context(*,phase_evidence,soc_evidence,battery_power_evidence,v
         and completion_evidence.get('hardware_epoch')==bank_epoch
         and completion_evidence.get('value') is True
         and completion_evidence.get('evidence_class')=='verified_completion')
-    first_100=None;absorption_at=None;previous_soc=None;previous_phase=None
+    first_100=None;absorption_at=None
     if history is not None:
         if not isinstance(history,list) or len(history)>4096:raise ValueError('bounded original charge history required')
         rows=sorted((r for r in history if r.get('available_at') and clock(r['available_at'])<=t and r.get('observed_at') and clock(r['observed_at'])<=t),key=lambda r:clock(r['observed_at']))
-        for row in rows:
-            expected_epoch=(soc_evidence if row.get('target')=='reported_soc' else phase_evidence).get('hardware_epoch')
-            if row.get('target') not in ('reported_soc','phase'):continue
-            if row.get('qualified') is not True or expected_epoch is None or row.get('hardware_epoch')!=expected_epoch:
-                if row['target']=='reported_soc':previous_soc=None
-                else:previous_phase=None
-                continue
-            if row.get('target')=='reported_soc':
-                if type(row.get('value')) in (int,float) and 0<=row['value']<=100:
-                    if first_100 is None and row['value']==100 and previous_soc is not None and previous_soc<100:first_100=row['observed_at']
-                    previous_soc=row['value']
-                else:previous_soc=None
-            elif row.get('target')=='phase':
-                if row.get('value')=='absorption' and previous_phase is not None and previous_phase!='absorption' and absorption_at is None:absorption_at=row['observed_at']
-                previous_phase=row.get('value') if row.get('value') in supported else None
+        phase_epoch = phase_evidence.get('hardware_epoch') if phase is not None else None
+        first_100 = _first_transition(rows,'reported_soc',bank_epoch,
+            lambda v:type(v) in (int,float) and 0<=v<=100, lambda v:v==100)
+        absorption_at = _first_transition(rows,'phase',phase_epoch,
+            lambda v:isinstance(v,str) and v in supported, lambda v:v=='absorption')
     return dict(reported_soc_pct=soc,phase=phase,phase_reason=None if phase else 'phase_source_unqualified',
       terminal_power_w=power,direction='unknown' if power is None else 'charging' if power>0 else 'discharging' if power<0 else 'idle',
       completion='confirmed' if complete else 'unknown',completion_eta_minutes=None,
