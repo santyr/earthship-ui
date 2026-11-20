@@ -21,7 +21,7 @@ def bundle(private,result,**changes):
         energy=result,available_at=(ORIGIN+timedelta(seconds=2)).isoformat())|changes))
 
 
-def test_partial_pv_uses_common_snapshot_and_existing_public_state_contract(owner_files,tmp_path):
+def test_missing_thermal_is_partial(owner_files,tmp_path):
     owner,*_=owner_files;private=snapshot();result=run(owner,snapshot=private)
     forecast=bundle(private,result)
     assert forecast['input_snapshot_id']==public(private)['snapshot_id']
@@ -37,7 +37,11 @@ def test_partial_pv_uses_common_snapshot_and_existing_public_state_contract(owne
     from household.state_publication import publish_household_state,read_current
     root=tmp_path/'shared'
     publish_household_state(state,store=root,expected_current_id=None,guard=lambda:None)
-    assert read_current(root)==state
+    persisted=read_current(root)
+    assert persisted['component_status']['forecast']['available'] is True
+    assert persisted['forecast']['component_status']['pv']['available'] is True
+    assert persisted['forecast']['component_status']['thermal']['available'] is False
+    assert persisted==state
 
 
 def test_no_geometry_has_explicit_domain_status_without_invented_zero_products(owner_files):

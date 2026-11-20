@@ -144,7 +144,7 @@ def bundle(snapshot,valid_until=None):
         origin=origin,computed_at=origin,available_at=origin,valid_until=until,products=[product],component_status={}))
 
 
-def test_new_physical_snapshot_keeps_exact_old_forecast_not_recentered(tmp_path,monkeypatch):
+def test_new_snapshot_does_not_recenter_forecast(tmp_path,monkeypatch):
     from household.state_fields import build_household_snapshot
     from household.state_publication import assemble_household_state,publish_household_state,read_current
     v=packet(tmp_path);consumer,args=consume_args(tmp_path,monkeypatch,v)
@@ -156,6 +156,9 @@ def test_new_physical_snapshot_keeps_exact_old_forecast_not_recentered(tmp_path,
     publish_household_state(previous,store=args['shared_state_store'],expected_current_id=None,guard=lambda:None)
     old_bytes=canonical(previous);result=consumer.consume(**args);current=read_current(args['shared_state_store'])
     assert current['forecast']==forecast and current['snapshot']['snapshot_id']!=snapshot['snapshot_id']
+    assert current['applicability']['current_snapshot_id']==current['snapshot']['snapshot_id']
+    assert current['applicability']['same_snapshot'] is False
+    assert current['forecast']['origin']==earlier and current['forecast']['valid_until']==forecast['valid_until']
     assert current['applicability']['forecast_input_snapshot_id']==snapshot['snapshot_id']
     assert result['forecast_bundle_id']==forecast['bundle_id']
     assert (Path(args['shared_state_store'])/'objects'/(previous['state_id']+'.json')).read_bytes()==old_bytes

@@ -1,27 +1,115 @@
-import tempfile,unittest,copy
+import errno
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Event
+from unittest.mock import patch
+from household.codec import canonical, loads
 from test_household_state_contracts import snapshot,NOW
 from household.state_publication import assemble_household_state,publish_household_state,read_current
 from household.state_contracts import validate_household_state
 class Publication(unittest.TestCase):
     def state(self,previous=None):return assemble_household_state(snapshot=snapshot([]).to_dict(),forecast=None,advisories=None,history={'event_count':0},applicability={},previous_state=previous,now=NOW)
-    def test_atomic_commit_and_old_job_refusal(self):
-        with tempfile.TemporaryDirectory() as d:
-            a=self.state();publish_household_state(a,store=d,expected_current_id=None,guard=lambda:None)
-            b=self.state(a);publish_household_state(b,store=d,expected_current_id=a['state_id'],guard=lambda:None)
-            with self.assertRaises(ValueError):publish_household_state(a,store=d,expected_current_id=a['state_id'],guard=lambda:None)
-            self.assertEqual(read_current(d)['state_id'],b['state_id'])
+    def test_atomic_state_commit(self):
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(1) as pool:
+            first = self.state()
+            publish_household_state(first, store=directory, expected_current_id=None, guard=lambda: None)
+            next_state = self.state(first)
+            waiting, release = Event(), Event()
+            def before_pointer(state):
+                waiting.set()
+                if not release.wait(5):
+                    raise TimeoutError('reader did not finish')
+            pending = pool.submit(publish_household_state, next_state, store=directory,
+                expected_current_id=first['state_id'], guard=lambda: None, before_pointer=before_pointer)
+            try:
+                self.assertTrue(waiting.wait(5))
+                self.assertEqual(read_current(directory), first)
+                original = Path(directory)/'objects'/(next_state['state_id'] + '.json')
+                self.assertEqual(original.read_bytes(), canonical(next_state))
+            finally:
+                release.set()
+            self.assertEqual(pending.result(timeout=5), next_state)
+            self.assertEqual(read_current(directory), next_state)
+
+    def test_old_job_cannot_replace_newer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first = self.state()
+            publish_household_state(first, store=directory, expected_current_id=None, guard=lambda: None)
+            stale = self.state(first)
+            newer = assemble_household_state(snapshot=first['snapshot'], forecast=None, advisories=None,
+                history={'event_count':1}, applicability={}, previous_state=first, now=NOW)
+            publish_household_state(newer, store=directory, expected_current_id=first['state_id'], guard=lambda: None)
+            with self.assertRaisesRegex(ValueError, 'predecessor changed'):
+                publish_household_state(stale, store=directory, expected_current_id=first['state_id'], guard=lambda: None)
+            self.assertEqual(read_current(directory), newer)
+            self.assertFalse((Path(directory)/'objects'/(stale['state_id'] + '.json')).exists())
+    def test_future_snapshot_cannot_become_an_earlier_publication(self):
+        from household.state_fields import build_household_snapshot
+        later = '2026-10-31T12:01:00Z'
+        for as_of, known_at in ((NOW, later), (later, NOW)):
+            with self.subTest(as_of=as_of, known_at=known_at):
+                physical = build_household_snapshot(observations=[], estimates=[], entity_registry={'epoch':'e1'},
+                    operating_context={}, as_of=as_of, known_at=known_at, temporal_policy={'groups':{}},
+                    code_revision='a'*40, config_revision='b'*64)
+                with self.assertRaisesRegex(ValueError, 'snapshot clocks'):
+                    assemble_household_state(snapshot=physical, forecast=None, advisories=None, history={},
+                        applicability={}, previous_state=None, now=NOW)
+
+    def test_restart_does_not_refresh_observation(self):
+        from household.state_fields import build_household_snapshot, normalize_observation
+        from test_household_state_contracts import receipt, spec
+        field = normalize_observation(receipt(), field_spec=spec(), available_at=NOW)
+        before = snapshot([field]).to_dict()
+        state = assemble_household_state(snapshot=before, forecast=None, advisories=None,
+            history={}, applicability={}, previous_state=None, now=NOW)
+        with tempfile.TemporaryDirectory() as directory:
+            publish_household_state(state, store=directory, expected_current_id=None, guard=lambda: None)
+            restored = read_current(directory)['snapshot']
+            source = restored['fields'][spec()['key']]
+            later = build_household_snapshot(observations=[source], estimates=[],
+                entity_registry=restored['entity_registry'], operating_context=restored['operating_context'],
+                as_of=source['valid_until'], known_at=source['valid_until'], temporal_policy={'groups':{}},
+                code_revision=restored['code_revision'], config_revision=restored['config_revision']).to_dict()
+            expired = later['fields'][spec()['key']]
+            self.assertIsNone(expired['value'])
+            self.assertEqual(expired['reason'], 'expired_source')
+            for key in ('observed_at','available_at','valid_until','source_ref'):
+                self.assertEqual(expired[key], source[key])
+            self.assertEqual(read_current(directory), state)
+
     def test_corrupt_root_refused(self):
         a=self.state();a['generation_sequence']=20
         with self.assertRaises(ValueError):validate_household_state(a,now=NOW)
-    def test_failed_write_keeps_old(self):
-        with tempfile.TemporaryDirectory() as d:
-            a=self.state();publish_household_state(a,store=d,expected_current_id=None,guard=lambda:None)
-            def fail():raise OSError('simulated full disk')
-            with self.assertRaises(OSError):publish_household_state(self.state(a),store=d,expected_current_id=a['state_id'],guard=fail)
-            self.assertEqual(read_current(d),a)
+    def test_failed_write_keeps_old_id_old_expiry(self):
+        first = loads(Path('tests/fixtures/shared-state-forecast.json').read_bytes())
+        candidate = assemble_household_state(snapshot=first['snapshot'], forecast=first['forecast'],
+            advisories=None, history={}, applicability={}, previous_state=first, now=first['published_at'])
+        with tempfile.TemporaryDirectory() as directory:
+            publish_household_state(first, store=directory, expected_current_id=None, guard=lambda: None)
+            pointer = Path(directory)/'current.json'
+            before = pointer.read_bytes()
+            with patch('household.state_publication.os.replace', side_effect=OSError(errno.ENOSPC, 'full disk')):
+                with self.assertRaises(OSError):
+                    publish_household_state(candidate, store=directory, expected_current_id=first['state_id'], guard=lambda: None)
+            self.assertEqual(pointer.read_bytes(), before)
+            restored = read_current(directory)
+            self.assertEqual(restored['forecast']['valid_until'], first['forecast']['valid_until'])
+            self.assertEqual(restored['state_id'], first['state_id'])
+            self.assertEqual(list(Path(directory).glob('.state-*')), [])
+            publish_household_state(candidate, store=directory, expected_current_id=first['state_id'], guard=lambda: None)
+            self.assertEqual(read_current(directory), candidate)
     def test_closed_schema_and_byte_limit(self):
-        a=self.state();a['credential']='forbidden'
-        with self.assertRaises(ValueError):validate_household_state(a,now=NOW)
+        from household.state_contracts import MAX_STATE_BYTES, seal
+        state = self.state()
+        body = {key:value for key,value in state.items() if key != 'state_id'}
+        with self.assertRaisesRegex(ValueError, 'closed read-only state'):
+            validate_household_state(seal(dict(body, extra=True), 'state_id'), now=NOW)
+        oversized = seal(dict(body, producer_revision='a' * MAX_STATE_BYTES), 'state_id')
+        with self.assertRaisesRegex(ValueError, 'exceeds 512 KiB'):
+            validate_household_state(oversized, now=NOW)
+
     def test_public_context_only_accepts_original_snapshot_digest(self):
         from household.codec import identity
 

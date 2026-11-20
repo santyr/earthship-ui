@@ -26,6 +26,8 @@ def validate_household_state(value,*,now):
     if identity({k:x for k,x in snap.items() if k!='snapshot_id'})!=snap.get('snapshot_id') or snap.get('planner_authority')!='none':raise ValueError('snapshot integrity required')
     if snap.get('schema')!='earthship-household-snapshot/v7':raise ValueError('public typed snapshot required')
     restore_shared_snapshot(snap)
+    if max(clock(snap['known_at']), clock(snap['as_of'])) > clock(v['assembled_at']):
+        raise ValueError('snapshot clocks must precede or equal state assembly')
     if set(snap['entity_registry'])!={'epoch'} or not isinstance(snap['entity_registry']['epoch'],str):raise ValueError('public registry epoch only')
     if set(snap['operating_context'])-{'original_snapshot_id','bank_configuration'}:raise ValueError('public operating context must use bounded references')
     context = snap['operating_context']
