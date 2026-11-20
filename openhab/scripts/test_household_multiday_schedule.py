@@ -155,3 +155,49 @@ def test_score_scratch_budget_includes_nested_forecast_replay(scheduled,monkeypa
     monkeypatch.setattr(replay,'MAX_SCRATCH',outer+1)
     monkeypatch.setattr(replay.subprocess,'run',lambda *a,**kw:pytest.fail('aggregate scratch refusal must precede child'))
     with pytest.raises(ValueError,match='scratch budget'):replay.replay_retained_score(owner_store=owner,report_path=Path(ref['report_path']),report_sha256=ref['report_sha256'],interpreter=sys.executable,scratch=args['scratch'])
+
+
+def test_due_selection_keeps_only_winning_report_and_preserves_tie_break(tmp_path,monkeypatch):
+    import weakref
+    import household.multiday_schedule as schedule
+    from datetime import datetime,timezone
+    class Payload(dict):
+        pass
+    class Selected(Exception):
+        pass
+
+    owner=tmp_path/'owner'
+    (owner/'forecasts').mkdir(parents=True)
+    (owner/'outcomes').mkdir(mode=0o700)
+    now=datetime(2026,11,20,tzinfo=timezone.utc)
+    keys=[f'{n:064x}' for n in range(32)]
+    # Two tied earliest targets come after the initially selected candidate.
+    keys=[*keys[2:],keys[1],keys[0]]
+    refs={key:dict(marker_path=str(owner/'forecasts'/key),marker_sha256=key,
+                   report_path=None,report_sha256=None) for key in keys}
+    index=owner/'outcomes/multiday-index.json'
+    import json
+    index.write_text(json.dumps(dict(schema=schedule.SCHEMA,cursor=None,origins=refs)))
+    index.chmod(0o600)
+    live=[];peak=0
+    def original(owner,ref,guard):
+        nonlocal peak
+        key=ref['marker_sha256']
+        origin=now-timedelta(hours=6 if key in keys[-2:] else 3)
+        previous=Payload(score=dict(inputs=dict(assessed_at=now.isoformat(),hour_sources={},endpoint_sources={})))
+        receipt=Payload()
+        live.extend([weakref.ref(previous),weakref.ref(receipt)])
+        peak=max(peak,sum(ptr() is not None for ptr in live))
+        return dict(retention_id=key,available_at=(origin+timedelta(seconds=1)).isoformat()),receipt,origin,previous
+    def selected(**kwargs):
+        assert kwargs['marker_sha256']==min(keys)
+        raise Selected
+    monkeypatch.setattr(schedule,'_original',original)
+    monkeypatch.setattr(schedule,'seal_retained_outcomes',selected)
+    with pytest.raises(Selected):
+        run(owner_store=owner,scratch=tmp_path,interpreter=sys.executable,clock_now=lambda:now,
+            guard=lambda:None,remaining=lambda:12.,reserve=lambda n:None,connect=None,
+            capture_hour=lambda **kw:pytest.fail('first hour was already underway'),
+            fetch_endpoint=lambda *a,**kw:{},collect_configuration=lambda **kw:SimpleNamespace(to_dict=lambda:{}))
+    assert len(live)==2*len(keys)
+    assert peak<=5

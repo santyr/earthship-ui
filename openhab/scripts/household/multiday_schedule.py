@@ -48,6 +48,22 @@ def _original(owner,ref,guard):
     return marker,receipt,origin,previous
 
 
+def _due_origins(owner,origins,now,guard):
+    # Derive clocks and pending sources again from immutable originals, never
+    # cached index timestamps or derived score values.
+    for key,ref in origins.items():
+        guard();marker,_,origin,previous=_original(owner,ref,guard)
+        if key!=marker['retention_id']:raise ValueError('candidate schedule identity differs')
+        if previous is not None and clock(previous['score']['inputs']['assessed_at'])>now:raise ValueError('future candidate outcome clock refused')
+        hours={} if previous is None else previous['score']['inputs']['hour_sources'];endpoints={} if previous is None else previous['score']['inputs']['endpoint_sources']
+        for h in HORIZONS:
+            target=origin+timedelta(hours=h);need_hour=clock(marker['available_at'])<=target-timedelta(hours=1) and str(h) not in hours;need_endpoint=str(h) not in endpoints
+            if not (need_hour or need_endpoint):continue
+            if now>=target+timedelta(minutes=5):
+                yield target,key,h,previous,need_hour,need_endpoint
+            break
+
+
 def run(*,owner_store,scratch,interpreter,clock_now,guard,remaining,reserve,connect,capture_hour,fetch_endpoint,collect_configuration):
     """At most four discoveries, one candidate horizon and two database reads."""
     owner=Path(owner_store);outcomes=directory(owner/'outcomes');index_path=outcomes/'multiday-index.json';guard()
@@ -74,23 +90,12 @@ def run(*,owner_store,scratch,interpreter,clock_now,guard,remaining,reserve,conn
         _original(owner,ref,guard)
         if len(index['origins'])>=512:break  # Keep every existing origin; no age-based deletion.
         index['origins'][key]=ref
-    now=clock_now();due=[]
-    # Derive clocks and pending sources again from immutable originals, never
-    # cached index timestamps or derived score values.
-    for key,ref in index['origins'].items():
-        guard();marker,receipt,origin,previous=_original(owner,ref,guard)
-        if key!=marker['retention_id']:raise ValueError('candidate schedule identity differs')
-        if previous is not None and clock(previous['score']['inputs']['assessed_at'])>now:raise ValueError('future candidate outcome clock refused')
-        hours={} if previous is None else previous['score']['inputs']['hour_sources'];endpoints={} if previous is None else previous['score']['inputs']['endpoint_sources']
-        for h in HORIZONS:
-            target=origin+timedelta(hours=h);need_hour=clock(marker['available_at'])<=target-timedelta(hours=1) and str(h) not in hours;need_endpoint=str(h) not in endpoints
-            if not (need_hour or need_endpoint):continue
-            if now>=target+timedelta(minutes=5):due.append((target,key,h,marker,receipt,previous,need_hour,need_endpoint))
-            break
-    if not due:
+    due=min(_due_origins(owner,index['origins'],clock_now(),guard),
+            key=lambda row:(row[0],row[1]),default=None)
+    if due is None:
         _save_index(index_path,index,reserve=reserve,guard=guard)
         return dict(status='awaiting_mature_candidate',sampled_origins=len(index['origins']),discovered_markers=len(batch),source_queries=0,automatic_actuation=False)
-    target,key,h,marker,receipt,previous,need_hour,need_endpoint=min(due,key=lambda r:(r[0],r[1]));remaining();guard()
+    target,key,h,previous,need_hour,need_endpoint=due;remaining();guard()
     hours={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['hour_sources'])))['rows'];endpoints={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['endpoint_sources'])))['rows']
     queries=0;deferred=[]
     if need_hour:
