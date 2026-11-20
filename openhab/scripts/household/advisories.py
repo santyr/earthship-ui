@@ -20,6 +20,10 @@ def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,is
             status='conserve' if minimum['soc_pct']<policy['reserve_soc_pct'] else 'plan_ahead' if type(policy.get('plan_ahead_soc_pct')) in (int,float) and minimum['soc_pct']<=policy['plan_ahead_soc_pct'] else 'on_track';reason='reserve_narrow' if status in ('conserve','plan_ahead') else 'reserve_supported'
     if measured_soc and measured_soc.get('fresh') is True and type(measured_soc.get('value')) in (float,int) and 0<=measured_soc['value']<=12:
         status='actual_critical';reason='fresh_measured_critical'
+    # A successful de-escalation retains its two issue IDs for readback. They
+    # supported the prior risk level and cannot start a second improvement.
+    if previous and previous.get('reason') in ('reserve_narrow', 'reserve_supported'):
+        previous = {**previous, 'improvement_started_at': None, 'improvement_issues': []}
     if previous and previous['status']=='unavailable' and previous.get('last_valid_status'):
         previous={**previous,'status':previous['last_valid_status']}
     started=previous.get('improvement_started_at') if previous and status=='unavailable' else None

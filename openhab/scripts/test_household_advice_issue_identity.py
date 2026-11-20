@@ -63,3 +63,27 @@ def test_old_opaque_history_cannot_accelerate_new_issue_rule():
     assert len(result['outlook']['improvement_issues'])==1
     assert result['outlook']['improvement_issues'][0].startswith('forecast_issue_utc_v1:')
     assert args['previous_report']['outlook']==old
+
+
+def test_completed_recovery_cannot_clear_a_second_risk_level():
+    args = arguments()
+    args['forecast_bundle']['products'][0]['intervals'][0]['value'] = 18
+    def issue(at):
+        args['now'] = '2026-10-31T12:' + at + ':00Z'
+        args['forecast_bundle']['origin'] = args['now']
+        args['forecast_bundle']['products'][0]['origin'] = args['now']
+        result = coordinate_advice(**args)
+        args['previous_report'] = result
+        return result['outlook']
+
+    assert issue('00')['status'] == 'cutoff_risk'
+    recovered = issue('10')
+    assert recovered['status'] == 'conserve'
+    assert len(recovered['improvement_issues']) == 2
+    args['forecast_bundle']['products'][0]['intervals'][0]['value'] = 80
+    pending = issue('11')
+    assert pending['status'] == 'conserve'
+    assert len(pending['improvement_issues']) == 1
+    assert pending['improvement_started_at'] == args['now']
+    assert issue('20')['status'] == 'conserve'
+    assert issue('21')['status'] == 'on_track'
