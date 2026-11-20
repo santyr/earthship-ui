@@ -126,3 +126,35 @@ handoff directory. Live unit selection, coordinated recovery on partial
 installation, and timing of a natural forecast cycle still require verification.
 Before any selection, recheck the installed stages, the three recorded unit
 hashes and the paired writer revision since the learner can advance naturally.
+
+## Interrupted installation and recovery
+
+The private scan-release packet now contains a read-only selection check and a
+restartable learner and cleanup-owner alignment command. Selection requires
+agreement between all six native unit files and the effective publisher. The
+check rereads their bytes, the three paired files, and the manager selection
+before accepting a snapshot. Alignment requires the writer to match first.
+It holds the daily lock, checks the next scheduled launch and the original
+retry record, then reloads and verifies the effective definitions. A retry
+also reloads when both files already match, covering loss of the process
+between the last file replacement and manager reload.
+
+In disposable directories, both publisher selections and all eight possible
+writer, owner and learner file combinations converged across 24 individual
+file replacements. The rehearsal refused 12 mixed native cases, 16 manager
+mismatches and 48 unknown paired files. A separate suite passed 39 cases
+covering writer and schedule coordination, inspection races and interrupted
+owner or learner alignment, including interruptions after reload.
+
+At 12:46 UTC the read-only command verified the incumbent publisher, writer,
+learner and cleanup owner on the host. The 256 MiB audit job needed
+single-threaded Git index inspection (core.preloadIndex=false and
+index.threads=1). The check exited successfully without reloading systemd,
+starting a job or installing any file. Candidate installation, natural cycle
+timing and overnight continuity remain unverified.
+
+At 12:48 UTC a separate 384 MiB audit verified both sealed deployments,
+their common fitted model and forecast configuration, and the full historical
+dispatch sequence while observing the incumbent publisher. All 590 source paths
+matched and only household/state_storage.py differed in content. All 63
+historical selections matched the expected ordered sequence.
