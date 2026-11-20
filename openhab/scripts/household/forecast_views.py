@@ -13,6 +13,8 @@ def summarize_forecast(products,*,scenario_id,start,end,timezone):
     rows=[];previous=a
     for row in p['intervals']:
         x,y=clock(row['start']),clock(row['end'])
+        if y <= x:
+            raise ValueError('positive native interval required')
         if y<=a or x>=b:continue
         if x!=previous or x<a or y>b or type(row['value']) not in (int,float) or not isfinite(row['value']):raise ValueError('complete native interval coverage required')
         rows.append(row['value']);previous=y

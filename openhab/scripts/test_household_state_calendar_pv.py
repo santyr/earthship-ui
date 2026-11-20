@@ -10,6 +10,13 @@ from test_household_state_openhab_views import forecast_state
 def state_at(origin,hours,*,value=1):
     state=forecast_state();b=state['forecast'];p=deepcopy(next(p for p in b['products'] if p['target']=='potential_pv'))
     at=datetime.fromisoformat(origin);computed=(at+timedelta(seconds=1)).isoformat();available=(at+timedelta(seconds=2)).isoformat();until=(at+timedelta(minutes=15)).isoformat()
+    from household.state_fields import build_household_snapshot
+    original = state['snapshot']
+    state['snapshot'] = build_household_snapshot(observations=[], estimates=[],
+        entity_registry=original['entity_registry'], operating_context=original['operating_context'],
+        temporal_policy=original['temporal_policy'], code_revision=original['code_revision'],
+        config_revision=original['config_revision'], as_of=origin, known_at=origin).to_dict()
+    b['input_snapshot_id'] = p['input_snapshot_id'] = state['snapshot']['snapshot_id']
     intervals=[dict(start=(at+timedelta(hours=i)).isoformat(),end=(at+timedelta(hours=i+1)).isoformat(),value=value) for i in range(hours)]
     p.update(origin=origin,computed_at=computed,available_at=available,valid_until=until,horizon_end=intervals[-1]['end'],intervals=intervals)
     p=seal_product({k:v for k,v in p.items() if k not in ('schema','product_id')})
