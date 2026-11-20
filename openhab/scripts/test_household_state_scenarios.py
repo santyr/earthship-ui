@@ -44,9 +44,24 @@ class Scenarios(unittest.TestCase):
     def test_indoor_shade_cannot_change_array_pv_without_qualified_link(self):
         specs=[{'scenario_id':'baseline','input_snapshot_id':'a'*64,'inputs':{}},
                {'scenario_id':'shade','input_snapshot_id':'a'*64,'inputs':{'action_schedule':[{'entity_id':'front','domain':'shade','start':'2026-10-31T12:00:00Z','end':'2026-10-31T13:00:00Z','effect_qualified':True}]}}]
-        models={name:{'model_id':name,'dependencies':['action_schedule'],'evaluate':lambda d:1} for name in ('thermal','array_pv')}
-        r=evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={},scenario_specs=specs,models=models,policy={},cache={},guard=lambda:None)
-        self.assertIsNone(r['shade']['joint_effect']['value'])
+        for pv_node in ('pv', 'array_pv', 'potential_pv'):
+            with self.subTest(pv_node=pv_node):
+                models = {
+                    'thermal': {'model_id': 'thermal', 'dependencies': ['action_schedule'],
+                                'evaluate': lambda d: len(d['action_schedule'])},
+                    pv_node: {'model_id': pv_node, 'dependencies': ['thermal'],
+                              'evaluate': lambda d: d['thermal']},
+                }
+                def run(policy):
+                    return evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},
+                        selected_inputs={}, scenario_specs=specs, models=models,
+                        policy=policy, cache={}, guard=lambda:None)
+                refused = run({})['shade']
+                self.assertIsNone(refused['joint_effect']['value'])
+                self.assertNotIn(pv_node, refused)
+                qualified = run({'shade_array_link_qualified': True})
+                self.assertEqual(qualified['baseline'][pv_node]['value'], 0)
+                self.assertEqual(qualified['shade'][pv_node]['value'], 1)
 
     def test_unknown_fan_effect_preserves_only_independent_baseline_products(self):
         calls = []
@@ -81,3 +96,47 @@ class Scenarios(unittest.TestCase):
         self.assertCountEqual(calls, models.keys())
         partial['weather']['value']['series'].append(2)
         self.assertEqual(result['baseline']['weather']['value']['series'], [1])
+
+    def test_missing_runtime_fan_dependency_withholds_joint_benefit(self):
+        snapshot = {'snapshot_id': 'a' * 64}
+        fan = {'domain': 'fan', 'entity_id': 'fan1', 'value': 'OFF',
+               'start': '2026-10-31T12:00:00Z', 'end': '2026-10-31T13:00:00Z',
+               'effect_qualified': True}
+        specs = [{'scenario_id': name, 'input_snapshot_id': snapshot['snapshot_id'],
+                  'inputs': {'action_schedule': schedule}}
+                 for name, schedule in [('baseline', []), ('fan_off', [fan])]]
+        models = {
+            'weather': {'model_id': 'weather', 'dependencies': [], 'evaluate': lambda d: 70},
+            'thermal': {'model_id': 'thermal', 'dependencies': ['action_schedule'],
+                        'evaluate': lambda d: 71 if d['action_schedule'] else 70},
+            'demand': {'model_id': 'demand', 'dependencies': ['action_schedule', 'fan_watts'],
+                       'evaluate': lambda d: d['fan_watts']},
+        }
+        result = evaluate_household_scenarios(snapshot=snapshot, selected_inputs={},
+            scenario_specs=specs, models=models, policy={}, cache={}, guard=lambda: None)
+        alternative = result['fan_off']
+        self.assertEqual(alternative['weather'], result['baseline']['weather'])
+        self.assertEqual(alternative['demand']['reason'], 'required_dependency_unavailable')
+        self.assertEqual(alternative['thermal']['value'], 71)
+        self.assertEqual(alternative['joint_effect'], {
+            'status': 'unavailable', 'reason': 'required_scenario_product_unavailable', 'value': None})
+        self.assertNotIn('joint_effect', result['baseline'])
+
+        # Even a successful alternative needs an available baseline for a comparison.
+        def demand(inputs):
+            if not inputs['action_schedule']:
+                raise ValueError('baseline fan power unavailable')
+            return 0
+
+        models['demand'] = {'model_id': 'conditional-demand', 'dependencies': ['action_schedule'],
+                            'evaluate': demand}
+        models['joint_effect'] = {'model_id': 'joint', 'dependencies': ['demand', 'thermal'],
+                                  'evaluate': lambda d: 12}
+        models['tradeoff'] = {'model_id': 'tradeoff', 'dependencies': ['joint_effect'],
+                              'evaluate': lambda d: d['joint_effect']}
+        result = evaluate_household_scenarios(snapshot=snapshot, selected_inputs={},
+            scenario_specs=specs, models=models, policy={}, cache={}, guard=lambda: None)
+        self.assertEqual(result['baseline']['demand']['reason'], 'model_evaluation_failed')
+        self.assertEqual(result['fan_off']['demand']['value'], 0)
+        self.assertIsNone(result['fan_off']['joint_effect']['value'])
+        self.assertIsNone(result['fan_off']['tradeoff']['value'])

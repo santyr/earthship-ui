@@ -3,6 +3,9 @@ from .forecast_graph import evaluate_forecast_products
 from .codec import canonical,loads
 from .state_fields import clock
 
+_ARRAY_PV_PRODUCTS = frozenset({'pv', 'array_pv', 'potential_pv'})
+
+
 def _affected_nodes(inputs, consumers):
     affected = set(inputs)
     pending = list(affected)
@@ -30,7 +33,7 @@ def _independent_baseline_products(scenario, baseline, outputs, consumers, requi
         if key not in inputs or key not in baseline or canonical(inputs[key]) != canonical(baseline[key]):
             affected.add(key)
     affected = _affected_nodes(affected, consumers)
-    upstream = {'weather', 'geometry', 'pv', 'array_pv', 'potential_pv'}
+    upstream = {'weather', 'geometry'} | _ARRAY_PV_PRODUCTS
     return {name: loads(canonical(row)) for name, row in outputs.items()
             if name in upstream and name not in affected}
 
@@ -71,12 +74,21 @@ def evaluate_household_scenarios(*,snapshot,selected_inputs,scenario_specs,model
             domain=a['domain'];unqualified=a.get('effect_qualified') is not True
             if domain not in required or any(name not in models or name not in schedule_nodes for name in required.get(domain,set())):
                 unqualified=True
-            if domain=='shade' and schedule_nodes.intersection({'pv','array_pv'}) and policy.get('shade_array_link_qualified') is not True:
+            if domain=='shade' and schedule_nodes.intersection(_ARRAY_PV_PRODUCTS) and policy.get('shade_array_link_qualified') is not True:
                 unqualified=True
             if unqualified:s.setdefault('unavailable_effects',[]).append(a['entity_id'])
     qualified=[s for s in scenario_specs if not s.get('unavailable_effects')]
     values=evaluate_forecast_products(selected_inputs=selected_inputs,initial_state={'snapshot_id':snapshot['snapshot_id']},
       scenarios=qualified,configuration=policy.get('configuration',{}),models=models,cache=cache,guard=guard)
+    for scenario in qualified:
+        schedule = scenario['inputs']['action_schedule']
+        products = values[scenario['scenario_id']]
+        needed = {name for action in schedule for name in required[action['domain']]}
+        if any(rows.get(name, {}).get('status') != 'available'
+               for name in needed for rows in (values.get('baseline', {}), products)):
+            for name in _affected_nodes({'joint_effect'}, consumers):
+                products[name] = {'status': 'unavailable',
+                                  'reason': 'required_scenario_product_unavailable', 'value': None}
     baseline_inputs = next(s['inputs'] for s in scenario_specs if s['scenario_id']=='baseline')
     for scenario in scenario_specs:
         if scenario.get('unavailable_effects'):
