@@ -165,3 +165,31 @@ class DemandLearning(unittest.TestCase):
         report=evaluate_demand_anomaly(self.seal(dataset),by_target_hour=True)
         hour=report['cohorts'][0]['target_hours'][1]
         self.assertEqual((hour['eligible_count'],hour['matched_count'],hour['independent_episode_count']),(2,2,1))
+
+
+    def test_regime_report_keeps_empty_slices_and_uses_training_only_high_demand_threshold(self):
+        dataset = self.dataset()
+        dataset['rows'][-1]['feature_current_ac_anomaly_w'] = None
+        dataset = self.seal(dataset)
+        report = evaluate_demand_anomaly(dataset, regime_metrics=True)
+        cohort = report['cohorts'][0]
+        slices = cohort['regime_metrics']
+        total = slices['all']
+        self.assertEqual(report['schema'], 'earthship-household-demand-experiment/v3')
+        self.assertEqual(total['matched_count'], cohort['comparison']['matched_count'])
+        self.assertEqual(total['eligible_count'], total['matched_count']+1)
+        self.assertEqual(sum(x['eligible_count'] for x in slices['weekday'].values()),total['eligible_count'])
+        self.assertEqual(slices['season']['winter']['matched_count'], 0)
+        self.assertIsNone(slices['season']['winter']['baseline_bias'])
+        self.assertLess(total['baseline_bias'], 0)
+        self.assertEqual(slices['high_demand']['eligible_count'], total['eligible_count'])
+        self.assertEqual(slices['behavior']['unknown'], total)
+        self.assertEqual(slices['behavior']['extra_conservation']['eligible_count'], 0)
+        first = cohort['folds'][0]
+        altered = copy.deepcopy(dataset)
+        for row in altered['rows']:
+            if row['episode_id'] in first['test']:
+                row['target'] = 40
+        rerun = evaluate_demand_anomaly(self.seal(altered), regime_metrics=True)
+        self.assertEqual(first['high_demand_threshold_kwh'], rerun['cohorts'][0]['folds'][0]['high_demand_threshold_kwh'])
+        self.assertFalse(report['promotion_allowed'])

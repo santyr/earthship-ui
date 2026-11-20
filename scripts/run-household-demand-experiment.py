@@ -23,6 +23,7 @@ def main():
     parser.add_argument('--index-snapshot',type=Path)
     parser.add_argument('--horizon-hours',type=int,choices=(1,6,12,24),default=1)
     parser.add_argument('--by-target-hour',action='store_true',help='Score held-out predictions by Denver target-window start hour')
+    parser.add_argument('--regime-metrics',action='store_true',help='Report matched bias and high-demand, weekday, season and behavior support')
     args=parser.parse_args()
     os.umask(0o077)
     args.output.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(args.output)
@@ -37,7 +38,7 @@ def main():
     if sha256(index_original).hexdigest()!=dataset['source_index_sha256']:
         raise ValueError('index changed before dataset reconstruction')
     _immutable(args.output/(dataset['source_index_sha256']+'.source-index.json'),index_original)
-    report=evaluate_demand_anomaly(dataset,by_target_hour=args.by_target_hour)
+    report=evaluate_demand_anomaly(dataset,by_target_hour=args.by_target_hour,regime_metrics=args.regime_metrics)
     _immutable(args.output/(dataset['dataset_id']+'.demand-dataset.json'),canonical(dataset))
     _immutable(args.output/(report['experiment_id']+'.demand-experiment.json'),canonical(report))
     print(json.dumps(dict(dataset_id=dataset['dataset_id'],experiment_id=report['experiment_id'],

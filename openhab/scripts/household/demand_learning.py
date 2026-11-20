@@ -7,6 +7,7 @@ from pathlib import Path
 from datetime import timedelta
 from hashlib import sha256
 from statistics import median
+from math import ceil, isfinite
 from zoneinfo import ZoneInfo
 from .codec import identity, loads, canonical
 from .state_fields import clock
@@ -104,7 +105,34 @@ def retained_demand_dataset(directory, *, cutoff, horizon_hours=1, index_snapsho
     return {**body,'dataset_id':identity(body)}
 
 
-def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400, by_target_hour=False):
+def _regime_metrics(rows, high_demand, baseline, candidate, manifest):
+    """Diagnostic errors in kWh on matched targets, with missing predictions counted."""
+    def summarize(group):
+        comparison = score_candidate(baseline=baseline, candidate=candidate,
+            dataset_manifest={**manifest, 'rows':group}, evaluation_policy={}, include_bias=True)
+        return {'eligible_count':len(group), **{key:comparison[key] for key in (
+            'matched_count','independent_episode_count','coverage','baseline_mae','candidate_mae',
+            'baseline_bias','candidate_bias')}}
+
+    weeks = {name:[] for name in ('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday')}
+    seasons = {name:[] for name in ('winter','spring','summer','autumn')}
+    zone = ZoneInfo('America/Denver')
+    weekdays = tuple(weeks)
+    season_names = tuple(seasons)
+    for row in rows:
+        local = clock(row['target_start']).astimezone(zone)
+        weeks[weekdays[local.weekday()]].append(row)
+        seasons[season_names[(local.month % 12)//3]].append(row)
+    total = summarize(rows)
+    # The original AC receipts contain no confirmed behavior labels.
+    unknown_behavior = {label:summarize([]) for label in ('ordinary','established_cloudy','extra_conservation')}
+    unknown_behavior['unknown'] = total
+    return dict(all=total, high_demand=summarize(high_demand), behavior=unknown_behavior,
+        weekday={key:summarize(group) for key,group in weeks.items()},
+        season={key:summarize(group) for key,group in seasons.items()})
+
+
+def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400, by_target_hour=False, regime_metrics=False):
     """Predeclared candidate and global-residual ablation, fit on training days."""
     if (not isinstance(dataset, dict) or dataset.get('schema') != 'earthship-household-demand-dataset/v1'
             or dataset.get('classification') != 'as_known_reconstruction'
@@ -125,6 +153,12 @@ def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400, by_
                 or row['episode_id'] != issued.astimezone(zone).date().isoformat()
                 or row['row_id'] in seen_rows or target in seen_targets):
             raise ValueError('unique mature original demand target and local issue day required')
+        for value in (row['target'],row['baseline']):
+            if type(value) not in (float,int) or not isfinite(value) or value < 0:
+                raise ValueError('finite nonnegative original demand energy required')
+        anomaly = row['feature_current_ac_anomaly_w']
+        if anomaly is not None and (type(anomaly) not in (float,int) or not isfinite(anomaly)):
+            raise ValueError('finite original AC anomaly required')
         seen_rows.add(row['row_id'])
         seen_targets.add(target)
 
@@ -134,6 +168,7 @@ def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400, by_
         folds = chronological_folds(rows,train_episode_count=train_days,
             test_episode_count=1,embargo_seconds=embargo_seconds)
         baseline, candidate, ablated, evaluated, fitted = {}, {}, {}, [], []
+        high_demand = []
         for fold in folds:
             train = [r for r in rows if r['episode_id'] in fold['train']
                      and r['feature_current_ac_anomaly_w'] is not None]
@@ -156,12 +191,19 @@ def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400, by_
             fitted.append({**fold,'train_count':len(train),'test_count':len(test),
                 'training_anomaly_split_w':split,'training_global_residual_kwh':residual,
                 'training_group_residual_kwh':{str(k):v for k,v in corrections.items()}})
+            if regime_metrics:
+                training_kwh = sorted(r['target'] for r in rows if r['episode_id'] in fold['train'])
+                threshold = training_kwh[ceil(0.9*len(training_kwh))-1]
+                fitted[-1]['high_demand_threshold_kwh'] = threshold
+                high_demand.extend(row for row in test if row['target'] >= threshold)
         manifest = {**dataset,'rows':evaluated}
         reports.append(dict(cohort_id=cohort,folds=fitted,
             comparison=score_candidate(baseline=baseline,candidate=candidate,
                 dataset_manifest=manifest,evaluation_policy={}),
             feature_ablation=score_candidate(baseline=ablated,candidate=candidate,
                 dataset_manifest=manifest,evaluation_policy={})))
+        if regime_metrics:
+            reports[-1]['regime_metrics'] = _regime_metrics(evaluated, high_demand, baseline, candidate, manifest)
         if by_target_hour:
             groups = [[] for _ in range(24)]
             for row in evaluated:
@@ -188,4 +230,10 @@ def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400, by_
     if by_target_hour:
         body['schema'] = 'earthship-household-demand-experiment/v2'
         body['protocol']['target_hour'] = 'target_window_start_in_America/Denver'
+    if regime_metrics:
+        body['schema'] = 'earthship-household-demand-experiment/v3'
+        body['protocol']['regime_metrics'] = dict(unit='kWh',bias='prediction_minus_observation',
+            calendar='Denver target-window start, meteorological seasons',
+            high_demand='at or above nearest-rank 90th percentile of observed training-fold targets',
+            behavior='unknown without original observed behavior label')
     return {**body,'experiment_id':identity(body)}

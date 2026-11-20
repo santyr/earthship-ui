@@ -20,7 +20,7 @@ def chronological_folds(rows,*,train_episode_count,test_episode_count,embargo_se
         if len(train)>=train_episode_count:folds.append({'train':train[-train_episode_count:],'test':test,'training_cutoff':boundary.isoformat()})
     return folds
 
-def score_candidate(*,baseline,candidate,dataset_manifest,evaluation_policy):
+def score_candidate(*,baseline,candidate,dataset_manifest,evaluation_policy,include_bias=False):
     # Retain the full bounded declaration, including per-domain tail limits and
     # reviewers. A caller's fixed-before-evaluation flag is not proof of prior
     # custody; it must not become such a claim in this report.
@@ -70,4 +70,8 @@ def score_candidate(*,baseline,candidate,dataset_manifest,evaluation_policy):
       baseline_max_overprediction=tail_base,candidate_max_overprediction=tail_candidate,slices=slices,promotion_allowed=allowed,
       decision='eligible_for_review' if allowed else 'retain_baseline',reason='dataset_not_predictive' if not predictive else 'explicit_policy_not_fixed' if not fixed else 'comparison_complete',
       action_effect_qualified=False,automatic_actuation=False)
+    if include_bias:
+        body.update(schema='earthship-household-learning-comparison/v3',
+            baseline_bias=fsum(row[3] for row in matched)/n if n else None,
+            candidate_bias=fsum(row[4] for row in matched)/n if n else None)
     return {**body,'comparison_id':identity(body)}
