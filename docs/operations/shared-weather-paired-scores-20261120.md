@@ -113,3 +113,21 @@ in the live index and zero of the 18 observation files in the live store.
 The verified private manifest and readback are in
 `artifacts/shared-state-handoff-20261120.local/r76/outcome-rollout/observation-recovery/`
 under `score-verification.json`, `station-history.json` and `live-readback.json`.
+
+At 13:39 UTC two fresh scorer processes exercised one of the original
+emissions in a private SQLite queue. The first registered all 19 declared
+targets and scored the eight that were due, using the retained observations
+without requesting new measurements. All eight scores matched the independent
+replay on forecast, observation (including acquisition time), provenance and
+metrics. The second process registered the same emission again and added zero
+scores. All eight stored score bodies were byte-identical across restart and
+both runs left 11 targets pending. The process receipts are
+`restart-first.json` and `restart-restart.json` alongside the private manifest.
+
+A separate private run at 13:40 UTC exited abruptly after its first score
+commit. A fresh process registered the emission again, preserved the exact
+committed score and completed the remaining seven. A third process added
+zero scores. The 11 pending temperature targets run from November 20 at
+19:00 UTC to November 28 at 19:00 UTC. All were still in the future.
+The three audit exit codes were 73 (deliberate interruption), 0 and 0.
+The evidence files use the `interruption-` prefix in the same directory.
