@@ -245,7 +245,7 @@ def production_report_replay(scores):
     return _production_report_reuse.wrap_report(scores)
 
 
-RETAINED_COORDINATOR_SHA256 = '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
+RETAINED_COORDINATOR_SHA256 = '86c69611de90d494a7d08be053609eeaa858b4add092e511bf3c615bea5d61bd'
 
 
 def production_retained_runner():
