@@ -303,3 +303,40 @@ The census, source checkout, private cycle receipts, memory samples and
 minimum-memory report are retained under
 `r76/outcome-rollout/capacity/` in the November 20 handoff. Operational
 selection, catch-up time and sustained scheduled throughput remain open.
+
+### Capacity-aware scorer package and rollback
+
+The signed outcome-only revision is
+`07d9b24e029762bf91b56544f194e2a9be6772b9`. Its immutable package and
+guarded selector are in `artifacts/shared-weather-outcome-capacity-20261120.local/`.
+Of the 2,880 release files, two differ from d1941227: the worker allocation
+and its tests. The manifest SHA-256 is
+`0fbbefe5edbf89cf69ae5ec22a9b9e642b583614a3f56038328d1f74650bb7f2`.
+The selector verifies the exact incumbent and successor inventories and
+configuration preimages. Live read-only preflight found the incumbent
+8c1e5ff8 selected, its owner idle, and its hourly timer active.
+
+On private unit files, forward selection and rollback succeeded. A simulated
+reload failure restored the captured prior bytes. An active process or a
+competing monitor lock prevented selection. Holding the same lock also
+prevented rollback. After release of the lock, the reverse selection succeeded.
+The package's `ROLLBACK.md` gives the operator command. A reverse selection
+restores the incumbent reader's limitation for v3 originals.
+
+Three successive fresh processes from the packaged release shared a private
+disk-backed queue and each exited successfully at 256 MiB. They registered
+18, 17 and 18 receipts respectively, with zero invalid. Their shared score
+increments were 24, 24 and 14. Each also added 24 legacy scores. The third
+pass classified ten targets as expired, consuming ten of its selected work
+slots without acquiring observations. It used 38 of the 48 observation
+attempts. The 62 additional shared scores each matched the package's metric
+source hashes, original confirmation time, declared row and retained
+observation. All three full combined-report checksums reproduced.
+
+The read-only score comparison began after the first legacy batch committed.
+All 13,651 legacy and 1,694 shared bodies present at that snapshot remained
+byte-identical through the third exit. The shared total rose to 1,756.
+The three private invocations ran consecutively, so they establish restart
+continuity on this queue. Operational hourly drainage remains unobserved.
+Receipts and per-score verification are under `capacity/minimum/packaged-*`
+in the private outcome evidence.
