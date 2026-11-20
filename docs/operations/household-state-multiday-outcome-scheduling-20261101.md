@@ -529,3 +529,41 @@ hashes/signatures. Evidence is the publication release's
 results and `RECOVERY_HISTORICAL_ORIGINALS.json`. The new release remains selected.
 This closes that component's paired recovery, not the complete cross-owner
 lifecycle, consumer, scientific or full-plan gates.
+
+## November 20 scheduler memory and scorer package
+
+The due-origin scan used to keep the receipt and previous report for every
+eligible origin until the scan finished. The revised selector streams the
+eligible origins, retaining the earliest target and breaking ties by retention
+ID. It continues validating all indexed origins, including entries after the
+current winner. It still requests at most one horizon and two source reads.
+
+An isolated 32-origin regression reproduced 64 simultaneously live receipt
+and report objects on the old path. The revised path kept at most five during
+that test. The read-only comparison below used the same 216 pinned origins,
+their original receipt and score files, and a fresh process for each run.
+
+| Comparison clock | Installed peak RSS | Revised peak RSS | Selection |
+| --- | ---: | ---: | --- |
+| As recorded, 06:32 UTC November 20 | 101.1 MiB | 98.6 MiB | No due origin |
+| Simulated three-day delay | 146.1 MiB | 102.0 MiB | Same 72-hour target, prior report and two pending reads |
+
+These are single-run process peaks for the due-origin selector. The delayed
+clock exercises backlog handling. The comparison issued zero database queries.
+
+The private package in
+`artifacts/multiday-scheduler-retention-20261120.local/scorer-successor`
+derives from the installed 587-file scorer package. Six files change. The
+package preserves the installed 20,000-entry forecast reader and archive
+write-set limits. Cold readback using two real original reports reproduced
+the corrected AC loads and the original SoC results for all six leads.
+The proposed selector changes four references to the package path. Its
+reverse replacement reproduced the original selector bytes exactly. Actual
+service selection, a naturally scheduled readback and production rollback
+remain separate checks.
+
+Source regression passed 89 cases. All 271 package tests passed with no skips.
+The test scope peaked at 335,826,944 bytes and recorded zero memory-limit,
+OOM or task-limit events. A private transaction rehearsal verified install,
+restore, repeated restore and refusal while the scorer or its timer is active.
+The original live selector was read back after the rehearsal.
