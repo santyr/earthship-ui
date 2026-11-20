@@ -401,3 +401,24 @@ The original counter responses, installed channel metadata and twice-replayed
 diagnostic are in `r76/terminal-meter/` under the private handoff evidence.
 The diagnostic ID is
 `4cb12927ec376725bd1797ffa0df96b2e74f5861fe185c8d4c1e226ad6c0bc1c`.
+
+### Remaining amp-hours during the measured charge window
+
+For the same November 19 meter intervals, 35 consecutive native BMS
+auxiliary receipts passed the existing receipt and sequence validators.
+At each meter boundary the comparison used the latest receipt already
+persisted there and verified the field's original expiry. The reported
+remaining charge rose from 392 Ah to 400 Ah across the bulk interval.
+The 15 successive native samples from the final bulk boundary through the
+last absorption boundary all reported 400 Ah.
+
+During the absorption interval the MPPT counter still increased by 546 Wh
+and the independently held terminal-power readings accounted for 359.34 Wh
+of charge over their supported duration. A flat remaining-Ah value therefore
+cannot establish that charging stopped or measure the interval's energy.
+The data leave recoverable capacity and physical charge completion unresolved.
+
+The retained OpenHAB response, bounded acquisition and matching offline replay
+are in `r76/terminal-meter/remaining-ah/` under the November 20 private
+handoff. The original response SHA-256 is
+`cee2c31ab7f2a91280567b4342df2bbc99dbe0a53c389d3a239a0749e75791a0`.
