@@ -130,3 +130,25 @@ def test_confirmation_arriving_during_scan_is_deferred_to_next_snapshot(case):
     with pytest.raises(ValueError,match='future'):
         _candidate(store,set(),cutoff,lambda:None,lambda:cutoff)
     assert _candidate(store,set(),confirmed,lambda:None,lambda:confirmed)==state['state_id']
+
+
+def test_sampled_hour_skip_needs_both_possible_issue_hours(case, monkeypatch):
+    from household import shared_thermal_schedule as schedule
+    _, _, state = published(case)
+    store = case[1].store
+    marker = loads((store/schedule.BUCKET/(state['state_id']+'.json')).read_bytes())
+    now = clock(marker['confirmed_at'])
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    current, previous = hour.isoformat(), (hour-timedelta(hours=1)).isoformat()
+    issue_hour = clock(state['forecast']['origin']).replace(minute=0,second=0,microsecond=0).isoformat()
+    read = schedule.read_confirmed_state
+    reads = []
+    def observed(store, key, **kwargs):
+        reads.append(key)
+        return read(store,key,**kwargs)
+    monkeypatch.setattr(schedule, 'read_confirmed_state', observed)
+    for seen in ({current}, {previous}, {current,previous}):
+        reads.clear()
+        selected = schedule._candidate(store, seen, now, lambda:None, lambda:now)
+        assert selected == (None if issue_hour in seen else state['state_id'])
+        assert (state['state_id'] in reads) == (len(seen) == 1)
