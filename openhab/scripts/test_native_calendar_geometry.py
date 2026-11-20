@@ -49,6 +49,29 @@ def test_calendar_endpoints_cover_exact_local_days(day,count):
     assert len(points)==count and all(b-a==timedelta(minutes=5) for a,b in zip(points,points[1:]))
 
 
+@pytest.mark.parametrize('issue,expected', [
+    ('2026-03-08T07:00:15+00:00', '2026-03-08'),
+    ('2026-11-01T06:00:15+00:00', '2026-11-01'),
+    ('2026-11-20T07:00:15+00:00', '2026-11-20'),
+])
+def test_pre_midnight_run_prepares_target_issue_day_with_actual_packet_clocks(tmp_path, issue, expected):
+    issue = datetime.fromisoformat(issue)
+    before = issue - timedelta(seconds=130)
+    settings = owner(tmp_path)
+    result = prepare_calendar_cache(
+        settings, packet(expected, before), issue=issue, clock=lambda: before,
+        guard=lambda: None, days=10, library_paths={}, producer_sources=PRODUCER,
+        legacy_root=tmp_path/'absent', capture=capture,
+    )
+    assert result['days'][0]['day'] == expected
+    assert result['days'][-1]['day'] == (datetime.fromisoformat(expected) + timedelta(days=9)).date().isoformat()
+    assert len(result['days']) == 10 and result['native_days_calculated'] == 1
+    path, = Path(settings['geometry_directory']).glob('*.json')
+    original = loads(path.read_bytes())
+    assert original['day'] == expected
+    assert datetime.fromisoformat(original['prepared_at']) == before < issue
+
+
 def test_cold_preparation_is_bounded_and_warm_reuse_preserves_original_bytes(tmp_path):
     s=owner(tmp_path);result=prepare(s,days=2)
     assert result['native_days_calculated']==1 and [r['status'] for r in result['days']]==['ready','pending']
