@@ -1,6 +1,5 @@
 """Raw reuse must not introduce per-row retained coordinator guard I/O."""
 import ast
-from hashlib import sha256
 from pathlib import Path
 from datetime import timedelta
 import json
@@ -20,7 +19,7 @@ def extracted(module,parent,name,namespace):
 
 def retained_context(tmp_path,monkeypatch,exercise):
     import household_forecast_score as coordinator,household_retained_native_score as retained
-    import household_cycle_deploy as deploy,native_thermal_live as native,native_model_serving_receipt as serving
+    import native_thermal_live as native,native_model_serving_receipt as serving
     from household_observation import _private_file
     stage=tmp_path/'stage';stage.mkdir(mode=0o700)
     settings={'schema':native.SERVING_SCHEMA,'shared_lock':str(tmp_path/'lock')}
@@ -32,13 +31,10 @@ def retained_context(tmp_path,monkeypatch,exercise):
     own=stage/'current-coordinator.py';own.write_bytes(Path(coordinator.__file__).read_bytes());own.chmod(0o644)
     helper=stage/'household_retained_native_score.py';helper.write_bytes(Path(retained.__file__).read_bytes());helper.chmod(0o644)
     ticks=[10.];pressure_refused=[False];counts={'source':0,'pressure':0,'private_config':0}
-    namespace=dict(deploy=deploy,stage=stage)
-    read_manifest=extracted(coordinator,'run_retained_worker','read_manifest',namespace)
-    namespace.update(own_path=own,own=own.read_bytes(),script=script,original=script.read_bytes(),read_manifest=read_manifest,
-        manifest=manifest.read_bytes(),cycle_path=cycle,cycle_raw=cycle.read_bytes(),config=config,config_raw=config.read_bytes(),
-        sha256=sha256,_policy_source_bytes=coordinator._policy_source_bytes,helper=helper,
-        RETAINED_COORDINATOR_SHA256=coordinator.RETAINED_COORDINATOR_SHA256)
-    original_source_guard=extracted(coordinator,'run_retained_worker','source_guard',namespace)
+    references = ((own, 'owned'), (script, 'owned'), (manifest, 'private'),
+                  (cycle, 'private'), (config, 'private'), (helper, 'source'))
+    original_source_guard = coordinator.RetainedSourceGuard(
+        tuple((path, path.read_bytes(), kind) for path, kind in references))
     def source_guard():counts['source']+=1;original_source_guard()
     def private_file(*a,**kw):counts['private_config']+=1;return _private_file(*a,**kw)
     monkeypatch.setattr('household_observation._private_file',private_file)
