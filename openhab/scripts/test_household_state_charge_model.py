@@ -132,3 +132,27 @@ def test_excessive_phase_inventory_is_rejected_before_reading_scores():
     with patch('household.charge_learning.numeric_rows',return_value=[None]*40001):
         with pytest.raises(ValueError,match='inventory'):
             retained_charge_dataset('/private',cutoff='2026-10-02T00:00:00Z',phase_sources=[{}],index_snapshot='/frozen')
+
+
+def test_historical_bulk_not_relabelled():
+    at = datetime(2026, 10, 1, tzinfo=timezone.utc)
+    later = at + timedelta(hours=2)
+    origin = (at + timedelta(minutes=30)).isoformat()
+    rows = [(at, 769.), (later, 773.)]
+    assert phase_bracket(rows, origin, through=(later-timedelta(microseconds=1)).isoformat()) is None
+    supported = phase_bracket(rows, origin, through=later.isoformat())
+    assert (supported['code'], supported['phase']) == (769, 'bulk')
+    assert supported['classification'] == 'retrospective_event_bracket_not_as_served'
+
+
+def test_training_fold_cannot_use_phase_bracket_closed_after_embargo():
+    data = dataset()
+    before = evaluate_phase_residual(data)
+    first = before['cohorts'][0]['folds'][0]
+    delayed_episode = first['train'][-1]
+    for row in data['rows']:
+        if row['episode_id'] == delayed_episode:
+            row['phase_bracket'] = dict(right='2026-10-10T01:00:00Z')
+    after = evaluate_phase_residual(data)
+    assert all(delayed_episode not in fold['train'] for fold in after['cohorts'][0]['folds'])
+    assert not after['promotion_allowed']

@@ -17,12 +17,22 @@ from household_calibrated_score import _read_sample, _read_score
 from weather_learning.pv_legacy_history import numeric_rows
 
 
-def phase_bracket(rows, origin):
-    """No extrapolation beyond a later persisted event; never a freshness claim."""
-    times = [at for at, _ in rows]
-    if times != sorted(set(times)):
+def _bounded_phase_history(rows, through):
+    if any(rows[i][0] <= rows[i-1][0] for i in range(1, len(rows))):
         raise ValueError('ordered unique original phase events required')
-    i = bisect_right(times, clock(origin))-1
+    if through is None:
+        return rows
+    end = bisect_right(rows, clock(through), key=lambda row: row[0])
+    return rows[:end]
+
+
+def phase_bracket(rows, origin, *, through=None):
+    """Both bounding events must be in the retrospective observation window."""
+    return _phase_bracket(_bounded_phase_history(rows, through), origin)
+
+
+def _phase_bracket(rows, origin):
+    i = bisect_right(rows, clock(origin), key=lambda row: row[0])-1
     if i < 0 or i+1 >= len(rows):
         return None
     left, code = rows[i]; right = rows[i+1][0]
@@ -42,6 +52,7 @@ def retained_charge_dataset(directory, *, cutoff, phase_sources, index_snapshot,
     phases = numeric_rows(phase_sources, item='MPPT60_Native_ChargerStatusCode')
     if len(phases) > 40000:
         raise ValueError('bounded historical phase event inventory required')
+    phases = _bounded_phase_history(phases, cutoff)
     store = Path(directory)/'calibrated-energy/outcomes'
     original = _private_file(Path(index_snapshot), 1048576)
     index = loads(original[0])
@@ -79,7 +90,7 @@ def retained_charge_dataset(directory, *, cutoff, phase_sources, index_snapshot,
         row_id = identity([sample['forecast_document_sha256'], horizon_hours, endpoint_pin])
         if row_id in seen: continue
         seen.add(row_id)
-        bracket = phase_bracket(phases, origin)
+        bracket = _phase_bracket(phases, origin)
         phase = None if bracket is None else bracket['phase']
         initial = soc['predictions_soc_pct']['hold_soc']
         cohort_id = identity(dict(bank_epoch=cohort['physical_bank_epoch'], bms_epoch=cohort['source_epoch'],
@@ -115,7 +126,16 @@ def evaluate_phase_residual(dataset, *, train_days=2, embargo_seconds=86400, min
     reports = []
     for cohort in sorted({r['cohort_id'] for r in dataset['rows']}):
         rows = [r for r in dataset['rows'] if r['cohort_id'] == cohort]
-        folds = chronological_folds(rows,train_episode_count=train_days,test_episode_count=1,
+        # A measured endpoint can mature before the later phase event that
+        # brackets its origin. Keep the endpoint clock intact in the dataset.
+        fold_rows = []
+        for row in rows:
+            bracket = row.get('phase_bracket')
+            if bracket and clock(bracket['right']) > clock(row['label_available_at']):
+                fold_rows.append({**row, 'label_available_at': bracket['right']})
+            else:
+                fold_rows.append(row)
+        folds = chronological_folds(fold_rows,train_episode_count=train_days,test_episode_count=1,
                                     embargo_seconds=embargo_seconds)
         baseline, candidate, ablated, evaluated, fitted = {}, {}, {}, [], []
         for fold in folds:
