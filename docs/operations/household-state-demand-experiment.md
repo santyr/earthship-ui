@@ -73,3 +73,23 @@ scored six-, twelve- and twenty-four-hour forecasts were confirmed by window
 start. Household behavior remains unknown. These are repeated observations from
 six issue days. The comparison measures the incumbent's errors and does not
 evaluate the benefit of changing household behavior.
+
+The optional `--weather-candidate` comparison fits a multiplier for the selected
+load profile from the median observed-to-predicted AC energy ratio. Each cloud
+and daylight bin needs positive-baseline observations on both training days.
+The comparison uses the same covered intervals for the selected prediction, a
+single unconditioned multiplier, and the weather-conditioned multiplier. A full
+day of embargo separates training evidence from the test issue day. Late and
+immature labels cannot enter training. Test bins with insufficient support have
+no candidate prediction.
+
+| Lead | Matched / held out | Matched issue days | Selected MAE (kWh) | Unconditioned MAE (kWh) | Weather-conditioned MAE (kWh) |
+|---|---:|---:|---:|---:|---:|
+| 6 h | 11 / 41 | 2 | 0.020839 | 0.022201 | 0.022917 |
+| 12 h | 26 / 35 | 2 | 0.032325 | 0.035589 | 0.041042 |
+| 24 h | 13 / 25 | 1 | 0.027791 | 0.027821 | 0.027828 |
+
+Only one of three forecast cohorts had sufficient issue-day history for a test
+fold. The weather candidate had higher mean absolute error than both references
+at every evaluated lead. The small held-out sample and incomplete bin coverage
+limit generalization. Retain the selected model.

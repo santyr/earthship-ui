@@ -64,3 +64,33 @@ def test_error_metrics_keep_meter_epochs_cohorts_and_late_confirmations_separate
     assert paired['bias_kwh'] == 1 and paired['mae_kwh'] == 2
     assert paired['daylight'] == 'night' and paired['forecast_cloud'] == 'at_least_75_pct'
     assert paired['confirmed_by_window_start'] and paired['error_coverage'] == 1
+
+
+def test_weather_candidate_fits_only_confirmed_prior_days_with_mature_labels():
+    from household.demand_weather_candidate import compare_weather_candidate
+
+    def original(day, hour, cloud, target):
+        issued = clock('2026-11-10T08:00:00Z') + timedelta(days=day, hours=hour)
+        start, end = issued+timedelta(hours=5), issued+timedelta(hours=6)
+        return dict(confirmed_at=issued.isoformat(), forecast_cohort_id='bank', origin_id=issued.isoformat(),
+            assessed_at=(end+timedelta(minutes=5)).isoformat(), rows=[dict(horizon_hours=6,
+                start=start.isoformat(), end=end.isoformat(), ac_stream_epochs=['meter'],
+                status='scored', actual_known_ac_kwh=target, selected_prediction_kwh=2,
+                weather=dict(status='original_point', cloud_pct=cloud, daylight=True))])
+
+    cases = [original(day, hour, cloud, value) for day in range(4)
+             for hour, cloud, value in [(0, 1, 1), (1, 99, 5)]]
+    # Distinct middle band only appears on the final test day.
+    cases.append(original(3, 2, 50, 100))
+    result = compare_weather_candidate(cases)
+    group, = result['cohorts']
+    fold, = group['folds']
+    assert fold['weather_factors'] == {'day_low':0.5, 'day_high':2.5}
+    assert group['test_count'] == 3 and group['original_baseline']['matched_count'] == 2
+    assert group['original_baseline']['candidate_mae'] == 0
+    assert group['weather_ablation']['baseline_mae'] == 2
+    assert not group['original_baseline']['promotion_allowed']
+    cases[0]['assessed_at'] = cases[-1]['confirmed_at']
+    assert compare_weather_candidate(cases)['cohorts'][0]['folds'] == []
+    with pytest.raises(ValueError, match='unique covered target'):
+        compare_weather_candidate([*cases, cases[0]])

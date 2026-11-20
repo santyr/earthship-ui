@@ -23,6 +23,8 @@ def main():
         parser.add_argument('--'+flag,type=Path,required=True)
     for flag in ('index-sha256','cutoff','start','end'):
         parser.add_argument('--'+flag,required=True)
+    parser.add_argument('--weather-candidate', action='store_true',
+        help='also evaluate the weather-conditioned candidate on prospective targets')
     args=parser.parse_args()
     start,end,cutoff=map(clock,(args.start,args.end,args.cutoff))
     if (not start < end <= cutoff or end-start > timedelta(days=21) or
@@ -51,6 +53,10 @@ def main():
         weather_basis='one original forecast point in (target_start,target_end], cloud percent and native daylight',
         error_basis='selected predicted minus observed AC kWh on identical covered subintervals',
         behavior='unknown',action_effect_qualified=False,model_selection_changed=False,automatic_actuation=False)
+    if args.weather_candidate:
+        from household.demand_weather_candidate import compare_weather_candidate
+        body['schema'] = 'earthship-demand-weather-evaluation/v2'
+        body['weather_candidate'] = compare_weather_candidate(rows)
     report={**body,'report_id':identity(body)}
     raw=canonical(report)
     if len(raw)>4*1024**2:raise ValueError('bounded demand weather report required')
