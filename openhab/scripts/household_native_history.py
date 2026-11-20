@@ -22,15 +22,18 @@ POLICIES=tuple('openhab/scripts/'+p for p in (
     'household_battery_score.py','household_solar_score.py','household_profiled_score.py',
     'household_pv_score.py','household_profiled_state.py','household_energy_state.py',
     'household_observation.py'))
-# Retention-policy equivalence only: 9effd7b -> 264805d changed conditioning
-# dispatch compatibility, not any consumer window, original index or clock.
-# Both full scorer hashes are pinned; a future current scorer cannot inherit
-# this review. Every other policy source must still match exactly, and the
-# complete original consumer inventory below must still prove no dependency.
-REVIEWED_SCORER_RETENTION_PAIRS=frozenset({(
-    '6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e',
-    'cec36311ba9faadab0c3e79768fb66651f6bbf86d86876667524d2abc0d79c0b',
-)})
+# These revisions have identical retention windows and original dependencies.
+# Keep the outer scorer and retained coordinator paired as actually packaged.
+SCORER='openhab/scripts/household_forecast_score.py'
+RETAINED='openhab/scripts/household_retained_native_score.py'
+REVIEWED_CURRENT=('76391f122fa3cd72a70fc7188c6d7b6943e2fc82fb89d2261606d9d22ed7e16c',
+                  '86c69611de90d494a7d08be053609eeaa858b4add092e511bf3c615bea5d61bd')
+REVIEWED_ORIGINALS=frozenset({
+    ('6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e',
+     '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'),
+    ('cec36311ba9faadab0c3e79768fb66651f6bbf86d86876667524d2abc0d79c0b',
+     '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'),
+})
 STORES={
     'battery-outcomes':('earthship-household-battery-sample-index/v1','plan','.household-model-plan-v6.json',False),
     'energy-outcomes':('earthship-household-solar-storage-samples/v1','forecast','.household-energy-forecast-v1.json',False),
@@ -140,10 +143,11 @@ class Inventory:
 def _policy(record):
     root=Path(__file__).resolve().parents[2]
     actual={name:sha256((root/name).read_bytes()).hexdigest() for name in POLICIES}
-    original=record['source_manifest'];scorer='openhab/scripts/household_forecast_score.py'
-    if any(original.get(name)!=pin for name,pin in actual.items() if name!=scorer):return False
-    return (original.get(scorer)==actual[scorer] or
-        (original.get(scorer),actual[scorer]) in REVIEWED_SCORER_RETENTION_PAIRS)
+    original=record['source_manifest']
+    if all(original.get(name)==pin for name,pin in actual.items()):return True
+    if (actual[SCORER],actual[RETAINED])!=REVIEWED_CURRENT:return False
+    if (original.get(SCORER),original.get(RETAINED)) not in REVIEWED_ORIGINALS:return False
+    return all(original.get(name)==pin for name,pin in actual.items() if name not in (SCORER,RETAINED))
 
 
 def assess(references,*,now,guard,state_root=None):
