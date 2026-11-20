@@ -23,7 +23,8 @@ class Contracts(unittest.TestCase):
         from unittest.mock import patch
         from household.codec import canonical, loads
         from household.evidence import EvidenceRef, Observation, ROLES
-        from household.snapshot import HouseholdSnapshot, build_snapshot
+        from household.model_snapshot import restore_snapshot
+        from household.snapshot import build_snapshot
 
         raw = Path(__file__).with_name('fixtures').joinpath(
             'household-snapshot-original-v1.json').read_bytes()
@@ -62,7 +63,8 @@ class Contracts(unittest.TestCase):
                 created_at=datetime.fromisoformat(original['created_at']),
                 code_revision=original['code_revision'], config_revision=original['config_revision'],
                 **original['temporal_policy'])
-            restored = HouseholdSnapshot(content)
+            restored = restore_snapshot(original)
+            self.assertEqual(restored.content, content)
             self.assertEqual(replayed.content, content)
             self.assertEqual(replayed.to_dict(), original)
             self.assertEqual(restored.to_dict(), original)
@@ -82,7 +84,8 @@ class Contracts(unittest.TestCase):
             self.assertEqual(actual['value'],value)
             self.assertEqual(actual['source_id'],entity)
             self.assertEqual(actual['unit'],'degF')
-        self.assertEqual(restore_shared_snapshot(s.to_dict()).snapshot_id,s.snapshot_id)
+        from household.model_snapshot import restore_snapshot
+        self.assertEqual(restore_snapshot(s.to_dict()).content, s.content)
     def test_boolean_not_numeric(self):
         with self.assertRaises(ValueError):normalize_observation(receipt(True),field_spec=spec(),available_at=NOW)
     def test_unknown_position_is_not_closed(self):
@@ -120,6 +123,21 @@ class Contracts(unittest.TestCase):
         with self.assertRaises(ValueError):snapshot([f])
     def test_unsupported_units_and_transform_refused(self):
         with self.assertRaises(ValueError):normalize_observation(receipt(),field_spec={**spec(),'unit':'kelvin_guess'},available_at=NOW)
+    def test_snapshot_and_restore_require_causal_last_change(self):
+        from household.codec import identity
+
+        field = normalize_observation(receipt(), field_spec=spec(), available_at=NOW)
+        for changed_at in ('invalid-clock', '2026-10-31T12:00:01Z'):
+            with self.subTest(changed_at=changed_at):
+                document = snapshot([field]).to_dict()
+                document['fields'][field['key']]['last_changed_at'] = changed_at
+                document.pop('snapshot_id')
+                document['snapshot_id'] = identity(document)
+                with self.assertRaises(ValueError):
+                    restore_shared_snapshot(document)
+                with self.assertRaises(ValueError):
+                    snapshot([{**field, 'last_changed_at': changed_at}])
+
     def test_fresh_unchanged_native_poll(self):
         f=normalize_observation({**receipt(),'last_changed_at':'2026-10-30T00:00:00Z'},field_spec=spec(),available_at=NOW)
         self.assertEqual(snapshot([f]).to_dict()['fields'][f['key']]['value'],70)

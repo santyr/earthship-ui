@@ -28,7 +28,12 @@ def validate_household_state(value,*,now):
     restore_shared_snapshot(snap)
     if set(snap['entity_registry'])!={'epoch'} or not isinstance(snap['entity_registry']['epoch'],str):raise ValueError('public registry epoch only')
     if set(snap['operating_context'])-{'original_snapshot_id','bank_configuration'}:raise ValueError('public operating context must use bounded references')
-    bank=snap['operating_context'].get('bank_configuration')
+    context = snap['operating_context']
+    if 'original_snapshot_id' in context:
+        reference = context['original_snapshot_id']
+        if not isinstance(reference, str) or not DIGEST.fullmatch(reference):
+            raise ValueError('public original snapshot reference must be a SHA-256 digest')
+    bank=context.get('bank_configuration')
     if bank is not None:
         if bank.get('status')=='declared':
             if set(bank)!={'status','epoch_id','nominal_bank_kwh','source_ref','available_at'} or not isinstance(bank['epoch_id'],str) or len(bank['epoch_id'])>128 or type(bank['nominal_bank_kwh']) not in (int,float) or not 0<bank['nominal_bank_kwh']<=10000 or not DIGEST.fullmatch(bank['source_ref']):raise ValueError('closed declared bank configuration required')

@@ -22,6 +22,24 @@ class Publication(unittest.TestCase):
     def test_closed_schema_and_byte_limit(self):
         a=self.state();a['credential']='forbidden'
         with self.assertRaises(ValueError):validate_household_state(a,now=NOW)
+    def test_public_context_only_accepts_original_snapshot_digest(self):
+        from household.codec import identity
+
+        def assemble_with(reference):
+            original = snapshot([]).to_dict()
+            original['operating_context']['original_snapshot_id'] = reference
+            original.pop('snapshot_id')
+            original['snapshot_id'] = identity(original)
+            return assemble_household_state(snapshot=original, forecast=None, advisories=None,
+                history={}, applicability={}, previous_state=None, now=NOW)
+
+        digest = 'f' * 64
+        state = assemble_with(digest)
+        self.assertEqual(state['snapshot']['operating_context']['original_snapshot_id'], digest)
+        for invalid in (None, 'local filename', {'payload': 'private source data'}):
+            with self.subTest(reference=invalid), self.assertRaises(ValueError):
+                assemble_with(invalid)
+
     def test_retention_budget_refuses_without_deleting_originals(self):
         with tempfile.TemporaryDirectory() as d:
             a=self.state();publish_household_state(a,store=d,expected_current_id=None,guard=lambda:None)

@@ -20,6 +20,10 @@ def detached(value):return loads(canonical(value))
 def clock(value):
     if not isinstance(value,str):raise ValueError('offset timestamp required')
     return instant(value)
+def _validate_last_change(changed_at, observed_at):
+    if changed_at is not None and (observed_at is None or clock(changed_at) > clock(observed_at)):
+        raise ValueError('last change must be at or before the native observation')
+
 def normalize_observation(raw_receipt, *, field_spec, available_at):
     s=detached(field_spec);r=detached(raw_receipt)
     if set(s)-SPEC_KEYS or not KEY.fullmatch(s.get('key','')):raise ValueError('closed semantic field specification required')
@@ -64,7 +68,7 @@ def normalize_observation(raw_receipt, *, field_spec, available_at):
         if not clock(start)<clock(end)<=clock(times['observed_at']):raise ValueError('explicit completed interval required')
     elif start is not None or end is not None:raise ValueError('point has no interval')
     changed=r.get('last_changed_at')
-    if changed is not None and (times['observed_at'] is None or clock(changed)>clock(times['observed_at'])):raise ValueError('future last-change')
+    _validate_last_change(changed, times['observed_at'])
     dependencies=r.get('dependencies',[])
     if not isinstance(dependencies,list) or len(dependencies)>64 or any(not DIGEST.fullmatch(x) for x in dependencies):raise ValueError('bounded dependency references required')
     if kind=='derived_estimate' and not dependencies:raise ValueError('estimate requires dependencies')
@@ -87,6 +91,7 @@ def validate_field(f):
     elif f['value_type']=='enum' and (not isinstance(value,str) or len(value)>128):raise ValueError('bounded enum required')
     for name in ('observed_at','received_at','available_at','valid_until'):
         if f[name] is not None:clock(f[name])
+    _validate_last_change(f['last_changed_at'], f['observed_at'])
     if f['status']=='available' and (any(f[k] is None for k in ('observed_at','received_at','available_at','valid_until')) or f['source_ref'] is None):raise ValueError('available field requires complete clocks and original reference')
     if all(f[k] is not None for k in ('observed_at','received_at','available_at','valid_until')) and (not clock(f['observed_at'])<=clock(f['received_at'])<=clock(f['available_at']) or clock(f['valid_until'])<=clock(f['observed_at'])):raise ValueError('source clocks inconsistent')
     if f['source_ref'] is not None and not DIGEST.fullmatch(f['source_ref']):raise ValueError('original reference invalid')
