@@ -91,3 +91,38 @@ continuity evidence directory. No production release was selected.
 A separate 26-check run covered archive byte budgets, recovery past the old
 32,768-entry threshold, admission at 65,536 directory entries and refusal at
 65,537. Together the two successful runs passed 68 checks.
+
+### Staged publisher and reader qualification
+
+Source `7feccd9` applies the scan repair to the installed publisher revision
+`8ad685c`. Deployment `90073af35d058e2fb974f2d937d679b49ccea7307f44b2c3c0ccb3c7719bf454`
+is staged and unselected. Exactly one of its 590 packaged files differs from the
+installed publisher. The fitted model, runtime, receipt, forecast settings,
+32 GiB archive limit and protected sources matched. The staged dispatch retains
+all 62 historical selections and adds the current publisher as its 63rd.
+The original history window will need revalidation across the next transition.
+
+The PV component profile was rebound to the changed runtime digest. Every
+other field matched the installed profile, including the November 6 fit expiry.
+This change confers no new component model validity. The weather and thermal
+conditioning settings matched their originals.
+
+The native service family was prepared. The handoff assembler and installation
+verifier passed against the installed unit definitions and the original
+scoring history in 79.84 seconds. The separate writer, learner and cleanup
+owner each have a private planned unit file and exact reversible preimage.
+The companion cleanup controller is `d8ba316`.
+
+Three separate processes read the same real confirmed household state
+(generation 9573) through the staged publisher, incumbent rollback reader and
+installed calibrated scorer. All reproduced energy origin `7ca73303de48`
+and complete serialized result hash `792a5991965f2fa6783f8dd84a79dd734d26683e0f6b40da5e91a519f787f1ff`.
+A separate synthetic publication with over 32,768 archived weather blobs
+passed all three readers. The synthetic case exercised candidate-produced
+output. The real case exercised a retained incumbent publication.
+
+The evidence is under `overnight-continuity/scan-release/` in the private r76
+handoff directory. Live unit selection, coordinated recovery on partial
+installation, and timing of a natural forecast cycle still require verification.
+Before any selection, recheck the installed stages, the three recorded unit
+hashes and the paired writer revision since the learner can advance naturally.
