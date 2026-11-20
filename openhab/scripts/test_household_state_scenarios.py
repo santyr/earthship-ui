@@ -47,3 +47,37 @@ class Scenarios(unittest.TestCase):
         models={name:{'model_id':name,'dependencies':['action_schedule'],'evaluate':lambda d:1} for name in ('thermal','array_pv')}
         r=evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={},scenario_specs=specs,models=models,policy={},cache={},guard=lambda:None)
         self.assertIsNone(r['shade']['joint_effect']['value'])
+
+    def test_unknown_fan_effect_preserves_only_independent_baseline_products(self):
+        calls = []
+        def model(name, dependencies):
+            def evaluate(inputs):
+                calls.append(name)
+                return {'series': [1]}
+            return {'model_id': name, 'dependencies': dependencies, 'evaluate': evaluate}
+
+        models = {
+            'weather': model('weather', ['station']),
+            'geometry': model('geometry', ['sky']),
+            'thermal': model('thermal', ['action_schedule']),
+            'demand': model('demand', []),
+            'array_pv': model('array_pv', ['geometry']),
+            'pv': model('pv', ['demand']),
+        }
+        fan = {'entity_id': 'fan1', 'domain': 'fan', 'start': '2026-10-31T12:00:00Z',
+               'end': '2026-10-31T13:00:00Z', 'effect_qualified': False}
+        specs = [
+            {'scenario_id': 'baseline', 'input_snapshot_id': 'a'*64, 'inputs': {'sky': True}},
+            {'scenario_id': 'fan_off', 'input_snapshot_id': 'a'*64,
+             'inputs': {'sky': 1, 'action_schedule': [fan]}},
+        ]
+        result = evaluate_household_scenarios(snapshot={'snapshot_id': 'a'*64},
+            selected_inputs={'station': 'original'}, scenario_specs=specs, models=models,
+            policy={}, cache={}, guard=lambda: None)
+        partial = result['fan_off']
+        self.assertEqual(set(partial), {'weather', 'joint_effect'})
+        self.assertEqual(partial['weather'], result['baseline']['weather'])
+        self.assertIsNone(partial['joint_effect']['value'])
+        self.assertCountEqual(calls, models.keys())
+        partial['weather']['value']['series'].append(2)
+        self.assertEqual(result['baseline']['weather']['value']['series'], [1])
