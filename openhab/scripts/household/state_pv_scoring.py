@@ -17,7 +17,11 @@ from .forecast_views import select_state_product
 from .state_calendar_pv import calendar_pv_projection
 
 
-def selected_pv_scoring_inputs(state, *, start, end):
+class PVScoreUnavailable(ValueError):
+    """A valid original root cannot supply the requested five-minute forecast."""
+
+
+def selected_pv_scoring_inputs(state, *, start, end, confirmation=None):
     """Integrate original constant-power steps over exact outcome bins.
 
     Validate availability at original publication, not at the later score time:
@@ -31,20 +35,29 @@ def selected_pv_scoring_inputs(state, *, start, end):
     published = clock(s['published_at'])
     if published > a:
         raise ValueError('original state must be published before outcome hour')
+    if confirmation is not None:
+        bundle = s['forecast']
+        if (confirmation['bundle_id'] != (bundle['bundle_id'] if bundle else None)
+                or not published <= clock(confirmation['confirmed_at']) <= a):
+            raise ValueError('PV root confirmation must precede outcome and expiry')
     p = select_state_product(s, target='potential_pv', now=s['published_at'])
     if p is None:
-        raise ValueError('selected PV unavailable at original publication')
+        raise PVScoreUnavailable('selected PV unavailable at original publication')
     calendar = calendar_pv_projection(s, now=s['published_at'],
         distribution='uniform_within_native_step')
     if calendar['product_id'] != p['product_id']:
         raise ValueError('selected calendar and interval product differ')
+    if confirmation is not None and clock(confirmation['confirmed_at']) >= clock(calendar['valid_until']):
+        raise ValueError('PV root confirmation must precede outcome and expiry')
     native = []
     for row in p['intervals']:
         left, right = clock(row['start']), clock(row['end'])
         if right <= a or left >= z:
             continue
-        if not timedelta(0) < right-left <= timedelta(minutes=5):
-            raise ValueError('complete original five-minute PV bins required')
+        if right-left > timedelta(minutes=5):
+            raise PVScoreUnavailable('complete original five-minute PV bins required')
+        if right <= left:
+            raise ValueError('positive original PV interval required')
         if row['value'] < 0:
             raise ValueError('nonnegative original PV energy required')
         native.append((left, right, row['value']))
@@ -63,7 +76,7 @@ def selected_pv_scoring_inputs(state, *, start, end):
                 potential_kwh=energy*(hi-lo).total_seconds()/(y-x).total_seconds()))
             previous = hi
         if previous != right:
-            raise ValueError('complete original five-minute PV bins required')
+            raise PVScoreUnavailable('complete original five-minute PV bins required')
         steps.append(dict(start=left.isoformat(), end=right.isoformat(),
             potential_w=fsum(r['potential_kwh'] for r in pieces)*3600000/300,
             original_constituents=pieces))
@@ -116,16 +129,14 @@ def read_confirmed_pv_scoring_inputs(store, *, state_id, emission_id, start, end
         marker['state_bytes_sha256']!=sha256(original[0]).hexdigest() or
         marker['root_published_at']!=state['published_at']):
         raise ValueError('actual original root readback confirmation required')
-    result=selected_pv_scoring_inputs(state,start=start,end=end)
-    if (marker['bundle_id']!=result['bundle_id'] or
-        not clock(result['published_at'])<=clock(marker['confirmed_at'])<=clock(start) or
-        clock(marker['confirmed_at'])>=clock(result['original_valid_until'])):
-        raise ValueError('PV root confirmation must precede outcome and expiry')
-    guard()
-    if (_private_file(state_path,MAX_STATE_BYTES)!=original or
-        _private_file(marker_path,524288)!=marker_original or
-        any(_directory(p)!=value for p,value in directories.items())):
-        raise ValueError('original PV publication custody changed')
+    try:
+        result=selected_pv_scoring_inputs(state,start=start,end=end,confirmation=marker)
+    finally:
+        guard()
+        if (_private_file(state_path,MAX_STATE_BYTES)!=original or
+            _private_file(marker_path,524288)!=marker_original or
+            any(_directory(p)!=value for p,value in directories.items())):
+            raise ValueError('original PV publication custody changed')
     result.pop('inputs_id')
     result.update(publication_emission_id=emission_id,
         publication_confirmed_at=marker['confirmed_at'],
@@ -138,12 +149,11 @@ def read_confirmed_state_pv_scoring_inputs(store,*,state_id,confirmation_id,star
     from .state_confirmation import read_confirmed_state
     marker,state=read_confirmed_state(store,state_id,guard=guard)
     if marker['confirmation_id']!=confirmation_id:raise ValueError('fixed original root confirmation required')
-    result=selected_pv_scoring_inputs(state,start=start,end=end)
-    if (marker['bundle_id']!=result['bundle_id'] or
-            not clock(result['published_at'])<=clock(marker['confirmed_at'])<=clock(start) or
-            clock(marker['confirmed_at'])>=clock(result['original_valid_until'])):
-        raise ValueError('PV root confirmation must precede outcome and expiry')
-    if read_confirmed_state(store,state_id,guard=guard)!=(marker,state):raise ValueError('original PV root custody changed')
+    try:
+        result=selected_pv_scoring_inputs(state,start=start,end=end,confirmation=marker)
+    finally:
+        if read_confirmed_state(store,state_id,guard=guard)!=(marker,state):
+            raise ValueError('original PV root custody changed')
     result.pop('inputs_id')
     # Retain the public identifier field used by the existing scoring envelope.
     # Version/custody explicitly identify the new marker type; no weather marker
