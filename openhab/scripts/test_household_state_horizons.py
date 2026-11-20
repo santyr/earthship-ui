@@ -88,9 +88,15 @@ def test_later_storm_after_partial_recharge():
     assert result['horizons']['72']['first_cutoff_at'] is not None
 
 
-def test_bright_interval_recovers_storage_without_erasing_prior_cutoff():
+def test_bright_interval_recovers_storage():
     state,source=case(initial=20.,pv=[0.]*62+[4.]*10)
     result=evaluate(state,source);last=result['horizons']['72']
+    dark_state,dark_source=case(initial=20.,pv=[0.]*72)
+    dark=evaluate(dark_state,dark_source)
+    assert dark['storage']['trajectory'][:62]==result['storage']['trajectory'][:62]
+    assert last['first_cutoff_at']==dark['horizons']['72']['first_cutoff_at']
+    assert dark['horizons']['72']['final_soc_pct']==0
+    assert last['modeled_unserved_dc_kwh']<dark['horizons']['72']['modeled_unserved_dc_kwh']
     assert last['final_soc_pct']>90 and last['minimum_soc_pct']==0
     assert last['first_cutoff_at'] is not None and last['modeled_unserved_dc_kwh']>0
     storage=result['storage']
