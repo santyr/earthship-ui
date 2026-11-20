@@ -600,6 +600,8 @@ def serving_failure(error,*,phase):
             'native withdrawal delivery unverified':'delivery_refused',
             'native publication deadline exceeded':'deadline',
             'native geometry preparation deadline elapsed':'deadline',
+            'original common capture completed after issue':'deadline',
+            'original segmented deadline exceeded':'deadline',
             'native preparation lifetime elapsed':'deadline',
         }.get(str(error),reason)
     classes=(BlockingIOError,TimeoutError,FileNotFoundError,PermissionError,OSError,ValueError,TypeError,KeyError,RuntimeError)
@@ -607,6 +609,17 @@ def serving_failure(error,*,phase):
     result=dict(reason=reason,exception_class=name,failure_phase=phase)
     site=failure_site(error)
     if site is not None:result['failure_site']=site
+    if phase=='cycle_admission' and reason=='deadline':
+        # The innermost site often points to a shared clock guard. Its caller
+        # identifies which preissue acquisition or retention was in progress.
+        trace=error.__traceback__
+        while trace is not None:
+            code=trace.tb_frame.f_code
+            if (code.co_name=='capture_common_opportunity' and
+                    code.co_filename.endswith('/openhab/scripts/household/source_handoff_worker.py')
+                    and 1<=trace.tb_lineno<=100000):
+                result['capture_site']=dict(source='household/source_handoff_worker.py',line=trace.tb_lineno)
+            trace=trace.tb_next
     return result
 
 

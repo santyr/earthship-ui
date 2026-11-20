@@ -26,3 +26,32 @@ The replay and six journal refusals are retained in
 `artifacts/shared-state-handoff-20261120.local/r76/overnight-continuity/`.
 The replay accepts its recorded starting state ID to reproduce the same
 window as the live head advances.
+
+### How far the refused captures progressed
+
+All four preissue deadline refusals (04:10, 04:25, 04:30 and 04:35 MST)
+left complete frozen forecast intake bytes in the shared archive. For each,
+the input identity matched, the embedded handoff matched the separate original
+file, and the weather and thermal receipts resolved to their recorded bytes
+and file signatures. Each thermal capsule named the same forecast issue.
+
+| MST issue | Weather retained, seconds before issue | Thermal retained, seconds before issue | Frozen intake file last modified, seconds before issue |
+| --- | ---: | ---: | ---: |
+| 04:10:15 | 7.924 | 3.042 | 0.625 |
+| 04:25:15 | 7.808 | 3.353 | 1.581 |
+| 04:30:15 | 8.083 | 3.261 | 0.895 |
+| 04:35:15 | 7.890 | 3.073 | 0.695 |
+
+These file modification clocks place all four failures after the frozen
+input file was written. They do not establish terminal readback, checkpoint
+commit or publication. For further timing work, measure the existing intake
+verification and checkpoint stages against the remaining issue time.
+
+The source diagnostic now classifies both observed deadline checks and
+reports the calling line inside the capture operation alongside the guard
+that raised the exception. The capture, score diagnostics and cycle driver
+suites passed 83 tests in a private checkout with the pinned helper and
+literal policy files. The initial mixed-source run refused the helper hash
+and the first private package refused a symlinked policy directory. The
+diagnostic has not been installed. Receipts and the read-only reproduction
+are in `capture-steps.log` and `verify_capture_steps.py`.

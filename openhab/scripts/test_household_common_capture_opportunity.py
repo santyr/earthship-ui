@@ -346,3 +346,23 @@ def test_history_cannot_hold_source_lock_into_original_late_power_window(case,mo
     with pytest.raises(ValueError,match='early source lock window expired'):
         case.api.capture_common_opportunity(**case.args)
     assert case.backend.calls==1 and 'physical' not in case.events and 'checkpoint' not in case.events
+
+
+@pytest.mark.parametrize('operation,message',[
+    ('collect_selected_physical','original common capture completed after issue'),
+    ('collect_common_thermal','original segmented deadline exceeded'),
+])
+def test_deadline_diagnostic_identifies_original_capture_call(case,monkeypatch,operation,message):
+    import linecache
+    from household_forecast_score import serving_failure
+    def expired(**kw):
+        raise ValueError(message)
+    monkeypatch.setattr(case.api,operation,expired)
+    with pytest.raises(ValueError) as caught:
+        case.api.capture_common_opportunity(**case.args)
+    result=serving_failure(caught.value,phase='cycle_admission')
+    assert result['reason']=='deadline'
+    assert result['capture_site']['source']=='household/source_handoff_worker.py'
+    assert operation+'(' in linecache.getline(case.api.__file__,result['capture_site']['line'])
+    assert result['failure_site']['source']=='test_household_common_capture_opportunity.py'
+    assert message not in str(result)
