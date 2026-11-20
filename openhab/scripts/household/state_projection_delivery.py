@@ -18,7 +18,8 @@ def deliver_openhab_projection(store,*,update_state,read_state,clock_now,guard):
     projection=openhab_projection(state,now=clock_now(),version=2)
     raw=canonical(projection).decode()
     guard()
-    if read_current(store)['state_id']!=state['state_id']:
+    current = read_current(store)
+    if current is None or current['state_id'] != state['state_id']:
         raise ValueError('selected household state changed before projection delivery')
     # State update, never an Item command. A partial/uncertain transport failure
     # propagates; it cannot become a confirmed publication receipt.
