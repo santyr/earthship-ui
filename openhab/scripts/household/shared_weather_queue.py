@@ -66,7 +66,11 @@ class SharedWeatherQueue(ProductionQueue):
                 else:legacy+=1
             except (OSError,ValueError,KeyError,TypeError):invalid+=1
         with self.connect() as db:db.execute('INSERT OR REPLACE INTO shared_weather_recovery VALUES(1,?)',('' if not chosen else chosen[-1].name,))
-        return dict(inspected=len(chosen),recovered=recovered,legacy_undeclared=legacy,invalid=invalid)
+        # These counts describe discovery before this pass. Pending score targets
+        # can reach zero even while the archive still contains unknown receipts.
+        return dict(archive_receipts_at_scan=len(paths), unindexed_at_scan=len(unknown),
+                    inspected=len(chosen), recovered=recovered,
+                    legacy_undeclared=legacy, invalid=invalid)
 
     def due_shared(self,scope,now,limit):
         with self.connect() as db:

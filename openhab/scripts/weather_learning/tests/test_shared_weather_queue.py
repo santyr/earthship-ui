@@ -64,9 +64,12 @@ def test_recovery_skips_known_and_fills_allowance_across_wrap(tmp_path,custody,m
   return True
  monkeypatch.setattr(queue,'register_shared',register)
  report=queue.recover_shared(guard=lambda:None,limit=32)
+ assert report['archive_receipts_at_scan']==40 and report['unindexed_at_scan']==30
  assert report['inspected']==report['recovered']==30
  assert seen==pins[38:]+pins[10:38]
- assert queue.recover_shared(guard=lambda:None)['inspected']==0
+ following=queue.recover_shared(guard=lambda:None)
+ assert following['archive_receipts_at_scan']==40
+ assert following['unindexed_at_scan']==following['inspected']==0
 
 
 def test_validated_legacy_receipt_is_remembered_without_targets(tmp_path,custody,monkeypatch):
@@ -85,5 +88,6 @@ def test_invalid_recovery_remains_retryable(tmp_path,custody,monkeypatch):
  monkeypatch.setattr(queue,'register_shared',reject)
  first=queue.recover_shared(guard=lambda:None)
  second=queue.recover_shared(guard=lambda:None)
+ assert first['unindexed_at_scan']==second['unindexed_at_scan']==1
  assert first['invalid']==second['invalid']==1
  assert first['recovered']==second['recovered']==0
