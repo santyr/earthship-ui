@@ -132,7 +132,10 @@ def test_coordinator_forwards_only_explicit_factory_with_source_checks(tmp_path,
         observed.append(True)
         return {'status': 'waiting'}
     monkeypatch.setattr(coordinator, 'production_retained_runner', lambda: SimpleNamespace(run=run))
-    monkeypatch.setattr(coordinator, 'production_score_policy', nullcontext)
+    def policy(*, temperature_guard):
+        assert temperature_guard() == 120.
+        return nullcontext()
+    monkeypatch.setattr(coordinator, 'production_score_policy', policy)
     options = {'reader_factory': factory} if supplied else {}
     result = coordinator.run_retained_worker(script, config, stage=stage,
         deployment_sha256=sha256(manifest.read_bytes()).hexdigest(), retained_native=True,
