@@ -1,4 +1,5 @@
 """Shared-weather work in the existing bounded production-scoring database."""
+import time
 from datetime import timedelta
 from pathlib import Path
 from .codec import canonical,identity
@@ -40,8 +41,11 @@ class SharedWeatherQueue(ProductionQueue):
                 db.execute('INSERT OR IGNORE INTO shared_weather_targets VALUES(?,?,?,?,?,?)',(key,pin,ref['row_sha256'],frame['target_end'],frame['target_start'],frame['kind']))
         return True
 
-    def recover_shared(self,*,guard,limit=32):
+    def recover_shared(self,*,guard,limit=32,seconds=None):
         if type(limit) is not int or not 1<=limit<=32:raise ValueError('bounded shared recovery required')
+        if seconds is not None and (type(seconds) is not int or not 1<=seconds<=85):
+            raise ValueError('bounded discovery time required')
+        deadline=None if seconds is None else time.monotonic()+seconds
         root=self.shared_store/'weather-emissions'
         paths=sorted(p for p in entries(root) if p.suffix=='.json' and DIGEST.fullmatch(p.stem)) if root.exists() else []
         guard()
@@ -56,20 +60,25 @@ class SharedWeatherQueue(ProductionQueue):
         unknown=[p for p in paths if p.stem not in known]
         # Fill the original validation allowance across the cursor boundary.
         chosen=([p for p in unknown if p.name>after]+[p for p in unknown if p.name<=after])[:limit]
-        recovered=legacy=invalid=0
+        recovered=legacy=invalid=inspected=0
+        cursor=after if chosen else ''
         for path in chosen:
             guard()
+            if deadline is not None and time.monotonic()>=deadline:
+                break
+            inspected+=1
+            cursor=path.name
             with self.connect() as db:known=db.execute('SELECT 1 FROM shared_weather_emissions WHERE id=?',(path.stem,)).fetchone()
             if known:continue
             try:
                 if self.register_shared(path.stem):recovered+=1
                 else:legacy+=1
             except (OSError,ValueError,KeyError,TypeError):invalid+=1
-        with self.connect() as db:db.execute('INSERT OR REPLACE INTO shared_weather_recovery VALUES(1,?)',('' if not chosen else chosen[-1].name,))
+        with self.connect() as db:db.execute('INSERT OR REPLACE INTO shared_weather_recovery VALUES(1,?)',(cursor,))
         # These counts describe discovery before this pass. Pending score targets
         # can reach zero even while the archive still contains unknown receipts.
         return dict(archive_receipts_at_scan=len(paths), unindexed_at_scan=len(unknown),
-                    inspected=len(chosen), recovered=recovered,
+                    inspected=inspected, time_limited=inspected<len(chosen), recovered=recovered,
                     legacy_undeclared=legacy, invalid=invalid)
 
     def due_shared(self,scope,now,limit):

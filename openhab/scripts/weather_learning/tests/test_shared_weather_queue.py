@@ -91,3 +91,24 @@ def test_invalid_recovery_remains_retryable(tmp_path,custody,monkeypatch):
  assert first['unindexed_at_scan']==second['unindexed_at_scan']==1
  assert first['invalid']==second['invalid']==1
  assert first['recovered']==second['recovered']==0
+
+def test_timed_discovery_resumes_after_last_attempt(tmp_path,custody,monkeypatch):
+ import household.shared_weather_queue as module
+ from types import SimpleNamespace
+ queue,_,_=setup(tmp_path,custody)
+ root=queue.shared_store/'weather-emissions'
+ for path in root.glob('*.json'):path.unlink()
+ pins=[format(i,'064x') for i in range(3)]
+ for pin in pins:(root/(pin+'.json')).write_text('{}')
+ seen=[]
+ def register(pin):
+  seen.append(pin)
+  raise ValueError('retryable receipt')
+ monkeypatch.setattr(queue,'register_shared',register)
+ for ticks,expected in [([0,0,24],[pins[0]]),([30,54],[]),([60,60,84],[pins[1]])]:
+  monkeypatch.setattr(module,'time',SimpleNamespace(monotonic=iter(ticks).__next__))
+  seen.clear()
+  report=queue.recover_shared(guard=lambda:None,seconds=24)
+  assert report['time_limited'] and report['unindexed_at_scan']==3
+  assert report['inspected']==report['invalid']==len(expected)
+  assert seen==expected

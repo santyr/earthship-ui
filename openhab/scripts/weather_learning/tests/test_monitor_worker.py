@@ -131,7 +131,7 @@ def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_
  import weather_learning.production_queue as legacy
  import household.shared_weather_queue as shared
  calls=[];recovery_calls=[]
- queue=SimpleNamespace(recover_shared=lambda **k:recovery_calls.append(True) or {'inspected':1},due_shared=lambda *a:[('target',)] if due else [])
+ queue=SimpleNamespace(recover_shared=lambda **k:recovery_calls.append(k['seconds']) or {'inspected':1},due_shared=lambda *a:[('target',)] if due else [])
  monkeypatch.setattr(shared,'SharedWeatherQueue',lambda *a:queue)
  def legacy_run(*a,**kw):calls.append(('legacy',kw['limit']));return dict(observations_attempted=kw['limit'],status='assessed')
  def shared_run(q,**kw):
@@ -143,7 +143,7 @@ def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_
  r=callback(now=T,limit=limit,apply=True,guard=lambda:None)
  reserve=min(8,limit) if due else 0
  assert calls==[('legacy',limit-reserve),('shared',reserve)]
- assert recovery_calls==[True] and r['observations_attempted']==limit
+ assert recovery_calls==[24] and r['observations_attempted']==limit
  assert r['shared_weather']['reserved_attempts']==reserve
 
 

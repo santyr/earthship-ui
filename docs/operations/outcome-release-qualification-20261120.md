@@ -43,3 +43,96 @@ At scan time 3,828 of 5,308 receipts were unindexed. The retained archive had
 201 to 287 confirmations per trailing 24-hour interval over the preceding week.
 The trial measures discovery alone. Scheduled end-to-end processing, backlog
 drain and operational deployment remain open.
+
+## Scoring a recovered v3 receipt
+
+A retained November 19 receipt had a declared temperature target and a matching
+observation acquired November 20 at 05:52 UTC. Two independent processes read
+the original capsule, registered the target in separate temporary databases,
+and reproduced the same canonical score bytes with the actual 11:24 UTC audit
+assessment time. Its raw absolute error was 3.69944 °C. The row had no local
+score. This is a new retrospective assessment, separate from production scores.
+
+The shared monitor evaluated the same receipt in a private queue using only
+observations available by the audit clock. Nine targets were due. Seven had
+retained observations and yielded seven scores. Two remained pending because
+their observations were missing. The monitor stored exactly the same bytes as
+the direct replay for the selected target. A repeat at the same clock made
+zero attempts and added zero scores. Registration and both monitor calls took
+22.80 seconds. The trial pre-registered the receipt and exercised shared
+scoring without legacy scoring or live acquisition.
+
+A separate read-only pass verified the embedded score hash on all 1,670
+production shared scores. They currently share one scope, one scoring manifest
+and one runtime hash. Qualifying the prospective producer still requires a
+retained, selectable implementation for each score manifest and end-to-end
+worker timing under the existing combined load.
+
+## Combined discovery and scoring budget
+
+The November 20 private combined-callback trial used the ordinary 48-attempt
+allowance, a consistent copy of the production index, the actual immutable
+legacy and shared originals, and private copies of retained observations.
+Missing observations used offline callbacks. All score and report writes
+went to temporary storage. The trial deadline was 85 seconds within the
+installed worker's 90-second internal deadline and 120-second service budget.
+
+The initial callback took 84.59 seconds. Discovery took 46.64 seconds for 32
+receipts. Legacy work took 16.62 seconds and shared scoring took 21.32 seconds.
+It added one legacy score and eight shared scores. This left insufficient
+measured headroom for the outer monitor and live observation acquisition.
+
+Scheduled recovery now stops starting new receipt validations after 24 seconds.
+The current validation finishes and only inspected receipts advance the cursor.
+Fast passes can still inspect 32. Two successive private passes recovered 18
+and 16 receipts and took 42.14 and 63.14 seconds including scoring. The first
+batch produced zero shared scores and the second produced eight. The seven
+preceding complete 24-hour windows had 201–287 retained arrivals each. Two
+passes do not establish sustained recovery capacity.
+
+The scorer also reuses the existing bounded validation context for the shared
+scoring batch. It checks the underlying files on every read and discards the
+validation context when the batch ends. On the same isolated receipt, the
+seven-score private monitor and retry took 7.83 seconds with reuse and 22.80
+seconds without. The selected target score matched the direct cold replay.
+
+With validation reuse in the actual combined callback, the two successive
+private cycles took 42.53 and 47.98 seconds. The second pass recovered 16
+receipts and formed eight shared scores. Its shared scoring phase took 6.48
+seconds. Both cycles kept the 48-attempt cap. Timing covers the combined
+callback with offline lookups, excluding live acquisition, other outer monitor
+domains and preparation of the private snapshot.
+
+A separate replay candidate builds on the 2,876-file selected 8c1e5ff
+manifest. The first assembly lacked the current snapshot reconstruction
+argument and failed on a retained v3 receipt. The second includes that
+dependency. All 2,879 candidate files matched the second manifest. The
+outcome worker, custody reader dependencies and tests account for 12 overlays.
+The private replay selector matched the stored scoring manifest to the
+incumbent and the prospective scoring manifest to the isolated candidate.
+Fresh interpreters exactly reproduced both scores with the original runtime.
+The candidate reread a genuine 22-blob capsule and rejected both private
+post-validation corruption attempts.
+
+The modern independent-custody integration suite imports newer publisher test
+fixtures absent from this outcome-only package. Its results on the source
+worktree and the package's worker tests and genuine receipt checks are tracked
+separately. The trials made no service change. Qualification of live acquisition, the full scheduled worker
+and sustained backlog drainage is still pending.
+
+The second candidate passed 16 cold worker tests. Seven fixtures required
+two additional files to compute the numerical cycle runtime manifest. The
+third package includes those files and carries the two outcome worker test
+modules. Its 2,880 manifest entries verified, all 23 cold worker tests passed,
+and two deliberately damaged private blob reads were refused after successful
+validation. Independent replay using that package reproduced the same v3 score
+bytes. The incumbent still reproduced the historical score exactly. On the
+source worktree all 41 queue, monitor and independent-custody tests passed in
+156.65 seconds. The first source test invocation reached its 120-second test
+timeout; service limits were unchanged.
+
+Two consecutive callbacks from the isolated third package on the same
+private database took 43.05 and 47.41 seconds. They recovered 18 and 15
+receipts respectively, with zero invalid and 48 observation attempts per
+cycle. The second callback produced eight shared scores. No live observation
+requests, index writes to production, or service selection occurred.

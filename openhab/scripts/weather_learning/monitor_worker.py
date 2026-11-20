@@ -50,7 +50,8 @@ def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,r
         if shared_store is not None and apply:
             from household.shared_weather_queue import SharedWeatherQueue,shared_weather_scope
             shared_queue=SharedWeatherQueue(state,shared_store)
-            recovery=shared_queue.recover_shared(guard=guard)
+            # Leave time for both scoring queues and the outer monitor.
+            recovery=shared_queue.recover_shared(guard=guard,seconds=24)
             if shared_queue.due_shared(shared_weather_scope(observation_policy_sha256),now,1):
                 shared_reserve=min(8,limit)
                 legacy_limit=limit-shared_reserve
@@ -64,9 +65,13 @@ def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,r
             combined['report_sha256']=identity(combined)
             return combined
         from household.shared_weather_queue import SharedWeatherQueue,monitor_shared_weather
-        shared=monitor_shared_weather(shared_queue,now=now,
-            observation_policy_sha256=observation_policy_sha256,read_observation=observation,
-            limit=limit-used,clock_now=clock,guard=guard,prepared_recovery=recovery)
+        from household.weather_originals import retained_input_reads
+        # Multiple declared rows can share one original. Recheck its files on
+        # every read while reusing validated identical bytes within this batch.
+        with retained_input_reads():
+            shared=monitor_shared_weather(shared_queue,now=now,
+                observation_policy_sha256=observation_policy_sha256,read_observation=observation,
+                limit=limit-used,clock_now=clock,guard=guard,prepared_recovery=recovery)
         shared_used=shared['observations_attempted']
         if type(shared_used) is not int or not 0<=shared_used<=limit-used:raise ValueError('bounded shared observation accounting required')
         combined={**result,'observations_attempted':used+shared_used,'shared_weather':{**shared,'reserved_attempts':shared_reserve}}
