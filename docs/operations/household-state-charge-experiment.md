@@ -161,3 +161,31 @@ check are under `artifacts/shared-state-handoff-20261120.local/r76/charge-cycle-
 Run `python3 verify_extended.py` there to check the successful trial against the
 original inputs. Report ID is
 `028dff6e5ef279dd515a50d8cc215060e5ac7d7e984fa9009d822cd7c3b1f93e`.
+
+### Charger phase actually captured at issue
+
+A separate read-only audit followed the original scored forecast digest to its
+calibrated forecast and then to the plan document named in that forecast.
+It matched both plan digests and the internal receipt reference, the forecast
+issue and snapshot clocks, and the phase field in the retained source snapshot.
+For an available phase, the native update, acquisition and assessment all
+preceded or equaled the issue, and the original expiry followed it.
+
+Of 108 distinct eligible origins across the eight meter-defined episodes,
+61 carried a valid derived charger phase. They comprised 40 not charging,
+17 bulk and four float. Earlier plan inputs omitted the field at the remaining
+47 origins. At all 61 captured origins the phase agreed with the retrospective
+event bracket. The phase is derived controller context with an unknown hardware
+epoch. The audit establishes its availability in the named forecast inputs.
+
+All 61 one-hour, 51 six-hour and 39 twelve-hour held-out rows carried a phase
+at issue. Applying the previously frozen training coefficients reproduced
+every matched count and MAE in the table above. The 4, 14 and 14 respective
+unmatched rows had phases with insufficient training support. When training
+also required original issue-bound phase evidence, no fold met the existing
+two-training-episode and embargo requirements. There was no 24-hour test fold.
+A fully issue-bound predictive trial needs additional complete episodes.
+
+Evidence is in the `issued-phase/` directory under the whole-episode holdout.
+The report digest is
+`8b3e585c2e6fe9883ae06ba306a1a28507329a5f87eb122c351c4f8e87e2c30b`.
