@@ -7,7 +7,7 @@ class Scenarios(unittest.TestCase):
         before=copy.deepcopy(specs)
         v=evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={},scenario_specs=specs,models={'thermal':{'model_id':'t','dependencies':['action_schedule'],'evaluate':lambda d:calls.append(d)}},policy={},cache={},guard=lambda:None)
         self.assertEqual(calls,[{'action_schedule':[]}]);self.assertIsNone(v['shade']['joint_effect']['value']);self.assertEqual(specs,before)
-    def test_baseline_and_eight_scenario_bound(self):
+    def test_eight_scenario_bound(self):
         with self.assertRaises(ValueError):evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={},scenario_specs=[],models={},policy={},cache={},guard=lambda:None)
         specs = [{'scenario_id': name, 'input_snapshot_id': 'a'*64, 'inputs': {}}
                  for name in ['baseline', *(f'case{i}' for i in range(8))]]
@@ -20,7 +20,18 @@ class Scenarios(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(specs[1:])
 
-    def test_unknown_coupling_keeps_baseline_but_withholds_alternative(self):
+    def test_baseline_always_present(self):
+        common = {'input_snapshot_id':'a'*64, 'inputs':{}}
+        alternative = dict(common, scenario_id='conserve')
+        baseline = dict(common, scenario_id='baseline')
+        def run(specs):
+            return evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64}, selected_inputs={},
+                scenario_specs=specs, models={}, policy={}, cache={}, guard=lambda:None)
+        self.assertEqual(set(run([alternative, baseline])), {'baseline','conserve'})
+        with self.assertRaisesRegex(ValueError,'baseline'):
+            run([alternative])
+
+    def test_unknown_coupling_blocks_numeric_benefit(self):
         for domain,models in [('fan',{'thermal':{'model_id':'t','dependencies':['action_schedule'],'evaluate':lambda d:72}}),
                               ('shade',{'thermal':{'model_id':'t','dependencies':[],'evaluate':lambda d:72}})]:
             specs=[{'scenario_id':'baseline','input_snapshot_id':'a'*64,'inputs':{}},
@@ -29,7 +40,7 @@ class Scenarios(unittest.TestCase):
             self.assertEqual(result['baseline']['thermal']['status'],'available')
             self.assertIsNone(result['change']['joint_effect']['value'])
 
-    def test_fan_schedule_updates_demand_and_thermal_and_reuses_array_pv(self):
+    def test_fan_off_updates_demand_and_thermal(self):
         calls=[]
         def model(name,deps,fn):
             def evaluate(value):calls.append(name);return fn(value)
@@ -44,6 +55,8 @@ class Scenarios(unittest.TestCase):
         result=evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={'weather':{},'charge_context':charge},scenario_specs=specs,models=models,policy={},cache={},guard=lambda:None)
         self.assertEqual(result['fan_off']['demand']['value'],4);self.assertEqual(result['fan_off']['thermal']['value'],74)
         self.assertEqual(result['baseline']['demand']['value'],10);self.assertEqual(calls.count('pv'),1)
+        self.assertEqual(result['baseline']['thermal']['value'],72)
+        self.assertEqual(result['fan_off']['pv'],result['baseline']['pv'])
         self.assertEqual(charge,{'phase':'absorption','completion':'unknown'})
 
     def test_conflicting_schedule_and_duplicate_baseline_are_refused(self):
@@ -151,6 +164,20 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(result['fan_off']['demand']['value'], 0)
         self.assertIsNone(result['fan_off']['joint_effect']['value'])
         self.assertIsNone(result['fan_off']['tradeoff']['value'])
+
+    def test_fan_energy_thermal_schedule_same(self):
+        schedule = [{'domain':'fan','entity_id':'fan1','value':'OFF','effect_qualified':True,
+                     'start':'2026-11-01T01:00:00-06:00','end':'2026-11-01T01:00:00-07:00'}]
+        specs = [dict(scenario_id=name, input_snapshot_id='a'*64, inputs={'action_schedule': actions})
+                 for name,actions in [('baseline',[]),('fall_back_hour',schedule)]]
+        models = {name:dict(model_id=name, dependencies=['action_schedule'],
+                            evaluate=lambda inputs:inputs['action_schedule'])
+                  for name in ['demand','thermal']}
+        results=evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={},
+            scenario_specs=specs,models=models,policy={},cache={},guard=lambda:None)
+        for name in models:
+            self.assertEqual(results['fall_back_hour'][name]['value'], schedule)
+            self.assertEqual(results['baseline'][name]['value'], [])
 
     def test_already_off_fan_preserves_interval_load_and_thermal_products(self):
         # Synthetic baseline intervals exercise schedule composition and cache identity.

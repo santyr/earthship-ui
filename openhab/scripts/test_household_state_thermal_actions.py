@@ -21,7 +21,7 @@ def run(specs,rows,**kwargs):
 def change(row,**kwargs):
     value={**row,**kwargs};value.pop('fact_id');return {**value,'fact_id':identity(value)}
 
-def test_air_mass_solar_and_fan_remain_distinct():
+def test_air_and_mass_proxy_distinct():
     specs,rows=fixture();r=run(specs,rows)
     assert r['values']['air']==75 and r['values']['mass_proxy']==70
     assert r['values']['fan_power']==90
@@ -30,13 +30,20 @@ def test_air_mass_solar_and_fan_remain_distinct():
     assert not r['solar_proxy_is_absorbed_heat'] and not r['mass_proxy_is_building_energy']
     assert not r['action_effect_qualified'] and not r['selected_model_changed']
 
+    # The same temperature key cannot double as both air and building mass.
+    aliased = [dict(spec) for spec in specs]
+    aliased[1]['key'] = aliased[0]['key']
+    with pytest.raises(ValueError, match='distinct source mappings'):
+        run(aliased, rows)
+
 @pytest.mark.parametrize('kind',['operator_report','derived_estimate'])
-def test_report_or_preview_not_training_position(kind):
+def test_preview_not_training_position(kind):
     specs,rows=fixture();rows[5]=change(rows[5],kind=kind)
     r=run(specs,rows)
     assert r['values']['shade_open'] is None
     assert r['interactions']['solar_aperture_proxy_w_m2']['value'] is None
     assert r['unavailable_reasons']['shade_open']=='physical_measurement_required'
+    assert r['values']['vent_open'] == 25 and r['action_effect_qualified'] is False
 
 def test_command_not_action_label():
     specs,rows=fixture();rows[5]=change(rows[5],kind='command')
@@ -45,17 +52,25 @@ def test_command_not_action_label():
 def test_solar_admission_not_array_pv():
     with pytest.raises(ValueError,match='glazing-plane'):run(*fixture(),glazing_scope='array_pv')
 
-def test_unknown_action_effect_not_zero_and_late_sample_not_known():
+def test_unknown_action_effect_not_zero():
     specs,rows=fixture();rows[5]=change(rows[5],available_at='2026-11-04T01:01:00Z')
     r=run(specs,rows)
     assert r['values']['shade_open'] is None
     assert r['interactions']['solar_aperture_proxy_w_m2']==dict(value=None,missing_inputs=['shade_open'])
+    rows[5]=change(rows[5],available_at=ORIGIN,value=0)
+    observed=run(specs,rows)
+    assert observed['interactions']['solar_aperture_proxy_w_m2']==dict(value=0,missing_inputs=[])
+    assert observed['action_effect_qualified'] is False
 
-def test_sensor_placement_epoch_split_and_replay():
+def test_sensor_placement_epoch_split():
     specs,rows=fixture();original=run(specs,rows)
     assert original==run(specs,list(reversed(rows)))
     rows[0]=change(rows[0],epoch='moved-sensor')
-    assert run(specs,rows)['cohort_id']!=original['cohort_id']
+    moved=run(specs,rows)
+    assert moved['cohort_id']!=original['cohort_id']
+    assert moved['source_epochs']['air']==['moved-sensor']
+    assert moved['source_epochs']['mass_proxy']==original['source_epochs']['mass_proxy']
+    assert moved['values']==original['values']
 
 
 def test_glazing_forcing_can_remain_an_explicit_derived_estimate():
