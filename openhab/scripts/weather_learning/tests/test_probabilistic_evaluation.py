@@ -101,3 +101,23 @@ def test_retained_report_can_be_scored_again_without_fitting_or_consulting_curre
     corrupted=dict(value,mean=99.)
     with pytest.raises(ValueError,match='original'):
         api().score_retained_prediction(corrupted,12.)
+
+
+def test_review_counts_only_joint_primary_scores_and_actual_coverage_dates():
+    rows=[]
+    for i,pair in enumerate(pairs(days=10)):
+        raw=dict(absolute_error=4,interval_score_80=2 if i<4 else None)
+        local=dict(absolute_error=2,interval_score_80=1 if i<4 else 100,
+                   covered_80=i!=0 if i<4 else None)
+        rows.append(dict(pair=pair,both=True,baseline=raw,candidate=local,reason=None))
+    interval=api()._comparison(rows,primary='interval_score_80',policy=POLICY)
+    assert interval['matched']['support']['targets']==40
+    assert interval['matched']['candidate']['interval_score_80']==1
+    assert interval['relative_improvement']==0.5
+    assert interval['paired_date_blocks']['blocks']==1
+    assert interval['disposition']=='insufficient_evidence'
+    assert interval['candidate_meets_score_gate'] is False
+    point=api()._comparison(rows,primary='mae',policy=POLICY)
+    assert point['candidate_meets_score_gate'] is True
+    assert point['matched']['candidate']['coverage_80']==0.75
+    assert point['probability_review_support_only'] is False

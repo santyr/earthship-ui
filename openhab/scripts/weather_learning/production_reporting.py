@@ -9,7 +9,7 @@ from math import fsum
 from zoneinfo import ZoneInfo
 from .contracts import canonical,identity,instant,digest,finite
 from .probabilistic import ForecastInput,CalibrationPair,_policy,_weights,_lead
-from .probabilistic_evaluation import _metrics,SEASONS
+from .probabilistic_evaluation import _metrics,_paired_rows,SEASONS
 
 MAX_RECORDS=40000
 # Full 28-day/48-row hourly workload with224 retained daily-refit artifacts
@@ -61,21 +61,6 @@ def _entry(value,*,schema=PRODUCTION_SCORE):
     # artifact metadata, never duplicate per-row producer manifests/runtime blobs.
     metadata={k:value.get(k) for k in ('model_sha256','method_family','procedure_sha256','training_policy_sha256','scoring_runtime_sha256')}
     return dict(pair=pair,baseline=base,candidate=base if local is None else local,both=local is not None,record=metadata)
-
-
-def _paired_rows(rows):
-    """Compare each score field only where both forecasts supplied it."""
-    for row in rows:
-        if not row['both']:
-            continue
-        raw, local = row['baseline'], row['candidate']
-        unpaired = [key for key in raw.keys() | local.keys()
-                    if (raw.get(key) is None) != (local.get(key) is None)]
-        if unpaired:
-            missing = dict.fromkeys(unpaired)
-            yield {**row, 'baseline': {**raw, **missing}, 'candidate': {**local, **missing}}
-        else:
-            yield row
 
 
 def _brief(rows):

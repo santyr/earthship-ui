@@ -63,3 +63,28 @@ estimate only. The operational probabilities and forecast selector are unchanged
 The captured command output and independent SQL check are
 `metric-pairs.log` and `verify_interval_pairs.py` in
 `artifacts/shared-state-handoff-20261120.local/r76/outcome-rollout/`.
+
+### Retrospective model review
+
+The offline evaluator now requires paired values for the primary metric and
+MAE in its score and subgroup decisions. A probability-review decision counts
+dates with actual candidate interval coverage. The evaluator continues to
+report descriptive measures that only one side supplied, such as candidate
+CRPS or WIS.
+
+A checksum-verified review of the two historical experiment inventories
+recomputed eligibility from the archived metric support. In every overall
+and subgroup comparison, all forecast pairs had both primary scores and both
+point errors. The original score and probability-review decisions reproduced.
+
+| Retained inventory | Cohorts | Comparisons | Met score criteria | Met probability-review criteria |
+| --- | ---: | ---: | ---: | ---: |
+| Marginal experiment | 25 | 67 | 3 | 1 |
+| Native marginal experiment, including contiguous lead partitions | 29 | 80 | 12 | 4 |
+
+These counts describe each inventory separately. A comparison can meet the
+criteria for human review while operational probability calibration remains
+unqualified. The audit used retained scores without refitting models. Evidence
+and replay logic are in `verify_historical_metric_support.py` and the
+`historical-metric-support.log` and `historical-native-metric-support-r2.log`
+files in the same private evidence directory.

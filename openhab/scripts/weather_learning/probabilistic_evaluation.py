@@ -104,8 +104,28 @@ def _select(rows,outer,policy,completed_at,guard,models):
     return dict(before_outer_origin=cutoff.isoformat(),inner_cutoff=inner_cutoff.isoformat(),inner_support=support,earlier_support=kernels._support(earlier),families=selections)
 
 
+def _paired_rows(rows, *, fields=None):
+    """Compare each score field only where both forecasts supplied it."""
+    for row in rows:
+        if not row['both']:
+            continue
+        raw, local = row['baseline'], row['candidate']
+        compared = raw.keys() | local.keys() if fields is None else fields
+        unpaired = [key for key in compared
+                    if (raw.get(key) is None) != (local.get(key) is None)]
+        if unpaired:
+            missing = dict.fromkeys(unpaired)
+            yield {**row, 'baseline': {**raw, **missing}, 'candidate': {**local, **missing}}
+        else:
+            yield row
+
+
 def _comparison(rows,*,primary,policy):
-    matched=[r for r in rows if r['both']];metrics=_metrics(matched);groups={}
+    # Keep one-sided descriptive scores (e.g. model-only WIS). Compare gate
+    # metrics on identical forecast versions, targets and dates on both sides.
+    primary_field = 'absolute_error' if primary == 'mae' else primary
+    matched=list(_paired_rows(rows, fields={primary_field, 'absolute_error'}))
+    metrics=_metrics(matched);groups={}
     axes=[('lead',lambda r:str((instant(r['pair'].forecast.target_end)-instant(r['pair'].forecast.origin)).total_seconds()/3600),()),
         ('local_hour',lambda r:str(instant(r['pair'].forecast.target_end).astimezone(ZoneInfo(r['pair'].forecast.timezone)).hour),map(str,range(24))),
         ('season',lambda r:SEASONS[(_date(r['pair']).month%12)//3],SEASONS),
@@ -115,19 +135,20 @@ def _comparison(rows,*,primary,policy):
         split={key:[] for key in declared}
         for r in matched:split.setdefault(fn(r),[]).append(r)
         groups[axis]={key:_metrics(values) for key,values in sorted(split.items())}
-    s=metrics['support'];temporal=policy['temporal'];gate=policy['qualification'];a,b=metrics['baseline'][primary],metrics['candidate'][primary]
+    s=metrics['baseline']['metric_support'][primary];temporal=policy['temporal'];gate=policy['qualification'];a,b=metrics['baseline'][primary],metrics['candidate'][primary]
     improvement=None if a is None or a<=0 or b is None else 1-b/a
     enough=s['targets']>=temporal['minimum_outer_targets'] and s['local_dates']>=temporal['minimum_outer_local_dates'] and a is not None and b is not None
     regressions=[]
     for axis,values in groups.items():
         for label,value in values.items():
-            if value['support']['targets']<gate['minimum_subgroup_targets']:continue
             for metric in sorted(set((primary,'mae'))):
+                targets=value['baseline']['metric_support'][metric]['targets']
+                if targets<gate['minimum_subgroup_targets']:continue
                 x,y=value['baseline'][metric],value['candidate'][metric]
-                if x is not None and y is not None and y>x*(1+gate['maximum_supported_subgroup_regression'])+1e-12:regressions.append(dict(axis=axis,label=label,metric=metric,baseline=x,candidate=y,targets=value['support']['targets']))
+                if x is not None and y is not None and y>x*(1+gate['maximum_supported_subgroup_regression'])+1e-12:regressions.append(dict(axis=axis,label=label,metric=metric,baseline=x,candidate=y,targets=targets))
     deltas=defaultdict(list)
     for r in matched:
-        x,y=r['baseline'][{'mae':'absolute_error'}.get(primary,primary)],r['candidate'][{'mae':'absolute_error'}.get(primary,primary)]
+        x,y=r['baseline'].get(primary_field),r['candidate'].get(primary_field)
         if x is not None and y is not None:deltas[_date(r['pair'])].append(dict(pair=r['pair'],delta=y-x))
     values=[]
     for day,group in sorted(deltas.items()):values.append(fsum(w*r['delta'] for w,r in zip(kernels._weights([r['pair'] for r in group]),group)))
@@ -135,7 +156,7 @@ def _comparison(rows,*,primary,policy):
     if values:
         bootstrap=policy['scores']['paired_date_bootstrap'];rng=Random(bootstrap['seed']);draws=sorted(fsum(rng.choice(values) for _ in values)/len(values) for _ in range(bootstrap['replications']));interval=[draws[3],draws[124]]
     score_gate=bool(enough and improvement is not None and improvement>=gate['minimum_relative_improvement'] and not regressions)
-    coverage=metrics['candidate']['coverage_80'];coverage_review=bool(score_gate and s['local_dates']>=gate['minimum_local_date_blocks_for_probability_review'] and coverage is not None and abs(coverage-.8)<=gate['coverage80_absolute_tolerance_for_review'])
+    coverage=metrics['candidate']['coverage_80'];coverage_review=bool(score_gate and metrics['candidate']['metric_support']['coverage_80']['local_dates']>=gate['minimum_local_date_blocks_for_probability_review'] and coverage is not None and abs(coverage-.8)<=gate['coverage80_absolute_tolerance_for_review'])
     return dict(primary_metric=primary,matched=metrics,fallback_inclusive=_metrics(rows),by_subgroup=groups,
         withheld=dict(Counter(r['reason'] for r in rows if r['reason'])),relative_improvement=improvement,supported_subgroup_regressions=regressions,
         paired_date_blocks=dict(blocks=len(values),candidate_minus_baseline_interval_95=interval,independence_qualified=False,probability_claim=False),
