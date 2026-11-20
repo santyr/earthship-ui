@@ -301,3 +301,25 @@ recoverable capacity or the instant at which the battery finished charging.
 Two replays of the retained 37 BMS and 1,127 power observations produced
 diagnostic ID `18306752b43085a219a9accac9ca2ac2550b42dbd0de3e9773cf917b5f2f329f`.
 The source bytes and replay are in the sibling `r72/float-window/` directory.
+
+### Overnight discharge and return to reported 100%
+
+A 25-hour read-only snapshot covers the preceding afternoon through the
+November 19 float observation. Both streams stayed within one source epoch.
+The analysis locates the last highest reported SoC before the first observed
+minimum and the first subsequent return to that initial SoC.
+
+| Observed segment (MST) | Reported SoC | Terminal discharge | Terminal charge | Missing terminal coverage |
+| --- | --- | ---: | ---: | ---: |
+| Nov 18 15:49:22 to Nov 19 06:41:18 | 100% to 84% | 2.95725 kWh | 0.0000043 kWh | 4.836 s |
+| Nov 19 06:41:18 to 10:11:56 | 84% to 100% | 0.15759 kWh | 2.69747 kWh | 1.033 s |
+
+Reported SoC returned to 100% before the bulk-to-absorption transition above.
+The terminal sums cover qualified intervals only. BMS gaps totaled 6.574 and
+1.690 seconds respectively. The physical energy stored at either 100% endpoint
+is unknown, which leaves round-trip efficiency and recoverable capacity unqualified.
+
+The snapshot is retained in 50 bounded half-hour files. Two offline replays
+of the continuous original stream reproduced diagnostic ID
+`408bed74bce82c4e4ddfe6a4345fb5bb47f977604f645849f2f04d0c42c34d7f`.
+See `artifacts/shared-state-handoff-20261120.local/r72/prior-discharge-recovery/`.
