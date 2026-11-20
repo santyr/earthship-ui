@@ -158,3 +158,50 @@ their common fitted model and forecast configuration, and the full historical
 dispatch sequence while observing the incumbent publisher. All 590 source paths
 matched and only household/state_storage.py differed in content. All 63
 historical selections matched the expected ordered sequence.
+
+## Activation path and rollback after an issue
+
+The native installer builds and verifies a fresh handoff under its reservation.
+The original staging rehearsal occupied its required output directory.
+Before selection, an atomic no-replace rename under the daily lock preserved
+the original directory under its full handoff digest. The installer can now
+create its own directory. Six fixture cases exercised retention, repeat calls,
+and refusal on changed or unexpected contents. A second independent handoff
+preparation and installation verification took 80.07 seconds and reproduced
+the original bytes under a separate output directory. The writer resume check
+requires those same bytes when the candidate is selected.
+
+After a candidate issue exists, reverting the publisher alone would leave its
+new scoring reference outside the incumbent dispatch. A dedicated rollback
+package under deployment digest
+`f3510e5b866f7eeca28996db16e14c43f23e8440bffd54665747eb075868c665`
+retains both the candidate and the incumbent. The 12:51 UTC dependency check
+inspected 74 originals and found one eligible historical reference that could
+be omitted while preserving both selections. The private rollback stage
+revalidated that proof and filled all 63 slots. All archives were preserved.
+The rollback service family was assembled with the original interpreter and
+common capture configuration. The reverse writer readback verified 590 source
+file hashes, the original code revision, and its exact component profile
+against the rollback family.
+
+For an interrupted forward switch, inspect all native and paired files with
+`recovery_check.py` before resuming any writer. If the publisher and writer
+agree, use `align_idle_units.py` to inspect idle learner and owner alignment.
+For a reverse switch after publication, use the rollback family and the original
+writer, learner and owner bytes in one coordinated maintenance window.
+Revalidate the historical dependency proof under reservation and coordinate
+the writer and independent scoring schedules. The rollback family requires
+the scan candidate as its predecessor. A changed deployment requires refreshed
+planning. No live reverse switch has been exercised.
+
+The private maintenance entry point is `scan_maintenance.py --check-only`.
+The full 53-case coordination suite passed. At the time of these rehearsals,
+the production daily forecast presentation returned ten available days.
+
+The coordinated read-only preflight passed at 12:57:09 UTC. It verified
+both forward stages, the reverse writer, effective publisher, original idle
+learner and cleanup owner on the host. Before a maintenance run, verify
+`qualified-maintenance-files.sha256` against digest
+`81a9245358dd6382029052b1c9f9657688025c3557cdd9cf5ddc62b213b3a8fa`
+and check its entries from the scan-release directory. The preflight receipt
+records `execute=false`.
