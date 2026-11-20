@@ -8,7 +8,11 @@ def chronological_folds(rows,*,train_episode_count,test_episode_count,embargo_se
     if type(embargo_seconds) is not int or embargo_seconds<0 or train_episode_count<1 or test_episode_count<1:raise ValueError('explicit chronological policy required')
     groups={}
     for row in rows:groups.setdefault(row['episode_id'],[]).append(row)
-    order=sorted(groups,key=lambda e:min(clock(r['origin']) for r in groups[e]));folds=[]
+    # Whole episodes can start together. Break ties by their stable identity so
+    # reordering the same input cannot change fold membership or fitted scores.
+    order = sorted(groups, key=lambda episode: (
+        min(clock(row['origin']) for row in groups[episode]), canonical(episode)))
+    folds = []
     for index in range(train_episode_count,len(order),test_episode_count):
         test=order[index:index+test_episode_count]
         boundary=min(clock(r['origin']) for e in test for r in groups[e])-timedelta(seconds=embargo_seconds)

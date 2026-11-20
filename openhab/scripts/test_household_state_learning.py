@@ -81,3 +81,53 @@ class PromotionEvidence(unittest.TestCase):
                 self.assertFalse(result['promotion_allowed'])
                 self.assertIsNone(result['evaluation_policy'])
                 self.assertIsNone(result['evaluation_policy_id'])
+
+
+class EpisodeComparison(unittest.TestCase):
+    @staticmethod
+    def row(episode, origin, end=None, available=None):
+        def day(n): return f'2026-11-{n:02d}T00:00:00Z'
+        return dict(episode_id=episode, origin=day(origin),
+                    target_end=day(end or origin), label_available_at=day(available or end or origin))
+
+    def test_episode_split_disjoint(self):
+        rows = [self.row('training', 1), self.row('shared', 3), self.row('shared', 4),
+                self.row('other', 3), self.row('later', 7)]
+        policy = dict(train_episode_count=1, test_episode_count=1, embargo_seconds=0)
+        folds = chronological_folds(rows, **policy)
+        self.assertEqual(folds, chronological_folds(reversed(rows), **policy))
+        self.assertEqual(sorted(f['test'][0] for f in folds), ['later', 'other', 'shared'])
+        for fold in folds:
+            self.assertTrue(set(fold['train']).isdisjoint(fold['test']))
+
+    def test_overlapping_targets_purged(self):
+        rows = [self.row('eligible', 1, end=2, available=5),
+                self.row('overlap', 2, end=5), self.row('late-label', 3, available=6),
+                self.row('eligible', 2), self.row('test', 6)]
+        folds = chronological_folds(rows, train_episode_count=1, test_episode_count=1,
+                                    embargo_seconds=86400)
+        self.assertEqual(folds[-1]['test'], ['test'])
+        self.assertEqual(folds[-1]['train'], ['eligible'])
+
+    def test_matched_coverage_comparison(self):
+        rows = [dict(row_id=key, episode_id='one-day', target=10) for key in 'abcd']
+        report = score_candidate(baseline={'a': 13, 'b': 15, 'c': 9000},
+                                 candidate={'a': 10, 'b': 8, 'd': 9000},
+                                 dataset_manifest=dict(rows=rows, dataset_id='d'*64,
+                                                       classification='as_served'),
+                                 evaluation_policy={})
+        self.assertEqual(report['excluded'], ['c', 'd'])
+        self.assertEqual(report['matched_count'], 2)
+        self.assertEqual(report['independent_episode_count'], 1)
+        self.assertEqual((report['coverage'], report['baseline_mae'], report['candidate_mae']),
+                         (0.5, 4, 1))
+
+    def test_unset_promotion_policy_blocks_selection(self):
+        fixture = PromotionEvidence()
+        for field in fixture.policy():
+            policy = fixture.policy()
+            del policy[field]
+            with self.subTest(field=field):
+                result = fixture.compare(policy=policy)
+                self.assertEqual(result['decision'], 'retain_baseline')
+                self.assertEqual(result['reason'], 'explicit_policy_not_fixed')
