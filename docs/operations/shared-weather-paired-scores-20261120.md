@@ -88,3 +88,28 @@ unqualified. The audit used retained scores without refitting models. Evidence
 and replay logic are in `verify_historical_metric_support.py` and the
 `historical-metric-support.log` and `historical-native-metric-support-r2.log`
 files in the same private evidence directory.
+
+### Recovery of temperature observations from November 13–20
+
+At 13:26 UTC on November 20, the unindexed emission backlog contained 6,785
+distinct declared targets. Of these, 4,974 already had a timely retained
+observation, 390 had passed the seven-day acquisition deadline, and 1,095
+had yet to mature. The remaining 326 targets needed 18 distinct temperature
+observations and 12 hourly wind observations.
+
+The existing readers recovered all 18 temperature observations at 13:29 UTC.
+A private replay scored 314 temperature targets from 182 original emissions.
+Independent verification reproduced every raw point error and each available
+interval score, and checked the original emission time, policy, observation
+digest and assessment time. None of these targets had a paired local score.
+
+All 12 wind hours had readings. Their usable coverage ranged from 870 to 3,210
+seconds, below the required 3,420 seconds. The independent station temperature
+reader reported 3,600 seconds of coverage in each of the same hours. Wind
+scores remain unavailable for these hours.
+
+At 13:37 UTC a read-only production check found zero of the 314 target IDs
+in the live index and zero of the 18 observation files in the live store.
+The verified private manifest and readback are in
+`artifacts/shared-state-handoff-20261120.local/r76/outcome-rollout/observation-recovery/`
+under `score-verification.json`, `station-history.json` and `live-readback.json`.
