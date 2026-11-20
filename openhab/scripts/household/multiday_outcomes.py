@@ -41,14 +41,26 @@ def outcome_runtime_manifest():
     return result
 
 
-def _epoch(state,key):
-    field=state['snapshot']['fields'].get(key)
-    role,unit={'energy/battery_bank/reported_soc/bms_aggregate':('battery_soc','percent'),
-        'energy/household/ac_power/inverter_output':('estimated_load_w','W')}[key]
+def _epoch(field,role,unit):
     if (field is None or field['kind']!='measurement' or field['status']!='available' or field['source_id']!=role
             or field['unit']!=unit or field['temporal_kind']!='point' or not isinstance(field['source_ref'],str) or not DIGEST.fullmatch(field['source_ref'])):return None
     try:return epoch(field['source_epoch'])
     except ValueError:return None
+
+
+def _load_epoch(fields,load_source):
+    alias=fields.get('energy/household/ac_power/inverter_output')
+    terminal=fields.get('energy/inverter/ac_power/output_terminal')
+    alias_epoch=_epoch(alias,'estimated_load_w','W')
+    if terminal is None:
+        return alias_epoch
+    terminal_epoch=_epoch(terminal,'inverter_output_w','W')
+    if terminal_epoch is None or (alias is not None and alias_epoch!=terminal_epoch):
+        return None
+    if load_source is None or terminal['observed_at'] is None:
+        return None
+    topology=_topology(load_source['configuration']['load_topology_source']['raw'],clock(terminal['observed_at']))
+    return terminal_epoch if topology['status']=='attested' else None
 
 
 def seal_multiday_outcomes(*,candidate,state,load_source,forecast_runtime_id,availability,outcome_configuration,
@@ -80,9 +92,11 @@ def seal_multiday_outcomes(*,candidate,state,load_source,forecast_runtime_id,ava
     if outcome_configuration is not None:
         configuration=PreparedEnergyConfiguration(canonical(outcome_configuration)).to_dict()
         if clock(configuration['created_at'])>assessed:raise ValueError('future outcome configuration')
+    snapshot=state['snapshot'] if forecast_snapshot is None else forecast_snapshot
     origin=clock(candidate['origin']);bank_context=state['snapshot']['operating_context'].get('bank_configuration',{})
-    soc_epoch=_epoch(state,'energy/battery_bank/reported_soc/bms_aggregate')
-    ac_epoch=_epoch(state,'energy/household/ac_power/inverter_output')
+    fields=snapshot['fields']
+    soc_epoch=_epoch(fields.get('energy/battery_bank/reported_soc/bms_aggregate'),'battery_soc','percent')
+    ac_epoch=_load_epoch(fields,load_source)
     cohort=dict(population=availability['population'],forecast_runtime_id=forecast_runtime_id,load_model_id=None if load_source is None else load_source['profile']['model_sha256'],
         bank_epoch=bank_context.get('epoch_id'),nominal_bank_kwh=bank_context.get('nominal_bank_kwh'),soc_source_epoch=soc_epoch,ac_source_epoch=ac_epoch,
         scenario_id=candidate['scenario_id'],model_rule=None if candidate['storage'] is None else candidate['storage']['model_rule'])

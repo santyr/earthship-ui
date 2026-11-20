@@ -61,6 +61,49 @@ def test_v2_outcome_replay_uses_retained_forecast_snapshot():
         runtime_manifest=outcome_runtime_manifest())==result
 
 
+@pytest.mark.parametrize('shape', ['terminal','conflicting_epochs','unavailable_alias','later_epoch','missing_terminal','before_topology'])
+def test_load_score_uses_original_qualified_inverter_stream(shape):
+    from test_household_multiday_receipt import newer_snapshot_state
+    args=setup()
+    state=args['state']
+    fields=state['snapshot']['fields']
+    alias='energy/household/ac_power/inverter_output'
+    terminal='energy/inverter/ac_power/output_terminal'
+    fields[terminal]={**fields[alias],'key':terminal,'source_id':'inverter_output_w','producer_id':'inverter_output_w'}
+    if shape=='conflicting_epochs':
+        fields[alias]['source_epoch']=str(UUID(int=2))
+    elif shape=='unavailable_alias':
+        fields[alias].update(status='unavailable',value=None,reason='source_unavailable')
+    else:
+        del fields[alias]
+    if shape=='missing_terminal':
+        del fields[terminal]
+    if shape=='before_topology':
+        # The meter was sampled just before the declared topology began.
+        fields[terminal]['observed_at']=(ORIGIN-timedelta(seconds=1)).isoformat()
+        policy=deepcopy(TOPOLOGY)
+        policy['topology']['effective_from']=ORIGIN.isoformat()
+        args['load_source']['configuration']=prepare_energy_configuration(
+            bank_config_raw=json.dumps(BANK),ac_policy_raw=json.dumps(policy),
+            bank_available_at=ORIGIN,topology_available_at=ORIGIN,as_of=ORIGIN,created_at=ORIGIN).to_dict()
+    rebind_snapshot(state)
+    original=deepcopy(state['snapshot'])
+    if shape=='later_epoch':
+        state=newer_snapshot_state(state)
+        state['snapshot']['fields'][terminal]['source_epoch']=str(UUID(int=3))
+        state['snapshot']['snapshot_id']=identity({k:v for k,v in state['snapshot'].items() if k!='snapshot_id'})
+        state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
+    args.update(state=state,forecast_snapshot=original)
+    args['candidate']=evaluate_multiday_energy(state=state,load_source=args['load_source'],forecast_snapshot=original,
+        now=state['published_at'],runtime_id=args['forecast_runtime_id'],cache={},guard=lambda:None,cutoff_soc_pct=10.)
+    args['availability']['candidate_id']=args['candidate']['candidate_id']
+    observed(args,48)
+    result=score(args)['output']
+    expected=shape in ('terminal','later_epoch')
+    assert result['cohort']['ac_source_epoch']==(AC_EPOCH if expected else None)
+    assert result['by_horizon']['48']['load']['status']==('scored' if expected else 'source_unavailable')
+
+
 def test_matching_48_and_72_hour_outcomes_report_separate_errors_and_hold_reference():
     args=setup();observed(args,48);observed(args,72,soc=25);before=deepcopy(args)
     result=score(args)
