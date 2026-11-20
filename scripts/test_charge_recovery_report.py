@@ -35,3 +35,25 @@ def test_flat_or_absent_soc_cannot_establish_a_discharge():
     assert summarize([], [], origin)['status'] == 'no_supported_soc'
     rows = observations([90, 90, 92])
     assert summarize(rows, [], rows[-1].end) == dict(status='no_observed_decline', segments=[])
+
+
+def test_soc_gaps_identify_earliest_longest_interruption_and_missing_tail():
+    gaps = run_path(str(Path(__file__).with_name('report-household-charge-recovery.py')))['coverage_gaps']
+    rows = observations([100, 93, 94, 95, 96, 100])
+    result = gaps([rows[1], rows[4]], origin, rows[-1].end)
+    assert result == dict(count=3, longest=dict(start=rows[1].end.isoformat(),
+                                              end=rows[4].start.isoformat(), seconds=7200))
+    assert gaps(rows, origin, rows[-1].end) == dict(count=0, longest=None)
+
+
+def test_return_evidence_preserves_source_and_persistence_clocks_after_gap():
+    rows = observations([99, 92, 96, 99])
+    latest = rows[-1]
+    latest.persisted_at = latest.start
+    latest.record = SimpleNamespace(observed_at=latest.start-timedelta(seconds=5),
+                                    scale_observed_at=latest.start-timedelta(seconds=8),
+                                    recorded_at=latest.start-timedelta(seconds=1))
+    result = summarize([rows[0], rows[1], latest], [], latest.end, include_soc_evidence=True)
+    assert result['return_observation']['observed_at'] == latest.record.observed_at.isoformat()
+    assert result['return_observation']['persisted_at'] == latest.start.isoformat()
+    assert result['segments'][-1]['soc_gaps']['longest']['seconds'] == 3600

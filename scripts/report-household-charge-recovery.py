@@ -50,9 +50,35 @@ def observations(directory, index, item):
         raise ValueError('capture ended early')
 
 
-def summarize(soc, power, end):
+def coverage_gaps(soc, left, right):
+    def gaps():
+        cursor = left
+        for sample in soc:
+            if sample.end <= left:
+                continue
+            if sample.start >= right:
+                break
+            if sample.start > cursor:
+                yield cursor, sample.start
+            cursor = max(cursor, min(sample.end, right))
+        if cursor < right:
+            yield cursor, right
+
+    count = 0
+    longest = None
+    for start, end in gaps():
+        count += 1
+        if longest is None or end - start > longest[1] - longest[0]:
+            longest = start, end
+    return dict(count=count, longest=None if longest is None else dict(
+        start=longest[0].isoformat(), end=longest[1].isoformat(),
+        seconds=(longest[1] - longest[0]).total_seconds()))
+
+
+def summarize(soc, power, end, *, include_soc_evidence=False):
+    evidence = {'return_observation': None} if include_soc_evidence else {}
     if not soc:
-        return dict(status='no_supported_soc', segments=[])
+        return dict(**evidence, status='no_supported_soc', segments=[])
     # Use the largest observed drop. A capture can start at a lower SoC
     # before a later charge and discharge. Equal drops keep the first trough.
     peak = soc[0]
@@ -65,14 +91,17 @@ def summarize(soc, power, end):
         if sample.soc >= peak.soc:
             peak = sample
     if low is None:
-        return dict(status='no_observed_decline', segments=[])
+        return dict(**evidence, status='no_observed_decline', segments=[])
     recovered = next((s for s in soc if s.start > low.start and s.soc >= previous.soc), None)
 
     def segment(left, right, initial, final):
         energy = account_power_intervals(power, window_start=left, window_end=right)
         supported = fsum((min(s.end, right) - max(s.start, left)).total_seconds()
                          for s in soc if s.end > left and s.start < right)
-        return dict(start=left.isoformat(), end=right.isoformat(), initial_soc=initial, final_soc=final,
+        coverage = {}
+        if include_soc_evidence:
+            coverage['soc_gaps'] = coverage_gaps(soc, left, right)
+        return dict(**coverage, start=left.isoformat(), end=right.isoformat(), initial_soc=initial, final_soc=final,
                     bms_covered_seconds=supported, bms_missing_seconds=energy.window_seconds-supported,
                     terminal_covered_seconds=energy.covered_seconds, terminal_missing_seconds=energy.missing_seconds,
                     terminal_charge_kwh=energy.positive_kwh if energy.covered_seconds else None,
@@ -82,13 +111,18 @@ def summarize(soc, power, end):
     final = soc[-1].soc if soc[-1].end == end else None
     if recovered is not None:
         final = recovered.soc
-    return dict(status='observed_return_to_prior_soc' if recovered else 'return_not_observed_by_cutoff',
+    if include_soc_evidence and recovered is not None:
+        evidence['return_observation'] = dict(
+            soc=recovered.soc, observed_at=recovered.record.observed_at.isoformat(),
+            scale_observed_at=recovered.record.scale_observed_at.isoformat(),
+            recorded_at=recovered.record.recorded_at.isoformat(), persisted_at=recovered.persisted_at.isoformat())
+    return dict(**evidence, status='observed_return_to_prior_soc' if recovered else 'return_not_observed_by_cutoff',
                 minimum_soc=low.soc, minimum_first_observed_at=low.start.isoformat(),
                 segments=[segment(previous.start, low.start, previous.soc, low.soc),
                           segment(low.start, right, low.soc, final)])
 
 
-def replay(directory, pin):
+def replay(directory, pin, *, include_soc_evidence=False):
     raw = read_private_file(directory / 'index.json', 262144)[0]
     if sha256(raw).hexdigest() != pin:
         raise ValueError('fixed original capture index required')
@@ -115,10 +149,10 @@ def replay(directory, pin):
     power = build_power_intervals(terminal_rows(), 'battery.dc_power_w', start, end, cutover=clock(index['cutover']))
     if len(soc_epochs) > 1 or len(power_epochs) > 1:
         raise ValueError('charge episode crosses stream epochs')
-    result = dict(schema='earthship-observed-charge-recovery/v1', index_sha256=pin, bank_epoch=bank['id'],
+    result = dict(schema='earthship-observed-charge-recovery/v2' if include_soc_evidence else 'earthship-observed-charge-recovery/v1', index_sha256=pin, bank_epoch=bank['id'],
                   soc_epochs=sorted(soc_epochs), power_epochs=sorted(power_epochs), start=index['start'], end=index['end'],
                   known_at=index['knownAt'], physical_completion='unknown', recoverable_capacity_kwh=None,
-                  **summarize(soc, power, end))
+                  **summarize(soc, power, end, include_soc_evidence=include_soc_evidence))
     return dict(**result, diagnostic_id=identity(result))
 
 
@@ -126,5 +160,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--index-sha256', required=True)
+    parser.add_argument('--soc-evidence', action='store_true',
+                        help='Emit v2 with SoC coverage gaps and original return receipt clocks.')
     args = parser.parse_args()
-    print(canonical(replay(args.directory.resolve(), args.index_sha256)).decode())
+    print(canonical(replay(args.directory.resolve(), args.index_sha256, include_soc_evidence=args.soc_evidence)).decode())

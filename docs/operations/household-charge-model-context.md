@@ -422,3 +422,23 @@ The retained OpenHAB response, bounded acquisition and matching offline replay
 are in `r76/terminal-meter/remaining-ah/` under the November 20 private
 handoff. The original response SHA-256 is
 `cee2c31ab7f2a91280567b4342df2bbc99dbe0a53c389d3a239a0749e75791a0`.
+
+### SoC gaps and return timing
+
+With `--soc-evidence`, the offline charge recovery report emits v2. Each
+discharge or recovery segment includes the count of unsupported SoC intervals
+and the bounds of the longest gap. For an observed return it reports the
+original SoC and scale observation times, recording time and persistence time.
+
+In the November 18–19 recovery the BMS observed 100% again at
+10:11:56.154 MST. Persistence followed 9.044 milliseconds later. The
+recovery segment contained 213 gaps, the longest lasting 49.119 milliseconds.
+In the unfinished November 19–20 episode, the longest gap from peak to low
+was 48.616 milliseconds and the longest from low to cutoff was 11.214
+milliseconds. The return observation was absent at cutoff. These times
+describe the reported SoC and its evidence coverage. Physical charge
+completion remains unknown.
+
+Both captures reproduced their prior v1 output byte for byte. The v1 and
+v2 replay receipts are in `r76/incomplete-charge/soc-*.log` in the November
+20 handoff.
