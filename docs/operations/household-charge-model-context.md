@@ -334,3 +334,33 @@ and battery widget both returned the fallback label `Completion unknown`.
 An offline run of the matched rule at 99% and 100% produced zero in both
 cases and the Earthship server prepared an unavailable runtime label.
 See `r72/ttf-current-source.json` for the source and live label fingerprints.
+
+### Overnight discharge still open at the November 20 cutoff
+
+A new read-only repeatable-read acquisition covered November 19 at 10:00 MST
+through November 20 at 04:30 MST. The 37 half-hour chunks retained 1,367 BMS
+and 41,690 terminal-power rows including overlapping boundary context. The
+replay used the original bank and measurement stream epochs and cutover.
+Boundary observations were deduplicated when joining chunks.
+
+The last supported 100% reading before the largest observed drop was at
+15:49:52 MST. The BMS reached the window minimum of 85% at 03:55:10 MST.
+Through that drop, the terminal supplied 2.70338 kWh of discharge over
+supported intervals. Terminal coverage was missing for 2.848 seconds. From
+the first minimum to cutoff, another 0.12289 kWh of discharge was observed
+with 0.163 seconds missing. The final BMS interval covered the cutoff boundary
+at 85%. No return to 100% was observed in this window.
+
+The offline command `scripts/report-household-charge-recovery.py` takes the
+capture directory and fixed index SHA-256. It identifies the largest observed
+peak-to-trough decline and the first observed return to that peak, if present.
+If coverage ends early it reports unknown endpoint SoC. Missing power support
+leaves energy unknown. The command reproduced all prior supported interval
+durations, terminal energies, endpoint clocks and SoC values for the November
+18–19 return. The reported SoC and held terminal-power intervals do not
+establish physical charge completion, capacity, or a measured interval mean.
+
+The November 20 replay ID is
+`6a8dec141644a53a219044d74f3eaf909f2e9738b753af5ba54d2253ba5d06ab`.
+The private originals and both replays are retained under
+`artifacts/shared-state-handoff-20261120.local/r76/incomplete-charge/`.
