@@ -12,7 +12,7 @@ def test_outer_launcher_disables_bytecode_before_sibling_imports(tmp_path):
     # startup without connecting to systemd or invoking a workload.
     (tmp_path/'household_job_budget.py').write_text('class AdmissionDeferred(Exception):pass\nMiB=1048576\n')
     (tmp_path/'household_job_pool.py').write_text("POOL_NAME='private-test-only.slice'\n")
-    (tmp_path/'household_job_launch.py').write_text('def launch_job(*a,**kw):raise AssertionError()\n')
+    (tmp_path/'household_job_launch.py').write_text('def launch_job(*a,**kw):raise AssertionError()\nstart_scope=launch_job\n')
     environment={k:v for k,v in os.environ.items() if k not in ('PYTHONDONTWRITEBYTECODE','PYTHONPATH')}
     result=subprocess.run([sys.executable,str(tmp_path/source.name),'--help'],env=environment,capture_output=True,timeout=10)
     assert result.returncode==0

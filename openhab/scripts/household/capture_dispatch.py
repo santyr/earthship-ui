@@ -39,10 +39,11 @@ def dispatch(argv,*,launch=_launch):
     if request is None:return dict(status='awaiting_common_dispatch',exit_code=0,automatic_actuation=False)
     worker=Path(__file__).resolve().parents[1]/'component_household_worker.py'
     child=[a for a in argv if a!=FLAG]+['--shared-common-request-checkpoint',request['checkpoint_sha256']]
-    # These are the installed writer's original bounds and role. No admission
-    # refusal, child failure or unknown outcome starts another attempt here.
+    # Preserve the installed writer's resource bounds and role. No
+    # child failure or unknown outcome starts another execution. The shared
+    # launcher may wait up to ten seconds before its first scope start.
     command=['--production','--minimum-mib','256','--preferred-mib','768','--tasks','24','--seconds','90',
-        '--',sys.executable,str(worker),*child]
+        '--admission-wait-seconds','10','--',sys.executable,str(worker),*child]
     status=launch(command)
     if type(status) is not int:raise ValueError('original launcher terminal status required')
     return dict(status='common_dispatch_attempt_finished',request=request,exit_code=status,

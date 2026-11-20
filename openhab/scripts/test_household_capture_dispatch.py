@@ -16,14 +16,14 @@ def ready(tmp_path,monkeypatch):
 
 
 @pytest.mark.parametrize('status',[0,1,75,130,-9])
-def test_one_claim_one_admission_attempt_for_every_terminal_outcome(tmp_path,monkeypatch,status):
+def test_one_claim_one_launcher_call_for_every_terminal_outcome(tmp_path,monkeypatch,status):
     c,args,pin,argv=ready(tmp_path,monkeypatch);calls=[]
     originals={p:p.read_bytes() for p in (c.store/'weather-blobs').iterdir()}
     def launch(command):
         calls.append(command)
         assert read_capture_ready(c.store) is None
         assert read_capture_checkpoint(c.store,pin)[2].content==args['frozen'].content
-        assert command[:11]==['--production','--minimum-mib','256','--preferred-mib','768','--tasks','24','--seconds','90','--',sys.executable]
+        assert command[:13]==['--production','--minimum-mib','256','--preferred-mib','768','--tasks','24','--seconds','90','--admission-wait-seconds','10','--',sys.executable]
         assert command[-2:]==['--shared-common-request-checkpoint',pin] and FLAG not in command
         return status
     result=dispatch(argv,launch=launch)
