@@ -4,6 +4,7 @@ No acquisition, model selection or action transport. The current AC anomaly is
 an observed predictor, not proof of a behavioral mode or response to advice.
 """
 from pathlib import Path
+from datetime import timedelta
 from hashlib import sha256
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -15,7 +16,7 @@ from household_calibrated_score import _read_sample, _read_score
 
 
 def retained_demand_dataset(directory, *, cutoff, horizon_hours=1, index_snapshot=None, guard=lambda:None):
-    if horizon_hours not in (1, 6, 12, 24):
+    if type(horizon_hours) is not int or horizon_hours not in (1, 6, 12, 24):
         raise ValueError('supported original demand horizon required')
     store = Path(directory)/'calibrated-energy/outcomes'
     index_path = store/'index.json' if index_snapshot is None else Path(index_snapshot)
@@ -105,6 +106,28 @@ def retained_demand_dataset(directory, *, cutoff, horizon_hours=1, index_snapsho
 
 def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400, by_target_hour=False):
     """Predeclared candidate and global-residual ablation, fit on training days."""
+    if (not isinstance(dataset, dict) or dataset.get('schema') != 'earthship-household-demand-dataset/v1'
+            or dataset.get('classification') != 'as_known_reconstruction'
+            or dataset.get('target') != 'qualified_ac_energy_over_covered_hour_intervals_kwh'
+            or not isinstance(dataset.get('rows'), list) or len(dataset['rows']) > 512
+            or type(dataset.get('horizon_hours')) is not int or dataset['horizon_hours'] not in (1, 6, 12, 24)
+            or dataset.get('dataset_id') != identity({k:v for k,v in dataset.items() if k != 'dataset_id'})):
+        raise ValueError('original demand dataset required')
+    cutoff = clock(dataset['cutoff'])
+    horizon = timedelta(hours=dataset['horizon_hours'])
+    zone = ZoneInfo('America/Denver')
+    seen_rows, seen_targets = set(), set()
+    for row in dataset['rows']:
+        issued, start, end = (clock(row[k]) for k in ('origin', 'target_start', 'target_end'))
+        target = (row['cohort_id'], end)
+        if (end != issued+horizon or start != end-timedelta(hours=1)
+                or not end+timedelta(minutes=5) <= clock(row['label_available_at']) <= cutoff
+                or row['episode_id'] != issued.astimezone(zone).date().isoformat()
+                or row['row_id'] in seen_rows or target in seen_targets):
+            raise ValueError('unique mature original demand target and local issue day required')
+        seen_rows.add(row['row_id'])
+        seen_targets.add(target)
+
     reports = []
     for cohort in sorted({r['cohort_id'] for r in dataset['rows']}):
         rows = [r for r in dataset['rows'] if r['cohort_id'] == cohort]
@@ -141,7 +164,6 @@ def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400, by_
                 dataset_manifest=manifest,evaluation_policy={})))
         if by_target_hour:
             groups = [[] for _ in range(24)]
-            zone = ZoneInfo('America/Denver')
             for row in evaluated:
                 groups[clock(row['target_start']).astimezone(zone).hour].append(row)
             hours = []
