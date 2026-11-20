@@ -124,3 +124,40 @@ outcomes directory and pinned compressed night packet. The six read-only
 acquisitions, original confirmation markers, file hashes, reports and separate
 point-matching check are under
 `artifacts/shared-state-handoff-20261120.local/r75/storage-trough/`.
+
+### November 20 whole-episode holdout
+
+The original October 31 archive alone had no eligible whole-episode folds.
+Extending the same calibrated-outcome source through November 4 at 12:00 UTC
+yielded eight observed overnight returns to reported 100% SoC. Minimum SoC
+was 80–84%. A return starts at the last reported 100% before a decline and ends
+at the first reported 100% after it, within the same BMS stream epoch and
+across a Denver midnight. One lasted nearly 45 hours. The longest individual
+gap in qualified observations was 0.184 seconds. These are meter-defined
+intervals. Physical charge completion and statistical independence remain open.
+
+Only forecasts with both origin and target inside one interval enter the trial.
+Each fit uses the last two eligible training intervals, with a 24-hour embargo
+before the start of the held-out interval. Training requires its closing meter
+reading, endpoint label and right-hand phase bracket to have matured. Original
+October rows are retained verbatim as inputs. Later origins use pinned score
+receipts and persisted phase observations. Historical as-served phase availability
+remains unknown.
+
+| Horizon | Eligible rows inside intervals | Test folds | Matched / held-out rows | Incumbent MAE | Phase correction MAE | Global correction MAE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 h | 108 | 2 | 57 / 61 | 0.534 | 0.627 | 0.542 |
+| 6 h | 83 | 2 | 37 / 51 | 1.724 | 1.353 | 1.357 |
+| 12 h | 53 | 2 | 25 / 39 | 4.783 | 5.985 | 5.819 |
+| 24 h | 20 | 0 | 0 / 0 | — | — | — |
+
+Errors are percentage points of endpoint SoC on identical matched rows.
+Only one interval contained 24-hour forecasts. Six-hour error decreased, but
+the global correction explains almost the entire decrease. The phase correction
+increased mean error at one and twelve hours. Retain the incumbent.
+
+The pinned acquisitions, four extended datasets, trial and independent arithmetic
+check are under `artifacts/shared-state-handoff-20261120.local/r76/charge-cycle-holdout/`.
+Run `python3 verify_extended.py` there to check the successful trial against the
+original inputs. Report ID is
+`028dff6e5ef279dd515a50d8cc215060e5ac7d7e984fa9009d822cd7c3b1f93e`.
