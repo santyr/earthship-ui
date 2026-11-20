@@ -242,3 +242,64 @@ failure. The next release repaired compaction. Report integrity and historical
 score continuity on the selected release do not establish backlog recovery.
 The two original November 20 reports and verification output are in
 `r76/outcome-rollout/report-chain/` under the private handoff.
+
+### Scheduled scoring capacity
+
+In seven consecutive 24-hour windows ending November 20 at 13:00 UTC,
+1,816 retained receipts declared 2,876 distinct new shared targets.
+During those windows 2,809 shared targets and 3,232 registered legacy
+targets reached their two-minute maturity deadline. The census deduplicated
+partial/final confirmations using the queue's issue, row and policy identity.
+The shared targets used 190 distinct kind and target-time pairs.
+
+| Window starting at 13:00 UTC | Receipts | Shared targets reaching maturity | Legacy targets reaching maturity |
+| --- | ---: | ---: | ---: |
+| Nov 13 | 216 | 340 | 481 |
+| Nov 14 | 264 | 387 | 466 |
+| Nov 15 | 277 | 391 | 457 |
+| Nov 16 | 285 | 429 | 457 |
+| Nov 17 | 282 | 433 | 457 |
+| Nov 18 | 224 | 424 | 457 |
+| Nov 19 | 268 | 405 | 457 |
+
+The timer calls the worker hourly. With 168 passes, a fixed reserve of eight
+can supply only 1,344 attempts if the legacy queue consumes its allocation.
+Both queues together had 6,041 newly mature targets against 8,064 nominal
+attempt slots. Retries, failed passes, observation availability and execution
+time reduce that margin. Discovery throughput alone cannot establish that the
+worker can score arrivals fast enough.
+
+The source change reserves the number of shared targets currently due, up to
+24 at the normal 48-attempt budget. At full demand this leaves 24 slots for
+legacy work. Unused legacy attempts can still pass to the shared queue.
+The existing outer and per-pass limits apply. For small budgets the previous
+allowance of up to eight shared targets is retained.
+
+Nineteen worker tests passed on source 4d06b61. The first two offline
+callbacks on one private queue completed in 62.38 and 59.19 seconds, adding
+24 shared scores each. The third callback's process was killed by its 256 MiB
+audit cgroup. This stress trial used one interpreter across cycles and a
+temporary queue on tmpfs. The kernel recorded a cgroup OOM. The trial provides
+two completed cycles.
+
+Isolated release-matched source 07d9b24 differs from d1941227 only in the
+attempt allocation and its tests. A fresh full monitor using the actual
+observation readers finished in 70.95 seconds in a 384 MiB private job.
+It added 24 legacy and 24 shared scores, discovered 15 receipts, and withheld
+no domains. The full and compact report checksums reproduced. The worker
+wrote to a private disk-backed copy of the shadow data. The 13:52 UTC
+production assessment on 8c1e5ff8 still rejected all 32 receipts it inspected.
+
+A first minimum-memory harness stopped under the host guard partway through
+snapshot creation. The worker was then tested independently of copying:
+a new disk-backed 4,440-file snapshot with five consistent SQLite backups
+finished under separate admission. One fresh complete worker on that snapshot
+ran at the installed 256 MiB minimum and exited successfully within its
+120-second job budget. It discovered 16 receipts and scored 24 shared targets.
+The combined report checksum reproduced. The cgroup peak reached the full
+256 MiB limit. This single cycle establishes no spare memory margin.
+
+The census, source checkout, private cycle receipts, memory samples and
+minimum-memory report are retained under
+`r76/outcome-rollout/capacity/` in the November 20 handoff. Operational
+selection, catch-up time and sustained scheduled throughput remain open.
