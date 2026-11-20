@@ -152,10 +152,24 @@ class Publication(unittest.TestCase):
         fixture=loads(Path('tests/fixtures/shared-state-forecast.json').read_bytes())
         old=fixture['snapshot'];now=fixture['published_at']
         current=build_household_snapshot(observations=[],estimates=[],entity_registry=old['entity_registry'],operating_context={'bank_configuration':{'status':'declared','epoch_id':'changed-bank','nominal_bank_kwh':15.36,'source_ref':'e'*64,'available_at':now}},as_of=now,known_at=now,temporal_policy={'groups':{}},code_revision='a'*40,config_revision='b'*64)
-        state=assemble_household_state(snapshot=current,forecast=fixture['forecast'],advisories=None,history={},applicability={},previous_state=None,now=now)
+        state=assemble_household_state(snapshot=current,forecast=fixture['forecast'],advisories=fixture['advisories'],history={},applicability={},previous_state=None,now=now)
         self.assertFalse(state['applicability']['products']['reported_soc']['available'])
         self.assertNotIn('potential_pv',state['applicability']['products'])
         self.assertEqual(state['forecast'],fixture['forecast'])
+
+        from household.state_views import openhab_projection
+        from household.state_projection_reader import read_openhab_projection
+        from household.codec import canonical
+        from household.forecast_views import select_state_product
+        projection = openhab_projection(state, now=now, version=2)
+        observed = read_openhab_projection(canonical(projection), now=now)
+        self.assertFalse(observed['advice_available'])
+        self.assertFalse(observed['storage_available'])
+        self.assertIsNone(projection['advice'])
+        self.assertEqual(projection['advisory_id'], fixture['advisories']['advisory_id'])
+        self.assertEqual(projection['advice_valid_until'], fixture['advisories']['valid_until'])
+        self.assertIsNotNone(select_state_product(state, target='potential_pv', now=now))
+
     def test_interrupted_object_link_recovers_under_publication_lock(self):
         import os
         from pathlib import Path
