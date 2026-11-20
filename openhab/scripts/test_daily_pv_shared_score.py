@@ -12,10 +12,10 @@ START=datetime(2026,11,1,8,tzinfo=timezone.utc)
 END=START+timedelta(hours=1)
 
 
-def archive(tmp_path, *, origin=START-timedelta(minutes=5)):
+def archive(tmp_path, *, origin=START-timedelta(minutes=5), step_minutes=5):
     s,m,paths=custody(tmp_path)
     for p in paths:p.unlink()
-    s=original(origin.isoformat());b=s['forecast'];p=dict(b['products'][0]);p['model_id']='a'*64
+    s=original(origin.isoformat(), step_minutes=step_minutes);b=s['forecast'];p=dict(b['products'][0]);p['model_id']='a'*64
     p=seal_product({k:v for k,v in p.items() if k not in ('schema','product_id')})
     s['forecast']=seal_bundle({**{k:v for k,v in b.items() if k not in ('schema','bundle_id')},'products':[p]})
     s['state_id']=identity({k:v for k,v in s.items() if k!='state_id'})
@@ -45,6 +45,36 @@ def test_latest_confirmed_root_is_fixed_before_outcome_and_future_roots_are_excl
 def test_expired_latest_root_is_not_substituted_for_operational_selection(tmp_path):
     archive(tmp_path,origin=START-timedelta(minutes=30))
     assert choose_inputs(tmp_path,START,guard=lambda:None) is None
+
+
+@pytest.mark.parametrize(('age', 'step_minutes'), [(timedelta(days=3), 5), (timedelta(minutes=5), 60)])
+@pytest.mark.parametrize('generic', [False, True])
+def test_worker_skips_hours_without_original_five_minute_forecast(tmp_path, age, step_minutes, generic):
+    shared = tmp_path / 'shared'
+    shared.mkdir(mode=0o700)
+    make_archive = generic_archive if generic else archive
+    make_archive(shared, origin=START-age, step_minutes=step_minutes)
+    scores = tmp_path / 'scores'
+    scores.mkdir(mode=0o700)
+    result = run(shared_state_store=shared, state_root=scores, score_from=START.isoformat(),
+        clock_now=lambda: END+timedelta(minutes=6),
+        hour_reader=lambda *args: pytest.fail('ineligible hour requested observations'))
+    assert result['status'] == 'awaiting_confirmed_selected_origin'
+    with sqlite3.connect(scores / 'scores.sqlite3') as db:
+        assert db.execute('SELECT COUNT(*) FROM selected_hours').fetchone() == (0,)
+
+
+def test_missing_forecast_coverage_does_not_hide_wrong_confirmation_bundle(tmp_path):
+    _, marker = archive(tmp_path, origin=START-timedelta(days=3))
+    path = tmp_path / 'weather-emissions' / (marker.pop('emission_id')+'.json')
+    path.unlink()
+    marker['bundle_id'] = 'f'*64
+    marker['emission_id'] = identity(marker)
+    path = path.with_name(marker['emission_id']+'.json')
+    path.write_bytes(canonical(marker))
+    path.chmod(0o600)
+    with pytest.raises(ValueError, match='PV root confirmation'):
+        choose_inputs(tmp_path, START, guard=lambda: None)
 
 
 def test_valid_legacy_emissions_are_retained_but_not_requalified(tmp_path):
@@ -164,10 +194,10 @@ def test_existing_cli_keeps_legacy_coverage_until_the_fixed_handoff_hour(monkeyp
     assert calls==(['legacy'] if before_boundary else ['selected'])
 
 
-def generic_archive(tmp_path,*,keep_weather=False):
+def generic_archive(tmp_path,*,keep_weather=False, **forecast):
     from household.state_publication import publish_household_state
     from household.state_confirmation import read_confirmed_state
-    s,m=archive(tmp_path)
+    s,m=archive(tmp_path, **forecast)
     publish_household_state(s,store=tmp_path,expected_current_id=None,guard=lambda:None,
         confirm_publication=True,clock_now=lambda:datetime.fromisoformat(m['confirmed_at']))
     if not keep_weather:

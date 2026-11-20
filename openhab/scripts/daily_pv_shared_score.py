@@ -8,7 +8,9 @@ import sqlite3
 import time
 from household.codec import canonical, identity, loads
 from household.state_fields import clock, DIGEST
-from household.state_pv_scoring import read_confirmed_pv_scoring_inputs,read_confirmed_state_pv_scoring_inputs
+from household.state_pv_scoring import (
+    PVScoreUnavailable, read_confirmed_pv_scoring_inputs, read_confirmed_state_pv_scoring_inputs,
+)
 from household_observation import _private_file, _directory
 
 POLICY=dict(schema='earthship-selected-pv-score-policy/v1',
@@ -75,13 +77,12 @@ def choose_inputs(store, start, *, guard):
             start=start.isoformat(),end=(start+timedelta(hours=1)).isoformat(),guard=guard) if generic else
             read_confirmed_pv_scoring_inputs(root,state_id=m['state_id'],emission_id=m['emission_id'],
             start=start.isoformat(),end=(start+timedelta(hours=1)).isoformat(),guard=guard))
-    except ValueError as error:
-        if str(error)=='selected PV unavailable at original publication':return None
-        raise
+    except PVScoreUnavailable:
+        inputs = None
     if _private_file(path,524288)!=original:raise ValueError('selected original confirmation changed')
     # Scoring an old as-issued forecast after expiry is valid, but it cannot be
     # called the operationally selected forecast at a later, already-stale hour.
-    if clock(inputs['original_valid_until'])<=start:return None
+    if inputs is None or clock(inputs['original_valid_until'])<=start:return None
     return inputs
 
 
