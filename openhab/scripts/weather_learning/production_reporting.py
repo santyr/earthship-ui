@@ -63,6 +63,21 @@ def _entry(value,*,schema=PRODUCTION_SCORE):
     return dict(pair=pair,baseline=base,candidate=base if local is None else local,both=local is not None,record=metadata)
 
 
+def _paired_rows(rows):
+    """Compare each score field only where both forecasts supplied it."""
+    for row in rows:
+        if not row['both']:
+            continue
+        raw, local = row['baseline'], row['candidate']
+        unpaired = [key for key in raw.keys() | local.keys()
+                    if (raw.get(key) is None) != (local.get(key) is None)]
+        if unpaired:
+            missing = dict.fromkeys(unpaired)
+            yield {**row, 'baseline': {**raw, **missing}, 'candidate': {**local, **missing}}
+        else:
+            yield row
+
+
 def _brief(rows):
     metrics=_metrics(rows)
     fields=('mae','interval_score_80','coverage_80','width_80')
@@ -87,7 +102,7 @@ def _subgroups(rows):
 
 def _scientific(rows,matched,subgroups,policy):
     kind=rows[0]['pair'].forecast.kind;primary='interval_score_80' if kind=='temperature' else 'mae'
-    raw,active=matched['baseline'][primary],matched['candidate'][primary];support=matched['support'];gate=policy['qualification'];temporal=policy['temporal']
+    raw,active=matched['baseline'][primary],matched['candidate'][primary];support=matched['baseline']['metric_support'][primary];gate=policy['qualification'];temporal=policy['temporal']
     improvement=None if raw is None or raw<=0 or active is None else 1-active/raw;regressions=[]
     for axis,groups in subgroups.items():
         for label,value in groups.items():
@@ -150,7 +165,8 @@ def _summarize_scores(records,*,policy,guard,schema):
         groups[key].append(entry)
     cohorts=[]
     for key,rows in sorted(groups.items()):
-        guard();metrics=_metrics(rows);matched=_metrics([r for r in rows if r['both']]);subgroups=_subgroups([r for r in rows if r['both']]);artifacts=defaultdict(list)
+        guard();metrics=_metrics(rows);paired=list(_paired_rows(rows))
+        matched=_metrics(paired);subgroups=_subgroups(paired);artifacts=defaultdict(list)
         for row in rows:
             if row['both'] and row['record']['model_sha256'] is not None:artifacts[row['record']['model_sha256']].append(row)
         diagnostics=[]

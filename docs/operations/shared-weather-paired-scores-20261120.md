@@ -36,3 +36,30 @@ interpreter, `--database` pointing to the production scoring index and
 transaction and emits a bounded JSON report. A fresh run sees any later
 scores. The retained November 20 report contains 182,395 bytes and has
 summary identity `ae5fac2e01003a02fbc2362b9e4e29fdcc96a4eb0b6009512be37d9736646848`.
+
+### Observed interval coverage
+
+Each paired metric uses only targets and forecast versions for which both
+sides supplied that metric. The score review uses that metric's distinct
+target and date counts to assess support. This matters when a local forecast
+has an interval and the native reference supplies only a point. The full
+active-policy summary still describes everything the policy supplied.
+
+| Temperature cohort prefix | Raw 80% interval coverage | Local 80% interval coverage | Raw mean width (°C) | Local mean width (°C) |
+| --- | ---: | ---: | ---: | ---: |
+| 26aaab13 | 63.1% | 76.8% | 4.825 | 5.375 |
+| 6f78f0dd | 78.9% | 68.0% | 6.086 | 6.986 |
+| 8b5fffff | 63.2% | 58.2% | 4.688 | 4.617 |
+| ec92734b | 79.3% | 87.7% | 7.337 | 8.240 |
+
+All four wind cohorts lacked a matched native interval. Their point errors
+remain available. A separate read-only SQL aggregation reproduced coverage,
+width and interval score for every temperature cohort. The eight primary
+score reviews reproduced the earlier results. The corrected report identity
+is `497fc4691b7adfc612d3aca6ba1fd6eef26757c7dde5c6c9d29a62c1263bcd72`.
+The four to seven local dates per cohort support a descriptive coverage
+estimate only. The operational probabilities and forecast selector are unchanged.
+
+The captured command output and independent SQL check are
+`metric-pairs.log` and `verify_interval_pairs.py` in
+`artifacts/shared-state-handoff-20261120.local/r76/outcome-rollout/`.

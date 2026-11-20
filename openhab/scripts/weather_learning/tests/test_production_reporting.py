@@ -116,3 +116,20 @@ def test_shared_comparison_rejects_repeat_target_and_early_assessment():
   other['score_sha256']=identity(other)
   with pytest.raises(ValueError,match=message):
    summarize_shared_weather_scores([value,other],policy=POLICY)
+
+
+def test_interval_review_uses_only_dates_and_targets_with_both_interval_scores():
+ from weather_learning.production_reporting import summarize_shared_weather_scores
+ records=[shared_record(day) for day in range(1,26)]
+ for day,row in enumerate(records):
+  row['raw']['interval_score_80']=2 if day==0 else None
+  row['local']['interval_score_80']=1 if day==0 else 100
+  row['score_sha256']=identity({k:v for k,v in row.items() if k!='score_sha256'})
+ cohort=summarize_shared_weather_scores(records,policy=POLICY)['cohorts'][0]
+ matched=cohort['matched']
+ assert matched['support']['pairs']==25 and cohort['active_policy']['interval_score_80']>80
+ assert matched['raw']['interval_score_80']==2 and matched['active']['interval_score_80']==1
+ assert matched['active']['metric_support']['interval_score_80']==dict(pairs=1,targets=1,local_dates=1)
+ review=cohort['scientific_review']
+ assert review['relative_improvement']==0.5 and review['paired_local_date_blocks']==1
+ assert review['sufficient_target_date_support'] is False
