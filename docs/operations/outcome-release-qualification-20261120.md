@@ -362,3 +362,32 @@ Shared scoring took 13.70 and 22.31 seconds respectively. In a second comparison
 with no intervening expirations, both readers produced the same 24 results
 and queue counts. The comparison used retained observations and exercised the
 shared scoring phase only. The 07d9b24 package predates this refinement.
+
+### Complete expiry-aware worker
+
+Signed release `d3d3ac4f8c885cf83b2d2cb9c71fa87e3182f35e` is staged in
+`artifacts/shared-weather-outcome-expiry-20261120.local/`. Its 2,880-file
+manifest SHA-256 is
+`1bf8683f8c7be4e34d48ec2cd35d1e30c900c58bf73af69fed1a2a73386b913f`.
+Only the shared queue and its tests differ from signed release 07d9b24.
+
+The actual monitor CLI ran at the existing 256 MiB admission floor against a
+disk-backed private shadow with five copied databases. The input reproduced
+the ten expirations from the earlier packaged pass. With production observation
+readers it registered 15 additional receipts, classified all ten expirations
+and recorded 24 shared and 24 legacy scores. All 24 shared results matched
+the measured scoring-phase trial after excluding assessment time and its digest.
+Aggregate completion came 71.65 seconds after the outer report's assessment
+began. The process exited successfully with no withheld domains, and the full
+combined report checksum reproduced.
+
+The private selector rehearsal passed forward, rollback, reload restoration,
+busy-owner refusal, refusal under a competing lock in both directions and
+retry after unlock. Read-only preflight verified the current incumbent and
+timer. The release includes the exact preimage and operator instructions in
+`ROLLBACK.md`. Qualification evidence is under `capacity/expiry/` in the
+private outcome handoff.
+
+A separate cold replay selected the incumbent for the original November 1
+score and the successor for the retained v3 input, based on each score's
+recorded numerical source hashes. Both scores reproduced byte for byte.
