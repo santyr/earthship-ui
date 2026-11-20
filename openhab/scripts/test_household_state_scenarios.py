@@ -203,3 +203,31 @@ class Scenarios(unittest.TestCase):
                 selected_inputs={}, scenario_specs=specs, models=models, policy={}, cache=cache,
                 guard=lambda: None)
         self.assertEqual(cache, {})
+
+    def test_joint_effects_not_summed(self):
+        # Synthetic responses deliberately include a fan/shade interaction.
+        def action(entity, domain, value):
+            return {'entity_id': entity, 'domain': domain, 'value': value,
+                    'start': '2026-10-31T12:00:00Z', 'end': '2026-10-31T13:00:00Z',
+                    'effect_qualified': True}
+        fan = action('fan1', 'fan', 'ON')
+        shade = action('front', 'shade', 'CLOSED')
+        schedules = {'baseline': [], 'fan': [fan], 'shade': [shade], 'combined': [fan, shade]}
+        specs = [{'scenario_id': name, 'input_snapshot_id': 'a'*64, 'inputs': {'action_schedule': rows}}
+                 for name, rows in schedules.items()]
+        def thermal(inputs):
+            actions = {a['domain']: a['value'] for a in inputs['action_schedule']}
+            fan_on = actions.get('fan') == 'ON'
+            shade_closed = actions.get('shade') == 'CLOSED'
+            return 80 - 3*shade_closed - (1 if shade_closed else 4)*fan_on
+        def demand(inputs):
+            return 50 + 20*any(a['domain'] == 'fan' and a['value'] == 'ON'
+                               for a in inputs['action_schedule'])
+        models = {name: {'model_id': name, 'dependencies': ['action_schedule'], 'evaluate': fn}
+                  for name, fn in [('thermal', thermal), ('demand', demand)]}
+        results = evaluate_household_scenarios(snapshot={'snapshot_id': 'a'*64}, selected_inputs={},
+            scenario_specs=specs, policy={}, models=models, cache={}, guard=lambda: None)
+        self.assertEqual({name: (row['thermal']['value'], row['demand']['value'])
+                          for name, row in results.items()},
+                         {'baseline': (80, 50), 'fan': (76, 70), 'shade': (77, 50),
+                          'combined': (76, 70)})
