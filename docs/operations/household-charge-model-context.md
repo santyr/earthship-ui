@@ -288,3 +288,16 @@ Two offline runs over the same original bytes produced the same diagnostic ID
 `aebb5093ffd0ea978c4d0040d9f6720a203fd46fc1e609a44732940ece8ac467`.
 The private originals, acquisition and replay are under
 `artifacts/shared-state-handoff-20261120.local/r72/phase-window/`.
+
+The same day's first persisted float event occurred at 10:44:46.753 MST.
+The preceding absorption bracket supplied 0.1832 kWh of terminal charge over
+894.8 covered seconds. An unmapped native status (786) then persisted for
+5.130 seconds. The diagnostic accounts for that interval separately. During
+the first 15 minutes of float, the terminal delivered 0.1093 kWh over 899.9
+covered seconds and the BMS reported 99–100%. This sample demonstrates that a
+float indication and terminal discharge can coincide. It does not establish
+recoverable capacity or the instant at which the battery finished charging.
+
+Two replays of the retained 37 BMS and 1,127 power observations produced
+diagnostic ID `18306752b43085a219a9accac9ca2ac2550b42dbd0de3e9773cf917b5f2f329f`.
+The source bytes and replay are in the sibling `r72/float-window/` directory.
