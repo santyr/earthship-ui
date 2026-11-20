@@ -42,8 +42,10 @@ def remaining_local_day_intervals(intervals,*,origin,timezone,distribution):
         selected.append({'start':a.isoformat(),'end':end.isoformat(),'value':row['value']*(end-a).total_seconds()/(b-a).total_seconds()})
     return selected
 
-def select_bundle_product(bundle, *, target, now):
+def select_bundle_product(bundle, *, target, now, applicability=None):
     """Read one available semantic product from the retained forecast issue."""
+    if applicability is not None and applicability.get('products', {}).get(target, {}).get('available') is False:
+        return None
     at = clock(now)
     if not bundle or not bundle['products']:
         return None
@@ -66,5 +68,4 @@ def select_state_product(state,*,target,now):
     """Backend read projection with state applicability and original source clocks."""
     from .state_contracts import validate_household_state
     s=validate_household_state(state,now=now)
-    if s['applicability'].get('products',{}).get(target,{}).get('available') is False:return None
-    return select_bundle_product(s['forecast'], target=target, now=now)
+    return select_bundle_product(s['forecast'], target=target, now=now, applicability=s['applicability'])

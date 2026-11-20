@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from .codec import identity
 from .state_fields import clock
 from .state_contracts import validate_household_state
-from .forecast_views import select_state_product
+from .forecast_views import select_bundle_product
 
 
 def calendar_pv_projection(state,*,now,days=10,timezone='America/Denver',distribution):
@@ -14,7 +14,7 @@ def calendar_pv_projection(state,*,now,days=10,timezone='America/Denver',distrib
     if distribution!='uniform_within_native_step':
         raise ValueError('declared native PV step distribution required')
     s=validate_household_state(state,now=now);b=s['forecast']
-    selected=select_state_product(s,target='potential_pv',now=now)
+    selected=select_bundle_product(b, target='potential_pv', now=now, applicability=s['applicability'])
     candidates=[] if b is None else [p for p in b['products'] if p['target']=='potential_pv']
     p=candidates[0] if len(candidates)==1 else None
     if p is not None and (p['entity_id']!='pv_array' or p['physical_scope']!='array_dc' or p['unit']!='kWh' or p['temporal_kind']!='interval_total'):

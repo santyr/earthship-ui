@@ -268,3 +268,24 @@ def test_initial_float_context_is_retained_without_a_future_phase_schedule():
     assert result['initial_charge_context']['kind']=='derived_estimate'
     assert result['future_charge_phase']=='unknown' and result['charge_completion_modeled'] is False
     assert result['promotion_allowed'] is False and state==before
+
+
+def test_multiday_validates_one_root_before_selecting_all_energy_products(monkeypatch):
+    from household import multiday_energy, state_contracts
+
+    state, source = case()
+    calls = []
+    validate = state_contracts.validate_household_state
+
+    def counted(value, *, now):
+        calls.append((value['state_id'], now))
+        return validate(value, now=now)
+
+    monkeypatch.setattr(state_contracts, 'validate_household_state', counted)
+    monkeypatch.setattr(multiday_energy, 'validate_household_state', counted)
+    assert evaluate(state, source)['near_term_parity_verified']
+    assert calls == [(state['state_id'], state['published_at'])]
+
+    state['forecast']['products'][0]['intervals'][0]['value'] = 123
+    with pytest.raises(ValueError, match='root integrity'):
+        evaluate(state, source)

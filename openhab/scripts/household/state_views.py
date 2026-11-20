@@ -6,8 +6,8 @@ from .state_fields import clock
 def openhab_projection(state,*,now,version=1):
     if type(version) is not int or version not in (1,2):raise ValueError("known OpenHAB projection version required")
     s=validate_household_state(state,now=now);bundle=s['forecast'];valid=bundle is not None and clock(now)<clock(bundle['valid_until'])
-    from .forecast_views import select_state_product
-    storage=select_state_product(s,target='reported_soc',now=now)
+    from .forecast_views import select_bundle_product
+    storage=select_bundle_product(bundle, target='reported_soc', now=now, applicability=s['applicability'])
     points=[] if storage is None else storage['intervals']
     minimum=min(points,key=lambda r:r['value']) if points else None
     result=dict(schema='earthship-household-state-projection/v1',state_id=s['state_id'],snapshot_id=s['snapshot']['snapshot_id'],

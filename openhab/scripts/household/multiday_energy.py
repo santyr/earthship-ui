@@ -9,7 +9,7 @@ from math import isclose,isfinite
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
 from .state_contracts import validate_household_state
-from .forecast_views import select_state_product
+from .forecast_views import select_bundle_product
 from .forecast_graph import evaluate_forecast_products
 from household_profiled_storage import storage_steps
 
@@ -61,7 +61,7 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
         guard();out={**result,**values,'reason':reason};out['candidate_id']=identity(out);return loads(canonical(out))
     if bundle is None or bundle['scenario_id']!='baseline' or bundle['input_snapshot_id']!=reference_snapshot['snapshot_id']:
         return finish('selected_baseline_unavailable')
-    products={name:select_state_product(s,target=name,now=now) for name in ['potential_pv','reported_soc','household_demand','captured_pv']}
+    products={name:select_bundle_product(bundle, target=name, now=now, applicability=s['applicability']) for name in ['potential_pv','reported_soc','household_demand','captured_pv']}
     if any(p is None or clock(p['available_at'])>clock(now) for p in products.values()):return finish('selected_energy_product_unavailable')
     pv,soc,demand,captured=[products[k] for k in ['potential_pv','reported_soc','household_demand','captured_pv']]
     semantics=[(pv,'pv_array','array_dc','kWh','interval_total'),(soc,'battery_bank','nominal_storage','percent','point'),
