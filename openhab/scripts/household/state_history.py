@@ -203,6 +203,13 @@ class HistoryStore:
                 original,original_key,original_kind=self._read_original(value['supersedes_id'])
                 if original_kind!='fact' or original_key!=key or clock(value['available_at'])<clock(original['available_at']):raise ValueError('correction must retain its original field and knowledge ordering')
                 if original.get('epoch') is not None and value.get('epoch') is not None and original['epoch']!=value['epoch']:raise ValueError('hardware epoch change is not a correction of an old observation')
+            if kind == 'action' and value['supersedes_event_id'] is not None and not path.exists():
+                original, original_key, original_kind = self._read_original(value['supersedes_event_id'])
+                if (original_kind != 'action' or original_key != key
+                        or original['owner_id'] != value['owner_id']
+                        or original['mapping_epoch'] != value['mapping_epoch']
+                        or clock(value['available_at']) < clock(original['available_at'])):
+                    raise ValueError('action correction must preserve entity, owner, mapping epoch and knowledge order')
             source_key=_source_key(value,kind)
             if source_key is not None:
                 prior=db.execute('SELECT event_id FROM source_keys WHERE source_key=?',(source_key,)).fetchone()

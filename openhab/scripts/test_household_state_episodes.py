@@ -114,11 +114,13 @@ class ActionEpisodes(unittest.TestCase):
         self.assertFalse(result[0]['action_effect_qualified'])
         self.assertTrue(result[0]['context']['action_physically_confirmed'])
 
-    def test_ack_command_and_report_cannot_confirm_action(self):
+    def test_unconfirmed_action_outcome_unknown(self):
         for kind in ('acknowledged','request_observed','transport_accepted','operator_reported'):
             result=self.build(self.action(kind,'operator_report',None))[0]
             self.assertTrue(result['censored']);self.assertIsNone(result['target'])
             self.assertIn('action_not_physically_confirmed',result['censor_reasons'])
+            self.assertFalse(result['context']['action_physically_confirmed'])
+            self.assertIn(result['context']['action_event_id'], result['source_ids'])
 
     def test_false_feedback_and_missing_outcome_refused_or_censored(self):
         with self.assertRaises(ValueError):self.build(self.action(evidence='autoupdate'))
