@@ -133,3 +133,35 @@ label. The full-window audit and the November 17 daily attempt reached the
 240-second limit. Two half-day runs completed November 17. The independently
 verified partition manifest is `275356f92beeacf9dac16403f2d1b5d73c929c61e694af9baacf6c0ca170c2bc`
 in `r75/demand-weather-eval/energy-final-audit.json`.
+
+### Daily demand accuracy and coverage
+
+The November 14–19 Denver days had no complete pre-day forecast in the frozen
+hourly shared-state index. Even the furthest-reaching eligible operational
+demand product for each date ended 3,585 seconds before the day ended. No
+full-day error can be assigned to that indexed operational population.
+
+A separate comparison used the latest originally available candidate before
+each local midnight in the frozen 216-entry multiday scorer index. Each of the
+six candidate profiles spanned its target day. Each was replayed with its own
+retained runtime, model and source clocks. These were prospective candidates.
+Selection was restricted to that fixed index and required original availability
+while fresh. This measures the candidate as it was recorded, including forecasts
+whose serving freshness deadline passed before midnight.
+
+The AC meter missed between 5.798 and 56.009 seconds on each of the six days.
+The scorer clipped each original hourly rate to the measured subintervals.
+Across the six daily comparisons, the mean absolute error on measured portions
+was **0.353512 kWh**, with signed bias **+0.053461 kWh** (prediction minus
+measurement). Each day used a different originally selected load model. An
+independent calculation split the measured meter intervals at original forecast
+boundaries and reproduced each result. Full-day MAE remains unavailable.
+
+Use `scripts/score-household-demand-day.py` with the retained owner path,
+marker path and file SHA-256, local-day AC source path and file SHA-256, and
+analysis cutoff. The supported interpreter must match the original candidate
+runtime. Results retain the original marker and model identities, replay proof,
+missing seconds and measured-portion error. The complete day error is emitted
+only for full forecast and meter coverage with a matching AC meter epoch.
+The frozen population, selection script, daily receipts and independent check
+are in `artifacts/shared-state-handoff-20261120.local/r75/demand-day-eval/`.
