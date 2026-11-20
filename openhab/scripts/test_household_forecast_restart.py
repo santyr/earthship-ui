@@ -181,19 +181,45 @@ def test_exception_after_pointer_swap_is_coalesced_on_restart(restart_case,monke
 
 
 @pytest.mark.parametrize('change',['profile','model','new_profile_pin'])
-def test_recovery_cannot_reselect_changed_models(restart_case,monkeypatch,change):
+def test_cycle_freezes_model_selection(restart_case,monkeypatch,change):
     case=restart_case;physical=interrupt_before_preparation(case,monkeypatch);case.forbid_selection()
+    retained=read_head(case.c.store)[1]['input_retention']
     path=case.owner.model_path if change=='model' else case.owner.path;path.write_bytes(path.read_bytes()+b'\n')
     if change=='new_profile_pin':case.arguments['profile_sha256']=sha256(path.read_bytes()).hexdigest()
     result=case.run(case.session())
     assert result['independent_forecast_inputs']['status']=='unavailable'
+    assert read_head(case.c.store)[1]['input_retention']==retained
     assert read_current(case.c.store)==physical and case.counts['pv']==case.counts['load']==0
 
 
-def test_restart_cannot_extend_original_deadline(restart_case,monkeypatch):
+def test_late_model_cannot_mutate_issue(restart_case,monkeypatch):
+    from weather_learning.production_pv_runtime import ComponentOwner
+    case=restart_case
+    physical=interrupt_before_preparation(case,monkeypatch)
+    path=case.c.store/'objects'/(physical['state_id']+'.json')
+    before=path.read_bytes()
+    project=ComponentOwner.project
+    def late(self,*args,**kwargs):
+        output=project(self,*args,**kwargs)
+        case.c.now[0]=case.c.origin+timedelta(seconds=86)
+        return output
+    case.forbid_selection()
+    monkeypatch.setattr(ComponentOwner,'project',late)
+    attempt=case.session()
+    result=case.run(attempt)
+    assert case.counts['pv']==1
+    assert read_current(case.c.store)==physical
+    assert path.read_bytes()==before
+    assert attempt.prepared is None
+    assert result is None or result.get('forecast_reissued') is not True
+
+
+def test_deadline_does_not_publish_mixed_issue(restart_case,monkeypatch):
     case=restart_case;physical=interrupt_before_preparation(case,monkeypatch);case.forbid_selection()
+    original_head=read_head(case.c.store)
     case.c.now[0]+=timedelta(seconds=85)
     assert case.run(case.session()) is None and read_current(case.c.store)==physical
+    assert read_head(case.c.store)==original_head
     assert case.counts==dict(decoder=1,pv=0,load=0)
 
 

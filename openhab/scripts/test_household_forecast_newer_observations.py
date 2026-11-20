@@ -100,10 +100,11 @@ def test_unknown_prior_execution_never_restarts_from_new_observations(restart_ca
     assert read_current(case.c.store)==physical
 
 
-def test_new_observation_after_forecast_commit_does_not_repeat_models(restart_case,monkeypatch):
+def test_snapshot_update_not_new_provider_fetch(restart_case,monkeypatch):
     case=restart_case;newer_observation(case,monkeypatch)
     result=case.run(case.session());assert result['independent_forecast_preparation']['status']=='published'
     forecast=read_current(case.c.store)['forecast']
+    case.forbid_selection()  # The observation update itself must also avoid acquisition.
     later,_,_=newer_observation(case,monkeypatch,captured=False,soc=11)
     before=dict(case.counts);wire=(case.c.store/'current.json').read_bytes();case.forbid_selection()
     result=case.run(case.session())

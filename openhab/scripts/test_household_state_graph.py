@@ -31,25 +31,60 @@ class Graph(unittest.TestCase):
                 models={'weather':{'model_id':'w','dependencies':[],'evaluate':evaluate}},cache={},guard=guard)
         self.assertIs(caught.exception,failure)
 
-    def test_model_failure_only_withholds_its_descendants(self):
+    def test_failed_thermal_keeps_weather_pv(self):
         calls=[]
         def unavailable(inputs):raise ValueError('thermal input unavailable')
         models={'thermal':{'model_id':'t','dependencies':[],'evaluate':unavailable},
             'thermal_advice':{'model_id':'a','dependencies':['thermal'],'evaluate':lambda d:calls.append('advice')},
-            'weather':{'model_id':'w','dependencies':[],'evaluate':lambda d:42}}
+            'weather':{'model_id':'w','dependencies':[],'evaluate':lambda d:42},
+            'pv':{'model_id':'p','dependencies':['weather'],'evaluate':lambda d:d['weather'] / 2}}
         result=evaluate_forecast_products(selected_inputs={},initial_state={},
             scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models=models,cache={},guard=lambda:None)['baseline']
         self.assertEqual(result['thermal']['reason'],'model_evaluation_failed')
         self.assertEqual(result['thermal_advice']['reason'],'required_dependency_unavailable')
-        self.assertEqual(result['weather']['value'],42);self.assertEqual(calls,[])
+        self.assertEqual(result['weather']['value'],42);self.assertEqual(result['pv']['value'],21);self.assertEqual(calls,[])
 
-    def test_each_numeric_key_once_and_independent_replay_separate(self):
+    def test_each_numeric_key_once(self):
         calls=[];cache={}
         models={'pv':{'model_id':'pv1','dependencies':['weather'],'evaluate':lambda d:(calls.append(d) or 2)}}
         args=dict(selected_inputs={'weather':1,'unrelated':2},initial_state={},scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models=models,cache=cache,guard=lambda:None)
         a=evaluate_forecast_products(**args);args['selected_inputs']['unrelated']=3;b=evaluate_forecast_products(**args)
         self.assertEqual(a,b);self.assertEqual(len(calls),1)
         evaluate_forecast_products(**{**args,'cache':{}});self.assertEqual(len(calls),2)
+    def test_verification_replay_separate(self):
+        from household.forecast_graph import NumericalCache
+        serving, audit = NumericalCache(), NumericalCache()
+        def run(cache):
+            return evaluate_forecast_products(selected_inputs={'weather':3}, initial_state={},
+                scenarios=[dict(scenario_id='baseline',inputs={})], configuration={},
+                models={'pv':dict(model_id='array1',runtime_id='r1',dependencies=['weather'],
+                                  evaluate=lambda data: data['weather'] * 2)}, cache=cache, guard=lambda:None)
+        expected=run(serving)
+        self.assertEqual(run(serving), expected)
+        self.assertEqual(run(audit), expected)
+        self.assertEqual(serving.observations()['counts']['inference_attempts'], 1)
+        self.assertEqual(serving.observations()['counts']['cache_hits'], 1)
+        self.assertEqual(audit.observations()['counts']['inference_attempts'], 1)
+        self.assertEqual(audit.observations()['counts']['cache_hits'], 0)
+
+    def test_behavior_change_invalidates_dependents(self):
+        from collections import Counter
+        calls=Counter()
+        def model(name, dependencies, calculate):
+            def evaluate(data):
+                calls[name] += 1
+                return calculate(data)
+            return dict(model_id=name, dependencies=dependencies, evaluate=evaluate)
+        models={'pv':model('pv',['weather'],lambda d:d['weather']),
+                'load':model('load',['night_load'],lambda d:d['night_load']),
+                'balance':model('balance',['pv','load'],lambda d:d['pv']-d['load'])}
+        scenarios=[dict(scenario_id=s,inputs={'night_load':k}) for s,k in [('baseline',2),('conserve',1)]]
+        result=evaluate_forecast_products(selected_inputs={'weather':4},initial_state={},scenarios=scenarios,
+            configuration={},models=models,cache={},guard=lambda:None)
+        self.assertEqual(calls, {'pv':1,'load':2,'balance':2})
+        self.assertEqual(result['baseline']['pv'],result['conserve']['pv'])
+        self.assertEqual([result[s]['balance']['value'] for s in ('baseline','conserve')],[2,3])
+
     def test_missing_thermal_does_not_erase_pv(self):
         models={'pv':{'model_id':'pv1','dependencies':['weather'],'evaluate':lambda d:2},'thermal':{'model_id':'t1','dependencies':['missing'],'evaluate':lambda d:3}}
         v=evaluate_forecast_products(selected_inputs={'weather':1},initial_state={},scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models=models,cache={},guard=lambda:None)

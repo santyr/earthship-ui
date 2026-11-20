@@ -7,7 +7,7 @@ import pytest
 from test_production_pv_runtime import owner_files
 from test_household_independent_component_energy import supported_inputs
 from test_household_forecast_intake import intake
-from household.codec import canonical,identity
+from household.codec import canonical,identity,loads
 from household.forecast_graph import ForecastOpportunity
 from household.source_handoff_worker import ForecastIntakePreparation,QualifiedForecastIntake,capture_forecast_inputs,consume
 from test_independent_weather_custody import retained_weather,serving,selected
@@ -87,7 +87,7 @@ def test_qualification_is_not_a_caller_boolean_and_unqualified_inputs_cannot_run
 
 
 @pytest.mark.parametrize('maximum',[16*1024**2,4*1024**3])
-def test_missing_thermal_inputs_publish_capable_energy_with_explicit_thermal_unavailability(energy_case,monkeypatch,maximum):
+def test_partial_forecast_new_release(energy_case,monkeypatch,maximum):
     from household.state_publication import read_current
     from household.forecast_originals import read_original
     case=energy_case;case.c.args['thermal_capture']=True;case.c.args['maximum_store_bytes']=maximum
@@ -98,6 +98,9 @@ def test_missing_thermal_inputs_publish_capable_energy_with_explicit_thermal_una
     assert original['thermal'] is None
     assert original['thermal_status']==dict(attempted=False,available=False,reason='selected_thermal_inputs_unavailable')
     state=read_current(case.c.store)
+    predecessor=loads((case.c.store/'objects'/(state['previous_state_id']+'.json')).read_bytes())
+    assert predecessor['forecast'] is None and predecessor['state_id'] != state['state_id']
+    assert state['generation_sequence'] == predecessor['generation_sequence'] + 1
     assert state['forecast']['component_status']['thermal']==dict(available=False,reason='selected_thermal_inputs_unavailable')
     assert all(state['forecast']['component_status'][key]['available'] for key in ('pv','load','storage'))
     targets={product['target'] for product in state['forecast']['products']}

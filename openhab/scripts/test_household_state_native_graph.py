@@ -7,7 +7,7 @@ from household.forecast_compute import evaluate_profiled_cycle
 from test_household_ac_load_model import learn,END
 
 
-def test_load_graph_matches_existing_kernels_and_bank_change_reuses_load(monkeypatch):
+def test_bank_change_invalidates_storage_only(monkeypatch):
     import household_ac_load_model as load_module
     import household_profiled_storage as storage_module
     api,profile=learn();origin=END+timedelta(hours=3)
@@ -20,6 +20,12 @@ def test_load_graph_matches_existing_kernels_and_bank_change_reuses_load(monkeyp
     calls=[];real=api.project_load
     def count(*args,**kwargs):calls.append('load');return real(*args,**kwargs)
     monkeypatch.setattr(load_module,'project_load',count)
+    storage_calls=[]
+    real_storage=storage_module.simulate_profiled_storage
+    def counted_storage(**kwargs):
+        storage_calls.append(kwargs['nominal_bank_kwh'])
+        return real_storage(**kwargs)
+    monkeypatch.setattr(storage_module,'simulate_profiled_storage',counted_storage)
     cache={};args=dict(profile=profile,pv_steps=steps,original_storage=initial,
         origin=origin,now=now,runtime_id='a'*64,cache=cache,guard=lambda:None)
     first=evaluate_profiled_cycle(**args)
@@ -29,6 +35,7 @@ def test_load_graph_matches_existing_kernels_and_bank_change_reuses_load(monkeyp
     changed={**initial,'nominal_bank_kwh':25.6}
     result=evaluate_profiled_cycle(**{**args,'original_storage':changed})
     assert calls==['load'] and result['profiled_storage']['storage']['nominal_bank_kwh']==25.6
+    assert storage_calls == [20.48, 25.6] and result['load_forecast'] == first['load_forecast']
     evaluate_profiled_cycle(**{**args,'cache':{}})
     assert calls==['load','load']  # Independent audit never reuses serving cache.
 
