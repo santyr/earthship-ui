@@ -9,7 +9,7 @@ import time
 
 
 def prepare_calendar_cache(settings, geometry, *, library_paths, producer_sources, guard,
-                           clock=lambda:datetime.now(timezone.utc), days=10, legacy_root=None, capture=None):
+                           clock=lambda:datetime.now(timezone.utc), days=10, legacy_root=None, capture=None, issue=None):
     """Existing geometry owner prepares calendar packets; never PV inference.
 
     Warm/adopted days retain original native clocks. At most one missing day is
@@ -33,7 +33,13 @@ def prepare_calendar_cache(settings, geometry, *, library_paths, producer_source
     root=_private_directory(Path(settings['geometry_directory']));context=geometry.descriptor()
     site=context['site'];zone=context['timezone'];native=context['native_runtime']
     if zone!='America/Denver':raise ValueError('configured household calendar timezone required')
-    capture=capture or capture_batch;today=clock().astimezone(ZoneInfo(zone)).date();rows=[];cold=False
+    # The timer can prepare tomorrow's first issue before local midnight.
+    # Packet acquisition and verification must still use the actual clock.
+    calendar_origin = clock() if issue is None else issue
+    if calendar_origin.utcoffset() is None:
+        raise ValueError('timezone-aware calendar issue required')
+    today = calendar_origin.astimezone(ZoneInfo(zone)).date()
+    capture=capture or capture_batch;rows=[];cold=False
     def reserve(size):
         count=used=0
         with os.scandir(root) as entries:
@@ -262,7 +268,7 @@ def _run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datet
                 geometry=read_geometry(settings,issue=issue,guard=calendar_sources_guard)
                 with publication_geometry_policy():
                     calendar=prepare_calendar_cache(settings,geometry,library_paths=paths,producer_sources=producer,
-                        guard=calendar_sources_guard,clock=clock,legacy_root=Path.home()/'.local/state/earthship-weather/daily-pv/geometry')
+                        guard=calendar_sources_guard,clock=clock,issue=issue,legacy_root=Path.home()/'.local/state/earthship-weather/daily-pv/geometry')
                 result={**result,'calendar_geometry':calendar}
             except (OSError,ValueError,TimeoutError,KeyError,TypeError):
                 result={**result,'calendar_geometry':{'status':'unavailable','reason':'optional_calendar_preparation_unavailable','automatic_actuation':False}}
