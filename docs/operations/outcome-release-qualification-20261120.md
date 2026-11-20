@@ -191,3 +191,31 @@ originals and produced six raw scores. Four rows had an eligible local score
 (one temperature and three wind). These are retrospective sample assessments,
 without a skill estimate or production score writes. Census and sample scripts
 and outputs are under `r76/outcome-rollout` in the private handoff evidence.
+
+### Rollback with a partially scored v3 emission
+
+At 13:41 UTC the installed selection matched the captured incumbent
+configuration. A private SQLite queue exercised both immutable release
+directories against one confirmed v3 emission with eight due targets.
+
+| Reader in sequence | New scores | Previously committed scores preserved |
+| --- | ---: | ---: |
+| Staged d1941227, first target | 1 | 0 |
+| Installed 8c1e5ff8, next target | 0 | 1 |
+| Staged d1941227, remaining eligible targets | 6 | 1 |
+| Installed 8c1e5ff8, repeat | 0 | 7 |
+
+Both readers derived the same score scope. The incumbent rejected the v3
+original and recorded a one-hour retry on the target it attempted.
+Reselecting the candidate honored that retry. A deadline query using the
+candidate returned no eligible targets one microsecond before 14:41:54.742719
+UTC and returned exactly the deferred target at that instant. This query
+checked eligibility only. On a real forward switch after rollback, allow the
+recorded retry to mature, then verify the score on a subsequent scheduled
+assessment. Preserve the retry row and original observations.
+
+All seven stored scores matched the independent replay on forecast, outcome,
+provenance and numerical results. No live unit selection or queue write was
+part of this trial. Private evidence is under
+`r76/outcome-rollout/observation-recovery/` in the November 20 handoff,
+including `roundtrip-*.json` and `retry-boundary.log`.
