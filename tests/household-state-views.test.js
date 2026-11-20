@@ -40,3 +40,32 @@ it('keeps rolling 24-hour energy and eight periods unchanged when the selected P
  expect(sharedStorageForecast(state,now)).toEqual(storage);
  expect(sharedEnergyForecast(state,now).periods).toHaveLength(8);
 });
+
+it('withholds a missing, partial, or differently scoped PV remainder without hiding rolling PV',()=>{
+ const state=JSON.parse(readFileSync(new URL('./fixtures/shared-state-forecast.json',import.meta.url),'utf8'));
+ const now=Date.parse(state.published_at);
+ for(const damage of ['empty','late start','early end','wrong unit','wrong scope']){
+   const changed=structuredClone(state);
+   const r=changed.forecast.products.find(p=>p.target==='remaining_day_potential_pv');
+   if(damage==='empty')r.intervals=[];
+   if(damage==='late start')r.intervals.shift();
+   if(damage==='early end')r.intervals.pop();
+   if(damage==='wrong unit')r.unit='Wh';
+   if(damage==='wrong scope')r.physical_scope='modeled_capture';
+   const view=sharedEnergyForecast(changed,now);
+   expect(view.potential24hKwh).toBe(24);
+   expect(view.potentialRemainingTodayKwh,damage).toBeNull();
+ }
+});
+
+it('conserves constant-power native PV energy across three-hour display boundaries',()=>{
+ const state=JSON.parse(readFileSync(new URL('./fixtures/shared-state-forecast.json',import.meta.url),'utf8'));
+ const product=state.forecast.products.find(p=>p.target==='potential_pv');
+ const origin=Date.parse(product.origin);
+ product.intervals=Array.from({length:12},(_,i)=>({
+   start:new Date(origin+i*7200000).toISOString(),end:new Date(origin+(i+1)*7200000).toISOString(),value:i+1
+ }));
+ const view=sharedEnergyForecast(state,origin);
+ expect(view.periods.map(p=>p.pv)).toEqual([2,4,6.5,8.5,11,13,15.5,17.5]);
+ expect(view.periods.reduce((total,p)=>total+p.pv,0)).toBe(view.potential24hKwh);
+});

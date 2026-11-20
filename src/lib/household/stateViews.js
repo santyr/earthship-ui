@@ -1,5 +1,6 @@
 import {selectForecastProduct} from './state.js';
 import {HOUSEHOLD_TIMEZONE} from '../site.js';
+import {localDateAt} from '../weather/forecastDetail.js';
 export function sharedThermalForecast(state,nowMs){
  const air=selectForecastProduct(state,{product:'air_temperature',nowMs});
  const mass=selectForecastProduct(state,{product:'mass_temperature',nowMs});
@@ -38,7 +39,7 @@ function rollingEnergy(product,origin,end){
   const start=Date.parse(r.start),stop=Date.parse(r.end);
   if(start!==cursor||!Number.isFinite(stop)||stop<=start||!Number.isFinite(r.value)||r.value<0)return null;
   const through=Math.min(stop,end),value=through===stop?r.value:r.value*(through-start)/(stop-start);
-  rows.push({start,value});total+=value;cursor=stop;
+  rows.push({start,end:through,value});total+=value;cursor=stop;
   if(stop>=end)return {total,rows};
  }
  return null;
@@ -49,16 +50,31 @@ export function sharedEnergyForecast(state,nowMs){
  const captured=selectForecastProduct(state,{product:'captured_pv',nowMs});
  const formatter=new Intl.DateTimeFormat('en-US',{timeZone:HOUSEHOLD_TIMEZONE,hour:'numeric',minute:'2-digit'});
  const remainingProduct=selectForecastProduct(state,{product:'remaining_day_potential_pv',nowMs});
- const remaining=remainingProduct?remainingProduct.intervals.reduce((sum,r)=>sum+r.value,0):null;
  const origin=Date.parse(pv.origin),end=origin+24*3600000,buckets=new Map(),window=rollingEnergy(pv,origin,end);
  if(!window)return null;
+ // The remainder is issued for the origin's local day. Its calendar deadline
+ // is independent of the rolling forecast's source expiry.
+ const midnight=Date.parse(remainingProduct?.intervals.at(-1)?.end);
+ const originDate=localDateAt(origin,HOUSEHOLD_TIMEZONE);
+ const supported=remainingProduct?.entity_id==='pv_array'&&remainingProduct.physical_scope==='array_dc'
+  &&remainingProduct.parent_ids?.length===1&&remainingProduct.parent_ids[0]===pv.product_id
+  &&Number.isFinite(midnight)&&nowMs<midnight&&localDateAt(midnight-1,HOUSEHOLD_TIMEZONE)===originDate
+  &&localDateAt(midnight,HOUSEHOLD_TIMEZONE)!==originDate;
+ const remaining=supported?rollingEnergy(remainingProduct,origin,midnight)?.total??null:null;
  const total=window.total;
- for(const {start,value} of window.rows){
-  const index=Math.floor((start-origin)/(3*3600000));buckets.set(index,(buckets.get(index)??0)+value);
+ const periodMs=3*3600000;
+ for(const row of window.rows){
+  for(let start=row.start;start<row.end;){
+   const index=Math.floor((start-origin)/periodMs);
+   const stop=Math.min(row.end,origin+(index+1)*periodMs);
+   const fraction=(stop-start)/(row.end-row.start);
+   buckets.set(index,(buckets.get(index)??0)+row.value*fraction);
+   start=stop;
+  }
  }
  const cap=captured?.entity_id==='pv_array'&&captured.physical_scope==='modeled_capture'?rollingEnergy(captured,origin,end)?.total??null:null;
  const max=Math.max(1,...buckets.values());
- return {issuedAt:pv.origin,potentialRemainingTodayKwh:remaining,potential24hKwh:total,captured24hKwh:cap,
+ return {issuedAt:pv.origin,potentialRemainingTodayKwh:remaining,remainingDayEndMs:remaining===null?null:midnight,potential24hKwh:total,captured24hKwh:cap,
   curtailment24hKwh:cap===null?null:Math.max(0,total-cap),curtailmentPct:cap===null?null:total>0?Math.max(0,total-cap)/total*100:0,
-  periods:[...buckets].map(([i,value])=>({at:new Date(origin+i*3*3600000).toISOString(),label:formatter.format(origin+i*3*3600000).replace(' ','').toLowerCase(),pv:value,pct:value?Math.max(2,value/max*100):0}))};
+  periods:[...buckets].map(([i,value])=>({at:new Date(origin+i*periodMs).toISOString(),label:formatter.format(origin+i*periodMs).replace(' ','').toLowerCase(),pv:value,pct:value?Math.max(2,value/max*100):0}))};
 }
