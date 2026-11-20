@@ -11,7 +11,7 @@ from household.model_snapshot import restore_snapshot
 from household.capabilities import CapabilityRegistry
 from household.pipeline import replay_pipeline,_intent
 from household.legacy_planning import seal_plan,_runtime_manifest
-from household_energy_forecast import replay_energy_forecast,forecast_runtime_manifest
+from household_energy_forecast import REQUIRED as ENERGY_REQUIRED, replay_energy_forecast, forecast_runtime_manifest
 from household_profiled_forecast import replay_profiled_forecast,profiled_runtime_manifest,MODULES
 from household_outcomes import original_plan_runtime
 from household_snapshot import _read
@@ -34,7 +34,10 @@ def trajectory_runtime_manifest():
 def _runtime_parts(value):
     runtime=_runtime_manifest(value)
     if not PROFILE_KEYS|{OWN}<=set(runtime):raise ValueError('complete trajectory planner runtime required')
-    return runtime,{k:v for k,v in runtime.items() if k not in PROFILE_KEYS|{OWN}},{k:runtime[k] for k in PROFILE_KEYS}
+    # Numerical graph sources belong to both original manifests.
+    profile_only = PROFILE_KEYS - ENERGY_REQUIRED
+    energy = {key: digest for key, digest in runtime.items() if key != OWN and key not in profile_only}
+    return runtime, energy, {key: runtime[key] for key in PROFILE_KEYS}
 
 
 def _original(value,maximum):

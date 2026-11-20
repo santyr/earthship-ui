@@ -173,3 +173,16 @@ def test_expired_measurement_does_not_inherit_a_nominal_trajectory_permission(tm
     args['now']=end;out=api.seal_trajectory_plan(**args)['output']
     assert out['candidate_generation']['reason']=='source_stale' and out['candidate_intents']==[]
     assert out['plan_receipt']['plan']['selected_intent_ids']==[]
+
+
+@pytest.mark.parametrize('module', ['household_trajectory_plan', 'household_legacy_trajectory_plan'])
+def test_energy_and_profile_replay_retain_shared_runtime_files(module):
+    api = importlib.import_module(module)
+    energy = api.forecast_runtime_manifest()
+    profile = api.profiled_runtime_manifest()
+    combined, energy_part, profile_part = api._runtime_parts(api.trajectory_runtime_manifest())
+    assert energy_part == energy and profile_part == profile
+    shared = energy.keys() & profile.keys()
+    assert {'openhab/scripts/household/forecast_graph.py','openhab/scripts/household/forecast_compute.py'} <= shared
+    for path in shared:
+        assert energy_part[path] == profile_part[path] == combined[path]
