@@ -53,3 +53,23 @@ Solar_PV analytics source directory. The actual run and replay used 256–768 Mi
 24 tasks and 90 seconds; each completed in approximately six seconds and yielded
 identical IDs. No sensor query, database write, service restart, model selection
 or equipment action was performed.
+
+### Matching published weather to measured demand
+
+Run `scripts/run-household-demand-weather-evaluation.py` with a frozen shared
+energy index, its SHA-256, the corresponding outcomes and shared-state stores,
+a cutoff, and a whole-hour UTC issue window. Each row refers to the original
+confirmed forecast, score receipt, lead, target interval and AC meter coverage.
+The weather point lies in the interval after its start through its end. Cloud
+percentage and the native daylight flag describe that point. The summary keeps
+the meter epochs, forecast cohorts, leads and publication timing separate.
+
+For the six Denver issue dates November 14–19, 139 of 144 hourly slots had a
+confirmed scored origin. All 556 lead windows matched one original weather
+point. Of these, 520 had a measured AC score, eight had insufficient meter
+coverage and 28 had yet to mature in their indexed assessment. All 137 scored
+one-hour forecasts were confirmed after their target window started. All 383
+scored six-, twelve- and twenty-four-hour forecasts were confirmed by window
+start. Household behavior remains unknown. These are repeated observations from
+six issue days. The comparison measures the incumbent's errors and does not
+evaluate the benefit of changing household behavior.
