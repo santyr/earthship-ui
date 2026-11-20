@@ -80,3 +80,39 @@ def test_record_stream_rejects_an_overlong_window_before_reading_unbounded_input
   for i in range(10):visited.append(i);yield record(i+1,2)
  with pytest.raises(ValueError,match='bounded'):reporting.summarize_production_scores(rows(),policy=POLICY)
  assert len(visited)==3
+
+
+def shared_record(day, *, producer='1'*64):
+ value=record(day,2)
+ value.pop('score_sha256')
+ value.update(schema='earthship-confirmed-shared-weather-score/v1',publication_target='household_shared_state',
+              row_sha256=identity(dict(day=day)),emission_id=value.pop('emission_sha256'),state_id='3'*64,
+              evidence_id='4'*64,weather_id='5'*64,score_policy_id='6'*64,scoring_runtime={'fixture':1},
+              scoring_manifest={'fixture.py':producer},assessed_at=value['observation']['available_at'])
+ value['scoring_runtime_sha256']=identity(value['scoring_runtime'])
+ value['score_sha256']=identity(value)
+ return value
+
+
+def test_shared_comparison_preserves_source_population_and_producer_boundaries():
+ from weather_learning.production_reporting import summarize_production_scores,summarize_shared_weather_scores
+ values=[shared_record(1),shared_record(2,producer='2'*64)]
+ report=summarize_shared_weather_scores(iter(values),policy=POLICY)
+ assert report['population']=='confirmed_household_shared_weather_outputs'
+ assert report['schema']=='earthship-shared-weather-comparisons/v1'
+ assert len({c['scoring_manifest_sha256'] for c in report['cohorts']})==2
+ assert all(c['matched']['support']['targets']==1 for c in report['cohorts'])
+ with pytest.raises(ValueError):summarize_production_scores(values,policy=POLICY)
+ with pytest.raises(ValueError):summarize_shared_weather_scores([record(1,2)],policy=POLICY)
+
+
+def test_shared_comparison_rejects_repeat_target_and_early_assessment():
+ from weather_learning.production_reporting import summarize_shared_weather_scores
+ value=shared_record(1)
+ for key,changed,message in [('emission_id','9'*64,'duplicate shared-weather target'),
+                             ('assessed_at',value['published_at'],'predates')]:
+  other={k:v for k,v in value.items() if k!='score_sha256'}
+  other[key]=changed
+  other['score_sha256']=identity(other)
+  with pytest.raises(ValueError,match=message):
+   summarize_shared_weather_scores([value,other],policy=POLICY)

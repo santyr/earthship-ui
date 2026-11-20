@@ -162,3 +162,32 @@ preflight observed the incumbent selected, the worker idle and the timer
 active. Forward, reverse, failed-reload restoration and busy-owner refusal
 passed with a simulated unit. Operational selection and natural backlog
 measurements are pending.
+
+## Availability of observations for unindexed forecast targets
+
+At 11:48:59 UTC on November 20, 326 of 3,830 unindexed confirmations declared
+6,785 distinct forecast targets under the existing scoring policy. None of
+those target IDs was already in the target index. The read-only census
+verified receipt identities, deduplicated using the worker's target key, and
+validated retained measurements against their original kind, target interval,
+policy and acquisition clock. Multiple forecasts can use the same measurement;
+638 distinct mature observation keys were checked.
+
+| State at census | Temperature targets | Wind targets |
+| --- | ---: | ---: |
+| On-time observation retained | 4,671 | 224 |
+| Missing, acquisition window expired | 49 | 340 |
+| Missing, acquisition window open | 361 | 13 |
+| Not yet mature | 1,127 | 0 |
+
+Five of the 13 missing wind targets had less than a day left for acquisition.
+The census checks declarations and observation availability. A full original
+forecast replay can still withhold a score for a cohort mismatch.
+
+For each kind, a separate private trial chose the earliest, middle and latest
+confirmed issue among those with an on-time observation, then selected one
+declared row deterministically. The frozen scorer validated the complete
+originals and produced six raw scores. Four rows had an eligible local score
+(one temperature and three wind). These are retrospective sample assessments,
+without a skill estimate or production score writes. Census and sample scripts
+and outputs are under `r76/outcome-rollout` in the private handoff evidence.

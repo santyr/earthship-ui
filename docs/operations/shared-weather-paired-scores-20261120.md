@@ -1,0 +1,38 @@
+# Paired forecast errors for stored household weather scores
+
+The November 20 read-only census covered all 1,670 stored scores in scope
+`c678059b5ea3947fac8db20b439f3aed8c9b9e5c747e58ea8865c073253142d7`.
+Every stored score matched its registered target and emission. All 1,670 had
+compatible measurements and both raw and local forecasts. The 6,785 targets
+awaiting discovery at the earlier census are outside this population.
+
+The report reuses the existing scoring policy, giving equal weight to local
+target dates, then distinct target intervals, then origins and versions.
+Temperature uses the 80% interval score in °C. Wind uses mean absolute error
+in m/s against the existing reference derived from native boundary wind
+values. Lower values are better for both metrics.
+
+| Kind | Forecast cohort prefix | Pairs | Distinct targets | Denver dates | Raw | Local | Supported subgroup regressions |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| temperature | 26aaab13 | 214 | 88 | 5 | 9.290 | 8.145 | 3 |
+| temperature | 6f78f0dd | 238 | 125 | 7 | 8.667 | 10.964 | 11 |
+| temperature | 8b5fffff | 558 | 87 | 5 | 9.651 | 7.555 | 0 |
+| temperature | ec92734b | 128 | 88 | 5 | 9.941 | 8.756 | 5 |
+| wind | 125c813e | 46 | 36 | 4 | 1.261 | 0.356 | 0 |
+| wind | 1ec9bd15 | 309 | 47 | 5 | 1.009 | 0.290 | 0 |
+| wind | 9555dc46 | 67 | 40 | 7 | 1.146 | 0.292 | 0 |
+| wind | e70eddbc | 110 | 44 | 5 | 0.988 | 0.306 | 0 |
+
+The original descriptive criteria passed for one of the four temperature
+cohorts and all four wind cohorts. All comparisons retain the original
+measurement cohorts, method and grid, observation and scoring policies,
+runtime, and scoring source manifest. Each cohort covers four to seven local
+dates. The results do not establish independent validation, seasonal
+performance, coverage calibration or grounds for promotion.
+
+Run `scripts/report-shared-weather-scores.py` with the supported weather Python
+interpreter, `--database` pointing to the production scoring index and
+`--scope` set to the recorded scope above. It uses one read-only SQLite
+transaction and emits a bounded JSON report. A fresh run sees any later
+scores. The retained November 20 report contains 182,395 bytes and has
+summary identity `ae5fac2e01003a02fbc2362b9e4e29fdcc96a4eb0b6009512be37d9736646848`.
