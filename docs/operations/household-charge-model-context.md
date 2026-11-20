@@ -364,3 +364,40 @@ The November 20 replay ID is
 `6a8dec141644a53a219044d74f3eaf909f2e9738b753af5ba54d2253ba5d06ab`.
 The private originals and both replays are retained under
 `artifacts/shared-state-handoff-20261120.local/r76/incomplete-charge/`.
+
+### Meter boundary check against installed OpenHAB channels
+
+The November 20 read-only inventory covered 482 Items and 280 links, and
+examined the configured Modbus data Things on the Discover BMS and Schneider
+battery SunSpec bridges, including unlinked channels. Those bridges expose
+point measurements of power, voltage, current and SoC, plus remaining Ah,
+cycle/discharge counts and time estimates. Neither configured bridge exposes
+a register for integrated bank-terminal Wh or measured interval-mean power.
+This inventory addresses the installed configuration. Hardware capabilities
+outside the configured channels remain unknown.
+
+The MPPT60 separately exposes native lifetime and daily Wh counters for
+energy delivered to the DC battery bus. The November 19 bulk-to-absorption
+window yielded 59 persisted readings from each counter. The registers agreed
+on a 1,336 Wh increase. At intermediate samples their accumulated increases
+differed by up to 1 Wh. The PV-input counter increased by 1,379 Wh across
+its own corresponding 59 readings.
+
+| Charger phase across controller sampling interval | Controller output | Terminal charge over supported time |
+| --- | ---: | ---: |
+| Bulk | 765 Wh | 635.26 Wh |
+| Interval spanning phase transition | 25 Wh | 19.77 Wh |
+| Absorption | 546 Wh | 359.34 Wh |
+
+The interval bounds use the native lifetime register's persistence clocks,
+from 10:04:48 to 10:33:56 MST. Terminal coverage was missing for 0.132 seconds
+in total. The separate transition interval preserves the unknown allocation
+of its energy across phases. The controller/output and bank-terminal totals
+have different physical boundaries. Their difference has no measured
+load/loss allocation here. Task 345 remains open for a qualified terminal
+interval-mean source.
+
+The original counter responses, installed channel metadata and twice-replayed
+diagnostic are in `r76/terminal-meter/` under the private handoff evidence.
+The diagnostic ID is
+`4cb12927ec376725bd1797ffa0df96b2e74f5861fe185c8d4c1e226ad6c0bc1c`.
