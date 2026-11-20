@@ -261,3 +261,30 @@ Private ORIGINALS.json, DIAGNOSTIC.json and REPLAY.json are under
 `artifacts/shared-charge-window-20261101.local/`. This single discharging window
 is not a full charge cycle, saturation/absorption/completion diagnostic,
 recoverable-capacity measurement or S04/S14 acceptance.
+
+## Observed bulk-to-absorption transition on November 19
+
+On November 19, 2026, the BMS first reported 100% within the retained window
+at 10:11:56 MST. OpenHAB persisted the charger transition from bulk to
+absorption at 10:19:26 MST. During the next 15 minutes, the bank received
+0.384 kWh of terminal charge while the BMS reported 100%. The verified
+overlap of those two measurements covered 899.820 of 900 seconds.
+
+| Retrospective charger phase | Interval (MST) | Reported SoC range | Seconds with both 100% SoC and terminal evidence | Terminal charge during that overlap |
+| --- | --- | --- | ---: | ---: |
+| Bulk | 10:04:26–10:19:26 | 98–100% | 450.186 | 0.3124 kWh |
+| Absorption | 10:19:26–10:34:26 | 100% | 899.820 | 0.3840 kWh |
+
+The acquisition retained the original OpenHAB persistence response with 19
+charger events. A single read-only repeatable-read transaction captured 34
+atomic BMS receipts and 1,127 terminal-power receipts, including boundary
+context. The replay used the physical bank epoch, the original power cutover
+and the existing Solar_PV interval functions. The totals cover the intersection
+of independently supported intervals. Charger phases come from retrospective
+event brackets. Historical availability at the forecast origin, physical charge
+completion and recoverable capacity remain unknown.
+
+Two offline runs over the same original bytes produced the same diagnostic ID
+`aebb5093ffd0ea978c4d0040d9f6720a203fd46fc1e609a44732940ece8ac467`.
+The private originals, acquisition and replay are under
+`artifacts/shared-state-handoff-20261120.local/r72/phase-window/`.
