@@ -66,3 +66,14 @@ def test_float_alone_not_capacity_test():
     assert accounting['terminal_charge_kwh']==pytest.approx(.05)
     assert context['capacity_inference']=='not_supported' and context['completion']=='unknown'
     assert accounting['recoverable_storage_kwh'] is None and accounting['capacity_qualified'] is False
+
+
+@pytest.mark.parametrize('power, direction', [(500, 'charging'), (0, 'idle'), (-20, 'discharging')])
+def test_zero_ttf_not_completion(power, direction):
+    estimate = dict(current(0), evidence_class='display_estimate')
+    result = derive_charge_context(phase_evidence=current('absorption'), soc_evidence=current(100),
+        battery_power_evidence=current(power), completion_evidence=estimate, now=NOW)
+    assert result['direction'] == direction
+    assert result['reported_soc_pct'] == 100
+    assert result['completion'] == 'unknown'
+    assert result['completion_eta_minutes'] is None

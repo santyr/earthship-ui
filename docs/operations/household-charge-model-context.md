@@ -323,3 +323,14 @@ The snapshot is retained in 50 bounded half-hour files. Two offline replays
 of the continuous original stream reproduced diagnostic ID
 `408bed74bce82c4e4ddfe6a4345fb5bb47f977604f645849f2f04d0c42c34d7f`.
 See `artifacts/shared-state-handoff-20261120.local/r72/prior-discharge-recovery/`.
+
+On November 20, a live API read of rule `hex_bms_ttd_smooth` matched
+`openhab/rules/bms-runtime-estimator-evidence.js` byte for byte (SHA-256
+`8b0e6533517c1ded06b1dd1e7c64b5cf9eb7a3ff3792d05a44ce3e4e5fc6e168`).
+The rule can emit zero with positive current and reported SoC at 99% or 100%
+when the native time-to-full register supplies no positive estimate. Low
+current and unavailable inputs can also yield zero. The installed Solar page
+and battery widget both returned the fallback label `Completion unknown`.
+An offline run of the matched rule at 99% and 100% produced zero in both
+cases and the Earthship server prepared an unavailable runtime label.
+See `r72/ttf-current-source.json` for the source and live label fingerprints.

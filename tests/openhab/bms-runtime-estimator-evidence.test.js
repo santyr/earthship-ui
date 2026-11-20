@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { prepareBatteryCard } from '../../src/server/presentation/batteryCard.js';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('../../openhab/rules/bms-runtime-estimator-evidence.js', import.meta.url), 'utf8');
@@ -69,6 +70,20 @@ function fixture() {
 }
 
 describe('source-bound display-only battery runtime candidate', () => {
+  it('renders a zero finishing-stage estimate from the installed rule as unavailable', () => {
+    for (const soc of [99, 100]) {
+      const h = fixture();
+      h.sources.BMS_SOC_Evidence_JSON.soc = soc;
+      h.sources.BMS_Runtime_Input_Evidence_JSON.fields['battery.dc_current_ca'].value = 500;
+      h.run();
+      expect(h.states.BMS_TimeToFull_Smoothed).toBe('0');
+      const card = prepareBatteryCard({ ...h.states, BMS_Comms_Status: 'OK', BMS_DevicePresent: '1',
+        ChargerStatus: 'Absorption', BMS_SOC_Evidence_JSON: JSON.stringify(h.sources.BMS_SOC_Evidence_JSON) }, t0);
+      expect(card.data.fullLabel).toBe('—');
+      expect(card.data.chargerLabel).toBe('Absorption');
+    }
+  });
+
   it('uses a disabled periodic freshness trigger so stale receipts clear without BMS events', () => {
     expect(resources.replacesRule).toBe('hex_bms_ttd_smooth');
     expect(resources.enabled).toBe(false);
