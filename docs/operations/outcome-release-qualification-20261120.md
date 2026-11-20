@@ -219,3 +219,26 @@ provenance and numerical results. No live unit selection or queue write was
 part of this trial. Private evidence is under
 `r76/outcome-rollout/observation-recovery/` in the November 20 handoff,
 including `roundtrip-*.json` and `retry-boundary.log`.
+
+### Natural report and historical score continuity
+
+The November 20 scheduled run started at 12:52:30 UTC and exited successfully
+at 12:53:05 UTC on release 8c1e5ff8. The new read-only command
+`python3 scripts/verify-weather-performance-report.py DIRECTORY` checked
+the two retained report files. It reproduced the checksum of the full
+combined report by joining the persisted production assessment with the
+shared assessment, attempt count and original completion time. This also
+verified the outer and compact report checksums. Assessment was at
+12:52:57.687128 UTC and aggregate completion at 12:53:04.444475 UTC.
+
+The same run inspected 32 receipts and rejected all 32. It added zero shared
+scores. Its reported 1,670 shared scores and 13,555 legacy scores agreed with
+the live database snapshot. A literal row comparison found all 3,153 legacy
+scores and the one shared score from the November 1 preselection qualification
+snapshot at their original scope and key, with identical bodies.
+
+The first November 1 run on bfd59b95 retains its documented compact-checksum
+failure. The next release repaired compaction. Report integrity and historical
+score continuity on the selected release do not establish backlog recovery.
+The two original November 20 reports and verification output are in
+`r76/outcome-rollout/report-chain/` under the private handoff.
