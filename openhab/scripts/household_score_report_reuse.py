@@ -50,7 +50,7 @@ CAPTURE_WEATHER_RUNTIME={
     'weather_learning/production_forecast.py':'8073e91b582e3c57467a7665c4376013cc31fa9cefdd27ff8b435aacbf9f7177',
     'weather_learning/production_scoring.py':'c6c7f56e3dd4112d22a5bc9bfe7dd611e1ca72328bf0a84e7c49e9e3350f8559',
     'weather_learning/contracts.py':'da661a56a4d0d3d012d643d007538c54ccb2ce0511ff5f6a29ec32392eb71543',
-    'weather_learning/provider.py':'7775f285fff7f86ff0d697ec048e9dcbd6349daf51bb4a02f9ff8c248554a40f',
+    'weather_learning/provider.py':'a324aad5fd8b8993981ec3dd2cde929528c7b73a9e111be3940c14896d9ac475',
     'weather_source_files.py':'e49f3785d3304df77cb8df8bee78a1372151de299d27d388b9cda473c7eac0af',
 }
 
@@ -217,11 +217,16 @@ def _capture_reads(guard):
                 if isinstance(v,(list,tuple)):return total+sum(map(count,v))
                 return total
             return count(value)
+        # The provider update only extracted composition of publication views.
+        # Each layout still requires its complete original runtime and file bytes.
+        prior_weather_runtime = {**CAPTURE_WEATHER_RUNTIME,
+            'weather_learning/provider.py':'7775f285fff7f86ff0d697ec048e9dcbd6349daf51bb4a02f9ff8c248554a40f'}
+        supported_weather_runtimes = (CAPTURE_WEATHER_RUNTIME, prior_weather_runtime)
         def dependencies(value):
             context=value.get('weather_conditioning')
             if context is None:return []
             if (type(context) is not dict or context.get('schema')!='earthship-thermal-weather-context/v2' or
-                    context.get('runtime_manifest')!=CAPTURE_WEATHER_RUNTIME or 'originals' not in context):return None
+                    context.get('runtime_manifest') not in supported_weather_runtimes or 'originals' not in context):return None
             return context['originals']
         def identity_of(selected):
             info=selected.lstat()
@@ -241,7 +246,9 @@ def _capture_reads(guard):
                 selected=Path(ref['path']);check();remember(selected);body=_owned_bytes(selected,ref['maximum']);remember(selected)
                 if sha256(body).hexdigest()!=ref['sha256']:raise ValueError('captured weather original changed')
             if context is not None:
-                for name,pin in CAPTURE_WEATHER_RUNTIME.items():
+                expected = next((m for m in supported_weather_runtimes if m == context['runtime_manifest']), None)
+                if expected is None:raise ValueError('captured weather runtime changed')
+                for name,pin in expected.items():
                     selected=path.parent/name;check();remember(selected);body=_source_bytes(selected,maximum=262144);remember(selected)
                     if sha256(body).hexdigest()!=pin:raise ValueError('captured weather runtime changed')
         def observe_dependencies(value,refs,check):
