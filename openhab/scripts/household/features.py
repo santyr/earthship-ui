@@ -57,6 +57,10 @@ def build_training_dataset(*,feature_specs,episode_index,origins,cutoff,policy):
         if target_end>clock(cutoff) or label_available>clock(cutoff):excluded.append({'origin':origin,'reason':'label_not_mature'});continue
         if e.get('label_kind')!='measurement' or e.get('censored'):
             excluded.append({'origin':origin,'reason':'label_not_observed_or_censored'});continue
+        target = e.get('target')
+        if target is None or (isinstance(target, float) and not isfinite(target)):
+            excluded.append({'origin':origin, 'reason':'label_value_unavailable'})
+            continue
         f=build_features(snapshot=e['snapshot'],history_reader=e['history_reader'],feature_specs=feature_specs,origin=origin,known_at=origin)
         if policy['classification']=='as_served':
             retained=e.get('serving_features')

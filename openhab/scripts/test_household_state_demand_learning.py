@@ -63,10 +63,14 @@ class DemandLearning(unittest.TestCase):
                 cohort_id='physical-ac-v1',regime='behavior_mode_unobserved'))
         return dict(rows=rows,dataset_id='d'*64,classification='as_known_reconstruction')
 
-    def test_training_preprocessing_does_not_fit_test_labels(self):
+    def test_training_transform_not_fit_on_test(self):
         dataset=self.dataset()
         a=evaluate_demand_anomaly(dataset)
-        altered=copy.deepcopy(dataset);altered['rows'][3]['target']=100
+        altered=copy.deepcopy(dataset)
+        held_out = a['cohorts'][0]['folds'][0]['test']
+        for row in altered['rows']:
+            if row['episode_id'] in held_out:
+                row.update(target=100, feature_current_ac_anomaly_w=-100000)
         b=evaluate_demand_anomaly(altered)
         # First held-out day is 3 due to one-day embargo. Changing that label
         # changes scoring, never this fold's fitted transformation.

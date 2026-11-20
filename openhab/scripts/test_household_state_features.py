@@ -54,6 +54,32 @@ class WindowFeatures(unittest.TestCase):
             self.assertIsNone(result['values']['hall_mean']['value'])
             self.assertEqual(result['values']['hall_mean']['sample_count'], 2)
 
+    def test_late_weather_not_historical_input(self):
+        key = 'weather/station/temperature/air'
+        registry = [{**spec(), 'key': key}]
+        late = sample(30, 99, key=key, available_at='2026-10-31T11:00:01Z')
+        result = self.build([sample(0, key=key), late], registry)['values']['hall_mean']
+        self.assertEqual(result['reason'], 'insufficient_samples')
+        self.assertNotIn(late['fact_id'], result['source_ids'])
+
+    def test_operator_report_available_when_entered(self):
+        report = sample(30, 82, kind='operator_report', available_at=ORIGIN)
+        rows = [sample(0, 60), report]
+        self.assertEqual(self.build(rows)['values']['hall_mean']['value'], 71)
+        report['available_at'] = '2026-10-31T11:00:00.000001Z'
+        value = self.build(rows)['values']['hall_mean']
+        self.assertIsNone(value['value'])
+        self.assertNotIn(report['fact_id'], value['source_ids'])
+
+    def test_mixed_bank_epochs_refused(self):
+        key = 'storage/bank/soc/measurement'
+        registry = [{**spec(), 'key': key, 'unit': '%'}]
+        rows = [sample(0, 70, key=key, unit='%', epoch='old-bank'),
+                sample(30, 80, key=key, unit='%', epoch='new-bank')]
+        value = self.build(rows, registry)['values']['hall_mean']
+        self.assertEqual(value['reason'], 'mixed_or_unknown_epoch')
+        self.assertIsNone(value['value'])
+
     def test_gap_and_expired_latest_withdraw(self):
         for rows, transform in (([sample(0), sample(10)], 'sample_mean/v2'),
                                 ([sample(0), sample(30)], 'latest/v2')):
@@ -125,3 +151,26 @@ class LabelChronology(unittest.TestCase):
         self.assertEqual(len(self.dataset()['rows']),1)
         self.assertEqual(len(self.dataset(target_end='2026-10-31T12:00:00Z',
             label_available_at='2026-10-31T12:01:00Z')['rows']),1)
+
+    def test_label_not_available_before_cutoff(self):
+        target_end = '2026-10-31T23:55:00Z'
+        self.assertEqual(len(self.dataset(target_end=target_end,
+            label_available_at='2026-11-01T00:00:00Z')['rows']), 1)
+        late = self.dataset(target_end=target_end, label_available_at='2026-11-01T00:00:00.000001Z')
+        self.assertEqual(late['rows'], [])
+        self.assertEqual(late['excluded'][0]['reason'], 'label_not_mature')
+
+    def test_future_prediction_not_measured_label(self):
+        for change in ({'label_kind':'prediction'}, {'label_kind':'derived_estimate'},
+                       {'censored':True}):
+            result = self.dataset(**change)
+            self.assertEqual(result['rows'], [])
+            self.assertEqual(result['excluded'][0]['reason'], 'label_not_observed_or_censored')
+
+    def test_missing_measurement_value_excluded_before_feature_reads(self):
+        for value in (None, float('nan'), float('inf'), float('-inf')):
+            with self.subTest(value=value):
+                result = self.dataset(target=value, history_reader=lambda **kw:self.fail('unusable label'))
+                self.assertEqual(result['rows'], [])
+                self.assertEqual(result['excluded'][0]['reason'], 'label_value_unavailable')
+        self.assertEqual(self.dataset(target=0)['rows'][0]['target'], 0)
