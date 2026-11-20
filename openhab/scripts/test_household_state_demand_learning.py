@@ -81,3 +81,38 @@ class DemandLearning(unittest.TestCase):
         self.assertEqual(len(report['cohorts']),2)
         for cohort in report['cohorts']:
             self.assertFalse(cohort['comparison']['promotion_allowed'])
+
+    def test_target_clock_breakdown_uses_target_not_issue_and_keeps_missing_features(self):
+        dataset=self.dataset()
+        for i,row in enumerate(dataset['rows']):
+            row['target_start']=(datetime(2026,10,1+i,10,tzinfo=timezone.utc)).isoformat()
+            row['target_end']=(datetime(2026,10,1+i,11,tzinfo=timezone.utc)).isoformat()
+        dataset['rows'][-1]['feature_current_ac_anomaly_w']=None
+        original=evaluate_demand_anomaly(dataset)
+        result=evaluate_demand_anomaly(dataset,by_target_hour=True)
+        self.assertEqual(original['schema'],'earthship-household-demand-experiment/v1')
+        cohort=result['cohorts'][0]
+        self.assertEqual(cohort['folds'],original['cohorts'][0]['folds'])
+        self.assertEqual(cohort['comparison'],original['cohorts'][0]['comparison'])
+        bucket=cohort['target_hours'][4]
+        self.assertEqual(len(cohort['target_hours']),24)
+        self.assertEqual(bucket['hour'],4)
+        self.assertEqual(bucket['matched_count'],cohort['comparison']['matched_count'])
+        self.assertEqual(bucket['candidate_mae_kwh'],cohort['comparison']['candidate_mae'])
+        self.assertEqual(bucket['eligible_count'],bucket['matched_count']+1)
+        self.assertIsNone(cohort['target_hours'][0]['candidate_mae_kwh'])
+        self.assertFalse(result['promotion_allowed'])
+
+    def test_repeated_denver_hour_keeps_both_distinct_held_out_targets(self):
+        dataset=self.dataset()
+        for row in dataset['rows']:
+            row['target_start']=row['origin']
+        first=dataset['rows'][-1]
+        first.update(episode_id='2026-11-01',origin='2026-11-01T07:00:00Z',
+                     target_start='2026-11-01T07:00:00Z',target_end='2026-11-01T08:00:00Z',
+                     label_available_at='2026-11-01T09:00:00Z')
+        dataset['rows'].append({**first,'row_id':'second-fold','origin':'2026-11-01T08:00:00Z',
+                                'target_start':'2026-11-01T08:00:00Z','target_end':'2026-11-01T09:00:00Z'})
+        report=evaluate_demand_anomaly(dataset,by_target_hour=True)
+        hour=report['cohorts'][0]['target_hours'][1]
+        self.assertEqual((hour['eligible_count'],hour['matched_count'],hour['independent_episode_count']),(2,2,1))

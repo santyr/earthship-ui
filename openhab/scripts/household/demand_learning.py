@@ -103,7 +103,7 @@ def retained_demand_dataset(directory, *, cutoff, horizon_hours=1, index_snapsho
     return {**body,'dataset_id':identity(body)}
 
 
-def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400):
+def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400, by_target_hour=False):
     """Predeclared candidate and global-residual ablation, fit on training days."""
     reports = []
     for cohort in sorted({r['cohort_id'] for r in dataset['rows']}):
@@ -139,6 +139,20 @@ def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400):
                 dataset_manifest=manifest,evaluation_policy={}),
             feature_ablation=score_candidate(baseline=ablated,candidate=candidate,
                 dataset_manifest=manifest,evaluation_policy={})))
+        if by_target_hour:
+            groups = [[] for _ in range(24)]
+            zone = ZoneInfo('America/Denver')
+            for row in evaluated:
+                groups[clock(row['target_start']).astimezone(zone).hour].append(row)
+            hours = []
+            for hour, group in enumerate(groups):
+                comparison = score_candidate(baseline=baseline, candidate=candidate,
+                    dataset_manifest={**manifest, 'rows':group}, evaluation_policy={})
+                hours.append(dict(hour=hour, eligible_count=len(group),
+                    matched_count=comparison['matched_count'], independent_episode_count=comparison['independent_episode_count'],
+                    coverage=comparison['coverage'], baseline_mae_kwh=comparison['baseline_mae'],
+                    candidate_mae_kwh=comparison['candidate_mae']))
+            reports[-1]['target_hours'] = hours
     body = dict(schema='earthship-household-demand-experiment/v1', hypothesis='H01',
         dataset_id=dataset['dataset_id'],candidate='training_median_ac_anomaly_residual/v1',
         protocol=dict(train_days=train_days,test_days=1,embargo_seconds=embargo_seconds,
@@ -149,4 +163,7 @@ def evaluate_demand_anomaly(dataset, *, train_days=2, embargo_seconds=86400):
                      'Candidate uses current AC anomaly, not a confirmed household mode.',
                      'Reconstructed experiment features are not retained serving vectors.',
                      'No fixed promotion policy or prospective qualification.'])
+    if by_target_hour:
+        body['schema'] = 'earthship-household-demand-experiment/v2'
+        body['protocol']['target_hour'] = 'target_window_start_in_America/Denver'
     return {**body,'experiment_id':identity(body)}
