@@ -38,4 +38,19 @@ class Arbitration(unittest.TestCase):
   self.assertEqual(r['valid_until'],'2026-10-31T12:10:00+00:00')
   a['candidate_scenarios'][0]['suggestions'][0]['text']='changed'
   self.assertEqual(r['suggestions'][0]['text'],'Run optional equipment.')
+ def test_current_critical_report_expires_at_original_observation_age_limit(self):
+  a = self.args()
+  a['snapshot']['fields']['energy/battery_bank/reported_soc/bms_aggregate'] = dict(
+      value=12, status='available', observed_at='2026-10-31T11:59:30Z',
+      available_at=NOW, valid_until='2026-10-31T12:14:00Z', max_age_seconds=90)
+  # Native field age is inclusive at exactly 90s; publication expiry is exclusive.
+  for now in (NOW, '2026-10-31T12:01:00Z'):
+   a['now'] = now
+   report = coordinate_advice(**a)
+   self.assertEqual(report['outlook']['status'], 'actual_critical')
+   self.assertEqual(report['valid_until'], '2026-10-31T12:01:00.000001+00:00')
+   self.assertEqual(report['outlook']['valid_until'], report['valid_until'])
+  a['now'] = '2026-10-31T12:01:00.000001Z'
+  self.assertNotEqual(coordinate_advice(**a)['outlook']['status'], 'actual_critical')
+
 if __name__=='__main__':unittest.main()

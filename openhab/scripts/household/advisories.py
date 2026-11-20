@@ -1,4 +1,5 @@
 """Human-only arbitration with current-alarm precedence and bounded hysteresis."""
+from datetime import timedelta
 from math import isfinite
 from .state_fields import clock
 from .codec import identity,canonical,loads
@@ -70,13 +71,23 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     if storage is not None and bank.get('status')=='declared' and (storage['uncertainty']['assumptions'].get('bank_epoch_id')!=bank['epoch_id'] or storage['uncertainty']['assumptions'].get('nominal_bank_kwh')!=bank['nominal_bank_kwh']):
         storage=None;selected=None;suggestions=[];reasons.append('bank_configuration_changed_or_unbound')
     field=snapshot.get('fields',{}).get('energy/battery_bank/reported_soc/bms_aggregate')
-    measured=None if field is None else {'value':field['value'],'fresh':field['status']=='available' and clock(field['available_at'])<=clock(now)<clock(field['valid_until']) and (clock(now)-clock(field['observed_at'])).total_seconds()<=field['max_age_seconds']}
+    measured = None
+    measured_until = None
+    if field is not None and field['status'] == 'available':
+        observed = clock(field['observed_at'])
+        # Typed fields accept age equal to the limit. Report expiry is exclusive.
+        measured_until = min(clock(field['valid_until']),
+                             observed + timedelta(seconds=field['max_age_seconds'], microseconds=1))
+        measured = {'value': field['value'],
+                    'fresh': observed <= clock(field['available_at']) <= clock(now) < measured_until}
+    actual_critical = (measured is not None and measured['fresh']
+                       and type(measured['value']) in (int, float) and 0 <= measured['value'] <= 12)
     advice_until=forecast_bundle['valid_until'] if storage is None else min(clock(forecast_bundle['valid_until']),clock(storage['valid_until'])).isoformat()
     if selected is not None:advice_until=min(clock(advice_until),clock(selected['valid_until'])).isoformat()
     if policy_active and policy.get('valid_until'):advice_until=min(clock(advice_until),clock(policy['valid_until'])).isoformat()
-    if measured and measured['fresh'] and measured['value'] is not None and measured['value']<=12:advice_until=min(clock(advice_until),clock(field['valid_until'])).isoformat()
+    if actual_critical:
+        advice_until = min(clock(advice_until), measured_until).isoformat()
     thermal_comparison=None
-    actual_critical=measured is not None and measured['fresh'] and type(measured['value']) in (int,float) and measured['value']<=12
     if not baseline_thermal_enabled and isinstance(policy.get('existing_thermal_preferences'),dict) and policy['existing_thermal_preferences'].get('enabled') is True:
         reasons.append('thermal_baseline_disabled')
     if baseline_thermal_enabled and selected is None and not actual_critical and isinstance(policy.get('existing_thermal_preferences'),dict):
