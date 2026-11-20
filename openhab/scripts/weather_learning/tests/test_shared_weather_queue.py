@@ -112,3 +112,38 @@ def test_timed_discovery_resumes_after_last_attempt(tmp_path,custody,monkeypatch
   assert report['time_limited'] and report['unindexed_at_scan']==3
   assert report['inspected']==report['invalid']==len(expected)
   assert seen==expected
+
+
+@pytest.mark.parametrize('expired,expected_expired,expected_reads',[(1,1,1),(49,48,0)])
+def test_expired_targets_allow_bounded_lookahead(tmp_path,custody,expired,expected_expired,expected_reads):
+ queue,emission,_=setup(tmp_path,custody)
+ queue.register_shared(emission['emission_id'])
+ now=NOW.replace(minute=0)+timedelta(hours=1,minutes=3)
+ old=(now-timedelta(days=8)).isoformat()
+ with queue.connect() as db:
+  db.executemany('INSERT INTO shared_weather_targets VALUES(?,?,?,?,?,?)',[
+   (f'expired-{i}',emission['emission_id'],'unread',old,old,'temperature') for i in range(expired)])
+ calls=[]
+ def read(work,assessed):
+  calls.append(work)
+  assert work['end']!=old
+ result=monitor_shared_weather(queue,now=now,observation_policy_sha256='c'*64,
+  read_observation=read,limit=1,clock_now=lambda:now,guard=lambda:None,prepared_recovery={})
+ assert result['expired']==result['withheld']['expired']==expected_expired
+ assert result['observations_attempted']==len(calls)==expected_reads
+ assert result['withheld'].get('missing_outcome',0)==expected_reads
+
+
+def test_invalid_original_consumes_validation_slot(tmp_path,custody):
+ queue,emission,_=setup(tmp_path,custody)
+ queue.register_shared(emission['emission_id'])
+ now=NOW.replace(minute=0)+timedelta(hours=1,minutes=3)
+ recent=(now-timedelta(minutes=4)).isoformat()
+ with queue.connect() as db:
+  db.execute('INSERT INTO shared_weather_targets VALUES(?,?,?,?,?,?)',
+             ('unqualified','0'*64,'unread',recent,recent,'temperature'))
+ result=monitor_shared_weather(queue,now=now,observation_policy_sha256='c'*64,
+  read_observation=lambda *a:pytest.fail('invalid original spent a label read'),limit=1,
+  clock_now=lambda:now,guard=lambda:None,prepared_recovery={})
+ assert result['withheld']=={'original_or_outcome_unqualified':1}
+ assert result['observations_attempted']==0

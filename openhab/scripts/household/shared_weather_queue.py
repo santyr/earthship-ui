@@ -99,11 +99,16 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
     attempted=completed=0;withheld={}
     def defer(key,reason):
         withheld[reason]=withheld.get(reason,0)+1;queue.defer_shared(scope,key,now,reason)
-    for key,pin,row,target,start,kind in queue.due_shared(scope,now,limit):
+    # Expired targets without a retained label require no original validation
+    # or observation read. Inspect at most 48 rows, even on an expired backlog.
+    validation_slots=limit
+    for key,pin,row,target,start,kind in queue.due_shared(scope,now,48 if limit else 0):
+        if validation_slots==0:break
         guard();work=dict(kind=kind,start=start,end=target)
         observation_pin=observation_key(work,observation_policy_sha256)
         if now>clock(target)+timedelta(days=7) and not (queue.state.root/'weather-outcomes'/(observation_pin+'.marginal.json')).exists():
             defer(key,'expired');continue
+        validation_slots-=1
         try:
             # Validate retained original membership before requesting a label.
             emission,_,_=read_shared_weather_emission(queue.shared_store,pin)

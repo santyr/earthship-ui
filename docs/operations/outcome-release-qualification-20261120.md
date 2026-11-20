@@ -340,3 +340,25 @@ The three private invocations ran consecutively, so they establish restart
 continuity on this queue. Operational hourly drainage remains unobserved.
 Receipts and per-score verification are under `capacity/minimum/packaged-*`
 in the private outcome evidence.
+
+### Expired targets and unused scoring attempts
+
+A source refinement inspects at most 48 due targets per pass. A target whose
+seven-day deadline has passed and whose observation file is absent can be
+classified before original validation. Such rows leave the remaining validation
+and observation slots available for subsequent targets. Original validation
+failures, missing observations inside the acquisition window and late retained
+observations still consume a validation slot. A zero allowance inspects no
+targets. Each examined row passes the existing worker guard.
+
+Two independent private databases reproduced the shared queue input for the
+third packaged pass. Only that pass's 14 score insertions and ten expiry
+deferrals were excluded from each comparison copy. Both readers selected the
+same ordered first 48 due targets. The packaged scorer reproduced all 14
+original scores apart from their new assessment times and dependent digests.
+The revised source produced those same 14 plus ten additional scores.
+Both classified ten targets as expired and made zero new measurement requests.
+Shared scoring took 13.70 and 22.31 seconds respectively. In a second comparison
+with no intervening expirations, both readers produced the same 24 results
+and queue counts. The comparison used retained observations and exercised the
+shared scoring phase only. The 07d9b24 package predates this refinement.
