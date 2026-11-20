@@ -8,6 +8,28 @@ from .state_contracts import validate_household_state
 from .forecast_views import select_bundle_product
 
 
+def pv_window(selected, start, end):
+    """Clip a validated selected array PV product using uniform within-step energy."""
+    slices = []
+    if selected is not None:
+        if (selected['target'], selected['entity_id'], selected['physical_scope'], selected['unit'],
+                selected['temporal_kind']) != ('potential_pv', 'pv_array', 'array_dc', 'kWh', 'interval_total'):
+            raise ValueError('selected array DC interval energy required')
+        for interval in selected['intervals']:
+            a, z = clock(interval['start']), clock(interval['end'])
+            left, right = max(a, start), min(z, end)
+            if left >= right:
+                continue
+            if interval['value'] < 0:
+                raise ValueError('nonnegative selected PV energy required')
+            value = interval['value'] * (right-left).total_seconds() / (z-a).total_seconds()
+            slices.append(dict(start=left.isoformat(), end=right.isoformat(), value=value))
+    # The validated product has contiguous intervals.
+    complete = bool(slices) and clock(slices[0]['start']) == start and clock(slices[-1]['end']) == end
+    supported = fsum(row['value'] for row in slices) if slices else None
+    return slices, supported, complete
+
+
 def calendar_pv_projection(state,*,now,days=10,timezone='America/Denver',distribution):
     if type(days) is not int or not 1<=days<=10 or timezone!='America/Denver':
         raise ValueError('bounded household calendar required')
@@ -25,17 +47,8 @@ def calendar_pv_projection(state,*,now,days=10,timezone='America/Denver',distrib
             date=origin.astimezone(zone).date()+timedelta(days=offset)
             start=datetime.combine(date,time.min,tzinfo=zone).astimezone(origin.tzinfo)
             end=datetime.combine(date+timedelta(days=1),time.min,tzinfo=zone).astimezone(origin.tzinfo)
-            requested=max(start,origin);slices=[]
-            if selected is not None:
-                for interval in selected['intervals']:
-                    a,z=clock(interval['start']),clock(interval['end']);left,right=max(a,requested),min(z,end)
-                    if left>=right:continue
-                    if interval['value']<0:raise ValueError('nonnegative selected PV energy required')
-                    slices.append(dict(start=left.isoformat(),end=right.isoformat(),value=interval['value']*(right-left).total_seconds()/(z-a).total_seconds()))
-            complete=bool(slices) and clock(slices[0]['start'])==requested and clock(slices[-1]['end'])==end
-            # Root/product validation guarantees contiguous original intervals;
-            # clipping never bridges a hole or invents a future zero.
-            supported=fsum(row['value'] for row in slices) if slices else None
+            requested=max(start,origin)
+            slices,supported,complete = pv_window(selected,requested,end)
             rows.append(dict(date=date.isoformat(),day_start=start.isoformat(),day_end=end.isoformat(),day_seconds=int((end-start).total_seconds()),
                 from_at=requested.isoformat(),through_at=end.isoformat(),scope='remaining' if requested>start else 'full_day',
                 status='available' if complete else 'unavailable',reason=None if complete else 'selected_product_unavailable_or_expired' if selected is None else 'incomplete_selected_interval_coverage',

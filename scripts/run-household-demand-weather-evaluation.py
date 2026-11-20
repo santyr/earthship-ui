@@ -25,6 +25,8 @@ def main():
         parser.add_argument('--'+flag,required=True)
     parser.add_argument('--weather-candidate', action='store_true',
         help='also evaluate the weather-conditioned candidate on prospective targets')
+    parser.add_argument('--energy-context', action='store_true',
+        help='include original inverter AC and selected target-window array PV inputs')
     args=parser.parse_args()
     start,end,cutoff=map(clock,(args.start,args.end,args.cutoff))
     if (not start < end <= cutoff or end-start > timedelta(days=21) or
@@ -45,7 +47,7 @@ def main():
         ref=index['origins'].get(key)
         if ref is None: missing.append(key)
         elif ref['score_file_sha256'] is None: unscored.append(key)
-        else:rows.append(read_demand_weather_targets(args.outcomes,args.shared_store,ref,cutoff=args.cutoff,guard=guard))
+        else:rows.append(read_demand_weather_targets(args.outcomes,args.shared_store,ref,cutoff=args.cutoff,guard=guard,energy_context=args.energy_context))
         t+=timedelta(hours=1)
     body=dict(schema='earthship-demand-weather-evaluation/v1',start=args.start,end=args.end,cutoff=args.cutoff,
         original_index_sha256=args.index_sha256,missing_issue_hours=missing,unscored_issue_hours=unscored,
@@ -57,6 +59,8 @@ def main():
         from household.demand_weather_candidate import compare_weather_candidate
         body['schema'] = 'earthship-demand-weather-evaluation/v2'
         body['weather_candidate'] = compare_weather_candidate(rows)
+    if args.energy_context:
+        body['schema'] = 'earthship-demand-weather-evaluation/v3'
     report={**body,'report_id':identity(body)}
     raw=canonical(report)
     if len(raw)>4*1024**2:raise ValueError('bounded demand weather report required')

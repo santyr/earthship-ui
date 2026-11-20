@@ -93,3 +93,43 @@ Only one of three forecast cohorts had sufficient issue-day history for a test
 fold. The weather candidate had higher mean absolute error than both references
 at every evaluated lead. The small held-out sample and incomplete bin coverage
 limit generalization. Retain the selected model.
+
+### Original load and PV context
+
+Add `--energy-context` to retrieve the original inverter AC reading and the
+selected PV forecast for each target hour. The inverter reading retains its
+source identity, meter epoch, evidence digest, observation time, availability
+time and expiry. It must agree with the selected preparation and original score.
+When the original owner withheld a reading, its reason survives in the report.
+
+PV is the forecast of potential array DC energy in kWh. The target window
+uses the same within-step energy allocation as the calendar projection. A
+complete forecast of zero is distinguishable from an unavailable or partially
+covered hour. Only the measured AC outcome enters the demand score.
+
+Full preparation verification reads retained numerical inputs. For long
+windows, run one complete local date per invocation, using the same fixed
+index and cutoff throughout. If a date reaches the elapsed-time bound, split
+it into contiguous whole-hour windows. Resolve the UTC boundaries separately for each
+Denver date, including daylight-saving changes. Preserve every partition's
+missing slots, original issue times and report digest. Chronological evaluation
+across dates must use the combined original rows so the training and held-out
+days can span partitions.
+
+The November 14–19 audit covered all 139 confirmed origins across seven
+partitions. All 556 target hours had complete potential PV coverage. Of these,
+302 contained supported zero potential. Original inverter readings were usable
+at 130 origins. The owner withheld the other nine because the source clocks
+were too far apart. The 488 measured targets with a usable issue-time reading
+all matched its AC meter epoch. Of those, 359 had confirmation by target-window
+start. Independent checks against the exact preparation bytes and PV interval
+totals reproduced these counts. The earlier weather candidate scores also
+reproduced exactly.
+
+All 139 shared snapshots carried the same nine energy, temperature and
+equipment-phase fields. Their operating context contained the bank configuration
+and original snapshot identifier. These snapshots supply no resident behavior
+label. The full-window audit and the November 17 daily attempt reached the
+240-second limit. Two half-day runs completed November 17. The independently
+verified partition manifest is `275356f92beeacf9dac16403f2d1b5d73c929c61e694af9baacf6c0ca170c2bc`
+in `r75/demand-weather-eval/energy-final-audit.json`.

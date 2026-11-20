@@ -33,7 +33,29 @@ def _target_weather(state, confirmed, start, end):
         daylight=point['isDay'], profile=point.get('forecastProfile','extended'), status='original_point')
 
 
-def read_demand_weather_targets(outcomes, shared_store, index_row, *, cutoff, guard):
+def _issued_load_context(store, bundle, source):
+    from .forecast_originals import read_original
+    from .weather_originals import retained_input_reads
+    with retained_input_reads():
+        original = read_original(store, bundle)
+    if original['preparation_id'] != source['preparation_id']:
+        raise ValueError('original demand preparation required')
+    initial = original['energy']['storage_initial_conditions']
+    value = initial['current_load_w'] if initial['current_load_reason'] is None else None
+    reading = original['energy_snapshot']['domains']['energy']['estimated_load_w']
+    ref = reading['evidence']
+    if any(r['current_load_w'] != value for r in source['origin']['by_horizon'].values()):
+        raise ValueError('selected original inverter load differs from outcome origin')
+    if value is not None and (value != reading['value'] or reading['unit'] != 'W' or ref is None or
+            ref['quality'] != 'qualified' or ref['source_identity'] != 'Inverter_AC_Evidence_JSON:inverter.ac_output_w' or
+            not clock(ref['observed_at']) <= clock(ref['available_at']) <= clock(bundle['origin']) < clock(ref['valid_until'])):
+        raise ValueError('original inverter load evidence and issue clocks required')
+    return dict(inverter_ac_w=value, reason=initial['current_load_reason'],
+        evidence=None if ref is None else {k:ref[k] for k in
+            ('source_identity', 'source_epoch', 'digest', 'observed_at', 'available_at', 'valid_until')})
+
+
+def read_demand_weather_targets(outcomes, shared_store, index_row, *, cutoff, guard, energy_context=False):
     """Read one immutable indexed score and its confirmed root for all four leads."""
     score = read_score(outcomes,index_row)
     source = score['inputs']['forecast_origin']
@@ -43,6 +65,13 @@ def read_demand_weather_targets(outcomes, shared_store, index_row, *, cutoff, gu
     confirmed = clock(marker['confirmed_at'])
     if assessed > clock(cutoff) or confirmed > assessed:
         raise ValueError('mature original shared demand assessment required')
+    if energy_context:
+        from .forecast_views import select_bundle_product
+        from .state_calendar_pv import pv_window
+        issued_load = _issued_load_context(shared_store, state['forecast'], source)
+        guard()
+        pv = select_bundle_product(state['forecast'], target='potential_pv', now=marker['confirmed_at'],
+                                   applicability=state['applicability'])
     rows = []
     for lead in (1,6,12,24):
         guard()
@@ -56,6 +85,16 @@ def read_demand_weather_targets(outcomes, shared_store, index_row, *, cutoff, gu
             confirmed_by_window_start=confirmed<=start,
             weather=_target_weather(state,confirmed,start,end),
             ac_stream_epochs=[],actual_known_ac_kwh=None,selected_prediction_kwh=None,error_kwh=None)
+        if energy_context:
+            _, kwh, complete = pv_window(pv, start, end)
+            row['as_issued_energy'] = dict(
+                input_snapshot_id=source['input_snapshot_id'], preparation_id=source['preparation_id'],
+                pv_product_id=None if pv is None else pv['product_id'],
+                pv_available_at=None if pv is None else pv['available_at'],
+                pv_valid_until=None if pv is None else pv['valid_until'],
+                array_dc_potential_kwh=kwh if complete else None,
+                pv_status='available' if complete else 'unavailable' if pv is None else 'incomplete_window',
+                pv_distribution='uniform_within_native_step')
         if load['status']=='scored':
             if assessed < end+timedelta(minutes=5):
                 raise ValueError('original shared load result is not mature')
@@ -79,6 +118,9 @@ def read_demand_weather_targets(outcomes, shared_store, index_row, *, cutoff, gu
         confirmation_id=marker['confirmation_id'],confirmed_at=marker['confirmed_at'],
         issued_at=index_row['issued_at'],assessed_at=score['inputs']['assessed_at'],rows=rows,
         behavior='unknown',action_effect_qualified=False,automatic_actuation=False)
+    if energy_context:
+        report['schema'] = 'earthship-as-issued-demand-weather-targets/v2'
+        report['original_load'] = issued_load
     return {**report,'report_id':identity(report)}
 
 

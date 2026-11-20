@@ -43,6 +43,16 @@ def test_read_confirmed_original_retains_partial_support_and_refuses_wrong_root(
     assert sum(r['scored_count'] for r in groups)==1
     assert all(r['bias_kwh'] is None for r in groups if not r['scored_count'])
     assert groups[0]['bias_kwh']==first['error_kwh']
+    enriched = read_demand_weather_targets(outcomes,energy_case.c.store,row,energy_context=True,**kw)
+    assert enriched['original_load']['inverter_ac_w'] == source['origin']['by_horizon']['1']['current_load_w']
+    assert enriched['original_load']['evidence']['observed_at']
+    for target in enriched['rows']:
+        context = target['as_issued_energy']
+        if context['pv_status'] == 'available':
+            assert context['pv_product_id'] and context['array_dc_potential_kwh'] >= 0
+        else:
+            assert context['array_dc_potential_kwh'] is None
+    assert enriched['rows'][0]['actual_known_ac_kwh'] == first['actual_known_ac_kwh']
     with pytest.raises(ValueError,match='origin'):
         read_demand_weather_targets(outcomes,energy_case.c.store,{**row,'state_id':'a'*64},**kw)
 
@@ -94,3 +104,32 @@ def test_weather_candidate_fits_only_confirmed_prior_days_with_mature_labels():
     assert compare_weather_candidate(cases)['cohorts'][0]['folds'] == []
     with pytest.raises(ValueError, match='unique covered target'):
         compare_weather_candidate([*cases, cases[0]])
+
+
+def test_original_inverter_feature_refuses_mismatched_reading_and_expiry(monkeypatch):
+    from household.demand_weather_evaluation import _issued_load_context
+    from household import forecast_originals
+    at = clock('2026-11-15T12:00:00Z')
+    ref = dict(source_identity='Inverter_AC_Evidence_JSON:inverter.ac_output_w', quality='qualified', source_epoch='m1', digest='receipt', observed_at=at.isoformat(),
+               available_at=at.isoformat(), valid_until=(at+timedelta(minutes=2)).isoformat())
+    reading = dict(value=400, unit='W', evidence=ref)
+    initial = dict(current_load_w=400, current_load_reason=None)
+    original = dict(preparation_id='p', energy={'storage_initial_conditions':initial},
+                    energy_snapshot={'domains':{'energy':{'estimated_load_w':reading}}})
+    source = dict(preparation_id='p', origin={'by_horizon':{'1':{'current_load_w':400}}})
+    monkeypatch.setattr(forecast_originals,'read_original',lambda *args:original)
+    def check():
+        return _issued_load_context(None, {'origin':at.isoformat()}, source)
+    assert check()['inverter_ac_w'] == 400
+    reading['value'] = 0
+    with pytest.raises(ValueError,match='issue clocks'):
+        check()
+    reading['value'] = 400
+    ref['valid_until'] = at.isoformat()
+    with pytest.raises(ValueError,match='issue clocks'):
+        check()
+    initial['current_load_reason'] = 'source_skew'
+    with pytest.raises(ValueError,match='outcome origin'):
+        check()
+    source['origin']['by_horizon']['1']['current_load_w'] = None
+    assert check()['inverter_ac_w'] is None and check()['reason'] == 'source_skew'

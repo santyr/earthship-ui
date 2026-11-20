@@ -82,3 +82,21 @@ def test_different_energy_semantics_cannot_borrow_pv_distribution(field,value):
     state['forecast']=seal_bundle({**{k:v for k,v in b.items() if k not in ('schema','bundle_id')},'products':[p]})
     state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
     with pytest.raises(ValueError,match='array DC interval'):project(state)
+
+
+def test_target_hour_spanning_two_native_totals_keeps_partial_and_zero_distinct():
+    from household.state_calendar_pv import pv_window
+    issue = datetime(2026, 11, 1, 7, tzinfo=timezone.utc)
+    def interval(offset, value):
+        return dict(start=(issue+timedelta(hours=offset)).isoformat(),
+                    end=(issue+timedelta(hours=offset+1)).isoformat(), value=value)
+    product = dict(target='potential_pv', entity_id='pv_array', physical_scope='array_dc',
+                   unit='kWh', temporal_kind='interval_total', intervals=[interval(0, 0), interval(1, 8)])
+    across = issue+timedelta(minutes=45)
+    slices, energy, complete = pv_window(product, across, across+timedelta(hours=1))
+    assert complete and energy == 6 and len(slices) == 2
+    assert pv_window(product, issue, issue+timedelta(hours=1))[1:] == (0, True)
+    assert pv_window(product, issue-timedelta(minutes=30), issue+timedelta(minutes=30))[1:] == (0, False)
+    assert pv_window(None, issue, issue+timedelta(hours=1)) == ([], None, False)
+    with pytest.raises(ValueError, match='array DC'):
+        pv_window({**product, 'physical_scope':'inverter_ac'}, issue, across)
