@@ -105,6 +105,8 @@ export function selectForecastProduct(state,{product,scenarioId,start,end,nowMs=
  const matches=b.products.filter(p=>p.target===product);
  if(matches.length!==1)return null;
  const p=matches[0];
+ if(product==='reported_soc' && (p.entity_id!=='battery_bank' || p.physical_scope!=='nominal_storage' ||
+    p.unit!=='percent' || p.temporal_kind!=='point'))return null;
  if(p.quality==='unavailable'||Date.parse(p.available_at)>nowMs||Date.parse(p.valid_until)<=nowMs)return null;
  if(p.temporal_kind!=='point'&&((start&&!p.intervals.some(r=>Date.parse(r.start)===Date.parse(start)))||(end&&!p.intervals.some(r=>Date.parse(r.end)===Date.parse(end)))))return null;
  if(start&&Date.parse(start)<Date.parse(p.origin)||end&&Date.parse(end)>Date.parse(p.horizon_end))return null;

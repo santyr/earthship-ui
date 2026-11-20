@@ -40,13 +40,29 @@ def remaining_local_day_intervals(intervals,*,origin,timezone,distribution):
         selected.append({'start':a.isoformat(),'end':end.isoformat(),'value':row['value']*(end-a).total_seconds()/(b-a).total_seconds()})
     return selected
 
+def select_bundle_product(bundle, *, target, now):
+    """Read one available semantic product from the retained forecast issue."""
+    at = clock(now)
+    if not bundle or not bundle['products']:
+        return None
+    if not clock(bundle['available_at']) <= at < clock(bundle['valid_until']):
+        return None
+    matches = [p for p in bundle['products'] if p['target'] == target]
+    if len(matches) != 1:
+        return None
+    product = matches[0]
+    if target == 'reported_soc' and (
+        product['entity_id'], product['physical_scope'], product['unit'], product['temporal_kind']
+    ) != ('battery_bank', 'nominal_storage', 'percent', 'point'):
+        return None
+    if product['quality'] == 'unavailable' or not clock(product['available_at']) <= at < clock(product['valid_until']):
+        return None
+    return product
+
+
 def select_state_product(state,*,target,now):
-    """Backend read projection with the same applicability/expiry as the UI."""
+    """Backend read projection with state applicability and original source clocks."""
     from .state_contracts import validate_household_state
-    s=validate_household_state(state,now=now);b=s['forecast']
+    s=validate_household_state(state,now=now)
     if s['applicability'].get('products',{}).get(target,{}).get('available') is False:return None
-    if b is None or clock(now)>=clock(b['valid_until']):return None
-    products=[p for p in b['products'] if p['target']==target]
-    if len(products)!=1:return None
-    p=products[0]
-    return p if p['quality']!='unavailable' and clock(now)<clock(p['valid_until']) else None
+    return select_bundle_product(s['forecast'], target=target, now=now)

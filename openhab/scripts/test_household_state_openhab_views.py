@@ -154,3 +154,24 @@ def test_no_new_owner_permissions(tmp_path,monkeypatch):
     assert calls==before
     assert calls==[('GET','/items/'+ITEM),('GET','/links'),
         ('PUT','/items/'+ITEM+'/state'),('GET','/items/'+ITEM+'/state')]
+
+
+def test_storage_only_visible_from_its_own_availability_until_expiry():
+    from household.codec import identity
+    from household.forecast_contracts import seal_bundle, seal_product
+    state = forecast_state()
+    bundle = state['forecast']
+    available = '2026-10-31T12:01:00+00:00'
+    products = list(bundle['products'])
+    i = next(i for i, p in enumerate(products) if p['target'] == 'reported_soc')
+    products[i] = seal_product({**{k:v for k,v in products[i].items() if k not in ('schema','product_id')},
+                                'available_at': available})
+    state['forecast'] = seal_bundle({**{k:v for k,v in bundle.items() if k not in ('schema','bundle_id')},
+                                     'products': products})
+    state['advisories'] = None
+    state['state_id'] = identity({k:v for k,v in state.items() if k != 'state_id'})
+    for version in (1, 2):
+        for now, expected in ((state['published_at'], False), (available, True), (products[i]['valid_until'], False)):
+            projection = openhab_projection(state, now=now, version=version)
+            assert projection['storage_available'] is expected
+            assert (projection['minimum_soc_pct'] is not None) is expected

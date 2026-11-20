@@ -30,3 +30,15 @@ it('withdraws inapplicable storage while retaining its immutable issued values',
  const state={forecast:{valid_until:product.valid_until,products:[product]},applicability:{products:{reported_soc:{available:false,reason:'bank_configuration_changed'}}}};
  expect(selectForecastProduct(state,{product:'reported_soc',nowMs})).toBeNull();expect(product.intervals[0].value).toBe(90);
 });
+
+it('selects only nominal bank percentage for the storage outlook',()=>{
+ const state=JSON.parse(readFileSync(new URL('./fixtures/shared-state-full-forecast.json',import.meta.url),'utf8'));
+ const query={product:'reported_soc',nowMs};
+ const storage=state.forecast.products.find(p=>p.target===query.product);
+ expect(selectForecastProduct(state,query)?.product_id).toBe(storage.product_id);
+ for(const [key,value] of Object.entries({entity_id:'other_bank',physical_scope:'meter',unit:'Wh',temporal_kind:'interval_total'})){
+   const changed=structuredClone(state);
+   changed.forecast.products.find(p=>p.target===query.product)[key]=value;
+   expect(selectForecastProduct(changed,query)).toBeNull();
+ }
+});

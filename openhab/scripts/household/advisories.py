@@ -1,6 +1,7 @@
 """Human-only arbitration with current-alarm precedence and bounded hysteresis."""
 from datetime import timedelta
 from math import isfinite
+from .forecast_views import select_bundle_product
 from .state_fields import clock
 from .codec import identity,canonical,loads
 MANDATORY_CONSTRAINTS={'protected_loads','manual_overrides','commissioning','safety_inputs','policy'}
@@ -14,8 +15,10 @@ def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,is
             if type(value) not in (int,float) or not isfinite(value) or not 0<=value<=100:raise ValueError('bounded forecast SoC required')
             if minimum is None or value<minimum['soc_pct']:minimum=p
             if crossing is None and value<=10:crossing=p['at']
-    status='unavailable';reason='forecast_expired' if not valid else 'reserve_policy_unset'
+    status = 'unavailable'
+    reason = 'storage_forecast_unavailable' if valid else 'forecast_expired'
     if minimum is not None:
+        reason = 'reserve_policy_unset'
         if crossing is not None:status='cutoff_risk';reason='projected_cutoff'
         elif type(policy.get('reserve_soc_pct')) in (int,float) and 10<policy['reserve_soc_pct']<=100:
             status='conserve' if minimum['soc_pct']<policy['reserve_soc_pct'] else 'plan_ahead' if type(policy.get('plan_ahead_soc_pct')) in (int,float) and minimum['soc_pct']<=policy['plan_ahead_soc_pct'] else 'on_track';reason='reserve_narrow' if status in ('conserve','plan_ahead') else 'reserve_supported'
@@ -66,7 +69,7 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
             if selected is not None:break
         if selected is None:reasons.append('no_feasible_or_preferred_scenario')
         else:suggestions=loads(canonical({'suggestions':selected.get('suggestions',[])}))['suggestions']
-    storage=next((p for p in forecast_bundle['products'] if p['target']=='reported_soc'),None)
+    storage=select_bundle_product(forecast_bundle, target='reported_soc', now=now)
     bank=snapshot.get('operating_context',{}).get('bank_configuration',{})
     if storage is not None and bank.get('status')=='declared' and (storage['uncertainty']['assumptions'].get('bank_epoch_id')!=bank['epoch_id'] or storage['uncertainty']['assumptions'].get('nominal_bank_kwh')!=bank['nominal_bank_kwh']):
         storage=None;selected=None;suggestions=[];reasons.append('bank_configuration_changed_or_unbound')
