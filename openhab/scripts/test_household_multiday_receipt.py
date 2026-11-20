@@ -73,6 +73,23 @@ def test_same_state_receipt_preserves_full_originals_and_old_clocks():
     assert 'openhab/scripts/household/multiday_receipt.py' in runtime_manifest()
 
 
+def test_new_receipts_remember_owner_cutoff_after_recovery():
+    state,source=case(initial=15.,pv=[0.]*12+[3.]*60)
+    at=clock(state['published_at'])
+    opts=dict(state=state,load_source=source,clock=lambda:at,forecast_snapshot=state['snapshot'])
+    issued=prepare(**opts)
+    assert issued['inputs']['cutoff_soc_pct']==issued['candidate']['cutoff_soc_pct']==10.
+    storage=issued['candidate']['storage']
+    first=next(row['at'] for row in storage['trajectory'] if row['nominal_soc_pct']<=10.)
+    for horizon in issued['candidate']['horizons'].values():
+        assert horizon['first_cutoff_at']==first and horizon['final_soc_pct']>10.
+    assert replay(issued)==issued
+    unspecified=prepare(**opts,cutoff_soc_pct=None)
+    assert unspecified['candidate']['storage']==storage
+    assert all(h['first_cutoff_at'] is None for h in unspecified['candidate']['horizons'].values())
+    assert replay(unspecified)==unspecified
+
+
 @pytest.mark.parametrize('damage',['candidate','load','state','runtime','completion','issued','availability'])
 def test_resealed_changes_cannot_change_original_computation_or_authority(damage):
     value=receipt()
@@ -141,6 +158,7 @@ def test_cycle_adapter_uses_exact_original_plan_profile_and_shared_parents():
     state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
     at=clock(state['published_at']);value=prepare_from_cycle(state=state,plan=plan,profiled=profile,clock=lambda:at)
     assert value['inputs']['load_source']==source and value['candidate']['near_term_parity_verified']
+    assert value['inputs']['cutoff_soc_pct']==10.
     changed=deepcopy(profile);changed['inputs']['load_source']['artifact']['profile']['model_sha256']='f'*64
     changed['receipt_sha256']=identity({k:v for k,v in changed.items() if k!='receipt_sha256'})
     with pytest.raises(ValueError,match='shared cycle parents'):

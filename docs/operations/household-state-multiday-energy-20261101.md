@@ -107,3 +107,37 @@ support. There is no qualified taper/completion model to carry forward; the
 software fixtures demonstrate nominal state continuity and explicit absence of
 that effect, not physical taper accuracy. These checks do not finish the full
 shared-state plan or establish winter autonomy.
+
+## November 20 dated outcome evaluation
+
+The 06:32 UTC index held 216 prospective candidate forecasts from 17 Denver
+issue dates and 20 cohorts. All 216 cold candidate replays matched the dated
+originals. Reassessing their original observations with the corrected meter
+lookup recovered eligible AC load scores while preserving every battery score.
+Independent verification recalculated covered-hour load errors from native
+packets and checked the trajectory summaries. The index, per-cohort results,
+status transitions and excluded observations are in
+`artifacts/multiday-meter-scoring-20261120.local/verified-complete.json`.
+
+| Lead | Scored load hours | Load MAE, kWh | Scored SoC endpoints | SoC MAE, percentage points | Hold-initial-SoC MAE, points |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 h | 0 | — | 215 | 0.480 | 1.377 |
+| 6 h | 207 | 0.0425 | 211 | 0.959 | 7.237 |
+| 12 h | 204 | 0.0457 | 207 | 1.134 | 10.232 |
+| 24 h | 199 | 0.0529 | 202 | 1.487 | 1.188 |
+| 48 h | 174 | 0.0564 | 176 | 1.674 | 1.568 |
+| 72 h | 153 | 0.0605 | 155 | 1.620 | 1.555 |
+
+Load measures the covered part of the hour ending at each lead. The first
+hour began before candidate availability. Origins overlap, and summary means
+describe this index. Holding initial SoC had lower mean absolute error at
+24, 48 and 72 hours. No modeled trajectory fell to 10%, and every scored
+24/48/72-hour measured endpoint was above 10%. The observations cannot
+establish missed-crossing or false-warning rates between those endpoints.
+Long-horizon SoC promotion remains unsupported.
+
+All original receipts left their cutoff argument unspecified. New receipt
+preparation now records the owner-reported 10% inverter cutoff as the
+comparison threshold. The original cutoff argument remains authoritative
+during replay. The change leaves the storage integrator's nominal-energy
+and unmet-demand assumptions intact. It has been verified in source only.
