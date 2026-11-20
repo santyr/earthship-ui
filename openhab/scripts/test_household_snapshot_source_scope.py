@@ -34,6 +34,11 @@ def test_missing_consumed_source_and_oversized_closure_refuse(tmp_path):
     put(tmp_path,'entry.py','import household.m0\n')
     for i in range(128):put(tmp_path,f'household/m{i}.py',f'import household.m{i+1}\n' if i<127 else '')
     with pytest.raises(ValueError,match='bounded'):_household_source_paths(['entry.py'],scripts=tmp_path)
+    assert len(_household_source_paths(['entry.py'],scripts=tmp_path,max_sources=130))==130
+    with pytest.raises(ValueError,match='bounded'):
+        _household_source_paths(['entry.py'],scripts=tmp_path,max_sources=129)
+    with pytest.raises(ValueError,match='bounded'):
+        _household_source_paths(['entry.py'],scripts=tmp_path,max_sources=161)
 
 
 def test_source_symlink_is_refused(tmp_path):

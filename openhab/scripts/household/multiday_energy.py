@@ -97,7 +97,7 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
             soc['uncertainty']['assumptions'].get('nominal_bank_kwh')!=bank['nominal_usable_kwh'] or
             soc['uncertainty']['assumptions'].get('bank_epoch_id')!=bank['epoch_id']):
         raise ValueError('selected bank configuration differs')
-    if any(clock(row['effective_from'])>origin or row['effective_until'] is not None and clock(row['effective_until'])<=end for row in [bank,topology]):
+    if any(clock(row['effective_from'])>origin or row['effective_until'] is not None and clock(row['effective_until'])<end for row in [bank,topology]):
         return finish('configuration_does_not_cover_requested_horizon')
     result['configuration_id']=config['configuration_sha256']
     if soc['initial_value'] is None:return finish('selected_initial_soc_unavailable')

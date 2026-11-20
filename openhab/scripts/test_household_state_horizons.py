@@ -74,8 +74,9 @@ def test_24h_cannot_claim_72h():
 def test_missing_future_not_zero_pv():
     state,source=case();pv=state['forecast']['products'][0]
     pv['intervals'].pop(30)
-    # A resealed discontinuity is invalid, not a zero-energy future hour.
-    with pytest.raises(ValueError):evaluate(state,source)
+    # Reject the gap even when the caller attempts to issue a fresh product ID.
+    with pytest.raises(ValueError, match='contiguous explicit intervals required'):
+        seal_product({k:v for k,v in pv.items() if k not in ('schema','product_id')})
 
 
 def test_later_storm_after_partial_recharge():
@@ -208,6 +209,23 @@ def test_multiday_configuration_and_profile_support_are_bound_to_originals(damag
         elif damage=='profile_source':source['profile']['model_sha256']='a'*64
         else:configuration['created_at']=(ORIGIN+timedelta(seconds=10)).isoformat();configuration['configuration_sha256']=identity({k:v for k,v in configuration.items() if k!='configuration_sha256'})
         with pytest.raises(ValueError):evaluate(state,source)
+
+
+@pytest.mark.parametrize(('offset_seconds','expected'), [(0,'conditional'),(-1,'unavailable')])
+def test_topology_covers_every_integrated_interval(offset_seconds,expected):
+    from hashlib import sha256
+    state,source=case()
+    config=source['configuration']
+    topology=config['load_topology_source']
+    declaration=json.loads(topology['raw'])
+    declaration['topology']['effective_until']=(ORIGIN+timedelta(hours=72,seconds=offset_seconds)).isoformat()
+    topology['raw']=json.dumps(declaration)
+    topology['sha256']=sha256(topology['raw'].encode()).hexdigest()
+    config['configuration_sha256']=identity({k:v for k,v in config.items() if k!='configuration_sha256'})
+    result=evaluate(state,source)
+    assert result['status']==expected
+    if expected=='unavailable':
+        assert result['reason']=='configuration_does_not_cover_requested_horizon'
 
 
 def test_original_configuration_collected_before_issue_keeps_its_actual_clocks():
