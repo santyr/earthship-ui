@@ -136,3 +136,29 @@ private database took 43.05 and 47.41 seconds. They recovered 18 and 15
 receipts respectively, with zero invalid and 48 observation attempts per
 cycle. The second callback produced eight shared scores. No live observation
 requests, index writes to production, or service selection occurred.
+
+## Full worker and frozen release
+
+Signed commit d1941227ba6be72841a180d63bf516cc450f669c on local branch
+`outcome-v3-reader-20261120` derives from the selected 8c1e5ff release.
+All 2,880 Git archive files match the private candidate. The staged manifest
+SHA-256 is 34ff5b4ab31181508f6bc1eba45cdedcaf897d97be176d7e7a714ff6eab6d086.
+
+The complete monitor CLI ran with its production observation readers and
+read-only archive against a private 1.84 GB shadow copy, including consistent
+backups of five SQLite files. The first trial completed in 65.55 seconds.
+Two subsequent invocations of the frozen release used the same private
+snapshot and finished in 66.39 and 65.75 seconds. They registered 18 and 15
+receipts, with zero invalid receipts, and used 48 observation attempts each.
+The first had no due shared observations. The second scored eight, increasing
+the private index from 1,670 to 1,678 scores. Outer and nested report identities
+verified on all three runs. These timings include worker startup and actual
+reads, and exclude private snapshot creation. Each worker retained its 90-second
+internal deadline and a 120-second outer timeout within the audit job.
+
+The outcome-only drop-in, exact prior bytes and a rehearsed rollback are staged
+in `artifacts/shared-weather-outcome-v3-20261120.local`. Read-only systemd
+preflight observed the incumbent selected, the worker idle and the timer
+active. Forward, reverse, failed-reload restoration and busy-owner refusal
+passed with a simulated unit. Operational selection and natural backlog
+measurements are pending.
