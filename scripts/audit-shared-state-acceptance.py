@@ -24,8 +24,13 @@ def audit(root):
         tasks.append(dict(id=match[1],heading=header[1],line=text[:header.start()].count('\n')+1,named_python_tests=names,named_python_files=files,
             checklist=[s.strip() for s in body.splitlines() if s.startswith('- [ ]')]))
     if [t['id'] for t in tasks]!=['S'+str(i).zfill(2) for i in range(23)]:raise ValueError('complete original S00-S22 scope required')
-    paths=sorted({p for folder in ('openhab/scripts','scripts','tests') for p in (root/folder).rglob('test*.py') if p.is_file()})
-    if len(paths)>1000:raise ValueError('test-source inventory bound exhausted')
+    paths=[]
+    for folder in ('openhab/scripts','scripts','tests'):
+        for path in (root/folder).rglob('test*.py'):
+            if path.is_file():
+                if len(paths)>=1280:raise ValueError('test-source inventory bound exhausted')
+                paths.append(path)
+    paths.sort()
     files=[];definitions={};issues=[];total=0
     for p in paths:
         if p.resolve()!=p:raise ValueError('literal test source required')
