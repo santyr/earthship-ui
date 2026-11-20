@@ -17,6 +17,10 @@ def _preparation_failure(error,phase):
         'original common thermal source opportunity expired':'thermal_source_opportunity_expired',
         'original thermal execution sources changed':'thermal_execution_sources_changed',
         'original thermal numerical preparation unavailable':'thermal_node_unavailable',
+        'selected independent future PV support unavailable':'extended_pv_support_unavailable',
+        'original selected extended geometry and PV owner required':'extended_pv_geometry_or_owner_unavailable',
+        'original extended source hour unavailable':'extended_pv_weather_hour_unavailable',
+        'complete original extended local day unavailable':'extended_pv_complete_day_unavailable',
     }
     frames=[];trace=error.__traceback__
     while trace is not None:
@@ -188,6 +192,7 @@ class ForecastIntakePreparation:
         self._checkpoint=None;self._physical_state_id=None;self._store=None;self._maximum=None
         self.recovered_preparation=False;self._thermal_owner=None
         self.thermal_failure=None
+        self.extended_pv_failure=None
         self._candidate_state=None;self._advice_context=None;self._advice_forecast_snapshot=None
 
     def capture(self,item,**arguments):
@@ -342,6 +347,7 @@ class ForecastIntakePreparation:
         frozen,reference,weather=self._capture
         if qualified.frozen.content!=frozen.content or qualified.reference!=reference:
             raise ValueError('same captured and qualified forecast intake required')
+        self.extended_pv_failure=None
         qualified.verify()
         if read_forecast_inputs(qualified._store,reference).content!=frozen.content:raise ValueError('original retained inputs changed')
         data=frozen.to_dict();origin=clock(data['native_forecast']['origin'])
@@ -439,7 +445,8 @@ class ForecastIntakePreparation:
                     weather_view=weather_prepared['weather'],energy=energy,owner=component,store=self._extended_store,
                     shared_store=qualified._store,reserve=self._extended_reserve,clock_now=self.clock,guard=common.verify)
                 self._bind_extension(extension)
-            except (OSError,ValueError,ArithmeticError,KeyError,TypeError):
+            except (OSError,ValueError,ArithmeticError,KeyError,TypeError) as error:
+                self.extended_pv_failure=_preparation_failure(error,'extended_pv_preparation')
                 common.verify()
                 if component is not None:component.verify()
                 if weather_owner is not None:weather_owner.verify()
@@ -1234,4 +1241,6 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                     failure=_preparation_failure(error,failure_phase),forecast_published=None if publication_attempted else False)
         if getattr(preparation,'thermal_failure',None) is not None:
             result['independent_forecast_preparation']['thermal_failure']=preparation.thermal_failure
+        if getattr(preparation,'extended_pv_failure',None) is not None:
+            result['independent_forecast_preparation']['extended_pv_failure']=preparation.extended_pv_failure
     return result

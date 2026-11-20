@@ -122,6 +122,12 @@ def test_extended_originals_preserve_actual_near_term_kernels_and_archive_edges(
     assert original['schema']=='earthship-independent-forecast-preparation/v4'
     assert original['projection_contract']==THERMAL_FORCING_PROJECTION
     assert original['extended_pv_status']==dict(available=False,reason='selected_independent_extended_pv_unavailable')
+    diagnostic=result['independent_forecast_preparation']['extended_pv_failure']
+    assert diagnostic['phase']=='extended_pv_preparation'
+    assert diagnostic['code']=='extended_pv_support_unavailable'
+    assert 1<=len(diagnostic['frames'])<=4
+    assert diagnostic['frames'][-1]['module']=='source_handoff_worker.py'
+    assert 'extended_pv_failure' not in original and 'extended_pv_failure' not in state['forecast']['component_status']
     assert originals[0][0].to_dict()['schema']=='earthship-frozen-forecast-intake/v3'
     assert all(state['forecast']['component_status'][key]['available'] for key in ('pv','load','storage'))
     assert replay_original(original,originals[0][0],store=c.store)['numerical_values_identical']
