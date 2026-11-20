@@ -115,3 +115,18 @@ def test_shared_cli_routes_only_current_owner(tmp_path,monkeypatch,capsys):
     assert owner.main(args)==0 and seen[0]['shared_state_store']==tmp_path/'shared'
     assert owner.main(args+['--worker-script',str(tmp_path/'old.py')])==1
     assert len(seen)==1 and 'validation_refused' in capsys.readouterr().out
+
+
+def test_confirmation_arriving_during_scan_is_deferred_to_next_snapshot(case):
+    from household.shared_thermal_schedule import _candidate
+    from household.state_confirmation import BUCKET
+    import json
+    _,_,state=published(case)
+    store=case[1].store
+    marker=json.loads((store/BUCKET/(state['state_id']+'.json')).read_bytes())
+    confirmed=clock(marker['confirmed_at'])
+    cutoff=confirmed-timedelta(milliseconds=1)
+    assert _candidate(store,set(),cutoff,lambda:None,lambda:confirmed) is None
+    with pytest.raises(ValueError,match='future'):
+        _candidate(store,set(),cutoff,lambda:None,lambda:cutoff)
+    assert _candidate(store,set(),confirmed,lambda:None,lambda:confirmed)==state['state_id']
