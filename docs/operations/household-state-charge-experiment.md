@@ -95,3 +95,32 @@ post-100% terminal-energy targets, independent charge/discharge/storm episodes,
 identifiable acceptance candidates and full common-feature/serving integration.
 Completion ETA stays unknown. Neither Float nor terminal charge energy becomes
 extra recoverable capacity or an automatic battery reset.
+
+### Selected overnight reserve in November
+
+For the six Denver nights beginning November 13–18, the evaluation chose the
+last confirmed issue from the fixed shared hourly index before each 20:00
+window. The window ended at 11:00 the next day. All six selected storage
+products covered the window and matched the BMS stream epoch, physical bank and
+nominal capacity. The existing read-only whole-night collector retrieved atomic
+BMS receipts and retained its original coverage and sequence checks.
+
+At all 90 forecast timestamps there was qualified meter evidence. For each
+night, the minimum among the 15 matched meter readings equaled the lowest SoC
+across the qualified observation intervals. BMS coverage ranged from 99.977%
+to 99.990%. Every selected forecast overstated the observed minimum. Mean
+overstatement was 1.446 percentage points and the largest was 2.788 points.
+Holding initial SoC constant would have overstated the minimum by an average
+of 12.333 points. Five of six final matched meter readings were above their
+overnight minimum. Endpoint scoring alone would miss those dips.
+
+The lowest observed values were 83–84%. These six windows provide no
+low-reserve or first-cutoff timing qualification. Forecasts have an hourly
+point grid and the BMS observations contain short gaps. Errors describe the
+recorded points and qualified intervals.
+
+Use `scripts/score-household-storage-night.py` with the shared store, indexed
+outcomes directory and pinned compressed night packet. The six read-only
+acquisitions, original confirmation markers, file hashes, reports and separate
+point-matching check are under
+`artifacts/shared-state-handoff-20261120.local/r75/storage-trough/`.
