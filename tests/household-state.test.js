@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {webcrypto} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {parseHouseholdState,selectForecastProduct,selectHouseholdDomain} from '../src/lib/household/state.js';
 const raw=readFileSync(new URL('./fixtures/shared-state.json',import.meta.url),'utf8');
 const nowMs=Date.parse('2026-10-31T12:01:00Z');
@@ -41,4 +41,41 @@ it('selects only nominal bank percentage for the storage outlook',()=>{
    changed.forecast.products.find(p=>p.target===query.product)[key]=value;
    expect(selectForecastProduct(changed,query)).toBeNull();
  }
+});
+
+// Recompute each affected wire identity so the reader reaches product validation.
+function singlePvState(change) {
+ const state=JSON.parse(readFileSync(new URL('./fixtures/shared-state-full-forecast.json',import.meta.url),'utf8'));
+ function identify(value,key) {
+   const body={...value};delete body[key];
+   value[key]=createHash('sha256').update(JSON.stringify(body)).digest('hex');
+ }
+ identify(state.snapshot,'snapshot_id');
+ const bundle=state.forecast, pv=bundle.products.find(p=>p.target==='potential_pv');
+ bundle.products=[pv];bundle.input_snapshot_id=pv.input_snapshot_id=state.snapshot.snapshot_id;
+ state.applicability.current_snapshot_id=state.applicability.forecast_input_snapshot_id=state.snapshot.snapshot_id;
+ state.advisories=null;
+ change(pv);
+ identify(pv,'product_id');identify(bundle,'bundle_id');identify(state,'state_id');
+ return JSON.stringify(state);
+}
+it('accepts a partial original grid and equivalent time offsets at an interval boundary',async()=>{
+ const wire=singlePvState(p=>{
+   p.intervals.pop();
+   p.intervals[1].start='2026-10-31T07:00:00-06:00';
+ });
+ expect(await parseHouseholdState(wire,{nowMs})).not.toBeNull();
+});
+it.each([
+ ['missing interval', p=>p.intervals.splice(1,1)],
+ ['overlap', p=>{p.intervals[1].start=p.origin;}],
+ ['submillisecond gap', p=>{p.intervals[1].start='2026-10-31T13:00:00.000001Z';}],
+ ['past horizon', p=>{p.horizon_end=p.intervals[2].end;}],
+ ['before origin', p=>{p.intervals[0].start='2026-10-31T11:59:59Z';}],
+ ['invalid availability', p=>{p.available_at='missing';}],
+ ['reversed issue clocks', p=>{p.computed_at=p.valid_until;}],
+ ['unknown quality', p=>{p.quality='unknown';}],
+ ['missing withdrawal reason', p=>{p.quality='unavailable';}],
+])('rejects an identified product with %s',async(_name,change)=>{
+ expect(await parseHouseholdState(singlePvState(change),{nowMs})).toBeNull();
 });

@@ -16,6 +16,30 @@ const outlookKeys='status reason minimum_soc_pct minimum_at first_cutoff_at vali
 const outlookStatuses=['unavailable','on_track','plan_ahead','conserve','cutoff_risk','actual_critical'];
 const reasonCode=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{0,95}$/.test(v);
 const reference=v=>typeof v==='string'&&v.length>0&&v.length<=128;
+// The producer uses Python datetime precision. Date.parse alone loses
+// microsecond gaps and overlaps when their endpoints share a millisecond.
+function productClock(value) {
+ if (!time(value)) return null;
+ const fraction = /\.(\d+)/.exec(value)?.[1] ?? '';
+ return BigInt(Date.parse(value))*1000n + BigInt(fraction.slice(3,6).padEnd(3,'0'));
+}
+function validProductGrid(p) {
+ const origin = productClock(p.origin), horizon = productClock(p.horizon_end);
+ const computed = productClock(p.computed_at), available = productClock(p.available_at), expiry = productClock(p.valid_until);
+ if ([origin,horizon,computed,available,expiry].includes(null) ||
+     origin >= horizon || origin > computed || computed > available || available >= expiry) return false;
+ if (!['conditional','qualified','unavailable'].includes(p.quality) ||
+     (p.quality === 'unavailable') !== (p.reason !== null)) return false;
+ let previous = null;
+ for (const row of p.intervals) {
+   if (!shape(row,['start','end','value']) || !Number.isFinite(row.value)) return false;
+   const start = productClock(row.start), end = productClock(row.end);
+   if (start === null || end === null || start >= end || start < origin || end > horizon ||
+       (previous !== null && start !== previous)) return false;
+   previous = end;
+ }
+ return true;
+}
 function validAdvisory(a,b,publishedAt){
  if(!shape(a,adviceKeys)||a.schema!=='earthship-household-advisory/v1'||a.automatic_actuation!==false||!b
   ||!digest(a.advisory_id)||!digest(a.policy_id)||!digest(a.bundle_id)||!digest(a.input_snapshot_id)||!time(b.valid_until)||a.bundle_id!==b.bundle_id||a.input_snapshot_id!==b.input_snapshot_id
@@ -79,8 +103,7 @@ export async function parseHouseholdState(raw,{nowMs=Date.now()}={}){
    for(const p of b.products){
     const key=JSON.stringify([p.target,p.entity_id,p.physical_scope,p.unit,p.scenario_id]);
     if(!shape(p,productKeys)||!shape(p.uncertainty,['qualification','assumptions'])||!subset(p.uncertainty.assumptions,['nominal_bank_kwh','charge_completion_modeled','bank_epoch_id'])||typeof p.uncertainty.qualification!=='string'||selected.has(key)||p.input_snapshot_id!==b.input_snapshot_id||p.scenario_id!==b.scenario_id||p.origin!==b.origin
-     ||!digest(p.product_id)||!Array.isArray(p.intervals)||p.intervals.length>576||!time(p.valid_until))return null;
-    for(const r of p.intervals)if(!shape(r,['start','end','value'])||!time(r.start)||!time(r.end)||Date.parse(r.start)>=Date.parse(r.end)||typeof r.value!=='number'||!Number.isFinite(r.value))return null;
+     ||!digest(p.product_id)||!Array.isArray(p.intervals)||p.intervals.length>576||!validProductGrid(p))return null;
     if(!await verifyWireIdentity(raw,bundleWire.fields.get('products').children[productIndex++],'product_id',p.product_id))return null;
     selected.add(key);
    }
