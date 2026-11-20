@@ -52,9 +52,12 @@ def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,r
             shared_queue=SharedWeatherQueue(state,shared_store)
             # Leave time for both scoring queues and the outer monitor.
             recovery=shared_queue.recover_shared(guard=guard,seconds=24)
-            if shared_queue.due_shared(shared_weather_scope(observation_policy_sha256),now,1):
-                shared_reserve=min(8,limit)
-                legacy_limit=limit-shared_reserve
+            # At full load either population can consume up to half the slots
+            # first. Return unused shared reservations to legacy immediately.
+            shared_cap=min(limit,max(8,limit//2))
+            due=shared_queue.due_shared(shared_weather_scope(observation_policy_sha256),now,shared_cap)
+            shared_reserve=len(due)
+            legacy_limit=limit-shared_reserve
         result=monitor_production(state,now=now,observation_policy_sha256=observation_policy_sha256,read_observation=observation,limit=legacy_limit,apply=apply,clock=clock,guard=guard)
         if shared_store is None:return result
         used=result['observations_attempted']

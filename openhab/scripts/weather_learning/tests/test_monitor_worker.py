@@ -125,13 +125,13 @@ def test_shared_callback_borrows_only_remaining_existing_allowance(monkeypatch,t
  assert calls==([3] if apply else [])
 
 
-@pytest.mark.parametrize('due,limit',[(True,48),(True,3),(False,48),(False,0)])
-def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_path,due,limit):
+@pytest.mark.parametrize('due,limit,reserve',[(60,48,24),(12,48,12),(1,48,1),(12,16,8),(4,3,3),(0,48,0),(0,0,0)])
+def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_path,due,limit,reserve):
  from types import SimpleNamespace
  import weather_learning.production_queue as legacy
  import household.shared_weather_queue as shared
  calls=[];recovery_calls=[]
- queue=SimpleNamespace(recover_shared=lambda **k:recovery_calls.append(k['seconds']) or {'inspected':1},due_shared=lambda *a:[('target',)] if due else [])
+ queue=SimpleNamespace(recover_shared=lambda **k:recovery_calls.append(k['seconds']) or {'inspected':1},due_shared=lambda scope,now,cap:[('target',)]*min(due,cap))
  monkeypatch.setattr(shared,'SharedWeatherQueue',lambda *a:queue)
  def legacy_run(*a,**kw):calls.append(('legacy',kw['limit']));return dict(observations_attempted=kw['limit'],status='assessed')
  def shared_run(q,**kw):
@@ -141,7 +141,6 @@ def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_
  callback=monitor_worker.production_monitor_callback(SimpleNamespace(root=tmp_path),observation_policy_sha256='c'*64,sensor_epoch=EPOCH,
     read_temperature=lambda *a:pytest.fail('unrequested temperature read'),read_wind=lambda *a:pytest.fail('unrequested wind read'),clock=lambda:T,shared_store=tmp_path/'shared')
  r=callback(now=T,limit=limit,apply=True,guard=lambda:None)
- reserve=min(8,limit) if due else 0
  assert calls==[('legacy',limit-reserve),('shared',reserve)]
  assert recovery_calls==[24] and r['observations_attempted']==limit
  assert r['shared_weather']['reserved_attempts']==reserve
