@@ -72,6 +72,28 @@ def test_pre_midnight_run_prepares_target_issue_day_with_actual_packet_clocks(tm
     assert datetime.fromisoformat(original['prepared_at']) == before < issue
 
 
+def test_rollover_fills_only_new_far_date_when_current_window_is_warm(tmp_path):
+    settings = owner(tmp_path)
+    before = datetime.fromisoformat('2026-11-20T06:58:05+00:00')
+    issue = datetime.fromisoformat('2026-11-20T07:00:15+00:00')
+    geometry = packet('2026-11-19', before)
+    options = dict(library_paths={}, producer_sources=PRODUCER, guard=lambda: None,
+                   clock=lambda: before, capture=capture, legacy_root=tmp_path/'absent')
+    for _ in range(10):
+        prior = prepare_calendar_cache(settings, geometry, **options)
+    assert prior['status'] == 'ready'
+    root = Path(settings['geometry_directory'])
+    earlier = {f.name: f.read_bytes() for f in root.glob('*.json')}
+    result = prepare_calendar_cache(settings, geometry, issue=issue, **options)
+    assert result['status'] == 'ready' and result['native_days_calculated'] == 1
+    assert [r['day'] for r in result['days']] == [
+        (issue.date() + timedelta(days=i)).isoformat() for i in range(10)]
+    assert len(earlier) == 10 and all((root/name).read_bytes() == data for name, data in earlier.items())
+    new, = [f for f in root.glob('*.json') if f.name not in earlier]
+    original = loads(new.read_bytes())
+    assert original['day'] == '2026-11-29' and datetime.fromisoformat(original['prepared_at']) == before
+
+
 def test_cold_preparation_is_bounded_and_warm_reuse_preserves_original_bytes(tmp_path):
     s=owner(tmp_path);result=prepare(s,days=2)
     assert result['native_days_calculated']==1 and [r['status'] for r in result['days']]==['ready','pending']
