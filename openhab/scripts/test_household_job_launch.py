@@ -118,11 +118,12 @@ def test_pressure_refusal_stops_only_the_scope_created_by_this_launcher(tmp_path
     def health():
         checks.append(1)
         if len(checks)>1:raise AdmissionDeferred('sustained pressure')
-    with pytest.raises(AdmissionDeferred):
+    with pytest.raises(AdmissionDeferred) as failure:
         launch_job(['/usr/bin/true'],pool_path=root,lock_path=tmp_path/'gate.lock',
             minimum_bytes=256*MiB,preferred_bytes=512*MiB,reserve_bytes=3*GiB,
             available=lambda:8*GiB,spawn=spawn,health=health,stop=stopped.append)
     assert stopped==owned and len(stopped)==1
+    assert failure.value.authorized_scope == owned[0]
     assert other.name not in stopped and other.exists()
 
 

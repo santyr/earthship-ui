@@ -186,8 +186,10 @@ def launch_job(command, *, pool_path, lock_path, minimum_bytes, preferred_bytes,
             health()
             time.sleep(1)
         return process.wait()
-    except BaseException:
+    except BaseException as error:
         process.cancel()
         stop(unit)
         process.wait()
+        if isinstance(error, AdmissionDeferred):
+            error.authorized_scope = unit
         raise
