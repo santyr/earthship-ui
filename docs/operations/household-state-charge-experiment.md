@@ -189,3 +189,48 @@ A fully issue-bound predictive trial needs additional complete episodes.
 Evidence is in the `issued-phase/` directory under the whole-episode holdout.
 The report digest is
 `8b3e585c2e6fe9883ae06ba306a1a28507329a5f87eb122c351c4f8e87e2c30b`.
+
+### Shared forecasts with charger phase captured in training and test episodes
+
+The November 20 read-only trial froze 162 hourly index entries from November
+13–20 and read bank SoC through November 20 at 12:00 UTC. Thirty six-hour
+receipt chunks yielded six overnight declines and returns to reported 100% in
+one BMS stream epoch. The minima were 83–84%. The largest gap between qualified
+readings within any episode was 6.81 seconds.
+
+Within the six windows, 116 original confirmed forecast issues had indexed
+scores. Of these, 115 had a valid initial charger phase at issue. Counts were
+78 not charging, 26 bulk and 11 float. The remaining issue retained its
+unavailable phase. Each score was checked against its confirmed publication and
+original forecast preparation. A second readback verified the phase and its
+original expiry against the charge context in the stored initial conditions.
+
+Training and test both used the original phase, preserving each forecast cohort,
+bank and stream epoch. A label could enter training only after both score
+assessment and episode closure. The two-training-episode, 24-hour embargo and
+three-training-rows-per-phase requirements were unchanged. All three horizons
+with test support share one held-out episode beginning November 18.
+Errors below are mean absolute percentage-point errors in reported SoC.
+
+| Lead | Eligible endpoint rows | Matched / held-out | Incumbent | Phase correction | Global correction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 h | 110 | 12 / 13 | 1.009 | 1.033 | 1.009 |
+| 6 h | 81 | 8 / 9 | 1.011 | 0.580 | 0.570 |
+| 12 h | 49 | 6 / 7 | 3.136 | 2.461 | 2.461 |
+| 24 h | 5 | 0 / 0 | — | — | — |
+
+Each unmatched held-out row had an unsupported float correction. The phase
+correction did worse than the single global correction at one and six hours,
+and gave the same twelve-hour error to the reported precision. Retain the
+incumbent. Additional held-out episodes, lower reserves, and measured charging
+energy are still needed to evaluate taper or reserve protection.
+
+The server-side command `scripts/evaluate-household-charge-episodes.py`
+takes a pinned dataset and episode inventory. It preserves original issue,
+target and label timestamps alongside the split clocks. The command reproduced
+the previous four historical horizons and all four new shared horizons.
+Forty-one focused tests passed. No serving process or model was changed.
+
+The private packet is `artifacts/shared-state-handoff-20261120.local/r76/shared-charge-holdout/`.
+The verified result is `result-r2.json` with identity
+`5f5240b07d598899373b6482b010e30b10128cb780be713984203c774b6cda47`.

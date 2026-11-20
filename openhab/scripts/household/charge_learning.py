@@ -176,4 +176,52 @@ def evaluate_phase_residual(dataset, *, train_days=2, embargo_seconds=86400, min
             'Endpoint SoC labels do not measure terminal energy, losses, recoverable capacity or charge completion.',
             'Low-SoC slices are not independently identified storm episodes or complete discharge cycles.',
             'No fixed promotion policy, independent charge-cycle holdout or prospective qualification.'])
+    if dataset.get('schema') == 'earthship-meter-episode-charge-dataset/v1':
+        body['schema'] = 'earthship-household-charge-experiment/v2'
+        body['protocol']['episode_definition'] = 'meter_observed_return_within_one_bank_and_stream_epoch'
+        body['limitations'][-1] = 'Physical cycle independence and prospective qualification remain open.'
     return {**body,'experiment_id':identity(body)}
+
+
+def meter_episode_dataset(dataset, episodes):
+    """Prepare whole-episode splits while retaining original forecast and label clocks.
+
+    Each supplied window describes a meter-observed return in a particular bank
+    and stream epoch. A partial forecast window cannot supply a training target.
+    The closing observation must be known before an episode can enter training.
+    """
+    windows = {}
+    ids = set()
+    for episode in episodes:
+        key = (episode['physical_bank_epoch'], episode['bms_epoch'])
+        start, end = clock(episode['start']), clock(episode['end'])
+        if not all(key) or start >= end or episode['id'] in ids:
+            raise ValueError('distinct nonempty meter episodes and epochs required')
+        ids.add(episode['id'])
+        windows.setdefault(key, []).append((start, end, episode['id']))
+    for group in windows.values():
+        group.sort()
+        if any(left[1] > right[0] for left, right in zip(group, group[1:])):
+            raise ValueError('overlapping meter episodes in one bank and stream epoch')
+
+    rows = []
+    outside = []
+    starts = {key: [w[0] for w in group] for key, group in windows.items()}
+    for row in dataset['rows']:
+        issued, target, label = map(clock, (row['origin'], row['target_end'], row['label_available_at']))
+        if not issued < target <= label:
+            raise ValueError('ordered forecast origin, endpoint and label clocks required')
+        key = (row['physical_bank_epoch'], row['bms_epoch'])
+        position = bisect_right(starts.get(key, ()), issued) - 1
+        if position < 0 or target > windows[key][position][1]:
+            outside.append(row['row_id'])
+            continue
+        start, end, episode_id = windows[key][position]
+        rows.append(dict(row, episode_id=episode_id, forecast_origin=row['origin'],
+                         forecast_target=row['target_end'], original_label_available_at=row['label_available_at'],
+                         origin=start.isoformat(), target_end=end.isoformat(),
+                         label_available_at=max(label, end).isoformat()))
+    body = dict(schema='earthship-meter-episode-charge-dataset/v1', source_dataset_id=dataset['dataset_id'],
+                episode_inventory_id=identity(episodes), classification=dataset['classification'],
+                target=dataset['target'], outside_whole_episode=outside, rows=rows)
+    return {**body, 'dataset_id': identity(body)}
