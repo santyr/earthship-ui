@@ -40,6 +40,18 @@ def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,is
       minimum_at=None if minimum is None else minimum['at'],first_cutoff_at=crossing,valid_until=valid_until,
       improvement_started_at=started,improvement_issues=issues,last_valid_status=(previous.get('last_valid_status',previous['status']) if previous else None) if status=='unavailable' else status,last_valid_issue_id=(previous.get('last_valid_issue_id') if previous else None) if status=='unavailable' else issue_id)
 
+def _action_eligible(action, registry, policy):
+    if not isinstance(action, dict) or action.get('effect_qualified') is not True:
+        return False
+    entity = action.get('entity_id')
+    if not isinstance(entity, str) or not entity:
+        return False
+    capability = registry.get(entity)
+    return (isinstance(capability, dict) and capability.get('commissioned') is True
+            and capability.get('manual_override') is False and capability.get('protected') is False
+            and entity not in policy.get('protected_entities', []))
+
+
 def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None):
     if type(baseline_thermal_enabled) is not bool:raise ValueError('explicit baseline advice selection required')
     if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
@@ -53,20 +65,26 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     else:
         eligible=[]
         for scenario in candidate_scenarios:
-            constraints=scenario['constraint_results']
+            if not isinstance(scenario, dict):continue
+            constraints=scenario.get('constraint_results')
             if not isinstance(constraints,dict) or any(constraints.get(k) is not True for k in required):continue
             if any(v is not True for v in constraints.values()):continue
-            actions=scenario.get('actions',[])
+            actions=scenario.get('actions')
             if not isinstance(actions,list) or len(actions)>32:continue
-            if any(not isinstance(capability_registry.get(a['entity_id']),dict) or capability_registry[a['entity_id']].get('commissioned') is not True or capability_registry[a['entity_id']].get('manual_override') is not False or capability_registry[a['entity_id']].get('protected') is not False or a['entity_id'] in policy.get('protected_entities',[]) or a.get('effect_qualified') is not True for a in actions):continue
+            if not all(_action_eligible(action, capability_registry, policy) for action in actions):continue
             if scenario.get('available_at') is None or scenario.get('valid_until') is None or not clock(scenario['available_at'])<=clock(now)<clock(scenario['valid_until']):continue
             if scenario.get('input_snapshot_id')!=forecast_bundle['input_snapshot_id']:raise ValueError('scenario original snapshot differs')
             if scenario.get('bundle_id')!=forecast_bundle['bundle_id'] or scenario.get('scenario_id')!=forecast_bundle['scenario_id']:raise ValueError('scenario bundle differs')
             eligible.append(scenario)
         # Only select an explicit preference ordering. Unset priorities abstain.
         for sid in policy.get('scenario_preference',[]):
-            selected=next((s for s in eligible if s['scenario_id']==sid),None)
-            if selected is not None:break
+            matches = [s for s in eligible if s['scenario_id'] == sid]
+            if matches:
+                if any(s != matches[0] for s in matches[1:]):
+                    reasons.append('conflicting_scenario_definitions')
+                else:
+                    selected = matches[0]
+                break
         if selected is None:reasons.append('no_feasible_or_preferred_scenario')
         else:suggestions=loads(canonical({'suggestions':selected.get('suggestions',[])}))['suggestions']
     storage=select_bundle_product(forecast_bundle, target='reported_soc', now=now)
