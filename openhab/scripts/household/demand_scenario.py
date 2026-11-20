@@ -43,7 +43,9 @@ def evaluate_demand_scenario(state, *, assumptions, adjustments, now):
     if assumptions['state_id'] != state['state_id'] or assumptions['product_id'] != product['product_id']:
         return result('original_demand_differs')
     deadline = min(clock(assumptions['valid_until']),clock(product['valid_until']),clock(state['forecast']['valid_until']))
-    if not clock(assumptions['declared_at']) <= clock(now) < deadline:
+    # The declaration identifies this exact published state and demand product.
+    first_available = max(clock(state['published_at']), clock(product['available_at']))
+    if not first_available <= clock(assumptions['declared_at']) <= clock(now) < deadline:
         return result('declared_budget_unavailable')
     body.update(basis=assumptions['basis'],valid_until=deadline.isoformat())
     rows = product['intervals']

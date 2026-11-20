@@ -88,3 +88,14 @@ def test_shifted_energy_does_not_increase_later_discretionary_budget():
                              included_discretionary_kwh={'optional':0}))
     result=run(state,a,{**q,'rebound_start':later['start']},{**q,'start':later['start']})
     assert result['intervals'] is None and result['reason']=='increment_exceeds_included_load'
+
+
+def test_owner_declaration_cannot_reference_a_state_before_publication():
+    from datetime import datetime, timedelta
+    state, _, assumptions, request = case()
+    published = datetime.fromisoformat(state['published_at'])
+    early = {**assumptions, 'declared_at':(published-timedelta(microseconds=1)).isoformat()}
+    result = run(state, early, request)
+    assert result['status'] == 'unavailable' and result['reason'] == 'declared_budget_unavailable'
+    assert result['intervals'] is None
+    assert run(state, assumptions, request)['status'] == 'conditional'
