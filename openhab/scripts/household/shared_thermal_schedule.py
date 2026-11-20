@@ -71,6 +71,12 @@ def _candidate(store,seen,now,guard,clock_now):
                 if confirmed>clock_now():raise ValueError('future thermal confirmation supplied')
                 continue
             if confirmed<now-timedelta(hours=36):continue
+            # Eligible confirmations follow issue by strictly less than one hour.
+            # Either side of a UTC hour boundary can contain the original issue.
+            confirmation_hour = confirmed.replace(minute=0, second=0, microsecond=0)
+            previous_hour = confirmation_hour - timedelta(hours=1)
+            if confirmation_hour.isoformat() in seen and previous_hour.isoformat() in seen:
+                continue
             _,state=read_confirmed_state(store,marker['state_id'],guard=guard);bundle=state['forecast']
             if bundle is None or bundle['component_status'].get('forecast_original')!=dict(available=True,reason=None):continue
             issue=clock(bundle['origin']);hour=issue.replace(minute=0,second=0,microsecond=0).isoformat()
