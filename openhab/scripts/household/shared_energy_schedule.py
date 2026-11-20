@@ -48,7 +48,7 @@ def _index(path,shared_store,now):
     return value
 
 
-def _candidate(shared_store,seen,now,guard):
+def _candidate(shared_store,seen,now,guard,clock_now):
     """Fixed selection uses publication custody and clocks, never outcomes."""
     bucket=shared_store/BUCKET
     if not bucket.exists() and not bucket.is_symlink():return None
@@ -61,7 +61,10 @@ def _candidate(shared_store,seen,now,guard):
             marker=validate_marker(loads(read_private_file(Path(entry.path),MARKER_MAX)[0]))
             if entry.name!=marker['state_id']+'.json':raise ValueError('original confirmation filename differs')
             confirmed=clock(marker['confirmed_at'])
-            if confirmed>now:raise ValueError('future original confirmation supplied')
+            if confirmed>now:
+                # A writer can confirm another state while this inventory is being scanned.
+                if confirmed>clock_now():raise ValueError('future original confirmation supplied')
+                continue
             if confirmed<now-timedelta(hours=36):continue
             _,state=read_confirmed_state(shared_store,marker['state_id'],guard=guard)
             bundle=state['forecast']
@@ -92,7 +95,7 @@ def run(*,owner_store,shared_store,clock_now,guard,reserve,hour_reader,endpoint_
     with collector_lock(outcomes/'worker.lock'):
         guard();now=clock_now();index_path=outcomes/'shared-index.json';index=_index(index_path,shared_store,now)
         rows={k:v for k,v in index['origins'].items() if clock(v['issued_at'])>=now-timedelta(days=7)}
-        selected=_candidate(shared_store,set(rows),now,guard)
+        selected=_candidate(shared_store,set(rows),now,guard,clock_now)
         if selected is not None:
             source=read_shared_energy_origin(shared_store,selected,guard=guard);origin=source['origin'];issue=clock(origin['issued_at'])
             hour=issue.replace(minute=0,second=0,microsecond=0).isoformat()

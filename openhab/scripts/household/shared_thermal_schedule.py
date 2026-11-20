@@ -54,7 +54,7 @@ def _index(path,store,now):
     return value
 
 
-def _candidate(store,seen,now,guard):
+def _candidate(store,seen,now,guard,clock_now):
     bucket=store/BUCKET
     if not bucket.exists() and not bucket.is_symlink():return None
     require_private_directory(bucket);candidates=[]
@@ -66,7 +66,10 @@ def _candidate(store,seen,now,guard):
             marker=validate_marker(loads(read_private_file(Path(entry.path),MARKER_MAX)[0]))
             if entry.name!=marker['state_id']+'.json':raise ValueError('original thermal confirmation filename differs')
             confirmed=clock(marker['confirmed_at'])
-            if confirmed>now:raise ValueError('future thermal confirmation supplied')
+            if confirmed>now:
+                # A writer can confirm another state while this inventory is being scanned.
+                if confirmed>clock_now():raise ValueError('future thermal confirmation supplied')
+                continue
             if confirmed<now-timedelta(hours=36):continue
             _,state=read_confirmed_state(store,marker['state_id'],guard=guard);bundle=state['forecast']
             if bundle is None or bundle['component_status'].get('forecast_original')!=dict(available=True,reason=None):continue
@@ -126,7 +129,7 @@ def run(*,owner_store,shared_store,clock_now,guard,reserve,acquire_outcome,view=
     guard();folder=directory(Path(owner_store)/'shared-thermal-outcomes');store=Path(shared_store)
     require_private_directory(store);now=clock_now();path=folder/'index.json';index=_index(path,store,now)
     rows={k:v for k,v in index['origins'].items() if clock(v['issued_at'])>=now-timedelta(days=7)}
-    selected=_candidate(store,set(rows),now,guard)
+    selected=_candidate(store,set(rows),now,guard,clock_now)
     if selected is not None:
         source=read_shared_thermal_origin(store,selected,guard=guard);origin=source['origin'];issue=clock(origin['issued_at'])
         hour=issue.replace(minute=0,second=0,microsecond=0).isoformat()

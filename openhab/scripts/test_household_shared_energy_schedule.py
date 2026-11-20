@@ -97,3 +97,18 @@ def test_existing_worker_routes_shared_selection_without_legacy_model_operation(
     monkeypatch.setattr(worker,'model_operation',forbidden)
     assert worker.run(state=tmp_path,view=tmp_path/'view',shared_state_store=tmp_path/'shared')['status']=='shared'
     assert called[0]['shared_store']==tmp_path/'shared'
+
+
+def test_confirmation_arriving_during_scan_is_deferred_to_next_snapshot(energy_case,monkeypatch):
+    from household.shared_energy_schedule import _candidate
+    from household.state_confirmation import BUCKET
+    import json
+    state,_=published(energy_case,monkeypatch)
+    store=energy_case.c.store
+    marker=json.loads((store/BUCKET/(state['state_id']+'.json')).read_bytes())
+    confirmed=clock(marker['confirmed_at'])
+    cutoff=confirmed-timedelta(milliseconds=1)
+    assert _candidate(store,set(),cutoff,lambda:None,lambda:confirmed) is None
+    with pytest.raises(ValueError,match='future'):
+        _candidate(store,set(),cutoff,lambda:None,lambda:cutoff)
+    assert _candidate(store,set(),confirmed,lambda:None,lambda:confirmed)==state['state_id']
