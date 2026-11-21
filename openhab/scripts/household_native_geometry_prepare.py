@@ -8,8 +8,27 @@ from pathlib import Path
 import time
 
 
+def _previous_calendar(day, previous, *, site, native, now):
+    from zoneinfo import ZoneInfo
+    from site_daylight import read_selected_calendar_window
+
+    # The next issue can cross Denver midnight. Its farthest day lies outside
+    # the incumbent reader's ten-date window and must use ordinary preparation.
+    today = now.astimezone(ZoneInfo('America/Denver')).date()
+    if not today <= datetime.fromisoformat(day).date() < today + timedelta(days=10):
+        return None
+    try:
+        window = read_selected_calendar_window([day], now, expected_site=site, expected_native_runtime=native)
+    except FileNotFoundError:
+        return None
+    if window['source']['selection'] != previous:
+        raise ValueError('incumbent calendar selection changed')
+    series, = window['series']
+    return series.to_dict()
+
+
 def prepare_calendar_cache(settings, geometry, *, library_paths, producer_sources, guard,
-                           clock=lambda:datetime.now(timezone.utc), days=10, legacy_root=None, capture=None, issue=None):
+                           clock=lambda:datetime.now(timezone.utc), days=10, legacy_root=None, capture=None, issue=None, previous=None):
     """Existing geometry owner prepares calendar packets; never PV inference.
 
     Warm/adopted days retain original native clocks. At most one missing day is
@@ -77,6 +96,10 @@ def prepare_calendar_cache(settings, geometry, *, library_paths, producer_source
                         latitude=site['latitude'],longitude=site['longitude'],timezone_name=zone)
                     series=replay_series(adopted[0],request=request,expected_series_sha256=packet['series_sha256'],expected_native_runtime=native)
                     if series.descriptor()['site']!=site:raise ValueError('original calendar site differs')
+        if packet is None and previous is not None:
+            guard()
+            packet = _previous_calendar(day, previous, site=site, native=native, now=clock())
+        adopted_original = packet is not None
         if packet is None:
             if cold:
                 rows.append(dict(day=day,status='pending',custody='not_prepared',geometry_sha256=None));continue
@@ -90,7 +113,7 @@ def prepare_calendar_cache(settings, geometry, *, library_paths, producer_source
         body=dict(schema=CALENDAR_SCHEMA,day=day,artifact_sha256=settings['artifact_sha256'],runtime_sha256=settings['runtime_sha256'],
             producer_sources=producer_sources,geometry=packet,geometry_sha256=packet['series_sha256'],
             geometry_bytes_sha256=sha256(canonical(packet)).hexdigest(),prepared_at=clock().isoformat(),
-            custody_kind='adopted_original' if adopted is not None else 'native_prepared')
+            custody_kind='adopted_original' if adopted_original else 'native_prepared')
         value={**body,'preparation_sha256':identity(body)}
         validate_calendar(value,day=day,artifact_sha256=settings['artifact_sha256'],runtime_sha256=settings['runtime_sha256'],
             producer_sources=producer_sources,now=clock(),expected_native_runtime=native,expected_site=site)
@@ -191,14 +214,14 @@ class _SourceGuard:
             raise ValueError('native preparation source directories changed during read')
 
 
-def run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def run(config,libraries,*,stage=None,deployment_sha256=None,previous=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
     from contextlib import nullcontext
     from household_cycle_resources import publication_native_policy
     with publication_native_policy() if deployment_sha256 is not None else nullcontext():
-        return _run(config,libraries,stage=stage,deployment_sha256=deployment_sha256,clock=clock,monotonic=monotonic)
+        return _run(config,libraries,stage=stage,deployment_sha256=deployment_sha256,previous=previous,clock=clock,monotonic=monotonic)
 
 
-def _run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def _run(config,libraries,*,stage=None,deployment_sha256=None,previous=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
     from native_thermal_live import load_settings,prepare_geometry,_resource_preflight
     from thermal_model.native_operational_io import _next_issue
     from thermal_model.capture_guard import SharedScoreLock
@@ -268,7 +291,7 @@ def _run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datet
                 geometry=read_geometry(settings,issue=issue,guard=calendar_sources_guard)
                 with publication_geometry_policy():
                     calendar=prepare_calendar_cache(settings,geometry,library_paths=paths,producer_sources=producer,
-                        guard=calendar_sources_guard,clock=clock,issue=issue,legacy_root=Path.home()/'.local/state/earthship-weather/daily-pv/geometry')
+                        guard=calendar_sources_guard,clock=clock,issue=issue,previous=previous,legacy_root=Path.home()/'.local/state/earthship-weather/daily-pv/geometry')
                 result={**result,'calendar_geometry':calendar}
             except (OSError,ValueError,TimeoutError,KeyError,TypeError):
                 result={**result,'calendar_geometry':{'status':'unavailable','reason':'optional_calendar_preparation_unavailable','automatic_actuation':False}}

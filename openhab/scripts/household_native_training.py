@@ -637,7 +637,7 @@ def activate(run):
     from native_thermal_live import geometry_path, read_geometry, GEOMETRY_MAX
     from thermal_model.native_operational_io import _next_issue
     prepared = prepare_geometry(run / 'final-config.json', run / 'geometry-libraries.json',
-        stage=stage, deployment_sha256=selection['deployment_sha256'])
+        stage=stage, deployment_sha256=selection['deployment_sha256'], previous=expected)
     issue = _next_issue(datetime.now(timezone.utc))
     geometry = geometry_path(settings, issue)
     if prepared.get('status') != 'prepared' or prepared.get('path') != str(geometry):

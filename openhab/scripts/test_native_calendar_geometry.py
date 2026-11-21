@@ -187,3 +187,32 @@ def test_calendar_work_cannot_consume_forecast_verification_headroom(tmp_path,mo
     monkeypatch.setattr(native,'prepare_geometry',core)
     monkeypatch.setattr(m,'prepare_calendar_cache',lambda *a,**k:pytest.fail('issuance headroom consumed'))
     assert m.run(c,l,stage=stage,deployment_sha256='d'*64,clock=lambda:now[0],monotonic=lambda:ticks[0])['status']=='prepared'
+
+
+def test_successor_adopts_verified_incumbent_day_and_computes_one_missing_day(tmp_path, monkeypatch):
+    import site_daylight
+
+    old, _, _, selected = reader_fixture(tmp_path)
+    original, = Path(old['geometry_directory']).glob('*.native-calendar-geometry-v1.json')
+    original_bytes = original.read_bytes()
+    new_directory = tmp_path / 'successor'
+    new_directory.mkdir(mode=0o700)
+    new = dict(old, geometry_directory=str(new_directory), artifact_sha256='9' * 64)
+    previous = dict(stage=selected[0], deployment_sha256=selected[1])
+    read_window = site_daylight.read_selected_calendar_window
+
+    def read_incumbent(days, now, **kwargs):
+        return read_window(days, now, selection_reader=lambda: selected, **kwargs)
+
+    monkeypatch.setattr(site_daylight, 'read_selected_calendar_window', read_incumbent)
+    opts = dict(library_paths={}, producer_sources=PRODUCER, guard=lambda: None,
+                capture=capture, clock=lambda: NOW, days=2)
+    with pytest.raises(ValueError, match='incumbent calendar selection changed'):
+        prepare_calendar_cache(new, packet('2026-11-01'), previous=dict(previous, deployment_sha256='8' * 64), **opts)
+    assert not list(new_directory.iterdir())
+    result = prepare_calendar_cache(new, packet('2026-11-01'), previous=previous, **opts)
+    assert result['native_days_calculated'] == 1 and result['status'] == 'ready'
+    assert [r['custody'] for r in result['days']] == ['adopted_original', 'native_prepared']
+    adopted, = new_directory.glob('2026-11-01-*.json')
+    assert loads(adopted.read_bytes())['geometry'] == loads(original_bytes)['geometry']
+    assert original.read_bytes() == original_bytes
