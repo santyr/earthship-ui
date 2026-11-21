@@ -20,7 +20,7 @@ PUBLICATION_POLICY_SHA256 = 'e7a330a82886605ef80f418f818bf2da90a2e419aa3264d7d98
 _production_policy = None
 PUBLICATION_MONITOR_SHA256 = '43cef34e31bc9b82a9d416f97bf9e15f255ebe95b873409089478e41e40fd9f9'
 _production_monitor = None
-REPORT_REPLAY_HELPER_SHA256 = '2e29a4ed33e3088aa6ac256c0349e223b2f7a6e6bd105c722da14d50b4e42cb2'
+REPORT_REPLAY_HELPER_SHA256 = '3d76a55c3e9fa48e05997ce6eaae8e631cb950fb147dc28933466072f19579a6'
 _production_report_reuse = None
 
 SCORE_CONDITIONING_SOURCES = (
@@ -31,6 +31,7 @@ SCORE_CONDITIONING_SOURCES = (
     'household_solar_horizon.py','production_thermal_source.py','household/production_weather_conditioning.py',
     'weather_learning/production_emissions.py','weather_learning/production_forecast.py',
     'weather_learning/production_scoring.py','weather_learning/provider.py','weather_source_files.py',
+    'household/weather_blob_storage.py','household/state_fields.py','household_observation.py',
 )
 
 
