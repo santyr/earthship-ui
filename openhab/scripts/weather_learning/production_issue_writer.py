@@ -9,7 +9,7 @@ from household.state_storage import (
     MAX_ARCHIVE_BYTES, read_private_file, recover_pending_links, require_private_directory,
 )
 from household.weather_blob_storage import MAX_BYTES, encode_production_issue
-from household.weather_originals import archive_inventory, retain_under_lock
+from household.weather_originals import archive_size, retain_under_lock
 
 
 def _sync(directory):
@@ -53,7 +53,7 @@ def retain(state, body, *, maximum_store_bytes, guard):
 
         descriptor, missing = encode_production_issue(body, read_existing_blob=read_blob)
         additional = sum(map(len, missing.values()))
-        used = sum(size for _, size in archive_inventory(shared, reserve=len(missing)))
+        used = archive_size(shared, reserve=len(missing))
         if used + additional > maximum_store_bytes:
             raise ValueError('shared state retention budget exhausted')
         if additional and shutil.disk_usage(shared).free < additional + 32 * 1024**2:

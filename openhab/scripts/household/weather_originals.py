@@ -119,23 +119,40 @@ def read_weather_original(root,weather):
     return validate_weather_original(value,weather)
 
 
-def archive_inventory(root,*,reserve=0):
-    """One existing total object/byte budget, including weather custody."""
-    result=[]
+def _archive_entries(root, reserve):
+    """Read current metadata, including pending files, under the original limits."""
+    root = Path(root)
+    count = 0
+    owner = os.getuid()
     for name in OPPORTUNITY_FILES:
-        checkpoint=Path(root)/name
+        checkpoint = root / name
         if checkpoint.exists() or checkpoint.is_symlink():
-            raw,_=_private_file(checkpoint,4096);result.append((checkpoint,len(raw)))
-    for name in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions','observation-originals'):
-        directory=Path(root)/name
-        if not directory.exists():continue
+            raw, _ = _private_file(checkpoint, 4096)
+            count += 1
+            yield checkpoint, len(raw)
+    for name in ('objects', 'weather-originals', 'weather-emissions', 'weather-blobs', 'advice-originals', 'state-emissions', 'observation-originals'):
+        directory = root / name
+        if not directory.exists():
+            continue
         _directory(directory)
-        for path in entries(directory,maximum=MAX_DIRECTORY_OBJECTS):
-            if len(result)>=MAX_OBJECTS-reserve:raise ValueError('state archive object-count budget exhausted')
-            info=path.lstat()
-            if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:raise ValueError('private state archive object required')
-            result.append((path,info.st_size))
-    return result
+        with os.scandir(directory) as scan:
+            for index, entry in enumerate(scan):
+                if index >= MAX_DIRECTORY_OBJECTS or count >= MAX_OBJECTS - reserve:
+                    raise ValueError('state archive object-count budget exhausted')
+                info = entry.stat(follow_symlinks=False)
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_mode & 0o077:
+                    raise ValueError('private state archive object required')
+                count += 1
+                yield entry.path, info.st_size
+
+
+def archive_inventory(root, *, reserve=0):
+    return [(Path(path), size) for path, size in _archive_entries(root, reserve)]
+
+
+def archive_size(root, *, reserve=0):
+    """Quota-only callers need the total bytes without retaining every path."""
+    return sum(size for _, size in _archive_entries(root, reserve))
 
 
 def retain_under_lock(path,raw):

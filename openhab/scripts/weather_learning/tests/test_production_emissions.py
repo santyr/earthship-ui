@@ -149,3 +149,29 @@ def test_compact_preparation_reuses_verified_blobs_and_encodes_only_absent_paren
  def inaccessible(pin):raise PermissionError(pin)
  with pytest.raises(PermissionError):
   storage.encode_production_issue(issue,read_existing_blob=inaccessible)
+
+
+def test_shared_quota_counts_all_publisher_archive_buckets(tmp_path, monkeypatch):
+    from household import weather_originals as archive
+    from household.state_storage import OPPORTUNITY_FILES
+    from weather_learning.production_issue_writer import archive_size
+
+    expected = {}
+    for name in OPPORTUNITY_FILES:
+        path = tmp_path / name
+        path.write_bytes(b'{}')
+        path.chmod(0o600)
+        expected[path] = 2
+    for name in ('objects', 'weather-originals', 'weather-emissions', 'weather-blobs',
+                 'advice-originals', 'state-emissions', 'observation-originals'):
+        folder = tmp_path / name
+        folder.mkdir(mode=0o700)
+        path = folder / '.interrupted-example'
+        path.write_bytes(b'payload')
+        path.chmod(0o600)
+        expected[path] = 7
+    monkeypatch.setattr(archive, 'MAX_OBJECTS', len(expected) + 1)
+    assert dict(archive.archive_inventory(tmp_path)) == expected
+    assert archive_size(tmp_path, reserve=1) == sum(expected.values())
+    with pytest.raises(ValueError, match='object-count'):
+        archive_size(tmp_path, reserve=2)
