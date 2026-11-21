@@ -26,7 +26,8 @@ def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=No
     if serving:
         from household_forecast_score import read_score_dispatch
         read_score_dispatch(stage,deployment_sha256=deployment_sha256,guard=guard)
-    files=_render(stage,config,libraries,deployment_sha256=deployment_sha256 if serving else None,interpreter=interpreter,shared_state_store=shared_state_store,common_capture=common_capture)
+    files=_render(stage,config,libraries,deployment_sha256=deployment_sha256 if serving else None,interpreter=interpreter,shared_state_store=shared_state_store,common_capture=common_capture,
+        candidate_sources=record['source_manifest'])
     guard()
     if deploy._bytes(libraries,private=True)!=original or _stage_record(stage,deployment_sha256)!=record:
         raise ValueError('native family original configuration changed')
@@ -40,6 +41,19 @@ def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=No
         raise ValueError('native family draft readback differs')
     return dict(status='native_family_staged',artifact_sha256=family['artifact_sha256'],runtime_sha256=family['runtime_sha256'],
         live_units_changed=False,automatic_actuation=False)
+
+
+def _verify_weather_sources(weather_path, candidate_sources):
+    """Check the selected weather reader against the *candidate* stage before drafting units."""
+    import household_cycle_deploy as deploy
+    raw = deploy._bytes(weather_path, private=True, maximum=65536)
+    weather = json.loads(raw)
+    manifest = weather.get('runtime_manifest') if isinstance(weather, dict) else None
+    if not isinstance(manifest, dict) or not manifest:
+        raise ValueError('selected weather runtime manifest required')
+    for name, digest in manifest.items():
+        if name not in candidate_sources or candidate_sources[name] != digest:
+            raise ValueError('selected weather source differs from candidate stage: ' + name)
 
 
 def _extended_score_window(stage):
@@ -178,7 +192,7 @@ def selected_shared_state_store(stage,*,deployment_sha256,guard):
     return family.get('shared_state_store')
 
 
-def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,shared_state_store=None,common_capture=None):
+def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,shared_state_store=None,common_capture=None,candidate_sources=None):
     import household_cycle_deploy as deploy
     interpreter=_interpreter_reference(interpreter)
     scripts=stage/'sources/openhab/scripts'
@@ -187,6 +201,8 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
     if common_capture is not None:
         from household_native_common_capture import read_config
         capture_settings,_=read_config(common_capture['path'],common_capture['sha256'])
+        if candidate_sources is not None:
+            _verify_weather_sources(capture_settings['weather_config'], candidate_sources)
         if shared_state_store!=capture_settings['shared_state_store']:raise ValueError('same shared capture and scoring store required')
     pin='' if deployment_sha256 is None else ' --deployment-sha256 '+deployment_sha256
     environment='Environment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n'

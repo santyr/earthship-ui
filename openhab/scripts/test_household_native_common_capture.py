@@ -30,6 +30,9 @@ def configured_family(tmp_path,monkeypatch):
     write(scripts/'household_cycle.py',b"# '--shared-common-capture-config' metadata fixture\n",0o644)
     write(scripts/'household_native_common_capture.py',b'# metadata fixture\n',0o644)
     path,config_pin,value=capture_configuration(tmp_path)
+    record = m._stage_record(args['stage'], pin)
+    name, digest = next(iter(record['source_manifest'].items()))
+    write(Path(value['weather_config']), encode(dict(runtime_manifest={name: digest})))
     m.prepare(args['stage'],libraries,out,guard=lambda:None,deployment_sha256=pin,shared_state_store=Path(value['shared_state_store']),
         common_capture=dict(path=str(path),sha256=config_pin))
     return m,args,libraries,out,pin,value
@@ -49,6 +52,27 @@ def test_capture_family_owns_earlier_clock_and_successor_selection(tmp_path,monk
     assert (successor/'forecast.conf').read_bytes()==(out/'forecast.conf').read_bytes()
     write(tmp_path/'capture.json',b'{}')
     with pytest.raises(ValueError):m.verify(out,guard=lambda:None)
+
+
+@pytest.mark.parametrize('change', ['different_revision', 'missing_source', 'empty_manifest'])
+def test_candidate_family_rejects_incompatible_weather_reader_before_writing_units(tmp_path, monkeypatch, change):
+    m, args, libraries, _, pin, value = configured_family(tmp_path, monkeypatch)
+    weather = Path(value['weather_config'])
+    manifest = json.loads(weather.read_bytes())['runtime_manifest']
+    if change == 'different_revision':
+        manifest[next(iter(manifest))] = '0' * 64
+    elif change == 'missing_source':
+        manifest['missing_weather_source.py'] = '0' * 64
+    else:
+        manifest.clear()
+    write(weather, encode(dict(runtime_manifest=manifest)))
+    capture = tmp_path / 'capture.json'
+    output = tmp_path / 'refused-family'
+    with pytest.raises(ValueError, match='selected weather'):
+        m.prepare(args['stage'], libraries, output, guard=lambda: None, deployment_sha256=pin,
+                  shared_state_store=Path(value['shared_state_store']),
+                  common_capture=dict(path=str(capture), sha256=sha256(capture.read_bytes()).hexdigest()))
+    assert not output.exists()
 
 
 def test_removed_owned_timer_can_be_rolled_back_and_concurrent_replacement_survives(tmp_path):
