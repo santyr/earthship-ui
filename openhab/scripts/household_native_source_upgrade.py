@@ -25,7 +25,7 @@ def verify_same_model(previous, selected, old_config_raw, new_config_raw):
 
 
 def verify_common_writer_revision(*,common_capture,code_revision,writer_state):
-    """A recovered capture requires the writer's exact captured revision."""
+    """A recovered capture requires the same writer source and weather configuration."""
     import re
     if common_capture is None:return
     command=writer_state.get('ExecStart') if isinstance(writer_state,dict) else None
@@ -39,6 +39,24 @@ def verify_common_writer_revision(*,common_capture,code_revision,writer_state):
     switches=re.findall(r'(?<!\S)--shared-state-revision(?=\s|=|;|$)',command)
     if revisions!=[code_revision] or len(switches)!=1:
         raise ValueError('paired common writer revision required before source selection')
+    from household_native_common_capture import read_config
+    if not isinstance(common_capture,dict) or not {'path','sha256'} <= common_capture.keys():
+        raise ValueError('pinned common capture configuration required')
+    capture,_=read_config(Path(common_capture['path']),common_capture['sha256'])
+    # systemd reports the command as argv[] inside its ExecStart property.
+    # Refuse ambiguous repeated options, even when both point to the same file.
+    import shlex
+    _,marker,argv=command.partition('argv[]=')
+    if not marker:raise ValueError('effective common writer argv required')
+    tokens=shlex.split(argv.split(' ;',1)[0])
+    option='--shared-weather-config'
+    values=[]
+    for index,token in enumerate(tokens):
+        if token==option:values.append(tokens[index+1] if index+1<len(tokens) else None)
+        elif token.startswith(option+'='):values.append(token[len(option)+1:])
+    if values!=[capture['weather_config']]:
+        raise ValueError('paired common writer weather configuration required before selection')
+
 
 
 def verify_intake_selection(previous,selected,old_config_raw,new_config_raw,*,old_cycle,new_cycle,transition):
