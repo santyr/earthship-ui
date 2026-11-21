@@ -383,11 +383,34 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None):
             '--production','--collection','--minimum-mib','256','--preferred-mib','256','--tasks','24','--seconds','45','--',
             interpreter['path'],'-B',str(stage/'sources/openhab/scripts/household_cycle_deploy.py'),
             '--stage',str(stage),'--verify-runtime']
+    family_bytes = None
+    if interpreter is not None:
+        entry = stage / 'sources/openhab/scripts/household_cycle_deploy.py'
+        # Older sealed verifiers do not accept the family-custody argument.
+        if b"parser.add_argument('--qualified-family-sha256')" in _bytes(entry):
+            from household_native_family import verify as verify_family
+            import time
+            family_dir = stage.parent / 'family'
+            family_file = family_dir / 'family.json'
+            family_bytes = _bytes(family_file, private=True)
+            deadline = time.monotonic() + 30
+            def guard_family():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('staged family qualification elapsed')
+            family = verify_family(family_dir, guard=guard_family)
+            if (family != json.loads(family_bytes) or family['stage'] != str(stage)
+                    or family['deployment_sha256'] != deployment_sha256
+                    or family.get('interpreter') != interpreter
+                    or _bytes(family_file, private=True) != family_bytes):
+                raise ValueError('staged forecast family changed before runtime qualification')
+            command += ['--qualified-family-sha256', sha256(family_bytes).hexdigest()]
     if deployment_sha256 is not None:command+=['--deployment-sha256',deployment_sha256]
     options={} if interpreter is None else dict(env=dict(os.environ,
         PYTHONDONTWRITEBYTECODE="1",OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",MKL_NUM_THREADS="1",
         PYTHONPATH=str(stage/"sources/openhab/scripts")+":/home/sat/Solar_PV/analytics/src"))
     raw=subprocess.check_output(command,timeout=55,**options)
+    if family_bytes is not None and _bytes(family_file, private=True) != family_bytes:
+        raise ValueError('staged forecast family changed during runtime qualification')
     if interpreter is not None:
         _interpreter_reference(interpreter)
         verify_stage(stage,expected_deployment_sha256=deployment_sha256)
@@ -398,7 +421,7 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None):
         raise ValueError('exact capped runtime qualification required')
 
 
-def verify_runtime(stage,*,deployment_sha256=None):
+def verify_runtime(stage,*,deployment_sha256=None,qualified_family_sha256=None):
     from datetime import datetime,timedelta,timezone
     from thermal_model.serial_publication_caps import _resource_preflight
     _resource_preflight()
@@ -435,7 +458,8 @@ def verify_runtime(stage,*,deployment_sha256=None):
             if model.runtime!=runtime:raise ValueError('serving model executing runtime differs')
             from household_native_common_capture import verify_forecast_profiles
             verify_forecast_profiles(stage, deployment_sha256=deployment_sha256, guard=guard,
-                                     clock=lambda: datetime.now(timezone.utc))
+                                     clock=lambda: datetime.now(timezone.utc),
+                                     qualified_family_sha256=qualified_family_sha256)
         else:read_native_candidate(settings['candidate_path'],assessed_at=now,runtime=runtime,
             expected_artifact_sha256=settings['artifact_sha256'],guard=guard)
         collector=CycleSourceCollector(token_file=settings['token_file'],openhab_base=settings['openhab_base'],code_revision=record['code_revision'])
@@ -586,6 +610,7 @@ def main(argv=None):
     import argparse,sys
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage',required=True,type=Path);parser.add_argument('--deployment-sha256')
+    parser.add_argument('--qualified-family-sha256')
     modes=parser.add_mutually_exclusive_group();modes.add_argument('--verify-runtime',action='store_true');modes.add_argument('--apply',action='store_true');modes.add_argument('--upgrade-from',type=Path)
     parser.add_argument('--repo-root',type=Path);parser.add_argument('--forecast-config',type=Path);parser.add_argument('--parameters',type=Path)
     parser.add_argument('--parameters-sha256');parser.add_argument('--observation-cache',type=Path);parser.add_argument('--service-file',type=Path);parser.add_argument('--code-revision')
@@ -598,6 +623,8 @@ def main(argv=None):
     try:
         if args.verify_runtime:
             selected={} if args.deployment_sha256 is None else dict(deployment_sha256=args.deployment_sha256)
+            if args.qualified_family_sha256 is not None:
+                selected['qualified_family_sha256'] = args.qualified_family_sha256
             result=verify_runtime(args.stage,**selected)
         elif args.apply:result=apply_stage(args.stage)
         elif args.upgrade_from:result=upgrade_stage(args.stage,previous_stage=args.upgrade_from)

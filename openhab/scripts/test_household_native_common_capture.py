@@ -75,8 +75,9 @@ def test_candidate_family_rejects_incompatible_weather_reader_before_writing_uni
     assert not output.exists()
 
 
+@pytest.mark.parametrize('bound', [False, True])
 @pytest.mark.parametrize('refused', [None, 'weather', 'component'])
-def test_staged_forecast_profile_qualification_checks_both_real_targets(tmp_path, monkeypatch, refused):
+def test_staged_forecast_profile_qualification_checks_both_real_targets(tmp_path, monkeypatch, refused, bound):
     import household_native_family as family
     import household.cycle_weather as weather
     import weather_learning.production_pv_runtime as pv
@@ -100,12 +101,72 @@ def test_staged_forecast_profile_qualification_checks_both_real_targets(tmp_path
     monkeypatch.setattr(weather, 'CycleWeather', lambda source, **kw: owner('weather', source, **kw))
     monkeypatch.setattr(pv, 'ComponentOwner', lambda source, **kw: owner('component', source, **kw))
     options = dict(deployment_sha256='1'*64, guard=lambda: None, clock=lambda: None)
+    if bound:
+        stage=tmp_path/'final'
+        family_path=tmp_path/'family/family.json'
+        raw=encode(dict(stage=str(stage),deployment_sha256=options['deployment_sha256'],common_capture=ref))
+        write(family_path,raw)
+        from hashlib import sha256
+        options['qualified_family_sha256']=sha256(raw).hexdigest()
+        monkeypatch.setattr(family, 'selected_common_capture', lambda *a, **kw: pytest.fail('repeated family verification'))
+        tmp_path=stage
     if refused:
         with pytest.raises(ValueError, match=refused + ' refused'):
             verify_forecast_profiles(tmp_path, **options)
     else:
         verify_forecast_profiles(tmp_path, **options)
         assert calls == ['weather', 'component']
+
+
+@pytest.mark.parametrize('change', ['digest','stage','deployment'])
+def test_bound_forecast_qualification_rejects_changed_family(tmp_path,change):
+    from hashlib import sha256
+    from household_native_common_capture import verify_forecast_profiles
+    stage=tmp_path/'final'
+    body=dict(stage=str(stage),deployment_sha256='1'*64,common_capture=None)
+    if change=='stage':body['stage']=str(tmp_path/'other')
+    if change=='deployment':body['deployment_sha256']='2'*64
+    raw=encode(body)
+    write(tmp_path/'family/family.json',raw)
+    pin='0'*64 if change=='digest' else sha256(raw).hexdigest()
+    with pytest.raises(ValueError,match='staged forecast family'):
+        verify_forecast_profiles(stage,deployment_sha256='1'*64,qualified_family_sha256=pin,
+                                 guard=lambda:None,clock=lambda:None)
+
+
+@pytest.mark.parametrize('change', [None,'before','during'])
+def test_parent_passes_only_verified_family_and_checks_for_replacement(tmp_path,monkeypatch,change):
+    from hashlib import sha256
+    import household_cycle_deploy as deploy
+    import household_native_family as family
+    stage=tmp_path/'final'
+    source=stage/'sources/openhab/scripts/household_cycle_deploy.py'
+    write(source,b"parser.add_argument('--qualified-family-sha256')",0o644)
+    write(stage/'deployment.json',b'{}')
+    deployment=sha256(b'{}').hexdigest()
+    interpreter=dict(path='/test/interpreter')
+    body=dict(stage=str(stage),deployment_sha256=deployment,interpreter=interpreter)
+    path=tmp_path/'family/family.json';raw=encode(body);write(path,raw)
+    calls=[]
+    def verify(folder,*,guard):
+        guard()
+        if change=='before':write(path,raw+b' ')
+        return body
+    def child(command,**options):
+        assert command[-4:]==['--qualified-family-sha256',sha256(raw).hexdigest(),'--deployment-sha256',deployment]
+        calls.append('started')
+        if change=='during':write(path,raw+b' ')
+        return encode(dict(status='runtime_verified',deployment_sha256=deployment,automatic_actuation=False))
+    monkeypatch.setattr(deploy,'verify_stage',lambda *a,**kw: {})
+    monkeypatch.setattr(family,'_interpreter_reference',lambda v:v)
+    monkeypatch.setattr(family,'verify',verify)
+    monkeypatch.setattr(deploy.subprocess,'check_output',child)
+    if change:
+        with pytest.raises(ValueError,match='staged forecast family changed'):
+            deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter)
+    else:
+        deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter)
+    assert calls==([] if change=='before' else ['started'])
 
 
 def test_removed_owned_timer_can_be_rolled_back_and_concurrent_replacement_survives(tmp_path):
