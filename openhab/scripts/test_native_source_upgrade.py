@@ -3,16 +3,33 @@ import pytest
 from household_native_source_upgrade import verify_same_model
 
 
-def test_common_capture_accepts_only_matching_effective_writer_revision():
+def test_common_capture_accepts_only_matching_effective_writer_revision(tmp_path):
     from household_native_source_upgrade import verify_common_writer_revision
-    command='{ path=/python ; argv[]=/python worker --shared-common-prepare --shared-independent-capture --shared-state-revision '+'a'*40+' ; }'
-    assert verify_common_writer_revision(common_capture={'path':'/retained/config'},code_revision='a'*40,
+    import json
+    from hashlib import sha256
+    from household_native_common_capture import PATHS,SCHEMA
+    capture=dict(schema=SCHEMA,profile_sha256='c'*64,maximum_store_bytes=1024,extended_pv=False)
+    capture.update({key:str(tmp_path/key) for key in PATHS})
+    path=tmp_path/'capture.json'
+    raw=json.dumps(capture).encode()
+    path.write_bytes(raw)
+    path.chmod(0o600)
+    ref={'path':str(path),'sha256':sha256(raw).hexdigest()}
+    weather='--shared-weather-config '+capture['weather_config']
+    command='{ path=/python ; argv[]=/python worker '+weather+' --shared-common-prepare --shared-independent-capture --shared-state-revision '+'a'*40+' ; }'
+    assert verify_common_writer_revision(common_capture=ref,code_revision='a'*40,
         writer_state={'ExecStart':command}) is None
-    for wrong in (command.replace('a'*40,'b'*40),command+' --shared-state-revision '+'a'*40,
+    assert verify_common_writer_revision(common_capture=ref,code_revision='a'*40,
+        writer_state={'ExecStart':command.replace(weather,weather.replace(' ','='))}) is None
+    with pytest.raises(ValueError,match='capture configuration differs'):
+        verify_common_writer_revision(common_capture={**ref,'sha256':'d'*64},code_revision='a'*40,
+            writer_state={'ExecStart':command})
+    for wrong in (command.replace(weather,''),command.replace(weather,weather+'-previous'),
+                  command.replace(weather,weather+' '+weather.replace(' ','=')),command.replace('a'*40,'b'*40),command+' --shared-state-revision '+'a'*40,
                   command+' --shared-state-revision='+'b'*40,
                   command.replace('--shared-common-prepare','--shared-common-prepare-disabled'),
                   command.replace('--shared-independent-capture',''),'',None):
-        with pytest.raises(ValueError):verify_common_writer_revision(common_capture={'path':'/retained/config'},
+        with pytest.raises(ValueError):verify_common_writer_revision(common_capture=ref,
             code_revision='a'*40,writer_state={'ExecStart':wrong})
 
 
