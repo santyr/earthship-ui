@@ -65,7 +65,7 @@ def publication_temperature_reads(guard,*,reuse_job=False):
             raise ValueError('publication temperature helper changed')
 
 
-PRODUCTION_POINT_REUSE_SHA256='f80bab39fe9b9b7443aa37cd58ce5312a7a600864547685678fde72f15362554'
+PRODUCTION_POINT_REUSE_SHA256='97ec170747c0b2d3ee53d3c1729181b60ea6bd00a07dee0c0f70fe62f91dcab7'
 
 
 @contextmanager

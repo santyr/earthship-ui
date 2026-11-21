@@ -25,7 +25,8 @@ PRODUCTION_CONDITIONING_SOURCES=(
     'production_thermal_source.py','household/production_weather_conditioning.py','thermal_weather_source.py',
     'household/thermal_weather_conditioning.py','household/codec.py','household/control_contracts.py',
     'weather_learning/production_emissions.py','weather_learning/production_forecast.py','weather_learning/production_scoring.py',
-    'weather_learning/contracts.py','weather_learning/provider.py','weather_source_files.py')
+    'weather_learning/contracts.py','weather_learning/provider.py','weather_source_files.py',
+    'household/weather_blob_storage.py','household/state_fields.py','household_observation.py')
 
 
 def _execution_sources(conditioned,*,production=False):
@@ -154,7 +155,11 @@ def _native_prepared(value):
         raise ValueError('native prepared execution runtime required')
     sources=runtime['household_source_manifest']
     production=conditioned and isinstance(value['weather_conditioning'],dict) and value['weather_conditioning'].get('schema')=='earthship-thermal-weather-context/v2'
-    if not isinstance(sources,dict) or set(sources)!=set(_execution_sources(conditioned,production=production)):raise ValueError('complete native household source closure required')
+    required_sources=set(_execution_sources(conditioned,production=production))
+    historic_files={'household/weather_blob_storage.py','household/state_fields.py','household_observation.py'}
+    old_production=(production and value['weather_conditioning'].get('selection',{}).get('schema')=='earthship-thermal-weather-selection/v2'
+        and isinstance(sources,dict) and set(sources)==required_sources-historic_files)
+    if not isinstance(sources,dict) or (not old_production and set(sources)!=required_sources):raise ValueError('complete native household source closure required')
     for sha in sources.values():digest(sha)
     validated=validate_native_runtime(runtime['thermal_runtime'])
     if native_digest(validated)!=value['runtime_sha256']:raise ValueError('native prepared runtime identity differs')
@@ -163,7 +168,8 @@ def _native_prepared(value):
         from .thermal_weather_conditioning import validate_context
         proof=validate_context(value['weather_conditioning'],issue=_at(value['issue']),available=_at(value['inputs_available_at']))
         if production:
-            original=proof['runtime_manifest'];required=PRODUCTION_CONDITIONING_SOURCES
+            original=proof['runtime_manifest'];required=set(PRODUCTION_CONDITIONING_SOURCES)
+            if old_production:required-=historic_files
         else:
             from thermal_weather_source import RUNTIME_SOURCES
             original=proof['admission']['runtime_manifest'];required=RUNTIME_SOURCES

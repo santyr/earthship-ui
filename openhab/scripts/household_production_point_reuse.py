@@ -144,8 +144,11 @@ def job_production_points(guard):
         raise ValueError('original production point decoder required')
     state = _PointReads(original, guard)
     @wraps(original)
-    def reader(*args, **kwargs):
-        return state.read(*args, **kwargs) if state.active and _ACTIVE.get() is state and get_ident() == state.owner_thread else original(*args, **kwargs)
+    def reader(selected, *args, **kwargs):
+        # The three-file snapshot cannot validate a shared descriptor's parents.
+        if 'production_issue_blob_store' in selected:
+            return original(selected, *args, **kwargs)
+        return state.read(selected, *args, **kwargs) if state.active and _ACTIVE.get() is state and get_ident() == state.owner_thread else original(selected, *args, **kwargs)
     token = _ACTIVE.set(state)
     source._points = reader
     try:
