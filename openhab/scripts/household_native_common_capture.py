@@ -29,10 +29,24 @@ def read_config(path,pin):
     return value,raw
 
 
-def verify_forecast_profiles(stage, *, deployment_sha256, guard, clock):
+def verify_forecast_profiles(stage, *, deployment_sha256, guard, clock, qualified_family_sha256=None):
     """Exercise both selected owners on the staged interpreter without issuing a forecast."""
     from household_native_family import selected_common_capture
-    reference = selected_common_capture(stage, deployment_sha256=deployment_sha256, guard=guard)
+    if qualified_family_sha256 is None:
+        reference = selected_common_capture(stage, deployment_sha256=deployment_sha256, guard=guard)
+    else:
+        # The admitting parent verified the whole family, including historical
+        # dispatch. Bind its exact bytes across the separate capped interpreter.
+        from household_cycle_deploy import _bytes
+        path = stage.parent / 'family/family.json'
+        guard()
+        family_bytes = _bytes(path, private=True)
+        if sha256(family_bytes).hexdigest() != qualified_family_sha256:
+            raise ValueError('staged forecast family digest differs')
+        family = loads(family_bytes)
+        if family['stage'] != str(stage) or family['deployment_sha256'] != deployment_sha256:
+            raise ValueError('staged forecast family selection differs')
+        reference = family.get('common_capture')
     if reference is None:
         return
     from household.cycle_weather import CycleWeather
