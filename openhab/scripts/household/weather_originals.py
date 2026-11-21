@@ -8,7 +8,7 @@ from pathlib import Path
 from hashlib import sha256
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
-from .state_storage import entries,MAX_OBJECTS,recover_pending_links
+from .state_storage import entries,MAX_ARCHIVE_OBJECTS as MAX_OBJECTS,OPPORTUNITY_FILES,recover_pending_links
 from household_observation import _private_file,_directory
 
 MAX_ORIGINAL=16*1024**2
@@ -122,7 +122,11 @@ def read_weather_original(root,weather):
 def archive_inventory(root,*,reserve=0):
     """One existing total object/byte budget, including weather custody."""
     result=[]
-    for name in ('objects','weather-originals','weather-emissions'):
+    for name in OPPORTUNITY_FILES:
+        checkpoint=Path(root)/name
+        if checkpoint.exists() or checkpoint.is_symlink():
+            raw,_=_private_file(checkpoint,4096);result.append((checkpoint,len(raw)))
+    for name in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions','observation-originals'):
         directory=Path(root)/name
         if not directory.exists():continue
         _directory(directory)

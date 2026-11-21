@@ -23,8 +23,11 @@ def _checked(value,key):
     return value
 
 
-def retain_prepared(state,product,*,provider,now):
+def retain_prepared(state,product,*,provider,now,shared_store_maximum_bytes=None,guard=lambda:None):
     body=_original(product,provider,now);pin=body['issue_sha256'];_directory(state.root/'production-issues')
+    if shared_store_maximum_bytes is not None:
+        from .production_issue_writer import retain
+        return retain(state,body,maximum_store_bytes=shared_store_maximum_bytes,guard=guard)
     path=state.root/'production-issues'/(pin+'.json')
     if path.exists():
         if read_issue(state,pin).to_dict()!=body:raise ValueError('original retained production issue differs')
@@ -40,9 +43,27 @@ def retain_prepared(state,product,*,provider,now):
     return pin
 
 
-def read_issue(state,pin):
+def read_issue(state,pin,*,blob_sources=None):
     digest(pin);body=_read(state.root/'production-issues'/(pin+'.json'),16*1024**2)
-    if body.get('schema')=='earthship-production-issue-lossless-capsule/v1':
+    if body.get('schema')=='earthship-production-issue-shared-capsule/v1':
+        from household.weather_blob_storage import decode_production_issue
+        from household_observation import _private_file
+        from pathlib import Path
+        store=getattr(state,'production_issue_blob_store',None)
+        if store is None:
+            raise ValueError('explicit production issue blob store required')
+        directory=Path(store)/'weather-blobs'
+        if not directory.is_absolute() or directory.resolve()!=directory:
+            raise ValueError('resolved production issue blob store required')
+        def read_blob(key):
+            path=directory/(digest(key)+'.json')
+            raw=_private_file(path,16*1024**2)[0]
+            if blob_sources is not None:
+                ref=dict(path=str(path),maximum=16*1024**2,source=False,sha256=sha256(raw).hexdigest())
+                if blob_sources.setdefault(key,ref)!=ref:raise ValueError('production issue source changed during read')
+            return raw
+        body=decode_production_issue(body,read_blob,pin)
+    elif body.get('schema')=='earthship-production-issue-lossless-capsule/v1':
         _checked(body,'capsule_sha256')
         if (set(body)!={'schema','issue_sha256','uncompressed_bytes','original_bytes_sha256','gzip_base64','capsule_sha256'} or
                 body['issue_sha256']!=pin or type(body['uncompressed_bytes']) is not int or not 0<body['uncompressed_bytes']<=16*1024**2):

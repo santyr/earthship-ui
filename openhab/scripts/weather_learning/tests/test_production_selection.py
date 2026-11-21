@@ -117,3 +117,43 @@ def test_common_cycle_can_supply_original_context_without_another_acquisition(se
  assert all(r['prediction'] is None for r in product.to_dict()['rows'] if r['kind']=='temperature')
  with pytest.raises(ValueError,match='original cycle'):
   runtime.prepare(NOW,serving['provider'],origin_contexts={'temperature':contexts['temperature'].to_dict()})
+
+
+def test_reviewed_compact_profile_through_confirmed_publication(serving,selected,tmp_path):
+ from household.state_publication import publish_household_state
+ from test_household_state_publication import Publication
+ from weather_learning.production_emissions import read_issue,read_emission
+ from weather_learning.production_publish import production_states,publish_cycle
+ from weather_learning.production_queue import ProductionQueue
+ from weather_learning.production_selection import SHARED_SCHEMA
+ path,profile,state=selected
+ store=tmp_path/'shared'
+ store.mkdir(mode=0o700)
+ publish_household_state(Publication().state(),store=store,expected_current_id=None,guard=lambda:None)
+ compact=profile|dict(schema=SHARED_SCHEMA,production_issue_blob_store=str(store),shared_store_maximum_bytes=16*1024**2)
+ for invalid in (compact|dict(schema=profile['schema']),compact|dict(shared_store_maximum_bytes=True),
+                 compact|dict(production_issue_blob_store=str(state.root)),compact|dict(shared_store_maximum_bytes=0)):
+  private(path,invalid)
+  with pytest.raises(ValueError):load(serving,selected)
+ private(path,compact)
+ runtime=load(serving,selected)
+ runtime.capture_contexts(temperature_reader=lambda at,policy,epoch:receipt(at,epoch=epoch))
+ provider=serving['provider']
+ product=runtime.prepare(NOW,provider)
+ states=production_states(provider,now=NOW,production=product)
+ attempt=dict(started_at=NOW.isoformat(),provider=provider.to_dict(),states=states,states_sha256=identity(states))
+ attempt['attempt_sha256']=identity(attempt)
+ pin=runtime.retain(product,provider,attempt,None)
+ descriptor=json.loads((state.root/'production-issues'/(pin+'.json')).read_bytes())
+ assert descriptor['schema']=='earthship-production-issue-shared-capsule/v1'
+ transport={}
+ publication=publish_cycle(provider,now=NOW,production=product,put_state=transport.__setitem__,read_state=transport.__getitem__,authorize=lambda candidate:candidate is provider and runtime.verify(product))
+ result=dict(attempt_sha256=attempt['attempt_sha256'],status='PUBLISHED',completed_at=(NOW+timedelta(seconds=5)).isoformat(),publication=publication)
+ result['result_sha256']=identity(result)
+ emission=runtime.retain(product,provider,attempt,result)
+ reopened=ShadowStore(state.root,production_issue_blob_store=store)
+ assert read_issue(reopened,pin).to_dict()==product.to_dict()
+ assert read_emission(reopened,emission['emission_sha256'])==emission
+ with ProductionQueue(reopened).connect() as db:
+  assert db.execute('SELECT COUNT(*) FROM targets').fetchone()[0]==len(emission['score_rows'])>0
+ assert (state.root/'production-forecast.json').is_file()

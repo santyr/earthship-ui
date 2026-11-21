@@ -35,9 +35,10 @@ def _read(path,limit):
 
 
 class ShadowStore:
-    def __init__(self,root):
+    def __init__(self,root,*,production_issue_blob_store=None):
         self.root=pathlib.Path(root)
         if not self.root.is_absolute():raise ValueError('absolute private shadow state path required')
+        self.production_issue_blob_store=production_issue_blob_store
         _directory(self.root)
         for name in ('models','issues','weather-outcomes'):_directory(self.root/name)
         self.db=self.root/'issues.sqlite3'
@@ -53,7 +54,7 @@ class ShadowStore:
             with connection:yield connection
         finally:connection.close()
 
-    def _write(self,path,value,*,immutable=False):
+    def _write(self,path,value,*,immutable=False,unnamed=False):
         raw=canonical(value)
         if len(raw)>16*1024**2 or shutil.disk_usage(self.root).free<len(raw)+32*1024**2:raise ValueError('shadow disk headroom exhausted')
         count=used=0
@@ -61,6 +62,26 @@ class ShadowStore:
             for item in (self.root/directory).glob('*.json'):
                 count+=1;used+=item.stat().st_size
                 if count>=10000 or used+len(raw)>2*1024**3:raise ValueError('shadow state capacity exhausted')
+        if unnamed:
+            if not immutable:
+                raise ValueError('unnamed publication requires an immutable target')
+            # A killed writer leaves only a committed name or no directory entry.
+            directory=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                fd=os.open('.',os.O_TMPFILE|os.O_RDWR,0o600,dir_fd=directory)
+                with os.fdopen(fd,'wb') as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(fd)
+                    try:
+                        os.link(f'/proc/self/fd/{fd}',path.name,dst_dir_fd=directory,follow_symlinks=True)
+                    except FileExistsError:
+                        if _read(path,16*1024**2)!=value:
+                            raise ValueError('immutable shadow object differs')
+                    os.fsync(directory)
+            finally:
+                os.close(directory)
+            return
         fd,temporary=tempfile.mkstemp(prefix='.pending-',dir=path.parent)
         try:
             with os.fdopen(fd,'wb') as stream:stream.write(raw);stream.flush();os.fsync(stream.fileno())

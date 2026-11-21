@@ -85,3 +85,67 @@ def test_original_emission_reader_does_not_regenerate_forecasts_with_a_later_pub
  emission=emissions.confirm_publication(state,product,provider=serving['provider'],attempt=attempt,result=result)
  monkeypatch.setattr(emissions,'production_states',lambda *args,**kwargs:pytest.fail('original reader reran a later publisher'))
  assert emissions.read_emission(state,emission['emission_sha256'])==emission
+
+
+def test_compact_issue_preserves_full_emission_and_uses_only_selected_blob_store(serving,tmp_path):
+ from household.weather_blob_storage import encode_production_issue,decode
+ from weather_learning.production_emissions import retain_prepared,confirm_publication,read_emission,read_issue
+ import json
+ product,attempt,result=published(serving)
+ store=tmp_path/'shared'
+ state=ShadowStore(tmp_path/'owner',production_issue_blob_store=store)
+ pin=retain_prepared(state,product,provider=serving['provider'],now=NOW)
+ emission=confirm_publication(state,product,provider=serving['provider'],attempt=attempt,result=result)
+ path=state.root/'production-issues'/(pin+'.json')
+ legacy=path.read_bytes()
+ descriptor,blobs=encode_production_issue(product.to_dict())
+ directory=store/'weather-blobs'
+ directory.mkdir(mode=0o700,parents=True)
+ for key,raw in blobs.items():
+  blob=directory/(key+'.json')
+  blob.write_bytes(raw)
+  blob.chmod(0o600)
+ path.write_bytes(descriptor)
+ assert read_issue(state,pin).to_dict()==product.to_dict()
+ assert read_emission(state,emission['emission_sha256'])==emission
+ with pytest.raises(ValueError,match='explicit'):
+  read_issue(ShadowStore(state.root),pin)
+ with pytest.raises(ValueError):
+  decode(json.loads(descriptor),blobs.__getitem__)
+ key,other=list(blobs)[:2]
+ parent=directory/(key+'.json')
+ parent.unlink()
+ with pytest.raises(FileNotFoundError):
+  read_issue(state,pin)
+ parent.write_bytes(blobs[other])
+ parent.chmod(0o600)
+ with pytest.raises(ValueError,match='weather storage blob differs'):
+  read_issue(state,pin)
+ path.write_bytes(legacy)
+ assert read_issue(ShadowStore(state.root),pin).to_dict()==product.to_dict()
+
+
+def test_compact_preparation_reuses_verified_blobs_and_encodes_only_absent_parents(serving,monkeypatch):
+ import household.weather_blob_storage as storage
+ issue=prepare(serving).to_dict()
+ expected,originals=storage.encode_production_issue(issue)
+ absent=next(iter(originals))
+ packed=[]
+ pack=storage._pack
+ def instrument(raw):
+  packed.append(len(raw))
+  return pack(raw)
+ monkeypatch.setattr(storage,'_pack',instrument)
+ def selected(pin):
+  if pin==absent:raise FileNotFoundError(pin)
+  return originals[pin]
+ descriptor,new=storage.encode_production_issue(issue,read_existing_blob=selected)
+ assert descriptor==expected and new=={absent:originals[absent]}
+ assert len(packed)==2  # One absent parent and the residual issue.
+ descriptor,new=storage.encode_production_issue(issue,read_existing_blob=originals.__getitem__)
+ assert descriptor==expected and new=={} and len(packed)==3
+ with pytest.raises(ValueError):
+  storage.encode_production_issue(issue,read_existing_blob=lambda pin:b'{}')
+ def inaccessible(pin):raise PermissionError(pin)
+ with pytest.raises(PermissionError):
+  storage.encode_production_issue(issue,read_existing_blob=inaccessible)

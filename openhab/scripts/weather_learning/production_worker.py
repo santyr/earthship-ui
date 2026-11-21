@@ -46,6 +46,10 @@ SOURCE_FILES=tuple(sorted(set(SOURCE_FILES)|set(NUMERICAL_FILES)|{
     'openhab/scripts/weather_learning/'+name+'.py' for name in (
         'production_forecast','production_emissions','production_scoring','production_training','production_model_admission','production_selection','production_queue','production_reporting','production_public',
         'probabilistic_evaluation','marginal_outcomes','probabilistic_issue','wind_history','correction_monitor','solar_shadow')}|{
+    'openhab/scripts/weather_learning/production_issue_writer.py','openhab/scripts/household/weather_blob_storage.py',
+    'openhab/scripts/household/state_reader_lease.py','openhab/scripts/household/state_storage.py',
+    'openhab/scripts/household/weather_originals.py','openhab/scripts/household/state_publication.py',
+    'openhab/scripts/household/codec.py','openhab/scripts/household/state_fields.py','openhab/scripts/household_observation.py',
     'openhab/scripts/production_model_train.py','docs/operations/weathernext3-capabilities/deployment-policy.json',
     'docs/operations/weathernext3-capabilities/marginal-calibration-protocol.json'}))
 ROOT=Path(__file__).resolve().parents[3]
