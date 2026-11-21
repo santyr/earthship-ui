@@ -42,7 +42,8 @@ def dispatch(argv,*,launch=_launch):
     # Preserve the installed writer's resource bounds and role. No
     # child failure or unknown outcome starts another execution. The shared
     # launcher may wait up to ten seconds before its first scope start.
-    command=['--production','--minimum-mib','256','--preferred-mib','768','--tasks','24','--seconds','90',
+    # The confirmed forecast writer peaked at 301 MiB and exhausted a 256 MiB job.
+    command=['--production','--minimum-mib','384','--preferred-mib','768','--tasks','24','--seconds','90',
         '--admission-wait-seconds','10','--',sys.executable,str(worker),*child]
     status=launch(command)
     if type(status) is not int:raise ValueError('original launcher terminal status required')
