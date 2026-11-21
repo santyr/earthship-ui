@@ -433,6 +433,9 @@ def verify_runtime(stage,*,deployment_sha256=None):
             selection=load_serving_selection(stage,expected_deployment_sha256=deployment_sha256,assessed_at=now,guard=guard)
             model=read_serving_model(selection,assessed_at=now,guard=guard)
             if model.runtime!=runtime:raise ValueError('serving model executing runtime differs')
+            from household_native_common_capture import verify_forecast_profiles
+            verify_forecast_profiles(stage, deployment_sha256=deployment_sha256, guard=guard,
+                                     clock=lambda: datetime.now(timezone.utc))
         else:read_native_candidate(settings['candidate_path'],assessed_at=now,runtime=runtime,
             expected_artifact_sha256=settings['artifact_sha256'],guard=guard)
         collector=CycleSourceCollector(token_file=settings['token_file'],openhab_base=settings['openhab_base'],code_revision=record['code_revision'])

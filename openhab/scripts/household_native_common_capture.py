@@ -29,6 +29,25 @@ def read_config(path,pin):
     return value,raw
 
 
+def verify_forecast_profiles(stage, *, deployment_sha256, guard, clock):
+    """Exercise both selected owners on the staged interpreter without issuing a forecast."""
+    from household_native_family import selected_common_capture
+    reference = selected_common_capture(stage, deployment_sha256=deployment_sha256, guard=guard)
+    if reference is None:
+        return
+    from household.cycle_weather import CycleWeather
+    from weather_learning.production_pv_runtime import ComponentOwner
+    settings, original = read_config(reference['path'], reference['sha256'])
+    weather = CycleWeather(Path(settings['weather_config']), clock=clock, guard=guard)
+    component = ComponentOwner(Path(settings['profile_path']), expected_sha256=settings['profile_sha256'],
+                               clock=clock, guard=guard)
+    weather.verify()
+    component.verify()
+    guard()
+    if read_config(reference['path'], reference['sha256'])[1] != original:
+        raise ValueError('common capture configuration changed during qualification')
+
+
 def wait_for_capture_window(*,guard,clock=None,sleep=None,monotonic=None):
     """Align the owned warm start with acquisition without shifting issue time."""
     from datetime import datetime,timezone,timedelta

@@ -75,6 +75,39 @@ def test_candidate_family_rejects_incompatible_weather_reader_before_writing_uni
     assert not output.exists()
 
 
+@pytest.mark.parametrize('refused', [None, 'weather', 'component'])
+def test_staged_forecast_profile_qualification_checks_both_real_targets(tmp_path, monkeypatch, refused):
+    import household_native_family as family
+    import household.cycle_weather as weather
+    import weather_learning.production_pv_runtime as pv
+    from household_native_common_capture import verify_forecast_profiles
+    path, pin, settings = capture_configuration(tmp_path)
+    ref = dict(path=str(path), sha256=pin)
+    monkeypatch.setattr(family, 'selected_common_capture', lambda *a, **kw: ref)
+    calls = []
+    def owner(kind, source, **options):
+        field = 'weather_config' if kind == 'weather' else 'profile_path'
+        assert source == Path(settings[field])
+        if kind == 'component':
+            assert options['expected_sha256'] == settings['profile_sha256']
+        class ReadOnlyOwner:
+            def verify(self):
+                options['guard']()
+                calls.append(kind)
+                if kind == refused:
+                    raise ValueError(kind + ' refused')
+        return ReadOnlyOwner()
+    monkeypatch.setattr(weather, 'CycleWeather', lambda source, **kw: owner('weather', source, **kw))
+    monkeypatch.setattr(pv, 'ComponentOwner', lambda source, **kw: owner('component', source, **kw))
+    options = dict(deployment_sha256='1'*64, guard=lambda: None, clock=lambda: None)
+    if refused:
+        with pytest.raises(ValueError, match=refused + ' refused'):
+            verify_forecast_profiles(tmp_path, **options)
+    else:
+        verify_forecast_profiles(tmp_path, **options)
+        assert calls == ['weather', 'component']
+
+
 def test_removed_owned_timer_can_be_rolled_back_and_concurrent_replacement_survives(tmp_path):
     import household_native_install as install
     folder=tmp_path/'timer.d';folder.mkdir(mode=0o700);target=folder/'capture.conf';old=b'[Timer]\nOnCalendar=old\n'
