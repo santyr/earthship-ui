@@ -23,7 +23,7 @@ def test_one_claim_one_launcher_call_for_every_terminal_outcome(tmp_path,monkeyp
         calls.append(command)
         assert read_capture_ready(c.store) is None
         assert read_capture_checkpoint(c.store,pin)[2].content==args['frozen'].content
-        assert command[:13]==['--production','--minimum-mib','256','--preferred-mib','768','--tasks','24','--seconds','90','--admission-wait-seconds','10','--',sys.executable]
+        assert command[:13]==['--production','--minimum-mib','384','--preferred-mib','768','--tasks','24','--seconds','90','--admission-wait-seconds','10','--',sys.executable]
         assert command[-2:]==['--shared-common-request-checkpoint',pin] and FLAG not in command
         return status
     result=dispatch(argv,launch=launch)
