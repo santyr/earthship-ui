@@ -14,12 +14,12 @@ def capture_configuration(tmp_path):
     path=tmp_path/'capture.json';write(path,encode(value));return path,sha256(path.read_bytes()).hexdigest(),value
 
 
-@pytest.mark.parametrize('maximum',[2*1024**3,4*1024**3,8*1024**3])
+@pytest.mark.parametrize('maximum',[2*1024**3,4*1024**3,8*1024**3,48*1024**3])
 def test_closed_configuration_rejects_mutation_and_unbounded_storage(tmp_path,maximum):
     path,pin,value=capture_configuration(tmp_path)
     value['maximum_store_bytes']=maximum;write(path,encode(value));pin=sha256(path.read_bytes()).hexdigest()
     assert read_config(path,pin)[0]==value
-    value['maximum_store_bytes']=8*1024**3+1;write(path,encode(value))
+    value['maximum_store_bytes']=48*1024**3+1;write(path,encode(value))
     with pytest.raises(ValueError):read_config(path,sha256(path.read_bytes()).hexdigest())
     with pytest.raises(ValueError):read_config(path,pin)
 
@@ -136,11 +136,12 @@ def test_handoff_and_install_create_owned_capture_timer(tmp_path,monkeypatch):
     import household_native_install as install
     handoff,args,previous,family,out,base=fixture(tmp_path,monkeypatch)
     selected=family_api.verify(family,guard=lambda:None)
-    selected.update(common_capture=dict(path='/private/capture.json',sha256='a'*64),forecast_capture_clock=CLOCK)
+    capture, pin, settings = capture_configuration(tmp_path)
+    selected.update(common_capture=dict(path=str(capture),sha256=pin),forecast_capture_clock=CLOCK)
     previous_state=install.deploy._service_state
     def state(path):
         if path.name=='household-calibrated-energy.service':
-            return dict(ExecStart='python --shared-common-prepare --shared-independent-capture --shared-state-revision '+args['code_revision'])
+            return dict(ExecStart='argv[]=python --shared-common-prepare --shared-independent-capture --shared-state-revision '+args['code_revision']+' --shared-weather-config '+settings['weather_config']+' ;')
         return previous_state(path)
     monkeypatch.setattr(install.deploy,'_service_state',state)
     timer=family/'forecast-timer.conf';write(timer,('[Timer]\nOnCalendar=\nOnCalendar='+CLOCK+'\n').encode())
