@@ -157,3 +157,31 @@ def test_reviewed_compact_profile_through_confirmed_publication(serving,selected
  with ProductionQueue(reopened).connect() as db:
   assert db.execute('SELECT COUNT(*) FROM targets').fetchone()[0]==len(emission['score_rows'])>0
  assert (state.root/'production-forecast.json').is_file()
+
+ # Switching back to inline writes must preserve access to the issued compact original.
+ from weather_learning.production_selection import INLINE_WITH_SHARED_READER
+ rollback=profile|dict(schema=INLINE_WITH_SHARED_READER,production_issue_blob_store=str(store))
+ private(path,rollback|dict(shared_store_maximum_bytes=1024))
+ with pytest.raises(ValueError):load(serving,selected)
+ private(path,rollback)
+ restored=load(serving,selected)
+ restored.capture_contexts(temperature_reader=lambda at,policy,epoch:receipt(at,epoch=epoch))
+ replay=restored.prepare(NOW,provider)
+ assert restored.issue_store==store and restored.issue_budget is None
+ issue_path=state.root/'production-issues'/(pin+'.json')
+ before=issue_path.read_bytes()
+ assert restored.retain(replay,provider,attempt,None)==pin
+ assert issue_path.read_bytes()==before
+ assert restored.retain(replay,provider,attempt,result)==emission
+ # A distinct private owner proves the same profile writes a new inline file.
+ import shutil
+ other=tmp_path/'restored'
+ other.mkdir(mode=0o700)
+ for name in ('production-models','production-admissions'):
+  shutil.copytree(state.root/name,other/name)
+ private(path,rollback|dict(state=str(other)))
+ writer=load(serving,selected)
+ writer.capture_contexts(temperature_reader=lambda at,policy,epoch:receipt(at,epoch=epoch))
+ replay=writer.prepare(NOW,provider)
+ assert writer.retain(replay,provider,attempt,None)==pin
+ assert json.loads((other/'production-issues'/issue_path.name).read_bytes())['schema']=='earthship-production-issue-lossless-capsule/v1'

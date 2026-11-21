@@ -18,6 +18,7 @@ from .shadow import ShadowStore
 SCHEMA='earthship-selected-weather-production-profile/v1'
 FIELDS={'schema','archive','state','site','models','temperature_policy','temperature_db_config','runtime_sha256','authorization_policy_sha256','parallel_shadow_required','automatic_actuation'}
 SHARED_SCHEMA='earthship-selected-weather-production-profile/v2'
+INLINE_WITH_SHARED_READER='earthship-selected-weather-production-profile/v3'
 MODEL_FIELDS={'bundle_sha256','artifact_sha256','model_sha256','admission_sha256'}
 ROOT=Path(__file__).resolve().parents[3]
 
@@ -29,23 +30,29 @@ class ProductionSelection:
         if not isinstance(site,Site) or not callable(clock) or not callable(guard):raise ValueError('explicit production owner context required')
         self.path=_path(str(path));self.raw=_read(self.path,131072);self._data=_json(self.raw);self.clock=clock;self.guard=guard
         value=self._data
-        shared=isinstance(value,dict) and value.get('schema')==SHARED_SCHEMA
-        fields=FIELDS|{'production_issue_blob_store','shared_store_maximum_bytes'} if shared else FIELDS
-        if (sha256(self.raw).hexdigest()!=expected_sha256 or not isinstance(value,dict) or set(value)!=fields or value['schema'] not in (SCHEMA,SHARED_SCHEMA) or
+        schema=value.get('schema') if isinstance(value,dict) else None
+        fields=FIELDS
+        if schema in (SHARED_SCHEMA,INLINE_WITH_SHARED_READER):
+            fields=fields|{'production_issue_blob_store'}
+        if schema==SHARED_SCHEMA:
+            fields=fields|{'shared_store_maximum_bytes'}
+        if (sha256(self.raw).hexdigest()!=expected_sha256 or schema not in (SCHEMA,SHARED_SCHEMA,INLINE_WITH_SHARED_READER) or set(value)!=fields or
                 value['parallel_shadow_required'] is not False or value['automatic_actuation'] is not False or value['site']!=site.__dict__ or
                 _path(value['archive'])!=archive.root or value['runtime_sha256']!=identity(runtime_manifest()) or
                 not isinstance(value['models'],list) or not 1<=len(value['models'])<=12):
             raise ValueError('exact reviewed production selection profile required')
         self.archive=archive;self.site=site;self.profile_sha256=expected_sha256;self.root=_path(value['state']);_directory(self.root)
         self.issue_store=None;self.issue_budget=None
-        if shared:
-            from household.state_storage import MAX_ARCHIVE_BYTES
+        if schema in (SHARED_SCHEMA,INLINE_WITH_SHARED_READER):
             self.issue_store=_path(value['production_issue_blob_store'])
-            self.issue_budget=value['shared_store_maximum_bytes']
-            if (type(self.issue_budget) is not int or not 1<=self.issue_budget<=MAX_ARCHIVE_BYTES
-                    or self.issue_store.is_relative_to(self.root) or self.root.is_relative_to(self.issue_store)):
-                raise ValueError('separate shared issue store and bounded byte budget required')
+            if self.issue_store.is_relative_to(self.root) or self.root.is_relative_to(self.issue_store):
+                raise ValueError('separate shared issue store required')
             _directory(self.issue_store)
+        if schema==SHARED_SCHEMA:
+            from household.state_storage import MAX_ARCHIVE_BYTES
+            self.issue_budget=value['shared_store_maximum_bytes']
+            if type(self.issue_budget) is not int or not 1<=self.issue_budget<=MAX_ARCHIVE_BYTES:
+                raise ValueError('bounded shared issue byte budget required')
         self.policy=_json(_read(ROOT/'docs/operations/weathernext3-capabilities/marginal-calibration-protocol.json',65536,source=True))
         authorization=_json(_read(ROOT/'docs/operations/weathernext3-capabilities/deployment-policy.json',65536,source=True))
         _authorization(authorization,value['authorization_policy_sha256'])
