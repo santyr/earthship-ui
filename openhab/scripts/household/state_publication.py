@@ -47,7 +47,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
-    from .weather_originals import validate_weather_original,read_weather_original,archive_inventory,retain_under_lock,MAX_ORIGINAL
+    from .weather_originals import validate_weather_original,read_weather_original,archive_size,retain_under_lock,MAX_ORIGINAL
     from .weather_blob_storage import encode as encode_weather_storage
     weather=None if v['forecast'] is None else v['forecast'].get('weather')
     from .forecast_originals import STATUS,encode_original,read_original
@@ -137,7 +137,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         needed=(len(encoded) if old is None else 0)+(len(weather_raw) if weather_raw is not None and prior_weather is None else 0)
         needed+=sum(len(raw) for _,raw in pending_blobs)+(len(advice_raw) if advice_raw is not None and prior_advice is None else 0)+(len(confirmation_raw) if confirmation_raw is not None and prior_confirmation is None else 0)
         if confirm_publication:reserve+=1;needed+=4096
-        if sum(size for _,size in archive_inventory(root,reserve=reserve))+needed>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
+        if archive_size(root,reserve=reserve)+needed>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
         for path,raw in pending_blobs:
             guard();retain_under_lock(path,raw)
         if weather_raw is not None:
