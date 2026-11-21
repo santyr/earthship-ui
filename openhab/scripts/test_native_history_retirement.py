@@ -462,3 +462,14 @@ def test_reviewed_retirement_pair_is_not_inherited_by_a_future_current_scorer(tm
     path=future/scorer;path.write_bytes(path.read_bytes()+b'\n# unknown future source\n')
     monkeypatch.setattr(history,'__file__',str(future/'openhab/scripts/household_native_history.py'))
     assert history._policy({'source_manifest':manifest}) is False
+
+
+def test_compact_reader_assesses_its_exact_predecessor_pair():
+    from hashlib import sha256
+    import household_native_history as history
+    root = Path(__file__).resolve().parents[2]
+    manifest = {name: sha256((root/name).read_bytes()).hexdigest() for name in history.POLICIES}
+    manifest[history.SCORER] = '76391f122fa3cd72a70fc7188c6d7b6943e2fc82fb89d2261606d9d22ed7e16c'
+    assert history._policy({'source_manifest': manifest})
+    manifest[history.RETAINED] = '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
+    assert not history._policy({'source_manifest': manifest})

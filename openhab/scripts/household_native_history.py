@@ -26,9 +26,13 @@ POLICIES=tuple('openhab/scripts/'+p for p in (
 # Keep the outer scorer and retained coordinator paired as actually packaged.
 SCORER='openhab/scripts/household_forecast_score.py'
 RETAINED='openhab/scripts/household_retained_native_score.py'
-REVIEWED_CURRENT=('76391f122fa3cd72a70fc7188c6d7b6943e2fc82fb89d2261606d9d22ed7e16c',
+REVIEWED_CURRENT=('5ee91d74d0f5f269a985829882535d00c5ff9085ca88b47ae1d4a22ca1429d66',
                   '86c69611de90d494a7d08be053609eeaa858b4add092e511bf3c615bea5d61bd')
 REVIEWED_ORIGINALS=frozenset({
+    # Before compact conditioning, the same coordinator and retention windows
+    # were used with the original runtime-source list and report reader.
+    ('76391f122fa3cd72a70fc7188c6d7b6943e2fc82fb89d2261606d9d22ed7e16c',
+     '86c69611de90d494a7d08be053609eeaa858b4add092e511bf3c615bea5d61bd'),
     ('6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e',
      '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'),
     ('cec36311ba9faadab0c3e79768fb66651f6bbf86d86876667524d2abc0d79c0b',
