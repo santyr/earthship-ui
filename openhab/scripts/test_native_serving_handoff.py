@@ -79,7 +79,14 @@ def test_installer_refuses_unpaired_common_writer_and_undoes_partial_files(tmp_p
     import household_native_install as install
     record=handoff.verify(output,guard=lambda:None)
     selected=install.family_api.verify(family,guard=lambda:None)
-    selected=dict(selected,common_capture={'path':'/original/common-capture.json','sha256':'a'*64})
+    from hashlib import sha256
+    from household_native_common_capture import PATHS, SCHEMA
+    capture = dict(schema=SCHEMA, profile_sha256='c'*64, maximum_store_bytes=1024, extended_pv=False)
+    capture.update({key:str(tmp_path/key) for key in PATHS})
+    capture_path = tmp_path/'capture.json'
+    raw = json.dumps(capture).encode()
+    write(capture_path, raw, 0o600)
+    selected=dict(selected,common_capture={'path':str(capture_path),'sha256':sha256(raw).hexdigest()})
     monkeypatch.setattr(install.handoff_api,'verify',lambda *a,**kw:record)
     monkeypatch.setattr(install.family_api,'verify',lambda *a,**kw:selected)
     revision=deploy.verify_stage(args['stage'],expected_deployment_sha256=pin)['code_revision']
@@ -87,7 +94,10 @@ def test_installer_refuses_unpaired_common_writer_and_undoes_partial_files(tmp_p
     original_state=deploy._service_state
     def state(path):
         if path.name!='household-calibrated-energy.service':return original_state(path)
-        return {'ExecStart':'/python worker --shared-common-prepare --shared-independent-capture --shared-state-revision '+(revision if paired[0] else '0'*40)}
+        command = ('{ path=/python ; argv[]=/python worker --shared-common-prepare --shared-independent-capture '
+                   '--shared-weather-config '+capture['weather_config']+' --shared-state-revision '
+                   +(revision if paired[0] else '0'*40)+' ; }')
+        return {'ExecStart':command}
     monkeypatch.setattr(deploy,'_service_state',state)
     replace=deploy._replace_owned
     writes=[]
