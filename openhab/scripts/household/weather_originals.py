@@ -12,7 +12,7 @@ from pathlib import Path
 from hashlib import sha256
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
-from .state_storage import entries,MAX_ARCHIVE_OBJECTS as MAX_OBJECTS,MAX_DIRECTORY_OBJECTS,recover_pending_links
+from .state_storage import MAX_ARCHIVE_OBJECTS as MAX_OBJECTS,MAX_DIRECTORY_OBJECTS,recover_pending_links
 from household_observation import _private_file,_directory
 
 MAX_ORIGINAL=16*1024**2
@@ -169,7 +169,7 @@ def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_b
         try:old=_private_file(target,MAX_ORIGINAL)[0]
         except FileNotFoundError:old=None
         if old is not None:raise ValueError('thermal result already handed off; preserve its original receipt')
-        if sum(size for _,size in archive_inventory(root,reserve=1))+len(encoded)>maximum_store_bytes:
+        if archive_size(root,reserve=1)+len(encoded)>maximum_store_bytes:
             raise ValueError('state retention budget exhausted; preserve thermal originals')
         check();retain_under_lock(target,encoded);check()
         if _private_file(target,MAX_ORIGINAL)[0]!=encoded:raise ValueError('thermal result readback differs')
@@ -214,7 +214,7 @@ def _retain_input_blob(frozen,*,store,clock_now,guard,maximum_store_bytes,schema
         except FileNotFoundError:old=None
         if old is not None and old!=encoded:raise ValueError('immutable weather input blob differs')
         additional=0 if old is not None else len(encoded)
-        if sum(size for _,size in archive_inventory(root,reserve=int(old is None)))+additional>maximum_store_bytes:
+        if archive_size(root,reserve=int(old is None))+additional>maximum_store_bytes:
             raise ValueError('state retention budget exhausted; retain replay originals')
         check();retain_under_lock(target,encoded);check()
         if _private_file(target,MAX_ORIGINAL)[0]!=encoded:raise ValueError('weather input readback differs')
@@ -567,23 +567,40 @@ def read_weather_original(root,weather):
     return validate_weather_original(value,weather)
 
 
-def archive_inventory(root,*,reserve=0):
-    """One existing total object/byte budget, including weather custody."""
-    result=[]
-    for name in ('forecast-opportunity.json','forecast-capture-ready.json','forecast-capture-request.json'):
-        checkpoint=Path(root)/name
+def _archive_entries(root, reserve):
+    """Read current metadata, including pending files, under the original limits."""
+    root = Path(root)
+    count = 0
+    owner = os.getuid()
+    for name in ('forecast-opportunity.json', 'forecast-capture-ready.json', 'forecast-capture-request.json'):
+        checkpoint = root / name
         if checkpoint.exists() or checkpoint.is_symlink():
-            raw,_=_private_file(checkpoint,4096);result.append((checkpoint,len(raw)))
-    for name in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions'):
-        directory=Path(root)/name
-        if not directory.exists():continue
+            raw, _ = _private_file(checkpoint, 4096)
+            count += 1
+            yield checkpoint, len(raw)
+    for name in ('objects', 'weather-originals', 'weather-emissions', 'weather-blobs', 'advice-originals', 'state-emissions'):
+        directory = root / name
+        if not directory.exists():
+            continue
         _directory(directory)
-        for path in entries(directory,maximum=MAX_DIRECTORY_OBJECTS):
-            if len(result)>=MAX_OBJECTS-reserve:raise ValueError('state archive object-count budget exhausted')
-            info=path.lstat()
-            if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:raise ValueError('private state archive object required')
-            result.append((path,info.st_size))
-    return result
+        with os.scandir(directory) as scan:
+            for index, entry in enumerate(scan):
+                if index >= MAX_DIRECTORY_OBJECTS or count >= MAX_OBJECTS - reserve:
+                    raise ValueError('state archive object-count budget exhausted')
+                info = entry.stat(follow_symlinks=False)
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_mode & 0o077:
+                    raise ValueError('private state archive object required')
+                count += 1
+                yield entry.path, info.st_size
+
+
+def archive_inventory(root, *, reserve=0):
+    return [(Path(path), size) for path, size in _archive_entries(root, reserve)]
+
+
+def archive_size(root, *, reserve=0):
+    """Quota-only callers need the total bytes without retaining every path."""
+    return sum(size for _, size in _archive_entries(root, reserve))
 
 
 def retain_under_lock(path,raw):
@@ -631,7 +648,7 @@ def confirm_weather_publication(state,*,store,now,guard,maximum_store_bytes):
         if existing is not None:
             if existing!=encoded:raise ValueError('immutable weather emission already differs')
             guard();return receipt
-        if sum(size for _,size in archive_inventory(root,reserve=1))+len(encoded)>maximum_store_bytes:raise ValueError('state retention budget exhausted')
+        if archive_size(root,reserve=1)+len(encoded)>maximum_store_bytes:raise ValueError('state retention budget exhausted')
         if shutil.disk_usage(root).free<len(encoded)+32*1024**2:raise ValueError('weather confirmation disk reserve exhausted')
         guard();retain_under_lock(path,encoded);return receipt
     finally:os.close(fd)
@@ -723,10 +740,14 @@ def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
             except FileNotFoundError:old=None
             if old is None:additional+=len(raw);new_count+=1
             elif old!=raw:raise ValueError('immutable thermal input blob differs')
-        inventory=archive_inventory(root,reserve=new_count)
-        if len(inventory)+new_count>MAX_OBJECTS:
+        count=0
+        used=0
+        for _,size in _archive_entries(root,new_count):
+            count+=1
+            used+=size
+        if count+new_count>MAX_OBJECTS:
             raise ValueError('state archive object-count budget exhausted')
-        if sum(size for _,size in inventory)+additional>maximum_store_bytes:
+        if used+additional>maximum_store_bytes:
             raise ValueError('state retention budget exhausted; preserve thermal originals')
         refs={}
         for digest,raw in blobs.items():

@@ -87,7 +87,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
     The prepared phase is written by the publisher while holding its existing
     lock, after numerical/weather originals and the candidate object exist.
     """
-    from .weather_originals import read_forecast_inputs,archive_inventory,retain_under_lock
+    from .weather_originals import read_forecast_inputs,archive_size,retain_under_lock
     from .state_publication import _write
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
@@ -132,7 +132,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
         if old is not None and old!=encoded:raise ValueError('immutable checkpoint differs')
         prior_head=0 if previous is None else len(_private_file(root/HEAD,4096)[0])
         needed=(len(encoded) if old is None else 0)+max(0,len(head)-prior_head)
-        if sum(n for _,n in archive_inventory(root,reserve=int(old is None)+int(previous is None)))+needed>maximum_store_bytes:
+        if archive_size(root,reserve=int(old is None)+int(previous is None))+needed>maximum_store_bytes:
             raise ValueError('state retention budget exhausted')
         if shutil.disk_usage(root).free<len(encoded)+len(head)+32*1024**2:raise ValueError('checkpoint disk reserve exhausted')
         guard();retain_under_lock(path,encoded)
@@ -260,7 +260,7 @@ def mark_capture_ready(*,store,document,clock_now,guard,maximum_store_bytes):
     ready pointer always references the original captured phase, so preparation
     and publication never create another capture wakeup or renew any clock.
     """
-    from .weather_originals import archive_inventory
+    from .weather_originals import archive_size
     from .state_publication import _write
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
         raise ValueError('bounded state retention budget required')
@@ -282,7 +282,7 @@ def mark_capture_ready(*,store,document,clock_now,guard,maximum_store_bytes):
             if clock(old)>=clock(document['sources']['issue']):raise ValueError('older captured dispatch refused')
         pointer=dict(schema=POINTER,checkpoint_sha256=pin);pointer['pointer_id']=identity(pointer);raw=canonical(pointer)
         old_size=0 if previous is None else len(_private_file(root/READY,4096)[0])
-        if sum(size for _,size in archive_inventory(root,reserve=int(previous is None)))+max(0,len(raw)-old_size)>maximum_store_bytes:
+        if archive_size(root,reserve=int(previous is None))+max(0,len(raw)-old_size)>maximum_store_bytes:
             raise ValueError('state retention budget exhausted')
         if shutil.disk_usage(root).free<len(raw)+32*1024**2:raise ValueError('captured dispatch disk reserve exhausted')
         check();_write(temp,raw);check();os.replace(temp,root/READY)

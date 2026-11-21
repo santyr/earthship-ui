@@ -26,8 +26,8 @@ def test_explicit_directory_ceiling_and_aggregate_reservation(tmp_path):
     folder=tmp_path/'weather-blobs';folder.mkdir(mode=0o700)
     for i in range(storage.MAX_DIRECTORY_OBJECTS):
         (folder/(f'{i:064x}'+'.json')).touch(mode=0o600)
-    assert len(storage.entries(folder,maximum=storage.MAX_DIRECTORY_OBJECTS))==65536
-    assert len(archive_inventory(tmp_path))==65536
+    assert len(storage.entries(folder,maximum=storage.MAX_DIRECTORY_OBJECTS))==114688
+    assert len(archive_inventory(tmp_path))==114688
     with pytest.raises(ValueError,match='object-count'):
         storage.entries(folder,maximum=storage.MAX_DIRECTORY_OBJECTS,reserve=1)
     (folder/('f'*64+'.json')).touch(mode=0o600)
@@ -37,7 +37,28 @@ def test_explicit_directory_ceiling_and_aggregate_reservation(tmp_path):
         storage.recover_pending_links(folder,maximum=1024)
 
 
-@pytest.mark.parametrize('kwargs',[{'maximum':True},{'maximum':65537},{'reserve':-1},{'reserve':True},{'maximum':1,'reserve':2}])
+@pytest.mark.parametrize('kwargs',[{'maximum':True},{'maximum':114689},{'reserve':-1},{'reserve':True},{'maximum':1,'reserve':2}])
 def test_invalid_directory_capacity_refuses_before_read(tmp_path,kwargs):
     with pytest.raises(ValueError,match='bounded directory'):
         storage.entries(tmp_path/'missing',**kwargs)
+
+
+def test_quota_reader_counts_current_bytes_and_reserves_objects(tmp_path, monkeypatch):
+    from household import weather_originals as archive
+    folder = tmp_path / 'objects'
+    folder.mkdir(mode=0o700)
+    names = [tmp_path/'forecast-opportunity.json', folder/'original', folder/'.interrupted-last']
+    for i,path in enumerate(names, start=1):
+        path.write_bytes(b'x' * i)
+        path.chmod(0o600)
+    monkeypatch.setattr(archive, 'MAX_OBJECTS', 4)
+    assert archive.archive_size(tmp_path, reserve=1) == 6
+    assert dict(archive_inventory(tmp_path)) == dict(zip(names, [1,2,3]))
+    names[1].write_bytes(b'more bytes')
+    assert archive.archive_size(tmp_path) == 14
+    with pytest.raises(ValueError, match='object-count'):
+        archive.archive_size(tmp_path, reserve=2)
+    link = folder/'alias'
+    link.symlink_to(names[1])
+    with pytest.raises(ValueError, match='private state archive object'):
+        archive.archive_size(tmp_path)

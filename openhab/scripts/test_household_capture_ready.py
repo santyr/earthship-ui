@@ -107,10 +107,19 @@ def test_acknowledgement_refusal_keeps_pending_signal(tmp_path,monkeypatch):
 def test_signal_changed_inside_final_guard_is_not_removed(tmp_path,monkeypatch):
     from household.forecast_opportunity import mark_capture_ready,acknowledge_capture_ready,READY
     c,args=captured(tmp_path,monkeypatch);pin,_=transition(**args);mark_capture_ready(**dispatch(c))
-    calls=[];path=c.store/READY
+    from household import forecast_opportunity
+    path=c.store/READY
+    read_pointer=forecast_opportunity._read_pointer
+    observed=[]
+    def track_pointer(root,name):
+        result=read_pointer(root,name)
+        if name==READY:observed.append(result)
+        return result
+    monkeypatch.setattr(forecast_opportunity,'_read_pointer',track_pointer)
     def mutate():
-        calls.append(1)
-        if len(calls)==2:path.write_bytes(path.read_bytes()+b' ')
+        if observed:
+            observed.clear()
+            path.write_bytes(path.read_bytes()+b' ')
     with pytest.raises(ValueError,match='signal changed'):
         acknowledge_capture_ready(store=c.store,checkpoint_sha256=pin,guard=mutate)
     assert path.exists() and path.read_bytes().endswith(b' ')
