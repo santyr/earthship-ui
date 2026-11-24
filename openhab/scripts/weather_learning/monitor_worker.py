@@ -33,7 +33,7 @@ def marginal_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,rea
         return monitor_marginals(state,now=now,policy=policy,observation_policy_sha256=observation_policy_sha256,read_observation=observation,limit=limit,apply=apply,guard=guard,clock=clock)
     return monitor
 
-def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,read_temperature,read_wind,clock,shared_store=None):
+def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,read_temperature,read_wind,clock,shared_store=None,can_start_target=lambda:True):
     from .production_queue import DATABASE,monitor_production
     if shared_store is None and not (state.root/DATABASE).exists() and not (state.root/'production-emissions').is_dir():return None
     if shared_store is not None:
@@ -83,7 +83,7 @@ def production_monitor_callback(state,*,observation_policy_sha256,sensor_epoch,r
         with retained_input_reads():
             shared=monitor_shared_weather(shared_queue,now=now,
                 observation_policy_sha256=observation_policy_sha256,read_observation=observation,
-                limit=limit-used,clock_now=clock,guard=guard,prepared_recovery=recovery)
+                limit=limit-used,clock_now=clock,guard=guard,prepared_recovery=recovery,can_start_target=can_start_target)
         shared_used=shared['observations_attempted']
         if type(shared_used) is not int or not 0<=shared_used<=limit-used:raise ValueError('bounded shared observation accounting required')
         combined={**result,'observations_attempted':used+shared_used,'shared_weather':{**shared,'reserved_attempts':shared_reserve}}
@@ -228,7 +228,8 @@ def main(argv=None):
         marginal_reader=marginal_monitor_callback(state,observation_policy_sha256=policy_sha256,sensor_epoch=epoch,
             read_temperature=temperatures,read_wind=wind,read_solar=solar,clock=lambda:datetime.now(timezone.utc))
         production_reader=production_monitor_callback(state,observation_policy_sha256=policy_sha256,sensor_epoch=epoch,
-            read_temperature=temperatures,read_wind=wind,clock=lambda:datetime.now(timezone.utc),shared_store=args.shared_weather_store)
+            read_temperature=temperatures,read_wind=wind,clock=lambda:datetime.now(timezone.utc),shared_store=args.shared_weather_store,
+            can_start_target=lambda:time.monotonic()<deadline-15)
         rain_interval_reader=None
         from .rain_queue import DATABASE as RAIN_DATABASE
         if (state.root/RAIN_DATABASE).exists():

@@ -147,7 +147,7 @@ class SharedWeatherQueue(ProductionQueue):
         with self.connect() as db:db.execute('INSERT OR REPLACE INTO shared_weather_attempts VALUES(?,?,?,?)',(scope,key,(now+timedelta(hours=1)).isoformat(),reason))
 
 
-def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observation,limit,clock_now,guard,prepared_recovery=None):
+def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observation,limit,clock_now,guard,prepared_recovery=None,can_start_target=lambda:True):
     from weather_learning.evidence import utc
     now=clock(now) if isinstance(now,str) else utc(now)
     if type(limit) is not int or not 0<=limit<=48:raise ValueError('existing shared observation allowance required')
@@ -161,7 +161,10 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
     # or observation read. Inspect at most 48 rows, even on an expired backlog.
     validation_slots=limit
     for key,pin,row,target,start,kind in queue.due_shared(scope,now,48 if limit else 0):
-        guard();work=dict(kind=kind,start=start,end=target)
+        guard()
+        if not can_start_target():
+            break
+        work=dict(kind=kind,start=start,end=target)
         observation_pin=observation_key(work,observation_policy_sha256)
         if now>clock(target)+timedelta(days=7) and not (queue.state.root/'weather-outcomes'/(observation_pin+'.marginal.json')).exists():
             defer(key,'expired');continue

@@ -35,6 +35,8 @@ def test_shared_monitor_scores_original_once_within_allowance(tmp_path,custody):
   at=__import__('datetime').datetime.fromisoformat(work['end'])
   return temperature_observation(temperature_receipt(at,celsius=12),target=at,acquired_at=now,sensor_epoch=EPOCH,observation_policy_sha256='c'*64)
  args=dict(now=now,observation_policy_sha256='c'*64,read_observation=read,limit=1,clock_now=lambda:now,guard=lambda:None)
+ paused=monitor_shared_weather(queue,**args,can_start_target=lambda:False)
+ assert paused['observations_attempted']==0 and paused['pending']>0 and not calls
  r=monitor_shared_weather(queue,**args)
  assert r['completed_scores']==r['new_scores']==r['observations_attempted']==1 and len(calls)==1
  r=monitor_shared_weather(queue,**args);assert r['completed_scores']==1 and r['new_scores']==0 and r['observations_attempted']==0
