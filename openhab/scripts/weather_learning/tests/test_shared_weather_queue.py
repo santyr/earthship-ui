@@ -27,7 +27,7 @@ def test_shared_queue_reuses_existing_database_and_deduplicates_confirmations(tm
   assert db.execute('PRAGMA max_page_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0]<=256*1024**2
 
 
-def test_shared_monitor_scores_original_once_within_allowance(tmp_path,custody):
+def test_shared_monitor_scores_original_once_within_allowance(tmp_path,custody,monkeypatch):
  queue,emission,state=setup(tmp_path,custody);now=NOW.replace(minute=0)+timedelta(hours=1,minutes=3);calls=[]
  def read(work,assessed):
   calls.append(work)
@@ -40,6 +40,16 @@ def test_shared_monitor_scores_original_once_within_allowance(tmp_path,custody):
  r=monitor_shared_weather(queue,**args)
  assert r['completed_scores']==r['new_scores']==r['observations_attempted']==1 and len(calls)==1
  r=monitor_shared_weather(queue,**args);assert r['completed_scores']==1 and r['new_scores']==0 and r['observations_attempted']==0
+ # Retain the captured observation but replay against the same as-issued row.
+ with queue.connect() as db:
+  original=db.execute('SELECT body FROM shared_weather_scores').fetchone()[0]
+  db.execute('DELETE FROM shared_weather_scores')
+ monkeypatch.setattr('household.shared_weather_queue.read_shared_weather_emission',
+                     lambda *a:pytest.fail('retained observation performed a second membership check'))
+ replay=monitor_shared_weather(queue,**args)
+ assert replay['new_scores']==replay['observations_attempted']==1 and len(calls)==1
+ with queue.connect() as db:
+  assert db.execute('SELECT body FROM shared_weather_scores').fetchone()[0]==original
 
 
 def test_zero_shared_allowance_never_reads_observations(tmp_path,custody):

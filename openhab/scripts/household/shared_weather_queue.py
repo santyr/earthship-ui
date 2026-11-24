@@ -171,16 +171,30 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
         if validation_slots==0:continue
         validation_slots-=1
         try:
-            # Validate retained original membership before requesting a label.
-            emission,_,_=read_shared_weather_emission(queue.shared_store,pin)
-            if row not in {r['row_sha256'] for r in emission['score_rows']}:raise ValueError('original shared target differs')
-            attempted+=1
+            def validate_membership():
+                emission,_,_=read_shared_weather_emission(queue.shared_store,pin)
+                if row not in {r['row_sha256'] for r in emission['score_rows']}:
+                    raise ValueError('original shared target differs')
+            requested=False
+            def acquire(request,assessed):
+                nonlocal requested,attempted
+                validate_membership()
+                requested=True
+                attempted+=1
+                return read_observation(request,assessed)
             captured=captured_observations(queue.state,[work],now=now,observation_policy_sha256=observation_policy_sha256,
-                read=read_observation,apply=True,clock=clock_now,guard=guard)
+                read=acquire,apply=True,clock=clock_now,guard=guard)
             observation=captured.get(observation_pin)
             if observation is None:defer(key,'missing_outcome');continue
-            if clock(observation.to_dict()['available_at'])>clock(target)+timedelta(days=7):defer(key,'expired');continue
+            if clock(observation.to_dict()['available_at'])>clock(target)+timedelta(days=7):
+                if not requested:
+                    validate_membership()
+                    attempted+=1
+                defer(key,'expired');continue
+            # The scorer validates the original and its row before computing
+            # anything. A retained, timely label needs only that validation.
             score=score_shared_weather(queue.shared_store,emission_id=pin,row_sha256=row,observation=observation,assessed_at=max(now,clock_now()).isoformat())
+            if not requested:attempted+=1
         except (TimeoutError,AdmissionDeferred,MemoryError):raise
         except (OSError,ValueError,KeyError,TypeError):defer(key,'original_or_outcome_unqualified');continue
         encoded=canonical(score).decode()
