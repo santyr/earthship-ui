@@ -262,3 +262,19 @@ def test_pending_maturity_respects_source_deadlines_and_policy_scope(tmp_path):
         db.execute("INSERT INTO shared_weather_scores VALUES('active','2','{}')")
         db.execute("INSERT INTO shared_weather_attempts VALUES('active','5',?,'expired')",(NOW.isoformat(),))
         assert queue.pending_maturity(db,'active',NOW)==dict(expected,open=1,past_deadline=0)
+
+
+def test_overdue_wind_shares_slots_with_older_temperature_and_open_work(tmp_path):
+    queue = SharedWeatherQueue(ShadowStore(tmp_path/'outcomes'), tmp_path/'shared')
+    with queue.connect() as db:
+        for kind, days, count in [('temperature', 10, 70), ('wind', 9, 4), ('temperature', 1, 12)]:
+            for i in range(count):
+                target = (NOW - timedelta(days=days, minutes=i)).isoformat()
+                key = f'{days}-{i}'
+                db.execute('INSERT INTO shared_weather_targets VALUES(?,?,?,?,?,?)',
+                           (key, 'issue', key, target, target, kind))
+    queue.defer_shared('scope', '9-3', NOW, 'missing_outcome')
+    selected = queue.due_shared('scope', NOW, 12)
+    overdue = [row for row in selected if row[0].split('-')[0] != '1']
+    assert [row[0] for row in overdue] == ['10-69','9-2','10-68','9-1','10-67','9-0']
+    assert len({row[0] for row in selected}) == 12

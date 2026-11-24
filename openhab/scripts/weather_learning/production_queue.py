@@ -109,7 +109,16 @@ class ProductionQueue:
         with self.connect() as db:
             db.execute('BEGIN')
             current = db.execute(query + ' AND t.target>=?' + order, params).fetchall()
-            past = db.execute(query + ' AND t.target<?' + order, params).fetchall()
+            past_query = query + ' AND t.target<?'
+            if shared:
+                # Overdue work already has a fixed label deadline. Alternate
+                # wind with other rows so a temperature backlog cannot occupy
+                # every overdue slot. Preserve retry order within each group.
+                wind = db.execute(past_query + " AND t.kind='wind'" + order, params).fetchall()
+                other = db.execute(past_query + " AND t.kind!='wind'" + order, params).fetchall()
+                past = [row for pair in zip_longest(other, wind) for row in pair if row is not None]
+            else:
+                past = db.execute(past_query + order, params).fetchall()
         # The shared monitor can stop early when its validation slots run out.
         # Interleave the two windows so short prefixes also serve both.
         windows = (current, past) if int(now.timestamp() // 3600) % 2 == 0 else (past, current)
