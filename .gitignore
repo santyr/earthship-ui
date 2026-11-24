@@ -1,0 +1,33 @@
+# secrets / runtime config — NEVER commit
+config.json
+*.env
+.env*
+
+# node
+node_modules/
+dist/
+.vite/
+*.local
+
+# editor / os
+.DS_Store
+.vscode/
+*.swp
+.superpowers/
+.worktrees/
+
+# Python
+__pycache__/
+*.pyc
+test-results/
+playwright-report/
+
+# Sensor commissioning secrets, generated config and local journal
+node_modules
+deploy/lorawan/private/
+*.sqlite
+*.sqlite-*
+
+# Private household state/learning evidence; publish reviewed summaries only.
+reports/shared-household-state/
+reports/shared-state-learning/

@@ -1,0 +1,415 @@
+{
+  "schema": "earthship-openhab-managed-resources/v1",
+  "subsets": {
+    "feeder": {
+      "capability": "feeder-request-v1",
+      "items": [
+        {
+          "name": "GoatFeeder_ManualRequest",
+          "type": "String",
+          "label": "Goat feeder manual request",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        },
+        {
+          "name": "GoatFeeder_ManualResult",
+          "type": "String",
+          "label": "Goat feeder manual result",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        }
+      ],
+      "metadata": [
+        {
+          "item": "GoatFeeder_ManualRequest",
+          "namespace": "autoupdate",
+          "value": "false",
+          "config": {}
+        },
+        {
+          "item": "Goat_Plugs_Outlet2_Switch",
+          "namespace": "expire",
+          "value": "0h0m1s,command=OFF",
+          "config": {}
+        }
+      ],
+      "persistence": {
+        "serviceId": "jdbc",
+        "strategy": "everyChange",
+        "restoreOnStartup": true,
+        "items": [
+          "GoatFeeder_ManualRequest",
+          "GoatFeeder_ManualResult"
+        ]
+      },
+      "rule": {
+        "uid": "88bd9ec4de",
+        "name": "Feeder Timer",
+        "source": "openhab/rules/feeder-owner.js",
+        "triggers": [
+          {
+            "id": "earthship-feeder-manual-request",
+            "type": "core.ItemCommandTrigger",
+            "configuration": {
+              "itemName": "GoatFeeder_ManualRequest"
+            }
+          }
+        ],
+        "action": {
+          "id": "earthship-feeder-owner",
+          "type": "script.ScriptAction",
+          "configuration": {
+            "type": "application/javascript"
+          }
+        }
+      },
+      "protectedDependencies": [
+        "Goat_Plugs_Outlet2_Switch",
+        "GoatFeedings"
+      ],
+      "householdContract": {
+        "requestBindings": [
+          {
+            "requestItem": "GoatFeeder_ManualRequest",
+            "resultItem": "GoatFeeder_ManualResult"
+          }
+        ],
+        "protectedActuators": [
+          "Goat_Plugs_Outlet2_Switch"
+        ],
+        "safetyInputs": [],
+        "legacyIngresses": [],
+        "manualAuthority": "request",
+        "plannerAuthority": "none",
+        "contractVersion": "legacy-correlated-v1",
+        "safetyInputsComplete": false
+      }
+    },
+    "greywater": {
+      "capability": "greywater-request-v1",
+      "items": [
+        {
+          "name": "SouthOutlet_ManualRequest",
+          "type": "String",
+          "label": "South outlet manual request",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        },
+        {
+          "name": "SouthOutlet_ManualResult",
+          "type": "String",
+          "label": "South outlet manual result",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        },
+        {
+          "name": "SouthOutlet_LastCycleStart",
+          "type": "DateTime",
+          "label": "South outlet last cycle start",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        },
+        {
+          "name": "SouthOutlet_LastCycle",
+          "type": "String",
+          "label": "South outlet last completed cycle",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        }
+      ],
+      "metadata": [
+        {
+          "item": "SouthOutlet_ManualRequest",
+          "namespace": "autoupdate",
+          "value": "false",
+          "config": {}
+        },
+        {
+          "item": "SouthOutlet_Outlet2_Switch",
+          "namespace": "expire",
+          "value": "10m,command=OFF",
+          "config": {}
+        }
+      ],
+      "persistence": {
+        "serviceId": "jdbc",
+        "strategy": "everyChange",
+        "restoreOnStartup": true,
+        "items": [
+          "SouthOutlet_ManualRequest",
+          "SouthOutlet_ManualResult",
+          "SouthOutlet_LastCycleStart",
+          "SouthOutlet_LastCycle"
+        ]
+      },
+      "rule": {
+        "uid": "hex_southoutlet_cycle",
+        "name": "SouthOutlet SOC-Gated Cycle",
+        "source": "openhab/rules/southoutlet-cycle-installed.js",
+        "triggers": [
+          {
+            "id": "cron",
+            "type": "timer.GenericCronTrigger",
+            "configuration": {
+              "cronExpression": "0 * * * * ?"
+            }
+          },
+          {
+            "id": "earthship-southoutlet-manual-request",
+            "type": "core.ItemCommandTrigger",
+            "configuration": {
+              "itemName": "SouthOutlet_ManualRequest"
+            }
+          }
+        ],
+        "action": {
+          "id": "earthship-southoutlet-owner",
+          "type": "script.ScriptAction",
+          "configuration": {
+            "type": "application/javascript"
+          }
+        }
+      },
+      "protectedDependencies": [
+        "SouthOutlet_Outlet2_Switch",
+        "East_Bed_Socket_Outlet_2_Power",
+        "SouthOutlet_LastAutoRun",
+        "SouthOutlet_AutoStatus",
+        "SouthOutlet_LowSocCutoff",
+        "BMS_SOC_Evidence_JSON",
+        "BMS_Comms_Status",
+        "DCData_Voltage",
+        "SkyCondition",
+        "Sun_Position_Elevation"
+      ],
+      "householdContract": {
+        "requestBindings": [
+          {
+            "requestItem": "SouthOutlet_ManualRequest",
+            "resultItem": "SouthOutlet_ManualResult"
+          }
+        ],
+        "protectedActuators": [
+          "SouthOutlet_Outlet2_Switch",
+          "East_Bed_Socket_Outlet_2_Power"
+        ],
+        "safetyInputs": [
+          "BMS_SOC_Evidence_JSON",
+          "BMS_Comms_Status",
+          "DCData_Voltage",
+          "SouthOutlet_LowSocCutoff",
+          "SkyCondition",
+          "Sun_Position_Elevation"
+        ],
+        "legacyIngresses": [],
+        "manualAuthority": "request",
+        "plannerAuthority": "none",
+        "contractVersion": "legacy-correlated-v1",
+        "safetyInputsComplete": false
+      }
+    },
+    "night-load": {
+      "capability": "night-load-owner-v1",
+      "items": [
+        {
+          "name": "NightLoadOverride_Request",
+          "type": "String",
+          "label": "Night load override request",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        },
+        {
+          "name": "NightLoadOverride_Result",
+          "type": "String",
+          "label": "Night load override result",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        },
+        {
+          "name": "NightLoadDevice_Request",
+          "type": "String",
+          "label": "Night load device request",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        },
+        {
+          "name": "NightLoadDevice_Result",
+          "type": "String",
+          "label": "Night load device result",
+          "category": "",
+          "tags": [],
+          "groupNames": []
+        }
+      ],
+      "metadata": [
+        {
+          "item": "NightLoadOverride_Request",
+          "namespace": "autoupdate",
+          "value": "false",
+          "config": {}
+        },
+        {
+          "item": "NightLoadDevice_Request",
+          "namespace": "autoupdate",
+          "value": "false",
+          "config": {}
+        },
+        {
+          "item": "OverrideSwitch",
+          "namespace": "autoupdate",
+          "value": "false",
+          "config": {}
+        }
+      ],
+      "persistence": {
+        "serviceId": "jdbc",
+        "strategy": "everyChange",
+        "restoreOnStartup": true,
+        "items": [
+          "NightLoadOverride_Request",
+          "NightLoadOverride_Result",
+          "NightLoadDevice_Request",
+          "NightLoadDevice_Result",
+          "OverrideSwitch"
+        ]
+      },
+      "rule": {
+        "uid": "hex_night_load_override",
+        "name": "Night Load Override Owner",
+        "source": "openhab/rules/night-load-owner.js",
+        "triggers": [
+          {
+            "id": "earthship-night-load-override-request",
+            "type": "core.ItemCommandTrigger",
+            "configuration": {
+              "itemName": "NightLoadOverride_Request"
+            }
+          },
+          {
+            "id": "earthship-night-load-device-request",
+            "type": "core.ItemCommandTrigger",
+            "configuration": {
+              "itemName": "NightLoadDevice_Request"
+            }
+          },
+          {
+            "id": "earthship-night-load-override-switch",
+            "type": "core.ItemCommandTrigger",
+            "configuration": {
+              "itemName": "OverrideSwitch"
+            }
+          },
+          {
+            "id": "earthship-night-load-reconcile",
+            "type": "timer.GenericCronTrigger",
+            "configuration": {
+              "cronExpression": "0 */5 * * * ?"
+            }
+          }
+        ],
+        "action": {
+          "id": "earthship-night-load-owner",
+          "type": "script.ScriptAction",
+          "configuration": {
+            "type": "application/javascript"
+          }
+        }
+      },
+      "graph": {
+        "reversible": true,
+        "retiredRules": [
+          {
+            "uid": "ab8a59e1da",
+            "name": "Dishwasher Off",
+            "reason": "consolidated-into-night-load-owner",
+            "backedUp": true,
+            "transactional": true
+          },
+          {
+            "uid": "4e234eabea",
+            "name": "Shureflo OFF",
+            "reason": "consolidated-into-night-load-owner",
+            "backedUp": true,
+            "transactional": true
+          },
+          {
+            "uid": "e647476610",
+            "name": "Shureflo ON",
+            "reason": "consolidated-into-night-load-owner",
+            "backedUp": true,
+            "transactional": true
+          }
+        ],
+        "couplingDependencies": [
+          {
+            "uid": "3e8f265498",
+            "name": "Goat Cam ON",
+            "direction": "goat-cam-on-clears-feederoverride",
+            "mutable": false,
+            "retired": false
+          },
+          {
+            "uid": "GoatCamOff",
+            "name": "Goat Cam Off",
+            "direction": "goat-cam-off-sets-feederoverride",
+            "mutable": false,
+            "retired": false
+          }
+        ],
+        "schedules": [
+          {
+            "uid": "1f692c798b",
+            "name": "Override ON",
+            "commands": "OverrideSwitch"
+          },
+          {
+            "uid": "b1501047a9",
+            "name": "Override OFF",
+            "commands": "OverrideSwitch"
+          }
+        ]
+      },
+      "protectedDependencies": [
+        "OverrideSwitch",
+        "Dish_Washer_Power",
+        "ShurefloPump_Power",
+        "Goat_Plugs_Outlet1_Switch",
+        "FeederOverride"
+      ],
+      "householdContract": {
+        "requestBindings": [
+          {
+            "requestItem": "NightLoadOverride_Request",
+            "resultItem": "NightLoadOverride_Result"
+          },
+          {
+            "requestItem": "NightLoadDevice_Request",
+            "resultItem": "NightLoadDevice_Result"
+          }
+        ],
+        "protectedActuators": [
+          "Dish_Washer_Power",
+          "ShurefloPump_Power",
+          "Goat_Plugs_Outlet1_Switch"
+        ],
+        "safetyInputs": [],
+        "legacyIngresses": [
+          "OverrideSwitch"
+        ],
+        "manualAuthority": "request",
+        "plannerAuthority": "none",
+        "contractVersion": "legacy-correlated-v1",
+        "safetyInputsComplete": false
+      }
+    }
+  }
+}

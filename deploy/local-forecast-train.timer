@@ -1,0 +1,11 @@
+[Unit]
+Description=Earthship WeatherNext daily shadow candidate
+
+[Timer]
+OnCalendar=*-*-* 06:35:00 America/Denver
+RandomizedDelaySec=120
+Persistent=true
+Unit=local-forecast-train.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,192 @@
+{
+  "schema": "earthship-household-source-map/v1",
+  "observed_at": "2026-11-01T01:14:59.868865+00:00",
+  "observation_scope": "installed_matching_user_services_and_rule_references",
+  "owners": [
+    {
+      "unit": "daily-pv-potential.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/earthship-ui/artifacts/weathernext3-capabilities.local/release-db8ab178fedc",
+      "definition_sha256": "92576ae45a589c2b63c71f7e6a14d9d0335e4d4b5b48e4dec4857b263a68d2e2",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "daily-pv-score.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/earthship-ui/artifacts/model-consumer-repairs-20261024.local/pv-score-release",
+      "definition_sha256": "84f0f21013bf2fa4c960a67d66c4dc674f6c87566bcb5364cda5adc4871754ed",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "earthship-ui.service",
+      "observed_active_state": "active",
+      "working_directory": "/home/sat/earthship-ui/artifacts/shared-weather-ui-20261031.local/release-ee074b76419c",
+      "definition_sha256": "7e286c41907555af82b130adf9e813d543e2f3a689ca306118252e8d0c36d6e2",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "energy-current-forecast-snapshot.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat",
+      "definition_sha256": "822d0912dab63588760a1019a0f3821c9b9fb6f9cf4a7f258ecdbbc38ac53e97",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "household-calibrated-energy.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/earthship-ui/artifacts/shared-weather-storage-20261101.local/release-372f8aeb7dd1",
+      "definition_sha256": "0c23f78bac9efd983e22e12262431d2d33aa04d21403a46dab3ef04b554fc34e",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "household-calibrated-score.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/earthship-ui/artifacts/decision-support-20261023.local/release-e6085e9",
+      "definition_sha256": "a46e6d172f2b155869460da40bdd158235ed99846224e9768d02757ae07053ea",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "local-forecast-shadow.service",
+      "observed_active_state": "inactive",
+      "working_directory": "!/home/sat",
+      "definition_sha256": "fe67738c12eb63e338f35dc3ab238c6187a1ae8e673a58c98a4ca52fb3fee75c",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "local-forecast-train.service",
+      "observed_active_state": "inactive",
+      "working_directory": "!/home/sat",
+      "definition_sha256": "2a55371251454a71f2ceba9fc7f6caf1ba0dbdf30a3413be18bead651e885fc1",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "thermal-model-shadow.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/openhab/scripts",
+      "definition_sha256": "5f868f3136a77ab8bb28d9da158f28ba629186a01a71b67fe0f3a27b4f59e1cf",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "thermal-model-train.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/openhab/scripts",
+      "definition_sha256": "15af4bf64bf91058fc70e3065d6fe308fe4a1227c1aca7c8dc6d3c85dc797b6a",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "thermal-native-daily.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/earthship-ui/.worktrees/shared-charge-context-20261031",
+      "definition_sha256": "1f4ae89db76f1a512d1787476884376a3c896760afc813621f84f34d3825705c",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "thermal-native-geometry-prepare.service",
+      "observed_active_state": "inactive",
+      "working_directory": "!/home/sat",
+      "definition_sha256": "fd98b785bb56cfd3b50c563393d681a6f8f410ac3ac45e15291dec695e8c4607",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "thermal-primal.service",
+      "observed_active_state": "inactive",
+      "working_directory": "!/home/sat",
+      "definition_sha256": "a45db51fffc3a795bfeac549b45c2ed0052b9d13b34e1d3d254394c055d11f6a",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "thermal-provisional-forecast.service",
+      "observed_active_state": "activating",
+      "working_directory": "!/home/sat",
+      "definition_sha256": "9f5d4c48d4a113b986e5ad3cc34f00d7877e33a36197c163e376ff41c1e461f4",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "thermal-provisional-score.service",
+      "observed_active_state": "inactive",
+      "working_directory": "!/home/sat",
+      "definition_sha256": "097240214e5cc3b6c3caf6289e7a0d488571185f83cc6848bc53b223c8a4ac03",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "weather-sensitivity.service",
+      "observed_active_state": "inactive",
+      "working_directory": "!/home/sat",
+      "definition_sha256": "4553bb13344c268d54f4aeba93957a1a2ec35ba71ba22266382b8869be05cae3",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "weathernext-capabilities.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/earthship-ui/artifacts/weathernext3-capabilities.local/release-db8ab178fedc",
+      "definition_sha256": "7a0d19fdbaa5e7344cec7f53850fda1003887909955226c0c16a161135d42e23",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "weathernext-evaluate.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/earthship-ui/artifacts/weathernext3-capabilities.local/release-db8ab178fedc",
+      "definition_sha256": "c88c4a567bde9b5d2822091f403e36649c2f9b037b13b19dd40778fbde7c16d4",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "weathernext-ingest.service",
+      "observed_active_state": "inactive",
+      "working_directory": "!/home/sat",
+      "definition_sha256": "7b7a2659568310fced203232e0fb8feae79d047cb3dea87fead228a9ad7fda6a",
+      "role_classification": "pending_full_source_and_consumer_review"
+    },
+    {
+      "unit": "weathernext-publish.service",
+      "observed_active_state": "inactive",
+      "working_directory": "/home/sat/earthship-ui/artifacts/shared-weather-rollout-20261031.local/release-ee074b76419c",
+      "definition_sha256": "4827deb889629a25970f99e8583cfe7587130d140dcca31553d26006f4f539ba",
+      "role_classification": "pending_full_source_and_consumer_review"
+    }
+  ],
+  "rule_inventory": {
+    "installed": 44,
+    "matching": 9,
+    "classification": "lexical_dependency_candidates_only"
+  },
+  "remaining": [
+    "Dynamic native family and interpreter reconciliation",
+    "Every Item/artifact writer and consumer including UI widgets, scripts and rules",
+    "Runtime/TTF sentinel consumers",
+    "Source epochs, physical feedback and action evidence",
+    "Measured invocation/resource baseline"
+  ],
+  "complete": false,
+  "rule_callsite_observation": {
+    "rules": 44,
+    "literal_operations": 86,
+    "unresolved_calls": 116,
+    "classification": "static source call sites only; helper and receiver resolution pending",
+    "evidence": "artifacts/shared-state-inventory-20261101.local/RULE_CALLSITES.json",
+    "extraction_correction": "receiver command arguments excluded from Item-name positions"
+  },
+  "runtime_consumer_candidates": [
+    {
+      "path": "src/screens/Home.svelte",
+      "items": [
+        "BMS_TimeToDischarge_Smoothed",
+        "BMS_TimeToFull_Smoothed"
+      ],
+      "role": "instantaneous diagnostic display; producer sentinel semantics require review"
+    },
+    {
+      "path": "src/screens/Energy.svelte",
+      "items": [
+        "BMS_TimeToDischarge_Smoothed"
+      ],
+      "role": "instantaneous runtime diagnostic"
+    },
+    {
+      "path": "openhab/scripts/openhab_sanity_check.py",
+      "items": [
+        "BMS_TimeToDischarge_Smoothed"
+      ],
+      "role": "diagnostic consistency checks; preserve separate telemetry authority"
+    }
+  ]
+}

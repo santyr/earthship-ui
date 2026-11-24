@@ -1,0 +1,355 @@
+# Implementation tasks
+
+Specification: original revision 4 package; OpenSpec replaces its historical Superpowers workflow.
+
+- [ ] S00 Establish the local baseline and implementation boundaries
+- [ ] S01 Version the shared input and entity contracts
+- [ ] S02 Bind actual observations and capability context once
+- [ ] S03 Retain append-only state, action and outcome evidence
+- [ ] S04 Make charge state and accounting explicit
+- [ ] S05 Assemble the common household read model
+- [ ] S06 Centralize forecast and model selection
+- [ ] S07 Share numerical products and derive summaries
+- [ ] S08 Commit one selected forecast inside shared state
+- [ ] S09 Migrate UI and algorithm readers to the shared object
+- [ ] S10 Create common features and point-in-time datasets
+- [ ] S11 Implement cross-domain experiment and promotion reports
+- [ ] S12 Evaluate behavior-aware electrical demand
+- [ ] S13 Evaluate shared thermal, vent and shade features
+- [ ] S14 Evaluate charge-aware storage/capture candidates
+- [ ] S15 Evaluate bounded whole-house scenarios
+- [ ] S16 Coordinate non-conflicting household advice
+- [ ] S17 Present integrated advice without conflating observations or control
+- [ ] S18 Qualify multiday trajectories through the same graph
+- [ ] S19 Migrate OpenHAB/rule consumers with a single read projection
+- [ ] S20 Add lineage, quality, drift and resource monitoring
+- [ ] S21 Retire redundant operational producers, preserve replay
+- [ ] S22 Verify end-to-end, release in stages, and hand over
+
+## Verified initial source slice (not full task acceptance)
+
+- [x] Preserve the original dirty checkout; create an isolated signed implementation branch.
+- [x] Add typed immutable state, publication, evidence recovery and charge-accounting contracts.
+- [x] Add selected component publication hooks and reversible read-only shared dashboard mode, both off by default.
+- [x] Add point-in-time learning infrastructure and run the limited H06 comparison; reject the worse candidate.
+- [x] Verify affected backend (175), full frontend (3,477), legacy geometry (82) and shared geometry (2) checks.
+- [x] Document operating limits, staged retirement and rollback without changing production.
+
+The main S00–S22 boxes remain open because their complete acceptance criteria are not met. See `docs/operations/household-state.md` for remaining software and qualification work. Private reports distinguish source checks, deployment, model qualification and physical evidence.
+
+## Authorized staged rollout, 2026-10-31
+
+- [x] Package immutable runtime and preserve the previous UI/worker definitions.
+- [x] Rebind and validate only the reviewed worker source profile; preserve the original model/configuration/authorization.
+- [x] Observe two natural shadow issues and confirm nine-product parity plus explicit frozen component numerical replay.
+- [x] Select the read-only shared display and the same writer's operational root; verify HTTP 200, source identity, telemetry proxy and restored path activation.
+- [x] Complete the live browser audit after the existing training reservation releases: five routes at two viewports, no mutation attempts, page errors, overflow or legacy forecast reads.
+- [x] Observe the 19:00 UTC natural publication through the operational root and verify confirmed SoC/PV/capture parity.
+
+Stage D policy/action qualification, model refinement and complete S00–S22 closure are not implied by Stage C deployment. Runtime and evidence details are in `docs/operations/household-state-rollout-2026-10-31.md`.
+
+- [x] Append the immutable source/interpreter to the existing replay registry, preserving all 21 prior entries; verify existing outcome scoring succeeds.
+- [x] Rehearse previous UI/worker rollback and shared restoration; retain exact state bytes/clocks and the replay registry.
+- [x] Restore Home's native daily weather icon strip and suppress its independent PV estimates in shared mode; verify 18 focused unit checks and 82 legacy / 2 shared layout checks.
+- [x] Select and visually verify Home icons in the live UI: ten day icons at both supported sizes.
+
+Home's native daily weather publication and detail reader remain compatibility consumers pending a condition-rich shared weather product. The shared 24-hour numeric panel does not replace that icon UI.
+
+- [x] Review the remaining pages; restore native Weather hourly/daily visualizations and the shared-data Earthship thermal card/plot; retain unknown evidence as unknown.
+- [x] Verify affected frontend suites (35 page/card/view and 19 weather-detail checks), legacy layouts (82), and enhanced shared-mode fixtures (2).
+- [x] Complete final live six-page, weather-modal, both shade tabs and thermal-details verification at 1340×800 and 1280×720; no browser errors, horizontal overflow, legacy forecast reads or mutation attempts.
+
+## Full-plan completion work (goal remains active)
+
+- [x] Repair OpenSpec design/delta artifacts so strict validation passes and the complete revision-4 scope remains normative.
+- [x] Reproduce and fix journal reads that could trust corrupted index timestamps or modified original facts.
+- [x] Serialize original/index binding, atomic rebuild, owned corrupt-index quarantine and original-preserving recovery.
+- [x] Add guarded opt-in ingestion of already-acquired snapshot facts through the existing selected worker; retain first ingestion availability and distinct native observations.
+- [x] Verify affected source suites (189), followed by focused recovery/worker checks (36) and final journal checks (22).
+- [x] Rehearse against actual retained originals; install through the existing worker; verify 20:05/20:10 UTC natural ingestion, unchanged numerical output, original-preserving recovery and successful scheduled scoring.
+
+These are concrete S03/S08/S10 subtasks. They do not close the main task boxes or replace the remaining source inventory, action imports, common graph, experiments, scenarios, migrations, monitoring and retirement work.
+
+Next acceptance work remains the full S00–S22 scope. Specific gaps confirmed during this pass include complete installed writer/consumer/entity inventory; distinct native receiver-acquisition versus sensor measurement clocks; actual action/outcome imports; feature queries bounded before SQLite row limits; historical window coverage/expiry semantics and exact serving vectors; common numerical producers and condition-rich weather migration; H01–H05 experiments; coupled scenarios/advice; longer horizons; projection/monitoring/retention and retirement.
+
+
+## Bounded historical features and serving evidence
+
+- [x] Apply explicit event-window bounds in the history query before the row limit, while retaining original/index validation and both knowledge cutoffs.
+- [x] Add a versioned v2 sample-window transform with explicit units, single-epoch policy, minimum sample count and maximum coverage gap; preserve v1 replay behavior.
+- [x] Require retained, identity-verified serving vectors and exact reconstruction equality before classifying a dataset as as-served; retain disagreement exclusions.
+- [x] Verify 33 focused history, ingestion, learning and feature checks under the existing resource admission limits; strict OpenSpec validation passes.
+
+This is source implementation only. It is not installed in the numerical worker and no existing model is claimed to have served v2 features. S10 remains open: target/episode builders, full registry metadata, interval-weighted transforms and actual model serving-vector retention/integration are still required. Window sample means do not imply continuous coverage or time-weighted means.
+
+
+## Observed target episodes
+
+- [x] Add deterministic demand-day targets over typed original AC power facts, civil-day DST boundaries, source deduplication, bounded adjacent-endpoint integration, native units and explicit gap/epoch censorship.
+- [x] Add sensor-location thermal endpoints that preserve event/availability clocks, endpoint age and original fact references; predictions and estimates cannot become observed labels.
+- [x] Add vent/shade/fan action-observation windows distinguishing confirmed physical feedback from requests, acknowledgements, transport acceptance and operator reports. Observed changes remain associations, not action-effect qualification.
+- [x] Verify 43 affected episode/feature/learning/history/ingestion checks through existing resource admission.
+
+These target builders are source-only and do not acquire telemetry, alter devices, or claim actual action support. Production archive adapters, retained outcome ingestion, charge-cycle/storm/recovery builders, model experiment integration and exact operational serving vectors remain outstanding; S10 and the full plan remain open.
+
+## Retained selected-baseline demand comparison
+
+- [x] Bind observed demand targets to existing complete calibrated scores and original qualified AC interval accounting; preserve exact selected baseline/model identity and native stream epoch.
+- [x] Add chronological training-only AC-anomaly residual candidate and global-residual ablation without treating weather or anomalies as confirmed household behavior.
+- [x] Run the bounded real-data diagnostic: 92 rows, 57 matched held-out targets across four days; candidate MAE 0.03792665 kWh versus selected baseline 0.02826465 kWh. Retain baseline.
+- [x] Freeze original index bytes and verify immutable dataset/experiment replay identities through the reusable CLI.
+- [x] Verify all 46 affected demand/episode/feature/learning/calibrated-outcome/AC-accounting checks against stable source files; strict OpenSpec validation passes.
+
+This is an H01 diagnostic result, not full S12 completion. See `docs/operations/household-state-demand-experiment.md` for source, evidence, qualification and remaining scope. No production model was changed.
+
+## Actual selected component numerical graph
+
+- [x] Route the selected component PV and constant/profiled/raw-comparison storage kernels through explicit shared graph nodes, preserving existing physics and receipt output fields.
+- [x] Scope the bounded inference cache to one verified component owner/publication opportunity and include graph source files in the exact runtime profile.
+- [x] Verify bank/current-load/profiled-load changes invalidate storage dependents while reusing PV; metadata-only changes reuse identical physics; cached results still enforce owner expiry.
+- [x] Verify 38 affected graph/owner/worker/receipt checks. Reconstruct retained production inputs through their original producer and confirm exact forcing and complete output parity at origin 20:40:15 UTC; repeated calculation reuses all six nodes.
+
+This advances actual S07 computation, not just a projection wrapper. Weather/thermal and daily-PV producer consolidation, common load computation, extended coverage, complete per-product applicability and writer retirement remain open. Deployment evidence is separate from source checks.
+
+- [x] Deploy immutable selected-graph source `4f6595e`, validate its runtime-only profile change, preserve all prior replay roots and rehearse previous worker restoration without changing state bytes.
+- [x] Verify the 20:50:15 UTC natural nine-product publication, confirmed SoC/PV parity, 20-event history and identical HTTP state; normal downstream scoring succeeds at 20:51 UTC. UI/model/resource/equipment settings remain unchanged.
+
+S07 remains open for common weather/thermal/load and extended daily-PV migration; no old producer is retired by this rollout.
+
+## Native raw-energy and learned-load graph integration
+
+- [x] Route actual native energy and admitted learned-load/profiled-storage sealing through the common graph, retaining existing source admission, receipt semantics and independent replay.
+- [x] Forward the coordinator's existing resource guard to graph nodes; include graph/adapter files in the exact profiled runtime.
+- [x] Replace whole-snapshot raw-node cache dependencies with consumed energy/weather slices; rebind current snapshot/weather lineage outside cached numerics.
+- [x] Verify 33 native graph/cycle/energy/load/replay checks, including room-update reuse, bank-only load reuse, cold audit isolation and guard enforcement.
+- [x] Compare retained 20:55:15 UTC production inputs: exact raw PV, flows, constant storage, learned load and profiled storage parity.
+
+Native producer deployment and complete cross-domain/extended daily computation remain open. These source changes do not alter the installed `4f6595e` component worker or the UI.
+
+- [x] Verify an additional 22 downstream profile reader/scorer/outcome/component-file checks (55 affected checks total across the two bounded runs).
+- [x] Run the reusable parity CLI on the retained 21:00:15 UTC issue; retain exact five-output comparison and tested source runtime manifests in immutable private evidence.
+
+## Thermal/weather graph and validated context reuse
+
+- [x] Route actual planner thermal rollout and frozen weather view through independent shared graph nodes; preserve original source/model binding, applicability, output and strict native publication behavior.
+- [x] Key thermal numerics on consumed model/forcing/state/geometry/action inputs, rebind wrapper lineage after lookup and forward the native coordinator guard.
+- [x] Reuse constructor-validated immutable weather/prepared contexts in weather, configured-energy and measured-weather snapshots; retain fresh-context audits and detached returned documents.
+- [x] Verify 40 graph/snapshot/native-cycle checks plus 52 configured-source/planner/replay checks under unchanged resource admission.
+- [x] Reproduce exact seven-output parity from retained 21:10:15 UTC production inputs with the reusable v2 CLI and immutable tested-runtime evidence.
+
+Native activation, common cycle/cache ownership across receipt boundaries, extended daily/72-hour computation, remaining consumer migrations, monitoring and retirement remain open. Source verification is not production activation or full S07 acceptance.
+
+## Native graph rollout and future source continuity
+
+- [x] Reconcile the deployable native source from its exact live 0ac41b8 authority, preserving all protected model/runtime hashes and the original package bound.
+- [x] Add a strict same-model source-only adapter over the existing lock/reservation/qualifier/geometry/family transaction, leaving training-coverage advancement unchanged; verify its invariant and reservation tests.
+- [x] Activate 480-source native package b255d5a through its trusted learner-state run; verify effective definitions, original preparer enablement and restored external reservation.
+- [x] Verify the natural 22:00:15 UTC native-to-component-to-shared publication: nine products, confirmed SoC/PV parity, 48-event history and identical HTTP state.
+- [x] Observe normal native/calibrated scoring success and all original serving/retraining timers active.
+- [x] Select frozen b255d5a source for the normal retraining service while preserving configuration/cadence/resource arguments and all service caps; do not launch a training run or reset its counters.
+- [x] Preserve the refused staging attempt and verified operator timer reconciliation; verify original dirty checkout HEAD/status/index unchanged.
+
+The installed native package is a focused source authority; the complete integration source and full S00–S22 checklist remain here. Native reverse-rollout rehearsal, complete common-cycle ownership, multiday/daily-PV/consumer migration, remaining experiments, monitoring and retirement remain open.
+
+## Condition-rich weather source selection
+
+- [x] Prepare condition-rich near weather from the exact retained numerical native capsule, with no independent short-source reselection.
+- [x] Select the extended original at the numerical acquisition cutoff and retain independent profile lineage, original clocks and explicit missing coverage.
+- [x] Reconstruct the actual 22:15:15 UTC issue read-only: 14 hourly rows, seven compact daily rows, ten detail days and bounded payload; retain full originals and explicit floating-point parity limits.
+
+This is source-only S07/S09 progress. Publication-owner integration, browser migration, live verification, rollback
+and redundant weather-writer retirement remain open. See
+`docs/operations/household-state-selected-weather.md`.
+
+- [x] Add closed, identified raw condition detail in versioned forecast bundle v2 while preserving default v1 construction and validation.
+- [x] Bind the optional weather view to the plan's exact retained numerical forecast, shared input/scenario and original clocks; reject mismatched numerical parents.
+- [x] Verify 50 affected backend tests plus 14 subtests, strict OpenSpec validation and an unpublished actual-parent bundle with all nine products and ten weather days within 512 KiB.
+
+The initial weather view explicitly carries raw values. The following source
+extension also carries selected local correction models and production detail
+v3. Neither source slice implies publisher integration, producer retirement or
+live deployment.
+
+- [x] Extend the shared weather source contract to selected production detail v3, preserving fitted/native points and ranges, explicit target semantics, original model/context clocks and raw fallback.
+- [x] Reuse the validated native outdoor receipt through the existing selected-weather owner, without another sensor/database acquisition.
+- [x] Migrate Home, Weather, modal and expanded production-range source readers to the same versioned shared bundle with wire validation, original expiry and no independent forecast fallback/subscription.
+- [x] Reconstruct the actual 22:40:15 UTC issue with all eight existing models unchanged, 720 fitted rows, exact production-detail parity and a bounded public root; do not publish or activate it.
+- [x] Verify backend/context, frontend/range and both shared/legacy browser paths as recorded in `docs/operations/household-state-selected-weather.md`.
+
+Publisher/acquisition-owner integration, common-cycle numerical ownership,
+retained originals, live v2 selection, diagnostic consumers, metadata size
+normalization, rollback and weather producer retirement remain open.
+
+## User-directed Home presentation and charger modeling
+
+- [x] Deploy isolated Home UI d89a60c: one feels-like/RH/H/L row and actual OpenHAB ChargerStatus label; verify six live pages and both tablet sizes, preserving native-weather compatibility.
+- [x] Confirm live native code 773 / Float, current source-update timestamp and actual managed mapping/freshness owner; confirm historical PV proxy training already uses Bulk-mode censoring.
+- [x] Bind charger stage and its original source-update/availability/epoch evidence through the existing acquisition owner into actual selected energy-model inputs and retained history; verify natural 23:25:15 UTC Float context across all five storage paths and HTTP/history projections.
+- [ ] Evaluate charge-aware acceptance/finishing behavior against existing outcomes, preserving nominal capacity, BMS SoC, original replay and explicit scientific/activation gates.
+- [x] Verify natural model/publication use of the charging-state Item; acceptance/taper numerical qualification remains separately open.
+
+Details and live UI evidence: `docs/operations/home-charger-stage-2026-10-31.md`.
+
+- [x] Add versioned charger-source acquisition under the existing collector deadline, preserving original v1 replay and independent power/PV availability.
+- [x] Carry a typed derived stage context with original expiry/availability through native persistence, nominal/profiled storage and selected-component input/graph source paths; retain stage-specific acceptance qualification without inventing taper, capacity or completion.
+- [x] Verify 94 focused and 92 downstream integration checks, plus 93 focused native-authority checks; retain actual Float acquisition/replay under the original ten-second budget.
+- [x] Activate native 97aac95 and shared worker bc6a09a; observe natural 23:25:15 UTC phase-bearing forecasts, matching shared derived history/API, successful 23:26 native/calibrated scoring and unchanged normal retraining configuration/cadence.
+
+Source implementation and evidence are described in
+`docs/operations/household-charge-model-context.md`. S04/S14 and the complete
+plan remain open; stage-conditioned numerical acceptance calibration is not
+established by the source context or by a successful deployment.
+
+## Retained charger-phase endpoint diagnostic
+
+- [x] Freeze the existing 94-origin outcome index and acquire eight bounded read-only OpenHAB stage-history windows; retain 313 original events with retrospective availability classification.
+- [x] Add original-score/sample/endpoint custody checks, phase-event bracketing and per-bank/BMS/horizon cohorts; retain original selected baseline/model identities without claiming as-served historical stage freshness.
+- [x] Compare training-only initial-phase residuals and a phase-free residual ablation at 1/6/12/24 hours, with whole-day chronological splits, embargo, target/label maturity checks, matched coverage and upper/low-SoC slices.
+- [x] Run and replay all four real-data diagnostics with identical immutable IDs; retain the operational model because results are mixed and depletion/charge-cycle qualification is absent.
+- [x] Verify 47 affected accounting, source-context, learning and actual-model-input checks under unchanged resource admission.
+
+This is H04 diagnostic evidence, not complete S14 acceptance or model promotion.
+Details, metrics, limitations and remaining charge-cycle/terminal-boundary work
+are in `docs/operations/household-state-charge-experiment.md`. All original
+S00–S22 requirements remain normative.
+
+## Bounded condition-rich weather lineage
+
+- [x] Add an optional, lossless compact source/model/admission reference table; retain default expanded replay and all raw/local points, ranges and original clocks.
+- [x] Validate bounded unique ordered references and original semantics in Python and browser readers; preserve wire identities and cached original-expiry behavior.
+- [x] Rebuild the exact retained 22:40:15 UTC production issue: 491,382 to 393,232 bytes, all 447 displayed points/eight models retained, exact lineage expansion, detail, numerical-product and snapshot parity.
+- [x] Verify actual retained wire-reader replay (ten days/447 range rows/eight models), 42 backend tests plus 14 subtests and 76 frontend checks under unchanged resource limits.
+
+Publication/acquisition-owner integration, original emission custody, live
+condition-rich selection, diagnostic consumers, rollback and redundant weather
+producer retirement remain open. See `docs/operations/household-state-selected-weather.md`.
+
+## Common publisher weather ownership and original custody
+
+- [x] Add an opt-in existing-config weather owner that reuses native near-weather/outdoor acquisition, checks the same reviewed site and model profile, and selects extended originals at the native cutoff without another acquisition or model registry.
+- [x] Prepare once for partial/final shared publication; bind the public producer revision and preserve energy when selected weather is unavailable or its optional preparation budget expires.
+- [x] Retain bounded lossless originals before the public pointer, sharing the existing writer lock and total byte/object quota; add separately identified actual shared-root readback receipts without fabricating OpenHAB emissions or renewing clocks.
+- [x] Add exact-runtime cold numerical replay and verify fitted originals, failed-commit/confirmation paths, combined quota enforcement, source/site/refusal and no-acquisition contracts through the retained test runs.
+- [x] Reconcile selected weather runtime/profile; stage compatible parser and two complete shadow issues; verify natural enriched publication/custody, strict live readers and source-selection reversal.
+- [ ] Integrate shared-weather emission scoring and verify mature new-source outcomes; complete full fault/reversal qualification.
+- [ ] Deduplicate retained weather originals under the existing aggregate quota, preserving v1 replay, original identities and write-before-pointer custody.
+
+Source contract and explicit activation/scoring/retention boundaries are in
+`docs/operations/household-state-weather-owner.md`. This advances S07/S08 source
+implementation; full S00–S22 scope remains open.
+
+## Deduplicated weather storage implementation
+
+- [x] Add lossless content-addressed model/source/admission encoding with exact original-byte reconstruction; verify cross-issue sharing, missing/corrupt blobs, unsafe/duplicate references and original-hash refusal (four focused checks).
+- [x] Integrate v2 capsules into locked publication, aggregate byte/object quotas and pending-link recovery, retaining v1 replay and write-before-pointer custody.
+- [ ] Verify real retained packet parity and measured savings, quota/failure recovery and cold replay before immutable deployment.
+
+The publication integration is source-only. Existing retention bounds and
+deployed source selections are unchanged.
+
+- [x] Verify five retained real packets and 69.009% aggregate private-custody savings; preserve exact originals/projections.
+- [x] Verify immutable-release shadow publication, repeated blob reuse at the exact quota and unchanged selected component profile.
+- [x] Select storage source 372f8ae in the idle existing worker; preserve all 26 prior replay roots, model/configuration/resource limits and UI selection.
+- [x] Verify natural 01:10:15 operational v2 capsule, exact original reconstruction/projection and actual issued receipt/root-byte equality.
+- [ ] Verify subsequent scoring/replay source dispatch, source reversal and sustained retention monitoring; implement dependency-aware lifecycle before S20/S22 closure.
+
+
+## Archive health observations
+
+- [x] Add bounded read-only common-archive headroom reporting with every custody bucket, remaining object/byte quota and physical disk reserve; distinguish writer contention from a valid sample.
+- [x] Verify no-write, busy-writer and missing-lock behavior plus existing state-health checks (four total); retain actual operational headroom sample.
+- [x] Observe successful scheduled calibrated scoring at 01:10:50–01:11:13 after storage selection, without claiming new issue maturity.
+- [ ] Integrate archive health with the existing monitoring owner and finish the remaining lineage, feature mismatch, coverage/drift and lifecycle requirements of S20.
+
+- [x] Connect archive observations to the existing worker result owner, preserving default/no-shared behavior and confirmed publication truth on busy/unreadable monitoring; verify all 27 affected checks.
+- [ ] Rebind the runtime-only component profile and verify natural existing-result-file health reporting before claiming this monitoring integration deployed.
+
+
+## Installed baseline refresh
+
+- [x] Observe 40 matching installed user units through effective systemd properties/definitions; retain source directories, schedule/resource properties and command/definition identities without credentials.
+- [x] Read all 44 installed OpenHAB rules with existing reader credentials; identify nine rules referencing candidate energy/forecast Items, retaining hashes and module types without private rule bodies.
+- [x] Add the missing operations source-map artifact and append the current observation to the original report map without erasing its baseline.
+- [ ] Classify actual writers/readers from source and execution paths, reconcile dynamic native selection and cover widgets/scripts/HTTP consumers; lexical matches and inactive oneshot services do not establish retirement eligibility.
+
+Evidence is under `artifacts/shared-state-inventory-20261101.local/`. S00 remains
+open. The initial UI proxy rule request was denied; direct configured-reader
+access succeeded after correcting the duplicated REST path. No permission,
+rule, timer, Item or equipment state was changed.
+
+
+## Actual rule call sites and retirement boundaries
+
+- [x] Inspect all 44 installed rule sources for literal module/read/update/command dependencies without executing them; retain 86 literal operations and 116 explicitly unresolved helper/receiver call sites.
+- [x] Correct an extractor error that interpreted receiver command values as Item arguments; retain the preliminary result separately and use the corrected evidence only.
+- [x] Identify current Home/Energy runtime and sanity-check consumers, preserving their diagnostic role pending actual zero-sentinel producer review.
+- [x] Correct stale retirement metadata to identify the selected shared writer and active independent weather compatibility publisher; keep native raw-energy dependencies and every retirement gate explicit.
+- [ ] Resolve helper/receiver dependencies, runtime estimator variants, installed widgets and remaining consumers before changing semantic Items or disabling any producer.
+
+
+## Charge episode semantic repairs
+
+- [x] Reproduce and fix loss of six valid native stages in the separate charge-history helper; preserve terminal direction and unknown completion/ETA independently.
+- [x] Reproduce and fix false milestone transitions across known unqualified, invalid or changed-epoch intermediate rows.
+- [x] Verify 30 affected checks plus nine subtests with supported acquisition/model-input dependencies under the existing resource wrapper.
+- [ ] Finish actual runtime producer/sentinel review, qualified time-gap policy and retained episode diagnostics; source fixes do not close S04/S14 or change deployed numerical models.
+
+
+## Terminal-power history prerequisite
+
+- [x] Identify an omitted already-acquired terminal DC measurement in the typed snapshot adapter; bind it with original watts, signed value, clocks, source/epoch metadata and unknown hardware epoch.
+- [x] Verify the field enters existing immutable history without a new collector; 58 affected checks plus nine subtests pass.
+- [x] Verify exact original -236 W value/provenance against an actual completed native cycle, without acquisition, publication or retrospective ingestion.
+- [ ] Deploy the adapter with the pending result-owner changes and verify natural history; finish qualified episode interval/gap semantics and diagnostics before S04/S14 acceptance.
+
+
+## Combined terminal-power / result-owner rollout
+
+- [x] Verify 84 combined checks plus nine subtests; stage immutable 2f0aed9 and a runtime-only component profile with unchanged numerical models/configuration.
+- [x] Verify the natural 01:20:15 private shadow: all nine numerical products match live, terminal power enters history, weather originals validate and the existing result includes archive health.
+- [x] Select the idle existing worker at 01:21:43, preserving all 27 prior replay roots, resources and UI/weather selections.
+- [x] Observe natural 01:25:15 terminal-power field/history and existing-result archive health with confirmed weather retention; worker completed successfully at 01:26:10.
+- [ ] Complete source reversal and downstream scoring verification for this selection.
+
+
+## Explicit terminal-window accounting
+
+- [x] Add separate versioned mature-window accounting with original interval source/epoch/cutoff qualification, complete head/tail coverage and bounded interval length; preserve the original API.
+- [x] Censor missing/unqualified/late/changed-epoch intervals, keep partial sums explicitly scoped, and return null energy when no supported intervals exist.
+- [x] Verify ten focused accounting/context checks, including conservation, gaps and overlap refusal.
+- [ ] Bind a real qualified interval-mean source and publish actual charge-window diagnostics; point samples must not be relabelled as measured interval energy or recoverable capacity.
+
+
+## Existing held-power authority reuse
+
+- [x] Reuse established Solar_PV receipt parsing, evidence-bounded interval construction and signed accounting; retain original expiry, invalidation, sequence and activation-cutoff behavior.
+- [x] Add bounded known-at/epoch qualification, source receipt/runtime identities, null missing energy and explicit held-reading scope without capacity/completion claims.
+- [x] Verify 32 affected checks plus nine subtests under unchanged limits; correct the synthetic activation fixture rather than bypass the existing authority.
+- [ ] Acquire a real bounded original receipt window with proven source activation/epoch and retain the actual charge diagnostic; do not substitute inferred interval means or fabricated historical cutover.
+
+
+## Actual terminal receipt-window evidence
+
+- [x] Resolve the actual configured power-stream activation and acquire a bounded completed 15-minute window with the existing read-only account/REPEATABLE READ transaction; retain 557 originals and actual acquisition availability.
+- [x] Produce a censored diagnostic with 899.949/900 supported seconds and 0.0664646567 kWh discharge; preserve the 0.051-second gap and unknown capacity/completion.
+- [x] Reconstruct identical report bytes/identity from retained originals without database access.
+- [ ] Extend retained diagnostics to actual charge/absorption/saturation milestones and incomplete cycles; this discharging window does not close the full S04/S14 scope.
+
+
+## Confirmed shared-weather scoring source
+
+- [x] Declare a bounded fixed-offset population in shared emission v2 using only actual committed hourly temperature and local hourly-mean wind points; preserve v1 receipts without retrospective declarations.
+- [x] Add original state-byte, weather custody, lineage, clock and exact declaration validation for archived shared emissions.
+- [x] Score retained original predictions against mature acquired observations through existing metric functions, preserving cohort mismatch and explicit shared-state identity without forecast inference or fake OpenHAB emissions.
+- [x] Verify 18 affected checks and the final expanded refusal case; validate an actual installed v1 receipt read-only. See `docs/operations/household-state-weather-scoring.md`.
+- [ ] Integrate the existing outcome owner/queue, bounded score retention and version dispatch; deploy and verify natural v2 confirmation and mature actual outcomes before consumer retirement.
+
+
+## Existing outcome queue integration
+
+- [x] Fix the prospective shared population to one deterministic minute-30 issue per hour before activation, retaining all other published points without retrospective score declarations.
+- [x] Add shared queue/score tables inside the existing 256 MiB production database; reuse original observation retention, deduplicate repeated confirmations and expose pending/expired work.
+- [x] Integrate the optional shared store into the existing callback/report, lending only unused legacy allowance and validating the combined total; preserve default and preview behavior.
+- [x] Verify 24 combined queue/callback/custody/scoring checks under unchanged limits, including original-once scoring and zero allowance.
+- [x] Verify all 45 legacy queue/full-monitor checks plus 20 subtests without changing their workload or limits.
+- [ ] Verify original-version/recovery lifecycle and sustained backlog; package/select publisher and outcome-owner sources together, then verify actual v2 confirmation and mature real scores.

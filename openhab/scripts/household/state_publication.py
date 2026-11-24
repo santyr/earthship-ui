@@ -1,0 +1,114 @@
+"""Immutable state objects, serialized predecessor check and atomic read pointer."""
+from pathlib import Path
+import os,secrets,fcntl,shutil
+from .codec import canonical,loads
+from .state_contracts import SCHEMA,MAX_STATE_BYTES,seal,validate_household_state
+from .state_fields import clock
+from .state_storage import recover_pending_links,entries
+from household_observation import _private_file,_directory
+
+def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now):
+    if hasattr(snapshot,'to_dict'):snapshot=snapshot.to_dict()
+    if forecast is not None:
+        # A current snapshot is allowed to be newer, but forecast inputs stay frozen.
+        product_applicability=dict(applicability.get('products',{}));bank=snapshot['operating_context'].get('bank_configuration',{})
+        if bank.get('status')=='declared':
+            for p in forecast['products']:
+                if p['target'] not in ('reported_soc','captured_pv'):continue
+                assumptions=p['uncertainty']['assumptions']
+                if assumptions.get('bank_epoch_id')!=bank['epoch_id'] or assumptions.get('nominal_bank_kwh')!=bank['nominal_bank_kwh']:
+                    product_applicability[p['target']]={'available':False,'reason':'bank_configuration_changed_or_unbound'}
+                    product_applicability['advisories']={'available':False,'reason':'bank_configuration_changed_or_unbound'}
+        applicability={**applicability,'products':product_applicability,'forecast_input_snapshot_id':forecast['input_snapshot_id'],
+          'current_snapshot_id':snapshot['snapshot_id'],'same_snapshot':forecast['input_snapshot_id']==snapshot['snapshot_id']}
+    v=seal(dict(schema=SCHEMA,previous_state_id=None if previous_state is None else previous_state['state_id'],
+      generation_sequence=1 if previous_state is None else previous_state['generation_sequence']+1,published_at=now,assembled_at=now,
+      producer_revision=snapshot['code_revision'],snapshot=snapshot,forecast=forecast,advisories=advisories,applicability=applicability,
+      history=history,learning_status={'promotion_allowed':False,'reason':'explicit_evaluation_policy_required'},
+      component_status={'forecast':{'available':forecast is not None,'reason':None if forecast else 'not_available'},
+                        'advisories':{'available':advisories is not None,'reason':None if advisories else 'not_available'},
+                        'history':{'available':bool(history),'reason':None if history else 'history_references_not_bound'}},
+      model_actuation_authority='none',automatic_actuation=False),'state_id')
+    return validate_household_state(v,now=now)
+
+def read_current(store):
+    p=Path(store)/'current.json'
+    try:v=loads(_private_file(p,MAX_STATE_BYTES)[0])
+    except FileNotFoundError:return None
+    return validate_household_state(v,now=v['published_at'])
+
+def _write(path,encoded):
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
+
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None):
+    if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=2*1024**3:raise ValueError('bounded state retention budget required')
+    v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
+    from .weather_originals import validate_weather_original,read_weather_original,archive_inventory,retain_under_lock,MAX_ORIGINAL
+    from .weather_blob_storage import encode as encode_weather_storage
+    weather=None if v['forecast'] is None else v['forecast'].get('weather')
+    if weather_evidence is not None and weather is None:raise ValueError('weather original requires the selected weather view')
+    weather_raw=None;weather_blobs={}
+    if weather_evidence is not None:
+        validate_weather_original(weather_evidence,weather)
+        weather_raw,weather_blobs=encode_weather_storage(weather_evidence)
+    root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
+    objects=root/'objects';objects.mkdir(mode=0o700,exist_ok=True);_directory(objects)
+    lockfd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    temp=root/('.state-'+secrets.token_hex(16))
+    try:
+        fcntl.flock(lockfd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        recover_pending_links(objects,maximum=MAX_STATE_BYTES)
+        for name in ('weather-originals','weather-emissions','weather-blobs'):
+            if (root/name).exists():recover_pending_links(root/name,maximum=MAX_ORIGINAL)
+        previous=read_current(root)
+        if (None if previous is None else previous['state_id'])!=expected_current_id or v['previous_state_id']!=expected_current_id:raise ValueError('state predecessor changed')
+        if v['generation_sequence']!=(1 if previous is None else previous['generation_sequence']+1) or previous and clock(v['published_at'])<clock(previous['published_at']):raise ValueError('late job refused')
+        if previous and clock(v['snapshot']['as_of'])<clock(previous['snapshot']['as_of']):raise ValueError('older input snapshot refused')
+        if previous and previous['forecast'] and v['forecast'] and clock(v['forecast']['origin'])<clock(previous['forecast']['origin']):raise ValueError('older forecast issue refused')
+        guard()
+        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+32*1024**2:raise ValueError('state publication disk reserve exhausted')
+        target=objects/(v['state_id']+'.json')
+        try:old=_private_file(target,MAX_STATE_BYTES)[0]
+        except FileNotFoundError:old=None
+        if old is not None and old!=encoded:raise ValueError('immutable state differs')
+        weather_path=None if weather_raw is None else root/'weather-originals'/(weather['weather_id']+'.json')
+        prior_weather=None
+        if weather_path is not None:
+            try:prior_weather=_private_file(weather_path,MAX_ORIGINAL)[0]
+            except FileNotFoundError:pass
+            if prior_weather is not None:
+                # Preserve existing v1 or v2 bytes rather than rewriting immutable custody.
+                if read_weather_original(root,weather)!=weather_evidence:raise ValueError('immutable weather custody already differs')
+                weather_raw=prior_weather;weather_blobs={}
+        pending_blobs=[]
+        for pin,blob_raw in weather_blobs.items():
+            path=root/'weather-blobs'/(pin+'.json')
+            try:prior_blob=_private_file(path,MAX_ORIGINAL)[0]
+            except FileNotFoundError:prior_blob=None
+            if prior_blob is not None and prior_blob!=blob_raw:raise ValueError('immutable weather blob differs')
+            if prior_blob is None:pending_blobs.append((path,blob_raw))
+        reserve=int(old is None)+int(weather_raw is not None and prior_weather is None)+len(pending_blobs)
+        needed=(len(encoded) if old is None else 0)+(len(weather_raw) if weather_raw is not None and prior_weather is None else 0)
+        needed+=sum(len(raw) for _,raw in pending_blobs)
+        if sum(size for _,size in archive_inventory(root,reserve=reserve))+needed>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
+        for path,raw in pending_blobs:
+            guard();retain_under_lock(path,raw)
+        if weather_raw is not None:
+            retain_under_lock(weather_path,weather_raw);guard()
+        if old is None:
+            object_temp=objects/('.pending-'+secrets.token_hex(16))
+            try:
+                _write(object_temp,encoded);os.link(object_temp,target)
+                fd=os.open(objects,os.O_RDONLY|os.O_DIRECTORY)
+                try:os.fsync(fd)
+                finally:os.close(fd)
+            finally:object_temp.unlink(missing_ok=True)
+        _write(temp,encoded);guard();os.replace(temp,root/'current.json')
+        fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(fd)
+        finally:os.close(fd)
+        if read_current(root)!=v:raise ValueError('state readback differs')
+        return v
+    finally:
+        temp.unlink(missing_ok=True);os.close(lockfd)

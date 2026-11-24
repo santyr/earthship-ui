@@ -1,0 +1,30 @@
+import unittest
+from household.forecast_graph import evaluate_forecast_products
+from household.forecast_views import summarize_forecast
+from household.forecast_contracts import seal_product,seal_bundle,validate_forecast_bundle
+class Graph(unittest.TestCase):
+    def test_each_numeric_key_once_and_independent_replay_separate(self):
+        calls=[];cache={}
+        models={'pv':{'model_id':'pv1','dependencies':['weather'],'evaluate':lambda d:(calls.append(d) or 2)}}
+        args=dict(selected_inputs={'weather':1,'unrelated':2},initial_state={},scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models=models,cache=cache,guard=lambda:None)
+        a=evaluate_forecast_products(**args);args['selected_inputs']['unrelated']=3;b=evaluate_forecast_products(**args)
+        self.assertEqual(a,b);self.assertEqual(len(calls),1)
+        evaluate_forecast_products(**{**args,'cache':{}});self.assertEqual(len(calls),2)
+    def test_missing_thermal_does_not_erase_pv(self):
+        models={'pv':{'model_id':'pv1','dependencies':['weather'],'evaluate':lambda d:2},'thermal':{'model_id':'t1','dependencies':['missing'],'evaluate':lambda d:3}}
+        v=evaluate_forecast_products(selected_inputs={'weather':1},initial_state={},scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models=models,cache={},guard=lambda:None)
+        self.assertEqual(v['baseline']['pv']['value'],2);self.assertEqual(v['baseline']['thermal']['status'],'unavailable')
+    def test_interval_sum_and_partial_interval(self):
+        p={'unit':'kWh','temporal_kind':'interval_total','intervals':[{'start':'2026-10-31T10:00:00Z','end':'2026-10-31T11:00:00Z','value':2},{'start':'2026-10-31T11:00:00Z','end':'2026-10-31T12:00:00Z','value':3}]}
+        self.assertEqual(summarize_forecast([p],scenario_id='baseline',start='2026-10-31T10:00:00Z',end='2026-10-31T12:00:00Z',timezone='America/Denver')['total'],5)
+        with self.assertRaises(ValueError):summarize_forecast([p],scenario_id='baseline',start='2026-10-31T10:30:00Z',end='2026-10-31T12:00:00Z',timezone='America/Denver')
+    def test_remaining_local_day_clips_native_constant_power_and_dst_is_elapsed(self):
+        from household.forecast_views import remaining_local_day_intervals
+        rows=[{'start':'2026-11-01T05:59:00Z','end':'2026-11-01T06:01:00Z','value':2}]
+        result=remaining_local_day_intervals(rows,origin=rows[0]['start'],timezone='America/Denver',distribution='uniform_within_native_step')
+        self.assertEqual(result[0]['value'],1)
+        # Nov 1's America/Denver midnight-to-midnight lasts 25 elapsed hours.
+        rows=[{'start':'2026-11-01T06:00:00Z','end':'2026-11-02T06:00:00Z','value':24}]
+        self.assertIsNone(remaining_local_day_intervals(rows,origin=rows[0]['start'],timezone='America/Denver',distribution='uniform_within_native_step'))
+    def test_failed_output_cannot_silently_reuse_a_selected_input_with_same_name(self):
+        with self.assertRaises(ValueError):evaluate_forecast_products(selected_inputs={'pv':123},initial_state={},scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models={'pv':{'model_id':'p','dependencies':['missing'],'evaluate':lambda d:0}},cache={},guard=lambda:None)

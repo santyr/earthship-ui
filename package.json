@@ -1,0 +1,39 @@
+{
+  "name": "earthship-ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "icons:generate": "node scripts/generate-common-icons.mjs",
+    "preview": "vite preview",
+    "test": "vitest run --configLoader runner",
+    "test:unit": "vitest run --configLoader runner",
+    "test:e2e": "playwright test --project=fixtures",
+    "test:geometry": "playwright test --project=fixtures tests/e2e/home-runtime.spec.js tests/e2e/controls-layout.spec.js tests/e2e/energy-layout.spec.js tests/e2e/weather-earthship-layout.spec.js tests/e2e/shades-layout.spec.js",
+    "test:e2e:sensors": "playwright test --project=sensors"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "@sveltejs/vite-plugin-svelte": "^7.1.2",
+    "@tailwindcss/postcss": "^4.3.3",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/svelte": "^5.4.2",
+    "@testing-library/user-event": "^14.6.1",
+    "fake-indexeddb": "^6.2.5",
+    "jsdom": "^29.1.1",
+    "postcss": "^8.5.19",
+    "svelte": "^5.56.4",
+    "tailwindcss": "^4.3.3",
+    "vite": "^8.1.1",
+    "vitest": "^4.1.10"
+  },
+  "dependencies": {
+    "@iconify-json/bi": "^1.2.7",
+    "@iconify-json/mdi": "^1.2.3",
+    "@iconify/svelte": "^5.2.2",
+    "echarts": "^6.1.0",
+    "suncalc": "2.0.2"
+  }
+}
