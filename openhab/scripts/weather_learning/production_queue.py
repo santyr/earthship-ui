@@ -13,7 +13,7 @@ from .production_scoring import score_emitted,scoring_runtime
 from .marginal_outcomes import captured_observations,observation_key
 
 DATABASE='production-scores.sqlite3'
-MAX_DATABASE_BYTES=256*1024**2
+MAX_DATABASE_BYTES=512*1024**2
 CONTRACT=dict(schema='earthship-confirmed-production-evaluation-contract/v1',score_offsets=list(SCORE_OFFSETS),maximum_label_attempts=48,maturity_seconds=120,arrival_allowance_days=7,automatic_actuation=False)
 CONTRACT_SHA256=identity(CONTRACT)
 
