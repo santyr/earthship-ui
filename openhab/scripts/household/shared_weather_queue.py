@@ -33,7 +33,9 @@ class SharedWeatherQueue(ProductionQueue):
             with self.connect() as db:
                 db.execute('INSERT OR IGNORE INTO shared_weather_emissions VALUES(?,?)',(pin,emission['production_issue_id']))
             return False
-        rows={identity(row):row for row in original['production']['rows']}
+        rows = {}
+        if emission['score_rows']:
+            rows = {identity(row): row for row in original['production']['rows']}
         with self.connect() as db:
             db.execute('INSERT OR IGNORE INTO shared_weather_emissions VALUES(?,?)',(pin,emission['production_issue_id']))
             for ref in emission['score_rows']:
@@ -66,13 +68,28 @@ class SharedWeatherQueue(ProductionQueue):
                 except FileNotFoundError:continue
                 yield mtime,path
         priority=[]
-        for _,path in heapq.nlargest(32,arrivals()):
-            guard()
-            try:receipt=loads(read_private_file(path,128*1024)[0])
-            except (OSError,ValueError,RecursionError):continue
-            if receipt.get('emission_id')==path.stem and receipt.get('score_rows'):
-                priority.append(path)
-                if len(priority)>=min(4,limit//2):break
+        recent = [path for _, path in heapq.nlargest(32, arrivals())]
+        priority_slots = min(4, limit // 2)
+        pools = [(recent, priority_slots)]
+        if limit == 32:
+            pools = [(recent[:16], 2), (archive[1:129], 4)]
+        inspected = set()
+        for pool, slots in pools:
+            taken = 0
+            for path in pool:
+                if path in inspected:
+                    continue
+                guard()
+                inspected.add(path)
+                try:
+                    receipt = loads(read_private_file(path, 128 * 1024)[0])
+                except (OSError, ValueError, RecursionError):
+                    continue
+                if isinstance(receipt, dict) and receipt.get('emission_id') == path.stem and receipt.get('score_rows'):
+                    priority.append(path)
+                    taken += 1
+                    if taken == slots:
+                        break
         selected=set(priority)
         # Always advance at least once in cursor order. Priority attempts must
         # never move the durable archive cursor beyond uninspected receipts.

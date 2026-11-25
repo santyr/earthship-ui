@@ -278,3 +278,18 @@ def test_overdue_wind_shares_slots_with_older_temperature_and_open_work(tmp_path
     overdue = [row for row in selected if row[0].split('-')[0] != '1']
     assert [row[0] for row in overdue] == ['10-69','9-2','10-68','9-1','10-67','9-0']
     assert len({row[0] for row in selected}) == 12
+
+
+def test_old_declaration_can_fill_unused_recent_priority_slot(tmp_path):
+    import json
+    import os
+    paths = []
+    for index in range(64):
+        path = tmp_path / (f'{index:064x}' + '.json')
+        path.write_text(json.dumps({'emission_id': path.stem, 'score_rows': [1] if index in (2, 63) else []}))
+        path.chmod(0o600)
+        os.utime(path, ns=(1000 + index, 1000 + index))
+        paths.append(path)
+    order = SharedWeatherQueue._discovery_order(paths, 32, lambda: None)
+    assert order[:3] == [(paths[0], True), (paths[63], False), (paths[2], False)]
+    assert len(dict(order)) == len(order) == 32
