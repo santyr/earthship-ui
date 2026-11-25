@@ -24,7 +24,7 @@ def test_shared_queue_reuses_existing_database_and_deduplicates_confirmations(tm
  queue.register_shared(other['emission_id'])
  with queue.connect() as db:
   assert db.execute('SELECT COUNT(*) FROM shared_weather_targets').fetchone()[0]==len(emission['score_rows'])
-  assert db.execute('PRAGMA max_page_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0]<=256*1024**2
+  assert db.execute('PRAGMA max_page_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0]==512*1024**2
 
 
 def test_shared_monitor_scores_original_once_within_allowance(tmp_path,custody,monkeypatch):
