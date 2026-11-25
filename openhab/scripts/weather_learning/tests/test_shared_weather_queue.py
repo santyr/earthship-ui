@@ -280,6 +280,19 @@ def test_overdue_wind_shares_slots_with_older_temperature_and_open_work(tmp_path
     assert len({row[0] for row in selected}) == 12
 
 
+def test_open_wind_gets_a_turn_and_respects_retry(tmp_path):
+    queue = SharedWeatherQueue(ShadowStore(tmp_path/'outcomes'), tmp_path/'shared')
+    with queue.connect() as db:
+        for i in range(80):
+            kind = 'temperature' if i < 76 else 'wind'
+            key = str(i)
+            target = (NOW - timedelta(hours=90-i)).isoformat()
+            db.execute('INSERT INTO shared_weather_targets VALUES(?,?,?,?,?,?)',
+                       (key, 'issue', key, target, target, kind))
+    queue.defer_shared('scope', '76', NOW, 'missing_outcome')
+    assert [row[0] for row in queue.due_shared('scope', NOW, 5)] == ['0','77','1','78','2']
+
+
 def test_old_declaration_can_fill_unused_recent_priority_slot(tmp_path):
     import json
     import os
