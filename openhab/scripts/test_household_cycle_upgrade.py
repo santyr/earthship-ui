@@ -1,4 +1,9 @@
 """Owned observer upgrades preserve originals and never restart services."""
+from pathlib import Path
+import signal
+import subprocess
+import sys
+
 import pytest
 from test_household_cycle_deploy import api,active_fixture as fixture
 
@@ -120,3 +125,68 @@ def test_structured_effective_entry_binds_executable_and_exactly_one_command(exe
     raw=('[Service]\nExecStart=\nExecStart='+command+'\n').encode()
     effective='{ path='+executable+' ; argv[]='+command+' ; ignore_errors=no ; start_time=[n/a] ; }'+extra
     assert api()._entry_matches({'ExecStart':effective},raw) is valid
+
+
+@pytest.mark.parametrize('boundary', ['before-exchange', 'after-exchange'])
+def test_sigkill_leaves_a_complete_named_override(tmp_path, boundary):
+    root = tmp_path / 'dropin'
+    root.mkdir(mode=0o700)
+    target = root / 'zzzz-household-cycle.conf'
+    original = b'old complete unit'
+    candidate = b'new complete unit'
+    target.write_bytes(original)
+    target.chmod(0o600)
+    child = """
+from pathlib import Path
+import os
+import signal
+import sys
+import household_cycle_deploy as deploy
+exchange = deploy._exchange_overrides
+def kill_at_boundary(fd, source, target):
+    if sys.argv[2] == 'after-exchange':
+        exchange(fd, source, target)
+    os.kill(os.getpid(), signal.SIGKILL)
+deploy._exchange_overrides = kill_at_boundary
+deploy._replace_owned(Path(sys.argv[1]), b'old complete unit', b'new complete unit')
+"""
+    result = subprocess.run([sys.executable, '-B', '-c', child, str(target), boundary],
+                            cwd=Path(__file__).resolve().parent, check=False, timeout=10)
+    assert result.returncode == -signal.SIGKILL
+    named, retained = (original, candidate) if boundary == 'before-exchange' else (candidate, original)
+    assert target.read_bytes() == named
+    extra, = root.glob('.household-upgrade-*')
+    assert extra.read_bytes() == retained
+    assert (target.stat().st_mode & 0o777) == (extra.stat().st_mode & 0o777) == 0o600
+
+
+@pytest.mark.parametrize('edit_at', ['before', 'after'])
+def test_exchange_preserves_edit_at_atomic_boundary(tmp_path, monkeypatch, edit_at):
+    root = tmp_path / 'dropin'
+    root.mkdir(mode=0o700)
+    target = root / 'zzzz-household-cycle.conf'
+    original = b'old complete unit'
+    candidate = b'new complete unit'
+    foreign = b'concurrent unrelated edit'
+    target.write_bytes(original)
+    target.chmod(0o600)
+    exchange = api()._exchange_overrides
+    called = []
+
+    def racing_exchange(fd, source, destination):
+        called.append(None)
+        if len(called) == 1 and edit_at == 'before':
+            target.write_bytes(foreign)
+        exchange(fd, source, destination)
+        if len(called) == 1 and edit_at == 'after':
+            target.write_bytes(foreign)
+
+    monkeypatch.setattr(api(), '_exchange_overrides', racing_exchange)
+    with pytest.raises(ValueError, match='changed during exchange'):
+        api()._replace_owned(target, original, candidate)
+    assert target.read_bytes() == foreign
+    retained = list(root.glob('.household-upgrade-*'))
+    if edit_at == 'before':
+        assert retained == []
+    else:
+        assert len(retained) == 1 and retained[0].read_bytes() == original
