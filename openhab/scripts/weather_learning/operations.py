@@ -5,6 +5,7 @@ import json,logging,os,stat,tempfile
 from .contracts import canonical,identity,instant,digest
 from .capabilities import enabled_profiles
 from .shadow import _read
+from .shadow_capacity import observe_shadow_capacity, ShadowCapacityRefusal
 from household_job_budget import AdmissionDeferred
 
 MAX_BYTES=128*1024
@@ -132,6 +133,7 @@ def monitor_diagnostic(archive,state,performance,*,now,sensor_epoch,guard,accoun
         auxiliary[kind]=original
     result=dict(schema=OPS_SCHEMA,generated_at=now.isoformat(),valid_until=(now+timedelta(hours=2)).isoformat(),
         ingestion=ingest,evaluation=evaluation,auxiliary_scores=auxiliary,
+        shadow_archive_capacity=observe_shadow_capacity(state.root,guard=guard),
         selected_models=_selection(state,now=now,sensor_epoch=sensor_epoch,guard=guard),
         selection_basis='validated_configurations_and_original_scoring_cohorts_not_proof_of_effective_serving',
         counts_are_not_pooled_across_scopes=True,release_authorized=False,automatic_actuation=False)
@@ -144,6 +146,11 @@ def persist_monitor(archive,state,performance,*,now,sensor_epoch,guard,accountin
     try:
         result=monitor_diagnostic(archive,state,performance,now=now,sensor_epoch=sensor_epoch,guard=guard,accounting=accounting)
         state._write(state.root/'operations.json',result);return True
+    except ShadowCapacityRefusal as error:
+        logging.getLogger(__name__).warning('%s',json.dumps(dict(
+            status='weather_operations_archive_capacity_refused',shadow_archive_capacity=error.diagnostic,
+            performance_report_sha256=performance['report_sha256'],automatic_actuation=False)))
+        return False
     except (TimeoutError,AdmissionDeferred,MemoryError):raise
     except (OSError,ValueError,KeyError,TypeError):
         logging.getLogger(__name__).warning('Private operational projection unavailable; original performance retained')

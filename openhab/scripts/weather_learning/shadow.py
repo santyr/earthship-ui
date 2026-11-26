@@ -5,6 +5,7 @@ import json,os,pathlib,re,shutil,sqlite3,stat,tempfile
 from zoneinfo import ZoneInfo
 
 from .contracts import canonical,digest,identity,instant
+from .shadow_capacity import BUCKETS, MAX_FILES, MAX_BYTES, MIN_FREE_BYTES, ShadowCapacityRefusal
 from .evidence import utc
 from .features import temperature_targets,local_temperature_outcome,training_pair
 from .publish import seal_payload,validate_payload,publish_bundle
@@ -55,12 +56,21 @@ class ShadowStore:
 
     def _write(self,path,value,*,immutable=False):
         raw=canonical(value)
-        if len(raw)>16*1024**2 or shutil.disk_usage(self.root).free<len(raw)+32*1024**2:raise ValueError('shadow disk headroom exhausted')
+        if len(raw)>16*1024**2:raise ValueError('shadow disk headroom exhausted')
+        free = shutil.disk_usage(self.root).free
+        if free < len(raw) + MIN_FREE_BYTES:
+            raise ShadowCapacityRefusal('shadow disk headroom exhausted', 'filesystem_reserve',
+                                        free_bytes=free, required_bytes=len(raw)+MIN_FREE_BYTES)
         count=used=0
-        for directory in ('issues','models','weather-outcomes','capability-issues','refresh-issues','marginal-models','marginal-issues','marginal-emissions','scenario-reports','rain-issues','rain-emissions','rain-producers','rain-acquisitions','production-models','production-admissions','production-issues','production-emissions','production-views'):
+        for directory in BUCKETS:
             for item in (self.root/directory).glob('*.json'):
                 count+=1;used+=item.stat().st_size
-                if count>=10000 or used+len(raw)>2*1024**3:raise ValueError('shadow state capacity exhausted')
+                if count >= MAX_FILES:
+                    raise ShadowCapacityRefusal('shadow state capacity exhausted', 'archive_files',
+                                                observed_files_at_least=count, quota_files=MAX_FILES)
+                if used + len(raw) > MAX_BYTES:
+                    raise ShadowCapacityRefusal('shadow state capacity exhausted', 'archive_bytes',
+                                                projected_bytes_at_least=used+len(raw), quota_bytes=MAX_BYTES)
         fd,temporary=tempfile.mkstemp(prefix='.pending-',dir=path.parent)
         try:
             with os.fdopen(fd,'wb') as stream:stream.write(raw);stream.flush();os.fsync(stream.fileno())

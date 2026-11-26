@@ -8,6 +8,7 @@ from hashlib import sha256
 from .cli import _parser,_context
 from .contracts import canonical,instant,identity
 from .monitoring import monitor_once
+from .shadow_capacity import ShadowCapacityRefusal
 from .worker import collector_lock
 
 
@@ -247,6 +248,10 @@ def main(argv=None):
             solar_pairs=len(report['solar']['pairs']),rain_days=len(report['rain']['pairs']),pending=report['pending'],
             report_sha256=report['report_sha256'],automatic_actuation=False)))
         return 0
+    except ShadowCapacityRefusal as error:
+        print(json.dumps(dict(status='weather_monitor_unavailable',reason='shadow_archive_capacity_refused',
+            shadow_archive_capacity=error.diagnostic,automatic_actuation=False)))
+        return 1
     except Exception as error:
         print(json.dumps(dict(status='weather_monitor_unavailable',reason=type(error).__name__,automatic_actuation=False)))
         return 1
