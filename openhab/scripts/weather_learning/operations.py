@@ -95,7 +95,7 @@ def _document(path,now,limit=MAX_BYTES,*,expected_schema=INGEST_SCHEMA):
 
 def _selection(state,*,now,sensor_epoch,guard):
     from .provenance import issue_provenance
-    from .historical_serving import load_selection
+    from .historical_serving import HistoricalSelectionRefusal, load_selection
     result={}
     try:
         guard();receipt=state.current_model();guard()
@@ -114,6 +114,8 @@ def _selection(state,*,now,sensor_epoch,guard):
             p=issue_provenance(model,historical=True,selection_original_sha256=selection['selection_sha256'])
             result[name]=dict(status='validated_configuration_not_serving_admission',model_sha256=selection['model_sha256'],selection_original_sha256=selection['selection_sha256'],
                 experiment_receipt_sha256=selection['experiment_receipt_sha256'],procedure={k:p[k] for k in ('method_policy_sha256','training_policy_sha256','selection_policy_sha256')})
+        except HistoricalSelectionRefusal as error:
+            result[name]=dict(status='unavailable',procedure=None,**error.report)
         except (TimeoutError,AdmissionDeferred,MemoryError):raise
         except (OSError,ValueError,KeyError,TypeError):result[name]=dict(status='unavailable',model_sha256=None,procedure=None)
     return result

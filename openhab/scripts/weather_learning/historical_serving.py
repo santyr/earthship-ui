@@ -7,11 +7,23 @@ from zoneinfo import ZoneInfo
 from bisect import bisect_left
 import json
 from weather_source_files import _read
-from .contracts import identity,instant,finite
+from .contracts import digest,identity,instant,finite
 from .site_calibration import _model as temperature_model
 from .weather_response import validate_model as wind_model,predict_gain
 
 SELECTION_FIELDS={'schema','kind','experiment_path','experiment_file_sha256','experiment_receipt_sha256','model_path','model_file_sha256','model_sha256','target_dates','sensor_epoch','available_at','automatic_actuation','selection_sha256'}
+TEMPERATURE_FEATURES=sorted(['google_c','lead_days','hour_sin','hour_cos','season_sin','season_cos','origin_bias_decay_c'])
+
+
+class HistoricalSelectionRefusal(ValueError):
+    """Structured evidence for an intact candidate refused by serving checks."""
+
+    def __init__(self, message, reason, selection, **details):
+        super().__init__(message)
+        self.report = dict(reason=reason, model_sha256=selection['model_sha256'],
+                           selection_original_sha256=selection['selection_sha256'],
+                           experiment_receipt_sha256=selection['experiment_receipt_sha256'],
+                           **details)
 
 
 def load_selection(path,*,kind,now,sensor_epoch=None):
@@ -26,9 +38,14 @@ def load_selection(path,*,kind,now,sensor_epoch=None):
     if kind=='outdoor_temperature_c':
         temperature_model(model);report=original['reports'][kind]
         if model['kind']!=kind or report['pairs']<3 or report['target_days']<2 or not report['candidate_mae']<report['baseline_mae'] or model['correction_limit']>6:raise ValueError('improved bounded historical outdoor model required')
-        if model['feature_names']!=sorted(['google_c','lead_days','hour_sin','hour_cos','season_sin','season_cos','origin_bias_decay_c']):raise ValueError('original historical outdoor feature contract required')
+        if model['feature_names']!=TEMPERATURE_FEATURES:
+            raise HistoricalSelectionRefusal(
+                'original historical outdoor feature contract required', 'feature_contract_mismatch', value,
+                trained_features_sha256=identity({'feature_names':model['feature_names']}),
+                serving_features_sha256=identity({'feature_names':TEMPERATURE_FEATURES}))
         names=('site_calibration.py','historical_pairs.py','contracts.py')
-        if value['sensor_epoch']!=sensor_epoch:raise ValueError('selected outdoor sensor epoch differs')
+        if value['sensor_epoch']!=sensor_epoch:
+            raise HistoricalSelectionRefusal('selected outdoor sensor epoch differs', 'sensor_epoch_mismatch', value)
     elif kind=='wind_m_s':
         wind_model(model);report=original['reports'][kind]
         if model['kind']!=kind or report.get('selected') is not True or not report['candidate']['mae']<report['baseline']['mae']:raise ValueError('improved historical wind model required')
@@ -39,8 +56,23 @@ def load_selection(path,*,kind,now,sensor_epoch=None):
         names+=('weights.py',)
     for name in names:
         key='openhab/scripts/weather_learning/'+name
-        if original['runtime_manifest'].get(key)!=sha256((Path(__file__).parent/name).read_bytes()).hexdigest():raise ValueError('historical numerical or training-feature runtime changed')
-    if not instant(model['trained_at'])<=instant(value['available_at'])<=now<instant(model['trained_at'])+timedelta(days=14):raise ValueError('historical candidate unavailable or expired')
+        serving_sha256=sha256((Path(__file__).parent/name).read_bytes()).hexdigest()
+        trained_sha256=original['runtime_manifest'].get(key)
+        if trained_sha256!=serving_sha256:
+            try:trained_sha256=digest(trained_sha256)
+            except ValueError:trained_sha256=None
+            raise HistoricalSelectionRefusal(
+                'historical numerical or training-feature runtime changed', 'training_runtime_mismatch', value,
+                source_module=name, trained_source_sha256=trained_sha256, serving_source_sha256=serving_sha256)
+    trained=instant(model['trained_at'])
+    available=instant(value['available_at'])
+    expires=trained+timedelta(days=14)
+    if available<trained:
+        raise ValueError('historical candidate unavailable or expired')
+    if not available<=now<expires:
+        reason='model_not_yet_available' if now<available else 'model_expired'
+        raise HistoricalSelectionRefusal('historical candidate unavailable or expired', reason, value,
+                                         available_at=value['available_at'], valid_until=expires.isoformat())
     if type(value['target_dates']) is not int or not 1<=value['target_dates']<=366:raise ValueError('bounded actual training target dates required')
     return model,value
 
