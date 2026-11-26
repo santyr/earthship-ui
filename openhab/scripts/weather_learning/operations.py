@@ -11,6 +11,11 @@ from household_job_budget import AdmissionDeferred
 MAX_BYTES=128*1024
 INGEST_SCHEMA='earthship-weathernext-ingest-operations/v1'
 OPS_SCHEMA='earthship-weathernext-operations/v1'
+ARCHIVE_HISTORY_HOURS = 7 * 24
+ARCHIVE_HISTORY_FIELDS = (
+    'remaining_files', 'remaining_bytes', 'filesystem_above_reserve_bytes',
+    'quota_files', 'quota_bytes', 'minimum_free_bytes',
+)
 
 
 def ingestion_diagnostic(archive,result,*,profiles,now):
@@ -114,6 +119,54 @@ def _selection(state,*,now,sensor_epoch,guard):
     return result
 
 
+def _archive_history(state, sample, *, now, guard, byte_budget):
+    """Keep the most recent actual sample per UTC hour within the report budget."""
+    oldest = int(now.timestamp() // 3600) - ARCHIVE_HISTORY_HOURS + 1
+    points = {}
+
+    def retain(value, *, since=None, before=now):
+        if not isinstance(value, dict):
+            return
+        try:
+            at = instant(value['observed_at'])
+            hour = int(at.timestamp() // 3600)
+            counts = {key: value[key] for key in ARCHIVE_HISTORY_FIELDS}
+        except (ValueError, KeyError, TypeError, OverflowError):
+            return
+        if (hour < oldest or at > before or (since is not None and at < since)
+                or any(type(count) is not int for count in counts.values())):
+            return
+        if hour not in points or points[hour][0] <= at:
+            points[hour] = (at, dict(observed_at=at.isoformat(), **counts))
+
+    guard()
+    previous = _document(state.root/'operations.json', now, expected_schema=OPS_SCHEMA)['value']
+    if previous is not None:
+        seal = previous.pop('report_sha256', None)
+        if seal == identity(previous):
+            earlier = previous.get('shadow_archive_history')
+            if isinstance(earlier, list) and len(earlier) <= ARCHIVE_HISTORY_HOURS:
+                for point in earlier:
+                    guard()
+                    retain(point)
+            old_sample = previous.get('shadow_archive_capacity')
+            if isinstance(old_sample, dict) and old_sample.get('status') == 'available':
+                retain(old_sample, since=instant(previous['generated_at']),
+                       before=min(now, instant(previous['valid_until'])))
+    if sample['status'] == 'available':
+        retain(sample, since=now, before=now+timedelta(hours=2))
+
+    rows = []
+    for hour in sorted(points, reverse=True)[:ARCHIVE_HISTORY_HOURS]:
+        guard()
+        point = points[hour][1]
+        byte_budget -= len(canonical(point)) + bool(rows)
+        if byte_budget < 0:
+            break
+        rows.append(point)
+    return list(reversed(rows))
+
+
 def monitor_diagnostic(archive,state,performance,*,now,sensor_epoch,guard,accounting=None):
     now=instant(now.isoformat());guard()
     ingest=_document(archive.root/'ingest-status.json',now) if archive is not None else dict(status='unavailable',value=None)
@@ -137,6 +190,11 @@ def monitor_diagnostic(archive,state,performance,*,now,sensor_epoch,guard,accoun
         selected_models=_selection(state,now=now,sensor_epoch=sensor_epoch,guard=guard),
         selection_basis='validated_configurations_and_original_scoring_cohorts_not_proof_of_effective_serving',
         counts_are_not_pooled_across_scopes=True,release_authorized=False,automatic_actuation=False)
+    fixed_bytes = len(canonical({**result, 'shadow_archive_history': [], 'report_sha256': '0'*64}))
+    if fixed_bytes <= MAX_BYTES:
+        result['shadow_archive_history'] = _archive_history(
+            state, result['shadow_archive_capacity'], now=now, guard=guard,
+            byte_budget=MAX_BYTES-fixed_bytes)
     result['report_sha256']=identity(result)
     if len(canonical(result))>MAX_BYTES:raise ValueError('bounded operational projection required; detailed originals retained')
     guard();return result
