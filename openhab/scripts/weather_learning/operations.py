@@ -96,7 +96,7 @@ def _document(path,now,limit=MAX_BYTES,*,expected_schema=INGEST_SCHEMA):
 
 def _selection(state,*,now,sensor_epoch,guard):
     from .provenance import issue_provenance
-    from .historical_serving import HistoricalSelectionRefusal, load_selection
+    from .historical_selection_diagnostics import HistoricalSelectionRefusal, inspect_historical_selection
     result={}
     try:
         guard();receipt=state.current_model();guard()
@@ -111,7 +111,7 @@ def _selection(state,*,now,sensor_epoch,guard):
         path=state.root/filename
         if not path.exists():result[name]=dict(status='not_selected',model_sha256=None,procedure=None);continue
         try:
-            guard();model,selection=load_selection(path,kind=kind,now=now,sensor_epoch=epoch);guard()
+            guard();model,selection=inspect_historical_selection(path,kind=kind,now=now,sensor_epoch=epoch,guard=guard);guard()
             p=issue_provenance(model,historical=True,selection_original_sha256=selection['selection_sha256'])
             result[name]=dict(status='validated_configuration_not_serving_admission',model_sha256=selection['model_sha256'],selection_original_sha256=selection['selection_sha256'],
                 experiment_receipt_sha256=selection['experiment_receipt_sha256'],procedure={k:p[k] for k in ('method_policy_sha256','training_policy_sha256','selection_policy_sha256')})
