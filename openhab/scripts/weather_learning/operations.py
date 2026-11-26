@@ -6,6 +6,7 @@ from .contracts import canonical,identity,instant,digest
 from .capabilities import enabled_profiles
 from .shadow import _read
 from .shadow_capacity import observe_shadow_capacity, ShadowCapacityRefusal
+from .monitor_coverage import shared_weather_scoring_progress, temperature_coverage
 from household_job_budget import AdmissionDeferred
 
 MAX_BYTES=128*1024
@@ -121,7 +122,16 @@ def _selection(state,*,now,sensor_epoch,guard):
     return result
 
 
-def _archive_history(state, sample, *, now, guard, byte_budget):
+def _previous_operations(state, *, now, guard):
+    guard()
+    previous = _document(state.root/'operations.json', now, expected_schema=OPS_SCHEMA)['value']
+    if previous is not None and previous.get('report_sha256') == identity({
+            key: value for key, value in previous.items() if key != 'report_sha256'}):
+        return previous
+    return None
+
+
+def _archive_history(previous, sample, *, now, guard, byte_budget):
     """Keep the most recent actual sample per UTC hour within the report budget."""
     oldest = int(now.timestamp() // 3600) - ARCHIVE_HISTORY_HOURS + 1
     points = {}
@@ -141,20 +151,16 @@ def _archive_history(state, sample, *, now, guard, byte_budget):
         if hour not in points or points[hour][0] <= at:
             points[hour] = (at, dict(observed_at=at.isoformat(), **counts))
 
-    guard()
-    previous = _document(state.root/'operations.json', now, expected_schema=OPS_SCHEMA)['value']
     if previous is not None:
-        seal = previous.pop('report_sha256', None)
-        if seal == identity(previous):
-            earlier = previous.get('shadow_archive_history')
-            if isinstance(earlier, list) and len(earlier) <= ARCHIVE_HISTORY_HOURS:
-                for point in earlier:
-                    guard()
-                    retain(point)
-            old_sample = previous.get('shadow_archive_capacity')
-            if isinstance(old_sample, dict) and old_sample.get('status') == 'available':
-                retain(old_sample, since=instant(previous['generated_at']),
-                       before=min(now, instant(previous['valid_until'])))
+        earlier = previous.get('shadow_archive_history')
+        if isinstance(earlier, list) and len(earlier) <= ARCHIVE_HISTORY_HOURS:
+            for point in earlier:
+                guard()
+                retain(point)
+        old_sample = previous.get('shadow_archive_capacity')
+        if isinstance(old_sample, dict) and old_sample.get('status') == 'available':
+            retain(old_sample, since=instant(previous['generated_at']),
+                   before=min(now, instant(previous['valid_until'])))
     if sample['status'] == 'available':
         retain(sample, since=now, before=now+timedelta(hours=2))
 
@@ -171,6 +177,7 @@ def _archive_history(state, sample, *, now, guard, byte_budget):
 
 def monitor_diagnostic(archive,state,performance,*,now,sensor_epoch,guard,accounting=None):
     now=instant(now.isoformat());guard()
+    previous=_previous_operations(state,now=now,guard=guard)
     ingest=_document(archive.root/'ingest-status.json',now) if archive is not None else dict(status='unavailable',value=None)
     corrections=performance.get('corrections') or {}
     evaluation=dict(source_report_sha256=performance['report_sha256'],generated_at=performance['generated_at'],
@@ -192,10 +199,15 @@ def monitor_diagnostic(archive,state,performance,*,now,sensor_epoch,guard,accoun
         selected_models=_selection(state,now=now,sensor_epoch=sensor_epoch,guard=guard),
         selection_basis='validated_configurations_and_original_scoring_cohorts_not_proof_of_effective_serving',
         counts_are_not_pooled_across_scopes=True,release_authorized=False,automatic_actuation=False)
+    with_coverage = dict(evaluation,
+        temperature_sampled_coverage=temperature_coverage(performance,previous,now=now,sensor_epoch=sensor_epoch),
+        shared_weather_scoring=shared_weather_scoring_progress(performance,now=now))
+    if len(canonical({**result, 'evaluation': with_coverage, 'report_sha256': '0'*64})) <= MAX_BYTES:
+        result['evaluation'] = with_coverage
     fixed_bytes = len(canonical({**result, 'shadow_archive_history': [], 'report_sha256': '0'*64}))
     if fixed_bytes <= MAX_BYTES:
         result['shadow_archive_history'] = _archive_history(
-            state, result['shadow_archive_capacity'], now=now, guard=guard,
+            previous, result['shadow_archive_capacity'], now=now, guard=guard,
             byte_budget=MAX_BYTES-fixed_bytes)
     result['report_sha256']=identity(result)
     if len(canonical(result))>MAX_BYTES:raise ValueError('bounded operational projection required; detailed originals retained')
