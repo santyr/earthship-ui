@@ -510,13 +510,13 @@ def _entry_matches(state,raw):
     return len(entries)==1 and len(re.findall(r'\bpath=',actual))==1 and actual.count('argv[]=')==1 and entries[0]==('/usr/bin/python3',command)
 
 
-def _move_no_replace(directory_fd,source,target):
+def _exchange_overrides(directory_fd,source,target):
     import ctypes
     rename=getattr(ctypes.CDLL(None,use_errno=True),'renameat2',None)
-    if rename is None:raise ValueError('no-clobber override replacement unavailable')
+    if rename is None:raise ValueError('atomic override exchange unavailable')
     rename.argtypes=(ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint)
     rename.restype=ctypes.c_int
-    if rename(directory_fd,os.fsencode(source),directory_fd,os.fsencode(target),1):
+    if rename(directory_fd,os.fsencode(source),directory_fd,os.fsencode(target),2):
         code=ctypes.get_errno();raise OSError(code,os.strerror(code))
 
 
@@ -535,40 +535,60 @@ def _override_file(directory_fd,name):
 
 
 def _replace_owned(target,expected,replacement):
-    """Preserve displaced files and install/restore without clobbering names."""
+    """Exchange two verified files atomically and retain any unowned edit."""
     import secrets
-    parent=_directory(target.parent);identity=lambda row:(row.st_dev,row.st_ino,row.st_mode)
+    if not isinstance(replacement,bytes) or len(replacement)>MAX_BYTES:
+        raise ValueError('bounded replacement override required')
+    parent=_directory(target.parent)
+    def identity(row):
+        return row.st_dev,row.st_ino,row.st_mode
     original_directory=identity(parent.stat())
     directory_fd=os.open(parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
-    temp='.household-upgrade-'+secrets.token_hex(16);backup='.household-displaced-'+secrets.token_hex(16)
-    created=False;displaced=False;published=False
+    temp='.household-upgrade-'+secrets.token_hex(16)
+    discard=None
     def guard_parent():
         if identity(os.fstat(directory_fd))!=original_directory or identity(_directory(target.parent).stat())!=original_directory:
             raise ValueError('override parent changed')
     try:
-        guard_parent();original=_override_file(directory_fd,target.name)
-        if original[0]!=expected or _bytes(target,private=True)!=expected:raise ValueError('owned override changed')
-        fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=directory_fd);created=True
-        with os.fdopen(fd,'wb') as stream:stream.write(replacement);stream.flush();os.fsync(stream.fileno())
         guard_parent()
-        _move_no_replace(directory_fd,target.name,backup);displaced=True
-        if _override_file(directory_fd,backup)!=original:raise ValueError('displaced override changed')
+        original=_override_file(directory_fd,target.name)
+        if original[0]!=expected or _bytes(target,private=True)!=expected:
+            raise ValueError('owned override changed')
+        fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=directory_fd)
+        with os.fdopen(fd,'wb') as stream:
+            stream.write(replacement)
+            stream.flush()
+            os.fsync(stream.fileno())
+        staged=_override_file(directory_fd,temp)
+        if staged[0]!=replacement:
+            raise ValueError('staged override bytes differ')
+        discard=staged
         guard_parent()
-        try:os.link(temp,target.name,src_dir_fd=directory_fd,dst_dir_fd=directory_fd,follow_symlinks=False)
-        except FileExistsError:raise ValueError('override name changed') from None
-        os.unlink(temp,dir_fd=directory_fd);created=False
+        if _override_file(directory_fd,target.name)!=original:
+            raise ValueError('owned override changed before exchange')
+        # If this process is interrupted, the live name still names a complete
+        # file. Keep its exchange counterpart until both sides are verified.
+        _exchange_overrides(directory_fd,temp,target.name)
+        discard=None
         guard_parent()
-        if _override_file(directory_fd,target.name)[0]!=replacement:raise ValueError('override replacement readback differs')
-        os.fsync(directory_fd);published=True
+        displaced=_override_file(directory_fd,temp)
+        installed=_override_file(directory_fd,target.name)
+        if displaced!=original or installed!=staged:
+            if installed==staged and (_override_file(directory_fd,temp)==displaced
+                    and _override_file(directory_fd,target.name)==staged):
+                _exchange_overrides(directory_fd,temp,target.name)
+                os.fsync(directory_fd)
+                discard=staged
+            raise ValueError('override changed during exchange')
+        os.fsync(directory_fd)
+        discard=original
     finally:
         try:
-            if displaced:
-                if published:os.unlink(backup,dir_fd=directory_fd)
-                else:
-                    try:_move_no_replace(directory_fd,backup,target.name)
-                    except FileExistsError:pass # Retain displaced contents privately when name is occupied.
-            if created:os.unlink(temp,dir_fd=directory_fd)
-        finally:os.close(directory_fd)
+            if discard is not None and _override_file(directory_fd,temp)==discard:
+                os.unlink(temp,dir_fd=directory_fd)
+                os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
 
 
 def upgrade_stage(stage,*,previous_stage):
