@@ -409,6 +409,7 @@ class PackedWeatherBlobIndex:
         self._counts = counts
         self._opened = OrderedDict()
         self._partition_signatures = {}
+        self._storage_files = None
         self._check_index()
 
     def _check_index(self):
@@ -476,7 +477,34 @@ class PackedWeatherBlobIndex:
 
     def storage_inventory(self, store, *, guard=lambda: None):
         """List exact indexed files for logical object and byte accounting."""
+        if self._storage_files is not None:
+            if _literal(store) != self._store:
+                raise ValueError('same historical weather namespace required')
+            files, parents = self._storage_files
+            for path, expected in parents:
+                guard()
+                if require_private_directory(path) != expected:
+                    raise ValueError('indexed weather archive directory changed during accounting')
+            for path, expected in files:
+                guard()
+                if path.name == DATA:
+                    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    try:
+                        if _descriptor_info(os.fstat(fd)) != expected:
+                            raise ValueError('same private weather pack descriptor required')
+                    finally:
+                        os.close(fd)
+                if signature(path) != expected:
+                    raise ValueError('indexed weather archive changed during accounting')
+            for path, expected in parents:
+                guard()
+                if require_private_directory(path) != expected:
+                    raise ValueError('indexed weather archive directory changed during accounting')
+            self._check_index()
+            return tuple((path, expected[5]) for path, expected in files)
+
         originals, inodes = {}, set()
+        directories = {}
 
         def account(path, expected):
             guard()
@@ -486,6 +514,9 @@ class PackedWeatherBlobIndex:
             inode = tuple(current[:2])
             if path in originals or inode in inodes:
                 raise ValueError('indexed weather archive file counted more than once')
+            parent = path.parent
+            if parent not in directories:
+                directories[parent] = require_private_directory(parent)
             originals[path] = current
             inodes.add(inode)
 
@@ -503,4 +534,12 @@ class PackedWeatherBlobIndex:
             guard()
             if signature(path) != expected:
                 raise ValueError('indexed weather archive changed during accounting')
+        for path, expected in directories.items():
+            guard()
+            if require_private_directory(path) != expected:
+                raise ValueError('indexed weather archive directory changed during accounting')
+        # The next quota check can reopen the same file identities without
+        # re-decoding all partition manifests. Member reads still revalidate
+        # their routed proof and bytes through the bounded partition cache.
+        self._storage_files = tuple(originals.items()), tuple(directories.items())
         return tuple((path, expected[5]) for path, expected in originals.items())
