@@ -15,7 +15,7 @@ MAX_ARCHIVE_OBJECTS=344064
 MAX_DIRECTORY_OBJECTS=196608
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
-MAX_ARCHIVE_BYTES=85899345920
+MAX_ARCHIVE_BYTES=120259084288
 
 
 MAX_READER_DRAIN_SECONDS=2.0
