@@ -358,7 +358,9 @@ def main(argv=None):
  if '--shared-dispatch-common-prepare' in (_sys.argv[1:] if argv is None else argv):
   from household.capture_dispatch import main as dispatch_main
   return dispatch_main(argv)
+ from household.packed_archive_rollover import add_publication_selection_arguments, selected_packed_publication
  p=argparse.ArgumentParser(description=__doc__)
+ add_publication_selection_arguments(p)
  p.add_argument('--shared-dispatch-common-prepare',action='store_true',help='claim common dispatch before the original resource admission')
  p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy')
  p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-observation.json')
@@ -368,15 +370,17 @@ def main(argv=None):
  p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);a=p.parse_args(argv);os.umask(0o077)
  try:
   producer=None if a.producer_reference is None else loads(_private_file(a.producer_reference,32768)[0])
-  result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection)
-  # Add bounded observations to the existing result file, after publication.
-  # Monitoring failure cannot erase or relabel a confirmed emission.
-  if a.shared_state_store is not None:
-   try:
-    from household.state_monitoring import audit_state_archive
-    result={**result,'shared_archive_health':audit_state_archive(a.shared_state_store,maximum_store_bytes=a.shared_state_max_bytes,now=datetime.now(timezone.utc).isoformat())}
-   except (OSError,ValueError):
-    result={**result,'shared_archive_health':{'status':'inspection_unavailable','sample_available':False,'automatic_actuation':False}}
+  with selected_packed_publication(a.shared_state_store, a.shared_archive_journal,
+          intent_sha256=a.shared_archive_intent_sha256):
+   result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection)
+   # Add bounded observations to the existing result file, after publication.
+   # Monitoring failure cannot erase or relabel a confirmed emission.
+   if a.shared_state_store is not None:
+    try:
+     from household.state_monitoring import audit_state_archive
+     result={**result,'shared_archive_health':audit_state_archive(a.shared_state_store,maximum_store_bytes=a.shared_state_max_bytes,now=datetime.now(timezone.utc).isoformat())}
+    except (OSError,ValueError):
+     result={**result,'shared_archive_health':{'status':'inspection_unavailable','sample_available':False,'automatic_actuation':False}}
   try:save(a.state/'last-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()))
   except Exception as error:
    result=dict(result,status='PUBLISHED' if result.get('production_states_written') is True else result['status'],
