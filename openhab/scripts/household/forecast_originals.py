@@ -152,13 +152,27 @@ def encode_original(value,frozen,*,expected_bundle=None,**originals):
 
 
 def read_original(store,bundle):
-    from household_observation import _private_file
-    from .weather_blob_storage import _unpack
-    from .weather_originals import read_forecast_inputs
     from .forecast_contracts import validate_forecast_bundle
     validate_forecast_bundle(bundle)
     if bundle['component_status'].get(STATUS)!=dict(available=True,reason=None):raise ValueError('retained independent forecast marker required')
-    pin=bundle['selection_id'];blob=loads(_private_file(Path(store)/'weather-blobs'/(pin+'.json'),MAX_BYTES)[0])
+    return _read_preparation_original(store,bundle['selection_id'],expected_bundle=bundle)[0]
+
+
+def read_preparation_original(store,pin):
+    """Validate one private retained preparation without a public-root selection.
+
+    Return its literal value, original inputs and derived bundle in one full
+    validation pass. This does not select a model, publish or renew clocks.
+    """
+    return _read_preparation_original(store,pin)
+
+
+def _read_preparation_original(store,pin,*,expected_bundle=None):
+    from .weather_originals import read_weather_blob
+    from .weather_blob_storage import _unpack
+    from .weather_originals import read_forecast_inputs
+    if not isinstance(pin,str) or not DIGEST.fullmatch(pin):raise ValueError('original numerical byte identity required')
+    blob=loads(read_weather_blob(store,pin,MAX_BYTES))
     if (set(blob)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()) or
             blob['schema']!='earthship-weather-original-blob/v1' or blob['bytes_sha256']!=pin):raise ValueError('original numerical blob differs')
     raw=_unpack(blob['gzip_base64'])
@@ -166,12 +180,13 @@ def read_original(store,bundle):
     value=loads(raw)
     if canonical(value)!=raw:raise ValueError('canonical independent numerical original required')
     frozen=read_forecast_inputs(store,value['input_retention'])
-    if original_bundle(value,frozen,store=store)!=bundle:raise ValueError('original independent forecast bundle differs')
+    bundle=original_bundle(value,frozen,store=store)
+    if expected_bundle is not None and bundle!=expected_bundle:raise ValueError('original independent forecast bundle differs')
     if value['weather'] is not None:
         from .weather_originals import read_weather_original
         weather=read_weather_original(store,value['weather'])
         if weather['evidence_id']!=value['weather_evidence_id']:raise ValueError('original weather preparation differs')
-    return value
+    return value,frozen,bundle
 
 
 def replay_original(value,frozen,*,weather_evidence=None,weather_inputs=None,thermal_inputs=None,thermal_model=None,store=None,guard=lambda:None):

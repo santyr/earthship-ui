@@ -22,7 +22,51 @@ MAX_BYTES=256*1024**2
 NAME=re.compile(r'(source|block|original|view|issue|preparation|shared-issue|shared-preparation|shared-acquisition)-([a-f0-9]{64})\.json')
 
 
-def capture(owner_store,*,shared_store,now,guard=lambda:None,owner_exclusion=None):
+def _packed_metadata(root, relative, index):
+    if (index is not None and relative.parent==Path('weather-blobs')
+            and relative.suffix=='.json' and DIGEST.fullmatch(relative.stem)
+            and index.covers(root,relative.stem)):
+        return index.original_metadata(root,relative.stem)
+    return None
+
+
+def _shared_original(root, name, index):
+    relative=Path(name)
+    path=root/relative
+    metadata=_packed_metadata(root,relative,index)
+    if metadata is None:
+        before=signature(path)
+        raw=read_private_file(path,MAX_FILE)[0]
+        if signature(path)!=before:raise ValueError('shared sensitivity dependency changed')
+        return raw,before
+    raw=index.read_wrapper(root,relative.stem)
+    try:loose=signature(path)
+    except FileNotFoundError:loose=None
+    if loose is not None and loose!=metadata['signature']:
+        raise ValueError('loose and packed sensitivity custody differ')
+    if (len(raw)!=metadata['signature'][5] or sha256(raw).hexdigest()!=metadata['bytes_sha256']
+            or index.original_metadata(root,relative.stem)!=metadata):
+        raise ValueError('packed sensitivity dependency changed')
+    return raw,metadata['signature']
+
+
+def capture_packed(owner_store, *, shared_store, journal, intent_sha256, now, guard=lambda:None):
+    """Capture declared sensitivity roots under the committed packed generation."""
+    from .packed_archive_rollover import paired_packed_access
+    with paired_packed_access(shared_store,journal,intent_sha256=intent_sha256,guard=guard) as (index, verify):
+        proof=capture(owner_store,shared_store=shared_store,now=now,guard=guard,_packed_index=index)
+        verify()
+        return proof
+
+
+def revalidate_packed(proof, *, journal, intent_sha256, guard=lambda:None):
+    """Reopen the same explicit archive selection before checking dated roots."""
+    from .packed_archive_rollover import paired_packed_access
+    with paired_packed_access(proof['shared_store'],journal,intent_sha256=intent_sha256,guard=guard) as (index, _):
+        return revalidate(proof,guard=guard,_packed_index=index)
+
+
+def capture(owner_store,*,shared_store,now,guard=lambda:None,owner_exclusion=None,_packed_index=None):
     from weather_learning.scenario_retention import restore_compact,_unzip
     from weather_learning.shared_scenario_worker import _restore_preparation,ISSUE_SCHEMA
     from .state_archive_runtime import RuntimeFiles
@@ -99,21 +143,24 @@ def capture(owner_store,*,shared_store,now,guard=lambda:None,owner_exclusion=Non
                     'objects/'+ref['state_id']+'.json':canonical(state),
                     'state-emissions/'+ref['state_id']+'.json':canonical(marker),
                 }
+                originals={}
+                for path,wanted in expected.items():
+                    raw,before=_shared_original(shared,path,_packed_index)
+                    if raw!=wanted:raise ValueError('shared sensitivity dependency changed')
+                    originals[path]=(raw,before)
                 for pin,value in ((ref['preparation_blob'],prepared),(retention['blob_sha256'],data['intake'])):
                     if not isinstance(pin,str) or not DIGEST.fullmatch(pin):raise ValueError('original sensitivity blob identity required')
-                    path='weather-blobs/'+pin+'.json';before=signature(shared/path);raw=read_private_file(shared/path,MAX_FILE)[0];blob=loads(raw)
+                    path='weather-blobs/'+pin+'.json'
+                    raw,before=_shared_original(shared,path,_packed_index);blob=loads(raw)
                     if (set(blob)!={'schema','bytes_sha256','uncompressed_bytes','gzip_base64'}
                             or blob['schema']!='earthship-weather-original-blob/v1' or canonical(blob)!=raw):
                         raise ValueError('original sensitivity blob transport differs')
                     encoded=canonical(value);restored=_unzip(blob['gzip_base64'],MAX_FILE)
                     if (restored!=encoded or len(restored)!=blob['uncompressed_bytes'] or sha256(restored).hexdigest()!=pin
-                            or blob['bytes_sha256']!=pin or signature(shared/path)!=before):
+                            or blob['bytes_sha256']!=pin):
                         raise ValueError('original sensitivity blob bytes differ')
-                    expected[path]=raw
-                for path,raw in expected.items():
-                    before=signature(shared/path)
-                    if read_private_file(shared/path,MAX_FILE)[0]!=raw or signature(shared/path)!=before:
-                        raise ValueError('shared sensitivity dependency changed')
+                    originals[path]=(raw,before)
+                for path,(raw,before) in originals.items():
                     record=dict(bytes_sha256=sha256(raw).hexdigest(),bytes=len(raw),signature=before)
                     if path in shared_files and shared_files[path]!=record:raise ValueError('shared dependency changed between originals')
                     shared_files[path]=record
@@ -243,11 +290,11 @@ def capture(owner_store,*,shared_store,now,guard=lambda:None,owner_exclusion=Non
             numerical_replay_performed=False,global_consumer_roots_qualified=False,execution_authorized=False,automatic_actuation=False)
         proof['proof_id']=identity(proof)
         if len(canonical(proof))>MAX_FILE:raise ValueError('bounded sensitivity proof metadata required')
-        revalidate(proof,guard=guard)
+        revalidate(proof,guard=guard,_packed_index=_packed_index)
         return proof
 
 
-def revalidate(proof,*,guard=lambda:None):
+def revalidate(proof,*,guard=lambda:None,_packed_index=None):
     if (proof.get('schema')!=SCHEMA or proof.get('proof_id')!=identity({k:v for k,v in proof.items() if k!='proof_id'})):
         raise ValueError('same original sensitivity consumer proof required')
     owner=Path(proof['owner_store']);shared=Path(proof['shared_store']);folder=owner/'scenario-reports'
@@ -255,10 +302,14 @@ def revalidate(proof,*,guard=lambda:None):
     if ((owner/'scenario-publish.lock').exists() or (owner/'scenario-publish.lock').is_symlink())!=proof['publish_lock_present']:
         raise ValueError('sensitivity publisher lock appeared or disappeared after inventory')
     if signature(folder)!=proof['directory_signature']:raise ValueError('sensitivity namespace changed after inventory')
-    for root,records in ((owner,proof['files']),(shared,proof['shared_files'])):
+    for root,records,index in ((owner,proof['files'],None),(shared,proof['shared_files'],_packed_index)):
         for name,record in records.items():
             guard();relative=Path(name)
-            if relative.is_absolute() or '..' in relative.parts or signature(root/relative)!=record['signature']:
+            if relative.is_absolute() or '..' in relative.parts:
+                raise ValueError('sensitivity original changed after inventory')
+            metadata=_packed_metadata(root,relative,index)
+            current=signature(root/relative) if metadata is None else metadata['signature']
+            if current!=record['signature'] or metadata is not None and metadata['bytes_sha256']!=record['bytes_sha256']:
                 raise ValueError('sensitivity original changed after inventory')
     for row in proof['external_files']:
         guard()
@@ -287,6 +338,43 @@ def bind_catalog(proof,*,catalog,guard=lambda:None):
         global_consumer_roots_qualified=False,execution_authorized=False,automatic_actuation=False)
     result['binding_id']=identity(result);revalidate(proof,guard=guard);revalidate_catalog(catalog,guard=guard)
     return result
+
+
+def bind_packed_inventory(proof, *, inventory, inventory_sha256, journal, intent_sha256, guard=lambda:None):
+    """Resolve declared sensitivity roots through the existing paged packed inventory."""
+    from .packed_archive_rollover import paired_packed_access
+    from .packed_archive_inventory_pages import _inventory_rows, _open_inventory, _unchanged
+
+    shared=proof['shared_store']
+    with paired_packed_access(shared,journal,intent_sha256=intent_sha256,guard=guard) as (index, verify):
+        revalidate(proof,guard=guard,_packed_index=index)
+        metadata={}
+        manifest,pages,size=_open_inventory(inventory,inventory_sha256,metadata,guard)
+        if manifest['store']!=shared or manifest['intent_sha256']!=intent_sha256:
+            raise ValueError('same original sensitivity packed inventory required')
+        records=proof['shared_files'];found=set()
+        for row in _inventory_rows(manifest,pages,size,metadata,guard):
+            if row['role'] not in ('ordinary','member') or row['path'] not in records:
+                continue
+            record=records[row['path']]
+            if (row['signature']!=record['signature']
+                    or row['role']=='member' and row['bytes_sha256']!=record['bytes_sha256']):
+                raise ValueError('sensitivity packed inventory bytes differ')
+            found.add(row['path'])
+        if found!=set(records):
+            raise ValueError('sensitivity original missing from packed inventory')
+        roots=[identity(dict(path=path,bytes_sha256=records[path]['bytes_sha256'])) for path in sorted(found)]
+        result=dict(schema='earthship-packed-sensitivity-consumer-roots/v1',proof_id=proof['proof_id'],
+            inventory_id=manifest['inventory_id'],intent_sha256=intent_sha256,
+            roots=dict(cross_store_dependency=sorted(roots)),consumer_inventory_complete=True,
+            global_consumer_roots_qualified=False,execution_authorized=False,
+            collection_authorized=False,automatic_actuation=False)
+        revalidate(proof,guard=guard,_packed_index=index)
+        verify()
+        if not _unchanged(metadata):
+            raise ValueError('sensitivity packed inventory changed during binding')
+        result['binding_id']=identity(result)
+        return result
 
 
 def bind_mapped(proof,*,inventory,guard=lambda:None):

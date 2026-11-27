@@ -210,6 +210,8 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
             if (b'--shared-archive-journal' not in deploy._bytes(scripts/'household/packed_archive_rollover.py') or
                     b'selected_packed_read' not in deploy._bytes(scripts/'household_forecast_score.py')):
                 raise ValueError('staged packed scoring reader required')
+            if b'from .weather_originals import read_weather_blob' not in deploy._bytes(scripts/'household/forecast_originals.py'):
+                raise ValueError('staged retained forecast reader must select packed custody')
             packed_arguments=' --shared-archive-journal '+packed['journal']+' --shared-archive-intent-sha256 '+packed['intent_sha256']
     pin='' if deployment_sha256 is None else ' --deployment-sha256 '+deployment_sha256
     environment='Environment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n'

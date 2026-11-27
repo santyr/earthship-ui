@@ -201,6 +201,10 @@ def inventory_rows(path,*,manifest_sha256,guard=lambda:None):
     """Read one bounded page at a time and validate the completed transport."""
     metadata={}
     content,pages,size=_open_inventory(path,manifest_sha256,metadata,guard)
+    yield from _inventory_rows(content,pages,size,metadata,guard)
+
+
+def _inventory_rows(content,pages,size,metadata,guard):
     expected=set()
     totals={role:dict(objects=0,bytes=0) for role in ROLES}
     previous=None
