@@ -544,3 +544,27 @@ def test_packed_scorer_opens_both_pinned_retained_helpers():
 
     assert callable(scorer.production_retained_runner().run)
     assert scorer.production_report_replay(scores).__wrapped__ is scores.reconcile_serving_source_report
+
+
+def test_frozen_november_score_policies_require_complete_reviewed_snapshots():
+    from pathlib import Path
+    from hashlib import sha256
+    import household_native_history as history
+
+    repo = Path(__file__).resolve().parents[2]
+    current = {name: sha256((repo / name).read_bytes()).hexdigest() for name in history.POLICIES}
+    representatives = [
+        ('9a37b1a7dcdc65c42acba95dc13d5989ee828e4488abc978fdaafd5a675ad73f',
+         '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'),
+        ('ecebffcc7658f8ac79969bbc0f6cb41a6ba79939b59b98c581d836648239a9ba',
+         'a8bf2e95ccb58af7aea7f0efa3d448543de5309b38d037cdd0e29f3857741849'),
+    ]
+    profiled = 'openhab/scripts/household_profiled_score.py'
+    scorer = 'openhab/scripts/household_forecast_score.py'
+    retained = 'openhab/scripts/household_retained_native_score.py'
+    prior_profiled = 'd742b98ab9e1018f2deb7412b05d7567a6b61dea1ecd223f85388b8bf26aebd3'
+    for scorer_sha, retained_sha in representatives:
+        manifest = {**current, profiled: prior_profiled, scorer: scorer_sha, retained: retained_sha}
+        assert history._policy({'source_manifest': manifest})
+        assert not history._policy({'source_manifest': {**manifest, profiled: current[profiled]}})
+        assert not history._policy({'source_manifest': {**manifest, retained: current[retained]}})

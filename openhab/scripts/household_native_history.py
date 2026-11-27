@@ -31,6 +31,10 @@ POLICIES=tuple('openhab/scripts/'+p for p in (
 PACKED_RETENTION_POLICY='40f7ddbf77386bbbfef5767256eb61926334133400b15d6f4c788d125c116ada'
 REVIEWED_PACKED_PREDECESSORS=frozenset({
     'e5a799510f17240b3a4a64f7630af1562144525d83cebb28743489c5f4fa3c93',
+    # Frozen November 1 and November 3 policies. The retained reader pin
+    # differs; the retained archive walk and original dependency windows match.
+    '148c4543a5ef8af12d7474132d39d5d6d5b23f76e221a5a9353b9d314bc77c92',
+    '66e460621c4ad6f9cd1ba4214db7937ff1af8e177bb3817b96f445c644d0015e',
     '42eaf32a34c1073d5c46ab845cd45f8a581ffcd60a559c34e3ae41f0bad870aa',
     'c1a14c88ac940d7a45e7e700ba6bb63ab7ed399ec77945e329083f831cc30f03',
     '01a1435ed10a4ac59193aee10203c296c22ebfdd980dfdd4ad0219ac82223ba3',

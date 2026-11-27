@@ -44,7 +44,7 @@ def verify_observation_selection(previous,selected,old_config_raw,new_config_raw
 
 
 def verify_common_writer_revision(*,common_capture,code_revision,writer_state):
-    """A recovered capture requires the writer's exact captured revision."""
+    """Bind the common writer to the capture revision, weather source and archive."""
     import re
     if common_capture is None:return
     command=writer_state.get('ExecStart') if isinstance(writer_state,dict) else None
@@ -59,18 +59,29 @@ def verify_common_writer_revision(*,common_capture,code_revision,writer_state):
     if revisions!=[code_revision] or len(switches)!=1:
         raise ValueError('paired common writer revision required before source selection')
     settings=_archive_capture_settings(common_capture)
-    if settings is not None:
-        _verify_archive_arguments(command,settings,'common writer')
+    import shlex
+    _,marker,argv=command.partition('argv[]=')
+    if not marker:raise ValueError('effective common writer argv required')
+    tokens=shlex.split(argv.split(' ;',1)[0])
+    option='--shared-weather-config'
+    values=[]
+    for index,token in enumerate(tokens):
+        if token==option:values.append(tokens[index+1] if index+1<len(tokens) else None)
+        elif token.startswith(option+'='):values.append(token[len(option)+1:])
+    if values!=[settings['weather_config']]:
+        raise ValueError('paired common writer weather configuration required before selection')
+    _verify_archive_arguments(command,settings,'common writer')
 
 
 def _archive_capture_settings(common_capture):
-    if 'sha256' in common_capture:
-        from household_native_common_capture import read_config
-        return read_config(common_capture['path'],common_capture['sha256'])[0]
-    if 'packed_archive' in common_capture:
-        # The profile transition passes already validated settings.
-        return common_capture
-    return None
+    if isinstance(common_capture,dict):
+        if {'path','sha256'}<=common_capture.keys():
+            from household_native_common_capture import read_config
+            return read_config(common_capture['path'],common_capture['sha256'])[0]
+        if {'packed_archive','weather_config','shared_state_store'}<=common_capture.keys():
+            # The profile transition passes already validated settings.
+            return common_capture
+    raise ValueError('pinned common capture configuration required')
 
 
 def _verify_archive_arguments(command,settings,owner,*,store_flag='--shared-state-store'):
@@ -92,8 +103,9 @@ def _verify_archive_arguments(command,settings,owner,*,store_flag='--shared-stat
 
 def verify_independent_score_archives(*,common_capture,read_unit):
     """Require the independent score commands to select the same packed generation."""
+    if common_capture is None:return
     settings=_archive_capture_settings(common_capture)
-    if settings is not None and 'packed_archive' in settings:
+    if 'packed_archive' in settings:
         for name,store_flag in (
             ('household-calibrated-score.service','--shared-state-store'),
             ('daily-pv-score.service','--shared-state-store'),

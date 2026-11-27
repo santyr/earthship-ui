@@ -55,3 +55,19 @@ def test_capped_qualification_command_pins_receipt_stage_without_new_limits(tmp_
     assert command[-2:]==['--deployment-sha256',pin]
     for cap in ('CPUQuota=20%','MemoryMax=256M','MemorySwapMax=0','TasksMax=24','IOWeight=10'):assert cap in command
     assert '45s' in command
+
+
+@pytest.mark.parametrize('exit_status', [1, 75])
+def test_capped_verifier_preserves_transient_and_permanent_exit_classes(tmp_path, monkeypatch, exit_status):
+    import subprocess
+    from household_job_budget import AdmissionDeferred
+
+    deploy, args, _, _, _, pin = stage(tmp_path, monkeypatch)
+
+    def execute(command, **options):
+        raise subprocess.CalledProcessError(exit_status, command)
+
+    monkeypatch.setattr(deploy.subprocess, 'check_output', execute)
+    expected = AdmissionDeferred if exit_status == 75 else subprocess.CalledProcessError
+    with pytest.raises(expected):
+        deploy._qualify(args['stage'], deployment_sha256=pin)

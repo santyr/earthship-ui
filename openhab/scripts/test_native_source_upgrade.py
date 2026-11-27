@@ -3,20 +3,27 @@ import pytest
 from household_native_source_upgrade import verify_same_model
 
 
-def test_common_capture_accepts_only_matching_effective_writer_revision(tmp_path):
+@pytest.mark.parametrize('packed',[False,True])
+def test_common_capture_accepts_only_matching_effective_writer_revision(tmp_path,packed):
     from household_native_source_upgrade import verify_common_writer_revision
     import json
     from hashlib import sha256
-    from household_native_common_capture import PATHS,SCHEMA
-    capture=dict(schema=SCHEMA,profile_sha256='c'*64,maximum_store_bytes=1024,extended_pv=False)
+    from household_native_common_capture import PACKED_SCHEMA,PATHS,SCHEMA
+    capture=dict(schema=PACKED_SCHEMA if packed else SCHEMA,profile_sha256='c'*64,maximum_store_bytes=1024,extended_pv=False)
     capture.update({key:str(tmp_path/key) for key in PATHS})
+    archive_flags=''
+    if packed:
+        capture['packed_archive']={'journal':str(tmp_path/'journal'),'intent_sha256':'e'*64}
+        archive_flags=(f" --shared-state-store {capture['shared_state_store']}"
+                       f" --shared-archive-journal {capture['packed_archive']['journal']}"
+                       f" --shared-archive-intent-sha256 {capture['packed_archive']['intent_sha256']}")
     path=tmp_path/'capture.json'
     raw=json.dumps(capture).encode()
     path.write_bytes(raw)
     path.chmod(0o600)
     ref={'path':str(path),'sha256':sha256(raw).hexdigest()}
     weather='--shared-weather-config '+capture['weather_config']
-    command='{ path=/python ; argv[]=/python worker '+weather+' --shared-common-prepare --shared-independent-capture --shared-state-revision '+'a'*40+' ; }'
+    command='{ path=/python ; argv[]=/python worker '+weather+' --shared-common-prepare --shared-independent-capture --shared-state-revision '+'a'*40+archive_flags+' ; }'
     assert verify_common_writer_revision(common_capture=ref,code_revision='a'*40,
         writer_state={'ExecStart':command}) is None
     assert verify_common_writer_revision(common_capture=ref,code_revision='a'*40,
@@ -24,6 +31,10 @@ def test_common_capture_accepts_only_matching_effective_writer_revision(tmp_path
     with pytest.raises(ValueError,match='capture configuration differs'):
         verify_common_writer_revision(common_capture={**ref,'sha256':'d'*64},code_revision='a'*40,
             writer_state={'ExecStart':command})
+    if packed:
+        with pytest.raises(ValueError,match='paired common writer archive selection'):
+            verify_common_writer_revision(common_capture=ref,code_revision='a'*40,
+                writer_state={'ExecStart':command.replace('e'*64,'f'*64)})
     for wrong in (command.replace(weather,''),command.replace(weather,weather+'-previous'),
                   command.replace(weather,weather+' '+weather.replace(' ','=')),command.replace('a'*40,'b'*40),command+' --shared-state-revision '+'a'*40,
                   command+' --shared-state-revision='+'b'*40,

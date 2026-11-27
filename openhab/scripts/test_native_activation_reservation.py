@@ -555,3 +555,26 @@ life.recover(root/'reservation')
     finally:
         for child in (owner,manager):
             if child is not None and child.poll() is None:child.kill();child.wait()
+
+
+def test_admitted_launch_callback_precedes_durable_dispatch_marker_and_manager_start(tmp_path, monkeypatch):
+    life, _, state, previous, start = reservation_constructor_fixture(tmp_path, monkeypatch)
+    trace = []
+
+    def charge_attempt():
+        folder, = (state/'activation-reservations').iterdir()
+        assert life.read(folder/'request.json')['start_attempted'] is False
+        trace.append('charge')
+
+    def start_admitted(unit, *, before_start):
+        assert not trace
+        before_start()
+        folder, = (state/'activation-reservations').iterdir()
+        assert life.read(folder/'request.json')['start_attempted'] is True
+        trace.append('dispatch')
+        start(unit)
+
+    monkeypatch.setattr(life, 'start_owner', start_admitted)
+    reservation = life.Reservation(state, tmp_path/'run', previous, guard=lambda:None, before_launch=charge_attempt)
+    assert life.read(reservation.status)['phase'] == 'reserved'
+    assert trace == ['charge', 'dispatch']

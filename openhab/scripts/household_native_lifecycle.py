@@ -253,7 +253,7 @@ def _finished_attempt(path):
 
 
 class Reservation:
-    def __init__(self,state,run,previous,*,guard):
+    def __init__(self,state,run,previous,*,guard,before_launch=lambda:None):
         from household_native_training import directory
         from household_cycle_deploy import verify_stage,_systemctl
         repo=Path(__file__).resolve().parents[2]
@@ -282,6 +282,8 @@ class Reservation:
         dispatched=False
         def before_start():
             nonlocal dispatched
+            # Spend a retained retry only after admission, before dispatch.
+            before_launch()
             # Mark ambiguous BEFORE sending the manager command, never afterward.
             dispatched=True;self.data['start_attempted']=True;save(self.request,self.data)
         try:

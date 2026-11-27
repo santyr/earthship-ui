@@ -374,7 +374,10 @@ def retained_retry_case(tmp_path,monkeypatch):
     monkeypatch.setattr(training,'selected_family_interpreter',lambda *args,**kwargs:{'path':'/private/python3.12','sha256':'f'*64})
     owners=[]
     class Reservation:
-        def __init__(self,state,run,previous,*,guard):self.check=guard;owners.append(run)
+        def __init__(self,state,run,previous,*,guard,before_launch):
+            before_launch()
+            self.check=guard
+            owners.append(run)
     monkeypatch.setattr(lifecycle,'Reservation',Reservation)
     class Clock(datetime):
         @classmethod
@@ -560,3 +563,42 @@ def test_activation_validation_reason_requires_exact_registered_literal(reason):
     parent.native_primary_failure={'error':'ValueError','reason':reason}
     assert module.failure_details(parent)=={
         'error':'CalledProcessError','reason':'native_refresh_failed'}
+
+
+@pytest.mark.parametrize('dispatch_started', [False, True])
+def test_retained_retry_spends_at_the_admitted_launch_boundary(tmp_path, monkeypatch, dispatch_started):
+    import json
+    import household_native_lifecycle as lifecycle
+    from household_job_budget import AdmissionDeferred
+
+    case = retained_retry_case(tmp_path, monkeypatch)
+    case.history.advance()
+    checkpoint = case.backend.state / 'activation-retry.json'
+    original = checkpoint.read_bytes()
+    start_owner = lifecycle.Reservation
+
+    def stop_before_success(*args, before_launch, **kwargs):
+        assert checkpoint.read_bytes() == original
+        if dispatch_started:
+            before_launch()
+            raise TimeoutError('start outcome unknown')
+        raise AdmissionDeferred('insufficient shared RAM headroom')
+
+    monkeypatch.setattr(lifecycle, 'Reservation', stop_before_success)
+    with pytest.raises(TimeoutError if dispatch_started else AdmissionDeferred):
+        case.backend.retry_selection(case.cutoff, case.previous)
+    assert not case.owners and not case.numerical
+    assert all(path.read_bytes() == raw for path, raw in case.immutable.items())
+
+    monkeypatch.setattr(lifecycle, 'Reservation', start_owner)
+    if dispatch_started:
+        assert json.loads(checkpoint.read_bytes()) == dict(case.checkpoint, attempts=2)
+        with pytest.raises(ValueError, match='exhausted'):
+            case.backend.retry_selection(case.cutoff, case.previous)
+        return
+
+    assert checkpoint.read_bytes() == original
+    selection = case.backend.retry_selection(case.cutoff, case.previous)
+    assert selection['artifact_sha256'] == case.selection['artifact_sha256']
+    assert selection['trained_through'] == case.selection['trained_through']
+    assert json.loads(checkpoint.read_bytes()) == dict(case.checkpoint, attempts=2)
