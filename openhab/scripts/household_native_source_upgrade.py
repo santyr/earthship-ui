@@ -166,13 +166,13 @@ def source_observation_options(context,reservation,*,previous,selection,guard):
     These are small original-byte checks. The existing admitted verifier and v5
     handoff still reconstruct/verify complete families, units and installed state.
     """
-    from hashlib import sha256
-    from household_cycle_deploy import _bytes
-    from household_native_lifecycle import _observation_manifest
     guard();managed=reservation.data.get('manage_observations',False)
     if type(managed) is not bool or managed!=('observation_schedules' in context):
         raise ValueError('source observation reservation scope differs')
     if not managed:return {},{}
+    from hashlib import sha256
+    from household_cycle_deploy import _bytes
+    from household_native_lifecycle import _observation_manifest
     refs=context['observation_schedules']
     if (not isinstance(refs,dict) or set(refs)!={'previous','selected'} or
             refs['previous'] is None and refs['selected'] is None):
