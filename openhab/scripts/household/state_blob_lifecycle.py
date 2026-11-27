@@ -9,9 +9,16 @@ from .state_archive_catalog import signature,MAX_FILE
 from .weather_blob_storage import _unpack
 
 BLOB_SCHEMA='earthship-weather-original-blob/v1'
+OBSERVATION_ANCHORS={
+    'earthship-observation-request/v1':'recorded_at',
+    'earthship-observation-request/v2':'recorded_at',
+    'earthship-prepared-observation-update/v1':'prepared_at',
+    'earthship-observation-predecessor-context/v1':'prepared_at',
+}
 ANCHORS={**{'earthship-frozen-forecast-intake/v'+str(v):'captured_at' for v in (1,2,3)},
          **{'earthship-frozen-cycle-weather-inputs/v'+str(v):'captured_at' for v in (1,2)},
-         **{'earthship-forecast-opportunity/v'+str(v):'recorded_at' for v in (1,2)}}
+         **{'earthship-forecast-opportunity/v'+str(v):'recorded_at' for v in (1,2)},
+         **OBSERVATION_ANCHORS}
 DERIVED_ANCHORS={**{'earthship-independent-forecast-preparation/v'+str(v):'prepared_at' for v in (1,2,3,4)},
                  **{'earthship-thermal-result-original/v'+str(v):'computed_at' for v in (1,2)}}
 
@@ -45,6 +52,8 @@ def payload_assignment(row,rules,payload,*,validate):
         elif schema.startswith('earthship-frozen-cycle-weather-inputs/'):
             from .cycle_weather import FrozenWeatherInputs
             FrozenWeatherInputs(payload)
+        elif schema in OBSERVATION_ANCHORS:
+            _validate_observation_payload(schema,payload,value)
         else:
             from .forecast_opportunity import validate as validate_checkpoint
             validate_checkpoint(value)
@@ -53,3 +62,15 @@ def payload_assignment(row,rules,payload,*,validate):
     except (KeyError,TypeError,OverflowError) as error:raise ValueError('original representable payload clock required') from error
     return dict(object_id=row['id'],original_bytes_sha256=row['bytes_sha256'],rule_id=identity(rule),
         payload_schema=schema,payload_bytes_sha256=pin,anchor_field='payload.'+anchor,anchor_at=at,retain_until=until)
+
+
+def _validate_observation_payload(schema,payload,value):
+    if schema in ('earthship-observation-request/v1','earthship-observation-request/v2'):
+        from .observation_request import validate
+        validate(value)
+    elif schema=='earthship-prepared-observation-update/v1':
+        from .observation_update import PreparedObservationUpdate
+        PreparedObservationUpdate(payload)
+    else:
+        from .observation_predecessor import PredecessorContext
+        PredecessorContext(payload)

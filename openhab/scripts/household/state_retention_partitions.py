@@ -9,7 +9,11 @@ from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
 from .state_retention import plan_retention,ROOT_KINDS
 from .state_storage import MAX_OBJECTS
-from .state_archive_catalog import MAX_FILE,MAX_TOTAL
+from .state_archive_catalog import MAX_FILE,MAX_TOTAL,MAX_CATALOG_OBJECTS
+
+MAX_PARTITIONED_METADATA=4*MAX_FILE
+MAX_PARTITIONS=64
+MAX_LOCAL_EDGES=65536
 
 FIELDS=('id','bytes','dependencies','retain_until')
 
@@ -24,7 +28,9 @@ def _row(row):
     return node
 
 
-def compose_custody_partitions(proofs,*,guard=lambda:None):
+def compose_custody_partitions(proofs,*,guard=lambda:None,partitioned_metadata=False):
+    if type(partitioned_metadata) is not bool:raise ValueError('explicit partitioned metadata mode required')
+    metadata_limit=MAX_PARTITIONED_METADATA if partitioned_metadata else MAX_FILE
     if not isinstance(proofs,list) or not 1<=len(proofs)<=64:raise ValueError('bounded explicit custody proofs required')
     if any(not isinstance(p,dict) or not isinstance(p.get('authority'),str) for p in proofs):raise ValueError('named original custody proof required')
     nodes={};memberships={};authorities=set();descriptors=[];named={};metadata_bytes=0
@@ -35,7 +41,7 @@ def compose_custody_partitions(proofs,*,guard=lambda:None):
         if not isinstance(artifact,dict) or 'objects' not in artifact:raise ValueError('original custody artifact required')
         if not isinstance(authority,str) or not re.fullmatch('[a-z][a-z0-9_-]{0,63}',authority) or authority in authorities:raise ValueError('unique bounded custody authority required')
         authorities.add(authority);raw=canonical(artifact);metadata_bytes+=len(raw)
-        if metadata_bytes>MAX_FILE or identity(artifact)!=proof['artifact_sha256']:raise ValueError('bounded original custody proof identity required')
+        if metadata_bytes>metadata_limit or (partitioned_metadata and len(raw)>MAX_FILE) or identity(artifact)!=proof['artifact_sha256']:raise ValueError('bounded original custody proof identity required')
         artifact=loads(raw);objects=artifact['objects'];groups=artifact.get('groups',[])
         if not isinstance(objects,list) or not isinstance(groups,list) or len(objects)+len(groups)>MAX_OBJECTS:raise ValueError('original custody partition exceeds node bound')
         seen=set()
@@ -64,7 +70,9 @@ def compose_custody_partitions(proofs,*,guard=lambda:None):
             named.setdefault(kind,set()).update(values)
         descriptors.append(dict(authority=authority,artifact_sha256=proof['artifact_sha256'],schema=artifact.get('schema'),
             unresolved_runtime_dependencies=artifact.get('unresolved_runtime_dependencies',[])))
-    if sum(r['bytes'] for r in nodes.values())>MAX_TOTAL or sum(len(r['dependencies']) for r in nodes.values())>65536:raise ValueError('composed custody byte/edge budget exhausted')
+    if (sum(r['bytes'] for r in nodes.values())>MAX_TOTAL or
+            sum(len(r['dependencies']) for r in nodes.values())>(MAX_PARTITIONS*MAX_LOCAL_EDGES if partitioned_metadata else MAX_LOCAL_EDGES) or
+            (partitioned_metadata and len(nodes)>MAX_CATALOG_OBJECTS)):raise ValueError('composed custody byte/edge budget exhausted')
     if any(dep not in nodes for row in nodes.values() for dep in row['dependencies']):raise ValueError('unresolved cross-partition original dependency')
     owners={node_id:min(memberships[node_id]) for node_id in nodes};partitions={a:dict(authority=a,nodes=[],imports={},roots={}) for a in sorted(authorities)}
     for node_id in sorted(nodes):
@@ -74,20 +82,25 @@ def compose_custody_partitions(proofs,*,guard=lambda:None):
     for kind,values in named.items():
         for node_id in sorted(values):partitions[owners[node_id]]['roots'].setdefault(kind,[]).append(node_id)
     for p in partitions.values():
-        if len(p['nodes'])+len(p['imports'])>MAX_OBJECTS:raise ValueError('custody partition and imports exceed original planner bound')
-    result=dict(schema='earthship-custody-partition-composition/v1',proofs=descriptors,partitions=list(partitions.values()),object_count=len(nodes),
+        if (len(p['nodes'])+len(p['imports'])>MAX_OBJECTS or
+                (partitioned_metadata and sum(len(r['dependencies']) for r in p['nodes'])>MAX_LOCAL_EDGES)):
+            raise ValueError('custody partition and imports exceed original planner bound')
+    result=dict(schema=('earthship-custody-partition-composition/v2' if partitioned_metadata else 'earthship-custody-partition-composition/v1'),proofs=descriptors,partitions=list(partitions.values()),object_count=len(nodes),
         physical_bytes=sum(r['bytes'] for r in nodes.values()),dependency_edges=sum(len(r['dependencies']) for r in nodes.values()),input_metadata_bytes=metadata_bytes,
         max_local_plan_nodes=max(len(p['nodes'])+len(p['imports']) for p in partitions.values()),filesystem_ownership_qualified=False,
         global_consumer_roots_qualified=False,execution_authorized=False,automatic_actuation=False)
     result['composition_id']=identity(result);raw=canonical(result)
-    if len(raw)>MAX_FILE:raise ValueError('composed custody metadata budget exhausted')
+    if len(raw)>metadata_limit:raise ValueError('composed custody metadata budget exhausted')
     return loads(raw)
 
 
-def plan_partitioned_retention(composition,*,now,guard=lambda:None):
+def plan_partitioned_retention(composition,*,now,guard=lambda:None,partitioned_metadata=False):
+    if type(partitioned_metadata) is not bool:raise ValueError('explicit partitioned metadata mode required')
+    metadata_limit=MAX_PARTITIONED_METADATA if partitioned_metadata else MAX_FILE
+    schema='earthship-custody-partition-composition/v2' if partitioned_metadata else 'earthship-custody-partition-composition/v1'
     at=clock(now)
     raw=canonical(composition)
-    if len(raw)>MAX_FILE or composition.get('schema')!='earthship-custody-partition-composition/v1' or composition.get('composition_id')!=identity({k:v for k,v in composition.items() if k!='composition_id'}):raise ValueError('original custody composition identity required')
+    if len(raw)>metadata_limit or composition.get('schema')!=schema or composition.get('composition_id')!=identity({k:v for k,v in composition.items() if k!='composition_id'}):raise ValueError('original custody composition identity required')
     composition=loads(raw)
     parts=composition['partitions']
     if not isinstance(parts,list) or not 1<=len(parts)<=64:raise ValueError('bounded original custody partitions required')
@@ -100,7 +113,10 @@ def plan_partitioned_retention(composition,*,now,guard=lambda:None):
             row=_row(original)
             if row['id'] in owner:raise ValueError('one custody authority per original node required')
             owner[row['id']]=authority;rows[authority][row['id']]=row
-    if sum(r['bytes'] for values in rows.values() for r in values.values())>MAX_TOTAL or sum(len(r['dependencies']) for values in rows.values() for r in values.values())>65536:raise ValueError('partitioned custody byte/edge budget exhausted')
+    if (sum(r['bytes'] for values in rows.values() for r in values.values())>MAX_TOTAL or
+            sum(len(r['dependencies']) for values in rows.values() for r in values.values())>(MAX_PARTITIONS*MAX_LOCAL_EDGES if partitioned_metadata else MAX_LOCAL_EDGES) or
+            (partitioned_metadata and (len(owner)>MAX_CATALOG_OBJECTS or any(sum(len(r['dependencies']) for r in values.values())>MAX_LOCAL_EDGES for values in rows.values())))):
+        raise ValueError('partitioned custody byte/edge budget exhausted')
     def retain(authority,node_id):
         if node_id not in rows[authority]:raise ValueError('missing original cross-partition target')
         if node_id in protected[authority]:return
@@ -136,8 +152,10 @@ def plan_partitioned_retention(composition,*,now,guard=lambda:None):
         retained.extend(sorted(kept));candidates.extend(sorted(collect));plans.append(dict(authority=authority,local_plan_id=local['plan_id'],
             local_plan_nodes=len(rows[authority])+len(proxies),retained=sorted(kept),collection_candidates=sorted(collect),incoming_dependency_roots=sorted(incoming[authority]),
             retained_bytes=sum(rows[authority][n]['bytes'] for n in kept),candidate_bytes=sum(rows[authority][n]['bytes'] for n in collect)))
-    result=dict(schema='earthship-partitioned-retention-plan/v1',composition_id=composition['composition_id'],assessed_at=now,plans=plans,retained=sorted(retained),collection_candidates=sorted(candidates),
+    result=dict(schema=('earthship-partitioned-retention-plan/v2' if partitioned_metadata else 'earthship-partitioned-retention-plan/v1'),composition_id=composition['composition_id'],assessed_at=now,plans=plans,retained=sorted(retained),collection_candidates=sorted(candidates),
         object_count=len(owner),retained_bytes=sum(p['retained_bytes'] for p in plans),candidate_bytes=sum(p['candidate_bytes'] for p in plans),
         dependency_closure_qualified=True,qualification_scope='provided_original_custody_graphs',filesystem_ownership_qualified=False,
         global_consumer_roots_qualified=False,live_root_inventory_qualified=False,execution_authorized=False,automatic_actuation=False)
-    result['plan_id']=identity(result);return loads(canonical(result))
+    result['plan_id']=identity(result);raw=canonical(result)
+    if partitioned_metadata and len(raw)>metadata_limit:raise ValueError('partitioned retention result metadata budget exhausted')
+    return loads(raw)

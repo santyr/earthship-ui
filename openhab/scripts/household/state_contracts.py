@@ -26,9 +26,16 @@ def validate_household_state(value,*,now):
     if identity({k:x for k,x in snap.items() if k!='snapshot_id'})!=snap.get('snapshot_id') or snap.get('planner_authority')!='none':raise ValueError('snapshot integrity required')
     if snap.get('schema')!='earthship-household-snapshot/v7':raise ValueError('public typed snapshot required')
     restore_shared_snapshot(snap)
+    if max(clock(snap['known_at']), clock(snap['as_of'])) > clock(v['assembled_at']):
+        raise ValueError('snapshot clocks must precede or equal state assembly')
     if set(snap['entity_registry'])!={'epoch'} or not isinstance(snap['entity_registry']['epoch'],str):raise ValueError('public registry epoch only')
     if set(snap['operating_context'])-{'original_snapshot_id','bank_configuration'}:raise ValueError('public operating context must use bounded references')
-    bank=snap['operating_context'].get('bank_configuration')
+    context = snap['operating_context']
+    if 'original_snapshot_id' in context:
+        reference = context['original_snapshot_id']
+        if not isinstance(reference, str) or not DIGEST.fullmatch(reference):
+            raise ValueError('public original snapshot reference must be a SHA-256 digest')
+    bank=context.get('bank_configuration')
     if bank is not None:
         if bank.get('status')=='declared':
             if set(bank)!={'status','epoch_id','nominal_bank_kwh','source_ref','available_at'} or not isinstance(bank['epoch_id'],str) or len(bank['epoch_id'])>128 or type(bank['nominal_bank_kwh']) not in (int,float) or not 0<bank['nominal_bank_kwh']<=10000 or not DIGEST.fullmatch(bank['source_ref']):raise ValueError('closed declared bank configuration required')
@@ -70,6 +77,9 @@ def validate_household_state(value,*,now):
     if set(v['applicability'])-{'forecast_input_snapshot_id','current_snapshot_id','same_snapshot','products'}:raise ValueError('closed applicability required')
     for section in v['component_status'].values():
         if set(section)!={'available','reason'} or type(section['available']) is not bool:raise ValueError('closed component availability required')
+    if ('observation_original' in v['component_status']
+            and v['component_status']['observation_original']!=dict(available=True,reason=None)):
+        raise ValueError('explicit retained observation original dependency required')
     for name in ('applicability','history','learning_status','component_status'):
         if not isinstance(v[name],dict):raise ValueError('explicit component status required')
     return v

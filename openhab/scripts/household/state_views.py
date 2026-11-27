@@ -21,7 +21,13 @@ def openhab_projection(state,*,now,version=1):
         initial=[] if storage is None or storage['initial_value'] is None else [{'value':storage['initial_value'],'end':storage['origin']}]
         minimum=min(initial+points,key=lambda r:r['value']) if initial or points else None
         advice=s['advisories']
-        advice_available=advice is not None and clock(advice['evaluated_at'])<=clock(now)<clock(advice['valid_until'])
+        applicability = s['applicability'].get('products', {})
+        advice_applies = 'advisories' not in applicability or (
+            isinstance(applicability['advisories'], dict)
+            and applicability['advisories'].get('available') is True
+        )
+        advice_available = (advice is not None and advice_applies
+            and clock(advice['evaluated_at']) <= clock(now) < clock(advice['valid_until']))
         result.update(schema='earthship-household-state-projection/v2',
             minimum_soc_pct=None if minimum is None else minimum['value'],minimum_at=None if minimum is None else minimum['end'],
             product_id=None if storage is None else storage['product_id'],
