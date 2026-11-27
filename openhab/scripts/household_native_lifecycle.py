@@ -348,6 +348,26 @@ def _owned_pause(record,unit,after):
         root=Path(record['request']['root']);target=str(root/unit)
         old,new=record['old_targets'],record['new_targets']
         if not (_matches({target:old.get(target)}) or _matches({target:new.get(target)})):return False
+        # systemd can still cache an inactive fragment after its owned unlink,
+        # or collect that one unit before the remaining removals finish.
+        original = record['original'][unit]
+        if (record['phase'] == 'quiesced' and original.get('ActiveState') == 'inactive'
+                and original.get('UnitFileState') in ('disabled', 'static')
+                and before.get('LoadState') == 'loaded'
+                and record['request'].get('previous_observation_schedule') is not None
+                and 'new_observation_schedule' in record and record['new_observation_schedule'] is None
+                and old.get(target) is not None and target in new and new[target] is None
+                and _matches({target: None})
+                and after.get('MainPID', '0') in ('', '0')
+                and all(_matches({path: old.get(path)}) or _matches({path: new.get(path)})
+                        for path in old.keys() | new.keys())):
+            if after.get('LoadState') == 'loaded':
+                return (after.get('FragmentPath') == target
+                        and after.get('UnitFileState') in ('', before.get('UnitFileState'))
+                        and all(after[key] == before[key] for key in TRANSITIONS))
+            if after.get('LoadState') == 'not-found':
+                return (after.get('FragmentPath', '') == '' and after.get('UnitFileState', '') == ''
+                        and all(after[key] == before[key] or not after[key].strip('0') for key in TRANSITIONS))
         if after.get('LoadState')=='not-found':
             # No observer is restarted when a fully removed, unenabled schedule
             # is selected. Collection of its inactive unit may clear timestamps.
