@@ -119,6 +119,35 @@ def _open_index(store, reference):
     return index
 
 
+def verify_retiring_bucket(store, index, *, expected_objects, guard):
+    """Prove the bucket leaving the active name has exact packed routes."""
+    retiring, remaining = (store/name for name in BUCKETS)
+    before = [signature(retiring), _optional_signature(remaining)]
+    matched = 0
+    for _, blob_id, original, _, _ in index.member_inventory(store,guard=guard):
+        name = f'{blob_id}.json'
+        for bucket in (retiring, remaining):
+            try:
+                observed = signature(bucket/name)
+            except FileNotFoundError:
+                continue
+            if observed != original:
+                raise ValueError('packed route differs from retained weather original')
+            if bucket == retiring:
+                matched += 1
+    if [signature(retiring), _optional_signature(remaining)] != before:
+        raise ValueError('weather bucket changed during packed route verification')
+    if matched != expected_objects:
+        raise ValueError('packed routes do not cover the retiring weather bucket')
+
+
+def _optional_signature(path):
+    try:
+        return signature(path)
+    except FileNotFoundError:
+        return None
+
+
 def prepare(store, journal, *, selection_sha256, owner_exclusion, verify_selection,
             packed_index=None, guard=lambda: None):
     """Record a fully qualified pair of immutable directory preimages."""
@@ -137,9 +166,10 @@ def prepare(store, journal, *, selection_sha256, owner_exclusion, verify_selecti
                   journal_identity=journal_id, buckets=buckets, selection_sha256=selection_sha256)
     handoff=_handoff_lock(store,owner_exclusion)
     if packed_index is not None:
-        _open_index(store,packed_index)
+        index = _open_index(store,packed_index)
         intent.update(schema=PACKED_SCHEMA,packed_index=dict(packed_index))
         if handoff is not None:
+            verify_retiring_bucket(store,index,expected_objects=buckets[0]['objects'],guard=guard)
             intent.update(schema=PAIRED_SCHEMA,handoff_identity=handoff)
     elif handoff is not None:
         raise ValueError('managed packed rollover requires a pinned archive index')
@@ -192,6 +222,8 @@ def activate(store, journal, *, intent_sha256, owner_exclusion, verify_selection
     index=None if 'packed_index' not in intent else _open_index(store,intent['packed_index'])
     _authorize(loads(canonical(intent)),verify_selection,swapped=False)
     _require_layout(store,intent,swapped=False,guard=guard)
+    if intent['schema']==PAIRED_SCHEMA:
+        verify_retiring_bucket(store,index,expected_objects=intent['buckets'][0]['objects'],guard=guard)
     _exchange(store,intent,owner_exclusion)
     hook('exchanged')
     _fsync(store)
