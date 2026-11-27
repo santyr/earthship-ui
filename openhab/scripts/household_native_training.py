@@ -141,14 +141,20 @@ def selected_family_interpreter(selection,*,guard):
     return selected_interpreter(Path(selection['stage']),deployment_sha256=selection['deployment_sha256'],guard=guard)
 
 
-def prepare_successor_family(stage,libraries,output,*,previous,deployment_sha256,guard):
+def prepare_successor_family(stage,libraries,output,*,previous,deployment_sha256,guard,previous_observation_schedule=None):
     """Preserve verified operational choices when packaging a newly fitted stage."""
     from household_native_family import prepare,selected_shared_state_store,selected_common_capture
     interpreter=selected_family_interpreter(previous,guard=guard)
     shared_store=selected_shared_state_store(Path(previous['stage']),deployment_sha256=previous['deployment_sha256'],guard=guard)
     capture=selected_common_capture(Path(previous['stage']),deployment_sha256=previous['deployment_sha256'],guard=guard)
-    return prepare(stage,libraries,output,guard=guard,deployment_sha256=deployment_sha256,
+    result=prepare(stage,libraries,output,guard=guard,deployment_sha256=deployment_sha256,
         interpreter=interpreter,shared_state_store=shared_store,common_capture=capture)
+    if previous_observation_schedule is not None:
+        from household_native_observation_training import prepare_successor
+        reference=prepare_successor(previous_observation_schedule,output,previous=previous,
+            selection=dict(stage=str(stage),deployment_sha256=deployment_sha256),guard=guard)
+        result=dict(result,observation_schedule=reference)
+    return result
 
 
 def retained_retry_revision(repo,record,original_revision,*,guard):
@@ -410,7 +416,7 @@ class NativeTraining:
         retry=read(path)
         if (not isinstance(retry,dict) or set(retry)!={'selection','previous','cutoff','code_revision','attempts','files'} or
             type(retry['attempts']) is not int or retry['attempts']<1 or
-            not isinstance(retry['files'],dict) or set(retry['files'])!=set(RETRY_FILES) or
+            not isinstance(retry['files'],dict) or set(retry['files']) not in (set(RETRY_FILES),set(RETRY_FILES)|{'observation-transition.json'}) or
             any(not isinstance(pin,str) or re.fullmatch('[0-9a-f]{64}',pin) is None for pin in retry['files'].values())):
             raise ValueError('complete original retained retry checkpoint required')
         if retry['cutoff']!=cutoff.isoformat():return None
@@ -429,6 +435,10 @@ class NativeTraining:
             raise ValueError('retained package family or source changed')
         for name,pin in retry['files'].items():
             if sha256(_owned_bytes(run/name,32000000)).hexdigest()!=pin:raise ValueError('retained package original changed')
+        from household_native_observation_training import read_transition
+        observation_transition=read_transition(run,previous=previous,selection=retry['selection'],guard=self.guard)
+        if (observation_transition is not None)!=('observation-transition.json' in retry['files']):
+            raise ValueError('retained observation transition scope differs')
         if (read(run/'activation-input.json')!=dict(selection=retry['selection'],previous=previous) or
             read(run/'final-selection.json')!=retry['selection']):raise ValueError('retained package selection differs')
         from household_native_history import validate_partition
@@ -452,7 +462,7 @@ class NativeTraining:
         originals={key:Path(ref['path']) for key,ref in candidate['originals'].items()}
         if read(originals['fit_evidence'])['code_revision']!=retry['code_revision']:
             raise ValueError('retained fit original source revision differs')
-        retained=dict(selection=retry['selection'],candidate=candidate,proof=proof)
+        retained=dict(selection=retry['selection'],candidate=candidate,proof=proof,observation_transition=observation_transition)
         # Keep the attempt available until admission can actually start an
         # activation owner. Ambiguous starts still spend the sole retry.
         attempted=dict(retry,attempts=retry['attempts']+1)
@@ -467,6 +477,8 @@ class NativeTraining:
             raise ValueError('retained activation ownership changed during assembly')
         for name,pin in retry['files'].items():
             if sha256(_owned_bytes(run/name,32000000)).hexdigest()!=pin:raise ValueError('retained package original changed')
+        if read_transition(run,previous=previous,selection=retry['selection'],guard=self.guard)!=observation_transition:
+            raise ValueError('retained observation originals changed during assembly')
         save(output/'retained-fit.json',dict(schema='earthship-native-retained-fit-activation/v1',
             original_retry=retry,activation_code_revision=commit,selection=selection,fit_executed=False,automatic_actuation=False))
         return selection
@@ -479,7 +491,16 @@ class NativeTraining:
         from household_native_family import prepare_score_dispatch
         from household_forecast_score import read_score_dispatch
         from household_native_lifecycle import Reservation
-        self.reservation=Reservation(self.state,run,previous,guard=self.guard,before_launch=before_reservation_launch)
+        from household_native_observation_training import capture_installed_schedule
+        observation=capture_installed_schedule(previous,run/'previous-observation-schedule',guard=self.guard)
+        if retained is not None:
+            from household_native_lifecycle import _observation_reference
+            expected=retained.get('observation_transition')
+            if ((observation is None)!=(expected is None) or observation is not None and
+                    _observation_reference(observation)['sha256']!=expected['previous']['sha256']):
+                raise ValueError('retained original observation selection changed')
+        lifecycle={} if observation is None else dict(manage_observations=True,previous_observation_schedule=observation)
+        self.reservation=Reservation(self.state,run,previous,guard=self.guard,before_launch=before_reservation_launch,**lifecycle)
         checked=self.reservation.check
         cycle = read(Path(previous['stage']) / 'cycle.json')
         settings = read(cycle['forecast_config'], 8192)
@@ -535,14 +556,16 @@ class NativeTraining:
             score_dispatch_path=Path(dispatch['path']), score_dispatch_sha256=dispatch['sha256'],**source_options)
         pin = sha256((stage / 'deployment.json').read_bytes()).hexdigest()
         prepare_successor_family(stage, run / 'geometry-libraries.json', run / 'family',
-            previous=previous,guard=checked,deployment_sha256=pin)
+            previous=previous,guard=checked,deployment_sha256=pin,
+            **({} if observation is None else dict(previous_observation_schedule=observation)))
         selection = dict(stage=str(stage), deployment_sha256=pin, artifact_sha256=candidate['artifact_sha256'],
                          trained_through=candidate['fit']['training_end'])
         save(run / 'final-selection.json', selection)
         save(run / 'activation-input.json', dict(selection=selection, previous=previous))
         if retained is None:
             save(self.state/'activation-retry.json',dict(selection=selection,previous=previous,cutoff=selection['trained_through'],code_revision=commit,attempts=1,
-                files={name:sha256(_owned_bytes(run/name,32000000)).hexdigest() for name in RETRY_FILES}))
+                files={name:sha256(_owned_bytes(run/name,32000000)).hexdigest() for name in
+                    (*RETRY_FILES,*(() if observation is None else ('observation-transition.json',)))}))
         return selection
 
     def activate(self, selection, previous):
@@ -672,7 +695,9 @@ def activate(run):
             if _owned_bytes(geometry, GEOMETRY_MAX) != geometry_original:
                 raise ValueError('prepared handoff geometry changed')
         read_geometry(settings, issue=issue, guard=check)
-        reservation.quiesce(run/'family')
+        from household_native_observation_training import activation_options
+        observation_quiesce,observation_handoff=activation_options(run,reservation,previous=previous,selection=selection,guard=check)
+        reservation.quiesce(run/'family',**observation_quiesce)
         install._services_inactive(unit_root)
         from household_cycle_deploy import _inactive_capped,_service_state
         _inactive_capped(_service_state(unit_root/'thermal-native-geometry-prepare.service'))
@@ -689,7 +714,7 @@ def activate(run):
                     raise ValueError('daily training coverage must advance')
                 handoff.prepare(run / 'family', previous_forecast_stage=Path(previous['stage']),
                     previous_score_stage=Path(previous['stage']), previous_family=Path(previous['stage']).parent / 'family',
-                    previous_deployment_sha256=previous['deployment_sha256'], output=run / 'handoff', guard=check,history_proof=run/'score-history-window.json')
+                    previous_deployment_sha256=previous['deployment_sha256'], output=run / 'handoff', guard=check,history_proof=run/'score-history-window.json',**observation_handoff)
                 result = install._activate_handoff(run / 'handoff', guard=check,_reservation=reservation)
             except BaseException as error:
                 if isinstance(error, install.PreparerReconciliationRequired) or any(
