@@ -548,7 +548,11 @@ class Reservation:
         from household_native_handoff import _observation_units_inactive
         _observation_units_inactive(root)
     def close(self):
-        self.data['phase']='release';save(self.request,self.data)
+        # The attached child may have recorded a handoff after this owner was
+        # constructed. Recovery needs the durable family and schedule fields.
+        current = _bound_request(self.request, self.data)
+        self.data = dict(current, phase='release')
+        save(self.request, self.data)
         end=time.monotonic()+(CLEANUP_ACK_SECONDS if self.data.get('manage_observations') is True else 30)
         while time.monotonic()<end:
             value=read(self.status)
