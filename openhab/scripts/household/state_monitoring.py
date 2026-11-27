@@ -91,3 +91,35 @@ def attach_worker_execution(result, owner):
         report = dict(schema='earthship-worker-execution-observation/v1',
             status='inspection_unavailable', reason=type(error).__name__[:128], automatic_actuation=False)
     return {**result, 'shared_execution_health': report}
+
+
+def worker_result_checkpoint(result, *, checked_at, maximum_bytes):
+    """Keep the completion record within its existing metadata reservation."""
+    from .codec import canonical, identity
+
+    checkpoint = dict(result, checked_at=checked_at)
+    if len(canonical(checkpoint)) <= maximum_bytes:
+        return checkpoint
+
+    original = checkpoint.get('shared_execution_health')
+    if original is None or original.get('status') != 'observed':
+        raise ValueError('bounded worker result required')
+    opportunity = dict(original['opportunity'])
+    numerical = dict(opportunity['numerical'])
+    nodes = list(numerical['nodes'])
+    numerical['nodes'] = nodes
+    opportunity['numerical'] = numerical
+    report = dict(original, opportunity=opportunity, source_report_id=original['report_id'])
+    checkpoint['shared_execution_health'] = report
+
+    # Drop only detailed node records. Keep the original aggregate, source
+    # clocks and publication identities, and seal the resulting report.
+    while nodes:
+        nodes.pop()
+        numerical['node_records_included'] = len(nodes)
+        numerical['node_details_truncated'] = True
+        report.pop('report_id')
+        report['report_id'] = identity(report)
+        if len(canonical(checkpoint)) <= maximum_bytes:
+            return checkpoint
+    raise ValueError('bounded worker result required')
