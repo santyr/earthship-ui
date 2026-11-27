@@ -13,30 +13,27 @@ import time
 from household.codec import canonical, loads, identity
 from household.control_contracts import instant
 from household.evidence import digest
+from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
 
 SCHEMA='earthship-native-history-retirement/v1'
 CACHE_READ_MIN_BYTES=64*1024
+# Assess the current serving stage together with the full historical dispatch.
+MAX_HISTORY_PARTITION=MAX_HISTORICAL_SCORE_SELECTIONS+1
 POLICIES=tuple('openhab/scripts/'+p for p in (
     'thermal_model/native_operational_io.py','native_thermal_live.py',
     'household_forecast_score.py','household_retained_native_score.py',
     'household_battery_score.py','household_solar_score.py','household_profiled_score.py',
     'household_pv_score.py','household_profiled_state.py','household_energy_state.py',
     'household_observation.py'))
-# These revisions have identical retention windows and original dependencies.
-# Keep the outer scorer and retained coordinator paired as actually packaged.
-SCORER='openhab/scripts/household_forecast_score.py'
-RETAINED='openhab/scripts/household_retained_native_score.py'
-REVIEWED_CURRENT=('5ee91d74d0f5f269a985829882535d00c5ff9085ca88b47ae1d4a22ca1429d66',
-                  '86c69611de90d494a7d08be053609eeaa858b4add092e511bf3c615bea5d61bd')
-REVIEWED_ORIGINALS=frozenset({
-    # Before compact conditioning, the same coordinator and retention windows
-    # were used with the original runtime-source list and report reader.
-    ('76391f122fa3cd72a70fc7188c6d7b6943e2fc82fb89d2261606d9d22ed7e16c',
-     '86c69611de90d494a7d08be053609eeaa858b4add092e511bf3c615bea5d61bd'),
-    ('6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e',
-     '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'),
-    ('cec36311ba9faadab0c3e79768fb66651f6bbf86d86876667524d2abc0d79c0b',
-     '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'),
+# The exact eleven-source snapshots below preserve the original retention
+# windows and consumers. Packed reads do not change native archive-selection
+# suffixes, UTC folders, or original auxiliary-index dependencies.
+PACKED_RETENTION_POLICY='40f7ddbf77386bbbfef5767256eb61926334133400b15d6f4c788d125c116ada'
+REVIEWED_PACKED_PREDECESSORS=frozenset({
+    'e5a799510f17240b3a4a64f7630af1562144525d83cebb28743489c5f4fa3c93',
+    '42eaf32a34c1073d5c46ab845cd45f8a581ffcd60a559c34e3ae41f0bad870aa',
+    'c1a14c88ac940d7a45e7e700ba6bb63ab7ed399ec77945e329083f831cc30f03',
+    '01a1435ed10a4ac59193aee10203c296c22ebfdd980dfdd4ad0219ac82223ba3',
 })
 STORES={
     'battery-outcomes':('earthship-household-battery-sample-index/v1','plan','.household-model-plan-v6.json',False),
@@ -148,16 +145,16 @@ def _policy(record):
     root=Path(__file__).resolve().parents[2]
     actual={name:sha256((root/name).read_bytes()).hexdigest() for name in POLICIES}
     original=record['source_manifest']
-    if all(original.get(name)==pin for name,pin in actual.items()):return True
-    if (actual[SCORER],actual[RETAINED])!=REVIEWED_CURRENT:return False
-    if (original.get(SCORER),original.get(RETAINED)) not in REVIEWED_ORIGINALS:return False
-    return all(original.get(name)==pin for name,pin in actual.items() if name not in (SCORER,RETAINED))
+    snapshot={name:original.get(name) for name in POLICIES}
+    if snapshot==actual:return True
+    return (identity(actual)==PACKED_RETENTION_POLICY and
+            identity(snapshot) in REVIEWED_PACKED_PREDECESSORS)
 
 
 def assess(references,*,now,guard,state_root=None):
     import household_cycle_deploy as deploy
     now=instant(now.isoformat());refs=list(references)
-    if len(refs)>64 or len({r['stage'] for r in refs})!=len(refs):raise ValueError('bounded unique history selections required')
+    if len(refs)>MAX_HISTORY_PARTITION or len({r['stage'] for r in refs})!=len(refs):raise ValueError('bounded unique history selections required')
     inv=Inventory(guard);needed=set();roots=set();policies={};settings_by_stage={}
     for ref in refs:
         stage=Path(ref['stage']);digest(ref['deployment_sha256'])
@@ -298,7 +295,7 @@ def validate_partition(proof):
     if set(proof.get('retained_files',{}))&(set(proof['files'])|indexes):
         raise ValueError('separate immutable retained history files required')
     def keys(rows):
-        if not isinstance(rows,list) or len(rows)>64:raise ValueError('bounded history partition required')
+        if not isinstance(rows,list) or len(rows)>MAX_HISTORY_PARTITION:raise ValueError('bounded history partition required')
         result=set();stages=set()
         for row in rows:
             if not isinstance(row,dict) or set(row)!={'stage','deployment_sha256'} or not isinstance(row['stage'],str):

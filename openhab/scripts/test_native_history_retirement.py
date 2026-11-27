@@ -430,8 +430,8 @@ def test_reviewed_dispatch_policies_can_be_assessed_for_retirement(scorer):
     import household_native_history as history
     root=Path(__file__).resolve().parents[2]
     manifest={name:sha256((root/name).read_bytes()).hexdigest() for name in history.POLICIES}
-    manifest[history.SCORER]=scorer
-    manifest[history.RETAINED]='9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
+    manifest['openhab/scripts/household_forecast_score.py']=scorer
+    manifest['openhab/scripts/household_retained_native_score.py']='9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
     assert history._policy({'source_manifest':manifest}) is True
 
 
@@ -442,7 +442,7 @@ def test_retirement_equivalence_does_not_cover_other_unknown_source_changes(dama
     root=Path(__file__).resolve().parents[2]
     manifest={name:sha256((root/name).read_bytes()).hexdigest() for name in history.POLICIES}
     manifest['openhab/scripts/household_forecast_score.py']='6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e'
-    if damage!='mixed_pair':manifest[history.RETAINED]='9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
+    if damage!='mixed_pair':manifest['openhab/scripts/household_retained_native_score.py']='9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
     if damage=='unknown_coordinator':manifest['openhab/scripts/household_forecast_score.py']='f'*64
     elif damage=='other_policy':manifest['openhab/scripts/native_thermal_live.py']='f'*64
     assert history._policy({'source_manifest':manifest}) is False
@@ -458,7 +458,7 @@ def test_reviewed_retirement_pair_is_not_inherited_by_a_future_current_scorer(tm
         target=future/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(raw)
     scorer='openhab/scripts/household_forecast_score.py'
     manifest[scorer]='6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e'
-    manifest[history.RETAINED]='9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
+    manifest['openhab/scripts/household_retained_native_score.py']='9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
     path=future/scorer;path.write_bytes(path.read_bytes()+b'\n# unknown future source\n')
     monkeypatch.setattr(history,'__file__',str(future/'openhab/scripts/household_native_history.py'))
     assert history._policy({'source_manifest':manifest}) is False
@@ -469,7 +469,78 @@ def test_compact_reader_assesses_its_exact_predecessor_pair():
     import household_native_history as history
     root = Path(__file__).resolve().parents[2]
     manifest = {name: sha256((root/name).read_bytes()).hexdigest() for name in history.POLICIES}
-    manifest[history.SCORER] = '76391f122fa3cd72a70fc7188c6d7b6943e2fc82fb89d2261606d9d22ed7e16c'
+    manifest['openhab/scripts/household_forecast_score.py'] = '76391f122fa3cd72a70fc7188c6d7b6943e2fc82fb89d2261606d9d22ed7e16c'
     assert history._policy({'source_manifest': manifest})
-    manifest[history.RETAINED] = '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
+    manifest['openhab/scripts/household_retained_native_score.py'] = '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
     assert not history._policy({'source_manifest': manifest})
+
+
+def test_full_dispatch_can_assess_incumbent_without_expanding_installed_limit(tmp_path, monkeypatch):
+    from hashlib import sha256
+    import household_cycle_deploy as deploy
+    import household_native_history as history
+    from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
+    from test_native_active_score_history import fixture
+
+    _, references, _, now = fixture(tmp_path, monkeypatch)
+    original_verify = deploy.verify_stage
+    originals = {Path(ref['stage']): original_verify(Path(ref['stage']),
+                 expected_deployment_sha256=ref['deployment_sha256']) for ref in references}
+    template = Path(references[0]['stage'])
+    for index in range(len(references), MAX_HISTORICAL_SCORE_SELECTIONS + 2):
+        stage = directory(tmp_path / str(index))
+        directory(stage / 'evidence')
+        record = originals[template]
+        save(stage / 'deployment.json', record)
+        (stage / 'cycle.json').write_bytes((template / 'cycle.json').read_bytes())
+        (stage / 'cycle.json').chmod(0o600)
+        references.append({'stage': str(stage),
+                           'deployment_sha256': sha256((stage / 'deployment.json').read_bytes()).hexdigest()})
+        originals[stage] = record
+    monkeypatch.setattr(deploy, 'verify_stage', lambda stage, **_: originals[stage])
+
+    full_dispatch_and_incumbent = references[:-1]
+    assert len(full_dispatch_and_incumbent) == MAX_HISTORICAL_SCORE_SELECTIONS + 1
+    proof = history.assess(full_dispatch_and_incumbent, now=now, guard=lambda: None)
+    assert proof['retained'] == references[1:3]
+    history.validate_partition(proof)
+    assert history.revalidate(proof, now=now, guard=lambda: None) == proof
+    with pytest.raises(ValueError, match='bounded unique'):
+        history.assess(references, now=now, guard=lambda: None)
+    with pytest.raises(ValueError, match='bounded history partition'):
+        history.validate_partition({**proof, 'references': references})
+
+
+def test_packed_policy_recognizes_only_the_full_loose_policy_snapshot(tmp_path, monkeypatch):
+    from hashlib import sha256
+    from household.codec import identity
+    import household_native_history as history
+
+    root = Path(__file__).resolve().parents[2]
+    current = {name: sha256((root / name).read_bytes()).hexdigest() for name in history.POLICIES}
+    assert identity(current) == history.PACKED_RETENTION_POLICY
+    scorer = 'openhab/scripts/household_forecast_score.py'
+    coordinator = 'openhab/scripts/household_retained_native_score.py'
+    original = {**current, scorer: '5ee91d74d0f5f269a985829882535d00c5ff9085ca88b47ae1d4a22ca1429d66'}
+    assert history._policy({'source_manifest': original})
+    assert not history._policy({'source_manifest': {**original, coordinator: 'f' * 64}})
+
+    # A future change shared by the old and current policy must still refuse.
+    other = next(name for name in current if name not in (scorer, coordinator))
+    for name in current:
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((root / name).read_bytes())
+    target = tmp_path / other
+    target.write_bytes(target.read_bytes() + b'\n# new policy source\n')
+    changed = sha256(target.read_bytes()).hexdigest()
+    monkeypatch.setattr(history, '__file__', str(tmp_path / 'openhab/scripts/household_native_history.py'))
+    assert not history._policy({'source_manifest': {**original, other: changed}})
+
+
+def test_packed_scorer_opens_both_pinned_retained_helpers():
+    import household_forecast_score as scorer
+    import native_thermal_score as scores
+
+    assert callable(scorer.production_retained_runner().run)
+    assert scorer.production_report_replay(scores).__wrapped__ is scores.reconcile_serving_source_report
