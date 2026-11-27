@@ -716,6 +716,7 @@ def score_role(at):
 
 def read_score_dispatch(stage,*,deployment_sha256,guard):
     import household_cycle_deploy as deploy
+    from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS, historical_stage_record
     from hashlib import sha256
     from household.codec import loads
     from thermal_model.graduation_policy import _sha
@@ -732,14 +733,13 @@ def read_score_dispatch(stage,*,deployment_sha256,guard):
     def pinned_stage(selected,identity):
         manifest=deploy._bytes(selected/'deployment.json',private=True,maximum=131072)
         if sha256(manifest).hexdigest()!=_sha(identity):raise ValueError('retained score deployment changed')
-        from household_dispatch_validation import historical_stage_record
         result=historical_stage_record(selected,identity)
         if deploy._bytes(selected/'deployment.json',private=True,maximum=131072)!=manifest:
             raise ValueError('retained score deployment changed during readback')
         return result
     historical_originals=[]
     historical=value['historical']
-    if not isinstance(historical,list) or len(historical)>63:raise ValueError('bounded explicit historical score selections required')
+    if not isinstance(historical,list) or len(historical)>MAX_HISTORICAL_SCORE_SELECTIONS:raise ValueError('bounded explicit historical score selections required')
     seen={str(stage)}
     for selection in historical:
         guard()

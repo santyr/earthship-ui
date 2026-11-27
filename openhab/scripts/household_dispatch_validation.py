@@ -11,7 +11,8 @@ from pathlib import Path
 from hashlib import sha256
 
 _frame=ContextVar('native_install_historical_dispatch_validation',default=None)
-MAX_ROOTS=192  # Three family roles, each retaining at most 63 historical roots.
+MAX_HISTORICAL_SCORE_SELECTIONS=64
+MAX_ROOTS=3*MAX_HISTORICAL_SCORE_SELECTIONS  # Three family roles.
 
 
 def _cold(stage,pin):

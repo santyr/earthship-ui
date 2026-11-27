@@ -26,8 +26,8 @@ def test_explicit_directory_ceiling_and_aggregate_reservation(tmp_path):
     folder=tmp_path/'weather-blobs';folder.mkdir(mode=0o700)
     for i in range(storage.MAX_DIRECTORY_OBJECTS):
         (folder/(f'{i:064x}'+'.json')).touch(mode=0o600)
-    assert len(storage.entries(folder,maximum=storage.MAX_DIRECTORY_OBJECTS))==114688
-    assert len(archive_inventory(tmp_path))==114688
+    assert len(storage.entries(folder,maximum=storage.MAX_DIRECTORY_OBJECTS))==196608
+    assert len(archive_inventory(tmp_path))==196608
     with pytest.raises(ValueError,match='object-count'):
         storage.entries(folder,maximum=storage.MAX_DIRECTORY_OBJECTS,reserve=1)
     (folder/('f'*64+'.json')).touch(mode=0o600)
@@ -37,7 +37,7 @@ def test_explicit_directory_ceiling_and_aggregate_reservation(tmp_path):
         storage.recover_pending_links(folder,maximum=1024)
 
 
-@pytest.mark.parametrize('kwargs',[{'maximum':True},{'maximum':114689},{'reserve':-1},{'reserve':True},{'maximum':1,'reserve':2}])
+@pytest.mark.parametrize('kwargs',[{'maximum':True},{'maximum':196609},{'reserve':-1},{'reserve':True},{'maximum':1,'reserve':2}])
 def test_invalid_directory_capacity_refuses_before_read(tmp_path,kwargs):
     with pytest.raises(ValueError,match='bounded directory'):
         storage.entries(tmp_path/'missing',**kwargs)

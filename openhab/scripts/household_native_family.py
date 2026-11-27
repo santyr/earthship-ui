@@ -401,12 +401,13 @@ def _verify(output,*,guard,baseline_deployment_sha256=None,retained_serving=Fals
 def prepare_score_dispatch(*,historical_selections,output,guard):
     """Bind only Google serving history, without a legacy scorer or self pin."""
     import household_cycle_deploy as deploy
+    from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
     from household.codec import loads
     from thermal_model.graduation_policy import _sha
     from copy import deepcopy
     output=deploy._path(output);deploy._directory(output.parent)
     if output.exists() or output.is_symlink():raise ValueError('distinct owned score dispatch output required')
-    if type(historical_selections) is not tuple or len(historical_selections)>63:
+    if type(historical_selections) is not tuple or len(historical_selections)>MAX_HISTORICAL_SCORE_SELECTIONS:
         raise ValueError('bounded explicit historical score selection tuple required')
     references=[];historical=[];seen=set()
     def retained(stage,pin):
