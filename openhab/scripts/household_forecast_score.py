@@ -700,22 +700,25 @@ def main(argv=None):
     parser.add_argument('--worker-script',type=Path);parser.add_argument('--worker-deployment-sha256')
     parser.add_argument('--worker-deadline-monotonic',type=float)
     parser.add_argument('--shared-state-store',type=Path)
-    from household.packed_archive_rollover import add_publication_selection_arguments, packed_selection_requested
-    add_publication_selection_arguments(parser)
+    # Retained workers run with their archived import path, which may predate
+    # packed custody. Parse their arguments without importing current storage.
+    parser.add_argument('--shared-archive-journal',type=Path)
+    parser.add_argument('--shared-archive-intent-sha256')
     args=parser.parse_args(argv)
     try:
-        selected={} if args.deployment_sha256 is None else dict(deployment_sha256=args.deployment_sha256)
-        if args.retained_native:selected['retained_native']=True
-        if args.shared_state_store is not None:
-            if args.worker_script is not None:raise ValueError('shared thermal selection cannot enter retained worker')
-            selected['shared_state_store']=args.shared_state_store
-        if packed_selection_requested(args.shared_state_store,args.shared_archive_journal,args.shared_archive_intent_sha256):
-            selected.update(shared_archive_journal=args.shared_archive_journal,
-                            shared_archive_intent_sha256=args.shared_archive_intent_sha256)
+        archive_selected=any(value is not None for value in (
+            args.shared_state_store,args.shared_archive_journal,args.shared_archive_intent_sha256))
         if args.worker_script is not None:
+            if archive_selected:raise ValueError('shared thermal selection cannot enter retained worker')
             result=run_retained_worker(args.worker_script,args.config,stage=args.stage,
                 deployment_sha256=args.worker_deployment_sha256,retained_native=args.retained_native,deadline=args.worker_deadline_monotonic)
         else:
+            selected={} if args.deployment_sha256 is None else dict(deployment_sha256=args.deployment_sha256)
+            if args.retained_native:selected['retained_native']=True
+            if archive_selected:
+                selected.update(shared_state_store=args.shared_state_store,
+                                shared_archive_journal=args.shared_archive_journal,
+                                shared_archive_intent_sha256=args.shared_archive_intent_sha256)
             result=run(args.config,stage=args.stage,**selected)
     except BlockingIOError:print(json.dumps(dict(status='busy',fit_executed=False,automatic_actuation=False)));return 75
     except Exception as error:
