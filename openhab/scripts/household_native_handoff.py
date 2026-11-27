@@ -14,6 +14,40 @@ FILES={'forecast':'forecast.conf','score':'score.conf','score_timer':'score-time
        'preparer_service':'thermal-native-geometry-prepare.service','preparer_timer':'thermal-native-geometry-prepare.timer'}
 
 
+def _require_shared_storage_compatibility(selected,previous,record,previous_record,*,guard):
+    """Refuse an unqualified writer downgrade after observation custody enters.
+
+    Stage/family verification belongs to the caller. This recognizes only the
+    exact currently executing component closure, not a filename capability or
+    numerical/model approval. A different compatible closure needs its own
+    qualification before it can be admitted here.
+    """
+    guard()
+    store=selected.get('shared_state_store')
+    old_store=None if previous is None else previous.get('shared_state_store')
+    if old_store is not None and store!=old_store:
+        raise ValueError('handoff must preserve the existing shared publication store')
+    if store is None:return
+    root=deploy._path(store)
+    marker='openhab/scripts/household/observation_originals.py'
+    required=previous_record is not None and marker in previous_record['source_manifest']
+    # Presence is conservative, including an empty directory or a broken link.
+    # Never parse or repair pending metadata to make a downgrade admissible.
+    for name in ('observation-originals','observation-capture-ready.json','observation-capture-request.json'):
+        path=root/name
+        required=required or path.exists() or path.is_symlink()
+    if not required and (root/'current.json').exists():
+        from household.state_publication import read_current
+        state=read_current(root)
+        required=state is not None and 'observation_original' in state['component_status']
+    if required:
+        from weather_learning.production_pv_runtime import runtime_manifest
+        expected=runtime_manifest()
+        if any(record['source_manifest'].get(name)!=pin for name,pin in expected.items()):
+            raise ValueError('observation storage requires a qualified compatible component writer')
+    guard()
+
+
 def _unit_definition(path):
     raw=deploy._systemctl('show',path.name,'--property=FragmentPath','--property=DropInPaths')
     return dict(row.split('=',1) for row in raw.splitlines() if '=' in row)
@@ -79,7 +113,7 @@ def _cycle_inputs_match(selected,previous,*,upgrade,intake_transition=None):
         k:v for k,v in stripped(previous).items() if k!='schema'}
 
 
-def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None,_history_checks=None):
+def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None,_history_checks=None,observation_schedule=None,previous_observation_schedule=None):
     family,forecast,score=map(deploy._directory,(family,previous_forecast_stage,previous_score_stage))
     guard();selected=family_api.verify(family,guard=guard);stage=deploy._directory(selected['stage'])
     serving=selected['schema'] in ('earthship-native-thermal-service-family/v2','earthship-native-thermal-service-family/v3')
@@ -111,6 +145,8 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
         if path==stage:return deploy.verify_stage(path,**({'expected_deployment_sha256':selected['deployment_sha256']} if serving else {}))
         return deploy.verify_handoff_baseline(path)
     records=[stage_record(path) for path in (stage,forecast,score)]
+    _require_shared_storage_compatibility(selected,old_selected,records[0],
+        records[1] if upgrade else None,guard=guard)
     if serving:
         from household_forecast_score import read_score_dispatch
         dispatch=read_score_dispatch(stage,deployment_sha256=selected['deployment_sha256'],guard=guard)
@@ -154,6 +190,13 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
     # A Google-only reset must not import or require the old model's runtime.
     # All local source selections and the shared lock remain equal above.
     service=deploy._path(current['service_file']);base=service.parent
+    if observation_schedule is None and previous_observation_schedule is None:
+        paths=[base/name for name in family_api.OBSERVATION_FILES.values()]
+        paths.extend((base/directory/name) for directory,name in (
+            ('timers.target.wants','household-observation-capture.timer'),
+            ('default.target.wants','household-observation-delivery.path')))
+        if any(path.exists() or path.is_symlink() for path in paths):
+            raise ValueError('installed observation scheduling requires an explicit paired transition')
     if service.name!='thermal-provisional-forecast.service':raise ValueError('fixed owned forecast service required')
     score_service=base/'thermal-provisional-score.service'
     forecast_timer=base/'thermal-provisional-forecast.timer';score_timer=base/'thermal-provisional-score.timer'
@@ -236,18 +279,80 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
     if family_api.verify(family,guard=guard)!=selected or any(_reference(row['path'],private=role.endswith('override'))[0]!=row for role,row in originals.items()):
         raise ValueError('handoff unit or family originals changed')
     if history_proof is not None:record['history_proof']=_reference(history_proof,private=True)[0]
+    if observation_schedule is not None or previous_observation_schedule is not None:
+        observation=_observation_changes(family,old_family if upgrade else None,base,
+            observation_schedule,previous_observation_schedule,guard=guard)
+        record.update(schema='earthship-native-thermal-handoff/v5',observation_schedules=observation['references'])
+        record['changes'].update(observation['changes'])
+        record['observation_enablement']=observation['enablement']
     record['handoff_sha256']=sha256(deploy._encode(record)).hexdigest()
     return record
 
 
-def prepare(family,*,previous_forecast_stage,previous_score_stage,output,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None):
+def _observation_enablement(root):
+    """Snapshot enable links; file installation never creates or removes them."""
+    from household_native_lifecycle import fingerprint
+    result={}
+    for directory,name in (('timers.target.wants','household-observation-capture.timer'),
+            ('default.target.wants','household-observation-delivery.path')):
+        path=root/directory/name
+        result[str(path)]=fingerprint(path,link=True) if path.exists() or path.is_symlink() else None
+        if result[str(path)] is not None and result[str(path)][-1]!=str(root/name):
+            raise ValueError('exact owned observation enablement link required')
+    return result
+
+
+def _observation_units_inactive(root):
+    from household_native_install import _effective_state
+    for name in family_api.OBSERVATION_FILES.values():
+        state=_effective_state(name)
+        if (state.get('LoadState') not in ('loaded','not-found') or
+                state.get('ActiveState')!='inactive' or
+                (state.get('MainPID')!='0' if name.endswith('.service') else state.get('MainPID','0') not in ('','0')) or
+                state.get('DropInPaths','') or
+                (state.get('FragmentPath')!=str(root/name) if state.get('LoadState')=='loaded' else state.get('FragmentPath','')!='')):
+            raise ValueError('observation actors must be inactive with exact owned definitions')
+
+
+def _observation_changes(family,previous_family,root,current,previous,*,guard):
+    references={};schedules={}
+    for role,path,expected in (('selected',current,family),('previous',previous,previous_family)):
+        if path is None:references[role]=None;continue
+        if expected is None:raise ValueError('previous observation schedule requires its native family')
+        path=deploy._directory(path);value=family_api.verify_observation_schedule(path,guard=guard)
+        if value['family_path']!=str(expected):raise ValueError('observation schedule must bind the exact native family')
+        references[role]=_reference(path/'observation-schedule.json',private=True)[0]
+        schedules[role]=path
+    _observation_units_inactive(root);enablement=_observation_enablement(root)
+    if previous is None and any(value is not None for value in enablement.values()):
+        raise ValueError('unowned observation enablement requires reconciliation')
+    changes={}
+    for role,name in family_api.OBSERVATION_FILES.items():
+        target=root/name;old=None;new=None
+        if previous is not None:
+            old,raw=_reference(target,private=True)
+            if raw!=deploy._bytes(schedules['previous']/name,private=True):
+                raise ValueError('exact previous observation unit bytes required')
+        elif target.exists() or target.is_symlink():raise ValueError('new observation target already exists')
+        if current is not None:new=_reference(schedules['selected']/name,private=True)[0]
+        changes[role]=dict(target=str(target),previous=old,desired=new)
+    guard();_observation_units_inactive(root)
+    if _observation_enablement(root)!=enablement:raise ValueError('observation enablement changed')
+    for role,path in schedules.items():
+        if _reference(path/'observation-schedule.json',private=True)[0]!=references[role]:
+            raise ValueError('observation schedule changed during handoff')
+        family_api.verify_observation_schedule(path,guard=guard)
+    return dict(references=references,changes=changes,enablement=enablement)
+
+
+def prepare(family,*,previous_forecast_stage,previous_score_stage,output,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None,observation_schedule=None,previous_observation_schedule=None):
     # Preparation and private readback share one transaction-local history
     # verification; a cold pass still closes custody before returning. The
     # installer starts its own scope and performs its original commit checks.
     from household_dispatch_validation import installation_dispatch_validation
     with installation_dispatch_validation(guard) as final_check:
         output=deploy._path(output)
-        record=_assemble(family,previous_forecast_stage,previous_score_stage,guard=guard,previous_family=previous_family,previous_deployment_sha256=previous_deployment_sha256,history_proof=history_proof,intake_transition=intake_transition)
+        record=_assemble(family,previous_forecast_stage,previous_score_stage,guard=guard,previous_family=previous_family,previous_deployment_sha256=previous_deployment_sha256,history_proof=history_proof,intake_transition=intake_transition,observation_schedule=observation_schedule,previous_observation_schedule=previous_observation_schedule)
         if output.exists() or output.is_symlink():raise ValueError('distinct private handoff output required')
         deploy._directory(output.parent);output.mkdir(mode=0o700)
         deploy._write(output/'handoff.json',deploy._encode(record))
@@ -262,15 +367,27 @@ def verify(output,*,guard,_history_checks=None):
     raw=deploy._bytes(output/'handoff.json',private=True)
     from household.codec import loads
     record=loads(raw)
-    upgrade=record.get('schema') in ('earthship-native-thermal-handoff/v3','earthship-native-thermal-handoff/v4')
+    upgrade=(record.get('schema') in ('earthship-native-thermal-handoff/v3','earthship-native-thermal-handoff/v4') or
+        record.get('schema')=='earthship-native-thermal-handoff/v5' and 'previous_family' in record)
     kwargs={}
     if upgrade:
         ref=record['previous_family'];path=deploy._path(ref['path'])
         if path.name!='family.json' or _reference(path,private=True)[0]!=ref:raise ValueError('previous family reference differs')
         kwargs=dict(previous_family=path.parent,previous_deployment_sha256=record['previous_deployment_sha256']['forecast'])
-    if record.get('schema')=='earthship-native-thermal-handoff/v4':
+    if record.get('schema')=='earthship-native-thermal-handoff/v4' or record.get('schema')=='earthship-native-thermal-handoff/v5' and 'intake_transition' in record:
         if record.get('intake_transition') not in ('enable','disable'):raise ValueError('closed explicit intake transition required')
         kwargs['intake_transition']=record['intake_transition']
+    if record.get('schema')=='earthship-native-thermal-handoff/v5':
+        refs=record.get('observation_schedules')
+        if not isinstance(refs,dict) or set(refs)!={'selected','previous'} or all(v is None for v in refs.values()):
+            raise ValueError('closed observation schedule transition required')
+        for role,key in (('selected','observation_schedule'),('previous','previous_observation_schedule')):
+            ref=refs[role]
+            if ref is None:continue
+            path=deploy._path(ref['path'])
+            if path.name!='observation-schedule.json' or _reference(path,private=True)[0]!=ref:
+                raise ValueError('original observation schedule reference differs')
+            kwargs[key]=path.parent
     if 'history_proof' in record:
         ref=record['history_proof']
         if _reference(ref['path'],private=True)[0]!=ref:raise ValueError('history proof changed')
