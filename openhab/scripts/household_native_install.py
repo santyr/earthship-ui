@@ -172,6 +172,7 @@ def _timer_state(unit):return _effective_state(unit)
 
 def _verify_effective_observation_schedule(reference,family,root,*,guard):
     """Admitted readback of inactive observation definitions, never enablement."""
+    from household_dispatch_validation import readback_dispatch_validation
     from household_native_lifecycle import _observation_manifest
     handoff_api._observation_units_inactive(root);guard()
     if reference is None:
@@ -180,15 +181,16 @@ def _verify_effective_observation_schedule(reference,family,root,*,guard):
             if path.exists() or path.is_symlink() or _effective_state(name).get('LoadState')!='not-found':
                 raise ValueError('unselected observation definitions remain')
         return dict(status='observation_definitions_absent',automatic_actuation=False)
-    value=family_api.verify_observation_schedule(Path(reference['path']).parent,guard=guard)
-    if value!=_observation_manifest(reference,family):raise ValueError('verified observation schedule differs')
     folder=Path(reference['path']).parent
-    for name in family_api.OBSERVATION_FILES.values():
-        guard();state=_effective_state(name);raw=deploy._bytes(folder/name,private=True)
-        if deploy._bytes(root/name,private=True)!=raw:raise ValueError('installed observation bytes differ')
-        _verify_observation_definition(state,name,root,raw)
-    guard()
-    if value!=family_api.verify_observation_schedule(folder,guard=guard):raise ValueError('observation schedule changed during effective verification')
+    with readback_dispatch_validation(guard):
+        value=family_api.verify_observation_schedule(folder,guard=guard)
+        if value!=_observation_manifest(reference,family):raise ValueError('verified observation schedule differs')
+        for name in family_api.OBSERVATION_FILES.values():
+            guard();state=_effective_state(name);raw=deploy._bytes(folder/name,private=True)
+            if deploy._bytes(root/name,private=True)!=raw:raise ValueError('installed observation bytes differ')
+            _verify_observation_definition(state,name,root,raw)
+        guard()
+        if value!=family_api.verify_observation_schedule(folder,guard=guard):raise ValueError('observation schedule changed during effective verification')
     return dict(status='observation_effective_schedule_verified',triggers_inactive=True,services_inactive=True,automatic_actuation=False)
 
 

@@ -39,3 +39,30 @@ def test_distinct_pins_and_nested_scopes_do_not_share_admission(monkeypatch):
             api.historical_stage_record(path,'a'*64);inner()
         api.historical_stage_record(path,'b'*64);outer()
     assert len(calls)==6
+
+
+def test_observation_readback_reuses_existing_scope_and_preserves_final_check(monkeypatch):
+    calls=[]
+    monkeypatch.setattr(api,'_cold',lambda *args:(calls.append(args) or {'schema':'original'}))
+    path=Path('/original');pin='a'*64
+    with api.installation_dispatch_validation(lambda:None) as final:
+        api.historical_stage_record(path,pin)
+        with api.readback_dispatch_validation(lambda:None):
+            api.historical_stage_record(path,pin)
+        assert len(calls)==1
+        final()
+    assert len(calls)==2
+
+
+def test_standalone_observation_readback_cold_revalidates_before_return(monkeypatch):
+    calls=[]
+    def cold(*args):
+        calls.append(args)
+        if len(calls)>1:raise ValueError('original source changed')
+        return {'schema':'original'}
+    monkeypatch.setattr(api,'_cold',cold)
+    with pytest.raises(ValueError,match='original source changed'):
+        with api.readback_dispatch_validation(lambda:None):
+            for _ in range(4):api.historical_stage_record(Path('/original'),'a'*64)
+            assert len(calls)==1
+    assert len(calls)==2

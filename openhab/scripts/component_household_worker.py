@@ -473,6 +473,11 @@ def main(argv=None):
  p.add_argument('--profile',type=Path,required=True);p.add_argument('--profile-sha256',required=True);p.add_argument('--producer-reference',type=Path)
  p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);p.add_argument('--shared-history-store',type=Path);p.add_argument('--shared-weather-config',type=Path);p.add_argument('--shared-baseline-advice',action='store_true');p.add_argument('--shared-openhab-projection',action='store_true');p.add_argument('--shared-extended-pv',action='store_true');p.add_argument('--shared-multiday-candidates',action='store_true');p.add_argument('--source-handoff-store',type=Path);p.add_argument('--shared-independent-capture',action='store_true')
  p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);p.add_argument('--shared-observations',action='store_true',help='acquire and publish physical observations through the existing shared owner without forecast inference');p.add_argument('--shared-observation-request',help='resume this exact retained observation request without acquiring new inputs');p.add_argument('--shared-observation-capture',action='store_true',help='retain observation inputs and signal separate existing-worker delivery');a=p.parse_args(argv);os.umask(0o077)
+ # Observation wakeups share the state directory with the forecast writer.
+ # Keep each phase's bounded monitoring record independent of publication.
+ receipt_prefix='last'
+ if a.shared_observations:
+  receipt_prefix='last-observation-capture' if a.shared_observation_capture else 'last-observation-delivery'
  try:
   producer=None if a.producer_reference is None else loads(_private_file(a.producer_reference,32768)[0])
   with selected_packed_publication(a.shared_state_store, a.shared_archive_journal,
@@ -490,7 +495,7 @@ def main(argv=None):
    from household.state_monitoring import worker_result_checkpoint
    checkpoint=worker_result_checkpoint(result,checked_at=datetime.now(timezone.utc).isoformat(),
     maximum_bytes=MAX_RESULT_BYTES)
-   save(a.state/'last-result.json',checkpoint)
+   save(a.state/f'{receipt_prefix}-result.json',checkpoint)
   except Exception as error:
    result=dict(result,status='PUBLISHED' if result.get('production_states_written') is True else result['status'],
     monitoring_status='FAILED_AFTER_PUBLICATION' if result.get('production_states_written') is True else 'FAILED',monitoring_reason=type(error).__name__)
@@ -499,7 +504,7 @@ def main(argv=None):
   return 1 if result['status'] in ('PUBLISHED','PUBLICATION_UNCERTAIN') else 0
  except Exception as error:
   try:
-   directory(a.state);save(a.state/'last-error.json',dict(reason=type(error).__name__,traceback=traceback.format_exc()[-8192:]))
+   directory(a.state);save(a.state/f'{receipt_prefix}-error.json',dict(reason=type(error).__name__,traceback=traceback.format_exc()[-8192:]))
   except Exception:pass
   print(json.dumps(dict(status='component_household_withheld',reason=type(error).__name__,automatic_actuation=False)),flush=True);return 1
 
