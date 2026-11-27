@@ -20,7 +20,7 @@ PUBLICATION_POLICY_SHA256 = 'e7a330a82886605ef80f418f818bf2da90a2e419aa3264d7d98
 _production_policy = None
 PUBLICATION_MONITOR_SHA256 = '43cef34e31bc9b82a9d416f97bf9e15f255ebe95b873409089478e41e40fd9f9'
 _production_monitor = None
-REPORT_REPLAY_HELPER_SHA256 = '3d76a55c3e9fa48e05997ce6eaae8e631cb950fb147dc28933466072f19579a6'
+REPORT_REPLAY_HELPER_SHA256 = '113cdb9af0fdda27dd896e88fd3c703287c1f36375d0684f9a3b69958703ea12'
 _production_report_reuse = None
 
 SCORE_CONDITIONING_SOURCES = (
@@ -246,7 +246,7 @@ def production_report_replay(scores):
     return _production_report_reuse.wrap_report(scores)
 
 
-RETAINED_COORDINATOR_SHA256 = '86c69611de90d494a7d08be053609eeaa858b4add092e511bf3c615bea5d61bd'
+RETAINED_COORDINATOR_SHA256 = '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
 
 
 def production_retained_runner():
@@ -356,7 +356,9 @@ def score_shared_thermal(settings,*,shared_store,guard,clock):
         shared_thermal=result,automatic_actuation=False)
 
 
-def run(config,*,stage=None,deployment_sha256=None,retained_native=False,shared_state_store=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def run(config,*,stage=None,deployment_sha256=None,retained_native=False,shared_state_store=None,
+        shared_archive_journal=None,shared_archive_intent_sha256=None,
+        clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
     started=monotonic()
     import os
     _resource_preflight=production_resource_preflight
@@ -387,6 +389,8 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,shared_
     receipt_profile=settings.get('schema') in SERVING_SCHEMAS
     if shared_state_store is not None and (not receipt_profile or retained_native):
         raise ValueError('shared thermal scoring requires current owned serving profile')
+    from household.packed_archive_rollover import packed_selection_requested, selected_packed_read
+    packed_selection_requested(shared_state_store,shared_archive_journal,shared_archive_intent_sha256)
     if retained_native and not receipt_profile:raise ValueError('retained native execution requires explicit serving profile')
     if receipt_profile and (stage is None or deployment_sha256 is None):raise ValueError('external serving score stage pin required')
     own=Path(__file__).read_bytes();now=clock();issue=_next_issue(now)
@@ -441,7 +445,8 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,shared_
             return min(deadline-monotonic(),(issue-timedelta(seconds=135)-clock()).total_seconds())
         if shared_state_store is not None and role=='current':
             pressure.check(force=True)
-            with production_score_policy(temperature_guard=guard):
+            with selected_packed_read(shared_state_store,shared_archive_journal,
+                    intent_sha256=shared_archive_intent_sha256,guard=guard), production_score_policy(temperature_guard=guard):
                 result=score_shared_thermal(settings,shared_store=shared_state_store,guard=guard,clock=clock)
         elif receipt_profile:
             from native_model_serving_receipt import load_serving_selection,read_serving_model
@@ -601,6 +606,8 @@ def serving_failure(error,*,phase):
             'native withdrawal delivery unverified':'delivery_refused',
             'native publication deadline exceeded':'deadline',
             'native geometry preparation deadline elapsed':'deadline',
+            'original common capture completed after issue':'deadline',
+            'original segmented deadline exceeded':'deadline',
             'native preparation lifetime elapsed':'deadline',
         }.get(str(error),reason)
     classes=(BlockingIOError,TimeoutError,FileNotFoundError,PermissionError,OSError,ValueError,TypeError,KeyError,RuntimeError)
@@ -608,6 +615,17 @@ def serving_failure(error,*,phase):
     result=dict(reason=reason,exception_class=name,failure_phase=phase)
     site=failure_site(error)
     if site is not None:result['failure_site']=site
+    if phase=='cycle_admission' and reason=='deadline':
+        # The innermost site often points to a shared clock guard. Its caller
+        # identifies which preissue acquisition or retention was in progress.
+        trace=error.__traceback__
+        while trace is not None:
+            code=trace.tb_frame.f_code
+            if (code.co_name=='capture_common_opportunity' and
+                    code.co_filename.endswith('/openhab/scripts/household/source_handoff_worker.py')
+                    and 1<=trace.tb_lineno<=100000):
+                result['capture_site']=dict(source='household/source_handoff_worker.py',line=trace.tb_lineno)
+            trace=trace.tb_next
     return result
 
 
@@ -682,6 +700,8 @@ def main(argv=None):
     parser.add_argument('--worker-script',type=Path);parser.add_argument('--worker-deployment-sha256')
     parser.add_argument('--worker-deadline-monotonic',type=float)
     parser.add_argument('--shared-state-store',type=Path)
+    from household.packed_archive_rollover import add_publication_selection_arguments, packed_selection_requested
+    add_publication_selection_arguments(parser)
     args=parser.parse_args(argv)
     try:
         selected={} if args.deployment_sha256 is None else dict(deployment_sha256=args.deployment_sha256)
@@ -689,6 +709,9 @@ def main(argv=None):
         if args.shared_state_store is not None:
             if args.worker_script is not None:raise ValueError('shared thermal selection cannot enter retained worker')
             selected['shared_state_store']=args.shared_state_store
+        if packed_selection_requested(args.shared_state_store,args.shared_archive_journal,args.shared_archive_intent_sha256):
+            selected.update(shared_archive_journal=args.shared_archive_journal,
+                            shared_archive_intent_sha256=args.shared_archive_intent_sha256)
         if args.worker_script is not None:
             result=run_retained_worker(args.worker_script,args.config,stage=args.stage,
                 deployment_sha256=args.worker_deployment_sha256,retained_native=args.retained_native,deadline=args.worker_deadline_monotonic)
@@ -739,7 +762,8 @@ def read_score_dispatch(stage,*,deployment_sha256,guard):
         return result
     historical_originals=[]
     historical=value['historical']
-    if not isinstance(historical,list) or len(historical)>MAX_HISTORICAL_SCORE_SELECTIONS:raise ValueError('bounded explicit historical score selections required')
+    if not isinstance(historical,list) or len(historical)>MAX_HISTORICAL_SCORE_SELECTIONS:
+        raise ValueError('bounded explicit historical score selections required')
     seen={str(stage)}
     for selection in historical:
         guard()

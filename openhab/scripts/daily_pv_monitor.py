@@ -153,12 +153,32 @@ def run(*,forecast_root,state_root,performance_output=None,clock=lambda:datetime
         result['checked_at']=clock().isoformat();save(state/'last-result.json',result);return result
 
 
+def _failure(error):
+    result=dict(status='pv_monitor_incomplete',reason=type(error).__name__,automatic_actuation=False)
+    labels={
+        'publication host OOM or worker memory-limit counters changed':'publication_memory_counter_refused',
+        'verified publication resources required':'publication_resource_preflight_refused',
+        'PV score archive byte or disk budget exhausted':'pv_score_archive_capacity_refused',
+        'PV score archive object budget exhausted':'pv_score_archive_object_capacity_refused',
+    }
+    # Never stringify arbitrary exception arguments or expose paths/configuration.
+    if type(error) is ValueError and len(error.args)==1 and type(error.args[0]) is str and len(error.args[0])<=128:
+        label=labels.get(error.args[0])
+        if label is not None:result['diagnostic_reason']=label
+    return result
+
+
 def main(argv=None):
+    from household.packed_archive_rollover import add_publication_selection_arguments, packed_selection_requested, selected_packed_read
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--forecasts',required=True,type=Path);p.add_argument('--state',required=True,type=Path);p.add_argument('--performance-output',type=Path,default=Path.home()/'.local/state/household-intel/daily-pv-performance.json');p.add_argument('--report-only',action='store_true')
-    p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-score-from');a=p.parse_args(argv);os.umask(0o077)
+    p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-score-from')
+    add_publication_selection_arguments(p)
+    a=p.parse_args(argv);os.umask(0o077)
     if (a.shared_state_store is None)!=(a.shared_score_from is None):p.error('shared scoring requires both original store and prospective handoff hour')
     try:
+        packed=packed_selection_requested(a.shared_state_store,a.shared_archive_journal,a.shared_archive_intent_sha256)
         if a.report_only:
+            if packed:raise ValueError('packed selection requires prospective scoring')
             from daily_pv_performance import publish
             result=publish(a.state,a.performance_output)
         elif a.shared_state_store is not None:
@@ -172,11 +192,13 @@ def main(argv=None):
                 result.update(shared_score_from=a.shared_score_from,handoff_status='legacy_population_before_boundary')
             else:
                 pressure=PublicationHeadroom()
-                result=run_shared(shared_state_store=a.shared_state_store,state_root=a.state,score_from=a.shared_score_from,
-                    performance_output=a.performance_output,guard=pressure.check)
+                with selected_packed_read(a.shared_state_store,a.shared_archive_journal,
+                        intent_sha256=a.shared_archive_intent_sha256,guard=pressure.check):
+                    result=run_shared(shared_state_store=a.shared_state_store,state_root=a.state,score_from=a.shared_score_from,
+                        performance_output=a.performance_output,guard=pressure.check)
         else:result=run(forecast_root=a.forecasts,state_root=a.state,performance_output=a.performance_output)
         print(json.dumps(result),flush=True);return 0
     except Exception as error:
-        print(json.dumps(dict(status='pv_monitor_incomplete',reason=type(error).__name__,automatic_actuation=False)),flush=True);return 1
+        print(json.dumps(_failure(error)),flush=True);return 1
 
 if __name__=='__main__':raise SystemExit(main())

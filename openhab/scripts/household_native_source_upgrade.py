@@ -24,8 +24,27 @@ def verify_same_model(previous, selected, old_config_raw, new_config_raw):
         raise ValueError('source upgrade requires an explicit changed source package')
 
 
+def verify_observation_selection(previous,selected,old_config_raw,new_config_raw,*,observation_schedules):
+    """An explicit presence toggle may reuse exact qualified numerical sources."""
+    import re
+    _verify_model_identity(previous,selected,old_config_raw,new_config_raw)
+    refs=observation_schedules
+    if (not isinstance(refs,dict) or set(refs)!={'previous','selected'} or
+            refs['previous'] is None and refs['selected'] is None):
+        raise ValueError('paired source observation scope required')
+    for reference in refs.values():
+        if reference is not None and (not isinstance(reference,dict) or set(reference)!={'path','sha256'} or
+                not isinstance(reference['path'],str) or not Path(reference['path']).is_absolute() or
+                Path(reference['path']).name!='observation-schedule.json' or
+                not isinstance(reference['sha256'],str) or re.fullmatch('[0-9a-f]{64}',reference['sha256']) is None):
+            raise ValueError('pinned source observation reference required')
+    if (refs['previous'] is None)!=(refs['selected'] is None):return
+    # Preserving a schedule alone cannot disguise an otherwise empty upgrade.
+    verify_same_model(previous,selected,old_config_raw,new_config_raw)
+
+
 def verify_common_writer_revision(*,common_capture,code_revision,writer_state):
-    """A recovered capture requires the same writer source and weather configuration."""
+    """A recovered capture requires the writer's exact captured revision."""
     import re
     if common_capture is None:return
     command=writer_state.get('ExecStart') if isinstance(writer_state,dict) else None
@@ -39,24 +58,45 @@ def verify_common_writer_revision(*,common_capture,code_revision,writer_state):
     switches=re.findall(r'(?<!\S)--shared-state-revision(?=\s|=|;|$)',command)
     if revisions!=[code_revision] or len(switches)!=1:
         raise ValueError('paired common writer revision required before source selection')
-    from household_native_common_capture import read_config
-    if not isinstance(common_capture,dict) or not {'path','sha256'} <= common_capture.keys():
-        raise ValueError('pinned common capture configuration required')
-    capture,_=read_config(Path(common_capture['path']),common_capture['sha256'])
-    # systemd reports the command as argv[] inside its ExecStart property.
-    # Refuse ambiguous repeated options, even when both point to the same file.
-    import shlex
-    _,marker,argv=command.partition('argv[]=')
-    if not marker:raise ValueError('effective common writer argv required')
-    tokens=shlex.split(argv.split(' ;',1)[0])
-    option='--shared-weather-config'
-    values=[]
-    for index,token in enumerate(tokens):
-        if token==option:values.append(tokens[index+1] if index+1<len(tokens) else None)
-        elif token.startswith(option+'='):values.append(token[len(option)+1:])
-    if values!=[capture['weather_config']]:
-        raise ValueError('paired common writer weather configuration required before selection')
+    settings=_archive_capture_settings(common_capture)
+    if settings is not None:
+        _verify_archive_arguments(command,settings,'common writer')
 
+
+def _archive_capture_settings(common_capture):
+    if 'sha256' in common_capture:
+        from household_native_common_capture import read_config
+        return read_config(common_capture['path'],common_capture['sha256'])[0]
+    if 'packed_archive' in common_capture:
+        # The profile transition passes already validated settings.
+        return common_capture
+    return None
+
+
+def _verify_archive_arguments(command,settings,owner):
+    import re
+    packed=settings.get('packed_archive')
+    options={'--shared-archive-journal':[],'--shared-archive-intent-sha256':[]}
+    if packed is not None:
+        options={'--shared-state-store':[settings['shared_state_store']],
+                 '--shared-archive-journal':[packed['journal']],
+                 '--shared-archive-intent-sha256':[packed['intent_sha256']]}
+    if not isinstance(command,str):
+        raise ValueError(f'paired {owner} archive selection required before source selection')
+    for flag,expected in options.items():
+        values=re.findall(r'(?<!\S)'+flag+r'\s+([^\s;]+)',command)
+        selected=re.findall(r'(?<!\S)'+flag+r'(?=\s|=|;|$)',command)
+        if values!=expected or len(selected)!=len(expected):
+            raise ValueError(f'paired {owner} archive selection required before source selection')
+
+
+def verify_independent_score_archives(*,common_capture,read_unit):
+    """Require the independent score commands to select the same packed generation."""
+    settings=_archive_capture_settings(common_capture)
+    if settings is not None and 'packed_archive' in settings:
+        for name in ('household-calibrated-score.service','daily-pv-score.service'):
+            command=read_unit(Path(name)).get('ExecStart')
+            _verify_archive_arguments(command,settings,name)
 
 
 def verify_intake_selection(previous,selected,old_config_raw,new_config_raw,*,old_cycle,new_cycle,transition):
@@ -104,6 +144,44 @@ def refresh_source_history(run,*,assessed_at,guard):
     return derived
 
 
+def source_observation_options(context,reservation,*,previous,selection,guard):
+    """Bind explicit source-transition scope; full validators remain mandatory.
+
+    These are small original-byte checks. The existing admitted verifier and v5
+    handoff still reconstruct/verify complete families, units and installed state.
+    """
+    from hashlib import sha256
+    from household_cycle_deploy import _bytes
+    from household_native_lifecycle import _observation_manifest
+    guard();managed=reservation.data.get('manage_observations',False)
+    if type(managed) is not bool or managed!=('observation_schedules' in context):
+        raise ValueError('source observation reservation scope differs')
+    if not managed:return {},{}
+    refs=context['observation_schedules']
+    if (not isinstance(refs,dict) or set(refs)!={'previous','selected'} or
+            refs['previous'] is None and refs['selected'] is None):
+        raise ValueError('explicit paired source observation transition required')
+    if reservation.data.get('previous_observation_schedule')!=refs['previous']:
+        raise ValueError('source observation reservation original differs')
+    if reservation.data.get('phase')=='handoff' and reservation.data.get('observation_schedule')!=refs['selected']:
+        raise ValueError('source observation reservation target differs')
+    paths={}
+    for role,owner in (('previous',previous),('selected',selection)):
+        reference=refs[role]
+        if reference is None:paths[role]=None;continue
+        guard();family=Path(owner['stage']).parent/'family'
+        manifest=_observation_manifest(reference,family)
+        raw=_bytes(family/'family.json',private=True)
+        native=json.loads(raw)
+        if (sha256(raw).hexdigest()!=manifest['family_sha256'] or
+                any(native.get(key)!=owner[key] for key in ('stage','deployment_sha256'))):
+            raise ValueError('source observation native family differs')
+        paths[role]=Path(reference['path']).parent
+    guard()
+    return dict(observation_schedule=paths['selected']),dict(observation_schedule=paths['selected'],
+        previous_observation_schedule=paths['previous'])
+
+
 def activate_source(run):
     from household_native_training import read,save,RamGuard,effective_selection,wait_for_handoff_window,selected_family_interpreter
     from household_native_lifecycle import attach
@@ -113,11 +191,14 @@ def activate_source(run):
     import household_native_handoff as handoff
     import household_native_install as install
     run=Path(run);context=read(run/'activation-input.json')
-    if set(context) not in ({'selection','previous'},{'selection','previous','intake_transition'}):
+    if (not isinstance(context,dict) or not {'selection','previous'}<=set(context) or
+            set(context)-{'selection','previous','intake_transition','observation_schedules'}):
         raise ValueError('closed source activation context required')
     transition=context.get('intake_transition')
     if 'intake_transition' in context and transition not in ('enable','disable'):
         raise ValueError('explicit intake transition required')
+    context_raw=_owned_bytes(run/'activation-input.json',131072)
+    if json.loads(context_raw)!=context:raise ValueError('source activation context changed')
     selection,previous=context['selection'],context['previous'];stage=Path(selection['stage'])
     if Path(__file__).resolve()!=stage/'sources/openhab/scripts/household_native_source_upgrade.py':
         raise ValueError('exact staged source upgrade execution required')
@@ -126,6 +207,12 @@ def activate_source(run):
     if reservation.data['run']!=str(run) or reservation.data['previous']!=previous:
         raise ValueError('source upgrade reservation differs')
     guard=reservation.check
+    def observation_options():
+        guard()
+        if _owned_bytes(run/'activation-input.json',131072)!=context_raw:
+            raise ValueError('source activation context changed')
+        return source_observation_options(context,reservation,previous=previous,selection=selection,guard=guard)
+    observation_options()
     current=verify_stage(Path(previous['stage']),expected_deployment_sha256=previous['deployment_sha256'])
     target=verify_stage(stage,expected_deployment_sha256=selection['deployment_sha256'])
     old_cycle=read(Path(previous['stage'])/'cycle.json');cycle=read(stage/'cycle.json')
@@ -137,9 +224,13 @@ def activate_source(run):
         if common_capture is not None:
             verify_common_writer_revision(common_capture=common_capture,code_revision=target['code_revision'],
                 writer_state=_service_state(Path('household-calibrated-energy.service')))
+            verify_independent_score_archives(common_capture=common_capture,read_unit=_service_state)
     def verify_selection(current,target,old_raw,new_raw):
-        if transition is None:return verify_same_model(current,target,old_raw,new_raw)
-        return verify_intake_selection(current,target,old_raw,new_raw,old_cycle=old_cycle,new_cycle=cycle,transition=transition)
+        if transition is not None:
+            return verify_intake_selection(current,target,old_raw,new_raw,old_cycle=old_cycle,new_cycle=cycle,transition=transition)
+        if 'observation_schedules' in context:
+            return verify_observation_selection(current,target,old_raw,new_raw,observation_schedules=context['observation_schedules'])
+        return verify_same_model(current,target,old_raw,new_raw)
     verify_selection(current,target,old_raw,new_raw)
     verify_writer()
     units=('thermal-provisional-forecast.service','thermal-provisional-score.service','thermal-native-geometry-prepare.service')
@@ -154,7 +245,8 @@ def activate_source(run):
     from native_thermal_live import geometry_path,read_geometry,GEOMETRY_MAX
     from thermal_model.native_operational_io import _next_issue
     settings=json.loads(new_raw)
-    prepared=prepare_geometry(run/'final-config.json',run/'geometry-libraries.json',stage=stage,deployment_sha256=selection['deployment_sha256'])
+    prepared=prepare_geometry(run/'final-config.json',run/'geometry-libraries.json',stage=stage,
+        deployment_sha256=selection['deployment_sha256'],previous=previous)
     issue=_next_issue(datetime.now(timezone.utc));geometry=geometry_path(settings,issue)
     if prepared.get('status')!='prepared' or prepared.get('path')!=str(geometry):
         raise ValueError('next issue model-bound geometry required')
@@ -162,13 +254,17 @@ def activate_source(run):
     with SharedScoreLock(settings['shared_lock']) as lock:
         def check():
             lock.verify();guard()
+            if _owned_bytes(run/'activation-input.json',131072)!=context_raw:
+                raise ValueError('source activation context changed')
             if datetime.now(timezone.utc)>=issue-timedelta(seconds=35):
                 raise ValueError('source geometry handoff window elapsed')
             if _owned_bytes(geometry,GEOMETRY_MAX)!=geometry_raw:
                 raise ValueError('source handoff geometry changed')
         verify_source_calendar(cycle,prepared,stage=stage,deployment_sha256=selection['deployment_sha256'],guard=check)
         read_geometry(settings,issue=issue,guard=check)
-        reservation.quiesce(run/'family')
+        observation_quiesce,observation_handoff=observation_options()
+        reservation.quiesce(run/'family',**observation_quiesce)
+        observation_options()
         root=Path(target['service_file']).parent
         install._services_inactive(root)
         _inactive_capped(_service_state(root/'thermal-native-geometry-prepare.service'))
@@ -183,8 +279,10 @@ def activate_source(run):
             previous_score_stage=Path(previous['stage']),previous_family=Path(previous['stage']).parent/'family',
             previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check,
             history_proof=history_proof,
+            **observation_handoff,
             **({} if transition is None else dict(intake_transition=transition)))
         verify_writer()
+        observation_options()
         result=install._activate_handoff(run/'handoff',guard=check,_reservation=reservation)
     save(run/'source-activation-result.json',result)
     return result
