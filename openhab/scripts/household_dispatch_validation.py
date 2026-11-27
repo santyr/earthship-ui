@@ -11,7 +11,7 @@ from pathlib import Path
 from hashlib import sha256
 
 _frame=ContextVar('native_install_historical_dispatch_validation',default=None)
-MAX_HISTORICAL_SCORE_SELECTIONS=65
+MAX_HISTORICAL_SCORE_SELECTIONS=66
 MAX_ROOTS=3*MAX_HISTORICAL_SCORE_SELECTIONS  # Three family roles.
 
 
