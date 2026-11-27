@@ -1,5 +1,5 @@
 """Immutable state objects, serialized predecessor check and atomic read pointer."""
-from .state_storage import MAX_ARCHIVE_BYTES,MAX_READER_DRAIN_SECONDS,acquire_publication_lock as _acquire_publication_lock
+from .state_storage import MAX_ARCHIVE_BYTES, MAX_READER_DRAIN_SECONDS, acquire_publication_lock as _acquire_publication_lock
 from pathlib import Path
 import os,secrets,fcntl,shutil
 from .codec import canonical,loads
@@ -30,6 +30,10 @@ def assemble_household_state(*,snapshot,forecast,advisories,history,applicabilit
                         'advisories':{'available':advisories is not None,'reason':None if advisories else 'not_available'},
                         'history':{'available':bool(history),'reason':None if history else 'history_references_not_bound'}},
       model_actuation_authority='none',automatic_actuation=False),'state_id')
+    if (previous_state is not None and snapshot['snapshot_id']==previous_state['snapshot']['snapshot_id']
+            and previous_state['component_status'].get('observation_original') is not None):
+        v['component_status']['observation_original']=previous_state['component_status']['observation_original']
+        v=seal({k:x for k,x in v.items() if k!='state_id'},'state_id')
     return validate_household_state(v,now=now)
 
 def read_current(store):
@@ -42,12 +46,16 @@ def _write(path,encoded):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
-def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None,confirm_publication=False,clock_now=None):
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None,confirm_publication=False,clock_now=None,observation_retention=None,observation_predecessor=None):
     if type(confirm_publication) is not bool or confirm_publication and not callable(clock_now):raise ValueError('explicit owner confirmation clock required')
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
+    observation_bound='observation_original' in v['component_status']
+    if (observation_retention is not None or observation_predecessor is not None) and not observation_bound:
+        raise ValueError('retained observations require a declared original dependency')
     from .weather_originals import validate_weather_original,read_weather_original,archive_size,retain_under_lock,MAX_ORIGINAL
+    from .weather_originals import read_weather_blob_for_retention
     from .weather_blob_storage import encode as encode_weather_storage
     weather=None if v['forecast'] is None else v['forecast'].get('weather')
     from .forecast_originals import STATUS,encode_original,read_original
@@ -69,7 +77,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     try:
         _acquire_publication_lock(lockfd,guard=guard)
         recover_pending_links(objects,maximum=MAX_STATE_BYTES)
-        for name in ('weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions'):
+        for name in ('weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions','observation-originals'):
             if (root/name).exists():recover_pending_links(root/name,maximum=MAX_ORIGINAL)
         previous=read_current(root)
         forecast_blob=None
@@ -96,6 +104,18 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         if v['generation_sequence']!=(1 if previous is None else previous['generation_sequence']+1) or previous and clock(v['published_at'])<clock(previous['published_at']):raise ValueError('late job refused')
         if previous and clock(v['snapshot']['as_of'])<clock(previous['snapshot']['as_of']):raise ValueError('older input snapshot refused')
         if previous and previous['forecast'] and v['forecast'] and clock(v['forecast']['origin'])<clock(previous['forecast']['origin']):raise ValueError('older forecast issue refused')
+        if (previous and previous['snapshot']['snapshot_id']==v['snapshot']['snapshot_id']
+                and 'observation_original' in previous['component_status'] and not observation_bound):
+            raise ValueError('unchanged snapshot cannot drop its observation original dependency')
+        observation_raw=None;observation_path=None;prior_observation=None
+        if observation_bound:
+            from .observation_originals import publication_original,BUCKET as OBSERVATION_BUCKET
+            observation_raw=publication_original(v,previous=previous,store=root,reference=observation_retention,guard=guard,predecessor=observation_predecessor)
+            observation_path=root/OBSERVATION_BUCKET/(v['snapshot']['snapshot_id']+'.json')
+            try:prior_observation=_private_file(observation_path,8192)[0]
+            except FileNotFoundError:pass
+            if prior_observation is not None and prior_observation!=observation_raw:
+                raise ValueError('immutable observation snapshot original differs')
         advice_raw=None;advice_path=None;prior_advice=None;confirmation_raw=None;confirmation_path=None;prior_confirmation=None
         if advice_context is not None:
             from .state_advice_originals import prepare_advice_original,advice_confirmation
@@ -111,7 +131,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             except FileNotFoundError:pass
             if prior_confirmation is not None and prior_confirmation!=confirmation_raw:raise ValueError('immutable advice confirmation differs')
         guard()
-        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+(0 if forecast_blob is None else len(forecast_blob[1]))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+(4096 if confirm_publication else 0)+32*1024**2:raise ValueError('state publication disk reserve exhausted')
+        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+(0 if forecast_blob is None else len(forecast_blob[1]))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+(0 if observation_raw is None else len(observation_raw))+(4096 if confirm_publication else 0)+32*1024**2:raise ValueError('state publication disk reserve exhausted')
         target=objects/(v['state_id']+'.json')
         try:old=_private_file(target,MAX_STATE_BYTES)[0]
         except FileNotFoundError:old=None
@@ -129,13 +149,14 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         pending_blobs=[]
         for pin,blob_raw in weather_blobs.items():
             path=root/'weather-blobs'/(pin+'.json')
-            try:prior_blob=_private_file(path,MAX_ORIGINAL)[0]
+            try:prior_blob=read_weather_blob_for_retention(root,pin,MAX_ORIGINAL)
             except FileNotFoundError:prior_blob=None
             if prior_blob is not None and prior_blob!=blob_raw:raise ValueError('immutable weather blob differs')
             if prior_blob is None:pending_blobs.append((path,blob_raw))
         reserve=int(old is None)+int(weather_raw is not None and prior_weather is None)+len(pending_blobs)+int(advice_raw is not None and prior_advice is None)+int(confirmation_raw is not None and prior_confirmation is None)
         needed=(len(encoded) if old is None else 0)+(len(weather_raw) if weather_raw is not None and prior_weather is None else 0)
         needed+=sum(len(raw) for _,raw in pending_blobs)+(len(advice_raw) if advice_raw is not None and prior_advice is None else 0)+(len(confirmation_raw) if confirmation_raw is not None and prior_confirmation is None else 0)
+        if observation_raw is not None and prior_observation is None:reserve+=1;needed+=len(observation_raw)
         if confirm_publication:reserve+=1;needed+=4096
         if archive_size(root,reserve=reserve)+needed>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
         for path,raw in pending_blobs:
@@ -144,6 +165,8 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             retain_under_lock(weather_path,weather_raw);guard()
         if advice_raw is not None:
             retain_under_lock(advice_path,advice_raw);guard()
+        if observation_raw is not None:
+            retain_under_lock(observation_path,observation_raw);guard()
         if old is None:
             object_temp=objects/('.pending-'+secrets.token_hex(16))
             try:
@@ -158,7 +181,13 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         if advice_raw is not None:
             from .state_advice_originals import replay_advice_original
             replay_advice_original(loads(advice_raw),state=v)
-        if before_pointer is not None:before_pointer(v);guard()
+        if before_pointer is not None:before_pointer(v)
+        if observation_bound:
+            from .observation_originals import read_snapshot_original
+            marker,update=read_snapshot_original(root,v['snapshot']['snapshot_id'],guard=guard)
+            if canonical(marker)!=observation_raw or update.to_dict()['snapshot']!=v['snapshot']:
+                raise ValueError('observation original changed before pointer exposure')
+        guard()
         os.replace(temp,root/'current.json')
         fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
         try:os.fsync(fd)

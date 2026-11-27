@@ -3,7 +3,7 @@
 These objects share the existing state's archive quota and writer lock. They
 never create an OpenHAB emission or renew original forecast/model clocks.
 """
-from .state_storage import acquire_publication_lock
+from .state_storage import OPPORTUNITY_FILES,MAX_DIRECTORY_OBJECTS
 from .state_storage import MAX_ARCHIVE_BYTES
 import base64,gzip,io,os,secrets,fcntl,stat,shutil
 from contextlib import contextmanager
@@ -12,21 +12,139 @@ from pathlib import Path
 from hashlib import sha256
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
-from .state_storage import MAX_ARCHIVE_OBJECTS as MAX_OBJECTS,MAX_DIRECTORY_OBJECTS,recover_pending_links
-from household_observation import _private_file,_directory
+from .state_storage import entries,MAX_ARCHIVE_OBJECTS as MAX_OBJECTS,recover_pending_links
+from .state_storage import read_private_file as _read_private_original,require_private_directory as _directory
 
 MAX_ORIGINAL=16*1024**2
 THERMAL_RESULT_HANDOFF='earthship-retained-thermal-result/v1'
 THERMAL_RESULT_HANDOFF_V2='earthship-retained-thermal-result/v2'
 _INPUT_READS=ContextVar('household_retained_input_reads',default=None)
 _ORIGINAL_VALIDATIONS=ContextVar('household_original_validations',default=None)
+_ORIGINAL_READ_GUARDS=ContextVar('household_original_read_guards',default=())
+_PACKED_INPUT_CUSTODY=ContextVar('household_packed_input_custody',default=None)
+_PACKED_ARCHIVE_ACCOUNTING=ContextVar('household_packed_archive_accounting',default=None)
 FIELDS=set('schema evidence_id weather_id input_snapshot_id plan_receipt_sha256 native_forecast provider production production_available_by configuration_originals configuration_sha256s numerical_policy runtime_manifest automatic_actuation'.split())
 FIELDS_V2=(FIELDS-{'plan_receipt_sha256'})|{'source_receipt_sha256','source_receipt','input_snapshot','frozen_inputs','input_retention'}
+
+
+@contextmanager
+def original_read_guard(check):
+    """Scope additional original-custody checks without changing file identities."""
+    checks=_ORIGINAL_READ_GUARDS.get()
+    if not callable(check) or len(checks)>=8:raise ValueError('bounded original read guard required')
+    token=_ORIGINAL_READ_GUARDS.set((*checks,check))
+    try:yield
+    finally:_ORIGINAL_READ_GUARDS.reset(token)
+
+
+@contextmanager
+def retained_blob_custody(custody):
+    """Read retained inputs through one explicitly pinned private archive."""
+    from .weather_blob_pack import PackedWeatherBlobCustody, PackedWeatherBlobIndex
+    if not isinstance(custody,(PackedWeatherBlobCustody,PackedWeatherBlobIndex)) or _PACKED_INPUT_CUSTODY.get() is not None:
+        raise ValueError('one explicit packed weather custody required')
+    token=_PACKED_INPUT_CUSTODY.set(custody)
+    try:yield
+    finally:_PACKED_INPUT_CUSTODY.reset(token)
+
+
+@contextmanager
+def packed_archive_publication(store,index,*,guard,verify_selection=lambda:None):
+    """Use the same pinned index for original reads and publication charges."""
+    from .weather_blob_pack import PackedWeatherBlobIndex
+    root=Path(store)
+    if (not isinstance(index,PackedWeatherBlobIndex) or not callable(guard) or not callable(verify_selection)
+            or _PACKED_ARCHIVE_ACCOUNTING.get() is not None):
+        raise ValueError('one pinned packed publication archive required')
+    index.covers(root,'0'*64)
+    with retained_blob_custody(index):
+        token=_PACKED_ARCHIVE_ACCOUNTING.set((root,index,guard,verify_selection))
+        try:yield
+        finally:_PACKED_ARCHIVE_ACCOUNTING.reset(token)
+
+
+def _packed_archive_charges(root,*,reserve,ordinary_objects):
+    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
+    if selected is None:return ()
+    scope,index,guard,verify_selection=selected
+    if Path(root)!=scope:
+        raise ValueError('packed publication archive namespace changed')
+    verify_selection()
+    from .packed_archive_admission import packed_archive_files
+    standby,packed=packed_archive_files(scope,index,guard=guard)
+    if ordinary_objects+len(standby)+len(packed)+reserve>MAX_OBJECTS:
+        raise ValueError('state archive object-count budget exhausted')
+    disk=os.statvfs(scope)
+    if disk.f_favail<reserve:
+        raise ValueError('state archive inode reserve unavailable')
+    return (*standby,*packed)
+
+
+def _private_file(path,*args,**kwargs):
+    checks=_ORIGINAL_READ_GUARDS.get()
+    for check in checks:check(Path(path))
+    result=_read_private_original(path,*args,**kwargs)
+    for check in checks:check(Path(path))
+    return result
 
 
 def _input_blob_signature(path):
     info=Path(path).lstat()
     return [info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns]
+
+
+def read_weather_blob(store,pin,maximum):
+    """Read a content-addressed original wrapper through the selected custody."""
+    if not isinstance(pin,str) or not DIGEST.fullmatch(pin):
+        raise ValueError('original weather blob identity required')
+    path=Path(store)/'weather-blobs'/(pin+'.json')
+    custody=_PACKED_INPUT_CUSTODY.get()
+    if custody is None or not custody.covers(store,pin):
+        return _private_file(path,maximum)[0]
+    checks=_ORIGINAL_READ_GUARDS.get()
+    for check in checks:check(path)
+    raw=custody.read_wrapper(store,pin)
+    if len(raw)>maximum:raise ValueError('bounded original weather wrapper required')
+    for check in checks:check(path)
+    return raw
+
+
+def retained_blob_signature(store,pin):
+    """Preserve original inode and timestamp evidence during private replay."""
+    if not isinstance(pin,str) or not DIGEST.fullmatch(pin):
+        raise ValueError('original weather blob identity required')
+    custody=_PACKED_INPUT_CUSTODY.get()
+    if custody is not None and custody.covers(store,pin):
+        return custody.input_signature(store,pin)
+    return _input_blob_signature(Path(store)/'weather-blobs'/(pin+'.json'))
+
+
+def read_weather_blob_for_retention(store,pin,maximum):
+    """A selected packed member already owns this original on a retry."""
+    if not isinstance(pin,str) or not DIGEST.fullmatch(pin):
+        raise ValueError('original weather blob identity required')
+    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
+    path=Path(store)/'weather-blobs'/(pin+'.json')
+    if selected is not None:
+        root,index,_,_=selected
+        if Path(store)!=root:
+            raise ValueError('packed publication archive namespace changed')
+        try:
+            packed=read_weather_blob(root,pin,maximum) if index.covers(root,pin) else None
+        except FileNotFoundError as error:
+            raise ValueError('selected packed weather original unavailable') from error
+        if packed is not None:
+            try:loose=_private_file(path,maximum)[0]
+            except FileNotFoundError:return packed
+            if loose!=packed:raise ValueError('loose original differs from packed weather custody')
+            return packed
+    return _private_file(path,maximum)[0]
+
+
+def weather_blob_signature_for_retention(store,pin):
+    if _PACKED_ARCHIVE_ACCOUNTING.get() is None:
+        return _input_blob_signature(Path(store)/'weather-blobs'/(pin+'.json'))
+    return retained_blob_signature(store,pin)
 
 
 def validate_input_retention(reference,frozen):
@@ -164,9 +282,9 @@ def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_b
     root=Path(store);_directory(root);blobs=root/'weather-blobs';_directory(blobs)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        acquire_publication_lock(fd,guard=check);check()
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
         recover_pending_links(blobs,maximum=MAX_ORIGINAL);target=blobs/(pin+'.json')
-        try:old=_private_file(target,MAX_ORIGINAL)[0]
+        try:old=read_weather_blob_for_retention(root,pin,MAX_ORIGINAL)
         except FileNotFoundError:old=None
         if old is not None:raise ValueError('thermal result already handed off; preserve its original receipt')
         if archive_size(root,reserve=1)+len(encoded)>maximum_store_bytes:
@@ -207,19 +325,19 @@ def _retain_input_blob(frozen,*,store,clock_now,guard,maximum_store_bytes,schema
     blobs=root/'weather-blobs';blobs.mkdir(mode=0o700,exist_ok=True);_directory(blobs)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        acquire_publication_lock(fd,guard=check);check()
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
         recover_pending_links(blobs,maximum=MAX_ORIGINAL)
         target=blobs/(pin+'.json')
-        try:old=_private_file(target,MAX_ORIGINAL)[0]
+        try:old=read_weather_blob_for_retention(root,pin,MAX_ORIGINAL)
         except FileNotFoundError:old=None
         if old is not None and old!=encoded:raise ValueError('immutable weather input blob differs')
         additional=0 if old is not None else len(encoded)
         if archive_size(root,reserve=int(old is None))+additional>maximum_store_bytes:
             raise ValueError('state retention budget exhausted; retain replay originals')
         check();retain_under_lock(target,encoded);check()
-        if _private_file(target,MAX_ORIGINAL)[0]!=encoded:raise ValueError('weather input readback differs')
+        if read_weather_blob_for_retention(root,pin,MAX_ORIGINAL)!=encoded:raise ValueError('weather input readback differs')
         reference=dict(schema=schema,inputs_id=value['inputs_id'],
-            blob_sha256=pin,blob_signature=_input_blob_signature(target),retained_at=clock_now().isoformat())
+            blob_sha256=pin,blob_signature=weather_blob_signature_for_retention(root,pin),retained_at=clock_now().isoformat())
         reference['receipt_id']=identity(reference);_validate_input_retention(reference,frozen,schema=schema);check()
         return reference
     finally:os.close(fd)
@@ -273,6 +391,13 @@ def _read_input_blob(store,reference):
     if not isinstance(reference,dict) or not isinstance(reference.get('blob_sha256'),str) or not DIGEST.fullmatch(reference['blob_sha256']):
         raise ValueError('original weather input blob reference required')
     pin=reference['blob_sha256'];path=Path(store)/'weather-blobs'/(pin+'.json')
+    custody=_PACKED_INPUT_CUSTODY.get()
+    if custody is not None and custody.covers(store,pin):
+        checks=_ORIGINAL_READ_GUARDS.get()
+        for check in checks:check(path)
+        raw=custody.read_input(store,reference)
+        for check in checks:check(path)
+        return raw
     before=_input_blob_signature(path);blob=loads(_private_file(path,MAX_ORIGINAL)[0])
     if before!=_input_blob_signature(path) or before!=reference.get('blob_signature'):raise ValueError('retained weather input file changed')
     if (not isinstance(blob,dict) or set(blob)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()) or
@@ -551,7 +676,7 @@ def read_weather_original(root,weather):
     if isinstance(v,dict) and v.get('schema') in ('earthship-cycle-weather-capsule/v2','earthship-cycle-weather-capsule/v3'):
         from .weather_blob_storage import decode
         if v.get('weather_id')!=weather['weather_id']:raise ValueError('original weather capsule differs')
-        value=decode(v,lambda pin:_private_file(Path(root)/'weather-blobs'/(pin+'.json'),MAX_ORIGINAL)[0])
+        value=decode(v,lambda pin:read_weather_blob(root,pin,MAX_ORIGINAL))
         return validate_weather_original(value,weather)
     if (not isinstance(v,dict) or set(v)!=set('schema weather_id evidence_id uncompressed_bytes original_bytes_sha256 gzip_base64 capsule_id'.split()) or
             v['schema']!='earthship-cycle-weather-capsule/v1' or v['weather_id']!=weather['weather_id'] or
@@ -567,40 +692,50 @@ def read_weather_original(root,weather):
     return validate_weather_original(value,weather)
 
 
-def _archive_entries(root, reserve):
-    """Read current metadata, including pending files, under the original limits."""
-    root = Path(root)
-    count = 0
-    owner = os.getuid()
-    for name in ('forecast-opportunity.json', 'forecast-capture-ready.json', 'forecast-capture-request.json'):
-        checkpoint = root / name
+def _archive_entries(root,reserve,*,include_packed=True):
+    """Walk bounded archive metadata without retaining ordinary path lists."""
+    if type(reserve) is not int or not 0<=reserve<=MAX_OBJECTS:
+        raise ValueError('bounded state archive object reserve required')
+    root=Path(root)
+    count=0
+    owner=os.getuid()
+    for name in OPPORTUNITY_FILES:
+        checkpoint=root/name
         if checkpoint.exists() or checkpoint.is_symlink():
-            raw, _ = _private_file(checkpoint, 4096)
-            count += 1
-            yield checkpoint, len(raw)
-    for name in ('objects', 'weather-originals', 'weather-emissions', 'weather-blobs', 'advice-originals', 'state-emissions'):
-        directory = root / name
+            if count>=MAX_OBJECTS-reserve:
+                raise ValueError('state archive object-count budget exhausted')
+            raw,_=_private_file(checkpoint,4096)
+            count+=1
+            yield checkpoint,len(raw)
+    for name in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals',
+                 'state-emissions','observation-originals'):
+        directory=root/name
         if not directory.exists():
             continue
         _directory(directory)
         with os.scandir(directory) as scan:
-            for index, entry in enumerate(scan):
-                if index >= MAX_DIRECTORY_OBJECTS or count >= MAX_OBJECTS - reserve:
+            for index,entry in enumerate(scan):
+                if index>=MAX_DIRECTORY_OBJECTS or count>=MAX_OBJECTS-reserve:
                     raise ValueError('state archive object-count budget exhausted')
-                info = entry.stat(follow_symlinks=False)
-                if not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_mode & 0o077:
+                info=entry.stat(follow_symlinks=False)
+                if not stat.S_ISREG(info.st_mode) or info.st_uid!=owner or info.st_mode&0o077:
                     raise ValueError('private state archive object required')
-                count += 1
-                yield entry.path, info.st_size
+                count+=1
+                yield Path(entry.path),info.st_size
+    if include_packed:
+        yield from _packed_archive_charges(root,reserve=reserve,ordinary_objects=count)
 
 
-def archive_inventory(root, *, reserve=0):
-    return [(Path(path), size) for path, size in _archive_entries(root, reserve)]
+def _ordinary_archive_inventory(root,*,reserve):
+    return list(_archive_entries(root,reserve,include_packed=False))
 
 
-def archive_size(root, *, reserve=0):
-    """Quota-only callers need the total bytes without retaining every path."""
-    return sum(size for _, size in _archive_entries(root, reserve))
+def archive_inventory(root,*,reserve=0):
+    return list(_archive_entries(root,reserve))
+
+
+def archive_size(root,*,reserve=0):
+    return sum(size for _,size in _archive_entries(root,reserve))
 
 
 def retain_under_lock(path,raw):
@@ -608,7 +743,10 @@ def retain_under_lock(path,raw):
     from .state_publication import _write
     path=Path(path);path.parent.mkdir(mode=0o700,exist_ok=True);_directory(path.parent)
     recover_pending_links(path.parent,maximum=MAX_ORIGINAL)
-    try:old=_private_file(path,MAX_ORIGINAL)[0]
+    try:
+        if _PACKED_ARCHIVE_ACCOUNTING.get() is not None and path.parent.name=='weather-blobs':
+            old=read_weather_blob_for_retention(path.parent.parent,path.stem,MAX_ORIGINAL)
+        else:old=_private_file(path,MAX_ORIGINAL)[0]
     except FileNotFoundError:old=None
     if old is not None:
         if old!=raw:raise ValueError('immutable weather custody already differs')
@@ -630,7 +768,7 @@ def confirm_weather_publication(state,*,store,now,guard,maximum_store_bytes):
     root=Path(store);_directory(root);weather=state['forecast']['weather']
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        acquire_publication_lock(fd,guard=guard);guard()
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);guard()
         current=read_current(root)
         if current!=state:raise ValueError('actual current state readback required for weather emission')
         if not clock(state['published_at'])<=clock(now)<clock(weather['valid_until']):raise ValueError('actual weather confirmation clock required')
@@ -731,29 +869,23 @@ def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
     directory=root/'weather-blobs';directory.mkdir(mode=0o700,exist_ok=True);_directory(directory)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        acquire_publication_lock(fd,guard=check);check()
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
         recover_pending_links(directory,maximum=MAX_ORIGINAL)
         additional=0;new_count=0
         for digest,raw in blobs.items():
             check();target=directory/(digest+'.json')
-            try:old=_private_file(target,MAX_ORIGINAL)[0]
+            try:old=read_weather_blob_for_retention(root,digest,MAX_ORIGINAL)
             except FileNotFoundError:old=None
             if old is None:additional+=len(raw);new_count+=1
             elif old!=raw:raise ValueError('immutable thermal input blob differs')
-        count=0
-        used=0
-        for _,size in _archive_entries(root,new_count):
-            count+=1
-            used+=size
-        if count+new_count>MAX_OBJECTS:
-            raise ValueError('state archive object-count budget exhausted')
-        if used+additional>maximum_store_bytes:
+        if archive_size(root,reserve=new_count)+additional>maximum_store_bytes:
             raise ValueError('state retention budget exhausted; preserve thermal originals')
         refs={}
         for digest,raw in blobs.items():
             check();target=directory/(digest+'.json');retain_under_lock(target,raw);check()
-            signature=_input_blob_signature(target)
-            if (_private_file(target,MAX_ORIGINAL)[0]!=raw or _input_blob_signature(target)!=signature):
+            signature=weather_blob_signature_for_retention(root,digest)
+            if (read_weather_blob_for_retention(root,digest,MAX_ORIGINAL)!=raw or
+                    weather_blob_signature_for_retention(root,digest)!=signature):
                 raise ValueError('thermal input original readback changed')
             refs[digest]=dict(blob_sha256=digest,blob_signature=signature)
         frozen.verify_sources(guard=check)
@@ -764,7 +896,7 @@ def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
         # or receipt is exposed when a partial batch/deadline/source check fails.
         check()
         for digest,ref in refs.items():
-            if _input_blob_signature(directory/(digest+'.json'))!=ref['blob_signature']:
+            if weather_blob_signature_for_retention(root,digest)!=ref['blob_signature']:
                 raise ValueError('thermal retained batch changed during capture')
         from .thermal_inputs import _signature
         for path,original in value['native_sources'].items():
@@ -791,8 +923,7 @@ def read_thermal_inputs(store,reference,*,guard=lambda:None):
     validate_thermal_retention(reference,frozen)
     guard()
     for ref in refs:
-        path=Path(store)/'weather-blobs'/(ref['blob_sha256']+'.json')
-        if _input_blob_signature(path)!=ref['blob_signature']:
+        if retained_blob_signature(store,ref['blob_sha256'])!=ref['blob_signature']:
             raise ValueError('thermal retained batch changed during restore')
     _remember_input(key,frozen)
     return frozen

@@ -9,6 +9,7 @@ from hashlib import sha256
 from household.codec import loads
 
 SCHEMA='earthship-native-common-capture-config/v1'
+PACKED_SCHEMA='earthship-native-common-capture-config/v2'
 CLOCK='*-*-* *:04/5:18 UTC'
 PATHS=('profile_path','weather_config','conditioning_selection','state','view','observation_path','shared_state_store','source_handoff_store')
 
@@ -19,13 +20,26 @@ def read_config(path,pin):
     path=deploy._path(path);raw=deploy._bytes(path,private=True,maximum=8192)
     if sha256(raw).hexdigest()!=_sha(pin):raise ValueError('original common capture configuration differs')
     value=loads(raw)
-    if (set(value)!={'schema',*PATHS,'profile_sha256','maximum_store_bytes','extended_pv'} or value['schema']!=SCHEMA or
+    schema=value.get('schema') if isinstance(value,dict) else None
+    fields={'schema',*PATHS,'profile_sha256','maximum_store_bytes','extended_pv'}
+    if schema==PACKED_SCHEMA:fields.add('packed_archive')
+    if (schema not in (SCHEMA,PACKED_SCHEMA) or set(value)!=fields or
             type(value['maximum_store_bytes']) is not int or not 1<=value['maximum_store_bytes']<=MAX_ARCHIVE_BYTES or
             type(value['extended_pv']) is not bool):raise ValueError('closed bounded common capture configuration required')
     _sha(value['profile_sha256'])
     for key in PATHS:deploy._path(value[key])
     if len({value[k] for k in ('state','view','shared_state_store','source_handoff_store')})!=4:
         raise ValueError('distinct common capture owner outputs required')
+    if schema==PACKED_SCHEMA:
+        archive=value['packed_archive']
+        if (not isinstance(archive,dict) or set(archive)!={'journal','intent_sha256'}
+                or not isinstance(archive['journal'],str) or not Path(archive['journal']).is_absolute()):
+            raise ValueError('explicit pinned packed archive capture selection required')
+        journal=deploy._path(archive['journal'])
+        store=Path(value['shared_state_store'])
+        if journal.is_relative_to(store) or store.is_relative_to(journal):
+            raise ValueError('distinct packed archive capture journal required')
+        _sha(archive['intent_sha256'])
     return value,raw
 
 
@@ -83,6 +97,7 @@ def wait_for_capture_window(*,guard,clock=None,sleep=None,monotonic=None):
 def run(config_path,config_sha256,*,stage,deployment_sha256,cycle_config,forecast_config,code_revision):
     import household_cycle_deploy as deploy
     from household.native_selection_reader import NativeSelectionReader
+    from household.packed_archive_rollover import selected_packed_publication
     from component_household_worker import run as capture
     stage=deploy._path(stage);settings,raw=read_config(config_path,config_sha256)
     deployment=deploy._bytes(stage/'deployment.json',private=True,maximum=262144)
@@ -101,12 +116,17 @@ def run(config_path,config_sha256,*,stage,deployment_sha256,cycle_config,forecas
             if read_selection()!=expected:raise ValueError('effective common capture stage differs')
         if read_selection()!=expected:raise ValueError('effective common capture stage differs')
         wait_for_capture_window(guard=guard)
-        result=capture(state=Path(settings['state']),view=Path(settings['view']),
-            observation_path=Path(settings['observation_path']),profile_path=Path(settings['profile_path']),profile_sha256=settings['profile_sha256'],
-            publish=True,shared_state_store=Path(settings['shared_state_store']),shared_state_revision=code_revision,
-            shared_state_max_bytes=settings['maximum_store_bytes'],shared_weather_config=Path(settings['weather_config']),
-            shared_extended_pv=settings['extended_pv'],source_handoff_store=Path(settings['source_handoff_store']),
-            shared_independent_capture=True,shared_common_capture=True,shared_thermal_weather_selection=Path(settings['conditioning_selection']),guard=guard)
+        packed=settings.get('packed_archive',{})
+        # The worker checks the capture configuration at its normal phase
+        # boundaries. Standby quota scans must not reread it for every file.
+        with selected_packed_publication(settings['shared_state_store'],packed.get('journal'),
+                intent_sha256=packed.get('intent_sha256')):
+            result=capture(state=Path(settings['state']),view=Path(settings['view']),
+                observation_path=Path(settings['observation_path']),profile_path=Path(settings['profile_path']),profile_sha256=settings['profile_sha256'],
+                publish=True,shared_state_store=Path(settings['shared_state_store']),shared_state_revision=code_revision,
+                shared_state_max_bytes=settings['maximum_store_bytes'],shared_weather_config=Path(settings['weather_config']),
+                shared_extended_pv=settings['extended_pv'],source_handoff_store=Path(settings['source_handoff_store']),
+                shared_independent_capture=True,shared_common_capture=True,shared_thermal_weather_selection=Path(settings['conditioning_selection']),guard=guard)
         guard()
         if read_selection()!=expected:raise ValueError('common capture owner changed')
         return result

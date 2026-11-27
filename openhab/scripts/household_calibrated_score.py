@@ -267,7 +267,7 @@ def _run_shared(*,state,view,shared_store,multiday_candidates,clock):
         if connect is None:connect=_connection(str(Path.home()/'.config/hex/energy-power-reader.jdbc'),'energy_power_reader')
         return connect(**kwargs)
     result=shared_schedule(owner_store=state,view=view,shared_store=shared_store,clock_now=clock,guard=guard,
-        reserve=lambda size:capacity(state,size,guard=guard),
+        reserve=lambda size:capacity(state,size,guard=guard,write_buckets=('outcomes',)),
         hour_reader=lambda **kw:capture_hour(connect=connection,clock=clock,remaining=remaining,**kw),
         endpoint_reader=lambda **kw:fetch_endpoint(lambda:connection(remaining=remaining),remaining=remaining,clock=clock,**kw))
     if multiday_candidates:result['multiday_candidates']=_candidate_work(state=state,clock=clock,guard=guard,deadline=deadline,source_reads=result['source_queries'])
@@ -275,9 +275,15 @@ def _run_shared(*,state,view,shared_store,multiday_candidates,clock):
 
 
 def main(argv=None):
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy');p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-performance.json');p.add_argument('--multiday-candidates',action='store_true');p.add_argument('--shared-state-store',type=Path);a=p.parse_args(argv);os.umask(0o077)
+    from household.packed_archive_rollover import add_publication_selection_arguments, selected_packed_read
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy');p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-performance.json');p.add_argument('--multiday-candidates',action='store_true');p.add_argument('--shared-state-store',type=Path)
+    add_publication_selection_arguments(p)
+    a=p.parse_args(argv);os.umask(0o077)
     try:
-        result=run(state=a.state,view=a.view,multiday_candidates=a.multiday_candidates,shared_state_store=a.shared_state_store);save(a.state/'last-score-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()));print(json.dumps(result),flush=True);return 0
+        with selected_packed_read(a.shared_state_store,a.shared_archive_journal,intent_sha256=a.shared_archive_intent_sha256):
+            result=run(state=a.state,view=a.view,multiday_candidates=a.multiday_candidates,shared_state_store=a.shared_state_store)
+        save(a.state/'last-score-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()))
+        print(json.dumps(result),flush=True);return 0
     except Exception as error:
         directory(a.state);save(a.state/'last-score-error.json',dict(at=datetime.now(timezone.utc).isoformat(),reason=type(error).__name__,traceback=traceback.format_exc()[-8192:]));print(json.dumps(dict(status='calibrated_outcomes_unavailable',reason=type(error).__name__,automatic_actuation=False)),flush=True);return 1
 

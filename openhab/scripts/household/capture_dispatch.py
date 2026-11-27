@@ -29,22 +29,27 @@ def dispatch(argv,*,launch=_launch):
     if (any(argv.count(flag)!=1 for flag in required) or '--shared-common-capture' in argv or
             '--shared-common-request-checkpoint' in argv):
         raise ValueError('one explicit separate common numerical dispatch required')
+    if any(arg.split('=',1)[0] in ('--shared-observations','--shared-observation-capture',
+            '--shared-observation-request','--shared-dispatch-observations') for arg in argv):
+        raise ValueError('observation and common forecast dispatch require separate modes')
+    from .packed_archive_rollover import add_publication_selection_arguments, selected_packed_publication
     parser=argparse.ArgumentParser(add_help=False,allow_abbrev=False)
     parser.add_argument('--shared-state-store',type=Path,required=True)
+    add_publication_selection_arguments(parser)
     args,_=parser.parse_known_args(argv)
     deadline=time.monotonic()+10
     def guard():
         if time.monotonic()>=deadline:raise TimeoutError('bounded capture signal claim elapsed')
-    request=claim_capture_ready(store=args.shared_state_store,guard=guard)
+    with selected_packed_publication(args.shared_state_store,args.shared_archive_journal,
+            intent_sha256=args.shared_archive_intent_sha256,guard=guard):
+     request=claim_capture_ready(store=args.shared_state_store,guard=guard)
     if request is None:return dict(status='awaiting_common_dispatch',exit_code=0,automatic_actuation=False)
     worker=Path(__file__).resolve().parents[1]/'component_household_worker.py'
     child=[a for a in argv if a!=FLAG]+['--shared-common-request-checkpoint',request['checkpoint_sha256']]
-    # Preserve the installed writer's resource bounds and role. No
-    # child failure or unknown outcome starts another execution. The shared
-    # launcher may wait up to ten seconds before its first scope start.
-    # The confirmed forecast writer peaked at 301 MiB and exhausted a 256 MiB job.
+    # Reserve 384 MiB for forecast publication, which peaked at 301 MiB. No admission
+    # refusal, child failure or unknown outcome starts another attempt here.
     command=['--production','--minimum-mib','384','--preferred-mib','768','--tasks','24','--seconds','90',
-        '--admission-wait-seconds','10','--',sys.executable,str(worker),*child]
+        '--',sys.executable,str(worker),*child]
     status=launch(command)
     if type(status) is not int:raise ValueError('original launcher terminal status required')
     return dict(status='common_dispatch_attempt_finished',request=request,exit_code=status,

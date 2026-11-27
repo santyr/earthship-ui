@@ -4,7 +4,6 @@ One private operational head references immutable records in the existing blob
 bucket. Every phase retains its predecessor. It grants no source/model authority
 and never replaces the public household-state pointer.
 """
-from .state_storage import acquire_publication_lock
 from .state_storage import MAX_ARCHIVE_BYTES
 from pathlib import Path
 from hashlib import sha256
@@ -18,6 +17,8 @@ HEAD='forecast-opportunity.json'
 READY='forecast-capture-ready.json'
 REQUEST='forecast-capture-request.json'
 SCHEMA='earthship-forecast-opportunity/v1'
+OBSERVATION_SCHEMA='earthship-forecast-opportunity/v2'
+MAX_OBSERVATION_PREDECESSORS=33
 POINTER='earthship-forecast-opportunity-pointer/v1'
 MAX_BYTES=131072
 FIELDS=set('schema checkpoint_id previous_checkpoint phase handoff_id input_retention runtime_manifest recorded_at physical_state_id candidate_state_id candidate_bundle_id numerical_original automatic_actuation'.split())
@@ -25,7 +26,9 @@ FIELDS=set('schema checkpoint_id previous_checkpoint phase handoff_id input_rete
 
 def validate(value):
     try:
-        if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!=SCHEMA or
+        rebased=isinstance(value,dict) and value.get('schema')==OBSERVATION_SCHEMA
+        if (not isinstance(value,dict) or set(value)!=(FIELDS|{'observation_predecessor_ids'} if rebased else FIELDS)
+                or value['schema'] not in (SCHEMA,OBSERVATION_SCHEMA) or
                 len(canonical(value))>MAX_BYTES or value['automatic_actuation'] is not False or
                 value['checkpoint_id']!=identity({k:v for k,v in value.items() if k!='checkpoint_id'}) or
                 value['phase'] not in ('captured','preparing','prepared')):raise ValueError()
@@ -37,6 +40,11 @@ def validate(value):
                 value['phase']!='captured' and value['physical_state_id'] is None or
                 value['phase']=='preparing' and any(value[k] is not None for k in ('candidate_state_id','candidate_bundle_id','numerical_original')) or
                 value['phase']=='prepared' and any(value[k] is None for k in ('candidate_state_id','candidate_bundle_id','numerical_original'))):raise ValueError()
+        if rebased:
+            ids=value['observation_predecessor_ids']
+            if (value['phase']!='prepared' or not isinstance(ids,list) or not 2<=len(ids)<=MAX_OBSERVATION_PREDECESSORS
+                    or any(not isinstance(pin,str) or not DIGEST.fullmatch(pin) for pin in ids)
+                    or len(set(ids))!=len(ids) or ids[-1]!=value['physical_state_id']):raise ValueError()
         if not isinstance(value['runtime_manifest'],dict) or not 1<=len(value['runtime_manifest'])<=4096:raise ValueError()
         for k,v in value['runtime_manifest'].items():
             if not isinstance(k,str) or not isinstance(v,str) or not DIGEST.fullmatch(v):raise ValueError()
@@ -57,8 +65,9 @@ def _blob(value):
 
 def read_checkpoint(store,pin):
     from .weather_blob_storage import _unpack
+    from .weather_originals import read_weather_blob
     if not isinstance(pin,str) or not DIGEST.fullmatch(pin):raise ValueError('checkpoint byte identity required')
-    raw=_private_file(Path(store)/'weather-blobs'/(pin+'.json'),MAX_BYTES)[0];blob=loads(raw)
+    blob=loads(read_weather_blob(store,pin,MAX_BYTES))
     if (set(blob)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()) or
             blob['schema']!='earthship-weather-original-blob/v1' or blob['bytes_sha256']!=pin):raise ValueError('checkpoint storage differs')
     content=_unpack(blob['gzip_base64']);value=loads(content)
@@ -94,7 +103,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
     fd=None
     if not under_lock:
         fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
-        try:acquire_publication_lock(fd,guard=guard)
+        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BaseException:os.close(fd);raise
     temp=root/'weather-blobs'/('.pending-'+secrets.token_hex(16))
     try:
@@ -102,6 +111,7 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
         if not clock(data['captured_at'])<=at<clock(source['captured_at'])+timedelta(seconds=85):raise ValueError('original forecast checkpoint opportunity elapsed or future')
         if phase=='captured' and at>clock(source['issue']):raise ValueError('pre-issue checkpoint completed after issue')
         if read_forecast_inputs(root,reference).content!=frozen.content:raise ValueError('same retained forecast input required')
+        observation_ids=None
         previous=read_head(root);same=previous is not None and previous[1]['handoff_id']==data['handoff']['handoff_id']
         if same:
             prior=previous[1]
@@ -113,7 +123,15 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
                         candidate_state['forecast']['selection_id']!=prior['numerical_original']):raise ValueError('original retained numerical result required')
                 return previous
             if order.index(phase)!=order.index(prior['phase'])+1:raise ValueError('monotonic forecast phase required')
-            if phase=='prepared' and physical_state_id!=prior['physical_state_id']:raise ValueError('original physical predecessor required')
+            if phase=='prepared' and physical_state_id!=prior['physical_state_id']:
+                from .observation_originals import verify_observation_successors
+                from .state_publication import read_current
+                current=read_current(root)
+                if (current is None or current['state_id']!=physical_state_id or candidate_state is None
+                        or candidate_state['previous_state_id']!=physical_state_id):
+                    raise ValueError('current observation predecessor required')
+                observation_ids=list(reversed(verify_observation_successors(root,prior['physical_state_id'],physical_state_id,
+                    guard=guard,return_state_ids=True)))
         elif phase!='captured':raise ValueError('original captured opportunity required')
         elif previous is not None:
             from .weather_originals import read_forecast_inputs
@@ -124,10 +142,12 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
             handoff_id=data['handoff']['handoff_id'],input_retention=reference,runtime_manifest=runtime_manifest,recorded_at=now,
             physical_state_id=physical_state_id,candidate_state_id=None if candidate_state is None else candidate_state['state_id'],
             candidate_bundle_id=None if candidate is None else candidate['bundle_id'],numerical_original=None if candidate is None else candidate['selection_id'],automatic_actuation=False)
+        if observation_ids is not None:value.update(schema=OBSERVATION_SCHEMA,observation_predecessor_ids=observation_ids)
         value['checkpoint_id']=identity(value);validate(value);pin,encoded=_blob(value)
         pointer=dict(schema=POINTER,checkpoint_sha256=pin);pointer['pointer_id']=identity(pointer);head=canonical(pointer)
         path=root/'weather-blobs'/(pin+'.json');path.parent.mkdir(mode=0o700,exist_ok=True);_directory(path.parent)
-        try:old=_private_file(path,MAX_BYTES)[0]
+        from .weather_originals import read_weather_blob_for_retention
+        try:old=read_weather_blob_for_retention(root,pin,MAX_BYTES)
         except FileNotFoundError:old=None
         if old is not None and old!=encoded:raise ValueError('immutable checkpoint differs')
         prior_head=0 if previous is None else len(_private_file(root/HEAD,4096)[0])
@@ -137,8 +157,8 @@ def transition(*,store,phase,frozen,reference,runtime_manifest,clock_now,guard,m
         if shutil.disk_usage(root).free<len(encoded)+len(head)+32*1024**2:raise ValueError('checkpoint disk reserve exhausted')
         guard();retain_under_lock(path,encoded)
         if phase=='captured':
-            from .weather_originals import _input_blob_signature
-            signature=_input_blob_signature(path)
+            from .weather_originals import weather_blob_signature_for_retention
+            signature=weather_blob_signature_for_retention(root,pin)
             if max(signature[-2:])>int(min(clock(clock_now().isoformat()),clock(source['issue'])).timestamp()*1_000_000_000):
                 raise ValueError('checkpoint file born after its retention opportunity')
         _write(temp,head);guard()
@@ -160,7 +180,7 @@ def read_for_input(store,document):
 
 
 def _read_for_input(store,document,*,captured_only=False):
-    from .weather_originals import read_forecast_inputs,_input_blob_signature
+    from .weather_originals import read_forecast_inputs,retained_blob_signature
     current=read_head(store)
     if current is None or current[1]['handoff_id']!=document['handoff_id']:return None
     pin,value=current;frozen=read_forecast_inputs(store,value['input_retention'])
@@ -178,10 +198,16 @@ def _read_for_input(store,document,*,captured_only=False):
             raise ValueError('original forecast checkpoint chain differs')
         order=('captured','preparing','prepared')
         if order.index(prior['phase'])+1!=order.index(cursor['phase']):raise ValueError('original forecast phase order differs')
+        if (prior['phase']=='preparing' and cursor['physical_state_id']!=prior['physical_state_id']):
+            from .observation_originals import verify_observation_successors
+            ids=list(reversed(verify_observation_successors(store,prior['physical_state_id'],cursor['physical_state_id'],return_state_ids=True)))
+            if cursor['schema']!=OBSERVATION_SCHEMA or cursor['observation_predecessor_ids']!=ids:
+                raise ValueError('exact retained observation predecessor chain required')
+        elif cursor['schema']==OBSERVATION_SCHEMA:raise ValueError('original observation predecessor change required')
         cursor=prior;capture_pin=parent
     if cursor['phase']!='captured':raise ValueError('bounded original forecast phase chain required')
     issue=clock(document['sources']['issue'])
-    if clock(cursor['recorded_at'])>issue or max(_input_blob_signature(Path(store)/'weather-blobs'/(capture_pin+'.json'))[-2:])>int(issue.timestamp()*1_000_000_000):
+    if clock(cursor['recorded_at'])>issue or max(retained_blob_signature(store,capture_pin)[-2:])>int(issue.timestamp()*1_000_000_000):
         raise ValueError('original forecast capture checkpoint is not pre-issue')
     return (capture_pin,cursor,frozen) if captured_only else (pin,value,frozen)
 
@@ -199,12 +225,12 @@ def read_capture_checkpoint(store,pin):
 
 
 def _captured_value(store,pin,value):
-    from .weather_originals import read_forecast_inputs,_input_blob_signature
+    from .weather_originals import read_forecast_inputs,retained_blob_signature
     frozen=read_forecast_inputs(store,value['input_retention'])
     document=frozen.to_dict()['handoff'];issue=clock(document['sources']['issue'])
     if (value['phase']!='captured' or value['handoff_id']!=document['handoff_id'] or
             not clock(frozen.to_dict()['captured_at'])<=clock(value['recorded_at'])<=issue or
-            max(_input_blob_signature(Path(store)/'weather-blobs'/(pin+'.json'))[-2:])>int(issue.timestamp()*1_000_000_000)):
+            max(retained_blob_signature(store,pin)[-2:])>int(issue.timestamp()*1_000_000_000)):
         raise ValueError('original preissue captured dispatch required')
     return pin,value,frozen
 
@@ -272,7 +298,7 @@ def mark_capture_ready(*,store,document,clock_now,guard,maximum_store_bytes):
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     temp=root/('.pending-'+secrets.token_hex(16))
     try:
-        acquire_publication_lock(fd,guard=check);check()
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
         captured=_read_for_input(root,document,captured_only=True)
         if captured is None:raise ValueError('complete captured opportunity required for dispatch')
         pin,_,_=captured;previous=read_capture_ready(root)
@@ -307,7 +333,7 @@ def acknowledge_capture_ready(*,store,checkpoint_sha256,guard):
     root=Path(store);_directory(root)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        acquire_publication_lock(fd,guard=guard);guard()
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);guard()
         ready=_read_pointer(root,READY)
         if ready is None:return dict(status='already_acknowledged')
         if ready[0]!=checkpoint_sha256:return dict(status='newer_capture_preserved')

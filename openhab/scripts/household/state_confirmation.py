@@ -4,7 +4,6 @@ The original candidate object is insufficient publication evidence. Only a
 matching actual current pointer may create this immutable confirmation. Reads of
 archived confirmations do not require that historical root to remain selected.
 """
-from .state_storage import acquire_publication_lock
 from .state_storage import MAX_ARCHIVE_BYTES
 from pathlib import Path
 from hashlib import sha256
@@ -69,7 +68,7 @@ def confirm_committed_state(store,state,*,clock_now,guard,maximum_store_bytes=16
     try:
         if not under_lock:
             fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
-            acquire_publication_lock(fd,guard=guard)
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         guard()
         if read_current(root)!=state:raise ValueError('same actual current root required for confirmation')
         archived=read_private_file(root/'objects'/(state['state_id']+'.json'),MAX_STATE_BYTES)
