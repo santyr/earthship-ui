@@ -13,6 +13,8 @@ from weather_learning.production_queue import ProductionQueue
 from weather_learning.marginal_outcomes import captured_observations,observation_key
 from household_job_budget import AdmissionDeferred
 
+MAX_RECOVERY_ARCHIVE_RECEIPTS=32768
+
 
 class SharedWeatherQueue(ProductionQueue):
     def __init__(self,state,shared_store,*,db_path=None):
@@ -105,7 +107,10 @@ class SharedWeatherQueue(ProductionQueue):
             raise ValueError('bounded discovery time required')
         deadline=None if seconds is None else time.monotonic()+seconds
         root=self.shared_store/'weather-emissions'
-        paths=sorted(p for p in entries(root) if p.suffix=='.json' and DIGEST.fullmatch(p.stem)) if root.exists() else []
+        # Cover the projected four-week confirmation population while keeping
+        # discovery separate from the larger publisher inventory allowance.
+        paths=sorted(p for p in entries(root,maximum=MAX_RECOVERY_ARCHIVE_RECEIPTS)
+                     if p.suffix=='.json' and DIGEST.fullmatch(p.stem)) if root.exists() else []
         guard()
         with self.connect() as db:
             row=db.execute('SELECT after_name FROM shared_weather_recovery WHERE id=1').fetchone()

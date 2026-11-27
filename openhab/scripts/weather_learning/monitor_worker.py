@@ -138,14 +138,19 @@ def deadline_connection(factory,*,deadline,clock=time.monotonic):
 
 
 def main(argv=None):
+    from household.packed_archive_rollover import (
+        add_publication_selection_arguments, packed_selection_requested, selected_packed_read,
+    )
     parser=_parser('Score retained WeatherNext issues against qualified local measurements')
     parser.add_argument('--temperature-db-config',required=True)
     parser.add_argument('--observation-cutover',required=True)
     parser.add_argument('--rain-resolution-source',type=Path)
     parser.add_argument('--apply',action='store_true')
     parser.add_argument('--shared-weather-store',type=Path)
+    add_publication_selection_arguments(parser)
     args=parser.parse_args(argv)
     try:
+        packed_selection_requested(args.shared_weather_store,args.shared_archive_journal,args.shared_archive_intent_sha256)
         from hourly_temperature_runtime import read_db_config
         from weather_temperature_history import fetch_temperature_grid_v2
         from weather_radiation_history import fetch_radiation_window
@@ -240,7 +245,10 @@ def main(argv=None):
             except (TimeoutError,MemoryError):raise
             except Exception:
                 def rain_interval_reader(**_kwargs):raise ValueError('optional rain resolution source unavailable')
-        with collector_lock(state.root/'monitor.lock'):
+        with collector_lock(state.root/'monitor.lock'), selected_packed_read(
+            args.shared_weather_store,args.shared_archive_journal,
+            intent_sha256=args.shared_archive_intent_sha256,guard=guard,
+        ):
             report=monitor_once(archive,state,now=datetime.now(timezone.utc),site=site,sensor_epoch=epoch,code_revision=args.code_revision,
                 observation_policy_sha256=policy_sha256,read_temperature=temperatures,read_solar=solar,read_rain=rainfall,apply=args.apply,guard=guard,read_corrections=corrections,read_capabilities=capability_reader,read_refresh=refresh_reader,read_marginals=marginal_reader,read_rain_intervals=rain_interval_reader,read_production=production_reader)
         print(json.dumps(dict(status='weather_performance_refreshed' if args.apply else 'weather_performance_prepared',
