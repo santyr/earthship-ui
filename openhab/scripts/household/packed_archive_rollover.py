@@ -45,9 +45,46 @@ def _handoff_lock(store,lease=None):
     return [info.st_dev,info.st_ino]
 
 
-def _bucket(path, guard, *, visit=None):
+def _require_member(name, *, expected_device, expected_owner, device, mode, owner, links, size):
+    if not name.endswith('.json') or not DIGEST.fullmatch(name[:-5]):
+        raise ValueError('unsettled or unknown weather bucket member')
+    if (device != expected_device or mode != (stat.S_IFREG | 0o600)
+            or owner != expected_owner or links != 1 or not 0 < size <= MAX_FILE):
+        raise ValueError('bounded private weather bucket original required')
+
+
+def _standby_charge(path, guard, visit):
     directory = list(_directory(path))
     before = signature(path)
+    owner = os.getuid()
+    entries = []
+    size = 0
+    with os.scandir(path) as scan:
+        for entry in scan:
+            guard()
+            if len(entries) >= MAX_DIRECTORY_OBJECTS:
+                raise ValueError('bounded weather rollover bucket required')
+            member = entry.stat(follow_symlinks=False)
+            _require_member(entry.name, expected_device=directory[0], expected_owner=owner,
+                            device=member.st_dev, mode=member.st_mode, owner=member.st_uid,
+                            links=member.st_nlink, size=member.st_size)
+            entries.append((entry.name, member.st_size))
+            size += member.st_size
+    if visit is not None:
+        for name, length in sorted(entries):
+            guard()
+            visit(path / name, length)
+    if signature(path) != before or list(_directory(path)) != directory:
+        raise ValueError('weather rollover bucket moved during inventory')
+    return dict(directory=directory, objects=len(entries), bytes=size, members_sha256=None)
+
+
+def _bucket(path, guard, *, visit=None, include_member_digest=True):
+    if not include_member_digest:
+        return _standby_charge(path, guard, visit)
+    directory = list(_directory(path))
+    before = signature(path)
+    owner = os.getuid()
     names = []
     with os.scandir(path) as entries:
         for entry in entries:
@@ -59,12 +96,9 @@ def _bucket(path, guard, *, visit=None):
     size = 0
     for name in sorted(names):
         guard()
-        if not name.endswith('.json') or not DIGEST.fullmatch(name[:-5]):
-            raise ValueError('unsettled or unknown weather bucket member')
         item = signature(path/name)
-        if (item[0] != directory[0] or item[2] != (stat.S_IFREG | 0o600) or
-                item[3] != os.getuid() or item[4] != 1 or not 0 < item[5] <= MAX_FILE):
-            raise ValueError('bounded private weather bucket original required')
+        _require_member(name, expected_device=directory[0], expected_owner=owner,
+                        device=item[0], mode=item[2], owner=item[3], links=item[4], size=item[5])
         digest.update(canonical([name,item]))
         size += item[5]
         if visit is not None:

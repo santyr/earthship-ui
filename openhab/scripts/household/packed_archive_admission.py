@@ -13,7 +13,8 @@ from .weather_originals import _archive_entries
 def packed_archive_files(store,index,*,guard):
     """Read charged standby and pack files on the archive filesystem."""
     standby = []
-    retained = _bucket(store/BUCKETS[1],guard,visit=lambda path,size:standby.append((path,size)))
+    retained = _bucket(store/BUCKETS[1], guard, include_member_digest=False,
+                       visit=lambda path, size: standby.append((path, size)))
     packed = index.storage_inventory(store,guard=guard)
     device = store.stat().st_dev
     if retained['directory'][0] != device or any(
