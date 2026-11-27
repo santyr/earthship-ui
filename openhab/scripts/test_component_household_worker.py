@@ -578,3 +578,37 @@ def test_optional_multiday_retention_follows_committed_state_without_selection(c
  assert result['shared_state']['multiday_candidate']['status']==('unavailable' if failure else 'retained')
  assert result['shared_state']['multiday_candidate']['operationally_selected'] is False
  assert len(calls)==1 and read_current(target)['state_id']==result['shared_state']['state_id']
+
+
+@pytest.mark.parametrize(('options','phase','status'),[
+ (['--shared-observation-capture'],'observation-capture','observation_inputs_captured'),
+ (['--shared-observation-request','c'*64],'observation-delivery','observation_published'),
+])
+def test_observation_receipts_preserve_forecast_and_other_phase(cycle,monkeypatch,capsys,options,phase,status):
+ worker,args,_=cycle
+ state=args['state']
+ unaffected={state/'last-result.json':b'original forecast result',
+     state/'last-error.json':b'original forecast error',
+     state/'last-observation-capture-result.json':b'original capture',
+     state/'last-observation-delivery-result.json':b'original delivery'}
+ result_path=state/f'last-{phase}-result.json'
+ unaffected.pop(result_path)
+ for path,contents in unaffected.items():
+  path.write_bytes(contents)
+  path.chmod(0o600)
+ outcome=dict(status=status,production_states_written=phase=='observation-delivery',
+     models_executed=False,forecast_reissued=False,automatic_actuation=False)
+ monkeypatch.setattr(worker,'run',lambda **kwargs:outcome)
+ command=['--state',str(state),'--profile',str(args['profile_path']),
+     '--profile-sha256',args['profile_sha256'],'--publish','--shared-observations',*options]
+ assert worker.main(command)==0
+ assert json.loads(capsys.readouterr().out)==outcome
+ saved=result_path.read_bytes()
+ assert json.loads(saved)['status']==status
+ def fail(**kwargs):raise ValueError('isolated observation failure')
+ monkeypatch.setattr(worker,'run',fail)
+ assert worker.main(command)==1
+ assert json.loads(capsys.readouterr().out)['status']=='component_household_withheld'
+ assert json.loads((state/f'last-{phase}-error.json').read_bytes())['reason']=='ValueError'
+ assert result_path.read_bytes()==saved
+ assert {path:path.read_bytes() for path in unaffected}==unaffected

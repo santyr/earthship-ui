@@ -48,3 +48,14 @@ def installation_dispatch_validation(guard):
     try:yield final_check
     finally:
         frame['roots'].clear();_frame.reset(token)
+
+
+@contextmanager
+def readback_dispatch_validation(guard):
+    """Share immutable history checks within one observation schedule readback."""
+    if _frame.get() is not None:
+        yield
+        return
+    with installation_dispatch_validation(guard) as final_check:
+        yield
+        final_check()
