@@ -12,6 +12,33 @@ from openhab_runtime_io import ReadBudget
 
 
 class ProductionWorkerTests(unittest.TestCase):
+    def test_packed_resource_poll_expires_and_propagates_guard_failure(self):
+        from weather_learning.production_worker import _packed_resource_poll
+
+        calls=[]
+        now=0.0
+
+        def guard():
+            calls.append(now)
+            if len(calls)==3:
+                raise ValueError('resource guard refused')
+
+        poll=_packed_resource_poll(guard,clock=lambda:now)
+        poll()
+        now=0.005
+        poll()
+        now=0.011
+        poll()
+        now=0.02
+        poll()
+        self.assertEqual(calls,[0.0,0.011])
+        now=0.023
+        with self.assertRaisesRegex(ValueError,'resource guard refused'):
+            poll()
+        poll()
+        self.assertEqual(calls,[0.0,0.011,0.023,0.023])
+
+
     def setUp(self):
         self.assertIsNotNone(importlib.util.find_spec('weather_learning.production_worker'),
                              'planned operational publisher caller is absent')

@@ -10,6 +10,7 @@ from functools import partial
 from hashlib import sha256
 import json,os,re,stat,subprocess
 from pathlib import Path
+from time import monotonic
 from urllib.error import URLError
 from astro_forecast_context import ITEM as ASTRO_ITEM
 from .archive import Archive
@@ -240,13 +241,30 @@ class Admission:
         return True
 
 
+def _packed_resource_poll(check, *, clock=monotonic):
+    """Reuse a successful resource sample for at most 10 ms during archive scans."""
+    sampled_until=None
+
+    def poll():
+        nonlocal sampled_until
+        now=clock()
+        if sampled_until is None or now>=sampled_until:
+            check()
+            sampled_until=clock()+0.01
+
+    return poll
+
+
+
 def run_worker(config_path,*,publish=False,guard=None,unit_reader=incumbent_units,
         transport=None,clock=lambda:datetime.now(timezone.utc),near_term_config_path=None,temperature_reader=None,
         shared_archive_journal=None,shared_archive_intent_sha256=None):
     if type(publish) is not bool:raise ValueError('explicit publication mode required')
+    archive_guard=guard
     if guard is None:
         from household_cycle_resources import publication_resource_preflight
         guard=publication_resource_preflight
+        archive_guard=_packed_resource_poll(guard)
     admission=Admission(config_path,guard=guard,unit_reader=unit_reader,clock=clock)
     settings=admission.settings
     if admission.selected and near_term_config_path is not None:
@@ -271,7 +289,7 @@ def run_worker(config_path,*,publish=False,guard=None,unit_reader=incumbent_unit
                 raise ValueError('reviewed shared production issue writer required')
             from household.packed_archive_rollover import selected_packed_publication
             archive_access=partial(selected_packed_publication,selection.issue_store,
-                shared_archive_journal,intent_sha256=shared_archive_intent_sha256,guard=guard)
+                shared_archive_journal,intent_sha256=shared_archive_intent_sha256,guard=archive_guard)
         regional=_json(transport._request('/services/org.openhab.i18n/config',before_request=admission.verify))
         site=Site.from_openhab_config(regional)
         if site.__dict__!=admission.release['site']:raise ValueError('reviewed site differs from authoritative OpenHAB configuration')
