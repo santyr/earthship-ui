@@ -73,12 +73,12 @@ def _archive_capture_settings(common_capture):
     return None
 
 
-def _verify_archive_arguments(command,settings,owner):
+def _verify_archive_arguments(command,settings,owner,*,store_flag='--shared-state-store'):
     import re
     packed=settings.get('packed_archive')
     options={'--shared-archive-journal':[],'--shared-archive-intent-sha256':[]}
     if packed is not None:
-        options={'--shared-state-store':[settings['shared_state_store']],
+        options={store_flag:[settings['shared_state_store']],
                  '--shared-archive-journal':[packed['journal']],
                  '--shared-archive-intent-sha256':[packed['intent_sha256']]}
     if not isinstance(command,str):
@@ -94,9 +94,13 @@ def verify_independent_score_archives(*,common_capture,read_unit):
     """Require the independent score commands to select the same packed generation."""
     settings=_archive_capture_settings(common_capture)
     if settings is not None and 'packed_archive' in settings:
-        for name in ('household-calibrated-score.service','daily-pv-score.service'):
+        for name,store_flag in (
+            ('household-calibrated-score.service','--shared-state-store'),
+            ('daily-pv-score.service','--shared-state-store'),
+            ('weathernext-evaluate.service','--shared-weather-store'),
+        ):
             command=read_unit(Path(name)).get('ExecStart')
-            _verify_archive_arguments(command,settings,name)
+            _verify_archive_arguments(command,settings,name,store_flag=store_flag)
 
 
 def verify_intake_selection(previous,selected,old_config_raw,new_config_raw,*,old_cycle,new_cycle,transition):
