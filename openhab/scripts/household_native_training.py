@@ -109,9 +109,10 @@ def build_deployment_candidate(*, originals, runtime, previous, created_at, guar
 def retained_model_admission(candidate, *, selections, guard):
     """Reuse the earliest externally pinned admission of this exact model."""
     from household_cycle_deploy import verify_stage
+    from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
     from native_model_serving_receipt import load_serving_selection, read_serving_model
-    # A complete retained dispatch has up to63 stages, plus the current one.
-    if not isinstance(selections,(list,tuple)) or not 1<=len(selections)<=64:
+    # Admission may compare the installed stage as well as its full dispatch.
+    if not isinstance(selections,(list,tuple)) or not 1<=len(selections)<=MAX_HISTORICAL_SCORE_SELECTIONS+1:
         raise ValueError('bounded retained admission selections required')
     best=None;seen=set()
     for reference in selections:
