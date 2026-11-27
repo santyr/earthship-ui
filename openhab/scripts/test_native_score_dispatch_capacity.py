@@ -55,7 +55,7 @@ def test_dispatch_retains_a_finite_inventory_bound(tmp_path,monkeypatch):
     from test_native_serving_dispatch_package import fixture
     writer,legacy,pin,config,output=fixture(tmp_path,monkeypatch)
     with pytest.raises(ValueError,match='bounded explicit historical'):
-        writer(historical_selections=({},)*64,output=output,guard=lambda:None)
+        writer(historical_selections=({},)*65,output=output,guard=lambda:None)
     assert not output.exists()
 
 
