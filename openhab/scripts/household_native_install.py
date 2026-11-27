@@ -56,16 +56,16 @@ def _undo(changes):
     return pending
 
 
-def _install_files(output,*,guard,_undo_log=None,_dispatch_final_check=None):
+def _install_files(output,*,guard,_undo_log=None,_dispatch_final_check=None,_commit_guard=None):
     # A coordinated reload owns the wider scope and checks it again at commit.
     if _dispatch_final_check is not None:
-        return _install_files_transaction(output,guard=guard,_undo_log=_undo_log,final_check=_dispatch_final_check)
+        return _install_files_transaction(output,guard=guard,_undo_log=_undo_log,final_check=_dispatch_final_check,commit_guard=_commit_guard)
     from household_dispatch_validation import installation_dispatch_validation
     with installation_dispatch_validation(guard) as final_check:
-        return _install_files_transaction(output,guard=guard,_undo_log=_undo_log,final_check=final_check)
+        return _install_files_transaction(output,guard=guard,_undo_log=_undo_log,final_check=final_check,commit_guard=_commit_guard)
 
 
-def _install_files_transaction(output,*,guard,_undo_log,final_check):
+def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard):
     """Apply reconciled family files; admission belongs to the caller."""
     if not callable(guard):raise ValueError('installation epoch guard required')
     if _undo_log is not None and (type(_undo_log) is not list or _undo_log):raise ValueError('empty private undo log required')
@@ -107,6 +107,8 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check):
             if role.endswith('override'):continue # These are intentional owned replacements.
             if sha256(deploy._bytes(ref['path'])).hexdigest()!=ref['sha256']:
                 raise ValueError('installation base unit or timer changed')
+        if commit_guard is not None:
+            commit_guard()
     try:
         unchanged()
         roles=('forecast','score','score_timer','preparer_service','preparer_timer',
@@ -352,12 +354,16 @@ def _reload_handoff_transaction(output,*,guard,_activate_preparer,_reservation,f
     timer_context=nullcontext({'safe':True}) if _reservation is not None else _quiesce_timers(root,guard=checked,include_preparer=upgrade)
     with timer_context as restoration:
         try:
-            result=_install_files(output,guard=checked,_undo_log=changes,_dispatch_final_check=final_check);installed=True
+            # The read-only inventory uses the caller's lock and deadline guard.
+            # Recheck the effective reservation immediately at the write boundary.
+            result = _install_files(output, guard=guard, _undo_log=changes,
+                                    _dispatch_final_check=final_check, _commit_guard=checked)
+            installed = True
             checked();deploy._systemctl('daemon-reload');checked()
-            effective=_verify_effective_family(family,guard=checked)
+            effective=_verify_effective_family(family,guard=guard)
             if record['schema']=='earthship-native-thermal-handoff/v5':
                 effective=dict(effective,observation_schedule=_verify_effective_observation_schedule(
-                    record['observation_schedules']['selected'],family,root,guard=checked))
+                    record['observation_schedules']['selected'],family,root,guard=guard))
             checked()
             if _activate_preparer and not upgrade:
                 preparer_lease=_enable_preparer(root,guard=checked)

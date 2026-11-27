@@ -51,3 +51,31 @@ def test_history_custody_keeps_original_proof_pin_when_returned_record_changes(t
     record['history_proof']['sha256']=sha256(proof.read_bytes()).hexdigest()
     with pytest.raises(ValueError,match='history proof changed'):
         check()
+
+
+@pytest.mark.parametrize("refuse_at", [1, 2])
+def test_commit_guard_runs_after_verification_and_undoes_on_refusal(tmp_path, monkeypatch, refuse_at):
+    install, history, handoff, kwargs, binding, before = case(tmp_path, monkeypatch)
+    original = history.revalidate
+    read_passes = []
+    commit_attempts = []
+
+    def verify(*args, **kwargs):
+        result = original(*args, **kwargs)
+        read_passes.append(result)
+        return result
+
+    def refuse_commit():
+        commit_attempts.append(1)
+        assert len(read_passes) == 1
+        pristine = all((p.read_bytes() if p.exists() else None) == raw for p, raw in before.items())
+        assert pristine == (len(commit_attempts) == 1)
+        if len(commit_attempts) == refuse_at:
+            raise ValueError("effective reservation changed at commit")
+
+    monkeypatch.setattr(history, "revalidate", verify)
+    with pytest.raises(ValueError, match="effective reservation changed at commit"):
+        install._install_files(kwargs["output"], guard=lambda: None, _commit_guard=refuse_commit)
+
+    assert len(commit_attempts) == refuse_at
+    assert all((p.read_bytes() if p.exists() else None) == raw for p, raw in before.items())

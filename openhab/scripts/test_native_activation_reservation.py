@@ -578,3 +578,46 @@ def test_admitted_launch_callback_precedes_durable_dispatch_marker_and_manager_s
     reservation = life.Reservation(state, tmp_path/'run', previous, guard=lambda:None, before_launch=charge_attempt)
     assert life.read(reservation.status)['phase'] == 'reserved'
     assert trace == ['charge', 'dispatch']
+
+
+def test_parent_release_preserves_attached_child_handoff(tmp_path):
+    import household_native_lifecycle as life
+
+    parent = life.Reservation.__new__(life.Reservation)
+    parent.request = tmp_path / "request.json"
+    parent.status = tmp_path / "status.json"
+    parent.data = {
+        "nonce": "a" * 32,
+        "manage_observations": True,
+        "phase": "reserve",
+        "family": None,
+        "handoff_deadline": None,
+        "observation_schedule": None,
+    }
+    child = dict(parent.data, phase="handoff", family="/native/new/family",
+                 handoff_deadline=time.monotonic() + 15,
+                 observation_schedule={"path": "/native/new/observation-schedule.json", "sha256": "b" * 64})
+    life.save(parent.request, child)
+    life.save(parent.status, {"phase": "restored"})
+
+    parent.close()
+
+    assert life.read(parent.request) == dict(child, phase="release")
+    assert parent.data == dict(child, phase="release")
+
+
+def test_parent_release_refuses_changed_request_owner(tmp_path):
+    import household_native_lifecycle as life
+
+    parent = life.Reservation.__new__(life.Reservation)
+    parent.request = tmp_path / "request.json"
+    parent.status = tmp_path / "status.json"
+    parent.data = {"nonce": "a" * 32, "phase": "reserve"}
+    foreign = dict(parent.data, nonce="b" * 32)
+    life.save(parent.request, foreign)
+    life.save(parent.status, {"phase": "restored"})
+
+    with pytest.raises(ValueError, match="reservation owner record changed"):
+        parent.close()
+
+    assert life.read(parent.request) == foreign
