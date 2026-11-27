@@ -487,8 +487,9 @@ def main(argv=None):
     except (OSError,ValueError):
      result={**result,'shared_archive_health':{'status':'inspection_unavailable','sample_available':False,'automatic_actuation':False}}
   try:
-   checkpoint=dict(result,checked_at=datetime.now(timezone.utc).isoformat())
-   if len(canonical(checkpoint))>MAX_RESULT_BYTES:raise ValueError('bounded worker result required')
+   from household.state_monitoring import worker_result_checkpoint
+   checkpoint=worker_result_checkpoint(result,checked_at=datetime.now(timezone.utc).isoformat(),
+    maximum_bytes=MAX_RESULT_BYTES)
    save(a.state/'last-result.json',checkpoint)
   except Exception as error:
    result=dict(result,status='PUBLISHED' if result.get('production_states_written') is True else result['status'],
