@@ -47,7 +47,7 @@ def read_issue(state,pin,*,blob_sources=None):
     digest(pin);body=_read(state.root/'production-issues'/(pin+'.json'),16*1024**2)
     if body.get('schema')=='earthship-production-issue-shared-capsule/v1':
         from household.weather_blob_storage import decode_production_issue
-        from household_observation import _private_file
+        from household.weather_originals import read_weather_blob
         from pathlib import Path
         store=getattr(state,'production_issue_blob_store',None)
         if store is None:
@@ -57,7 +57,7 @@ def read_issue(state,pin,*,blob_sources=None):
             raise ValueError('resolved production issue blob store required')
         def read_blob(key):
             path=directory/(digest(key)+'.json')
-            raw=_private_file(path,16*1024**2)[0]
+            raw=read_weather_blob(store,key,16*1024**2)
             if blob_sources is not None:
                 ref=dict(path=str(path),maximum=16*1024**2,source=False,sha256=sha256(raw).hexdigest())
                 if blob_sources.setdefault(key,ref)!=ref:raise ValueError('production issue source changed during read')

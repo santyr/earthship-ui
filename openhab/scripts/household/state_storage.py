@@ -15,7 +15,8 @@ MAX_ARCHIVE_OBJECTS=196608
 MAX_DIRECTORY_OBJECTS=114688
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
-MAX_ARCHIVE_BYTES=48*1024**3
+MAX_ARCHIVE_BYTES=120259084288
+DISK_RESERVE=32*1024**2
 
 
 OPPORTUNITY_FILES=('forecast-opportunity.json','forecast-capture-ready.json','forecast-capture-request.json',
@@ -125,3 +126,23 @@ def recover_pending_links(directory,*,maximum):
         fd=os.open(directory,os.O_RDONLY|os.O_DIRECTORY)
         try:os.fsync(fd)
         finally:os.close(fd)
+
+
+def signature(path):
+    s=path.lstat()
+    return [s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_nlink,s.st_size,s.st_mtime_ns,s.st_ctime_ns]
+
+
+def _write_new(path,raw):
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,'wb') as stream:
+        stream.write(raw);stream.flush();os.fdatasync(stream.fileno())
+        _discard_private_cache(stream.fileno())
+
+
+def _discard_private_cache(fd):
+    # Only newly copied audit files reach this helper. Clean copied pages need
+    # not occupy the shared job's budget after their byte checks; original
+    # production files and all original custody/signature checks are untouched.
+    if hasattr(os,'posix_fadvise'):
+        os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED)

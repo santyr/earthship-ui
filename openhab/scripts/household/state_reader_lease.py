@@ -13,10 +13,10 @@ from household_observation import _directory as require_private_directory
 
 
 @contextmanager
-def _publication_lock(store, *, operation, guard):
+def _publication_lock(store, *, operation, guard, lock_name='publication.lock'):
     root = Path(store)
     directory = require_private_directory(root)
-    path = root/'publication.lock'
+    path = root/lock_name
     guard()
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     try:
@@ -48,3 +48,10 @@ def publication_reader(store, *, guard=lambda: None):
 def publication_exclusive(store, *, guard=lambda: None):
     """Exclude participating readers and the existing publisher; no deletion."""
     return _publication_lock(store, operation=fcntl.LOCK_EX, guard=guard)
+
+
+PACKED_HANDOFF_LOCK = 'packed-handoff.lock'
+
+
+def packed_handoff_reader(store, *, guard=lambda: None):
+    return _publication_lock(store, operation=fcntl.LOCK_SH, guard=guard, lock_name=PACKED_HANDOFF_LOCK)

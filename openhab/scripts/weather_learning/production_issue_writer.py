@@ -6,10 +6,10 @@ import shutil
 from household.codec import loads
 from household.state_reader_lease import publication_exclusive
 from household.state_storage import (
-    MAX_ARCHIVE_BYTES, read_private_file, recover_pending_links, require_private_directory,
+    MAX_ARCHIVE_BYTES, recover_pending_links, require_private_directory,
 )
 from household.weather_blob_storage import MAX_BYTES, encode_production_issue
-from household.weather_originals import archive_size, retain_under_lock
+from household.weather_originals import archive_size, read_weather_blob_for_retention, retain_under_lock
 
 
 def _sync(directory):
@@ -49,7 +49,7 @@ def retain(state, body, *, maximum_store_bytes, guard):
 
         def read_blob(key):
             check()
-            return read_private_file(directory / (key + '.json'), MAX_BYTES)[0]
+            return read_weather_blob_for_retention(shared, key, MAX_BYTES)
 
         descriptor, missing = encode_production_issue(body, read_existing_blob=read_blob)
         additional = sum(map(len, missing.values()))

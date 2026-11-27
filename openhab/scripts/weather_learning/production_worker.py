@@ -4,7 +4,9 @@ A private, externally reviewed release decision pins original gate reports.
 Successful parsing authenticates that decision's bytes, not scientific skill.
 The default operation checks admission and REST ownership without publishing.
 """
+from contextlib import nullcontext
 from datetime import datetime,timedelta,timezone
+from functools import partial
 from hashlib import sha256
 import json,os,re,stat,subprocess
 from pathlib import Path
@@ -48,6 +50,9 @@ SOURCE_FILES=tuple(sorted(set(SOURCE_FILES)|set(NUMERICAL_FILES)|{
         'probabilistic_evaluation','marginal_outcomes','probabilistic_issue','wind_history','correction_monitor','solar_shadow')}|{
     'openhab/scripts/weather_learning/production_issue_writer.py','openhab/scripts/household/weather_blob_storage.py',
     'openhab/scripts/household/state_reader_lease.py','openhab/scripts/household/state_storage.py',
+    'openhab/scripts/household/packed_archive_admission.py','openhab/scripts/household/packed_archive_rollover.py',
+    'openhab/scripts/household/state_archive_exclusion.py',
+    'openhab/scripts/household/weather_blob_pack.py',
     'openhab/scripts/household/weather_originals.py','openhab/scripts/household/state_publication.py',
     'openhab/scripts/household/codec.py','openhab/scripts/household/state_fields.py','openhab/scripts/household_observation.py',
     'openhab/scripts/production_model_train.py','docs/operations/weathernext3-capabilities/deployment-policy.json',
@@ -236,7 +241,8 @@ class Admission:
 
 
 def run_worker(config_path,*,publish=False,guard=None,unit_reader=incumbent_units,
-        transport=None,clock=lambda:datetime.now(timezone.utc),near_term_config_path=None,temperature_reader=None):
+        transport=None,clock=lambda:datetime.now(timezone.utc),near_term_config_path=None,temperature_reader=None,
+        shared_archive_journal=None,shared_archive_intent_sha256=None):
     if type(publish) is not bool:raise ValueError('explicit publication mode required')
     if guard is None:
         from household_cycle_resources import publication_resource_preflight
@@ -252,16 +258,26 @@ def run_worker(config_path,*,publish=False,guard=None,unit_reader=incumbent_unit
         raise ValueError('exact configured state-only transport required')
     archive=Archive.open_readonly(_path(settings['archive']));astro_source=None
     near_runtime=None;near_profile_status='NOT_REQUESTED';selection=None
+    archive_access=nullcontext
+    if (shared_archive_journal is None)!=(shared_archive_intent_sha256 is None):
+        raise ValueError('paired production weather archive selection required')
     with SharedScoreLock(settings['shared_lock']):
         if admission.selected:
             from .production_selection import from_profile
             selection=from_profile(settings['selected_profile_path'],expected_sha256=settings['selected_profile_sha256'],archive=archive,
                 site=Site(**admission.release['site']),clock=clock,guard=guard)
+        if shared_archive_journal is not None:
+            if selection is None or selection.issue_store is None or selection.issue_budget is None:
+                raise ValueError('reviewed shared production issue writer required')
+            from household.packed_archive_rollover import selected_packed_publication
+            archive_access=partial(selected_packed_publication,selection.issue_store,
+                shared_archive_journal,intent_sha256=shared_archive_intent_sha256,guard=guard)
         regional=_json(transport._request('/services/org.openhab.i18n/config',before_request=admission.verify))
         site=Site.from_openhab_config(regional)
         if site.__dict__!=admission.release['site']:raise ValueError('reviewed site differs from authoritative OpenHAB configuration')
         if not publish:
-            ownership=transport.preflight(before_request=admission.verify)
+            with archive_access():
+                ownership=transport.preflight(before_request=admission.verify)
             result=dict(status='PREFLIGHT_PASSED',admission_sha256=admission.admission_sha256,
                 ownership_sha256=ownership,production_writes=False,release_authorized=False,automatic_actuation=False)
             if selection is not None:result['selected_profile_sha256']=selection.profile_sha256
@@ -291,9 +307,10 @@ def run_worker(config_path,*,publish=False,guard=None,unit_reader=incumbent_unit
             except Exception:near_profile_status='UNAVAILABLE'
     optional={} if near_runtime is None else dict(near_term_preparer=near_runtime.prepare,refresh_retainer=near_runtime.retain)
     if selection is not None:optional.update(production_preparer=selection.prepare,production_retainer=selection.retain,production_guard=selection.verify)
-    result=run_publication(archive=archive,site=site,evidence_directory=settings['evidence_directory'],
-        shared_lock=settings['shared_lock'],code_revision=settings['code_revision'],transport=transport,
-        authorize=admission.verify,guard=guard,clock=clock,astro_source=astro_source,admission_sha256=admission.admission_sha256,**optional)
+    with archive_access():
+        result=run_publication(archive=archive,site=site,evidence_directory=settings['evidence_directory'],
+            shared_lock=settings['shared_lock'],code_revision=settings['code_revision'],transport=transport,
+            authorize=admission.verify,guard=guard,clock=clock,astro_source=astro_source,admission_sha256=admission.admission_sha256,**optional)
     if selection is not None:result['selected_profile_sha256']=selection.profile_sha256
     if near_term_config_path is not None:result['near_term_profile_status']=near_profile_status
     return result
