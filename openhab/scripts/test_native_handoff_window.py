@@ -2,13 +2,13 @@
 from datetime import datetime,timedelta,timezone
 import pytest
 
-def call(*,at,pids=lambda:['0']*3,guard=lambda:None,limit=240):
+def call(*,at,pids=lambda:['0']*3,guard=lambda:None,limit=240,minimum_lead=150,qualify=None):
  import household_native_training as training
  state={'at':at,'seconds':0.,'sleeps':[]}
  def sleep(seconds):
   state['sleeps'].append(seconds);state['seconds']+=seconds;state['at']+=timedelta(seconds=seconds)
  issue=training.wait_for_handoff_window(guard=guard,read_pids=pids,clock=lambda:state['at'],
-     monotonic=lambda:state['seconds'],sleep=sleep,seconds=limit)
+     monotonic=lambda:state['seconds'],sleep=sleep,seconds=limit,minimum_lead=minimum_lead,qualify=qualify)
  return issue,state
 
 def test_prepared_model_waits_through_forecast_reservation_then_rechecks_idle_workers():
@@ -34,3 +34,47 @@ def test_busy_workers_and_resource_failure_never_bypass_the_existing_deadline():
   call(at=datetime(2026,10,23,1,26,tzinfo=timezone.utc),pids=lambda:['123','0','0'],limit=3)
  def refused():raise ValueError('synthetic changed resource counters')
  with pytest.raises(ValueError,match='resource'):call(at=datetime(2026,10,23,1,24,11,tzinfo=timezone.utc),guard=refused)
+
+
+def test_deferred_qualification_rechecks_original_window_before_reusing_candidate():
+    from household_job_budget import AdmissionDeferred
+
+    checks = []
+    qualified_after = []
+
+    def qualify():
+        if not qualified_after:
+            qualified_after.append(len(checks))
+            raise AdmissionDeferred('resource_admission_deferred')
+        qualified_after.append(len(checks))
+
+    issue, state = call(at=datetime(2026, 10, 23, 1, 27, tzinfo=timezone.utc),
+                        guard=lambda: checks.append(True), minimum_lead=195, qualify=qualify)
+    assert issue == datetime(2026, 10, 23, 1, 35, 15, tzinfo=timezone.utc)
+    assert qualified_after == [1, len(checks)]
+    assert 195 <= state['seconds'] < 240
+
+
+def test_resource_deferral_does_not_extend_wait_or_retry_a_permanent_refusal():
+    from household_job_budget import AdmissionDeferred
+    from household_native_daily import failure_details
+
+    at = datetime(2026, 10, 23, 1, 26, tzinfo=timezone.utc)
+    attempts = []
+
+    def qualify():
+        attempts.append(True)
+        raise AdmissionDeferred('resource_admission_deferred')
+
+    with pytest.raises(AdmissionDeferred) as result:
+        call(at=at, limit=3, minimum_lead=195, qualify=qualify)
+    assert len(attempts) == 3
+    assert failure_details(result.value) == dict(error='AdmissionDeferred', reason='resource_admission_deferred')
+
+    def refusal():
+        attempts.append(False)
+        raise ValueError('wrong recorded model')
+
+    with pytest.raises(ValueError, match='wrong recorded model'):
+        call(at=at, limit=3, minimum_lead=195, qualify=refusal)
+    assert attempts.count(False) == 1

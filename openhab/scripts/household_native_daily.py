@@ -58,7 +58,7 @@ def retained_parts(rows, cutoff):
 FAILURE_REASONS=frozenset(('external activation owner acknowledgment missing',
     'external cleanup acknowledgment missing','activation reservation expired',
     'native activation child failed','activation child deadline exceeded','native_refresh_failed',
-    'another job is being admitted','insufficient shared RAM headroom',
+    'another job is being admitted','insufficient shared RAM headroom','resource_admission_deferred',
     'sustained host memory pressure','emergency host RAM reserve reached',
     # Exact literal validation messages only: never include file names, command
     # arguments, dynamically formatted exceptions, or traceback contents here.

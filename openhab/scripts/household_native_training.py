@@ -453,13 +453,15 @@ class NativeTraining:
         if read(originals['fit_evidence'])['code_revision']!=retry['code_revision']:
             raise ValueError('retained fit original source revision differs')
         retained=dict(selection=retry['selection'],candidate=candidate,proof=proof)
-        # Spend the sole remaining attempt before any reservation or assembly.
-        # Keep every original descriptor field/pin; the derived run is separate.
+        # Keep the attempt available until admission can actually start an
+        # activation owner. Ambiguous starts still spend the sole retry.
         attempted=dict(retry,attempts=retry['attempts']+1)
-        if read(path)!=retry:raise ValueError('retained activation checkpoint changed')
-        save(path,attempted)
+        def spend_attempt():
+            if read(path)!=retry:raise ValueError('retained activation checkpoint changed')
+            save(path,attempted)
         output=self.state/(run.name+'-retry-'+uuid4().hex);output.mkdir(mode=0o700)
-        selection=self.package(output,originals,candidate['runtime'],previous,read(run/'geometry-libraries.json',8192),commit,retained=retained)
+        selection=self.package(output,originals,candidate['runtime'],previous,read(run/'geometry-libraries.json',8192),
+                               commit,retained=retained,before_reservation_launch=spend_attempt)
         self.reservation.check()
         if read(path)!=attempted or (run/'handoff').exists() or (run/'handoff').is_symlink():
             raise ValueError('retained activation ownership changed during assembly')
@@ -469,14 +471,15 @@ class NativeTraining:
             original_retry=retry,activation_code_revision=commit,selection=selection,fit_executed=False,automatic_actuation=False))
         return selection
 
-    def package(self, run, originals, runtime, previous, libraries, commit,*,retained=None):
+    def package(self, run, originals, runtime, previous, libraries, commit,*,retained=None,
+                before_reservation_launch=lambda:None):
         from native_thermal_artifact import write_native_candidate
         from native_model_serving_receipt import admit_model
         import household_cycle_deploy as deploy
         from household_native_family import prepare_score_dispatch
         from household_forecast_score import read_score_dispatch
         from household_native_lifecycle import Reservation
-        self.reservation=Reservation(self.state,run,previous,guard=self.guard)
+        self.reservation=Reservation(self.state,run,previous,guard=self.guard,before_launch=before_reservation_launch)
         checked=self.reservation.check
         cycle = read(Path(previous['stage']) / 'cycle.json')
         settings = read(cycle['forecast_config'], 8192)
@@ -576,25 +579,37 @@ class NativeTraining:
 
 
 def wait_for_handoff_window(*,guard,read_pids,clock=lambda:datetime.now(timezone.utc),
-                            monotonic=time.monotonic,sleep=time.sleep,seconds=240,minimum_lead=150):
+                            monotonic=time.monotonic,sleep=time.sleep,seconds=240,minimum_lead=150,qualify=None):
     """Wait before private preparation; never retry a begun handoff.
 
     The preparer reserves the last120s before the next original issue. Allow
     150s for its75s budget, the protected35s boundary and transaction overhead.
     Keep checking worker idleness and resource pressure through the wait.
+    A deferred read-only qualifier may try again within the same wait budget.
     """
+    from household_job_budget import AdmissionDeferred
     from thermal_model.native_operational_io import _next_issue
     if type(seconds) not in (int,float) or not 0<seconds<=240:
         raise ValueError('bounded native handoff wait required')
     if minimum_lead not in (150,195):raise ValueError('original or qualification handoff lead required')
     deadline=monotonic()+seconds
+    deferred=None
     while True:
         guard()
-        if monotonic()>=deadline:raise TimeoutError('owned serving preparation window did not become idle')
+        if monotonic()>=deadline:
+            if deferred is not None:raise deferred
+            raise TimeoutError('owned serving preparation window did not become idle')
         pids=read_pids();now=clock();issue=_next_issue(now)
         if not isinstance(pids,list) or len(pids)!=3 or any(not isinstance(p,str) or not p.isdecimal() for p in pids):
             raise ValueError('three original serving worker identities required')
-        if pids==['0','0','0'] and issue-now>=timedelta(seconds=minimum_lead):return issue
+        if pids==['0','0','0'] and issue-now>=timedelta(seconds=minimum_lead):
+            if qualify is None:return issue
+            try:
+                qualify()
+            except AdmissionDeferred as error:
+                deferred=error
+            else:
+                return issue
         sleep(1)
 
 
@@ -618,16 +633,19 @@ def activate(run):
     units = ('thermal-provisional-forecast.service', 'thermal-provisional-score.service',
              'thermal-native-geometry-prepare.service')
     opportunity_deadline=time.monotonic()+240
-    opportunity=wait_for_handoff_window(guard=guard,minimum_lead=195,read_pids=lambda:[
-        subprocess.check_output(['systemctl','--user','show',u,'-p','MainPID','--value'],
-                                text=True,timeout=10).strip() for u in units])
     expected = {k: previous[k] for k in ('stage', 'deployment_sha256')}
     settings = read(run / 'final-config.json', 8192)
-    from household_cycle_deploy import verify_stage
+    from household_cycle_deploy import _qualify,verify_stage
     record = verify_stage(stage, expected_deployment_sha256=selection['deployment_sha256'])
     unit_root = Path(record['service_file']).parent
-    from household_cycle_deploy import _qualify
-    _qualify(stage,deployment_sha256=selection['deployment_sha256'],interpreter=selected_family_interpreter(selection,guard=guard))
+    def qualify():
+        _qualify(stage,deployment_sha256=selection['deployment_sha256'],
+                 interpreter=selected_family_interpreter(selection,guard=guard))
+    remaining=opportunity_deadline-time.monotonic()
+    if remaining<=0:raise TimeoutError('qualified handoff opportunity elapsed')
+    opportunity=wait_for_handoff_window(guard=guard,minimum_lead=195,seconds=remaining,qualify=qualify,read_pids=lambda:[
+        subprocess.check_output(['systemctl','--user','show',u,'-p','MainPID','--value'],
+                                text=True,timeout=10).strip() for u in units])
     if time.monotonic()>=opportunity_deadline or opportunity-datetime.now(timezone.utc)<timedelta(seconds=150):
         raise TimeoutError('qualified handoff opportunity elapsed')
     guard()

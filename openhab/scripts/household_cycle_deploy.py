@@ -408,7 +408,12 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None):
     options={} if interpreter is None else dict(env=dict(os.environ,
         PYTHONDONTWRITEBYTECODE="1",OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",MKL_NUM_THREADS="1",
         PYTHONPATH=str(stage/"sources/openhab/scripts")+":/home/sat/Solar_PV/analytics/src"))
-    raw=subprocess.check_output(command,timeout=55,**options)
+    try:
+        raw=subprocess.check_output(command,timeout=55,**options)
+    except subprocess.CalledProcessError as error:
+        if error.returncode!=75:raise
+        from household_job_budget import AdmissionDeferred
+        raise AdmissionDeferred('resource_admission_deferred') from error
     if family_bytes is not None and _bytes(family_file, private=True) != family_bytes:
         raise ValueError('staged forecast family changed during runtime qualification')
     if interpreter is not None:
