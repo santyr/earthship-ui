@@ -2,18 +2,21 @@
 """Replace calibrated household PV publication using the selected component fit."""
 # Dispatch lifecycle metadata before importing any numerical worker modules.
 import sys as _sys
-if __name__=='__main__' and '--shared-dispatch-common-prepare' in _sys.argv[1:]:
+if __name__=='__main__' and any(flag in _sys.argv[1:] for flag in ('--shared-dispatch-common-prepare','--shared-dispatch-observations')):
  import os as _os
  _sys.dont_write_bytecode=True
  _os.environ['PYTHONDONTWRITEBYTECODE']='1'
- from household.capture_dispatch import main as _dispatch_main
+ if '--shared-dispatch-observations' in _sys.argv[1:]:
+  from household.observation_dispatch import main as _dispatch_main
+ else:
+  from household.capture_dispatch import main as _dispatch_main
  raise SystemExit(_dispatch_main())
 
 from pathlib import Path
 from datetime import datetime,timedelta,timezone
 from hashlib import sha256
-from contextlib import nullcontext
-import argparse,json,os,stat,shutil,time,traceback,re
+from contextlib import contextmanager,nullcontext
+import argparse,fcntl,json,os,stat,shutil,time,traceback,re
 from household.codec import canonical,loads,identity
 from household.state_storage import MAX_ARCHIVE_BYTES
 from component_household_capacity import FORECAST_READER_MAX_ENTRIES
@@ -32,6 +35,50 @@ from weather_learning.worker import collector_lock
 EMISSION_SUFFIX='.component-emission-v1.json'
 
 from component_household_capacity import capacity
+
+MAX_RESULT_BYTES=16*1024  # Existing publication metadata reservation.
+STATE_OWNER_LOCK='state-owner.lock'
+
+
+class _StateOwnerExclusion:
+ """Short owner exclusion; the original non-observation worker lock stays held."""
+ def __init__(self,path):
+  self.path=Path(path);self.fd=None;self.phase='closed';self.failure=None
+ def __enter__(self):
+  self.fd=os.open(self.path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK,0o600)
+  try:
+   self._identity();fcntl.flock(self.fd,fcntl.LOCK_EX|fcntl.LOCK_NB);self.phase='held'
+  except BaseException:
+   os.close(self.fd);self.fd=None;raise
+  return self
+ def __exit__(self,*args):
+  if self.fd is not None:os.close(self.fd);self.fd=None
+  self.phase='closed'
+ def _identity(self):
+  meta=os.fstat(self.fd);named=self.path.stat(follow_symlinks=False)
+  if (not stat.S_ISREG(meta.st_mode) or meta.st_uid!=os.getuid() or meta.st_mode&0o077
+      or (meta.st_dev,meta.st_ino)!=(named.st_dev,named.st_ino)):
+   raise ValueError('same private state owner lock required')
+ def verify(self):
+  if self.failure is not None:raise self.failure
+  if self.phase not in ('held','numerical'):raise ValueError('active state owner exclusion required')
+  self._identity()
+ def require_held(self):
+  self.verify()
+  if self.phase!='held':raise ValueError('exclusive state owner phase required')
+ @contextmanager
+ def numerical(self,*,guard):
+  self.require_held();guard();fcntl.flock(self.fd,fcntl.LOCK_UN);self.phase='numerical'
+  try:yield
+  finally:
+   try:
+    while True:
+     guard();self._identity()
+     try:fcntl.flock(self.fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+     except BlockingIOError:time.sleep(.05);continue
+     self.phase='held';guard();self.require_held();break
+   except BaseException as error:
+    self.failure=error;self.phase='failed';raise
 
 def curated(receipt,prepared,*,generated):
  out=receipt['output'];origin=instant(out['issued_at']);storage=out['profiled_storage'];available=storage['status']=='conditional_nominal_simulation'
@@ -77,7 +124,7 @@ def _already_published(store,*,origin,profile_sha256,guard):
     return value
  return None
 
-def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,source_handoff_store=None,shared_independent_capture=False,shared_independent_prepare=False,shared_common_capture=False,shared_common_prepare=False,shared_common_request_checkpoint=None,shared_thermal_weather_selection=None,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
+def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,source_handoff_store=None,shared_independent_capture=False,shared_independent_prepare=False,shared_common_capture=False,shared_common_prepare=False,shared_common_request_checkpoint=None,shared_thermal_weather_selection=None,shared_observations=False,shared_observation_request=None,shared_observation_capture=False,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
  from household_cycle_pressure import PublicationHeadroom
  if type(shared_baseline_advice) is not bool or shared_baseline_advice and shared_state_store is None:raise ValueError('explicit common-owner baseline advice selection required')
  if type(shared_extended_pv) is not bool or shared_extended_pv and shared_state_store is None:raise ValueError('extended PV requires the common state owner')
@@ -95,6 +142,10 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  if type(shared_common_prepare) is not bool or shared_common_prepare and (not shared_independent_prepare or shared_common_capture):raise ValueError('common numerical preparation requires separate retained-input mode')
  if shared_common_request_checkpoint is not None and (not shared_common_prepare or not isinstance(shared_common_request_checkpoint,str) or re.fullmatch('[a-f0-9]{64}',shared_common_request_checkpoint) is None):raise ValueError('explicit original common request checkpoint required')
  if shared_thermal_weather_selection is not None and not shared_common_capture:raise ValueError('thermal weather selection requires common raw capture')
+ if type(shared_observations) is not bool or shared_observations and (not publish or shared_state_store is None):raise ValueError('observation mode requires the explicit published shared-state owner')
+ if shared_observation_request is not None and (not shared_observations or not isinstance(shared_observation_request,str) or re.fullmatch('[a-f0-9]{64}',shared_observation_request) is None):raise ValueError('explicit observation request identity and mode required')
+ if type(shared_observation_capture) is not bool or shared_observation_capture and (not shared_observations or shared_observation_request is not None):raise ValueError('explicit separate observation capture mode required')
+ if shared_observations and (shared_independent_capture or shared_independent_prepare or shared_common_capture or shared_common_prepare or shared_common_request_checkpoint is not None or shared_thermal_weather_selection is not None or shared_extended_pv or shared_multiday_candidates):raise ValueError('observation mode requires a separate existing-worker invocation')
  state=directory(state);store=directory(state/'forecasts');started=time.monotonic();pressure=PublicationHeadroom()
  def check():
   guard();pressure.check()
@@ -102,6 +153,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  from household.forecast_graph import ForecastOpportunity
  operational_check=check  # Keep the original worker budget after numerical preparation.
  publication_owner=ForecastOpportunity(clock=clock,guard=check)
+ from household.state_monitoring import attach_worker_execution
+ def observed(result):return attach_worker_execution(result,publication_owner)
  check=publication_owner.verify
  def selected_component_owner():
   result=ComponentOwner(profile_path,expected_sha256=profile_sha256,clock=clock,guard=check)
@@ -117,7 +170,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
    def source_guard():
     check()
     if read_selection()!=selected:raise ValueError('selected source-only owner changed')
-   with collector_lock(state/'worker.lock'):
+   with collector_lock(state/'worker.lock'),collector_lock(state/STATE_OWNER_LOCK):
     source_guard();verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
     result=capture_common_opportunity(selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
         weather_config=shared_weather_config,conditioning_selection=shared_thermal_weather_selection,
@@ -132,8 +185,52 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     with lease(item):
      result['capture_dispatch']=mark_capture_ready(store=shared_state_store,document=item['document'],clock_now=clock,
          guard=source_guard,maximum_store_bytes=shared_state_max_bytes)
-   return result
- with collector_lock(state/'worker.lock'):
+   return observed(result)
+ if shared_observations:
+  from household.native_selection_reader import NativeSelectionReader
+  from household.observation_capture import capture_and_consume,resume_request
+  selected=effective_selection();stage=Path(selected['stage'])
+  with NativeSelectionReader(expected=selected) as read_selection:
+   def observation_guard():
+    check()
+    if read_selection()!=selected:raise ValueError('selected observation owner changed')
+   with collector_lock(state/STATE_OWNER_LOCK):
+    observation_guard();verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
+    if shared_observation_request is None:
+     beginning=clock()-timedelta(seconds=time.monotonic()-started)
+     result=capture_and_consume(selected=selected,store=shared_state_store,producer_revision=shared_state_revision,
+         history_store=shared_history_store,baseline_advice=shared_baseline_advice,clock_now=clock,
+         guard=observation_guard,maximum_store_bytes=shared_state_max_bytes,
+         opportunity_started_at=beginning.isoformat(),opportunity_expires_at=(beginning+timedelta(seconds=80)).isoformat(),
+         capture_only=shared_observation_capture)
+    else:
+     result=resume_request(selected=selected,store=shared_state_store,producer_revision=shared_state_revision,
+         history_store=shared_history_store,baseline_advice=shared_baseline_advice,clock_now=clock,
+         guard=observation_guard,maximum_store_bytes=shared_state_max_bytes,request_sha256=shared_observation_request)
+    if shared_observation_request is not None:
+     from household.observation_ready import acknowledge
+     try:
+      result['observation_dispatch']=acknowledge(store=shared_state_store,request_sha256=shared_observation_request,guard=observation_guard)
+     except (OSError,ValueError,TimeoutError) as error:
+      result['observation_dispatch']=dict(status='acknowledgement_failed',reason=type(error).__name__)
+    if shared_openhab_projection and not shared_observation_capture:
+     from household.state_projection_transport import publish_committed_projection
+     try:
+      delivery=publish_committed_projection(shared_state_store,guard=observation_guard,clock_now=lambda:clock().isoformat())
+     except (OSError,ValueError,TimeoutError):
+      delivery=dict(status='FAILED_AFTER_STATE_PUBLICATION',automatic_actuation=False)
+     result['shared_state']['openhab_projection']=delivery
+   if shared_observation_capture:
+    from household.observation_ready import mark_ready
+    try:
+     delivery=mark_ready(store=shared_state_store,request_sha256=result['observation_capture']['request_sha256'],
+         clock_now=clock,guard=observation_guard,maximum_store_bytes=shared_state_max_bytes)
+    except (OSError,ValueError,TimeoutError) as error:
+     delivery=dict(status='readiness_failed',reason=type(error).__name__)
+    result['observation_dispatch']=delivery
+  return observed(result)
+ owner_scope=_StateOwnerExclusion(state/STATE_OWNER_LOCK) if shared_common_prepare else collector_lock(state/STATE_OWNER_LOCK)
+ with collector_lock(state/'worker.lock'),owner_scope as owner_exclusion:
   check();selected=effective_selection();stage=Path(selected['stage']);verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
   if source_handoff_store is not None:
    from household.source_handoff_worker import consume
@@ -143,9 +240,11 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     selection_context=NativeSelectionReader(expected=selected)
    with selection_context as read_selection:
     def delivery_guard():
+     if shared_common_prepare:owner_exclusion.require_held()
      operational_check()
      if read_selection()!=selected:raise ValueError('selected source-only owner changed')
     def source_guard():
+     if shared_common_prepare:owner_exclusion.verify()
      check()
      if read_selection()!=selected:raise ValueError('selected source-only owner changed')
     if shared_common_prepare:
@@ -159,12 +258,14 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       outcome=dict(status='awaiting_completed_common_capture',models_executed=False,production_states_written=False,automatic_actuation=False)
       if ready is not None:
        outcome['capture_dispatch']=acknowledge_capture_ready(store=shared_state_store,checkpoint_sha256=ready[0],guard=delivery_guard)
-      return outcome
+      return observed(outcome)
     capture_inputs=None;preparation=None
     if shared_independent_capture:
      from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
      if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock,require_captured=shared_common_prepare,baseline_advice=shared_baseline_advice,
-         extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,guard=source_guard),multiday_candidates=shared_multiday_candidates)
+         extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,guard=source_guard),multiday_candidates=shared_multiday_candidates,
+         numerical_scope=None if not shared_common_prepare else lambda:owner_exclusion.numerical(guard=source_guard),
+         publication_guard=None if not shared_common_prepare else owner_exclusion.require_held)
      def capture_inputs(item):
       capture=capture_selected_inputs if preparation is None else preparation.capture
       return capture(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
@@ -184,16 +285,16 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       # Keep the guarded acknowledgement refused; do not renew its opportunity
       # or infer whether a signal still exists after the failed operation.
       outcome['capture_dispatch']=dict(status='acknowledgement_failed',reason=type(error).__name__)
-     return outcome
-   if update is not None:return update
+     return observed(outcome)
+   if update is not None:return observed(update)
   current=read_current_originals(stage,observation_path,guard=check)
-  if current is None:return dict(status='awaiting_original_energy_forecast',production_states_written=False,automatic_actuation=False)
+  if current is None:return observed(dict(status='awaiting_original_energy_forecast',production_states_written=False,automatic_actuation=False))
   energy=current['energy'];origin=instant(energy['output']['array_pv']['origin'])
-  if not origin<=clock()<=origin+timedelta(seconds=85):return dict(status='awaiting_fresh_origin',production_states_written=False,automatic_actuation=False)
+  if not origin<=clock()<=origin+timedelta(seconds=85):return observed(dict(status='awaiting_fresh_origin',production_states_written=False,automatic_actuation=False))
   publication_owner.bind(origin)
   if publish:
    previous=_already_published(store,origin=origin,profile_sha256=profile_sha256,guard=check)
-   if previous is not None:return dict(status='component_household_already_published',emission_sha256=previous['emission_sha256'],production_states_written=False,automatic_actuation=False)
+   if previous is not None:return observed(dict(status='component_household_already_published',emission_sha256=previous['emission_sha256'],production_states_written=False,automatic_actuation=False))
   owner=None if shared_state_store is not None else selected_component_owner()
   if producer is None:
    producer=dict(schema=PRODUCER_SCHEMA,stage=str(stage),deployment_sha256=selected['deployment_sha256'])
@@ -277,7 +378,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   if shared_extended_pv:
    result['extended_pv']=extension_arguments['extended_pv_status']
    if 'extended_pv' in extension_arguments:result['extended_pv_backbone']={k:extension['inputs'][k] for k in ('physics_key','backbone_reused')}
-  if not publish:return result
+  if not publish:return observed(result)
   output=Path(view)
   if not output.is_absolute() or output.resolve()!=output:raise ValueError('resolved component household cache required')
   directory(output.parent)
@@ -305,8 +406,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
    emission['emission_sha256']=identity(emission);encoded_emission=canonical(emission)
    _immutable(store/(sha256(encoded_emission).hexdigest()+EMISSION_SUFFIX),encoded_emission)
   except Exception as error:
-   return dict(result,status='PUBLISHED' if published else 'PUBLICATION_UNCERTAIN',production_states_written=True if published else None,
-    production_retention_status='FAILED_AFTER_PUBLICATION' if published else 'UNKNOWN_PARTIAL',reason=type(error).__name__)
+   return observed(dict(result,status='PUBLISHED' if published else 'PUBLICATION_UNCERTAIN',production_states_written=True if published else None,
+    production_retention_status='FAILED_AFTER_PUBLICATION' if published else 'UNKNOWN_PARTIAL',reason=type(error).__name__))
   shared_status=None
   if shared_state_store is not None:
    try:
@@ -352,9 +453,12 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   response=dict(result,status='component_household_published',production_states_written=True,production_retention_status='CONFIRMED',
    emission_sha256=emission['emission_sha256'],seconds=time.monotonic()-started)
   if shared_status is not None:response['shared_state']=shared_status
-  return response
+  return observed(response)
 
 def main(argv=None):
+ if '--shared-dispatch-observations' in (_sys.argv[1:] if argv is None else argv):
+  from household.observation_dispatch import main as observation_dispatch_main
+  return observation_dispatch_main(argv)
  if '--shared-dispatch-common-prepare' in (_sys.argv[1:] if argv is None else argv):
   from household.capture_dispatch import main as dispatch_main
   return dispatch_main(argv)
@@ -362,17 +466,18 @@ def main(argv=None):
  p=argparse.ArgumentParser(description=__doc__)
  add_publication_selection_arguments(p)
  p.add_argument('--shared-dispatch-common-prepare',action='store_true',help='claim common dispatch before the original resource admission')
+ p.add_argument('--shared-dispatch-observations',action='store_true',help='claim observation readiness before the original resource admission')
  p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy')
  p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-observation.json')
  p.add_argument('--observation',type=Path,default=Path.home()/'.local/state/household-intel/observation.json')
  p.add_argument('--profile',type=Path,required=True);p.add_argument('--profile-sha256',required=True);p.add_argument('--producer-reference',type=Path)
  p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);p.add_argument('--shared-history-store',type=Path);p.add_argument('--shared-weather-config',type=Path);p.add_argument('--shared-baseline-advice',action='store_true');p.add_argument('--shared-openhab-projection',action='store_true');p.add_argument('--shared-extended-pv',action='store_true');p.add_argument('--shared-multiday-candidates',action='store_true');p.add_argument('--source-handoff-store',type=Path);p.add_argument('--shared-independent-capture',action='store_true')
- p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);a=p.parse_args(argv);os.umask(0o077)
+ p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);p.add_argument('--shared-observations',action='store_true',help='acquire and publish physical observations through the existing shared owner without forecast inference');p.add_argument('--shared-observation-request',help='resume this exact retained observation request without acquiring new inputs');p.add_argument('--shared-observation-capture',action='store_true',help='retain observation inputs and signal separate existing-worker delivery');a=p.parse_args(argv);os.umask(0o077)
  try:
   producer=None if a.producer_reference is None else loads(_private_file(a.producer_reference,32768)[0])
   with selected_packed_publication(a.shared_state_store, a.shared_archive_journal,
           intent_sha256=a.shared_archive_intent_sha256):
-   result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection)
+   result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection,shared_observations=a.shared_observations,shared_observation_request=a.shared_observation_request,shared_observation_capture=a.shared_observation_capture)
    # Add bounded observations to the existing result file, after publication.
    # Monitoring failure cannot erase or relabel a confirmed emission.
    if a.shared_state_store is not None:
@@ -381,7 +486,10 @@ def main(argv=None):
      result={**result,'shared_archive_health':audit_state_archive(a.shared_state_store,maximum_store_bytes=a.shared_state_max_bytes,now=datetime.now(timezone.utc).isoformat())}
     except (OSError,ValueError):
      result={**result,'shared_archive_health':{'status':'inspection_unavailable','sample_available':False,'automatic_actuation':False}}
-  try:save(a.state/'last-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()))
+  try:
+   checkpoint=dict(result,checked_at=datetime.now(timezone.utc).isoformat())
+   if len(canonical(checkpoint))>MAX_RESULT_BYTES:raise ValueError('bounded worker result required')
+   save(a.state/'last-result.json',checkpoint)
   except Exception as error:
    result=dict(result,status='PUBLISHED' if result.get('production_states_written') is True else result['status'],
     monitoring_status='FAILED_AFTER_PUBLICATION' if result.get('production_states_written') is True else 'FAILED',monitoring_reason=type(error).__name__)
