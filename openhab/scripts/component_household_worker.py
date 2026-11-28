@@ -235,10 +235,16 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   if source_handoff_store is not None:
    from household.source_handoff_worker import consume
    selection_context=nullcontext(effective_selection)
+   input_scope=nullcontext()
    if shared_independent_prepare:
     from household.native_selection_reader import NativeSelectionReader
     selection_context=NativeSelectionReader(expected=selected)
-   with selection_context as read_selection:
+   if shared_common_prepare:
+    from household.weather_originals import retained_input_reads
+    input_scope=retained_input_reads()
+   # The claimed checkpoint and its consumer restore the same original
+   # inputs. Share pure decoding across both reads, with custody rechecked.
+   with selection_context as read_selection,input_scope:
     def delivery_guard():
      if shared_common_prepare:owner_exclusion.require_held()
      operational_check()

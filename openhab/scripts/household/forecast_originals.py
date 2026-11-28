@@ -152,10 +152,27 @@ def encode_original(value,frozen,*,expected_bundle=None,**originals):
 
 
 def read_original(store,bundle):
+    _validate_retained_bundle(bundle)
+    return _read_preparation_original(store,bundle['selection_id'],expected_bundle=bundle)[0]
+
+
+def _validate_retained_bundle(bundle):
     from .forecast_contracts import validate_forecast_bundle
     validate_forecast_bundle(bundle)
     if bundle['component_status'].get(STATUS)!=dict(available=True,reason=None):raise ValueError('retained independent forecast marker required')
-    return _read_preparation_original(store,bundle['selection_id'],expected_bundle=bundle)[0]
+
+
+def read_advice_snapshot(store,bundle):
+    """Read the input for draft advice. Publication revalidates the full original and snapshot."""
+    from .weather_originals import read_forecast_inputs
+
+    _validate_retained_bundle(bundle)
+    original=_read_preparation_blob(store,bundle['selection_id'])
+    frozen=read_forecast_inputs(store,original['input_retention'])
+    snapshot=frozen.to_dict()['input_snapshot']
+    if snapshot['snapshot_id']!=bundle['input_snapshot_id']:
+        raise ValueError('retained advice forecast snapshot differs')
+    return snapshot
 
 
 def read_preparation_original(store,pin):
@@ -167,10 +184,9 @@ def read_preparation_original(store,pin):
     return _read_preparation_original(store,pin)
 
 
-def _read_preparation_original(store,pin,*,expected_bundle=None):
+def _read_preparation_blob(store,pin):
     from .weather_originals import read_weather_blob
     from .weather_blob_storage import _unpack
-    from .weather_originals import read_forecast_inputs
     if not isinstance(pin,str) or not DIGEST.fullmatch(pin):raise ValueError('original numerical byte identity required')
     blob=loads(read_weather_blob(store,pin,MAX_BYTES))
     if (set(blob)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()) or
@@ -179,6 +195,13 @@ def _read_preparation_original(store,pin,*,expected_bundle=None):
     if len(raw)!=blob['uncompressed_bytes'] or sha256(raw).hexdigest()!=pin:raise ValueError('original numerical bytes differ')
     value=loads(raw)
     if canonical(value)!=raw:raise ValueError('canonical independent numerical original required')
+    return value
+
+
+def _read_preparation_original(store,pin,*,expected_bundle=None):
+    from .weather_originals import read_forecast_inputs
+
+    value=_read_preparation_blob(store,pin)
     frozen=read_forecast_inputs(store,value['input_retention'])
     bundle=original_bundle(value,frozen,store=store)
     if expected_bundle is not None and bundle!=expected_bundle:raise ValueError('original independent forecast bundle differs')
