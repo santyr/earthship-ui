@@ -3,8 +3,10 @@ from datetime import datetime,timedelta,timezone
 from hashlib import sha256
 import pytest
 
+from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
 
-@pytest.mark.parametrize('count',[32,63])
+
+@pytest.mark.parametrize('count',[32,63,64,MAX_HISTORICAL_SCORE_SELECTIONS])
 def test_dispatch_roundtrip_retains_every_explicit_stage(tmp_path,monkeypatch,count):
     from test_native_serving_dispatch_package import fixture
     import household_cycle_deploy as deploy,household_forecast_score as score
@@ -55,7 +57,7 @@ def test_dispatch_retains_a_finite_inventory_bound(tmp_path,monkeypatch):
     from test_native_serving_dispatch_package import fixture
     writer,legacy,pin,config,output=fixture(tmp_path,monkeypatch)
     with pytest.raises(ValueError,match='bounded explicit historical'):
-        writer(historical_selections=({},)*65,output=output,guard=lambda:None)
+        writer(historical_selections=({},)*(MAX_HISTORICAL_SCORE_SELECTIONS+1),output=output,guard=lambda:None)
     assert not output.exists()
 
 

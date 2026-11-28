@@ -1223,11 +1223,9 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         else:
             policy,advice_context,advice_guard=_advice_policy(shared_state_store,now=now)
             if advice_context is not None and forecast is not None and snapshot.snapshot_id!=forecast['input_snapshot_id']:
-                from .forecast_originals import STATUS,read_original
-                from .weather_originals import read_forecast_inputs
+                from .forecast_originals import STATUS,read_advice_snapshot
                 if STATUS in forecast['component_status']:
-                    original=read_original(shared_state_store,forecast)
-                    advice_snapshot=read_forecast_inputs(shared_state_store,original['input_retention']).to_dict()['input_snapshot']
+                    advice_snapshot=read_advice_snapshot(shared_state_store,forecast)
             state=_advised_state(snapshot=snapshot.to_dict(),forecast=forecast,history=history,
                 previous_state=previous,now=now,policy=policy,baseline_advice=preparation.baseline_advice,forecast_snapshot=advice_snapshot,history_checkpoint=history_checkpoint)
         def physical_guard():check();advice_guard()
