@@ -10,6 +10,10 @@ from .state_storage import recover_pending_links,entries,MAX_OBJECTS
 from household_observation import _directory, _private_file
 
 MAX_FACT=32768
+DEFAULT_HISTORY_BYTES = 16 * 1024**2
+MAX_HISTORY_PROFILE_BYTES = 32 * 1024**2
+MAX_HISTORY_PROFILE_OBJECTS = 32768
+HISTORY_CAPACITY_FILE = 'capacity.json'
 FACT_KEYS={'schema','key','event_at','available_at','source_ref','value','reason','supersedes_id','fact_id','kind','epoch','unit','valid_until'}
 NATIVE_FACT_SCHEMA='earthship-household-history-fact/v2'
 ACTION_KEYS={'event_id','schema','event_kind','episode_id','entity_id','event_at','received_at','available_at','source_ref',
@@ -80,8 +84,28 @@ def _validated(value):
     if len(canonical(v))>MAX_FACT:raise ValueError('bounded history original required')
     return v,identifier,key,kind
 
+def _history_capacity(directory):
+    """Read explicitly provisioned local bounds without adopting another ledger."""
+    path = directory / HISTORY_CAPACITY_FILE
+    try:
+        raw, _ = _private_file(path, 4096)
+    except FileNotFoundError:
+        return None, None
+    value = loads(raw)
+    if (not isinstance(value, dict)
+            or set(value) != {'schema', 'max_originals', 'max_original_bytes', 'max_index_bytes'}
+            or value['schema'] != 'earthship-household-history-capacity/v1'):
+        raise ValueError('closed household history capacity profile required')
+    if (type(value['max_originals']) is not int
+            or not MAX_OBJECTS <= value['max_originals'] <= MAX_HISTORY_PROFILE_OBJECTS
+            or any(type(value[key]) is not int or not DEFAULT_HISTORY_BYTES <= value[key] <= MAX_HISTORY_PROFILE_BYTES
+                   for key in ('max_original_bytes', 'max_index_bytes'))):
+        raise ValueError('household history capacity exceeds bounded profile')
+    return raw, value
+
+
 class HistoryStore:
-    def __init__(self,directory,*,max_bytes=16*1024*1024,read_only=False):
+    def __init__(self,directory,*,max_bytes=None,read_only=False):
         if type(read_only) is not bool:raise ValueError('explicit history access mode required')
         self.read_only=read_only
         self.directory=Path(directory)
@@ -90,8 +114,20 @@ class HistoryStore:
         self.originals=self.directory/'originals'
         if not read_only:self.originals.mkdir(mode=0o700,exist_ok=True)
         _directory(self.originals)
-        if type(max_bytes) is not int or not 1<=max_bytes<=2*1024**3:raise ValueError('bounded history retention required')
-        self.index=self.directory/'index.sqlite';self.max_bytes=max_bytes
+        self.capacity_raw, capacity = _history_capacity(self.directory)
+        if max_bytes is not None and (type(max_bytes) is not int or not 1 <= max_bytes <= 2 * 1024**3):
+            raise ValueError('bounded history retention required')
+        if capacity is not None and max_bytes is not None:
+            raise ValueError('one household history capacity authority required')
+        if capacity is None:
+            self.max_objects = MAX_OBJECTS
+            self.max_bytes = DEFAULT_HISTORY_BYTES if max_bytes is None else max_bytes
+            self.max_index_bytes = self.max_bytes
+        else:
+            self.max_objects = capacity['max_originals']
+            self.max_bytes = capacity['max_original_bytes']
+            self.max_index_bytes = capacity['max_index_bytes']
+        self.index=self.directory/'index.sqlite'
         self.binding=self.directory/'index-digest.json'
         if read_only:
             with self._lock(exclusive=False),self._connection() as db:
@@ -119,16 +155,35 @@ class HistoryStore:
             if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o777!=0o600 or info.st_nlink!=1:raise ValueError('private ledger lock required')
             try:fcntl.flock(fd,(fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)|fcntl.LOCK_NB)
             except BlockingIOError:raise ValueError('ledger busy; retry without changing originals') from None
+            if _history_capacity(self.directory)[0] != self.capacity_raw:
+                raise ValueError('household history capacity changed; reopen the ledger')
             yield
         finally:os.close(fd)
     def _index_state(self,db):
-        rows=db.execute('SELECT id,key,event_at,available_at,kind FROM facts ORDER BY id LIMIT ?', (MAX_OBJECTS+1,)).fetchall()
-        sources=db.execute('SELECT source_key,event_id FROM source_keys ORDER BY source_key LIMIT ?', (MAX_OBJECTS+1,)).fetchall()
-        if len(rows)>MAX_OBJECTS or len(sources)>MAX_OBJECTS:raise ValueError('bounded history index required')
-        return dict(schema='earthship-household-history-index/v2',index_digest=identity({'facts':rows,'source_keys':sources}),record_count=len(rows))
+        # Stream exactly the canonical v2 document used by previous readers.
+        # Keep row order and punctuation independent of SQLite fetch sizes.
+        digest = sha256(b'{"facts":[')
+        def digest_rows(cursor):
+            count = 0
+            while (rows := cursor.fetchmany(256)):
+                if count + len(rows) > self.max_objects:
+                    raise ValueError('bounded history index required')
+                if count:
+                    digest.update(b',')
+                digest.update(canonical(rows)[1:-1])
+                count += len(rows)
+            return count
+
+        size = digest_rows(db.execute('SELECT id,key,event_at,available_at,kind FROM facts ORDER BY id LIMIT ?',
+                                      (self.max_objects+1,)))
+        digest.update(b'],"source_keys":[')
+        digest_rows(db.execute('SELECT source_key,event_id FROM source_keys ORDER BY source_key LIMIT ?',
+                               (self.max_objects+1,)))
+        digest.update(b']}')
+        return dict(schema='earthship-household-history-index/v2', index_digest=digest.hexdigest(), record_count=size)
     def _verify_index(self,db):
         expected=loads(_private_file(self.binding,4096)[0]);actual=self._index_state(db)
-        originals={p.stem for p in entries(self.originals) if re.fullmatch(r'[a-f0-9]{64}\.json',p.name)}
+        originals={p.stem for p in entries(self.originals,maximum=self.max_objects) if re.fullmatch(r'[a-f0-9]{64}\.json',p.name)}
         indexed={r[0] for r in db.execute('SELECT id FROM facts')}
         if expected!=actual or originals!=indexed:raise ValueError('history index differs from retained binding; reopen to rebuild')
         return actual
@@ -148,7 +203,7 @@ class HistoryStore:
         if actual!=identifier or canonical(v)!=raw:raise ValueError('retained original history bytes differ')
         return v,key,kind
     def _connect(self):
-        _private_file(self.index,self.max_bytes)
+        _private_file(self.index,self.max_index_bytes)
         db=(sqlite3.connect(self.index.absolute().as_uri()+'?mode=ro',uri=True,timeout=1)
             if self.read_only else sqlite3.connect(self.index,timeout=1))
         try:
@@ -157,6 +212,11 @@ class HistoryStore:
             if self.read_only:
                 if tables!={'facts','source_keys'}:raise ValueError('complete original history index required for read-only access')
                 return db
+            if self.capacity_raw is not None:
+                page_size = db.execute('PRAGMA page_size').fetchone()[0]
+                maximum_pages = self.max_index_bytes // page_size
+                if db.execute(f'PRAGMA max_page_count={maximum_pages}').fetchone()[0] != maximum_pages:
+                    raise ValueError('household history index exceeds its page budget')
             db.execute('CREATE TABLE IF NOT EXISTS facts(id TEXT PRIMARY KEY, key TEXT, event_at TEXT, available_at TEXT, kind TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS source_keys(source_key TEXT PRIMARY KEY, event_id TEXT)')
             db.commit();return db
@@ -170,12 +230,12 @@ class HistoryStore:
         for name in ('index.sqlite','index.sqlite-journal','index.sqlite-wal','index.sqlite-shm'):
             path=self.directory/name
             if not path.exists():continue
-            raw=_private_file(path,self.max_bytes)[0]
+            raw=_private_file(path,self.max_index_bytes)[0]
             target=self.directory/('.corrupt-index-'+sha256(raw).hexdigest()+'-'+name)
             if target.exists():
-                if _private_file(target,self.max_bytes)[0]!=raw:raise ValueError('retained corrupt index differs')
+                if _private_file(target,self.max_index_bytes)[0]!=raw:raise ValueError('retained corrupt index differs')
             else:
-                if used+len(raw)>self.max_bytes:raise ValueError('corrupt-index evidence budget exhausted')
+                if used+len(raw)>self.max_index_bytes:raise ValueError('corrupt-index evidence budget exhausted')
                 os.link(path,target);used+=len(raw)
             path.unlink()  # The quarantined peer retains every byte of derived-index evidence.
         fd=os.open(self.index,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600);os.close(fd)
@@ -187,57 +247,112 @@ class HistoryStore:
         db=self._connect()
         try:
             with db:yield db
+        except sqlite3.DatabaseError as error:
+            if self.capacity_raw is not None and getattr(error, 'sqlite_errorcode', None) == sqlite3.SQLITE_FULL:
+                raise ValueError('household history index page budget exhausted') from error
+            raise
         finally:db.close()
-    def _append(self,value,identifier,key,kind,guard):
-        encoded=canonical(value)
-        if len(encoded)>MAX_FACT:raise ValueError('bounded history original required')
-        _directory(self.originals);path=self.originals/(identifier+'.json')
+    def _retain_original(self, path, encoded):
+        temporary = self.originals / ('.pending-' + secrets.token_hex(16))
+        try:
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.link(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        fd = os.open(self.originals, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def _append_many(self, records, guard):
+        _directory(self.originals)
+        identifiers = []
+        usage = None
+        binding = None
+        updated = False
         with self._lock(exclusive=True):
-          with self._connection() as db:
-            # Serialize quota and insertion, retaining originals before the rebuildable index.
-            db.execute('BEGIN IMMEDIATE')
-            recover_pending_links(self.originals,maximum=MAX_FACT)
-            self._verify_index(db)
-            guard()
-            if kind=='fact' and value.get('supersedes_id') is not None:
-                original,original_key,original_kind=self._read_original(value['supersedes_id'])
-                if original_kind!='fact' or original_key!=key or clock(value['available_at'])<clock(original['available_at']):raise ValueError('correction must retain its original field and knowledge ordering')
-                if original.get('epoch') is not None and value.get('epoch') is not None and original['epoch']!=value['epoch']:raise ValueError('hardware epoch change is not a correction of an old observation')
-            source_key=_source_key(value,kind)
-            if source_key is not None:
-                prior=db.execute('SELECT event_id FROM source_keys WHERE source_key=?',(source_key,)).fetchone()
-                if prior is not None and prior[0]!=identifier:
-                    original,_,_=self._read_original(prior[0])
-                    if kind=='fact' and _same_fact_version(original,value) and clock(value['available_at'])>=clock(original['available_at']):return prior[0]
-                    raise ValueError('original source sequence changed bytes or backdated availability')
-            if path.exists():
-                if _private_file(path,MAX_FACT)[0]!=encoded:raise ValueError('immutable history differs')
-            else:
-                if sum(p.stat().st_size for p in entries(self.originals,reserve=1))+len(encoded)>self.max_bytes:raise ValueError('history budget exhausted; retain originals')
-                if shutil.disk_usage(self.directory).free<len(encoded)+32*1024**2:raise ValueError('history disk reserve exhausted')
-                temporary=self.originals/('.pending-'+secrets.token_hex(16))
-                try:
-                    fd=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
-                    with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
-                    os.link(temporary,path)
-                finally:temporary.unlink(missing_ok=True)
-                fd=os.open(self.originals,os.O_RDONLY|os.O_DIRECTORY)
-                try:os.fsync(fd)
-                finally:os.close(fd)
-            guard()
-            if source_key is not None:db.execute('INSERT OR IGNORE INTO source_keys VALUES(?,?)',(source_key,identifier))
-            db.execute('INSERT OR IGNORE INTO facts VALUES(?,?,?,?,?)',(identifier,key,clock(value['event_at']).isoformat(),clock(value['available_at']).isoformat(),kind))
-            binding=self._index_state(db)
-          self._write_binding(binding)
-        return identifier
-    def append_fact(self,fact,*,guard=lambda:None):
-        v,identifier,key,kind=_validated(fact)
-        if kind!='fact':raise ValueError('fact entry point required')
-        return self._append(v,identifier,v['key'],'fact',guard)
-    def append_action_event(self,event,*,guard=lambda:None):
-        v,identifier,key,kind=_validated(event)
-        if kind!='action':raise ValueError('action entry point required')
-        return self._append(v,identifier,v['entity_id'],'action',guard)
+            with self._connection() as db:
+                # Link immutable originals before exposing the disposable index.
+                db.execute('BEGIN IMMEDIATE')
+                recover_pending_links(self.originals, maximum=MAX_FACT, maximum_entries=self.max_objects)
+                self._verify_index(db)
+                for value, identifier, key, kind in records:
+                    guard()
+                    path = self.originals / (identifier + '.json')
+                    if kind == 'fact' and value.get('supersedes_id') is not None:
+                        original, original_key, original_kind = self._read_original(value['supersedes_id'])
+                        if (original_kind != 'fact' or original_key != key
+                                or clock(value['available_at']) < clock(original['available_at'])):
+                            raise ValueError('correction must retain its original field and knowledge ordering')
+                        if (original.get('epoch') is not None and value.get('epoch') is not None
+                                and original['epoch'] != value['epoch']):
+                            raise ValueError('hardware epoch change is not a correction of an old observation')
+                    source_key = _source_key(value, kind)
+                    if source_key is not None:
+                        prior = db.execute('SELECT event_id FROM source_keys WHERE source_key=?', (source_key,)).fetchone()
+                        if prior is not None and prior[0] != identifier:
+                            original, _, _ = self._read_original(prior[0])
+                            if (kind == 'fact' and _same_fact_version(original, value)
+                                    and clock(value['available_at']) >= clock(original['available_at'])):
+                                identifiers.append(prior[0])
+                                continue
+                            raise ValueError('original source sequence changed bytes or backdated availability')
+                    encoded = canonical(value)
+                    existing = path.exists()
+                    if existing:
+                        if _private_file(path, MAX_FACT)[0] != encoded:
+                            raise ValueError('immutable history differs')
+                    else:
+                        if usage is None:
+                            paths = entries(self.originals, reserve=1, maximum=self.max_objects)
+                            usage = len(paths), sum(item.stat().st_size for item in paths)
+                        count, used = usage
+                        if count >= self.max_objects:
+                            raise ValueError('state archive object-count budget exhausted')
+                        if used + len(encoded) > self.max_bytes:
+                            raise ValueError('history budget exhausted; retain originals')
+                        if shutil.disk_usage(self.directory).free < len(encoded) + 32*1024**2:
+                            raise ValueError('history disk reserve exhausted')
+                    if source_key is not None:
+                        db.execute('INSERT OR IGNORE INTO source_keys VALUES(?,?)', (source_key, identifier))
+                    db.execute('INSERT OR IGNORE INTO facts VALUES(?,?,?,?,?)',
+                               (identifier, key, clock(value['event_at']).isoformat(),
+                                clock(value['available_at']).isoformat(), kind))
+                    if not existing:
+                        self._retain_original(path, encoded)
+                        usage = count + 1, used + len(encoded)
+                    guard()
+                    identifiers.append(identifier)
+                    updated = True
+                if updated:
+                    binding = self._index_state(db)
+            if binding is not None:
+                self._write_binding(binding)
+        return identifiers
+
+    def append_facts(self, facts, *, guard=lambda: None):
+        """Append one bounded snapshot with one index verification and write."""
+        if not isinstance(facts, list) or len(facts) > 256:
+            raise ValueError('bounded history fact batch required')
+        records = [_validated(fact) for fact in facts]
+        if any(kind != 'fact' for _, _, _, kind in records):
+            raise ValueError('fact entry point required')
+        return self._append_many(records, guard) if records else []
+
+    def append_fact(self, fact, *, guard=lambda: None):
+        return self.append_facts([fact], guard=guard)[0]
+
+    def append_action_event(self, event, *, guard=lambda: None):
+        value, identifier, key, kind = _validated(event)
+        if kind != 'action':
+            raise ValueError('action entry point required')
+        return self._append_many([(value, identifier, key, kind)], guard)[0]
+
     def read_as_known(self,*,keys,as_of,known_at,policy=None):
         if not isinstance(keys,list) or not 1<=len(keys)<=256:raise ValueError('bounded history keys required')
         limit=(policy or {}).get('limit',512)
@@ -269,20 +384,20 @@ class HistoryStore:
     def _rebuild_locked(self):
         with self._connection() as db:
             db.execute('BEGIN IMMEDIATE')
-            recover_pending_links(self.originals,maximum=MAX_FACT)
-            rows=[];sources={}
-            for path in sorted(entries(self.originals)):
-                if not re.fullmatch(r'[a-f0-9]{64}\.json',path.name):continue
-                value,key,kind=self._read_original(path.stem)
-                rows.append((path.stem,key,clock(value['event_at']).isoformat(),clock(value['available_at']).isoformat(),kind))
-                source_key=_source_key(value,kind)
-                if source_key is not None:
-                    if source_key in sources and sources[source_key]!=path.stem:raise ValueError('conflicting retained original source sequence')
-                    sources[source_key]=path.stem
+            recover_pending_links(self.originals,maximum=MAX_FACT,maximum_entries=self.max_objects)
             db.execute('DELETE FROM facts')
             db.execute('DELETE FROM source_keys')
-            db.executemany('INSERT INTO facts VALUES(?,?,?,?,?)',rows)
-            db.executemany('INSERT INTO source_keys VALUES(?,?)',sources.items())
+            for path in sorted(entries(self.originals,maximum=self.max_objects)):
+                if not re.fullmatch(r'[a-f0-9]{64}\.json',path.name):continue
+                value,key,kind=self._read_original(path.stem)
+                db.execute('INSERT INTO facts VALUES(?,?,?,?,?)',
+                           (path.stem,key,clock(value['event_at']).isoformat(),clock(value['available_at']).isoformat(),kind))
+                source_key=_source_key(value,kind)
+                if source_key is not None:
+                    try:
+                        db.execute('INSERT INTO source_keys VALUES(?,?)', (source_key, path.stem))
+                    except sqlite3.IntegrityError as error:
+                        raise ValueError('conflicting retained original source sequence') from error
             binding=self._index_state(db)
         self._write_binding(binding)
 

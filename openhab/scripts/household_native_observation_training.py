@@ -42,6 +42,7 @@ def capture_installed_schedule(previous,output,*,guard):
     from household_native_handoff import _observation_enablement
     from household_native_install import _effective_state,_verify_observation_definition
     from household_native_lifecycle import fingerprint
+    from household_dispatch_validation import readback_dispatch_validation
     guard();root=_root(previous);output=deploy._path(output)
     paths=[root/name for name in family.OBSERVATION_FILES.values()]
     present=[p.exists() or p.is_symlink() for p in paths]
@@ -67,38 +68,41 @@ def capture_installed_schedule(previous,output,*,guard):
         allowed={'active','inactive','activating','deactivating'} if name.endswith('.service') else {'active','inactive'}
         if state.get('ActiveState') not in allowed:raise ValueError('known original observation actor state required')
     originals={p.name:(fingerprint(p),deploy._bytes(p,private=True)) for p in paths}
-    selected_family=Path(previous['stage']).parent/'family'
-    native=family.verify(selected_family,guard=guard)
-    if _selection(native)!=_selection(previous):raise ValueError('original observation native selection differs')
-    delivery=originals['household-observation-delivery.service'][1].decode()
-    commands=[shlex.split(row[10:]) for row in delivery.splitlines() if row.startswith('ExecStart=')]
-    if len(commands)!=1:raise ValueError('one original observation delivery command required')
-    args=commands[0];options={}
-    for flag,name in (('--shared-baseline-advice','baseline_advice'),('--shared-openhab-projection','openhab_projection')):
-        if args.count(flag)>1:raise ValueError('unique original observation flags required')
-        options[name]=flag in args
-    history='--shared-history-store'
-    if args.count(history)>1 or history in args and args.index(history)+1>=len(args):
-        raise ValueError('unique original observation history required')
-    options['history_store']=None if history not in args else args[args.index(history)+1]
-    expected=family._observation_schedule_files(native,**options)
-    if expected!={name:raw for name,(_,raw) in originals.items()}:
-        raise ValueError('installed observation definitions differ from selected family')
-    for name,(_,raw) in originals.items():
-        guard();_verify_observation_definition(states[name],name,root,raw)
-    def unchanged():
-        guard()
-        if (_root(previous)!=root or family.verify(selected_family,guard=guard)!=native or
-                _observation_enablement(root)!=links or
-                any(fingerprint(root/name)!=saved or deploy._bytes(root/name,private=True)!=raw
-                    for name,(saved,raw) in originals.items())):
-            raise ValueError('installed observation originals changed during capture')
+    with readback_dispatch_validation(guard):
+        selected_family=Path(previous['stage']).parent/'family'
+        native=family.verify(selected_family,guard=guard)
+        if _selection(native)!=_selection(previous):raise ValueError('original observation native selection differs')
+        delivery=originals['household-observation-delivery.service'][1].decode()
+        commands=[shlex.split(row[10:]) for row in delivery.splitlines() if row.startswith('ExecStart=')]
+        if len(commands)!=1:raise ValueError('one original observation delivery command required')
+        args=commands[0];options={}
+        for flag,name in (('--shared-baseline-advice','baseline_advice'),('--shared-openhab-projection','openhab_projection')):
+            if args.count(flag)>1:raise ValueError('unique original observation flags required')
+            options[name]=flag in args
+        history='--shared-history-store'
+        if args.count(history)>1 or history in args and args.index(history)+1>=len(args):
+            raise ValueError('unique original observation history required')
+        options['history_store']=None if history not in args else args[args.index(history)+1]
+        expected=family._observation_schedule_files(native,**options)
+        if expected!={name:raw for name,(_,raw) in originals.items()}:
+            raise ValueError('installed observation definitions differ from selected family')
         for name,(_,raw) in originals.items():
-            _verify_observation_definition(_effective_state(name),name,root,raw)
-    unchanged()
-    family.prepare_observation_schedule(selected_family,output,guard=unchanged,**options)
-    unchanged();_schedule(output,previous,guard=guard)
-    return output
+            guard();_verify_observation_definition(states[name],name,root,raw)
+        def unchanged():
+            guard()
+            if (_root(previous)!=root or family.verify(selected_family,guard=guard)!=native or
+                    _observation_enablement(root)!=links or
+                    any(fingerprint(root/name)!=saved or deploy._bytes(root/name,private=True)!=raw
+                        for name,(saved,raw) in originals.items())):
+                raise ValueError('installed observation originals changed during capture')
+            for name,(_,raw) in originals.items():
+                _verify_observation_definition(_effective_state(name),name,root,raw)
+        # A family verifier calls guard repeatedly. Reread the installed
+        # definitions at boundaries, not from inside each verification.
+        unchanged()
+        family.prepare_observation_schedule(selected_family,output,guard=guard,**options)
+        unchanged();_schedule(output,previous,guard=guard);unchanged()
+        return output
 
 
 def prepare_successor(previous_schedule,successor_family,*,previous,selection,guard):
