@@ -99,17 +99,17 @@ def _entry_limit(maximum, reserve):
     return maximum - reserve
 
 
-def _scan_entries(directory, limit):
-    root = Path(directory)
-    with os.scandir(root) as children:
+def _scan_names(directory, limit):
+    with os.scandir(directory) as children:
         for count, entry in enumerate(children, 1):
             if count > limit:
                 raise ValueError('state archive object-count budget exhausted')
-            yield root / entry.name
+            yield entry.name
 
 
 def iter_entries(directory, *, reserve=0, maximum=MAX_OBJECTS):
-    return _scan_entries(directory, _entry_limit(maximum, reserve))
+    root = Path(directory)
+    return (root / name for name in _scan_names(root, _entry_limit(maximum, reserve)))
 
 
 def entries(directory, *, reserve=0, maximum=MAX_OBJECTS):
@@ -119,9 +119,10 @@ def recover_pending_links(directory,*,maximum,maximum_entries=MAX_DIRECTORY_OBJE
     limit = _entry_limit(maximum_entries, 0)
     # The last committed name and its temporary hard link can coexist
     # briefly. Read one extra entry only for this interrupted write case.
-    paths = list(_scan_entries(directory, limit + 1))
-    pending = [path for path in paths if re.fullmatch(r'\.pending-[a-f0-9]{32}', path.name)]
-    overflow = len(paths) > limit
+    root = Path(directory)
+    names = list(_scan_names(root, limit + 1))
+    pending = [root / name for name in names if re.fullmatch(r'\.pending-[a-f0-9]{32}', name)]
+    overflow = len(names) > limit
     if overflow and len(pending) != 1:
         raise ValueError('state archive object-count budget exhausted')
     for path in pending:
@@ -135,7 +136,13 @@ def recover_pending_links(directory,*,maximum,maximum_entries=MAX_DIRECTORY_OBJE
             if retained.exists() or retained.is_symlink():raise ValueError('interrupted evidence target already exists')
             os.rename(path,retained)
         elif info.st_nlink==2:
-            peers=[p for p in paths if re.fullmatch('[a-f0-9]{64}\\.json',p.name) and (p.lstat().st_dev,p.lstat().st_ino)==(info.st_dev,info.st_ino)]
+            peers = []
+            for name in names:
+                if re.fullmatch(r'[a-f0-9]{64}\.json', name):
+                    candidate = root / name
+                    peer = candidate.lstat()
+                    if (peer.st_dev, peer.st_ino) == (info.st_dev, info.st_ino):
+                        peers.append(candidate)
             if len(peers)!=1:raise ValueError('interrupted link has no unique immutable peer')
             path.unlink()  # The complete immutable peer retains every original byte.
         else:raise ValueError('unexpected interrupted link count')
