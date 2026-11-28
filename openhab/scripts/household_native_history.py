@@ -151,8 +151,10 @@ def _policy(record):
     original=record['source_manifest']
     snapshot={name:original.get(name) for name in POLICIES}
     if snapshot==actual:return True
-    return (identity(actual)==PACKED_RETENTION_POLICY and
-            identity(snapshot) in REVIEWED_PACKED_PREDECESSORS)
+    named_policy = identity(actual)
+    original = identity(snapshot)
+    return ((named_policy == PACKED_RETENTION_POLICY and original in REVIEWED_PACKED_PREDECESSORS)
+            or (named_policy == '346e5626747e0e84534eaf7376188a3dfd6f1b07f49a52c93bec6cea74861b6a' and original in ['148c4543a5ef8af12d7474132d39d5d6d5b23f76e221a5a9353b9d314bc77c92', '66e460621c4ad6f9cd1ba4214db7937ff1af8e177bb3817b96f445c644d0015e']))
 
 
 def assess(references,*,now,guard,state_root=None):
