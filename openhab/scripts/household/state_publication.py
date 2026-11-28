@@ -1,12 +1,16 @@
 """Immutable state objects, serialized predecessor check and atomic read pointer."""
 from .state_storage import MAX_ARCHIVE_BYTES, MAX_READER_DRAIN_SECONDS, acquire_publication_lock as _acquire_publication_lock
 from pathlib import Path
+from hashlib import sha256
 import os,secrets,fcntl,shutil
-from .codec import canonical,loads
+from .codec import canonical,identity,loads
 from .state_contracts import SCHEMA,MAX_STATE_BYTES,seal,validate_household_state
 from .state_fields import clock
 from .state_storage import recover_pending_links,entries
-from household_observation import _private_file,_directory
+from household_observation import _private_file,_directory,_move_no_replace
+
+# One archive-charged staging slot under the common publication lock.
+_ADVICE_PARENT_STAGE='.state-'+sha256(b'earthship advice state parent').hexdigest()[:32]
 
 def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now,producer_revision=None,history_checkpoint=False):
     if type(history_checkpoint) is not bool:raise ValueError('explicit history checkpoint status required')
@@ -51,6 +55,90 @@ def _write(path,encoded):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as stream:stream.write(encoded);stream.flush();os.fsync(stream.fileno())
 
+def _sync_directory(directory):
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _stage_advice_parent(objects, advice_directory, encoded):
+    try:
+        advice_directory.mkdir(mode=0o700)
+    except FileExistsError:
+        _directory(advice_directory)
+    else:
+        _sync_directory(advice_directory.parent)
+    temp = objects / ('.pending-' + secrets.token_hex(16))
+    fd = os.open(objects, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        _write(temp, encoded)
+        _move_no_replace(fd, temp.name, _ADVICE_PARENT_STAGE)
+        os.fsync(fd)
+    finally:
+        temp.unlink(missing_ok=True)
+        os.close(fd)
+
+
+def _install_advice_parent(target, encoded):
+    fd = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            _move_no_replace(fd, _ADVICE_PARENT_STAGE, target.name)
+        except FileExistsError:
+            if _private_file(target, MAX_STATE_BYTES)[0] != encoded:
+                raise ValueError('immutable staged advice state differs')
+            os.unlink(_ADVICE_PARENT_STAGE, dir_fd=fd)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _recover_advice_parent(root, objects, *, guard):
+    """Complete archival custody without replacing the current pointer."""
+    stage = objects / _ADVICE_PARENT_STAGE
+    try:
+        encoded = _private_file(stage, MAX_STATE_BYTES)[0]
+    except FileNotFoundError:
+        return
+    state = loads(encoded)
+    validate_household_state(state, now=state['published_at'])
+    if canonical(state) != encoded or state['advisories'] is None or state['forecast'] is None:
+        raise ValueError('canonical staged advice state required')
+    from .state_advice_originals import FIELDS, MAX_BYTES
+
+    target = objects / (state['state_id'] + '.json')
+    advice_directory = root / 'advice-originals'
+    _directory(advice_directory)
+    try:
+        original = _private_file(advice_directory / target.name, MAX_BYTES)[0]
+    except FileNotFoundError:
+        # The transaction stopped before it retained an advice original.
+        guard()
+        stage.unlink()
+        _sync_directory(objects)
+        return
+    value = loads(original)
+    if (not isinstance(value, dict) or set(value) != FIELDS or canonical(value) != original or
+            value['schema'] not in ('earthship-household-advice-original/v2', 'earthship-household-advice-original/v3') or
+            value['issued'] is not False or value['automatic_actuation'] is not False or
+            value['evidence_id'] != identity({key: item for key, item in value.items() if key != 'evidence_id'})):
+        raise ValueError('sealed retained advice original required')
+    binding = {
+        'state_id': state['state_id'],
+        'state_bytes_sha256': sha256(encoded).hexdigest(),
+        'producer_revision': state['producer_revision'],
+        'bundle_id': state['forecast']['bundle_id'],
+        'input_snapshot_id': state['forecast']['input_snapshot_id'],
+        'advisory_id': state['advisories']['advisory_id'],
+    }
+    if any(value[key] != item for key, item in binding.items()):
+        raise ValueError('retained advice differs from staged state parent')
+    guard()
+    _install_advice_parent(target, encoded)
+
+
 def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None,confirm_publication=False,clock_now=None,observation_retention=None,observation_predecessor=None):
     if type(confirm_publication) is not bool or confirm_publication and not callable(clock_now):raise ValueError('explicit owner confirmation clock required')
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
@@ -84,6 +172,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         recover_pending_links(objects,maximum=MAX_STATE_BYTES)
         for name in ('weather-originals','weather-emissions','weather-blobs','advice-originals','state-emissions','observation-originals'):
             if (root/name).exists():recover_pending_links(root/name,maximum=MAX_ORIGINAL)
+        _recover_advice_parent(root,objects,guard=guard)
         previous=read_current(root)
         forecast_blob=None
         if independent:
@@ -168,11 +257,15 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             guard();retain_under_lock(path,raw)
         if weather_raw is not None:
             retain_under_lock(weather_path,weather_raw);guard()
-        if advice_raw is not None:
-            retain_under_lock(advice_path,advice_raw);guard()
         if observation_raw is not None:
             retain_under_lock(observation_path,observation_raw);guard()
-        if old is None:
+        if advice_raw is not None:
+            if old is None:
+                _stage_advice_parent(objects, advice_path.parent, encoded)
+            retain_under_lock(advice_path,advice_raw);guard()
+            if old is None:
+                _install_advice_parent(target, encoded)
+        elif old is None:
             object_temp=objects/('.pending-'+secrets.token_hex(16))
             try:
                 _write(object_temp,encoded);os.link(object_temp,target)
