@@ -98,7 +98,7 @@ def iter_entries(directory, *, reserve=0, maximum=MAX_OBJECTS):
 def entries(directory, *, reserve=0, maximum=MAX_OBJECTS):
     return list(iter_entries(directory, reserve=reserve, maximum=maximum))
 
-def recover_pending_links(directory,*,maximum,maximum_entries=MAX_OBJECTS):
+def recover_pending_links(directory,*,maximum,maximum_entries=MAX_DIRECTORY_OBJECTS):
     limit = _entry_limit(maximum_entries, 0)
     # The last committed name and its temporary hard link can coexist
     # briefly. Read one extra entry only for this interrupted write case.
