@@ -1,4 +1,8 @@
 import tempfile,unittest
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
 from household.state_history import HistoryStore
 from household.codec import identity
 
@@ -6,6 +10,96 @@ def fact(at='2026-10-31T10:00:00+00:00',available='2026-10-31T11:00:00+00:00',**
     v=dict(schema='earthship-household-history-fact/v1',key='shades/front/position/feedback',event_at=at,available_at=available,source_ref='a'*64,value=None,reason='unknown',**kw)
     return {**v,'fact_id':identity(v)}
 class History(unittest.TestCase):
+    def test_streamed_index_digest_matches_previous_canonical_bytes_across_pages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = HistoryStore(directory)
+            origin = datetime(2026, 10, 31, 10, tzinfo=timezone.utc)
+            events = [fact(at=(origin + timedelta(seconds=index)).isoformat()) for index in range(520)]
+            for start in range(0, len(events), 256):
+                store.append_facts(events[start:start + 256])
+            with store._connection() as db:
+                rows = db.execute('SELECT id,key,event_at,available_at,kind FROM facts ORDER BY id').fetchall()
+                sources = db.execute('SELECT source_key,event_id FROM source_keys ORDER BY source_key').fetchall()
+            self.assertEqual(store.references()['event_watermark'], identity({'facts': rows, 'source_keys': sources}))
+
+    def test_history_capacity_extends_only_the_bound_ledger(self):
+        from household import state_history
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(state_history, 'MAX_OBJECTS', 2):
+            store = HistoryStore(directory)
+            events = [fact(), fact(at='2026-10-31T10:01:00Z'), fact(at='2026-10-31T10:02:00Z')]
+            store.append_facts(events[:2])
+            before = store.references()
+            with self.assertRaisesRegex(ValueError, 'object-count'):
+                store.append_fact(events[2])
+            path = Path(directory) / state_history.HISTORY_CAPACITY_FILE
+            profile = dict(schema='earthship-household-history-capacity/v1', max_originals=3,
+                           max_original_bytes=16 * 1024**2, max_index_bytes=32 * 1024**2)
+            path.write_text(json.dumps(profile))
+            path.chmod(0o600)
+            with self.assertRaisesRegex(ValueError, 'capacity changed'):
+                store.count()
+            enlarged = HistoryStore(directory)
+            self.assertEqual(enlarged.references(), before)
+            enlarged.append_fact(events[2])
+            reader = HistoryStore(directory, read_only=True)
+            self.assertEqual(reader.count(), 3)
+            self.assertEqual(reader.max_bytes, 16 * 1024**2)
+            self.assertEqual(reader.max_index_bytes, 32 * 1024**2)
+            with enlarged._connection() as db:
+                page_size = db.execute('PRAGMA page_size').fetchone()[0]
+                self.assertEqual(db.execute('PRAGMA max_page_count').fetchone()[0], 32 * 1024**2 // page_size)
+
+    def test_history_capacity_refuses_conflicting_or_unbounded_authority(self):
+        from household import state_history
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / state_history.HISTORY_CAPACITY_FILE
+            profile = dict(schema='earthship-household-history-capacity/v1', max_originals=16384,
+                           max_original_bytes=16 * 1024**2, max_index_bytes=16 * 1024**2)
+            path.write_text(json.dumps(profile))
+            path.chmod(0o600)
+            with self.assertRaisesRegex(ValueError, 'one household history capacity authority'):
+                HistoryStore(directory, max_bytes=16 * 1024**2)
+            path.write_text(json.dumps(dict(profile, max_originals=32769)))
+            with self.assertRaisesRegex(ValueError, 'exceeds bounded profile'):
+                HistoryStore(directory)
+
+    def test_batch_verifies_and_writes_index_once_with_identical_results(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as batch_directory:
+            sequential = HistoryStore(directory)
+            batch = HistoryStore(batch_directory)
+            events = [fact(), fact(at='2026-10-31T10:01:00Z'), fact()]
+            expected = [sequential.append_fact(event) for event in events]
+            with (patch.object(batch, '_verify_index', wraps=batch._verify_index) as verify,
+                  patch.object(batch, '_write_binding', wraps=batch._write_binding) as write):
+                self.assertEqual(batch.append_facts(events), expected)
+                self.assertEqual(verify.call_count, 1)
+                self.assertEqual(write.call_count, 1)
+            self.assertEqual(batch.references(), sequential.references())
+            for identifier in set(expected):
+                path = identifier + '.json'
+                self.assertEqual((batch.originals / path).read_bytes(),
+                                 (sequential.originals / path).read_bytes())
+
+    def test_interrupted_batch_recovers_linked_prefix_with_original_clocks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = HistoryStore(directory)
+            events = [fact(), fact(at='2026-10-31T10:01:00Z')]
+            checks = iter((None, None, TimeoutError('test interruption')))
+            def guard():
+                error = next(checks)
+                if error is not None:
+                    raise error
+            with self.assertRaises(TimeoutError):
+                store.append_facts(events, guard=guard)
+            recovered = HistoryStore(directory)
+            query = dict(keys=[events[0]['key']], as_of=events[0]['available_at'],
+                         known_at=events[0]['available_at'])
+            self.assertEqual(recovered.read_as_known(**query), events[:1])
+            recovered.append_facts(events)
+            self.assertEqual(recovered.read_as_known(**query), events)
+
     def test_late_report_not_known_earlier_and_rebuild(self):
         with tempfile.TemporaryDirectory() as d:
             s=HistoryStore(d);f=fact();s.append_fact(f);s.append_fact(f)

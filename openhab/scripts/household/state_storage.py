@@ -86,14 +86,16 @@ def entries(directory,*,reserve=0,maximum=MAX_OBJECTS):
         result.append(path)
     return result
 
-def recover_pending_links(directory,*,maximum):
+def recover_pending_links(directory,*,maximum,maximum_entries=MAX_DIRECTORY_OBJECTS):
+    if type(maximum_entries) is not int or not 1<=maximum_entries<=MAX_DIRECTORY_OBJECTS:
+        raise ValueError('bounded pending-link inventory required')
     # Count every directory entry before changing any interrupted file. Most
     # calls have no pending links and need no Path objects or metadata reads.
     names=[]
     pending=[]
     with os.scandir(directory) as scan:
         for entry in scan:
-            if len(names)>=MAX_DIRECTORY_OBJECTS:
+            if len(names)>=maximum_entries:
                 raise ValueError('state archive object-count budget exhausted')
             name=entry.name
             names.append(name)

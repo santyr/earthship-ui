@@ -52,7 +52,7 @@ def record_snapshot_facts(snapshot,*,store,available_at,guard,original_snapshot=
         native_keys=set(snapshot['operating_context'].get('receiver_temperature_context',{}).get('fields',{}))
     s=restore_shared_snapshot(snapshot).to_dict();entered=clock(available_at)
     if entered<clock(s['known_at']):raise ValueError('history interpretation cannot precede snapshot knowledge')
-    ids=[];omitted={}
+    facts=[];omitted={}
     for key,f in s['fields'].items():
         guard()
         # Native unavailable receipts are barriers, not absent samples. Only
@@ -71,6 +71,7 @@ def record_snapshot_facts(snapshot,*,store,available_at,guard,original_snapshot=
             from .state_history import NATIVE_FACT_SCHEMA,native_observation_id
             fact['schema']=NATIVE_FACT_SCHEMA
             fact['native_observation_id']=native_observation_id(fact)
-        fact['fact_id']=identity(fact);ids.append(store.append_fact(fact,guard=guard))
+        fact['fact_id']=identity(fact);facts.append(fact)
+    ids=store.append_facts(facts,guard=guard)
     return {'references':store.references(),'fact_ids':ids,'omitted':omitted,
       'classification':'source_events_with_actual_interpretation_availability','automatic_actuation':False}
