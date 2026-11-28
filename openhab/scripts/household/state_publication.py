@@ -8,8 +8,13 @@ from .state_fields import clock
 from .state_storage import recover_pending_links,entries
 from household_observation import _private_file,_directory
 
-def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now,producer_revision=None):
+def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now,producer_revision=None,history_checkpoint=False):
+    if type(history_checkpoint) is not bool:raise ValueError('explicit history checkpoint status required')
     if hasattr(snapshot,'to_dict'):snapshot=snapshot.to_dict()
+    if (previous_state is not None and history==previous_state['history']
+            and 'history_checkpoint' in previous_state['component_status']):
+        history_checkpoint=True
+    history_status={'history_checkpoint':{'available':True,'reason':None}} if history_checkpoint else {}
     if forecast is not None:
         # A current snapshot is allowed to be newer, but forecast inputs stay frozen.
         product_applicability=dict(applicability.get('products',{}));bank=snapshot['operating_context'].get('bank_configuration',{})
@@ -28,7 +33,7 @@ def assemble_household_state(*,snapshot,forecast,advisories,history,applicabilit
       history=history,learning_status={'promotion_allowed':False,'reason':'explicit_evaluation_policy_required'},
       component_status={'forecast':{'available':forecast is not None,'reason':None if forecast else 'not_available'},
                         'advisories':{'available':advisories is not None,'reason':None if advisories else 'not_available'},
-                        'history':{'available':bool(history),'reason':None if history else 'history_references_not_bound'}},
+                        'history':{'available':bool(history),'reason':None if history else 'history_references_not_bound'},**history_status},
       model_actuation_authority='none',automatic_actuation=False),'state_id')
     if (previous_state is not None and snapshot['snapshot_id']==previous_state['snapshot']['snapshot_id']
             and previous_state['component_status'].get('observation_original') is not None):

@@ -17,7 +17,7 @@ LOAD_TOPOLOGY_SOURCE='openhab/household-energy-topology.json'
 SHADE_CONTEXT_SOURCE='openhab/thermal-shade-context.json'
 PV_SOURCES=('openhab/household-pv-system.json','openhab/household-solar-horizon.json')
 MAX_BYTES=2*1024*1024
-MAX_STAGED_SOURCES=640
+MAX_STAGED_SOURCES=642
 COMMON_CAPTURE_SOURCE='openhab/scripts/household_native_common_capture.py'
 COMMON_CAPTURE_FILES=('scripts/run-household-job.py','deploy/weathernext-publish.service','deploy/weathernext-publish.timer',
     'docs/operations/weathernext3-capabilities/deployment-policy.json',
@@ -288,7 +288,7 @@ def _verify_stage(stage,*,expected_deployment_sha256=None,baseline_metadata=Fals
     stage=_directory(stage);raw=_bytes(stage/'deployment.json',private=True);record=json.loads(raw)
     serving=record.get('schema')=='earthship-household-cycle-deployment/v3'
     if serving:
-        from thermal_model.origin_capture import _object,_source_bytes
+        from thermal_model.origin_capture import _object
         def nonfinite(_):raise ValueError('finite serving stage JSON required')
         record=json.loads(raw,object_pairs_hook=_object,parse_constant=nonfinite)
         if (not baseline_metadata or expected_deployment_sha256 is not None) and (not isinstance(expected_deployment_sha256,str) or re.fullmatch('[a-f0-9]{64}',expected_deployment_sha256) is None or sha256(raw).hexdigest()!=expected_deployment_sha256):
@@ -300,16 +300,8 @@ def _verify_stage(stage,*,expected_deployment_sha256=None,baseline_metadata=Fals
     accepted=('earthship-household-cycle-deployment/v1','earthship-household-cycle-deployment/v2','earthship-household-cycle-deployment/v3') if baseline_metadata else ('earthship-household-cycle-deployment/v2','earthship-household-cycle-deployment/v3')
     if set(record)!=fields or record['schema'] not in accepted or record['stage']!=str(stage) or record['automatic_actuation'] is not False:
         raise ValueError('closed original deployment record required')
-    sources=record['source_manifest'];root=_directory(stage/'sources')
-    if not isinstance(sources,dict) or not 4<=len(sources)<=MAX_STAGED_SOURCES:raise ValueError('bounded complete staged source set required')
-    if COMMON_CAPTURE_SOURCE in sources and not set(COMMON_CAPTURE_FILES)<=set(sources):
-        raise ValueError('complete staged common capture policy and launcher closure required')
-    if NATIVE_WORKER in sources and JAVA_SOURCE not in sources:
-        raise ValueError('native geometry worker source closure is incomplete')
-    actual={str(path.relative_to(root)) for path in root.rglob('*') if not path.is_dir()}
-    if actual!=set(sources):raise ValueError('closed staged source set differs')
-    if any(sha256(_bytes(root/name)).hexdigest()!=digest for name,digest in sources.items()):raise ValueError('staged source changed')
-    if serving and any(sha256(_source_bytes(root/name,maximum=MAX_BYTES)).hexdigest()!=digest for name,digest in sources.items()):raise ValueError('serving source permissions or bytes changed')
+    sources=record['source_manifest'];root=stage/'sources'
+    _verify_staged_source_tree(stage,sources,serving=serving)
     for name,digest in record['protected_runtime_sources'].items():
         if sources.get('openhab/scripts/'+name)!=digest:raise ValueError('original protected source binding differs')
     if native:
@@ -346,6 +338,32 @@ def _verify_stage(stage,*,expected_deployment_sha256=None,baseline_metadata=Fals
         if not baseline_metadata and (settings['schema'] not in SERVING_SCHEMAS or settings['model_receipt_path']!=record['model_verification']['receipt']['path'] or settings['model_receipt_sha256']!=record['model_verification']['receipt']['sha256']):
             raise ValueError('explicit serving profile receipt differs')
     return record
+
+
+def _verify_staged_source_tree(stage,sources,*,serving):
+    root=_directory(stage/'sources')
+    if not isinstance(sources,dict) or not 4<=len(sources)<=MAX_STAGED_SOURCES:raise ValueError('bounded complete staged source set required')
+    if COMMON_CAPTURE_SOURCE in sources and not set(COMMON_CAPTURE_FILES)<=set(sources):
+        raise ValueError('complete staged common capture policy and launcher closure required')
+    if NATIVE_WORKER in sources and JAVA_SOURCE not in sources:
+        raise ValueError('native geometry worker source closure is incomplete')
+    actual={str(path.relative_to(root)) for path in root.rglob('*') if not path.is_dir()}
+    if actual!=set(sources):raise ValueError('closed staged source set differs')
+    if any(sha256(_bytes(root/name)).hexdigest()!=digest for name,digest in sources.items()):raise ValueError('staged source changed')
+    if serving:
+        from thermal_model.origin_capture import _source_bytes
+    if serving and any(sha256(_source_bytes(root/name,maximum=MAX_BYTES)).hexdigest()!=digest for name,digest in sources.items()):raise ValueError('serving source permissions or bytes changed')
+
+
+def verify_staged_writer_source(stage,*,code_revision,source_manifest):
+    """Prove complete code equivalence without reopening an older fitted model."""
+    stage=_directory(stage)
+    value=json.loads(_bytes(stage/'deployment.json',private=True))
+    if (not isinstance(value,dict) or value.get('schema')!='earthship-household-cycle-deployment/v3'
+            or value.get('stage')!=str(stage) or value.get('code_revision')!=code_revision
+            or value.get('source_manifest')!=source_manifest or value.get('automatic_actuation') is not False):
+        raise ValueError('paired equivalent history writer source differs')
+    _verify_staged_source_tree(stage,source_manifest,serving=True)
 
 
 EFFECTIVE_LIMITS={'CPUQuotaPerSecUSec':'200ms','MemoryMax':'268435456','MemorySwapMax':'0','TasksMax':'24','Nice':'15','IOSchedulingClass':'3','IOWeight':'10'}

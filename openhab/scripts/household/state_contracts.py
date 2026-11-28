@@ -77,6 +77,12 @@ def validate_household_state(value,*,now):
     if set(v['applicability'])-{'forecast_input_snapshot_id','current_snapshot_id','same_snapshot','products'}:raise ValueError('closed applicability required')
     for section in v['component_status'].values():
         if set(section)!={'available','reason'} or type(section['available']) is not bool:raise ValueError('closed component availability required')
+    if 'history_checkpoint' in v['component_status']:
+        if (v['component_status']['history_checkpoint']!=dict(available=True,reason=None)
+                or set(v['history'])!={'event_count','event_watermark','outcome_count','outcome_watermark'}
+                or v['history']['event_watermark'] is None or v['history']['outcome_count']!=0
+                or v['history']['outcome_watermark'] is not None):
+            raise ValueError('explicit retained history checkpoint required')
     if ('observation_original' in v['component_status']
             and v['component_status']['observation_original']!=dict(available=True,reason=None)):
         raise ValueError('explicit retained observation original dependency required')

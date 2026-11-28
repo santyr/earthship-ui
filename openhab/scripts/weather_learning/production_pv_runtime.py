@@ -22,6 +22,8 @@ def runtime_manifest():
         'openhab/scripts/household/forecast_compute.py','openhab/scripts/household/forecast_graph.py',
         'openhab/scripts/household/source_handoff.py','openhab/scripts/household/source_handoff_worker.py',
         'openhab/scripts/household/action_history.py','openhab/scripts/household/state_history.py',
+        'openhab/scripts/household/state_history_catalog.py','openhab/scripts/household/state_contracts.py',
+        'openhab/scripts/household_native_common_capture.py',
         'openhab/scripts/household/receiver_temperature_context.py',
         'openhab/scripts/household/state_sources.py','openhab/scripts/household/state_fields.py',
         'openhab/scripts/household/native_selection_reader.py',

@@ -73,5 +73,7 @@ def record_snapshot_facts(snapshot,*,store,available_at,guard,original_snapshot=
             fact['native_observation_id']=native_observation_id(fact)
         fact['fact_id']=identity(fact);facts.append(fact)
     ids=store.append_facts(facts,guard=guard)
-    return {'references':store.references(),'fact_ids':ids,'omitted':omitted,
+    references=store.references()
+    checkpoint={'history_checkpoint':True} if getattr(store,'emits_checkpoints',False) else {}
+    return {'references':references,'fact_ids':ids,'omitted':omitted,**checkpoint,
       'classification':'source_events_with_actual_interpretation_availability','automatic_actuation':False}

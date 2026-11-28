@@ -167,7 +167,12 @@ def _common_capture_reference(stage,value,pin):
     if b"'--shared-common-capture-config'" not in deploy._bytes(scripts/'household_cycle.py'):
         raise ValueError('staged common capture entry required')
     deploy._bytes(scripts/'household_native_common_capture.py')
-    read_config(value['path'],value['sha256'])
+    settings,_=read_config(value['path'],value['sha256'])
+    if 'history_catalog' in settings:
+        worker=deploy._bytes(scripts/'component_household_worker.py')
+        if not all(flag in worker for flag in (b'--shared-history-catalog',b'--shared-history-max-segments')):
+            raise ValueError('staged common history catalog writer required')
+        deploy._bytes(scripts/'household/state_history_catalog.py')
     return dict(path=str(deploy._path(value['path'])),sha256=value['sha256'])
 
 
@@ -408,6 +413,7 @@ def _verify(output,*,guard,baseline_deployment_sha256=None,retained_serving=Fals
 
 
 OBSERVATION_SCHEDULE_SCHEMA='earthship-native-observation-schedule/v1'
+CATALOG_OBSERVATION_SCHEDULE_SCHEMA='earthship-native-observation-schedule/v2'
 OBSERVATION_FILES={
     'observation_capture_service':'household-observation-capture.service',
     'observation_capture_timer':'household-observation-capture.timer',
@@ -416,7 +422,8 @@ OBSERVATION_FILES={
 }
 
 
-def _observation_schedule_files(family,*,baseline_advice,openhab_projection,history_store):
+def _observation_schedule_files(family,*,baseline_advice,openhab_projection,history_store,
+                                history_catalog=None,history_max_segments=None):
     """Render separate wakeups of the existing owner; never a second publisher."""
     import household_cycle_deploy as deploy
     from household_native_common_capture import read_config
@@ -428,9 +435,14 @@ def _observation_schedule_files(family,*,baseline_advice,openhab_projection,hist
     common,_=read_config(reference['path'],reference['sha256'])
     if common['shared_state_store']!=family['shared_state_store']:
         raise ValueError('same observation and forecast publication store required')
+    history=common.get('history_catalog')
+    if history is not None and (history_store is not None or history_catalog!=history['path']
+                                 or history_max_segments!=history['max_segments']):
+        raise ValueError('same observation and forecast history catalog required')
     stage=deploy._path(family['stage']);scripts=stage/'sources/openhab/scripts'
     worker=scripts/'component_household_worker.py'
-    if not all(flag in deploy._bytes(worker) for flag in
+    worker_bytes=deploy._bytes(worker)
+    if not all(flag in worker_bytes for flag in
             (b'--shared-observations',b'--shared-observation-capture',b'--shared-dispatch-observations')):
         raise ValueError('complete staged existing-owner observation entry required')
     interpreter=family.get('interpreter',{}).get('path','/usr/bin/python3')
@@ -451,6 +463,15 @@ def _observation_schedule_files(family,*,baseline_advice,openhab_projection,hist
     if baseline_advice:arguments.append('--shared-baseline-advice')
     if openhab_projection:arguments.append('--shared-openhab-projection')
     if history_store is not None:arguments.extend(['--shared-history-store',str(deploy._path(history_store))])
+    if history_catalog is not None or history_max_segments is not None:
+        if (history_store is not None or history_catalog is None or type(history_max_segments) is not int
+                or history_max_segments<1):
+            raise ValueError('one explicit bounded observation history catalog required')
+        if not all(flag in worker_bytes for flag in (b'--shared-history-catalog',b'--shared-history-max-segments')):
+            raise ValueError('staged observation catalog writer required')
+        deploy._bytes(scripts/'household/state_history_catalog.py')
+        arguments.extend(['--shared-history-catalog',str(deploy._path(history_catalog)),
+                          '--shared-history-max-segments',str(history_max_segments)])
     shared=' '.join(arguments)
     environment=('Environment=PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\n'
         'Environment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n')
@@ -477,15 +498,21 @@ def _observation_schedule_files(family,*,baseline_advice,openhab_projection,hist
     }
 
 
-def prepare_observation_schedule(family,output,*,guard,baseline_advice=False,openhab_projection=False,history_store=None):
+def prepare_observation_schedule(family,output,*,guard,baseline_advice=False,openhab_projection=False,
+                                 history_store=None,history_catalog=None,history_max_segments=None):
     """Stage optional scheduling separately from approved native-family selection."""
     import household_cycle_deploy as deploy
     family=deploy._directory(family);output=deploy._path(output);guard()
     original=deploy._bytes(family/'family.json',private=True);selected=verify(family,guard=guard)
     options=dict(baseline_advice=baseline_advice,openhab_projection=openhab_projection,
         history_store=None if history_store is None else str(deploy._path(history_store)))
+    schema=OBSERVATION_SCHEDULE_SCHEMA
+    if history_catalog is not None or history_max_segments is not None:
+        options.update(history_catalog=None if history_catalog is None else str(deploy._path(history_catalog)),
+                       history_max_segments=history_max_segments)
+        schema=CATALOG_OBSERVATION_SCHEDULE_SCHEMA
     files=_observation_schedule_files(selected,**options)
-    metadata=dict(schema=OBSERVATION_SCHEDULE_SCHEMA,family_path=str(family),
+    metadata=dict(schema=schema,family_path=str(family),
         family_sha256=sha256(original).hexdigest(),options=options,
         file_sha256={name:sha256(raw).hexdigest() for name,raw in files.items()},
         install_authorized=False,live_units_changed=False,automatic_actuation=False)
@@ -506,9 +533,15 @@ def verify_observation_schedule(output,*,guard):
     raw=deploy._bytes(output/'observation-schedule.json',private=True);metadata=json.loads(raw)
     fields={'schema','family_path','family_sha256','options','file_sha256',
         'install_authorized','live_units_changed','automatic_actuation'}
-    if (set(metadata)!=fields or metadata['schema']!=OBSERVATION_SCHEDULE_SCHEMA or
+    options=metadata.get('options')
+    option_fields={'baseline_advice','openhab_projection','history_store'}
+    schema=metadata.get('schema')
+    if schema==CATALOG_OBSERVATION_SCHEDULE_SCHEMA:
+        option_fields.update(('history_catalog','history_max_segments'))
+    if (set(metadata)!=fields or schema not in (OBSERVATION_SCHEDULE_SCHEMA,CATALOG_OBSERVATION_SCHEDULE_SCHEMA) or
             any(metadata[k] is not False for k in ('install_authorized','live_units_changed','automatic_actuation')) or
-            set(metadata['options'])!={'baseline_advice','openhab_projection','history_store'}):
+            not isinstance(options,dict) or set(options)!=option_fields or
+            (schema==CATALOG_OBSERVATION_SCHEDULE_SCHEMA and options['history_catalog'] is None)):
         raise ValueError('closed unselected observation schedule required')
     family=deploy._directory(metadata['family_path']);original=deploy._bytes(family/'family.json',private=True)
     if sha256(original).hexdigest()!=metadata['family_sha256']:raise ValueError('original observation family differs')

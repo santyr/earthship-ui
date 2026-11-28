@@ -142,7 +142,7 @@ def _advice_policy(store,*,now):
     except (OSError,ValueError):return {'approved':False,'reason':'policy_unavailable'},None,lambda:None
 
 
-def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baseline_advice,forecast_snapshot=None):
+def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baseline_advice,forecast_snapshot=None,history_checkpoint=False):
     """Reuse selected trajectories and the preceding report, without inference."""
     from .advisories import coordinate_advice
     from .state_publication import assemble_household_state
@@ -151,7 +151,7 @@ def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baselin
         previous_report=None if previous_state is None else previous_state.get('advisories'),now=now,
         baseline_thermal_enabled=baseline_advice,forecast_snapshot=forecast_snapshot)
     return assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=advice,
-        history=history,applicability={},previous_state=previous_state,now=now)
+        history=history,applicability={},previous_state=previous_state,now=now,history_checkpoint=history_checkpoint)
 
 
 def _advice_confirmation_status(store,state):
@@ -1186,13 +1186,14 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     check()
     now=clock_now().isoformat()  # Decoding time cannot keep an expired field or bundle fresh.
     snapshot=source_snapshot(document,runtime_manifest=runtime,code_revision=producer_revision,now=now,original_replay=original_replay)
-    history={};history_failed=False
+    history={};history_failed=False;history_checkpoint=False
     if history_store is not None and not recovering and not retaining_current:
-        from .state_history import HistoryStore
+        from .state_history_catalog import history_writer
         from .action_history import record_snapshot_facts
         try:
-            history=record_snapshot_facts(snapshot.to_dict(),store=HistoryStore(history_store),available_at=now,guard=check,
-                original_snapshot=document['sources']['power_receipt']['snapshot'])['references']
+            recorded=record_snapshot_facts(snapshot.to_dict(),store=history_writer(history_store),available_at=now,guard=check,
+                original_snapshot=document['sources']['power_receipt']['snapshot'])
+            history=recorded['references'];history_checkpoint=recorded.get('history_checkpoint',False)
         except (OSError,ValueError):history_failed=True
     if recovering or retaining_current:
         state=previous;forecast=state['forecast'];history=state['history']
@@ -1207,7 +1208,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         advice_context=None;advice_guard=lambda:None;advice_snapshot=None
         if preparation is None:
             state=assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=None,
-                history=history,applicability={},previous_state=previous,now=now)
+                history=history,applicability={},previous_state=previous,now=now,history_checkpoint=history_checkpoint)
         else:
             policy,advice_context,advice_guard=_advice_policy(shared_state_store,now=now)
             if advice_context is not None and forecast is not None and snapshot.snapshot_id!=forecast['input_snapshot_id']:
@@ -1217,7 +1218,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                     original=read_original(shared_state_store,forecast)
                     advice_snapshot=read_forecast_inputs(shared_state_store,original['input_retention']).to_dict()['input_snapshot']
             state=_advised_state(snapshot=snapshot.to_dict(),forecast=forecast,history=history,
-                previous_state=previous,now=now,policy=policy,baseline_advice=preparation.baseline_advice,forecast_snapshot=advice_snapshot)
+                previous_state=previous,now=now,policy=policy,baseline_advice=preparation.baseline_advice,forecast_snapshot=advice_snapshot,history_checkpoint=history_checkpoint)
         def physical_guard():check();advice_guard()
         # Physical facts advance before the independent numerical opportunity.
         publish_household_state(state,store=shared_state_store,

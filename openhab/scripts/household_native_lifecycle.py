@@ -51,8 +51,8 @@ def _observation_manifest(reference,family):
     if path.name!='observation-schedule.json' or sha256(raw).hexdigest()!=reference['sha256']:
         raise ValueError('original observation schedule changed')
     value=json.loads(raw)
-    from household_native_family import OBSERVATION_SCHEDULE_SCHEMA,OBSERVATION_FILES
-    if (value.get('schema')!=OBSERVATION_SCHEDULE_SCHEMA or value.get('family_path')!=str(family) or
+    from household_native_family import CATALOG_OBSERVATION_SCHEDULE_SCHEMA,OBSERVATION_SCHEDULE_SCHEMA,OBSERVATION_FILES
+    if (value.get('schema') not in (OBSERVATION_SCHEDULE_SCHEMA,CATALOG_OBSERVATION_SCHEDULE_SCHEMA) or value.get('family_path')!=str(family) or
             set(value.get('file_sha256',{}))!=set(OBSERVATION_FILES.values())):
         raise ValueError('observation schedule must bind exact family and units')
     for name,pin in value['file_sha256'].items():

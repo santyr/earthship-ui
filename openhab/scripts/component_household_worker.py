@@ -15,7 +15,7 @@ if __name__=='__main__' and any(flag in _sys.argv[1:] for flag in ('--shared-dis
 from pathlib import Path
 from datetime import datetime,timedelta,timezone
 from hashlib import sha256
-from contextlib import contextmanager,nullcontext
+from contextlib import ExitStack,contextmanager,nullcontext
 import argparse,fcntl,json,os,stat,shutil,time,traceback,re
 from household.codec import canonical,loads,identity
 from household.state_storage import MAX_ARCHIVE_BYTES
@@ -472,7 +472,14 @@ def main(argv=None):
  p.add_argument('--observation',type=Path,default=Path.home()/'.local/state/household-intel/observation.json')
  p.add_argument('--profile',type=Path,required=True);p.add_argument('--profile-sha256',required=True);p.add_argument('--producer-reference',type=Path)
  p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);p.add_argument('--shared-history-store',type=Path);p.add_argument('--shared-weather-config',type=Path);p.add_argument('--shared-baseline-advice',action='store_true');p.add_argument('--shared-openhab-projection',action='store_true');p.add_argument('--shared-extended-pv',action='store_true');p.add_argument('--shared-multiday-candidates',action='store_true');p.add_argument('--source-handoff-store',type=Path);p.add_argument('--shared-independent-capture',action='store_true')
+ p.add_argument('--shared-history-catalog',type=Path,help='explicit leased catalog for the selected history owner')
+ p.add_argument('--shared-history-max-segments',type=int,help='maximum number of active and retained history ledgers')
  p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);p.add_argument('--shared-observations',action='store_true',help='acquire and publish physical observations through the existing shared owner without forecast inference');p.add_argument('--shared-observation-request',help='resume this exact retained observation request without acquiring new inputs');p.add_argument('--shared-observation-capture',action='store_true',help='retain observation inputs and signal separate existing-worker delivery');a=p.parse_args(argv);os.umask(0o077)
+ if a.shared_history_catalog is not None or a.shared_history_max_segments is not None:
+  if (a.shared_history_catalog is None or a.shared_history_max_segments is None
+      or a.shared_history_max_segments<1 or a.shared_history_store is not None
+      or a.shared_state_store is None or not a.publish):
+   p.error('catalog history requires publication, a shared state store and a positive segment bound instead of a flat ledger')
  # Observation wakeups share the state directory with the forecast writer.
  # Keep each phase's bounded monitoring record independent of publication.
  receipt_prefix='last'
@@ -480,9 +487,13 @@ def main(argv=None):
   receipt_prefix='last-observation-capture' if a.shared_observation_capture else 'last-observation-delivery'
  try:
   producer=None if a.producer_reference is None else loads(_private_file(a.producer_reference,32768)[0])
-  with selected_packed_publication(a.shared_state_store, a.shared_archive_journal,
-          intent_sha256=a.shared_archive_intent_sha256):
-   result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=a.shared_history_store,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection,shared_observations=a.shared_observations,shared_observation_request=a.shared_observation_request,shared_observation_capture=a.shared_observation_capture)
+  with selected_packed_publication(a.shared_state_store,a.shared_archive_journal,intent_sha256=a.shared_archive_intent_sha256), ExitStack() as leases:
+   history=a.shared_history_store
+   if a.shared_history_catalog is not None:
+    from household.state_history_catalog import catalog_history_writer
+    history=leases.enter_context(catalog_history_writer(a.shared_history_catalog,
+     max_segments=a.shared_history_max_segments,guard=lambda:None))
+   result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=history,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection,shared_observations=a.shared_observations,shared_observation_request=a.shared_observation_request,shared_observation_capture=a.shared_observation_capture)
    # Add bounded observations to the existing result file, after publication.
    # Monitoring failure cannot erase or relabel a confirmed emission.
    if a.shared_state_store is not None:

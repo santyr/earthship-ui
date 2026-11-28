@@ -65,15 +65,15 @@ def consume(*, store, retention, runtime_manifest, producer_revision,
     from .observation_update import validate_observation_advance
     validate_observation_advance(update,previous_state=previous if captured_previous is None else captured_previous,now=clock_now().isoformat())
     history={} if previous is None else previous['history']
-    history_available=bool(history);history_recorded=False;history_ingestion='not_requested'
+    history_available=bool(history);history_recorded=False;history_ingestion='not_requested';history_checkpoint=False
     if history_store is not None:
-        from .state_history import HistoryStore
+        from .state_history_catalog import history_writer
         from .action_history import record_snapshot_facts
         try:
-            recorded=record_snapshot_facts(value['snapshot'],store=HistoryStore(history_store),
+            recorded=record_snapshot_facts(value['snapshot'],store=history_writer(history_store),
                 available_at=clock_now().isoformat(),guard=guard,
                 original_snapshot=value['power_receipt']['snapshot'])
-            history=recorded['references'];history_recorded=bool(recorded['fact_ids'])
+            history=recorded['references'];history_recorded=bool(recorded['fact_ids']);history_checkpoint=recorded.get('history_checkpoint',False)
             history_available=bool(history)
             history_ingestion='recorded'
         except (OSError,ValueError):
@@ -97,7 +97,7 @@ def consume(*, store, retention, runtime_manifest, producer_revision,
         candidate_scenarios=[],capability_registry={},policy=policy,
         previous_report=None if previous is None else previous['advisories'],now=now,
         baseline_thermal_enabled=baseline_advice,forecast_snapshot=original_snapshot)
-    state=assemble_observation_state(update,previous_state=previous,advisories=advice,history=history,now=now,captured_previous_state=captured_previous)
+    state=assemble_observation_state(update,previous_state=previous,advisories=advice,history=history,now=now,captured_previous_state=captured_previous,history_checkpoint=history_checkpoint)
     def check():guard();policy_guard()
     check()
     publish_household_state(state,store=store,expected_current_id=None if previous is None else previous['state_id'],

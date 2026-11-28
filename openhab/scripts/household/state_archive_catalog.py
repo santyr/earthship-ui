@@ -66,6 +66,8 @@ def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
         a=v['advisories']
         if a and 'retained_baseline_comfort_comparison' in a['reasons']:dep('advice-originals',v['state_id'])
         if 'observation_original' in v['component_status']:dep('observation-originals',v['snapshot']['snapshot_id'])
+        if 'history_checkpoint' in v['component_status']:
+            external.append(('history_checkpoint',v['history']['event_watermark']))
         external.append(('producer_revision',v['producer_revision']))
     elif bucket=='observation-originals':
         from .observation_originals import validate_marker
@@ -350,7 +352,10 @@ def revalidate(catalog,*,guard=lambda:None):
     return True
 
 
-def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None,lifecycle_segments=None,shared_weather_census=None,derived_custody=None,shared_sensitivity_owner=None,partitioned_metadata=False,production_issue_owner=None):
+def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None,lifecycle_segments=None,shared_weather_census=None,derived_custody=None,shared_sensitivity_owner=None,partitioned_metadata=False,production_issue_owner=None,history_catalog=None,history_max_segments=None):
+    if ((history_catalog is None)!=(history_max_segments is None) or
+            history_max_segments is not None and (type(history_max_segments) is not int or history_max_segments<1)):
+        raise ValueError('explicit history catalog and positive segment bound required')
     if type(partitioned_metadata) is not bool or partitioned_metadata and partition_rows is None:
         raise ValueError('explicit partitioned metadata requires bounded graph partitions')
     if partition_rows is not None and (type(partition_rows) is not int or not 1<=partition_rows<=4096):
@@ -400,7 +405,7 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         for row in rows:row['retain_until']=deadlines.get(row['id'])
     # Whole-root custody requires both original bytes and their retained marker.
     # Keep this derived planning edge separate from literal catalog dependencies.
-    by_path={r['path']:{k:r[k] for k in ('id','schema','required_paths','state_bytes_sha256','bytes_sha256')} for r in catalog_rows(catalog,guard=guard)};by_id={r['id']:r for r in rows};pairs=[]
+    by_path={r['path']:{k:r[k] for k in ('id','schema','required_paths','state_bytes_sha256','bytes_sha256','external_references')} for r in catalog_rows(catalog,guard=guard)};by_id={r['id']:r for r in rows};pairs=[]
     for path,marker in by_path.items():
         if marker['schema']!='earthship-confirmed-shared-state/v1' or not path.startswith('state-emissions/'):continue
         state_path='objects/'+Path(path).name
@@ -446,6 +451,18 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         _partitioned_catalog_plan(rows,roots=roots,now=now,catalog_id=catalog['catalog_id'],partition_rows=partition_rows,guard=guard,partitioned_metadata=partitioned_metadata))
     result.update(catalog_id=catalog['catalog_id'],external_consumer_inventory_qualified=False,
         confirmation_custody_pairs=sorted(pairs,key=lambda p:p['state_object_id']))
+    retained=set(result['retained'])
+    history_watermarks=set()
+    for row in by_path.values():
+        if row['id'] in retained:
+            history_watermarks.update(ref['id'] for ref in row['external_references']
+                                      if ref['kind']=='history_checkpoint')
+    if history_watermarks and history_catalog is None:
+        raise ValueError('retained state history checkpoint requires its original catalog')
+    if history_catalog is not None:
+        from .state_history_retention import capture_history_retention
+        result['history_retention']=capture_history_retention(history_catalog,watermarks=history_watermarks,
+            max_segments=history_max_segments,guard=guard)
     if lifecycle is not None:
         result.update(lifecycle_assessment_id=lifecycle['assessment_id'],lifecycle_policy_id=lifecycle['policy_id'],
             lifecycle_policy_operationally_selected=False,lifecycle_qualified=False)
