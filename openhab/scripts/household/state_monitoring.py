@@ -13,15 +13,18 @@ def audit_household_state(state,*,now,resource_observations=None):
       action_effect_qualification='separate_review_required',automatic_actuation=False)
 
 
-def audit_state_archive(store,*,maximum_store_bytes,now):
+def audit_state_archive(store, *, maximum_store_bytes, now, summarize_buckets=False):
     """Observe the common quota under a nonblocking shared publication lock.
 
     No recovery, deletion, model calls, directory creation or clock changes.
     An active writer is reported separately from archive exhaustion.
+    The worker can request fixed archive groups for its bounded checkpoint.
+    The operator audit still reports each charged directory as before.
     """
     import os,fcntl,shutil
     from pathlib import Path
     from .weather_originals import archive_inventory
+    from .state_archive_catalog import BUCKETS
     from .state_storage import MAX_ARCHIVE_OBJECTS as MAX_OBJECTS
     from household_observation import _directory
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:
@@ -35,9 +38,18 @@ def audit_state_archive(store,*,maximum_store_bytes,now):
                         status='writer_active',sample_available=False,automatic_actuation=False)
         inventory=archive_inventory(root);used=sum(size for _,size in inventory)
         buckets={}
-        for path,size in inventory:
-            bucket=buckets.setdefault(path.parent.name,dict(objects=0,bytes=0))
-            bucket['objects']+=1;bucket['bytes']+=size
+        for path, size in inventory:
+            parent = path.parent
+            name = parent.name
+            if summarize_buckets:
+                if parent == root:
+                    name = 'root-checkpoints'
+                elif not (parent.parent == root and name in BUCKETS) and name != 'standby-weather-blobs':
+                    name = 'archive-custody'
+            bucket = buckets.setdefault(name, dict(objects=0, bytes=0))
+            bucket['objects'] += 1
+            bucket['bytes'] += size
+        bucket_scope = {'bucket_scope': 'archive_groups'} if summarize_buckets else {}
         free=shutil.disk_usage(root).free
         return dict(schema='earthship-household-archive-health/v1',evaluated_at=now,
                     status='quota_exhausted' if used>=maximum_store_bytes or len(inventory)>=MAX_OBJECTS else 'within_quota',
@@ -47,7 +59,7 @@ def audit_state_archive(store,*,maximum_store_bytes,now):
                     disk_free_bytes=free,disk_reserve_bytes=32*1024**2,
                     disk_reserve_available=free>=32*1024**2,buckets=buckets,
                     retention_qualification='dependency_aware_lifecycle_not_established',
-                    automatic_actuation=False)
+                    automatic_actuation=False, **bucket_scope)
     finally:os.close(fd)
 
 
