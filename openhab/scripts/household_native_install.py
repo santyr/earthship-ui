@@ -85,6 +85,10 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard
         if path==stage:return deploy.verify_stage(path,**({'expected_deployment_sha256':selected['deployment_sha256']} if serving else {}))
         return deploy.verify_handoff_baseline(path)
     stage_records=[stage_record(path) for path in stages]
+    equivalent_writer_sources=None
+    if (stage_records[0]['code_revision']==stage_records[1]['code_revision']
+            and stage_records[0]['source_manifest']==stage_records[1]['source_manifest']):
+        equivalent_writer_sources=stage_records[0]['source_manifest']
     root=deploy._path(record['originals']['forecast_service']['path']).parent
     own=deploy._bytes(Path(__file__));changes=[]
     def unchanged():
@@ -97,7 +101,8 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard
             from household_native_source_upgrade import verify_common_writer_revision,verify_independent_score_archives
             verify_common_writer_revision(common_capture=selected['common_capture'],
                 code_revision=stage_records[0]['code_revision'],
-                writer_state=deploy._service_state(Path('household-calibrated-energy.service')))
+                writer_state=deploy._service_state(Path('household-calibrated-energy.service')),stage=stage,
+                equivalent_writer_sources=equivalent_writer_sources)
             verify_independent_score_archives(common_capture=selected['common_capture'],read_unit=deploy._service_state)
         if deploy._bytes(Path(__file__))!=own or family_api.verify(family,guard=guard)!=selected:
             raise ValueError('installation source or family changed')
@@ -354,7 +359,12 @@ def _reload_handoff_transaction(output,*,guard,_activate_preparer,_reservation,f
     from contextlib import nullcontext
     if _reservation is not None:_reservation.check()
     timer_context=nullcontext({'safe':True}) if _reservation is not None else _quiesce_timers(root,guard=checked,include_preparer=upgrade)
-    with timer_context as restoration:
+    family_raw=deploy._bytes(family/'family.json',private=True)
+    if sha256(family_raw).hexdigest()!=record['family_sha256']:
+        raise ValueError('original installation family changed')
+    history=handoff_api._history_settings(json.loads(family_raw))
+    from household_native_common_capture import common_history_lease
+    with common_history_lease({'history_catalog':history},guard=checked), timer_context as restoration:
         try:
             # The read-only inventory uses the caller's lock and deadline guard.
             # Recheck the effective reservation immediately at the write boundary.

@@ -11,12 +11,18 @@ def main(argv=None):
     p.add_argument('--plan',type=Path);p.add_argument('--energy',type=Path);p.add_argument('--component',type=Path)
     p.add_argument('--producer-revision');p.add_argument('--current-selected',action='store_true');p.add_argument('--shadow-store',type=Path)
     p.add_argument('--retention-store',type=Path)
+    p.add_argument('--retention-history-catalog',type=Path)
+    p.add_argument('--retention-history-max-segments',type=int)
     p.add_argument('--shared-score-owner',type=Path)
     p.add_argument('--shared-thermal-config',type=Path)
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
     p.add_argument('--analytics-row-id',type=int,action='append')
     p.add_argument('--retention-report-dir',type=Path)
     a=p.parse_args(argv);os.umask(0o077)
+    history_requested=a.retention_history_catalog is not None or a.retention_history_max_segments is not None
+    if history_requested and (a.retention_store is None or a.retention_history_catalog is None
+            or a.retention_history_max_segments is None or a.retention_history_max_segments<1):
+        p.error('paired history catalog and positive segment bound require a retention store')
     if a.retention_store:
         if any([a.producer_revision,a.current_selected,a.plan,a.energy,a.component,a.shadow_store]):p.error('retention inspection and shadow assembly are separate modes')
         if bool(a.analytics_snapshot)!=bool(a.analytics_snapshot_sha256) or a.analytics_row_id is not None and a.analytics_snapshot is None:p.error('explicit snapshot and byte pin required for analytics roots')
@@ -39,7 +45,9 @@ def main(argv=None):
             thermal_proof=capture_thermal(a.shared_thermal_config,catalog=catalog,now=now)
             roots={} if roots is None else {k:list(v) for k,v in roots.items()}
             for kind,values in thermal_proof['roots'].items():roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
-        plan=protected_plan(catalog,now=now,consumer_roots=roots) if binding is None else protected_analytics_plan(catalog,binding,now=now,consumer_roots=roots)
+        history_options=dict(history_catalog=a.retention_history_catalog,history_max_segments=a.retention_history_max_segments)
+        plan=protected_plan(catalog,now=now,consumer_roots=roots,**history_options) if binding is None else protected_analytics_plan(catalog,binding,now=now,consumer_roots=roots,**history_options)
+        history_proof=plan.get('history_retention')
         if score_proof is not None:
             revalidate_scores(score_proof,catalog=catalog)
             plan['shared_score_consumer_proof_id']=score_proof['proof_id']
@@ -61,7 +69,17 @@ def main(argv=None):
                 protected.extend(Path(name).parent for name in thermal_proof['external_query_files'])
                 if any(report==path or path in report.parents or report in path.parents for path in protected):
                     raise ValueError('audit report must be isolated from thermal evidence')
+            if history_proof is not None:
+                protected=[Path(history_proof['history_catalog']),*map(Path,history_proof['ledger_directories'])]
+                if any(report==path or path in report.parents or report in path.parents for path in protected):
+                    raise ValueError('audit report must be isolated from retained history')
+                from household.state_history_retention import capture_history_retention
+                if capture_history_retention(a.retention_history_catalog,watermarks=set(history_proof['checkpoints']),
+                        max_segments=a.retention_history_max_segments,guard=lambda:None)!=history_proof:
+                    raise ValueError('history custody changed before report publication')
             report.mkdir(mode=0o700)
+            if history_proof is not None:
+                with (report/'HISTORY_RETENTION.json').open('xb') as stream:stream.write(canonical(history_proof))
             for name,value in [('CATALOG.json',catalog),('PLAN.json',plan),*([('ANALYTICS_BINDING.json',binding)] if binding is not None else []),*([('SHARED_SCORE_ROOTS.json',score_proof)] if score_proof is not None else []),*([('SHARED_THERMAL_ROOTS.json',thermal_proof)] if thermal_proof is not None else [])]:
                 with (report/name).open('xb') as stream:stream.write(canonical(value))
         print(json.dumps(dict(schema='earthship-state-retention-audit/v3' if thermal_proof is not None else 'earthship-state-retention-audit/v1' if score_proof is None else 'earthship-state-retention-audit/v2',assessed_at=now,catalog_id=catalog['catalog_id'],objects=len(catalog['objects']),bytes=catalog['total_bytes'],
@@ -69,6 +87,7 @@ def main(argv=None):
             analytics_rows=0 if binding is None else len(binding['selected_rows']),analytics_snapshot_claims_complete=False if binding is None else binding['snapshot_claims_complete'],
             **({} if score_proof is None else dict(shared_score_proof_id=score_proof['proof_id'],shared_score_indexed_origins=score_proof['indexed_origins'],shared_score_retained_revisions=score_proof['retained_score_revisions'],global_consumer_inventory_qualified=False)),
             **({} if thermal_proof is None else dict(shared_thermal_proof_id=thermal_proof['proof_id'],shared_thermal_indexed_origins=thermal_proof['indexed_origins'],shared_thermal_retained_revisions=thermal_proof['retained_score_revisions'],shared_thermal_query_files=len(thermal_proof['external_query_files']),global_thermal_consumer_inventory_qualified=False)),
+            **({} if history_proof is None else dict(history_retention_proof_id=history_proof['proof_id'],history_retained_checkpoints=len(history_proof['checkpoints']))),
             collection_candidates=len(plan['collection_candidates']),execution_authorized=False,live_database_inventory_qualified=False,production_changed=False,automatic_actuation=False)))
         return 0
     if any([a.analytics_snapshot,a.analytics_snapshot_sha256,a.analytics_row_id,a.retention_report_dir,a.shared_score_owner,a.shared_thermal_config]):p.error('retention options require an explicit retention store')

@@ -88,7 +88,7 @@ def bind_analytics_consumers(catalog,*,snapshot_path,snapshot_sha256,row_ids=Non
     result['binding_id']=identity(result);return result
 
 
-def protected_analytics_plan(catalog,binding,*,now,consumer_roots=None,guard=lambda:None):
+def protected_analytics_plan(catalog,binding,*,now,consumer_roots=None,guard=lambda:None,history_catalog=None,history_max_segments=None):
     """Revalidate the pinned binding, then use the existing retention planner."""
     if not isinstance(binding,dict) or binding.get('binding_id')!=identity({k:v for k,v in binding.items() if k!='binding_id'}):
         raise ValueError('identified original analytics root binding required')
@@ -97,6 +97,6 @@ def protected_analytics_plan(catalog,binding,*,now,consumer_roots=None,guard=lam
     if canonical(expected)!=canonical(binding):raise ValueError('detached analytics root binding refused')
     roots={} if consumer_roots is None else {k:list(v) for k,v in consumer_roots.items()}
     roots['analytics_publication']=sorted(set(roots.get('analytics_publication',[]))|set(binding['roots']['analytics_publication']))
-    plan=protected_plan(catalog,now=now,consumer_roots=roots)
+    plan=protected_plan(catalog,now=now,consumer_roots=roots,guard=guard,history_catalog=history_catalog,history_max_segments=history_max_segments)
     plan.update(analytics_binding_id=binding['binding_id'],analytics_snapshot_sha256=binding['snapshot_sha256'],live_database_inventory_qualified=False)
     plan.pop('plan_id');plan['plan_id']=identity(plan);return plan

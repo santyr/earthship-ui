@@ -43,7 +43,7 @@ def verify_observation_selection(previous,selected,old_config_raw,new_config_raw
     verify_same_model(previous,selected,old_config_raw,new_config_raw)
 
 
-def verify_common_writer_revision(*,common_capture,code_revision,writer_state):
+def verify_common_writer_revision(*,common_capture,code_revision,writer_state,stage=None,equivalent_writer_sources=None):
     """Bind the common writer to the capture revision, weather source and archive."""
     import re
     if common_capture is None:return
@@ -71,6 +71,27 @@ def verify_common_writer_revision(*,common_capture,code_revision,writer_state):
     if values!=[settings['weather_config']]:
         raise ValueError('paired common writer weather configuration required before selection')
     _verify_archive_arguments(command,settings,'common writer')
+    history=settings.get('history_catalog')
+    expected={'--shared-history-catalog':[],'--shared-history-max-segments':[]}
+    if history is not None:
+        expected={'--shared-state-store':[settings['shared_state_store']],
+                  '--profile':[settings['profile_path']],
+                  '--profile-sha256':[settings['profile_sha256']],
+                  '--shared-history-store':[],'--shared-history-catalog':[history['path']],
+                  '--shared-history-max-segments':[str(history['max_segments'])]}
+        if stage is not None:
+            workers=re.findall(r'(?<!\S)([^\s;]+/component_household_worker\.py)(?=\s|;|$)',command)
+            if workers!=[str(Path(stage)/'sources/openhab/scripts/component_household_worker.py')]:
+                if equivalent_writer_sources is None or len(workers)!=1:
+                    raise ValueError('paired staged common history writer required')
+                from household_cycle_deploy import verify_staged_writer_source
+                worker=Path(workers[0])
+                if (not worker.is_absolute()
+                        or worker.parts[-4:]!=('sources','openhab','scripts','component_household_worker.py')):
+                    raise ValueError('paired staged common history writer required')
+                verify_staged_writer_source(worker.parents[3],code_revision=code_revision,
+                                            source_manifest=equivalent_writer_sources)
+    _verify_command_arguments(command,expected,'paired common writer history selection required')
 
 
 def _archive_capture_settings(common_capture):
@@ -78,7 +99,8 @@ def _archive_capture_settings(common_capture):
         if {'path','sha256'}<=common_capture.keys():
             from household_native_common_capture import read_config
             return read_config(common_capture['path'],common_capture['sha256'])[0]
-        if {'packed_archive','weather_config','shared_state_store'}<=common_capture.keys():
+        if ({'weather_config','shared_state_store'}<=common_capture.keys() and
+                ('packed_archive' in common_capture or 'history_catalog' in common_capture)):
             # The profile transition passes already validated settings.
             return common_capture
     raise ValueError('pinned common capture configuration required')
@@ -99,6 +121,17 @@ def _verify_archive_arguments(command,settings,owner,*,store_flag='--shared-stat
         selected=re.findall(r'(?<!\S)'+flag+r'(?=\s|=|;|$)',command)
         if values!=expected or len(selected)!=len(expected):
             raise ValueError(f'paired {owner} archive selection required before source selection')
+
+
+def _verify_command_arguments(command,options,message):
+    import re
+    if not isinstance(command,str):
+        raise ValueError(message)
+    for flag,expected in options.items():
+        values=re.findall(r'(?<!\S)'+flag+r'\s+([^\s;]+)',command)
+        selected=re.findall(r'(?<!\S)'+flag+r'(?=\s|=|;|$)',command)
+        if values!=expected or len(selected)!=len(expected):
+            raise ValueError(message)
 
 
 def verify_independent_score_archives(*,common_capture,read_unit):
@@ -239,7 +272,7 @@ def activate_source(run):
     def verify_writer():
         if common_capture is not None:
             verify_common_writer_revision(common_capture=common_capture,code_revision=target['code_revision'],
-                writer_state=_service_state(Path('household-calibrated-energy.service')))
+                writer_state=_service_state(Path('household-calibrated-energy.service')),stage=stage)
             verify_independent_score_archives(common_capture=common_capture,read_unit=_service_state)
     def verify_selection(current,target,old_raw,new_raw):
         if transition is not None:

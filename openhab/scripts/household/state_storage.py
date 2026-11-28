@@ -47,18 +47,35 @@ def acquire_publication_lock(fd,*,guard):
 
 
 
+def _open_private_file(path, maximum, directory_fd):
+    if directory_fd is None and path.absolute().resolve() != path.absolute():
+        raise ValueError('resolved original file required')
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > maximum):
+            raise ValueError('bounded owned private file required')
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd, info
+
+
+def require_private_file(path, maximum):
+    """Verify the ownership and size of a file another reader will open."""
+    fd, _ = _open_private_file(path, maximum, None)
+    os.close(fd)
+
+
 def read_private_file(path,maximum,*,directory_fd=None):
     """Original private-file contract, without importing a numerical owner.
 
     Keep the frozen household_observation reader's exact metadata and refusal
     semantics; historical runtime bytes and replay imports remain untouched.
     """
-    if directory_fd is None and path.absolute().resolve()!=path.absolute():raise ValueError('resolved original file required')
-    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory_fd)
+    fd, info = _open_private_file(path, maximum, directory_fd)
     try:
-        info=os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or stat.S_IMODE(info.st_mode)!=0o600 or info.st_size>maximum:
-            raise ValueError('bounded owned private file required')
         raw=os.read(fd,maximum+1)
         if len(raw)>maximum:raise ValueError('private file exceeds bound')
         after=os.fstat(fd)

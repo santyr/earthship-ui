@@ -14,6 +14,43 @@ FILES={'forecast':'forecast.conf','score':'score.conf','score_timer':'score-time
        'preparer_service':'thermal-native-geometry-prepare.service','preparer_timer':'thermal-native-geometry-prepare.timer'}
 
 
+def _history_settings(family):
+    reference=None if family is None else family.get('common_capture')
+    if reference is None:return None
+    from household_native_common_capture import read_config
+    settings,_=read_config(reference['path'],reference['sha256'])
+    return settings.get('history_catalog')
+
+
+def _require_history_custody(selected,previous,state,*,guard):
+    """Changing the numerical source cannot change the selected history owner."""
+    history,original=_history_settings(selected),_history_settings(previous)
+    checkpoint=state is not None and 'history_checkpoint' in state['component_status']
+    if original is not None and history!=original:
+        raise ValueError('native handoff must preserve the exact history catalog selection')
+    if history is None:
+        if checkpoint:raise ValueError('committed history checkpoint requires a catalog-compatible writer')
+        return False
+
+    from household.state_history_catalog import open_history_catalog,read_history_checkpoint
+    options=dict(max_segments=history['max_segments'],guard=guard)
+    with open_history_catalog(history['path'],**options) as (_,layout):
+        ancestry=layout['retained']
+        oldest=ancestry[0]['directory'] if ancestry else layout['active']
+        if oldest!=history['legacy_ledger']:
+            raise ValueError('history catalog must preserve the original flat ledger')
+        if original is None and (ancestry or layout['previous'] is not None or checkpoint):
+            raise ValueError('first catalog selection requires the original unsplit ledger')
+        if checkpoint:
+            read_history_checkpoint(history['path'],state['history']['event_watermark'],**options)
+        elif original is None and state is not None and state['history'].get('event_watermark') is not None:
+            from household.state_history import HistoryStore
+            if HistoryStore(oldest,read_only=True).references()!=state['history']:
+                raise ValueError('initial catalog ledger must match the incumbent state history')
+        guard()
+    return True
+
+
 def _require_shared_storage_compatibility(selected,previous,record,previous_record,*,guard):
     """Refuse an unqualified writer downgrade after observation custody enters.
 
@@ -36,14 +73,18 @@ def _require_shared_storage_compatibility(selected,previous,record,previous_reco
     for name in ('observation-originals','observation-capture-ready.json','observation-capture-request.json'):
         path=root/name
         required=required or path.exists() or path.is_symlink()
-    if not required and (root/'current.json').exists():
+    state=None
+    if (root/'current.json').exists() or (root/'current.json').is_symlink():
         from household.state_publication import read_current
         state=read_current(root)
-        required=state is not None and 'observation_original' in state['component_status']
-    if required:
+        required=required or state is not None and 'observation_original' in state['component_status']
+    history_required=_require_history_custody(selected,previous,state,guard=guard)
+    if required or history_required:
         from weather_learning.production_pv_runtime import runtime_manifest
         expected=runtime_manifest()
         if any(record['source_manifest'].get(name)!=pin for name,pin in expected.items()):
+            if history_required:
+                raise ValueError('history catalog requires a qualified compatible component writer')
             raise ValueError('observation storage requires a qualified compatible component writer')
     guard()
 
@@ -315,7 +356,7 @@ def _observation_units_inactive(root):
 
 
 def _observation_changes(family,previous_family,root,current,previous,*,guard):
-    references={};schedules={}
+    references={};schedules={};options={}
     for role,path,expected in (('selected',current,family),('previous',previous,previous_family)):
         if path is None:references[role]=None;continue
         if expected is None:raise ValueError('previous observation schedule requires its native family')
@@ -323,6 +364,17 @@ def _observation_changes(family,previous_family,root,current,previous,*,guard):
         if value['family_path']!=str(expected):raise ValueError('observation schedule must bind the exact native family')
         references[role]=_reference(path/'observation-schedule.json',private=True)[0]
         schedules[role]=path
+        options[role]=value['options']
+    if 'selected' in options and 'previous' in options:
+        target,original=options['selected'],options['previous']
+        if original.get('history_catalog') is not None:
+            keys=('history_catalog','history_max_segments')
+            if any(target.get(key)!=original[key] for key in keys):
+                raise ValueError('observation handoff must preserve the same history catalog')
+        elif target.get('history_catalog') is not None:
+            selected_history=_history_settings(family_api.verify(family,guard=guard))
+            if selected_history is None or original.get('history_store')!=selected_history['legacy_ledger']:
+                raise ValueError('observation catalog must adopt the same original flat history ledger')
     _observation_units_inactive(root);enablement=_observation_enablement(root)
     if previous is None and any(value is not None for value in enablement.values()):
         raise ValueError('unowned observation enablement requires reconciliation')

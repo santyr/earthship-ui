@@ -10,7 +10,9 @@ from household.codec import loads
 
 SCHEMA='earthship-native-common-capture-config/v1'
 PACKED_SCHEMA='earthship-native-common-capture-config/v2'
+HISTORY_SCHEMA='earthship-native-common-capture-config/v3'
 CLOCK='*-*-* *:04/5:18 UTC'
+WARM_LEAD_SECONDS = 57
 PATHS=('profile_path','weather_config','conditioning_selection','state','view','observation_path','shared_state_store','source_handoff_store')
 
 
@@ -22,15 +24,16 @@ def read_config(path,pin):
     value=loads(raw)
     schema=value.get('schema') if isinstance(value,dict) else None
     fields={'schema',*PATHS,'profile_sha256','maximum_store_bytes','extended_pv'}
-    if schema==PACKED_SCHEMA:fields.add('packed_archive')
-    if (schema not in (SCHEMA,PACKED_SCHEMA) or set(value)!=fields or
+    if schema==PACKED_SCHEMA or schema==HISTORY_SCHEMA and 'packed_archive' in value:fields.add('packed_archive')
+    if schema==HISTORY_SCHEMA:fields.add('history_catalog')
+    if (schema not in (SCHEMA,PACKED_SCHEMA,HISTORY_SCHEMA) or set(value)!=fields or
             type(value['maximum_store_bytes']) is not int or not 1<=value['maximum_store_bytes']<=MAX_ARCHIVE_BYTES or
             type(value['extended_pv']) is not bool):raise ValueError('closed bounded common capture configuration required')
     _sha(value['profile_sha256'])
     for key in PATHS:deploy._path(value[key])
     if len({value[k] for k in ('state','view','shared_state_store','source_handoff_store')})!=4:
         raise ValueError('distinct common capture owner outputs required')
-    if schema==PACKED_SCHEMA:
+    if 'packed_archive' in fields:
         archive=value['packed_archive']
         if (not isinstance(archive,dict) or set(archive)!={'journal','intent_sha256'}
                 or not isinstance(archive['journal'],str) or not Path(archive['journal']).is_absolute()):
@@ -40,7 +43,27 @@ def read_config(path,pin):
         if journal.is_relative_to(store) or store.is_relative_to(journal):
             raise ValueError('distinct packed archive capture journal required')
         _sha(archive['intent_sha256'])
+    if schema==HISTORY_SCHEMA:
+        history=value['history_catalog']
+        if (not isinstance(history,dict) or set(history)!={'path','max_segments','legacy_ledger'}
+                or type(history['max_segments']) is not int or history['max_segments']<1
+                or any(not isinstance(history[key],str) or not Path(history[key]).is_absolute()
+                       for key in ('path','legacy_ledger'))):
+            raise ValueError('closed bounded common history catalog required')
+        paths=[deploy._path(history[key]) for key in ('path','legacy_ledger')]
+        paths.append(Path(value['shared_state_store']))
+        if any(a.is_relative_to(b) or b.is_relative_to(a) for i,a in enumerate(paths) for b in paths[:i]):
+            raise ValueError('distinct common history and publication stores required')
     return value,raw
+
+
+def common_history_lease(settings, *, guard):
+    from contextlib import nullcontext
+    history=settings.get('history_catalog')
+    if history is None:
+        return nullcontext()
+    from household.state_history_catalog import open_history_catalog
+    return open_history_catalog(history['path'],max_segments=history['max_segments'],guard=guard)
 
 
 def verify_forecast_profiles(stage, *, deployment_sha256, guard, clock, qualified_family_sha256=None):
@@ -71,7 +94,8 @@ def verify_forecast_profiles(stage, *, deployment_sha256, guard, clock, qualifie
                                clock=clock, guard=guard)
     weather.verify()
     component.verify()
-    guard()
+    with common_history_lease(settings,guard=guard):
+        guard()
     if read_config(reference['path'], reference['sha256'])[1] != original:
         raise ValueError('common capture configuration changed during qualification')
 
@@ -84,7 +108,7 @@ def wait_for_capture_window(*,guard,clock=None,sleep=None,monotonic=None):
     clock=clock or (lambda:datetime.now(timezone.utc))
     sleep=sleep or time.sleep;monotonic=monotonic or time.monotonic
     started=monotonic();now=clock();issue=_next_issue(now)
-    earliest=issue-timedelta(seconds=57);target=issue-timedelta(seconds=52)
+    earliest=issue-timedelta(seconds=WARM_LEAD_SECONDS);target=issue-timedelta(seconds=52)
     latest=issue-timedelta(seconds=46)
     while True:
         guard();now=clock()
@@ -120,7 +144,7 @@ def run(config_path,config_sha256,*,stage,deployment_sha256,cycle_config,forecas
         # The worker checks the capture configuration at its normal phase
         # boundaries. Standby quota scans must not reread it for every file.
         with selected_packed_publication(settings['shared_state_store'],packed.get('journal'),
-                intent_sha256=packed.get('intent_sha256')):
+                intent_sha256=packed.get('intent_sha256')), common_history_lease(settings,guard=guard):
             result=capture(state=Path(settings['state']),view=Path(settings['view']),
                 observation_path=Path(settings['observation_path']),profile_path=Path(settings['profile_path']),profile_sha256=settings['profile_sha256'],
                 publish=True,shared_state_store=Path(settings['shared_state_store']),shared_state_revision=code_revision,

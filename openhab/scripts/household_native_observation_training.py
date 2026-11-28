@@ -79,10 +79,15 @@ def capture_installed_schedule(previous,output,*,guard):
         for flag,name in (('--shared-baseline-advice','baseline_advice'),('--shared-openhab-projection','openhab_projection')):
             if args.count(flag)>1:raise ValueError('unique original observation flags required')
             options[name]=flag in args
-        history='--shared-history-store'
-        if args.count(history)>1 or history in args and args.index(history)+1>=len(args):
-            raise ValueError('unique original observation history required')
-        options['history_store']=None if history not in args else args[args.index(history)+1]
+        for flag,name in (('--shared-history-store','history_store'),
+                          ('--shared-history-catalog','history_catalog'),
+                          ('--shared-history-max-segments','history_max_segments')):
+            if args.count(flag)>1 or flag in args and args.index(flag)+1>=len(args):
+                raise ValueError('unique original observation history options required')
+            if flag in args:
+                value=args[args.index(flag)+1]
+                options[name]=int(value) if name=='history_max_segments' else value
+        options.setdefault('history_store',None)
         expected=family._observation_schedule_files(native,**options)
         if expected!={name:raw for name,(_,raw) in originals.items()}:
             raise ValueError('installed observation definitions differ from selected family')

@@ -347,19 +347,20 @@ def assemble_cycle_state(*,record,energy,component=None,profiled=None,current_re
         chronology=lambda value:(clock(value['as_of']),clock(value['known_at']))
         if chronology(previous_snapshot)>chronology(current_snap):current_snap=previous_snapshot
     bundle=None if energy is None else bundle_from_energy(snapshot=snap,energy=energy,plan=record,component=component,profiled=profiled,available_at=available_at,component_required=component_required,weather_view=weather_view,weather_status=weather_status,extended_pv=extended_pv,extended_pv_status=extended_pv_status)
-    history_failed=False
+    history_failed=False;history_checkpoint=False
     if history_directory is not None:
         if history_references is not None:raise ValueError('one history reference owner required')
         try:
-            from .state_history import HistoryStore
+            from .state_history_catalog import history_writer
             from .action_history import record_snapshot_facts
-            store=HistoryStore(history_directory)
-            history_references=record_snapshot_facts(current_snap,store=store,available_at=now,guard=history_guard)['references']
+            store=history_writer(history_directory)
+            recorded=record_snapshot_facts(current_snap,store=store,available_at=now,guard=history_guard)
+            history_references=recorded['references'];history_checkpoint=recorded.get('history_checkpoint',False)
         except (OSError,ValueError):history_references={};history_failed=True
     from .advisories import coordinate_advice
     advice=None if bundle is None else coordinate_advice(snapshot=current_snap,forecast_bundle=bundle,candidate_scenarios=[] if candidate_scenarios is None else candidate_scenarios,capability_registry={} if capability_registry is None else capability_registry,policy={'approved':False} if advisory_policy is None else advisory_policy,previous_report=None if previous_state is None else previous_state.get('advisories'),now=now,baseline_thermal_enabled=baseline_thermal_enabled)
     state=assemble_household_state(snapshot=current_snap,forecast=bundle,advisories=advice,history={} if history_references is None else history_references,
-      applicability={},previous_state=previous_state,now=now,producer_revision=producer_revision)
+      applicability={},previous_state=previous_state,now=now,producer_revision=producer_revision,history_checkpoint=history_checkpoint)
     if history_failed:
         from .state_contracts import seal,validate_household_state
         state['component_status']['history']={'available':False,'reason':'history_ingestion_unavailable'}
