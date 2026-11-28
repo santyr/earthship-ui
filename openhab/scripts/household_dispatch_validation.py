@@ -36,18 +36,48 @@ def historical_stage_record(stage,pin):
     return result
 
 
+def historical_inventory(proof, *, proof_bytes, now, guard, custody=False):
+    """Reuse one validated retirement inventory only within the current transaction."""
+    from household_native_history import revalidate, snapshot_guard
+
+    frame = _frame.get()
+    if frame is None:
+        current = revalidate(proof, now=now, guard=guard)
+        return current, snapshot_guard(current) if custody else None
+
+    proof_pin = sha256(proof_bytes).digest()
+    previous = frame['history']
+    guard()
+    if previous is None:
+        current = revalidate(proof, now=now, guard=guard)
+        check = snapshot_guard(current)
+        frame['history'] = (proof_pin, now, current, check)
+    else:
+        pinned_proof, assessed_at, current, check = previous
+        if proof_pin != pinned_proof:
+            raise ValueError('history proof changed within installation')
+        if now.date() != assessed_at.date() or now < assessed_at:
+            raise ValueError('history proof clock changed within installation')
+        # On the same UTC date the retirement windows only age forward.
+        # A fixed earlier inventory is conservative for that interval.
+        check()
+    guard()
+    return current, check
+
+
 @contextmanager
 def installation_dispatch_validation(guard):
     if not callable(guard):raise ValueError('installation verification guard required')
-    frame={'roots':{},'guard':guard};token=_frame.set(frame)
+    frame={'roots':{},'guard':guard,'history':None};token=_frame.set(frame)
     def final_check():
         for (path,pin),schema in tuple(frame['roots'].items()):
             guard()
             if _cold(Path(path),pin)['schema']!=schema:raise ValueError('historical dispatch schema changed')
+        if frame['history'] is not None:frame['history'][3]()
         guard()
     try:yield final_check
     finally:
-        frame['roots'].clear();_frame.reset(token)
+        frame['roots'].clear();frame['history']=None;_frame.reset(token)
 
 
 @contextmanager
