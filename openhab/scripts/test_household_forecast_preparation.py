@@ -86,6 +86,39 @@ def test_qualification_is_not_a_caller_boolean_and_unqualified_inputs_cannot_run
     assert case.session.prepared is None and case.session.publication_owner.numerical_cache=={}
 
 
+@pytest.mark.parametrize('message',[
+    'current native origin receipt expired before publication',
+    'current native origin receipt unavailable',
+    'native thermal query changed during capture',
+])
+def test_thermal_capture_failure_preserves_only_supported_domains(energy_case,monkeypatch,message):
+    from household import thermal_inputs
+    from household.source_handoff_worker import THERMAL_SOURCE_FIELDS
+    from household.state_publication import read_current
+
+    case=energy_case
+    thermal_sources=dict.fromkeys(THERMAL_SOURCE_FIELDS)
+    thermal_sources['inputs']={'forecast':case.c.args['native_forecast']}
+    case.c.args['thermal_sources']=thermal_sources
+
+    def refuse(**kwargs):
+        raise ValueError(message)
+
+    monkeypatch.setattr(thermal_inputs,'freeze_thermal_inputs',refuse)
+    if message=='native thermal query changed during capture':
+        with pytest.raises(ValueError,match=message):
+            case.capture(case.c.item)
+        return
+    result=consumer(case.c,case.session,case.capture,monkeypatch,publish_forecast=True)
+    assert result['independent_forecast_preparation']['forecast_published']
+    assert case.session.prepared['thermal_status']==dict(
+        attempted=False,available=False,reason='selected_thermal_inputs_unavailable')
+    forecast=read_current(case.c.store)['forecast']
+    assert forecast['origin']==case.c.origin.isoformat()
+    assert all(forecast['component_status'][key]['available'] for key in ('pv','load','storage'))
+    assert not forecast['component_status']['thermal']['available']
+
+
 @pytest.mark.parametrize('maximum',[16*1024**2,4*1024**3,8*1024**3])
 def test_missing_thermal_inputs_publish_capable_energy_with_explicit_thermal_unavailability(energy_case,monkeypatch,maximum):
     from household.state_publication import read_current
@@ -300,18 +333,22 @@ def test_publication_failure_keeps_bounded_operator_location_without_private_tex
     assert result['production_states_written'] is True
 
 
-def test_specialist_diagnostic_is_operator_only_and_preserves_numerical_receipt(energy_case,monkeypatch):
+@pytest.mark.parametrize('message,code',[
+    ('private specialist detail /private/config','unclassified'),
+    ('current native origin receipt expired before publication','thermal_initial_receipt_expired'),
+])
+def test_specialist_diagnostic_is_operator_only_and_preserves_numerical_receipt(energy_case,monkeypatch,message,code):
     from household.source_handoff_worker import _preparation_failure
     case=energy_case;original=case.session.prepare
     def prepare(qualified):
         value=original(qualified)
-        try:raise ArithmeticError('private specialist detail /private/config')
-        except ArithmeticError as error:case.session.thermal_failure=_preparation_failure(error,'thermal_preparation')
+        try:raise ValueError(message)
+        except ValueError as error:case.session.thermal_failure=_preparation_failure(error,'thermal_preparation')
         return value
     monkeypatch.setattr(case.session,'prepare',prepare)
     result=consumer(case.c,case.session,case.capture,monkeypatch,publish_forecast=True)
     failure=result['independent_forecast_preparation']['thermal_failure']
-    assert failure['phase']=='thermal_preparation' and failure['code']=='unclassified'
+    assert failure['phase']=='thermal_preparation' and failure['code']==code
     assert result['independent_forecast_preparation']['forecast_published']
-    assert 'private specialist detail' not in str(result) and '/private/config' not in str(result)
+    assert message not in str(result) and '/private/config' not in str(result)
     assert 'thermal_failure' not in case.session.prepared

@@ -6,6 +6,9 @@ from .source_handoff import read, unchanged, lease, ExecutionRuntimeMismatch, ve
 from .weather_originals import retained_input_reads
 
 
+_INITIAL_THERMAL_RECEIPT_EXPIRED = 'current native origin receipt expired before publication'
+
+
 def _preparation_failure(error,phase):
     """Bounded operator diagnostics, without exception text, locals or paths."""
     from pathlib import Path
@@ -15,6 +18,7 @@ def _preparation_failure(error,phase):
         'original forecast checkpoint opportunity elapsed or future':'checkpoint_opportunity_expired',
         'component household publication opportunity elapsed':'worker_opportunity_expired',
         'original common thermal source opportunity expired':'thermal_source_opportunity_expired',
+        _INITIAL_THERMAL_RECEIPT_EXPIRED:'thermal_initial_receipt_expired',
         'original thermal execution sources changed':'thermal_execution_sources_changed',
         'original thermal numerical preparation unavailable':'thermal_node_unavailable',
         'selected independent future PV support unavailable':'extended_pv_support_unavailable',
@@ -1045,19 +1049,26 @@ def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner
         dict(origin=native_forecast['origin'],forecast_sha256=native_forecast['forecast_sha256']),captured_at=clock_now().isoformat(),
         handoff=document,input_snapshot=snapshot,weather_retention=weather_ref,component_selection=selection,geometry=geometry,automatic_actuation=False)
     value['inputs_id']=identity(value);frozen=FrozenForecastIntake(canonical(value));frozen.validate_weather(weather)
+    thermal=None
     if thermal_sources is not None:
         from .thermal_inputs import freeze_thermal_inputs
-        from .weather_originals import retain_thermal_inputs
         # Bind the genuine original model and raw inputs only after the common
         # physical snapshot identity exists. No thermal output is an input.
         check()
-        thermal=freeze_thermal_inputs(**thermal_sources,issue=origin,
-            input_snapshot_id=snapshot['snapshot_id'],source_receipt_sha256=receipt['receipt_sha256'],
-            clock_now=clock_now,guard=check)
+        try:
+            thermal=freeze_thermal_inputs(**thermal_sources,issue=origin,
+                input_snapshot_id=snapshot['snapshot_id'],source_receipt_sha256=receipt['receipt_sha256'],
+                clock_now=clock_now,guard=check)
+        except ValueError as error:
+            if str(error) not in (_INITIAL_THERMAL_RECEIPT_EXPIRED,'current native origin receipt unavailable'):
+                raise
+            check()
+    if thermal is not None:
+        from .weather_originals import retain_thermal_inputs
         thermal_ref=retain_thermal_inputs(thermal,store=store,clock_now=clock_now,guard=check,
             maximum_store_bytes=maximum_store_bytes)
         frozen=frozen.bind_thermal(thermal,thermal_ref,captured_at=clock_now().isoformat(),weather=weather)
-    elif thermal_capture:
+    elif thermal_capture or thermal_sources is not None:
         # The existing v2 contract explicitly permits absent thermal inputs.
         # Keep this fact through numerical restore and domain status assembly.
         frozen=frozen.bind_thermal(None,None,captured_at=clock_now().isoformat(),weather=weather)
