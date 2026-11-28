@@ -505,7 +505,10 @@ def main(argv=None):
    if a.shared_state_store is not None:
     try:
      from household.state_monitoring import audit_state_archive
-     result={**result,'shared_archive_health':audit_state_archive(a.shared_state_store,maximum_store_bytes=a.shared_state_max_bytes,now=datetime.now(timezone.utc).isoformat())}
+     archive_health = audit_state_archive(
+      a.shared_state_store, maximum_store_bytes=a.shared_state_max_bytes,
+      now=datetime.now(timezone.utc).isoformat(), summarize_buckets=True)
+     result={**result,'shared_archive_health':archive_health}
     except (OSError,ValueError):
      result={**result,'shared_archive_health':{'status':'inspection_unavailable','sample_available':False,'automatic_actuation':False}}
   try:

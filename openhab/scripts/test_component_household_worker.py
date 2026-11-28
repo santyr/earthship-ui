@@ -474,6 +474,7 @@ def test_existing_result_owner_observes_archive_without_changing_publication_tru
  if health_mode=='disabled':assert not calls and 'shared_archive_health' not in result
  else:
   assert len(calls)==1 and calls[0][1]['maximum_store_bytes']==123456
+  assert calls[0][1]['summarize_buckets'] is True
   assert saved[0][1]['shared_archive_health']==result['shared_archive_health']
   assert result['shared_archive_health']['status']==('inspection_unavailable' if health_mode=='failure' else 'writer_active' if health_mode=='busy' else 'within_quota')
 
