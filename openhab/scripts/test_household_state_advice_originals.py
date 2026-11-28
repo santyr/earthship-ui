@@ -87,6 +87,159 @@ def test_failure_after_original_retention_keeps_old_pointer_unadvanced(tmp_path,
     with pytest.raises(FileNotFoundError):read_confirmed_advice(store,state['state_id'])
 
 
+def test_crash_after_retaining_advice_preserves_parent_for_next_writer(tmp_path):
+    import os
+
+    from household import weather_originals as archive
+    from household.state_advice_originals import read_confirmed_advice
+    from household.state_archive_catalog import capture, catalog_rows
+    from household.state_publication import read_current
+
+    candidate, context, guard, _ = made(tmp_path)
+    store = tmp_path / 'store'
+    first = assemble_household_state(snapshot=candidate['snapshot'], forecast=candidate['forecast'],
+        advisories=None, history={}, applicability={}, previous_state=None, now=NOW)
+    publish_household_state(first, store=store, expected_current_id=None, guard=guard)
+    candidate = assemble_household_state(snapshot=candidate['snapshot'], forecast=candidate['forecast'],
+        advisories=candidate['advisories'], history={}, applicability={}, previous_state=first, now=NOW)
+
+    child = os.fork()
+    if child == 0:
+        retain = archive.retain_under_lock
+
+        def retain_then_exit(path, raw):
+            retain(path, raw)
+            if path.parent.name == 'advice-originals':
+                os._exit(73)
+
+        archive.retain_under_lock = retain_then_exit
+        try:
+            publish_household_state(candidate, store=store, expected_current_id=first['state_id'],
+                                    guard=guard, advice_context=context)
+        finally:
+            os._exit(74)
+
+    assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 73
+    assert read_current(store) == first
+    advice_path = store / 'advice-originals' / (candidate['state_id'] + '.json')
+    original_advice_bytes = advice_path.read_bytes()
+    with pytest.raises(ValueError, match='missing internal archive dependency'):
+        capture(store)
+    successor = assemble_household_state(snapshot=first['snapshot'], forecast=first['forecast'],
+        advisories=None, history={'event_count': 1}, applicability={}, previous_state=first, now=NOW)
+    assert publish_household_state(successor, store=store, expected_current_id=first['state_id'],
+                                   guard=guard) == successor
+
+    state_path = store / 'objects' / (candidate['state_id'] + '.json')
+    assert state_path.read_bytes() == canonical(candidate)
+    assert advice_path.read_bytes() == original_advice_bytes
+    original, report = read_advice_original(store, candidate['state_id'])
+    assert original['issued'] is False and report == candidate['advisories']
+    with pytest.raises(FileNotFoundError):
+        read_confirmed_advice(store, candidate['state_id'])
+    assert read_current(store) == successor
+    rows = {row['path']: row for row in catalog_rows(capture(store))}
+    relative = advice_path.relative_to(store).as_posix()
+    assert rows[relative]['required_paths'] == [state_path.relative_to(store).as_posix()]
+
+
+def test_retry_after_failure_before_advice_retention(tmp_path, monkeypatch):
+    from household import weather_originals as archive
+    from household.state_advice_originals import read_confirmed_advice
+
+    candidate, context, guard, _ = made(tmp_path)
+    store = tmp_path / 'store'
+    with monkeypatch.context() as patch:
+        def failed_retention(*args):
+            raise OSError('injected advice write failure')
+
+        patch.setattr(archive, 'retain_under_lock', failed_retention)
+        with pytest.raises(OSError, match='injected advice write failure'):
+            publish_household_state(candidate, store=store, expected_current_id=None,
+                                    guard=guard, advice_context=context)
+    assert not (store / 'current.json').exists()
+    assert not list((store / 'objects').glob('*.json'))
+
+    assert publish_household_state(candidate, store=store, expected_current_id=None,
+                                   guard=guard, advice_context=context) == candidate
+    marker, _ = read_confirmed_advice(store, candidate['state_id'])
+    assert marker['issued'] is True
+    assert {path.name for path in (store / 'objects').iterdir()} == {candidate['state_id'] + '.json'}
+
+
+def test_recovery_keeps_pending_state_when_retained_advice_binding_differs(tmp_path, monkeypatch):
+    from household import state_publication as publication
+
+    candidate, context, guard, _ = made(tmp_path)
+    store = tmp_path / 'store'
+
+    def stop_after_advice_retained(*args):
+        raise OSError('injected interruption before installing the staged state')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publication, '_install_advice_parent', stop_after_advice_retained)
+        with pytest.raises(OSError, match='injected interruption'):
+            publish_household_state(candidate, store=store, expected_current_id=None,
+                                    guard=guard, advice_context=context)
+    advice_path = store / 'advice-originals' / (candidate['state_id'] + '.json')
+    original = advice_path.read_bytes()
+    changed = json.loads(original)
+    changed['state_bytes_sha256'] = '0' * 64
+    changed['evidence_id'] = identity({key: value for key, value in changed.items() if key != 'evidence_id'})
+    advice_path.write_bytes(canonical(changed))
+    stage = store / 'objects' / publication._ADVICE_PARENT_STAGE
+    with pytest.raises(ValueError, match='staged state parent'):
+        publish_household_state(candidate, store=store, expected_current_id=None,
+                                guard=guard, advice_context=context)
+    assert stage.read_bytes() == canonical(candidate)
+    assert advice_path.read_bytes() == canonical(changed)
+    assert not (store / 'current.json').exists()
+
+    advice_path.write_bytes(original)
+    assert publish_household_state(candidate, store=store, expected_current_id=None,
+                                   guard=guard, advice_context=context) == candidate
+    assert not stage.exists()
+
+
+def test_expiry_during_final_advice_replay_preserves_previous_publication(tmp_path,monkeypatch):
+    from household import state_advice_originals as advice_originals
+    from household.state_publication import read_current
+
+    candidate,context,policy_guard,_=made(tmp_path)
+    store=tmp_path/'store'
+    first=assemble_household_state(snapshot=candidate['snapshot'],forecast=candidate['forecast'],advisories=None,
+        history={},applicability={},previous_state=None,now=NOW)
+    publish_household_state(first,store=store,expected_current_id=None,guard=policy_guard)
+    candidate=assemble_household_state(snapshot=candidate['snapshot'],forecast=candidate['forecast'],
+        advisories=candidate['advisories'],history={},applicability={},previous_state=first,now=NOW)
+    before=(store/'current.json').read_bytes()
+    expired=False
+    replay=advice_originals.replay_advice_original
+    def replay_then_expire(value,*,state):
+        nonlocal expired
+        result=replay(value,state=state)
+        if any(store.glob('.state-*')):
+            expired=True
+        return result
+    def check():
+        policy_guard()
+        if expired:
+            raise TimeoutError('publication budget expired during final advice replay')
+    with monkeypatch.context() as patch:
+        patch.setattr(advice_originals,'replay_advice_original',replay_then_expire)
+        with pytest.raises(TimeoutError,match='publication budget expired'):
+            publish_household_state(candidate,store=store,expected_current_id=first['state_id'],
+                                    guard=check,advice_context=context)
+    assert expired
+    assert (store/'current.json').read_bytes()==before and read_current(store)==first
+    assert not list(store.glob('.state-*'))
+    assert advice_originals.read_advice_original(store,candidate['state_id'])[1]==candidate['advisories']
+    with pytest.raises(FileNotFoundError):
+        advice_originals.read_confirmed_advice(store,candidate['state_id'])
+    assert publish_household_state(candidate,store=store,expected_current_id=first['state_id'],
+                                   guard=policy_guard,advice_context=context)==candidate
+
+
 def test_confirmation_failure_does_not_relabel_actual_publication(tmp_path,monkeypatch):
     state,context,guard,path=made(tmp_path);store=tmp_path/'store'
     from household import weather_originals as archive
