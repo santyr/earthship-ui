@@ -76,33 +76,41 @@ def require_private_directory(path):
         raise ValueError('owned private cache directory required')
     return info.st_dev,info.st_ino,info.st_mode
 
-def entries(directory,*,reserve=0,maximum=MAX_OBJECTS):
-    if (type(maximum) is not int or not 1<=maximum<=MAX_DIRECTORY_OBJECTS
-            or type(reserve) is not int or not 0<=reserve<=maximum):
+def _entry_limit(maximum, reserve):
+    if type(maximum) is not int or not 1<=maximum<=MAX_DIRECTORY_OBJECTS or type(reserve) is not int or not 0<=reserve<=maximum:
         raise ValueError('bounded directory inventory required')
-    result=[]
-    for path in Path(directory).iterdir():
-        if len(result)>=maximum-reserve:raise ValueError('state archive object-count budget exhausted')
-        result.append(path)
-    return result
+    return maximum - reserve
 
-def recover_pending_links(directory,*,maximum,maximum_entries=MAX_DIRECTORY_OBJECTS):
-    if type(maximum_entries) is not int or not 1<=maximum_entries<=MAX_DIRECTORY_OBJECTS:
-        raise ValueError('bounded pending-link inventory required')
-    # Count every directory entry before changing any interrupted file. Most
-    # calls have no pending links and need no Path objects or metadata reads.
-    names=[]
-    pending=[]
-    with os.scandir(directory) as scan:
-        for entry in scan:
-            if len(names)>=maximum_entries:
+
+def _scan_entries(directory, limit):
+    root = Path(directory)
+    with os.scandir(root) as children:
+        for count, entry in enumerate(children, 1):
+            if count > limit:
                 raise ValueError('state archive object-count budget exhausted')
-            name=entry.name
-            names.append(name)
-            if name.startswith('.pending-') and re.fullmatch(r'\.pending-[a-f0-9]{32}',name):
-                pending.append(Path(directory)/name)
+            yield root / entry.name
+
+
+def iter_entries(directory, *, reserve=0, maximum=MAX_OBJECTS):
+    return _scan_entries(directory, _entry_limit(maximum, reserve))
+
+
+def entries(directory, *, reserve=0, maximum=MAX_OBJECTS):
+    return list(iter_entries(directory, reserve=reserve, maximum=maximum))
+
+def recover_pending_links(directory,*,maximum,maximum_entries=MAX_OBJECTS):
+    limit = _entry_limit(maximum_entries, 0)
+    # The last committed name and its temporary hard link can coexist
+    # briefly. Read one extra entry only for this interrupted write case.
+    paths = list(_scan_entries(directory, limit + 1))
+    pending = [path for path in paths if re.fullmatch(r'\.pending-[a-f0-9]{32}', path.name)]
+    overflow = len(paths) > limit
+    if overflow and len(pending) != 1:
+        raise ValueError('state archive object-count budget exhausted')
     for path in pending:
         info=path.lstat()
+        if overflow and info.st_nlink != 2:
+            raise ValueError('state archive object-count budget exhausted')
         if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o777!=0o600 or info.st_size>maximum:raise ValueError('unexpected interrupted state object')
         if info.st_nlink==1:
             # Keep original partial bytes, outside the committed-object namespace.
@@ -110,13 +118,7 @@ def recover_pending_links(directory,*,maximum,maximum_entries=MAX_DIRECTORY_OBJE
             if retained.exists() or retained.is_symlink():raise ValueError('interrupted evidence target already exists')
             os.rename(path,retained)
         elif info.st_nlink==2:
-            peers=[]
-            for name in names:
-                if re.fullmatch(r'[a-f0-9]{64}\.json',name):
-                    candidate=Path(directory)/name
-                    peer=candidate.lstat()
-                    if (peer.st_dev,peer.st_ino)==(info.st_dev,info.st_ino):
-                        peers.append(candidate)
+            peers=[p for p in paths if re.fullmatch('[a-f0-9]{64}\\.json',p.name) and (p.lstat().st_dev,p.lstat().st_ino)==(info.st_dev,info.st_ino)]
             if len(peers)!=1:raise ValueError('interrupted link has no unique immutable peer')
             path.unlink()  # The complete immutable peer retains every original byte.
         else:raise ValueError('unexpected interrupted link count')

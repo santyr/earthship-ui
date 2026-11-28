@@ -232,6 +232,28 @@ def read(path):
     return load(path,2097152)
 
 
+def _read_owner_status(path, *, deadline, guard=lambda: None):
+    """Retry a verified replacement of the owner's mutable status file."""
+    try:
+        before = path.lstat()
+    except FileNotFoundError:
+        return read(path)
+    for attempt in range(3):
+        try:
+            return read(path)
+        except ValueError as error:
+            if (str(error) not in ('runtime source changed', 'runtime source changed while reading')
+                    or attempt == 2 or time.monotonic() >= deadline):
+                raise
+            current = path.lstat()
+            if (current.st_dev, current.st_ino) == (before.st_dev, before.st_ino):
+                raise
+            guard()
+            if time.monotonic() >= deadline:
+                raise
+            before = current
+
+
 def _timer(unit):
     from household_native_install import _effective_state
     from household_cycle_deploy import _systemctl
@@ -526,7 +548,7 @@ class Reservation:
         while time.monotonic()<end:
             self.guard()
             if self.status.exists():
-                value=read(self.status)
+                value = _read_owner_status(self.status, deadline=end, guard=self.guard)
                 if value.get('phase')==phase:return value
                 if value.get('phase')=='reconciliation_required':raise ValueError('activation reservation requires reconciliation: '+value.get('reason',''))
             time.sleep(.1)
@@ -534,7 +556,7 @@ class Reservation:
     def check(self):
         self.guard()
         if time.monotonic()>=self.data['expires']:raise TimeoutError('activation reservation expired')
-        value=read(self.status)
+        value = _read_owner_status(self.status, deadline=self.data['expires'], guard=self.guard)
         if value['phase'] not in ('reserved','stopping','quiesced') or process_identity(value['manager'][0])!=value['manager']:raise ValueError('external activation owner lost')
     def quiesce(self,family,*,observation_schedule=_OBSERVATION_UNSET):
         self.check()
@@ -549,7 +571,8 @@ class Reservation:
         elif observation_schedule is not _OBSERVATION_UNSET and observation_schedule is not None:raise ValueError('observation transition was not reserved')
         self.data.update(phase='handoff',family=str(family),handoff_deadline=min(self.data['expires'],time.monotonic()+(HANDOFF_ACK_SECONDS if self.data.get('manage_observations') is True else 15)));save(self.request,self.data);self.wait('quiesced')
     def require_observation_transition(self,handoff):
-        self.check();status=read(self.status)
+        self.check()
+        status = _read_owner_status(self.status, deadline=self.data['expires'], guard=self.guard)
         expected=dict(selected=self.data.get('observation_schedule'),previous=self.data.get('previous_observation_schedule'))
         if (self.data.get('manage_observations') is not True or status['phase']!='quiesced' or
                 handoff.get('schema')!='earthship-native-thermal-handoff/v5' or
@@ -575,7 +598,7 @@ class Reservation:
         save(self.request, self.data)
         end=time.monotonic()+(CLEANUP_ACK_SECONDS if self.data.get('manage_observations') is True else 30)
         while time.monotonic()<end:
-            value=read(self.status)
+            value = _read_owner_status(self.status, deadline=end)
             if value['phase']=='restored':return
             if value['phase']=='reconciliation_required':raise ValueError('external cleanup requires reconciliation: '+value.get('reason',''))
             time.sleep(.1)
