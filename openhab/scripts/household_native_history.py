@@ -17,6 +17,7 @@ from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
 
 SCHEMA='earthship-native-history-retirement/v1'
 CACHE_READ_MIN_BYTES=64*1024
+HISTORY_INVENTORY_SECONDS = 45
 # Assess the current serving stage together with the full historical dispatch.
 MAX_HISTORY_PARTITION=MAX_HISTORICAL_SCORE_SELECTIONS+1
 POLICIES=tuple('openhab/scripts/'+p for p in (
@@ -103,10 +104,21 @@ def _release_read_cache(path,original):
     finally:os.close(fd)
 
 class Inventory:
-    def __init__(self,guard):self.guard=guard;self.files={};self.directories={};self.absent=[];self.memberships={};self.validated_json=set();self.deadline=time.monotonic()+30
+    def __init__(self, guard):
+        self.guard = guard
+        self.files = {}
+        self.directories = {}
+        self.absent = []
+        self.memberships = {}
+        self.validated_json = set()
+        self.deadline = time.monotonic() + HISTORY_INVENTORY_SECONDS
+
     def check(self):
         self.guard()
-        if time.monotonic()>=self.deadline or len(self.files)>100000:raise ValueError('bounded history proof inventory exceeded')
+        if time.monotonic() >= self.deadline:
+            raise TimeoutError('history proof inventory deadline exceeded')
+        if len(self.files) > 100000:
+            raise ValueError('bounded history proof inventory exceeded')
     def directory(self,path,*,optional=False):
         self.check();path=Path(path)
         if not path.exists() and not path.is_symlink():
@@ -119,7 +131,8 @@ class Inventory:
         return path
     def read(self,path,maximum=262144,*,optional=False,decode=True,validate_only=False):
         from thermal_model.runtime_bundle import _owned_bytes
-        self.check();path=Path(path);self.directory(path.parent)
+        path = Path(path)
+        self.directory(path.parent)
         if not path.exists() and not path.is_symlink() and optional:self.absent.append(str(path));return None
         raw=_owned_bytes(path,maximum);info=path.lstat()
         self.files[str(path)]=dict(sha256=sha256(raw).hexdigest(),identity=[info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_nlink,info.st_size,info.st_mtime_ns,info.st_ctime_ns])
@@ -388,6 +401,19 @@ def snapshot_guard(proof):
     """
     directories={path:(Path(path).stat().st_mtime_ns,Path(path).stat().st_ctime_ns) for path in proof['directories']}
     files={**proof['files'],**proof.get('retained_files',{})}
+    for path, names in proof.get('memberships', {}).items():
+        # A publication between the inventory and the timestamp snapshot must
+        # not associate the old members with the newer directory identity.
+        expected = set(names)
+        with os.scandir(path) as members:
+            count = 0
+            for member in members:
+                if member.name not in expected:
+                    raise ValueError('final history directory membership changed')
+                count += 1
+            if count != len(expected):
+                raise ValueError('final history directory membership changed')
+
     def check():
         for path,expected in files.items():
             path=Path(path);info=path.lstat()

@@ -199,18 +199,20 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
             omitted=[row for row in required if row not in dispatch['historical']]
             if omitted:
                 if history_proof is None:raise ValueError('upgrade must retain all Google native score backlogs')
-                from household_native_history import revalidate,validate_partition
+                from household_dispatch_validation import historical_inventory
+                from household_native_history import validate_partition
                 from datetime import datetime,timezone
-                proof=json.loads(deploy._bytes(history_proof,private=True,maximum=32000000))
+                proof_bytes=deploy._bytes(history_proof,private=True,maximum=32000000)
+                proof=json.loads(proof_bytes)
                 validate_partition(proof)
                 if proof['references']!=previous_dispatch['historical']+[required[0]] or required[0] in omitted:
                     raise ValueError('history retirement must bind exact original dispatch and retain incumbent')
-                current=revalidate(proof,now=datetime.now(timezone.utc),guard=guard)
+                current,check=historical_inventory(proof,proof_bytes=proof_bytes,now=datetime.now(timezone.utc),
+                    guard=guard,custody=_history_checks is not None)
                 if any(row not in proof['retired'] or row not in current['retired'] or row in current['retained'] for row in omitted):
                     raise ValueError('retired history still required')
                 if _history_checks is not None:
-                    from household_native_history import snapshot_guard
-                    _history_checks.append(snapshot_guard(current))
+                    _history_checks.append(check)
     cycles=[json.loads(deploy._bytes(path/'cycle.json',private=True)) for path in (stage,forecast,score)]
     current,old_forecast,old_score=records
     if (any(record['service_file']!=current['service_file'] for record in records[1:]) or
@@ -464,9 +466,11 @@ def verify_installation(output,*,guard):
     if reference is not None and not checks:
         # A supplied proof is still validated when no dispatch row is omitted.
         from datetime import datetime,timezone
-        from household_native_history import revalidate,snapshot_guard
-        proof=json.loads(deploy._bytes(reference['path'],private=True,maximum=32000000))
-        checks.append(snapshot_guard(revalidate(proof,now=datetime.now(timezone.utc),guard=guard)))
+        from household_dispatch_validation import historical_inventory
+        proof_bytes=deploy._bytes(reference['path'],private=True,maximum=32000000)
+        _,check=historical_inventory(json.loads(proof_bytes),proof_bytes=proof_bytes,
+            now=datetime.now(timezone.utc),guard=guard,custody=True)
+        checks.append(check)
     def history_check():
         if reference is not None and _reference(reference['path'],private=True)[0]!=reference:
             raise ValueError('history proof changed during installation')
