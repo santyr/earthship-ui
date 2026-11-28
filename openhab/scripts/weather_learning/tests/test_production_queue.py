@@ -119,7 +119,7 @@ def test_new_scope_preserves_acquisition_and_archive_work(tmp_path, shared):
     due = queue.due_shared if shared else queue.due
     cutoff = NOW - timedelta(days=7)
     with queue.connect() as db:
-        for n in [*range(-5, 6), 3601]:
+        for n in [*range(-5, 6), 5401]:
             target = (cutoff + timedelta(seconds=n)).isoformat()
             db.execute(f'INSERT INTO {prefix}targets VALUES(?,?,?,?,?,?)',
                        (str(n), 'issue', str(n), target, target, 'temperature'))
@@ -128,14 +128,16 @@ def test_new_scope_preserves_acquisition_and_archive_work(tmp_path, shared):
         db.execute(f'INSERT INTO {prefix}attempts VALUES(?,?,?,?)',
                    ('new', '-5', NOW.isoformat(), 'expired'))
     order = ['0', '-4', '2', '-3'] if int(NOW.timestamp() // 3600) % 2 == 0 else ['-4', '0', '-3', '2']
-    assert [r[0] for r in due('new', NOW, 4)] == order
-    assert [r[0] for r in due('new', NOW, 1)] == order[:1]
-    # Moving the assessment by one hour alternates first choice even for a
-    # caller that can validate only one member of a longer returned page.
+    expected = ['2', *(key for key in order if key != '2')] if shared else order
+    assert [r[0] for r in due('new', NOW, 4)] == expected
+    assert [r[0] for r in due('new', NOW, 1)] == expected[:1]
+    # The next assessment has no imminent arrival deadline and returns to
+    # the ordinary open/archival rotation for even the shortest prefix.
     first_later = due('new', NOW + timedelta(hours=1), 4)[0]
     assert (instant(first_later[3]) >= cutoff + timedelta(hours=1)) != (order[0] == '0')
     assert len(due('new', NOW, 48)) == 10
     assert due('new', NOW, 0) == []
     with queue.connect() as db:
         db.execute(f'DELETE FROM {prefix}targets WHERE CAST({key} AS INTEGER) < 0')
-    assert [r[0] for r in due('new', NOW, 4)] == ['0', '2', '3', '4']
+    expected_open = ['2', '0', '3', '4'] if shared else ['0', '2', '3', '4']
+    assert [r[0] for r in due('new', NOW, 4)] == expected_open

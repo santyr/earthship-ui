@@ -108,6 +108,15 @@ class ProductionQueue:
         params = (scope, scope, maturity, now.isoformat(), cutoff, limit)
         with self.connect() as db:
             db.execute('BEGIN')
+            imminent = None
+            if shared:
+                # Reserve one place in the short prefix for an original label
+                # approaching its deadline within one evaluator interval.
+                imminent_end = (now - timedelta(days=CONTRACT['arrival_allowance_days'])
+                                + timedelta(minutes=30)).isoformat()
+                imminent = db.execute(query + ' AND t.target>? AND t.target<=?'
+                    ' ORDER BY t.target, t.id LIMIT 1', (*params[:-1], imminent_end)).fetchone()
+
             def window_rows(condition):
                 window_query = query + condition
                 if not shared:
@@ -123,7 +132,10 @@ class ProductionQueue:
         # Interleave the two windows so short prefixes also serve both.
         windows = (current, past) if int(now.timestamp() // 3600) % 2 == 0 else (past, current)
         ordered = (row for pair in zip_longest(*windows) for row in pair if row is not None)
-        return list(islice(ordered, limit))
+        if imminent is None:
+            return list(islice(ordered, limit))
+        remaining = (row for row in ordered if row[0] != imminent[0])
+        return [imminent, *islice(remaining, limit - 1)]
 
     def due(self,scope,now,limit):
         return self._due_windows(scope, now, limit, shared=False)

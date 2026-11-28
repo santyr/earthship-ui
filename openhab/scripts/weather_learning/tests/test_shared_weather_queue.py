@@ -293,6 +293,41 @@ def test_open_wind_gets_a_turn_and_respects_retry(tmp_path):
     assert [row[0] for row in queue.due_shared('scope', NOW, 5)] == ['0','77','1','78','2']
 
 
+def test_imminent_observation_gets_one_shared_slot_before_original_deadline(tmp_path):
+    queue = SharedWeatherQueue(ShadowStore(tmp_path/'outcomes'), tmp_path/'shared')
+    cutoff = NOW - timedelta(days=7)
+    recent = NOW - timedelta(days=3)
+    imminent = cutoff + timedelta(minutes=8)
+    with queue.connect() as db:
+        targets = [
+            ('past', cutoff - timedelta(seconds=1), 'wind'),
+            ('at-deadline', cutoff, 'wind'),
+            ('retry-not-due', cutoff + timedelta(minutes=2), 'wind'),
+            ('routine-temperature', recent, 'temperature'),
+            *((f'imminent-{i}', imminent, 'wind') for i in range(7)),
+            *((f'routine-wind-{i:02d}', recent + timedelta(minutes=i), 'wind') for i in range(64)),
+        ]
+        db.executemany('INSERT INTO shared_weather_targets VALUES(?,?,?,?,?,?)', [
+            (key, 'issue', 'row', end.isoformat(),
+             (end - timedelta(hours=1) if kind == 'wind' else end).isoformat(), kind)
+            for key, end, kind in targets
+        ])
+        db.executemany('INSERT INTO shared_weather_attempts VALUES(?,?,?,?)', [
+            ('scope', key, retry.isoformat(), 'missing_outcome')
+            for key, retry in [
+                ('retry-not-due', NOW + timedelta(seconds=1)),
+                *((f'imminent-{i}', NOW - timedelta(hours=15)) for i in range(7)),
+            ]
+        ])
+
+    assert [row[0] for row in queue.due_shared('scope', NOW, 1)] == ['imminent-0']
+    selected = [row[0] for row in queue.due_shared('scope', NOW, 48)]
+    assert len(set(selected)) == len(selected) == 48
+    assert [key for key in selected if key.startswith('imminent-')] == ['imminent-0']
+    assert 'routine-temperature' in selected and 'past' in selected
+    assert 'retry-not-due' not in selected
+
+
 def test_old_declaration_can_fill_unused_recent_priority_slot(tmp_path):
     import json
     import os
