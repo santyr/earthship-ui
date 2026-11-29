@@ -10,17 +10,28 @@ from .weather_blob_pack import PackedWeatherBlobIndex
 from .weather_originals import _archive_entries
 
 
-def packed_archive_files(store,index,*,guard):
-    """Read charged standby and pack files on the archive filesystem."""
-    standby = []
-    retained = _bucket(store/BUCKETS[1], guard, include_member_digest=False,
-                       visit=lambda path, size: standby.append((path, size)))
+def _checked_packed_files(store,index,*,guard,visit=None):
+    retained = _bucket(store/BUCKETS[1], guard, include_member_digest=False, visit=visit)
     packed = index.storage_inventory(store,guard=guard)
     device = store.stat().st_dev
     if retained['directory'][0] != device or any(
             path.is_relative_to(store) or path.stat().st_dev != device for path,_ in packed):
         raise ValueError('distinct packed storage on the archive filesystem required')
+    return retained,packed
+
+
+def packed_archive_files(store,index,*,guard):
+    """Read charged standby and pack files on the archive filesystem."""
+    standby = []
+    _, packed = _checked_packed_files(store,index,guard=guard,
+                                      visit=lambda path,size: standby.append((path,size)))
     return standby,packed
+
+
+def packed_archive_totals(store,index,*,guard):
+    """Validate the same originals without materializing standby paths."""
+    standby, packed = _checked_packed_files(store,index,guard=guard)
+    return standby['objects']+len(packed), standby['bytes']+sum(size for _,size in packed)
 
 
 def admit(store, index, *, maximum_store_bytes, append_bytes, append_objects,

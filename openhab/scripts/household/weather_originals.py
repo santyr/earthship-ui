@@ -63,20 +63,30 @@ def packed_archive_publication(store,index,*,guard,verify_selection=lambda:None)
         finally:_PACKED_ARCHIVE_ACCOUNTING.reset(token)
 
 
-def _packed_archive_charges(root,*,reserve,ordinary_objects):
-    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
-    if selected is None:return ()
+def _checked_packed_archive(root,selected):
     scope,index,guard,verify_selection=selected
     if Path(root)!=scope:
         raise ValueError('packed publication archive namespace changed')
     verify_selection()
-    from .packed_archive_admission import packed_archive_files
-    standby,packed=packed_archive_files(scope,index,guard=guard)
-    if ordinary_objects+len(standby)+len(packed)+reserve>MAX_OBJECTS:
+    return scope,index,guard
+
+
+def _check_packed_archive_limits(root,*,reserve,ordinary_objects,packed_objects):
+    if ordinary_objects+packed_objects+reserve>MAX_OBJECTS:
         raise ValueError('state archive object-count budget exhausted')
-    disk=os.statvfs(scope)
+    disk=os.statvfs(root)
     if disk.f_favail<reserve:
         raise ValueError('state archive inode reserve unavailable')
+
+
+def _packed_archive_charges(root,*,reserve,ordinary_objects):
+    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
+    if selected is None:return ()
+    from .packed_archive_admission import packed_archive_files
+    scope,index,guard=_checked_packed_archive(root,selected)
+    standby,packed=packed_archive_files(scope,index,guard=guard)
+    _check_packed_archive_limits(scope,reserve=reserve,ordinary_objects=ordinary_objects,
+                                 packed_objects=len(standby)+len(packed))
     return (*standby,*packed)
 
 
@@ -735,7 +745,19 @@ def archive_inventory(root,*,reserve=0):
 
 
 def archive_size(root,*,reserve=0):
-    return sum(size for _,size in _archive_entries(root,reserve))
+    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
+    if selected is None:
+        return sum(size for _,size in _archive_entries(root,reserve))
+    from .packed_archive_admission import packed_archive_totals
+    ordinary_objects=ordinary_bytes=0
+    for _,size in _archive_entries(root,reserve,include_packed=False):
+        ordinary_objects+=1
+        ordinary_bytes+=size
+    scope,index,guard=_checked_packed_archive(root,selected)
+    packed_objects,packed_bytes=packed_archive_totals(scope,index,guard=guard)
+    _check_packed_archive_limits(scope,reserve=reserve,ordinary_objects=ordinary_objects,
+                                 packed_objects=packed_objects)
+    return ordinary_bytes+packed_bytes
 
 
 def retain_under_lock(path,raw):
