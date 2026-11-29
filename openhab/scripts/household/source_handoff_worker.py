@@ -178,7 +178,7 @@ def _root_confirmation_status(store,state,*,guard):
 
 class ForecastIntakePreparation:
     """One existing writer opportunity over pre-issue selections and originals."""
-    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False,numerical_scope=None,publication_guard=None):
+    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False,numerical_scope=None,publication_guard=None,read_retained_receipt=None):
         from .forecast_graph import ForecastOpportunity
         if not isinstance(publication_owner,ForecastOpportunity):raise ValueError('common forecast opportunity required')
         if type(require_captured) is not bool:raise ValueError('explicit retained capture requirement required')
@@ -190,6 +190,7 @@ class ForecastIntakePreparation:
         self._publication_guard=publication_guard
         self._numerical_failure=None
         self.multiday_candidates=multiday_candidates;self._multiday_attempted=False
+        self._read_retained_receipt=read_retained_receipt
         if (extended_store is None)!=(extended_reserve is None) or extended_reserve is not None and not callable(extended_reserve):
             raise ValueError('existing extended PV store and capacity owner required')
         self._extended_store=extended_store;self._extended_reserve=extended_reserve;self._extension_binding=None
@@ -342,7 +343,8 @@ class ForecastIntakePreparation:
         from pathlib import Path
         from .independent_multiday import retain_from_independent
         return retain_from_independent(state=state,preparation=self.prepared,frozen=self._capture[0],shared_store=store,
-            owner_store=Path(self._extended_store).parent,clock=self.clock,reserve=self._extended_reserve,guard=self.publication_owner.verify)
+            owner_store=Path(self._extended_store).parent,clock=self.clock,reserve=self._extended_reserve,guard=self.publication_owner.verify,
+            read_retained_receipt=self._read_retained_receipt)
 
     def prepare(self,qualified):
         from .codec import canonical,loads,identity

@@ -84,7 +84,7 @@ def replay(receipt,*,guard=lambda:None):
     return result
 
 
-def retain(receipt,*,store,clock,reserve,guard=lambda:None):
+def retain(receipt,*,store,clock,reserve,guard=lambda:None,read_retained_receipt=None):
     """Retain original source/receipt bytes, then timestamp actual availability.
 
     The caller's existing archive budget owns admission. The marker identifies a
@@ -116,7 +116,11 @@ def retain(receipt,*,store,clock,reserve,guard=lambda:None):
     except FileNotFoundError:prior_raw=None
     if prior_raw is not None:
         prior=loads(prior_raw);validate_retention(prior,receipt=receipt,package=package,store=base)
-        if (_private_file(receipt_path,MAX_BYTES)[0]!=raw or _private_file(package_path,16*1024**2)[0]!=package_raw):
+        previous_receipt = (None if read_retained_receipt is None else
+                            read_retained_receipt(marker_path, sha256(prior_raw).hexdigest(), guard))
+        if previous_receipt is None:
+            previous_receipt = _private_file(receipt_path,MAX_BYTES)[0]
+        if (previous_receipt!=raw or _private_file(package_path,16*1024**2)[0]!=package_raw):
             raise ValueError('original retained multiday bytes differ')
         guard();return prior
     guard();reserve(len(package_raw)+len(raw)+16384)

@@ -11,6 +11,7 @@ from household.codec import loads
 SCHEMA='earthship-native-common-capture-config/v1'
 PACKED_SCHEMA='earthship-native-common-capture-config/v2'
 HISTORY_SCHEMA='earthship-native-common-capture-config/v3'
+RECEIPT_SCHEMA='earthship-native-common-capture-config/v4'
 CLOCK='*-*-* *:04/5:18 UTC'
 WARM_LEAD_SECONDS = 57
 PATHS=('profile_path','weather_config','conditioning_selection','state','view','observation_path','shared_state_store','source_handoff_store')
@@ -24,9 +25,11 @@ def read_config(path,pin):
     value=loads(raw)
     schema=value.get('schema') if isinstance(value,dict) else None
     fields={'schema',*PATHS,'profile_sha256','maximum_store_bytes','extended_pv'}
-    if schema==PACKED_SCHEMA or schema==HISTORY_SCHEMA and 'packed_archive' in value:fields.add('packed_archive')
-    if schema==HISTORY_SCHEMA:fields.add('history_catalog')
-    if (schema not in (SCHEMA,PACKED_SCHEMA,HISTORY_SCHEMA) or set(value)!=fields or
+    history_schema=schema in (HISTORY_SCHEMA,RECEIPT_SCHEMA)
+    if schema==PACKED_SCHEMA or history_schema and 'packed_archive' in value:fields.add('packed_archive')
+    if history_schema:fields.add('history_catalog')
+    if schema==RECEIPT_SCHEMA:fields.add('calibrated_receipt_selection')
+    if (schema not in (SCHEMA,PACKED_SCHEMA,HISTORY_SCHEMA,RECEIPT_SCHEMA) or set(value)!=fields or
             type(value['maximum_store_bytes']) is not int or not 1<=value['maximum_store_bytes']<=MAX_ARCHIVE_BYTES or
             type(value['extended_pv']) is not bool):raise ValueError('closed bounded common capture configuration required')
     _sha(value['profile_sha256'])
@@ -43,7 +46,7 @@ def read_config(path,pin):
         if journal.is_relative_to(store) or store.is_relative_to(journal):
             raise ValueError('distinct packed archive capture journal required')
         _sha(archive['intent_sha256'])
-    if schema==HISTORY_SCHEMA:
+    if history_schema:
         history=value['history_catalog']
         if (not isinstance(history,dict) or set(history)!={'path','max_segments','legacy_ledger'}
                 or type(history['max_segments']) is not int or history['max_segments']<1
@@ -54,6 +57,15 @@ def read_config(path,pin):
         paths.append(Path(value['shared_state_store']))
         if any(a.is_relative_to(b) or b.is_relative_to(a) for i,a in enumerate(paths) for b in paths[:i]):
             raise ValueError('distinct common history and publication stores required')
+    if schema==RECEIPT_SCHEMA:
+        selection=value['calibrated_receipt_selection']
+        if (not value['extended_pv'] or not isinstance(selection,dict) or set(selection)!={'path','sha256'}
+                or not isinstance(selection['path'],str) or not Path(selection['path']).is_absolute()):
+            raise ValueError('explicit pinned calibrated receipt selection required')
+        manifest=deploy._path(selection['path'])
+        if any(manifest.is_relative_to(Path(value[key])) for key in ('state','shared_state_store','source_handoff_store')):
+            raise ValueError('calibrated receipt selection requires an external manifest')
+        _sha(selection['sha256'])
     return value,raw
 
 
@@ -89,6 +101,13 @@ def verify_forecast_profiles(stage, *, deployment_sha256, guard, clock, qualifie
     from household.cycle_weather import CycleWeather
     from weather_learning.production_pv_runtime import ComponentOwner
     settings, original = read_config(reference['path'], reference['sha256'])
+    selection = settings.get('calibrated_receipt_selection')
+    receipts = None
+    if selection is not None:
+        from household.calibrated_receipt_selection import ReceiptSelection
+        guard()
+        receipts = ReceiptSelection(selection['path'], manifest_sha256=selection['sha256'],
+                                    owner_store=settings['state'])
     weather = CycleWeather(Path(settings['weather_config']), clock=clock, guard=guard)
     component = ComponentOwner(Path(settings['profile_path']), expected_sha256=settings['profile_sha256'],
                                clock=clock, guard=guard)
@@ -96,6 +115,8 @@ def verify_forecast_profiles(stage, *, deployment_sha256, guard, clock, qualifie
     component.verify()
     with common_history_lease(settings,guard=guard):
         guard()
+    if receipts is not None:
+        receipts.verify()
     if read_config(reference['path'], reference['sha256'])[1] != original:
         raise ValueError('common capture configuration changed during qualification')
 

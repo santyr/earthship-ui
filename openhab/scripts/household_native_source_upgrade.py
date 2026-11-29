@@ -46,6 +46,7 @@ def verify_observation_selection(previous,selected,old_config_raw,new_config_raw
 def verify_common_writer_revision(*,common_capture,code_revision,writer_state,stage=None,equivalent_writer_sources=None):
     """Bind the common writer to the capture revision, weather source and archive."""
     import re
+    import shlex
     if common_capture is None:return
     command=writer_state.get('ExecStart') if isinstance(writer_state,dict) else None
     if not isinstance(code_revision,str) or re.fullmatch('[0-9a-f]{40}',code_revision) is None:
@@ -58,8 +59,7 @@ def verify_common_writer_revision(*,common_capture,code_revision,writer_state,st
     switches=re.findall(r'(?<!\S)--shared-state-revision(?=\s|=|;|$)',command)
     if revisions!=[code_revision] or len(switches)!=1:
         raise ValueError('paired common writer revision required before source selection')
-    settings=_archive_capture_settings(common_capture)
-    import shlex
+    settings=_capture_settings(common_capture)
     _,marker,argv=command.partition('argv[]=')
     if not marker:raise ValueError('effective common writer argv required')
     tokens=shlex.split(argv.split(' ;',1)[0])
@@ -71,6 +71,8 @@ def verify_common_writer_revision(*,common_capture,code_revision,writer_state,st
     if values!=[settings['weather_config']]:
         raise ValueError('paired common writer weather configuration required before selection')
     _verify_archive_arguments(command,settings,'common writer')
+    _verify_calibrated_receipt_arguments(command,settings,'common writer',
+                                         required_switches=('--publish','--shared-extended-pv','--shared-multiday-candidates'))
     history=settings.get('history_catalog')
     expected={'--shared-history-catalog':[],'--shared-history-max-segments':[]}
     if history is not None:
@@ -94,33 +96,26 @@ def verify_common_writer_revision(*,common_capture,code_revision,writer_state,st
     _verify_command_arguments(command,expected,'paired common writer history selection required')
 
 
-def _archive_capture_settings(common_capture):
-    if isinstance(common_capture,dict):
-        if {'path','sha256'}<=common_capture.keys():
-            from household_native_common_capture import read_config
-            return read_config(common_capture['path'],common_capture['sha256'])[0]
-        if ({'weather_config','shared_state_store'}<=common_capture.keys() and
-                ('packed_archive' in common_capture or 'history_catalog' in common_capture)):
-            # The profile transition passes already validated settings.
-            return common_capture
+def _capture_settings(common_capture):
+    if common_capture is None:return None
+    if isinstance(common_capture,dict) and {'path','sha256'}<=common_capture.keys():
+        from household_native_common_capture import read_config
+        return read_config(common_capture['path'],common_capture['sha256'])[0]
+    if (isinstance(common_capture,dict) and {'weather_config','shared_state_store'}<=common_capture.keys() and
+            any(key in common_capture for key in ('packed_archive','history_catalog','calibrated_receipt_selection'))):
+        # The profile transition passes already validated settings.
+        return common_capture
     raise ValueError('pinned common capture configuration required')
 
 
 def _verify_archive_arguments(command,settings,owner,*,store_flag='--shared-state-store'):
-    import re
     packed=settings.get('packed_archive')
     options={'--shared-archive-journal':[],'--shared-archive-intent-sha256':[]}
     if packed is not None:
         options={store_flag:[settings['shared_state_store']],
                  '--shared-archive-journal':[packed['journal']],
                  '--shared-archive-intent-sha256':[packed['intent_sha256']]}
-    if not isinstance(command,str):
-        raise ValueError(f'paired {owner} archive selection required before source selection')
-    for flag,expected in options.items():
-        values=re.findall(r'(?<!\S)'+flag+r'\s+([^\s;]+)',command)
-        selected=re.findall(r'(?<!\S)'+flag+r'(?=\s|=|;|$)',command)
-        if values!=expected or len(selected)!=len(expected):
-            raise ValueError(f'paired {owner} archive selection required before source selection')
+    _verify_command_arguments(command,options,f'paired {owner} archive selection required before source selection')
 
 
 def _verify_command_arguments(command,options,message):
@@ -134,18 +129,48 @@ def _verify_command_arguments(command,options,message):
             raise ValueError(message)
 
 
+def _verify_calibrated_receipt_arguments(command,settings,owner,*,required_switches):
+    import re
+    selection=settings.get('calibrated_receipt_selection')
+    options={'--multiday-receipt-selection':[],'--multiday-receipt-selection-sha256':[]}
+    message=f'paired {owner} calibrated receipt selection required before source selection'
+    if selection is not None:
+        options={'--multiday-receipt-selection':[selection['path']],
+                 '--multiday-receipt-selection-sha256':[selection['sha256']],
+                 '--shared-state-store':[settings['shared_state_store']]}
+        if not isinstance(command,str):
+            raise ValueError(message)
+        for flag in required_switches:
+            suffixes=re.findall(r'(?<!\S)'+flag+r'(?=\s|=|;|$)(=?)',command)
+            if suffixes!=['']:
+                raise ValueError(message)
+        default_state=Path.home()/'.local/state/household-intel/calibrated-energy'
+        explicit_state=re.search(r'(?<!\S)--state(?=\s|=|;|$)',command) is not None
+        if explicit_state:
+            options['--state']=[settings['state']]
+        elif Path(settings['state'])!=default_state:
+            raise ValueError(message)
+    _verify_command_arguments(command,options,message)
+
+
 def verify_independent_score_archives(*,common_capture,read_unit):
     """Require the independent score commands to select the same packed generation."""
-    if common_capture is None:return
-    settings=_archive_capture_settings(common_capture)
-    if 'packed_archive' in settings:
-        for name,store_flag in (
+    settings=_capture_settings(common_capture)
+    if settings is None:
+        return
+    for name,store_flag in (
             ('household-calibrated-score.service','--shared-state-store'),
             ('daily-pv-score.service','--shared-state-store'),
             ('weathernext-evaluate.service','--shared-weather-store'),
-        ):
+    ):
+        check_receipts=(name=='household-calibrated-score.service' and
+                        'calibrated_receipt_selection' in settings)
+        if 'packed_archive' in settings or check_receipts:
             command=read_unit(Path(name)).get('ExecStart')
-            _verify_archive_arguments(command,settings,name,store_flag=store_flag)
+            if 'packed_archive' in settings:
+                _verify_archive_arguments(command,settings,name,store_flag=store_flag)
+            if check_receipts:
+                _verify_calibrated_receipt_arguments(command,settings,name,required_switches=('--multiday-candidates',))
 
 
 def verify_intake_selection(previous,selected,old_config_raw,new_config_raw,*,old_cycle,new_cycle,transition):
