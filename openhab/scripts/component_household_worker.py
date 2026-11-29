@@ -442,7 +442,10 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       from household.multiday_receipt import prepare_from_cycle,retain as retain_multiday
       candidate_receipt=prepare_from_cycle(state=shared,plan=current['plan'],profiled=current['profiled'],clock=clock,guard=shared_guard)
       marker=retain_multiday(candidate_receipt,store=state,clock=clock,reserve=lambda size:capacity(state,size,guard=check),guard=shared_guard,read_retained_receipt=retry_reader)
-      shared_status['multiday_candidate']={'status':'retained','candidate_id':marker['candidate_id'],'retention_id':marker['retention_id'],'available_at':marker['available_at'],'available_while_fresh':marker['available_while_fresh'],'operationally_selected':False}
+      shared_status['multiday_candidate']={'status':'retained','candidate_id':marker['candidate_id'],
+       'receipt_id':marker['receipt_id'],'origin':candidate_receipt['candidate']['origin'],
+       'retention_id':marker['retention_id'],'available_at':marker['available_at'],
+       'available_while_fresh':marker['available_while_fresh'],'operationally_selected':False}
      except (OSError,ValueError,TimeoutError,KeyError,TypeError):
       shared_status['multiday_candidate']={'status':'unavailable','reason':'original_multiday_candidate_retention_refused','operationally_selected':False}
     if advisory_context is not None and shared['advisories'] is not None:
