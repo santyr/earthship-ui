@@ -1,0 +1,70 @@
+--- a/openhab/scripts/household/scenarios.py
++++ b/openhab/scripts/household/scenarios.py
+@@ -104,6 +104,17 @@
+     if baseline.get('unavailable_effects'):
+         raise ValueError('baseline must have no prescribed effects')
+ 
++    comparison_nodes = _affected_nodes({'joint_effect'}, consumers)
++    scenario_requirements = {}
++    for scenario in scenario_specs:
++        if scenario.get('unavailable_effects'):
++            continue
++        schedule = scenario['inputs']['action_schedule']
++        products = {name for action in schedule for name in required[action['domain']]}
++        if 'joint_effect' in models and products & comparison_nodes:
++            raise ValueError('scenario comparison cannot feed the products it compares')
++        scenario_requirements[scenario['scenario_id']] = products
++
+     def evaluate(scenario, graph):
+         return evaluate_forecast_products(
+             selected_inputs=selected_inputs, initial_state={'snapshot_id': snapshot['snapshot_id']},
+@@ -112,7 +123,6 @@
+ 
+     baseline_products = evaluate(baseline, models)
+     values = {}
+-    comparison_nodes = _affected_nodes({'joint_effect'}, consumers)
+     for scenario in scenario_specs:
+         sid = scenario['scenario_id']
+         if sid == 'baseline':
+@@ -120,8 +130,7 @@
+             continue
+         if scenario.get('unavailable_effects'):
+             continue
+-        schedule = scenario['inputs']['action_schedule']
+-        required_products = {name for action in schedule for name in required[action['domain']]}
++        required_products = scenario_requirements[sid]
+         baseline_incomplete = any(baseline_products[name]['status'] != 'available'
+                                   for name in required_products)
+         if baseline_incomplete:
+--- a/openhab/scripts/test_household_state_scenarios.py
++++ b/openhab/scripts/test_household_state_scenarios.py
+@@ -343,3 +343,29 @@
+                           for name, row in results.items()},
+                          {'baseline': (80, 50), 'fan': (76, 70), 'shade': (77, 50),
+                           'combined': (76, 70)})
++
++    def test_joint_comparison_cannot_feed_the_products_it_compares(self):
++        calls = []
++        def model(name, dependencies):
++            def evaluate(inputs):
++                calls.append(name)
++                return 1
++            return {'model_id': name, 'dependencies': dependencies, 'evaluate': evaluate}
++
++        models = {
++            'weather': model('weather', []),
++            'thermal': model('thermal', ['action_schedule']),
++            'joint_effect': model('joint', ['thermal']),
++            'demand': model('demand', ['joint_effect']),
++        }
++        fan = {'domain': 'fan', 'entity_id': 'fan1', 'value': 'OFF',
++               'start': '2026-10-31T12:00:00Z', 'end': '2026-10-31T13:00:00Z',
++               'effect_qualified': True}
++        specs = [dict(scenario_id=name, input_snapshot_id='a'*64, inputs={'action_schedule': schedule})
++                 for name, schedule in [('baseline', []), ('conserve', [fan])]]
++        cache = {}
++        with self.assertRaisesRegex(ValueError, 'comparison cannot feed the products it compares'):
++            evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64}, selected_inputs={},
++                scenario_specs=specs, models=models, policy={}, cache=cache, guard=lambda: None)
++        self.assertEqual(calls, [])
++        self.assertEqual(cache, {})
