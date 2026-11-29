@@ -1,0 +1,222 @@
+From 0aa82f25216555f82ed71e4cc4b17349b2ab699d Mon Sep 17 00:00:00 2001
+From: Hex <hex@lightning-goats.com>
+Date: Sun, 29 Nov 2026 07:18:37 -0700
+Subject: [PATCH] Avoid materializing standby paths for archive quota totals
+
+---
+ .../household/packed_archive_admission.py     | 21 +++++--
+ .../household/packed_archive_rollover.py      | 14 +++--
+ .../scripts/household/weather_originals.py    | 38 ++++++++++---
+ .../test_household_packed_archive_size.py     | 55 +++++++++++++++++++
+ 4 files changed, 110 insertions(+), 18 deletions(-)
+ create mode 100644 openhab/scripts/test_household_packed_archive_size.py
+
+diff --git a/openhab/scripts/household/packed_archive_admission.py b/openhab/scripts/household/packed_archive_admission.py
+index e2bf2a50cd32df1e87f15d1d9da33227119e7d0a..7ba674f650f516b2f727a30e849e5861e08e17d8 100644
+--- a/openhab/scripts/household/packed_archive_admission.py
++++ b/openhab/scripts/household/packed_archive_admission.py
+@@ -10,19 +10,30 @@ from .weather_blob_pack import PackedWeatherBlobIndex
+ from .weather_originals import _archive_entries
+ 
+ 
+-def packed_archive_files(store,index,*,guard):
+-    """Read charged standby and pack files on the archive filesystem."""
+-    standby = []
+-    retained = _bucket(store/BUCKETS[1], guard, include_member_digest=False,
+-                       visit=lambda path, size: standby.append((path, size)))
++def _checked_packed_files(store,index,*,guard,visit=None):
++    retained = _bucket(store/BUCKETS[1], guard, include_member_digest=False, visit=visit)
+     packed = index.storage_inventory(store,guard=guard)
+     device = store.stat().st_dev
+     if retained['directory'][0] != device or any(
+             path.is_relative_to(store) or path.stat().st_dev != device for path,_ in packed):
+         raise ValueError('distinct packed storage on the archive filesystem required')
++    return retained,packed
++
++
++def packed_archive_files(store,index,*,guard):
++    """Read charged standby and pack files on the archive filesystem."""
++    standby = []
++    _, packed = _checked_packed_files(store,index,guard=guard,
++                                      visit=lambda path,size: standby.append((path,size)))
+     return standby,packed
+ 
+ 
++def packed_archive_totals(store,index,*,guard):
++    """Validate the same originals without materializing standby paths."""
++    standby, packed = _checked_packed_files(store,index,guard=guard)
++    return standby['objects']+len(packed), standby['bytes']+sum(size for _,size in packed)
++
++
+ def admit(store, index, *, maximum_store_bytes, append_bytes, append_objects,
+           owner_exclusion, guard=lambda: None):
+     """Charge the live archive, standby originals, packed files and next append."""
+diff --git a/openhab/scripts/household/packed_archive_rollover.py b/openhab/scripts/household/packed_archive_rollover.py
+index 2990fc71a9856f0bdbfd540503104c6d0d166584..64252adf72a61b284e0f5572d60d652a9206af56 100644
+--- a/openhab/scripts/household/packed_archive_rollover.py
++++ b/openhab/scripts/household/packed_archive_rollover.py
+@@ -57,26 +57,30 @@ def _standby_charge(path, guard, visit):
+     directory = list(_directory(path))
+     before = signature(path)
+     owner = os.getuid()
+-    entries = []
++    entries = [] if visit is not None else None
++    count = 0
+     size = 0
+     with os.scandir(path) as scan:
+         for entry in scan:
+             guard()
+-            if len(entries) >= MAX_DIRECTORY_OBJECTS:
++            if count >= MAX_DIRECTORY_OBJECTS:
+                 raise ValueError('bounded weather rollover bucket required')
+             member = entry.stat(follow_symlinks=False)
+             _require_member(entry.name, expected_device=directory[0], expected_owner=owner,
+                             device=member.st_dev, mode=member.st_mode, owner=member.st_uid,
+                             links=member.st_nlink, size=member.st_size)
+-            entries.append((entry.name, member.st_size))
++            if entries is not None:
++                entries.append((entry.name, member.st_size))
++            count += 1
+             size += member.st_size
+-    if visit is not None:
++    if entries is not None:
+         for name, length in sorted(entries):
+             guard()
+             visit(path / name, length)
+     if signature(path) != before or list(_directory(path)) != directory:
+         raise ValueError('weather rollover bucket moved during inventory')
+-    return dict(directory=directory, objects=len(entries), bytes=size, members_sha256=None)
++    guard()
++    return dict(directory=directory, objects=count, bytes=size, members_sha256=None)
+ 
+ 
+ def _bucket(path, guard, *, visit=None, include_member_digest=True):
+diff --git a/openhab/scripts/household/weather_originals.py b/openhab/scripts/household/weather_originals.py
+index dd2e498945e24e7e58797604aeb2aedd39eb1189..2b785801aa4f54a46a3e9d5f35712e53a5bf0eda 100644
+--- a/openhab/scripts/household/weather_originals.py
++++ b/openhab/scripts/household/weather_originals.py
+@@ -63,20 +63,30 @@ def packed_archive_publication(store,index,*,guard,verify_selection=lambda:None)
+         finally:_PACKED_ARCHIVE_ACCOUNTING.reset(token)
+ 
+ 
+-def _packed_archive_charges(root,*,reserve,ordinary_objects):
+-    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
+-    if selected is None:return ()
++def _checked_packed_archive(root,selected):
+     scope,index,guard,verify_selection=selected
+     if Path(root)!=scope:
+         raise ValueError('packed publication archive namespace changed')
+     verify_selection()
+-    from .packed_archive_admission import packed_archive_files
+-    standby,packed=packed_archive_files(scope,index,guard=guard)
+-    if ordinary_objects+len(standby)+len(packed)+reserve>MAX_OBJECTS:
++    return scope,index,guard
++
++
++def _check_packed_archive_limits(root,*,reserve,ordinary_objects,packed_objects):
++    if ordinary_objects+packed_objects+reserve>MAX_OBJECTS:
+         raise ValueError('state archive object-count budget exhausted')
+-    disk=os.statvfs(scope)
++    disk=os.statvfs(root)
+     if disk.f_favail<reserve:
+         raise ValueError('state archive inode reserve unavailable')
++
++
++def _packed_archive_charges(root,*,reserve,ordinary_objects):
++    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
++    if selected is None:return ()
++    from .packed_archive_admission import packed_archive_files
++    scope,index,guard=_checked_packed_archive(root,selected)
++    standby,packed=packed_archive_files(scope,index,guard=guard)
++    _check_packed_archive_limits(scope,reserve=reserve,ordinary_objects=ordinary_objects,
++                                 packed_objects=len(standby)+len(packed))
+     return (*standby,*packed)
+ 
+ 
+@@ -735,7 +745,19 @@ def archive_inventory(root,*,reserve=0):
+ 
+ 
+ def archive_size(root,*,reserve=0):
+-    return sum(size for _,size in _archive_entries(root,reserve))
++    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
++    if selected is None:
++        return sum(size for _,size in _archive_entries(root,reserve))
++    from .packed_archive_admission import packed_archive_totals
++    ordinary_objects=ordinary_bytes=0
++    for _,size in _archive_entries(root,reserve,include_packed=False):
++        ordinary_objects+=1
++        ordinary_bytes+=size
++    scope,index,guard=_checked_packed_archive(root,selected)
++    packed_objects,packed_bytes=packed_archive_totals(scope,index,guard=guard)
++    _check_packed_archive_limits(scope,reserve=reserve,ordinary_objects=ordinary_objects,
++                                 packed_objects=packed_objects)
++    return ordinary_bytes+packed_bytes
+ 
+ 
+ def retain_under_lock(path,raw):
+diff --git a/openhab/scripts/test_household_packed_archive_size.py b/openhab/scripts/test_household_packed_archive_size.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..dcc334ef89ea00e08eb1fb9401cd9e403c1a8cb7
+--- /dev/null
++++ b/openhab/scripts/test_household_packed_archive_size.py
+@@ -0,0 +1,55 @@
++import pytest
++
++from household import weather_originals
++from household.packed_archive_rollover import BUCKETS
++
++
++class StorageInventory:
++    def __init__(self, paths):
++        self.paths = paths
++
++    def storage_inventory(self, store, *, guard):
++        guard()
++        return [(path, path.stat().st_size) for path in self.paths]
++
++
++@pytest.fixture
++def packed(tmp_path):
++    store = tmp_path / 'archive'
++    store.mkdir(mode=0o700)
++    directories = ('objects', *BUCKETS)
++    for directory in directories:
++        (store / directory).mkdir(mode=0o700)
++    ordinary = store / 'objects' / ('1' * 64 + '.json')
++    original = store / BUCKETS[1] / ('2' * 64 + '.json')
++    packed_file = tmp_path / 'pack'
++    for file, value in ((ordinary, b'original state'), (original, b'original standby'),
++                        (packed_file, b'original pack')):
++        file.write_bytes(value)
++        file.chmod(0o600)
++    token = weather_originals._PACKED_ARCHIVE_ACCOUNTING.set(
++        (store, StorageInventory([packed_file]), lambda: None, lambda: None))
++    try:
++        yield store, original, packed_file
++    finally:
++        weather_originals._PACKED_ARCHIVE_ACCOUNTING.reset(token)
++
++
++def test_scalar_charge_matches_validated_inventory_and_reserve(packed, monkeypatch):
++    store, _, _ = packed
++    inventory = weather_originals.archive_inventory(store, reserve=2)
++    assert len(inventory) == 3
++    assert weather_originals.archive_size(store, reserve=2) == sum(size for _, size in inventory)
++    monkeypatch.setattr(weather_originals, 'MAX_OBJECTS', 4)
++    for read in (weather_originals.archive_size, weather_originals.archive_inventory):
++        with pytest.raises(ValueError, match='object-count budget exhausted'):
++            read(store, reserve=2)
++
++
++def test_scalar_charge_validates_standby_member_metadata(packed):
++    store, original, packed_file = packed
++    original.unlink()
++    original.symlink_to(packed_file)
++    for read in (weather_originals.archive_size, weather_originals.archive_inventory):
++        with pytest.raises(ValueError, match='private weather bucket original'):
++            read(store)
+
+base-commit: f770754c78718e601e688bf40e8c643b940b972b
+-- 
+2.53.0
+
