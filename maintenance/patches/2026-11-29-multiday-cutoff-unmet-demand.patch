@@ -1,0 +1,156 @@
+From 2b943b194e218a1fc52d458f4b245d6252ba832f Mon Sep 17 00:00:00 2001
+From: Hex <hex@lightning-goats.com>
+Date: Sun, 29 Nov 2026 08:35:14 -0700
+Subject: [PATCH] Project cutoff unmet demand using the pinned storage
+ integrator
+
+---
+ openhab/scripts/household/multiday_energy.py  | 23 ++++++++++++
+ openhab/scripts/household/multiday_receipt.py |  4 +-
+ openhab/scripts/household_profiled_storage.py | 37 ++++++++++++++++++-
+ 3 files changed, 61 insertions(+), 3 deletions(-)
+
+diff --git a/openhab/scripts/household/multiday_energy.py b/openhab/scripts/household/multiday_energy.py
+index 0bc342b0d4f3a9a5672f1dbe48e21ab66914726f..2d0c06de2e5a66f62bd89edce9d1d51b44424b11 100644
+--- a/openhab/scripts/household/multiday_energy.py
++++ b/openhab/scripts/household/multiday_energy.py
+@@ -30,6 +30,21 @@ def _summaries(storage,origin,cutoff):
+     return result
+ 
+ 
++def _cutoff_unmet_demand(inputs):
++    from household_profiled_storage import project_cutoff_unmet_demand
++
++    cutoff=inputs['discharge_floor_soc_pct']
++    cumulative=project_cutoff_unmet_demand(steps=inputs['pv_steps'],load_forecast=inputs['load'],
++        discharge_floor_soc_pct=cutoff,**inputs['storage_initial'])
++    return dict(schema='earthship-cutoff-unmet-demand/v1',discharge_floor_soc_pct=cutoff,
++        unit='kWh',physical_scope='inverter_dc_input',
++        policy='array_potential_offsets_demand_then_storage_discharges_only_above_floor',
++        predictive_qualification='not_established',
++        cumulative_modeled_unserved_dc_kwh={
++            str(h):cumulative[h-1] for h in (24,48,72)
++        })
++
++
+ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cutoff_soc_pct=None,forecast_snapshot=None):
+     from household_ac_load_model import project_load,replay_profile
+     from household_ac_load_extension import project_load as project_extended_load
+@@ -57,6 +72,8 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
+         predictive_qualification='not_established',promotion_allowed=False,automatic_actuation=False)
+     if forecast_snapshot is not None:
+         result.update(schema='earthship-multiday-energy-candidate/v2',forecast_input_snapshot_id=reference_snapshot['snapshot_id'])
++    if cutoff_soc_pct is not None:
++        result['cutoff_unmet_demand']=None
+     def finish(reason=None,**values):
+         guard();out={**result,**values,'reason':reason};out['candidate_id']=identity(out);return loads(canonical(out))
+     if bundle is None or bundle['scenario_id']!='baseline' or bundle['input_snapshot_id']!=reference_snapshot['snapshot_id']:
+@@ -110,6 +127,10 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
+         evaluate=lambda d:project_extended_load(d['profile'],origin=clock(d['origin']),now=clock(d['original_load_assessment']),horizon_hours=72)),
+         storage=dict(model_id='existing_nominal_profiled_storage_72h/v2',runtime_id=runtime_id,dependencies=['pv_steps','storage_initial','load'],
+             evaluate=lambda d:simulate_profiled_storage(steps=d['pv_steps'],load_forecast=d['load'],**d['storage_initial'])))
++    if cutoff_soc_pct is not None:
++        selected['discharge_floor_soc_pct']=cutoff_soc_pct
++        models['cutoff_unmet_demand']=dict(model_id='earthship-cutoff-unmet-demand/v1',runtime_id=runtime_id,
++            dependencies=['pv_steps','storage_initial','load','discharge_floor_soc_pct'],evaluate=_cutoff_unmet_demand)
+     computed=evaluate_forecast_products(selected_inputs=selected,initial_state={},scenarios=[dict(scenario_id='baseline',inputs={})],
+         configuration={},models=models,cache=cache,guard=guard)['baseline']
+     if any(row['status']!='available' for row in computed.values()):return finish('multiday_graph_unavailable')
+@@ -126,4 +147,6 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
+                 or not isclose(row['value'],total-prior,rel_tol=0,abs_tol=1e-8)):
+             return finish('near_term_storage_parity_failed')
+         prior=total
++    if cutoff_soc_pct is not None:
++        result['cutoff_unmet_demand']=computed['cutoff_unmet_demand']['value']
+     return finish(status='conditional',load=load,storage=storage,near_term_parity_verified=True,horizons=_summaries(storage,bundle['origin'],cutoff_soc_pct))
+diff --git a/openhab/scripts/household/multiday_receipt.py b/openhab/scripts/household/multiday_receipt.py
+index 47e1be62a92217b79d83dfa1d1837ad787d3f3fa..a2f2f24b6d3c9c750ff4e5e714af03ed1440542d 100644
+--- a/openhab/scripts/household/multiday_receipt.py
++++ b/openhab/scripts/household/multiday_receipt.py
+@@ -15,6 +15,8 @@ from .multiday_energy import evaluate_multiday_energy
+ SCHEMA='earthship-multiday-energy-receipt/v1'
+ SCHEMA_V2='earthship-multiday-energy-receipt/v2'
+ MAX_BYTES=2*1024**2
++# Owner-reported inverter load cutoff for forecast comparisons.
++INVERTER_LOAD_CUTOFF_SOC_PCT=10.
+ 
+ 
+ def runtime_manifest():
+@@ -54,7 +56,7 @@ def _seal(*,state,load_source,evaluated_at,completed_at,manifest,cutoff_soc_pct,
+     return loads(canonical(result))
+ 
+ 
+-def prepare(*,state,load_source,clock,guard=lambda:None,cutoff_soc_pct=None,forecast_snapshot=None):
++def prepare(*,state,load_source,clock,guard=lambda:None,cutoff_soc_pct=INVERTER_LOAD_CUTOFF_SOC_PCT,forecast_snapshot=None):
+     """Compute once; the completion clock is taken after the actual kernel."""
+     evaluated=clock().isoformat();manifest=runtime_manifest();guard()
+     candidate=evaluate_multiday_energy(state=state,load_source=load_source,now=evaluated,
+diff --git a/openhab/scripts/household_profiled_storage.py b/openhab/scripts/household_profiled_storage.py
+index c0ef35e812f601487d4a5a554268d04f7aaa155a..6481597a1eac2c6914f76d1335700d73f1a45b85 100644
+--- a/openhab/scripts/household_profiled_storage.py
++++ b/openhab/scripts/household_profiled_storage.py
+@@ -7,7 +7,7 @@ from datetime import timedelta
+ import math
+ from household.codec import canonical,loads,identity
+ from household.control_contracts import instant
+-from household_pv_model import simulate_storage
++from household_pv_model import STORAGE_ASSUMPTIONS,simulate_storage
+ from household_ac_load_model import RULE
+ 
+ TOTALS=('potential_pv_kwh','modeled_captured_pv_kwh','modeled_unaccepted_pv_kwh','modeled_unserved_dc_kwh')
+@@ -39,7 +39,7 @@ def storage_steps(intervals,*,origin,hours):
+     raise ValueError('selected PV horizon incomplete')
+ 
+ 
+-def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast):
++def _profiled_storage_grid(steps,load_forecast):
+     version=load_forecast.get('schema') if isinstance(load_forecast,dict) else None
+     hours=24 if version=='earthship-ac-load-forecast/v1' else 72 if version=='earthship-ac-load-forecast/v2' else None
+     if (hours is None or type(load_forecast.get('horizon_hours')) is not int or load_forecast.get('horizon_hours')!=hours or
+@@ -64,6 +64,12 @@ def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_fore
+         if start!=last or not 0<=hour<hours or not start<end<=origin+timedelta(hours=hour+1):raise ValueError('complete matching elapsed-hour PV grid required')
+         groups[hour].append(row);last=end
+     if last!=origin+timedelta(hours=hours) or any(not rows for rows in groups):raise ValueError('complete original elapsed-hour PV horizon required')
++    return groups,loads_w
++
++
++def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast):
++    groups,loads_w=_profiled_storage_grid(steps,load_forecast)
++    hours=len(groups)
+     total={key:0. for key in TOTALS};trajectory=[];soc=initial_soc_pct;first=None
+     for hour,rows in enumerate(groups):
+         part=simulate_storage(steps=rows,initial_soc_pct=soc,nominal_bank_kwh=nominal_bank_kwh,load_ac_w=loads_w[hour])
+@@ -78,3 +84,30 @@ def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_fore
+         household_ac_load_w_assumptions=loads_w,trajectory=trajectory,**total)
+     if hours==72:result['horizon_hours']=72
+     return loads(canonical(result))
++
++
++def project_cutoff_unmet_demand(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast,discharge_floor_soc_pct):
++    """Return cumulative unmet DC demand at each original elapsed hour."""
++    groups,loads_w=_profiled_storage_grid(steps,load_forecast)
++    capacity=nominal_bank_kwh
++    energy=capacity*initial_soc_pct/100
++    floor=capacity*discharge_floor_soc_pct/100
++    overhead_kw=STORAGE_ASSUMPTIONS['system_dc_overhead_w']/1000
++    cumulative=[]
++    unserved=0.
++    for rows,watts in zip(groups,loads_w,strict=True):
++        for row in rows:
++            start,end=instant(row['start']),instant(row['end'])
++            hours=(end-start).total_seconds()/3600
++            # The kernel requires a whole elapsed hour. Preserve the step's
++            # net energy in that numerical input and use the original grid
++            # for aggregation. Only the dischargeable energy enters the kernel.
++            reserve=min(energy,floor)
++            step=dict(start=row['start'],end=(start+timedelta(hours=1)).isoformat(),
++                potential_pv_kwh=row['potential_pv_kwh']+overhead_kw*(1-hours))
++            part=simulate_storage(steps=[step],initial_soc_pct=100*(energy-reserve)/capacity,
++                nominal_bank_kwh=capacity,load_ac_w=watts*hours)
++            energy=min(capacity,reserve+part['trajectory'][0]['nominal_energy_kwh'])
++            unserved+=part['modeled_unserved_dc_kwh']
++        cumulative.append(unserved)
++    return cumulative
+-- 
+2.53.0
+
