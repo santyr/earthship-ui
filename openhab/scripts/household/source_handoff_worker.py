@@ -578,7 +578,58 @@ class ForecastIntakePreparation:
             raise
 
 
-def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard,reuse_temperature_reads=False):
+class _MissingCommonTemperature(ValueError):
+    """The trusted original grid explicitly has no current receipt for a role."""
+
+
+def _collect_optional_temperature(backend, *, issue, known_at):
+    """Use the original segmented collector and keep weather when thermal is absent."""
+    from thermal_model.temperature_history import STREAMS
+    from weather_learning.native_segmented_backend import SegmentedSourceLiveBackend
+
+    if type(backend) is not SegmentedSourceLiveBackend:
+        raise ValueError('original segmented collector required for common capture')
+    original_weather = backend.forecast_reader
+    original_grid = backend._temperature_grid
+    weather = None
+    missing_role = None
+
+    def weather_reader(**request):
+        nonlocal weather
+        weather = original_weather(**request)
+        return weather
+
+    def temperature_grid(stream, targets, assessed_at):
+        nonlocal missing_role
+        grid = original_grid(stream, targets, assessed_at)
+        if (isinstance(grid, list) and grid and len(grid) == len(targets)
+                and assessed_at == known_at == targets[-1] and grid[-1] == (assessed_at, None)):
+            missing_role = next(role for role, identity in STREAMS.items() if identity[0] == stream)
+            raise _MissingCommonTemperature()
+        return grid
+
+    # This is the fresh, issue-local backend. Preserve the exact original
+    # collectors and their guards, and restore the original binding on exit.
+    had_grid_override = '_temperature_grid' in vars(backend)
+    backend.forecast_reader = weather_reader
+    backend._temperature_grid = temperature_grid
+    try:
+        return backend.collect(issue=issue, known_at=known_at)
+    except _MissingCommonTemperature:
+        backend.verify_unchanged()
+        paths = dict(backend._native_source_paths)
+        if weather is None or missing_role not in STREAMS or set(paths) != set(STREAMS) or len(set(paths.values())) != 1:
+            raise ValueError('original weather and one complete shared grid required')
+        return dict(forecast=weather, native_source_paths=paths, missing_temperature_role=missing_role)
+    finally:
+        backend.forecast_reader = original_weather
+        if had_grid_override:
+            backend._temperature_grid = original_grid
+        else:
+            del backend._temperature_grid
+
+
+def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard,reuse_temperature_reads=False,allow_missing_current=False):
     """Earlier raw history phase, completed within its original ten-second lease."""
     from .thermal_inputs import SharedThermalCollection
     from thermal_model.temperature_history import STREAMS,POLICY
@@ -587,7 +638,11 @@ def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard,reuse
     from household_cycle import publication_temperature_reads
     check,allowance=_collection_lease(remaining,guard)
     stream,model,sensor=STREAMS['air']
-    shared=SharedThermalCollection(native_backend,issue=issue)
+    from functools import partial
+    if type(allow_missing_current) is not bool:
+        raise ValueError('explicit thermal input requirement needed')
+    collect=partial(_collect_optional_temperature,native_backend) if allow_missing_current else None
+    shared=SharedThermalCollection(native_backend,issue=issue,collect_native=collect)
     # Use the unchanged native publisher's pinned pure-decoding reuse scope.
     # All original file reads, guards and terminal source checks still execute.
     with observation_deadline(allowance),publication_temperature_reads(check,reuse_job=reuse_temperature_reads):
@@ -794,16 +849,17 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
                 if left>0:time.sleep(min(.1,left))
             phase=time.monotonic();cutoff=clock_now()
             retained=collect_common_thermal(native_backend=backend,issue=issue,known_at=cutoff,
-                remaining=lambda:10-(time.monotonic()-phase),guard=early,reuse_temperature_reads=True)
+                remaining=lambda:10-(time.monotonic()-phase),guard=early,reuse_temperature_reads=True,allow_missing_current=True)
             early()
             early_seconds=time.monotonic()-phase
         inputs=retained.inputs(guard=check);conditioning=None
+        thermal_available=geometry is not None and 'missing_temperature_role' not in inputs
         # A selected common weather owner supplies thermal's numerical forcing
         # through make_parent/build_capture later in this same opportunity.
         # Do not also acquire an older compatibility publication that is never
         # used by that path but would remain a replay/retirement dependency.
         # Without a common owner, preserve the existing optional conditioning.
-        if owners.weather_owner is None and geometry is not None and (conditioning_selection is not None or inputs['forecast'].get('source')=='weathernext3'):
+        if owners.weather_owner is None and thermal_available and (conditioning_selection is not None or inputs['forecast'].get('source')=='weathernext3'):
             path=Path.home()/'.config/earthship-weather/thermal-weather-selection.json' if conditioning_selection is None else conditioning_selection
             try:
                 conditioning=collect_context(selection=path,forecast=inputs['forecast'],geometry=geometry,issue=issue,
@@ -812,7 +868,9 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
                 # Preserve the original optional-correction policy. A shared
                 # source/resource refusal is sticky and cannot be absorbed here.
                 check()
-        available=clock_now();report=_read_monitoring_report(Path(settings['evidence_directory']),settings['artifact_sha256'],available)
+        available=clock_now()
+        report=(_read_monitoring_report(Path(settings['evidence_directory']),settings['artifact_sha256'],available)
+                if thermal_available else None)
         target=issue-timedelta(seconds=15)
         while clock_now()<target:
             check()
@@ -828,7 +886,7 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
             code_revision=sources['power_receipt']['snapshot']['code_revision'],runtime_manifest=sources['power_receipt']['runtime_manifest'],
             store=handoff_store,guard=check,clock_now=clock_now,storage=cycle.get('source_handoff_storage'))
         item=read(handoff_store)
-        thermal=None if geometry is None else dict(model=model,inputs=inputs,geometry=geometry,inputs_available_by=available,source_profile='segmented-v1',
+        thermal=None if not thermal_available else dict(model=model,inputs=inputs,geometry=geometry,inputs_available_by=available,source_profile='segmented-v1',
             monitoring_report=report,weather_conditioning=conditioning)
         selections={}
         with lease(item),retained_input_reads():

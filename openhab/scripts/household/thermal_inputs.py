@@ -118,12 +118,15 @@ class SharedThermalCollection:
     deadline is only tightened to the caller's nonrenewable collection lease.
     A started failure is terminal for this instance; a later role cannot retry.
     """
-    def __init__(self,backend,*,issue):
+    def __init__(self,backend,*,issue,collect_native=None):
         from openhab_runtime_io import ReadBudget
         from weather_temperature_reader import _utc
         if (not isinstance(getattr(backend,'budget',None),ReadBudget) or
                 getattr(backend,'source_profile',None)!='segmented-v1'):
             raise ValueError('original segmented native backend and budget required')
+        if collect_native is not None and not callable(collect_native):
+            raise ValueError('explicit original collection function required')
+        self._collect_native=collect_native
         self.backend=backend;self.issue=_utc(issue);self._started=False
         self._content=None;self._packets=None;self._cutoff=None
 
@@ -158,7 +161,8 @@ class SharedThermalCollection:
                 if original_guard is not None and not covered:original_guard()
                 check()
             budget.guard=held
-            inputs=self.backend.collect(issue=self.issue,known_at=cutoff)
+            collect=self.backend.collect if self._collect_native is None else self._collect_native
+            inputs=collect(issue=self.issue,known_at=cutoff)
             self.backend.verify_unchanged();check()
             paths=inputs.get('native_source_paths',{})
             if set(paths)!=set(STREAMS) or len(set(paths.values()))!=1:
