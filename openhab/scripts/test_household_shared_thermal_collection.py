@@ -91,7 +91,7 @@ def test_point_projection_preserves_original_raw_selection_and_barriers(tmp_path
         assert packet['release_authority'] is False
 
 
-def backend_fixture(tmp_path,monkeypatch,*,at=None,epochs=None,received=None):
+def backend_fixture(tmp_path,monkeypatch,*,at=None,epochs=None,received=None,missing_role=None):
     epochs=fixture.EPOCHS if epochs is None else epochs
     contexts={role:dict(stream=stream,policy=TemperaturePolicy(model,sensor,**POLICY),
         sensor_epoch=epochs[role]) for role,(stream,model,sensor) in STREAMS.items()}
@@ -99,6 +99,8 @@ def backend_fixture(tmp_path,monkeypatch,*,at=None,epochs=None,received=None):
     at=fixture.AT if at is None else at
     def measured(document):
         for record in document['records'].values():record['temperatureF']=65
+        if missing_role is not None:
+            del document['records'][contexts[missing_role]['stream']]
     source=codec.build_shared_temperature_source(rows=[(at,fixture.envelope(at,damage=measured,received=received))],
         targets=[at],assessed_at=at,contexts=contexts)
     source_path,_=fixture.retain(codec,tmp_path/'raw',source)

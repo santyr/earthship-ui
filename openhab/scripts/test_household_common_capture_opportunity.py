@@ -9,7 +9,8 @@ from test_household_shared_thermal_collection import backend_fixture
 
 
 @pytest.fixture
-def case(tmp_path,monkeypatch):
+def case(tmp_path,monkeypatch,request):
+    missing=getattr(request,'param',None)
     import household.source_handoff_worker as api
     import household.source_handoff as handoff
     import native_thermal_live as live
@@ -19,12 +20,17 @@ def case(tmp_path,monkeypatch):
     from test_household_cycle_sources import config
     issue=datetime(2026,11,3,3,30,15,tzinfo=timezone.utc);now=[issue-timedelta(seconds=49)];events=[]
     early=tmp_path/'early';early.mkdir()
-    adapter,backend,requests,query=backend_fixture(early,monkeypatch,at=issue-timedelta(seconds=25))
+    adapter,backend,requests,query=backend_fixture(early,monkeypatch,at=issue-timedelta(seconds=25),missing_role=missing)
     def collect(**kw):
         assert kw==dict(issue=issue,known_at=now[0]);backend.calls+=1;backend.budget.remaining()
-        return dict(native_source_paths={role:str(query) for role in ('air','mass','outdoor')},
-            current={'mass':{'value':99}},forecast={'origin':issue.isoformat()})
-    backend.collect=collect
+        result=dict(native_source_paths={role:str(query) for role in ('air','mass','outdoor')},
+            forecast={'origin':issue.isoformat()})
+        if missing is None:
+            result['current']={'mass':{'value':99}}
+        else:
+            result['missing_temperature_role']=missing
+        return result
+    monkeypatch.setattr(api,'_collect_optional_temperature',lambda original,**kwargs:collect(**kwargs))
     stage=tmp_path/'stage';stage.mkdir(mode=0o700)
     settings=stage/'forecast.json';settings.write_bytes(canonical({'synthetic':'original settings'}));settings.chmod(0o600)
     body=config(stage);body['forecast_config']=str(settings)
@@ -93,6 +99,23 @@ def case(tmp_path,monkeypatch):
         weather_config=None,conditioning_selection=None,producer_revision='b'*40,store=tmp_path/'shared',handoff_store=tmp_path/'handoff',
         maximum_store_bytes=16*1024**2,publication_owner=object(),clock_now=lambda:now[0],guard=lambda:None)
     return SimpleNamespace(api=api,args=args,issue=issue,now=now,events=events,backend=backend,sources=sources,settings=settings,captures=captures)
+
+@pytest.mark.parametrize('case',['mass'],indirect=True)
+def test_missing_current_mass_keeps_qualified_weather_and_physical_capture(case):
+    from household.codec import loads
+    from weather_temperature_sources import replay_temperature_source
+
+    result=case.api.capture_common_opportunity(**case.args)
+    assert result['status']=='common_forecast_inputs_captured'
+    assert result['automatic_actuation'] is False and result['models_executed'] is False
+    assert {'physical','checkpoint'} <= set(case.events)
+    [capture]=case.captures
+    assert capture['thermal_sources'] is None
+    retained=capture['retained_thermal']
+    assert retained.inputs(guard=lambda:None)['forecast']['origin']==case.issue.isoformat()
+    packets=loads(retained.packets)
+    assert replay_temperature_source(packets['mass'])[0][1] is None
+    assert all(replay_temperature_source(packets[role])[0][1] is not None for role in ('air','outdoor'))
 
 
 def test_capture_phase_detaches_original_budget_and_retains_only_inputs(case):

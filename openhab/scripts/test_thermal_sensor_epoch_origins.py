@@ -139,3 +139,58 @@ def test_v2_shadow_refuses_partial_role_without_observer_output():
         return rows
     with pytest.raises(ValueError):runtime.shadow_temperatures_v2(NOW,missing,sensor_epochs=EPOCHS,origin_observer=saved.append)
     assert saved==[]
+
+
+@pytest.mark.parametrize('condition',['air','mass','outdoor','invalid_phase','healthy'])
+def test_common_missing_receipt_preserves_forecast_and_restores_native_readers(monkeypatch,condition):
+    from household.source_handoff_worker import _collect_optional_temperature
+    from openhab_runtime_io import ReadBudget
+    from weather_learning import native_forecast
+    from weather_learning.native_segmented_backend import SegmentedSourceLiveBackend
+    import native_thermal_forecast
+
+    issue=NOW+timedelta(seconds=25)
+    forecast=dict(origin=issue.isoformat(),available_by=NOW.isoformat(),horizon_hours=24)
+    monkeypatch.setattr(native_forecast,'validate_native_forecast',lambda value:None)
+    checks=[]
+    backend=object.__new__(SegmentedSourceLiveBackend)
+    backend.budget=ReadBudget(5,max_requests=4)
+    backend.epochs=EPOCHS
+    def weather(**request):
+        checks.append(request)
+        assert request==dict(issue=issue,available_by=NOW,horizon_hours=24)
+        return forecast
+    backend.forecast_reader=weather
+
+    read=native_grid()
+    paths={role:'/sealed/example-temperature-grid.json' for role in STREAMS}
+    def grid(stream,targets,assessed):
+        backend._native_source_paths=paths
+        rows=read(stream,targets,assessed)
+        role=next(role for role,identity in STREAMS.items() if identity[0]==stream)
+        if role==condition:
+            rows[-1]=(rows[-1][0],None)
+        if role=='air' and condition=='invalid_phase':
+            at,value=rows[-1]
+            rows[-1]=(at,{**value,'sensorEpoch':EPOCHS['mass']})
+        return rows
+    backend._temperature_grid=grid
+    backend.verify_unchanged=lambda:checks.append('original verified')
+
+    if condition=='invalid_phase':
+        with pytest.raises(ValueError):
+            _collect_optional_temperature(backend,issue=issue,known_at=NOW)
+    elif condition=='healthy':
+        from types import SimpleNamespace
+        import thermal_model.action_history as action_history
+        monkeypatch.setattr(action_history,'fetch_origin_actions',lambda *args,**kw:{})
+        binder=SimpleNamespace(build_segmented_native_origin_binding=lambda *args,**kw:None)
+        monkeypatch.setattr(native_thermal_forecast,'_segmented_helpers',lambda:(binder,None))
+        strict=backend.collect(issue=issue,known_at=NOW)
+        assert _collect_optional_temperature(backend,issue=issue,known_at=NOW)==strict
+    else:
+        with pytest.raises(ValueError,match=f'unqualified current {condition} temperature receipt'):
+            backend.collect(issue=issue,known_at=NOW)
+        value=_collect_optional_temperature(backend,issue=issue,known_at=NOW)
+        assert value==dict(forecast=forecast,native_source_paths=paths,missing_temperature_role=condition)
+    assert backend._temperature_grid is grid and backend.forecast_reader is weather
