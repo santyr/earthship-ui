@@ -57,26 +57,30 @@ def _standby_charge(path, guard, visit):
     directory = list(_directory(path))
     before = signature(path)
     owner = os.getuid()
-    entries = []
+    entries = [] if visit is not None else None
+    count = 0
     size = 0
     with os.scandir(path) as scan:
         for entry in scan:
             guard()
-            if len(entries) >= MAX_DIRECTORY_OBJECTS:
+            if count >= MAX_DIRECTORY_OBJECTS:
                 raise ValueError('bounded weather rollover bucket required')
             member = entry.stat(follow_symlinks=False)
             _require_member(entry.name, expected_device=directory[0], expected_owner=owner,
                             device=member.st_dev, mode=member.st_mode, owner=member.st_uid,
                             links=member.st_nlink, size=member.st_size)
-            entries.append((entry.name, member.st_size))
+            if entries is not None:
+                entries.append((entry.name, member.st_size))
+            count += 1
             size += member.st_size
-    if visit is not None:
+    if entries is not None:
         for name, length in sorted(entries):
             guard()
             visit(path / name, length)
     if signature(path) != before or list(_directory(path)) != directory:
         raise ValueError('weather rollover bucket moved during inventory')
-    return dict(directory=directory, objects=len(entries), bytes=size, members_sha256=None)
+    guard()
+    return dict(directory=directory, objects=count, bytes=size, members_sha256=None)
 
 
 def _bucket(path, guard, *, visit=None, include_member_digest=True):
