@@ -2,7 +2,7 @@
 from .codec import canonical
 
 
-def retain_from_independent(*,state,preparation,frozen,shared_store,owner_store,clock,reserve,guard):
+def retain_from_independent(*,state,preparation,frozen,shared_store,owner_store,clock,reserve,guard,read_retained_receipt=None):
     from .forecast_originals import read_original
     from .state_publication import read_current
     from .weather_originals import read_forecast_inputs
@@ -20,4 +20,4 @@ def retain_from_independent(*,state,preparation,frozen,shared_store,owner_store,
     receipt=prepare(state=state,load_source=load,clock=clock,guard=guard,forecast_snapshot=frozen.to_dict()['input_snapshot'])
     guard()
     if read_current(shared_store)!=state:raise ValueError('original common state changed during candidate preparation')
-    return retain(receipt,store=owner_store,clock=clock,reserve=reserve,guard=guard)
+    return retain(receipt,store=owner_store,clock=clock,reserve=reserve,guard=guard,read_retained_receipt=read_retained_receipt)

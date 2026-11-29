@@ -17,6 +17,7 @@ def dispatch(argv,*,launch=_launch,clock_now=lambda:datetime.now(timezone.utc)):
         raise ValueError('one explicit existing observation dispatch required')
     forbidden=('--shared-observation-capture','--shared-observation-request','--shared-common-capture','--shared-common-prepare',
         '--shared-common-request-checkpoint','--shared-dispatch-common-prepare','--shared-independent-capture',
+        '--multiday-receipt-selection','--multiday-receipt-selection-sha256',
         '--shared-independent-prepare','--shared-extended-pv','--shared-multiday-candidates','--shared-thermal-weather-selection')
     if any(arg.split('=',1)[0] in forbidden for arg in argv):raise ValueError('separate observation dispatch mode required')
     from .packed_archive_rollover import add_publication_selection_arguments, selected_packed_publication

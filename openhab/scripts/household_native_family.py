@@ -173,6 +173,10 @@ def _common_capture_reference(stage,value,pin):
         if not all(flag in worker for flag in (b'--shared-history-catalog',b'--shared-history-max-segments')):
             raise ValueError('staged common history catalog writer required')
         deploy._bytes(scripts/'household/state_history_catalog.py')
+        if 'calibrated_receipt_selection' in settings:
+            if not all(flag in worker for flag in (b'--multiday-receipt-selection',b'--multiday-receipt-selection-sha256')):
+                raise ValueError('staged calibrated receipt retry reader required')
+            deploy._bytes(scripts/'household/calibrated_receipt_selection.py')
     return dict(path=str(deploy._path(value['path'])),sha256=value['sha256'])
 
 

@@ -124,11 +124,12 @@ def _already_published(store,*,origin,profile_sha256,guard):
     return value
  return None
 
-def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,source_handoff_store=None,shared_independent_capture=False,shared_independent_prepare=False,shared_common_capture=False,shared_common_prepare=False,shared_common_request_checkpoint=None,shared_thermal_weather_selection=None,shared_observations=False,shared_observation_request=None,shared_observation_capture=False,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
+def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,publish=False,shared_state_store=None,shared_state_revision=None,shared_state_max_bytes=16*1024**2,shared_history_store=None,shared_weather_config=None,shared_baseline_advice=False,shared_openhab_projection=False,shared_extended_pv=False,shared_multiday_candidates=False,multiday_receipt_selection=None,source_handoff_store=None,shared_independent_capture=False,shared_independent_prepare=False,shared_common_capture=False,shared_common_prepare=False,shared_common_request_checkpoint=None,shared_thermal_weather_selection=None,shared_observations=False,shared_observation_request=None,shared_observation_capture=False,clock=lambda:datetime.now(timezone.utc),guard=lambda:None):
  from household_cycle_pressure import PublicationHeadroom
  if type(shared_baseline_advice) is not bool or shared_baseline_advice and shared_state_store is None:raise ValueError('explicit common-owner baseline advice selection required')
  if type(shared_extended_pv) is not bool or shared_extended_pv and shared_state_store is None:raise ValueError('extended PV requires the common state owner')
  if type(shared_multiday_candidates) is not bool or shared_multiday_candidates and (not shared_extended_pv or not publish):raise ValueError('multiday candidates require published common extended PV')
+ if multiday_receipt_selection is not None and (not shared_multiday_candidates or shared_state_store is None):raise ValueError('packed receipts require common multiday publication')
  if type(publish) is not bool:raise ValueError('explicit component publication mode required')
  if type(shared_openhab_projection) is not bool or shared_openhab_projection and shared_state_store is None:raise ValueError('explicit common-owner projection selection required')
  if shared_state_store is not None and (not isinstance(shared_state_revision,str) or re.fullmatch('[0-9a-f]{40}',shared_state_revision) is None):raise ValueError('explicit immutable shared-state source revision required')
@@ -147,6 +148,14 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  if type(shared_observation_capture) is not bool or shared_observation_capture and (not shared_observations or shared_observation_request is not None):raise ValueError('explicit separate observation capture mode required')
  if shared_observations and (shared_independent_capture or shared_independent_prepare or shared_common_capture or shared_common_prepare or shared_common_request_checkpoint is not None or shared_thermal_weather_selection is not None or shared_extended_pv or shared_multiday_candidates):raise ValueError('observation mode requires a separate existing-worker invocation')
  state=directory(state);store=directory(state/'forecasts');started=time.monotonic();pressure=PublicationHeadroom()
+ def read_retained_receipt(marker_path, marker_sha256, verify):
+  from household.calibrated_receipt_selection import ReceiptSelection
+  verify()
+  path,pin=multiday_receipt_selection
+  archive=ReceiptSelection(path,manifest_sha256=pin,owner_store=state)
+  candidate=archive.read_candidate(state,marker_path,marker_sha256,verify)
+  return None if candidate is None else canonical(candidate[1])
+ retry_reader=None if multiday_receipt_selection is None else read_retained_receipt
  def check():
   guard();pressure.check()
   if time.monotonic()-started>80:raise TimeoutError('component household publication opportunity elapsed')
@@ -270,6 +279,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
      if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock,require_captured=shared_common_prepare,baseline_advice=shared_baseline_advice,
          extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,guard=source_guard),multiday_candidates=shared_multiday_candidates,
+         read_retained_receipt=retry_reader,
          numerical_scope=None if not shared_common_prepare else lambda:owner_exclusion.numerical(guard=source_guard),
          publication_guard=None if not shared_common_prepare else owner_exclusion.require_held)
      def capture_inputs(item):
@@ -431,7 +441,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      try:
       from household.multiday_receipt import prepare_from_cycle,retain as retain_multiday
       candidate_receipt=prepare_from_cycle(state=shared,plan=current['plan'],profiled=current['profiled'],clock=clock,guard=shared_guard)
-      marker=retain_multiday(candidate_receipt,store=state,clock=clock,reserve=lambda size:capacity(state,size,guard=check),guard=shared_guard)
+      marker=retain_multiday(candidate_receipt,store=state,clock=clock,reserve=lambda size:capacity(state,size,guard=check),guard=shared_guard,read_retained_receipt=retry_reader)
       shared_status['multiday_candidate']={'status':'retained','candidate_id':marker['candidate_id'],'retention_id':marker['retention_id'],'available_at':marker['available_at'],'available_while_fresh':marker['available_while_fresh'],'operationally_selected':False}
      except (OSError,ValueError,TimeoutError,KeyError,TypeError):
       shared_status['multiday_candidate']={'status':'unavailable','reason':'original_multiday_candidate_retention_refused','operationally_selected':False}
@@ -478,9 +488,16 @@ def main(argv=None):
  p.add_argument('--observation',type=Path,default=Path.home()/'.local/state/household-intel/observation.json')
  p.add_argument('--profile',type=Path,required=True);p.add_argument('--profile-sha256',required=True);p.add_argument('--producer-reference',type=Path)
  p.add_argument('--publish',action='store_true');p.add_argument('--shared-state-store',type=Path);p.add_argument('--shared-state-revision');p.add_argument('--shared-state-max-bytes',type=int,default=16*1024**2);p.add_argument('--shared-history-store',type=Path);p.add_argument('--shared-weather-config',type=Path);p.add_argument('--shared-baseline-advice',action='store_true');p.add_argument('--shared-openhab-projection',action='store_true');p.add_argument('--shared-extended-pv',action='store_true');p.add_argument('--shared-multiday-candidates',action='store_true');p.add_argument('--source-handoff-store',type=Path);p.add_argument('--shared-independent-capture',action='store_true')
+ p.add_argument('--multiday-receipt-selection',type=Path)
+ p.add_argument('--multiday-receipt-selection-sha256')
  p.add_argument('--shared-history-catalog',type=Path,help='explicit leased catalog for the selected history owner')
  p.add_argument('--shared-history-max-segments',type=int,help='maximum number of active and retained history ledgers')
  p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);p.add_argument('--shared-observations',action='store_true',help='acquire and publish physical observations through the existing shared owner without forecast inference');p.add_argument('--shared-observation-request',help='resume this exact retained observation request without acquiring new inputs');p.add_argument('--shared-observation-capture',action='store_true',help='retain observation inputs and signal separate existing-worker delivery');a=p.parse_args(argv);os.umask(0o077)
+ if (a.multiday_receipt_selection is None)!=(a.multiday_receipt_selection_sha256 is None):
+  p.error('paired receipt selection path and digest required')
+ receipt_selection=(a.multiday_receipt_selection,a.multiday_receipt_selection_sha256) if a.multiday_receipt_selection is not None else None
+ if receipt_selection is not None and (not a.shared_multiday_candidates or not a.publish or a.shared_state_store is None):
+  p.error('packed receipts require common multiday publication')
  if a.shared_history_catalog is not None or a.shared_history_max_segments is not None:
   if (a.shared_history_catalog is None or a.shared_history_max_segments is None
       or a.shared_history_max_segments<1 or a.shared_history_store is not None
@@ -499,7 +516,7 @@ def main(argv=None):
     from household.state_history_catalog import catalog_history_writer
     history=leases.enter_context(catalog_history_writer(a.shared_history_catalog,
      max_segments=a.shared_history_max_segments,guard=lambda:None))
-   result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=history,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection,shared_observations=a.shared_observations,shared_observation_request=a.shared_observation_request,shared_observation_capture=a.shared_observation_capture)
+   result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=history,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,multiday_receipt_selection=receipt_selection,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection,shared_observations=a.shared_observations,shared_observation_request=a.shared_observation_request,shared_observation_capture=a.shared_observation_capture)
    # Add bounded observations to the existing result file, after publication.
    # Monitoring failure cannot erase or relabel a confirmed emission.
    if a.shared_state_store is not None:
