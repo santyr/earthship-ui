@@ -1,0 +1,83 @@
+--- a/openhab/scripts/household/multiday_replay.py
++++ b/openhab/scripts/household/multiday_replay.py
+@@ -12,6 +12,8 @@
+ from household_snapshot import _read
+
+ MAX_SCRATCH=16*1024**2
++# Both retained child entry points set RLIMIT_FSIZE to this per-file limit.
++CHILD_STREAM_FILE_BYTES = 2 * 1024**2
+ CHILD=r'''
+ from pathlib import Path
+ from hashlib import sha256
+@@ -203,18 +205,23 @@
+         entry='with gzip.GzipFile(fileobj=BytesIO'
+         child=child.replace(entry,PACKED_SCORE_TRANSPORT+'\n'+entry,1)
+     forecast_package=loads(_private_file(Path(forecast_marker['runtime_source_path']),16*1024**2)[0])
+-    nested_size=len(forecast_raw)+sum(len(v.encode()) for v in forecast_package['sources'].values())+4*1024**2
+-    size=len(compressed)+sum(len(v.encode()) for v in package['sources'].values())+4*1024**2+nested_size
++    # The retained forecast runtime can spool both output streams. The outer
++    # score process only consumes stdout, so its stderr needs no scratch file.
++    nested_size = (len(forecast_raw) + sum(len(v.encode()) for v in forecast_package['sources'].values())
++                   + 2 * CHILD_STREAM_FILE_BYTES)
++    pins = {name: sha256(text.encode()).hexdigest() for name, text in package['sources'].items()}
++    pin_bytes = canonical(pins)
++    size = (len(compressed) + sum(len(v.encode()) for v in package['sources'].values())
++            + len(pin_bytes) + CHILD_STREAM_FILE_BYTES + nested_size)
+     if size>MAX_SCRATCH:raise ValueError('score replay scratch budget exhausted')
+     with tempfile.TemporaryDirectory(prefix='.multiday-score-replay-',dir=workspace) as temporary:
+         root=Path(temporary);(root/'REPORT.gz').write_bytes(compressed);(root/'REPORT.gz').chmod(0o600)
+-        pins={}
+         for name,text in package['sources'].items():
+-            path=root/name;path.parent.mkdir(parents=True,exist_ok=True,mode=0o700);path.write_bytes(text.encode());path.chmod(0o600);pins[name]=sha256(text.encode()).hexdigest()
+-        (root/'SOURCE_PINS.json').write_bytes(canonical(pins));(root/'SOURCE_PINS.json').chmod(0o600)
+-        stdout=root/'STDOUT';stderr=root/'STDERR';guard()
+-        with stdout.open('xb') as output,stderr.open('xb') as errors:
+-            try:completed=subprocess.run([str(binary),'-I','-B','-c',child,str(root)],stdout=output,stderr=errors,cwd=root,
++            path=root/name;path.parent.mkdir(parents=True,exist_ok=True,mode=0o700);path.write_bytes(text.encode());path.chmod(0o600)
++        (root/'SOURCE_PINS.json').write_bytes(pin_bytes);(root/'SOURCE_PINS.json').chmod(0o600)
++        stdout=root/'STDOUT';guard()
++        with stdout.open('xb') as output:
++            try:completed=subprocess.run([str(binary),'-I','-B','-c',child,str(root)],stdout=output,stderr=subprocess.DEVNULL,cwd=root,
+                 **source_input,env={'PATH':'/usr/bin:/bin','PYTHONDONTWRITEBYTECODE':'1','OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1'},timeout=timeout_seconds,check=False)
+             except subprocess.TimeoutExpired:raise ValueError('retained score replay deadline elapsed') from None
+         if completed.returncode!=0:raise ValueError('original retained score replay failed')
+--- a/openhab/scripts/test_household_multiday_schedule.py
++++ b/openhab/scripts/test_household_multiday_schedule.py
+@@ -151,10 +151,33 @@
+     args,data,calls=scheduled;run(**args);owner=args['owner_store'];index=loads((owner/'outcomes/multiday-index.json').read_bytes());ref=next(iter(index['origins'].values()))
+     compressed=Path(ref['report_path']).read_bytes();report=loads(gzip.decompress(compressed));manifest=report['dispatch_runtime_manifest']
+     source=loads((owner/'packages'/(identity(manifest)+'.multiday-outcome-source-v1.json')).read_bytes())
+-    outer=len(compressed)+sum(len(v.encode()) for v in source['sources'].values())+4*1024**2
+-    monkeypatch.setattr(replay,'MAX_SCRATCH',outer+1)
+-    monkeypatch.setattr(replay.subprocess,'run',lambda *a,**kw:pytest.fail('aggregate scratch refusal must precede child'))
+-    with pytest.raises(ValueError,match='scratch budget'):replay.replay_retained_score(owner_store=owner,report_path=Path(ref['report_path']),report_sha256=ref['report_sha256'],interpreter=sys.executable,scratch=args['scratch'])
++    marker = loads(Path(ref['marker_path']).read_bytes())
++    forecast = loads(Path(marker['runtime_source_path']).read_bytes())
++    pins = canonical({key: sha256(value.encode()).hexdigest() for key, value in source['sources'].items()})
++    required = len(compressed) + len(pins) + Path(marker['receipt_path']).stat().st_size + 6 * 1024**2
++    required += sum(len(value.encode()) for bundle in (source, forecast) for value in bundle['sources'].values())
++    request = dict(owner_store=owner, report_path=Path(ref['report_path']), report_sha256=ref['report_sha256'],
++                   interpreter=sys.executable, scratch=args['scratch'])
++
++    with monkeypatch.context() as rejected:
++        rejected.setattr(replay, 'MAX_SCRATCH', required - 1)
++        rejected.setattr(replay.subprocess, 'run', lambda *a, **kw: pytest.fail('scratch refusal must precede child'))
++        with pytest.raises(ValueError, match='scratch budget'):
++            replay.replay_retained_score(**request)
++    assert list(args['scratch'].iterdir()) == []
++
++    call = replay.subprocess.run
++
++    def checked_call(*positional, **kwargs):
++        assert kwargs['stderr'] == replay.subprocess.DEVNULL
++        assert not (Path(kwargs['cwd']) / 'STDERR').exists()
++        return call(*positional, **kwargs)
++
++    monkeypatch.setattr(replay, 'MAX_SCRATCH', required)
++    monkeypatch.setattr(replay.subprocess, 'run', checked_call)
++    result = replay.replay_retained_score(**request)
++    assert result['original_clocks_and_bytes_equal'] and result['scratch_cleaned']
++    assert list(args['scratch'].iterdir()) == []
+
+
+ def test_due_selection_keeps_only_winning_report_and_preserves_tie_break(tmp_path,monkeypatch):
