@@ -1,19 +1,23 @@
 """Shared-weather work in the existing bounded production-scoring database."""
 import heapq
 import time
-from datetime import timedelta
+from datetime import datetime, time as local_time, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from .codec import canonical,identity,loads
 from .state_fields import clock,DIGEST
 from .state_storage import entries,read_private_file
 from .shared_weather_emissions import read_shared_weather_emission
 from .shared_weather_scoring import score_shared_weather
 from .weather_score_targets import POLICY_ID
-from weather_learning.production_queue import ProductionQueue
-from weather_learning.marginal_outcomes import captured_observations,observation_key
+from weather_learning.production_queue import CONTRACT,ProductionQueue
+from weather_learning.marginal_outcomes import captured_observations,load_observation,observation_key
 from household_job_budget import AdmissionDeferred
 
 MAX_RECOVERY_ARCHIVE_RECEIPTS=32768
+CALENDAR_ZONE=ZoneInfo('America/Denver')
+RETAINED_LABEL_DAY_LIMIT=64
+RETAINED_LABEL_HINT_BYTES=1024**2
 
 
 class SharedWeatherQueue(ProductionQueue):
@@ -141,8 +145,64 @@ class SharedWeatherQueue(ProductionQueue):
                     inspected=inspected, time_limited=inspected<len(chosen), recovered=recovered,
                     legacy_undeclared=legacy, invalid=invalid)
 
-    def due_shared(self,scope,now,limit):
-        return self._due_windows(scope, now, limit, shared=True)
+    def due_shared(self,scope,now,limit,*,observation_policy_sha256=None,guard=lambda:None):
+        ordered=self._due_windows(scope, now, limit, shared=True)
+        if len(ordered)<2 or observation_policy_sha256 is None:
+            return ordered
+        candidate=self._retained_label_candidate(scope,now,observation_policy_sha256,ordered,guard)
+        if candidate is None:
+            return ordered
+        # Keep the ordinary head first, including any imminent raw acquisition.
+        # Replace one tail row and leave the other eligible work in order.
+        return [ordered[0],candidate,*ordered[1:limit-1]]
+
+    def _retained_label_candidate(self,scope,now,policy,ordered,guard):
+        # Rotate through complete local days. Neither expected errors nor the
+        # availability of a model variant determines the order of outcomes.
+        past_days=CONTRACT['arrival_allowance_days']
+        offset=1+int(now.timestamp()//1800)%past_days
+        day=now.astimezone(CALENDAR_ZONE).date()-timedelta(days=offset)
+        begin=datetime.combine(day,local_time.min,CALENDAR_ZONE).astimezone(timezone.utc)
+        end=datetime.combine(day+timedelta(days=1),local_time.min,CALENDAR_ZONE).astimezone(timezone.utc)
+        mature=now-timedelta(seconds=CONTRACT['maturity_seconds'])
+        present={(kind,start,target) for _,_,_,target,start,kind in ordered}
+        deadline=time.monotonic()+0.25
+        guard()
+        with self.connect() as db:
+            db.execute('BEGIN')
+            labels=db.execute("""
+                SELECT t.kind,t.start,t.target,MIN(t.id)
+                FROM shared_weather_targets t
+                LEFT JOIN shared_weather_scores s ON s.scope=? AND s.id=t.id
+                LEFT JOIN shared_weather_attempts a ON a.scope=? AND a.id=t.id
+                WHERE s.id IS NULL AND (a.reason IS NULL OR a.reason!='expired')
+                    AND (a.retry IS NULL OR a.retry<=?)
+                    AND t.target>=? AND t.target<? AND t.target<=?
+                GROUP BY t.target,t.kind,t.start ORDER BY t.target,t.kind,t.start LIMIT ?
+            """,(scope,scope,now.isoformat(),begin.isoformat(),end.isoformat(),
+                  mature.isoformat(),RETAINED_LABEL_DAY_LIMIT+1)).fetchall()
+            if len(labels)>RETAINED_LABEL_DAY_LIMIT:
+                return None
+            for kind,start,target,key in labels:
+                guard()
+                if time.monotonic()>=deadline:
+                    break
+                if (kind,start,target) in present:
+                    continue
+                try:
+                    work=dict(kind=kind,start=start,end=target)
+                    pin=observation_key(work,policy)
+                    path=self.state.root/'weather-outcomes'/(pin+'.marginal.json')
+                    label=load_observation(loads(read_private_file(path,RETAINED_LABEL_HINT_BYTES)[0])).to_dict()
+                    acquired=clock(label['available_at'])
+                    target_end=clock(target)
+                    timely=target_end<=acquired<=min(now,target_end+timedelta(days=past_days))
+                    matches=(label['kind'],label['target_start'],label['target_end'],label['observation_policy_sha256'])==(kind,start,target,policy)
+                except (OSError,ValueError,KeyError,TypeError,RecursionError):
+                    continue
+                if matches and timely and label['measurement_health_qualified'] is True and time.monotonic()<deadline:
+                    return db.execute('SELECT id,emission,row,target,start,kind FROM shared_weather_targets WHERE id=?',(key,)).fetchone()
+        return None
 
     @staticmethod
     def pending_maturity(db,scope,now):
@@ -182,7 +242,9 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
     # Expired targets without a retained label require no original validation
     # or observation read. Inspect at most 48 rows, even on an expired backlog.
     validation_slots=limit
-    for key,pin,row,target,start,kind in queue.due_shared(scope,now,48 if limit else 0):
+    prioritize=observation_policy_sha256 if limit>1 and can_start_target() else None
+    for key,pin,row,target,start,kind in queue.due_shared(scope,now,48 if limit else 0,
+            observation_policy_sha256=prioritize,guard=guard):
         guard()
         if not can_start_target():
             break

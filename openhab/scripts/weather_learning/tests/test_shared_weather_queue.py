@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 import pytest
 from test_cycle_weather_custody import custody,selected,serving,NOW
 from learning_fixtures import receipt as temperature_receipt,EPOCH
@@ -6,7 +6,7 @@ from household.state_publication import publish_household_state
 from household.weather_originals import confirm_weather_publication
 from household.shared_weather_queue import SharedWeatherQueue,monitor_shared_weather
 from weather_learning.shadow import ShadowStore
-from weather_learning.marginal_outcomes import temperature_observation
+from weather_learning.marginal_outcomes import observation_key, temperature_observation
 
 
 def setup(tmp_path,custody):
@@ -341,3 +341,41 @@ def test_old_declaration_can_fill_unused_recent_priority_slot(tmp_path):
     order = SharedWeatherQueue._discovery_order(paths, 32, lambda: None)
     assert order[:3] == [(paths[0], True), (paths[63], False), (paths[2], False)]
     assert len(dict(order)) == len(order) == 32
+
+
+@pytest.mark.parametrize('blocked', [None, 'retry', 'missing', 'other_policy', 'future', 'already_scored'])
+def test_retained_label_rotates_into_one_slot_without_displacing_imminent_acquisition(tmp_path, blocked):
+    state = ShadowStore(tmp_path/'outcomes')
+    queue = SharedWeatherQueue(state, tmp_path/'shared')
+    now = datetime.fromisoformat('2026-11-29T08:52:29+00:00')
+    target = datetime.fromisoformat('2026-11-28T16:00:00+00:00')
+    ordinary = datetime.fromisoformat('2026-11-26T16:00:00+00:00')
+    imminent = now-timedelta(days=7)+timedelta(minutes=5)
+    policy = 'c'*64
+    targets = [('near-deadline',imminent),('ready',target)]
+    targets.extend((f'old-{index:02}',ordinary) for index in range(64))
+    with queue.connect() as db:
+        db.executemany('INSERT INTO shared_weather_targets VALUES(?,?,?,?,?,?)',[
+            (key,'issue','row',at.isoformat(),at.isoformat(),'temperature') for key,at in targets])
+        if blocked=='retry':
+            db.execute("INSERT INTO shared_weather_attempts VALUES('scope','ready',?,'missing_outcome')",
+                       ((now+timedelta(seconds=1)).isoformat(),))
+        if blocked=='already_scored':
+            db.execute("INSERT INTO shared_weather_scores VALUES('scope','ready','{}')")
+    if blocked!='missing':
+        selected_policy='d'*64 if blocked=='other_policy' else policy
+        acquired=now+timedelta(seconds=1) if blocked=='future' else target+timedelta(seconds=30)
+        label=temperature_observation(temperature_receipt(target),target=target,
+            acquired_at=acquired,sensor_epoch=EPOCH,observation_policy_sha256=selected_policy)
+        work=dict(kind='temperature',start=target.isoformat(),end=target.isoformat())
+        key=observation_key(work,selected_policy)
+        state._write(state.root/'weather-outcomes'/(key+'.marginal.json'),label.to_dict(),immutable=True)
+    baseline=queue.due_shared('scope',now,48)
+    assert baseline[0][0]=='near-deadline' and all(row[0]!='ready' for row in baseline)
+    selected=queue.due_shared('scope',now,48,observation_policy_sha256=policy)
+    if blocked is None:
+        assert selected[1][0]=='ready'
+        assert [selected[0],*selected[2:]]==baseline[:-1]
+        assert queue.due_shared('scope',now,1,observation_policy_sha256=policy)==baseline[:1]
+    else:
+        assert selected==baseline
