@@ -15,6 +15,8 @@ from .multiday_energy import evaluate_multiday_energy
 SCHEMA='earthship-multiday-energy-receipt/v1'
 SCHEMA_V2='earthship-multiday-energy-receipt/v2'
 MAX_BYTES=2*1024**2
+# Owner-reported inverter load cutoff for forecast comparisons.
+INVERTER_LOAD_CUTOFF_SOC_PCT=10.
 
 
 def runtime_manifest():
@@ -54,7 +56,7 @@ def _seal(*,state,load_source,evaluated_at,completed_at,manifest,cutoff_soc_pct,
     return loads(canonical(result))
 
 
-def prepare(*,state,load_source,clock,guard=lambda:None,cutoff_soc_pct=None,forecast_snapshot=None):
+def prepare(*,state,load_source,clock,guard=lambda:None,cutoff_soc_pct=INVERTER_LOAD_CUTOFF_SOC_PCT,forecast_snapshot=None):
     """Compute once; the completion clock is taken after the actual kernel."""
     evaluated=clock().isoformat();manifest=runtime_manifest();guard()
     candidate=evaluate_multiday_energy(state=state,load_source=load_source,now=evaluated,

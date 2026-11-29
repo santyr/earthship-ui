@@ -7,7 +7,7 @@ from datetime import timedelta
 import math
 from household.codec import canonical,loads,identity
 from household.control_contracts import instant
-from household_pv_model import simulate_storage
+from household_pv_model import STORAGE_ASSUMPTIONS,simulate_storage
 from household_ac_load_model import RULE
 
 TOTALS=('potential_pv_kwh','modeled_captured_pv_kwh','modeled_unaccepted_pv_kwh','modeled_unserved_dc_kwh')
@@ -39,7 +39,7 @@ def storage_steps(intervals,*,origin,hours):
     raise ValueError('selected PV horizon incomplete')
 
 
-def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast):
+def _profiled_storage_grid(steps,load_forecast):
     version=load_forecast.get('schema') if isinstance(load_forecast,dict) else None
     hours=24 if version=='earthship-ac-load-forecast/v1' else 72 if version=='earthship-ac-load-forecast/v2' else None
     if (hours is None or type(load_forecast.get('horizon_hours')) is not int or load_forecast.get('horizon_hours')!=hours or
@@ -64,6 +64,12 @@ def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_fore
         if start!=last or not 0<=hour<hours or not start<end<=origin+timedelta(hours=hour+1):raise ValueError('complete matching elapsed-hour PV grid required')
         groups[hour].append(row);last=end
     if last!=origin+timedelta(hours=hours) or any(not rows for rows in groups):raise ValueError('complete original elapsed-hour PV horizon required')
+    return groups,loads_w
+
+
+def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast):
+    groups,loads_w=_profiled_storage_grid(steps,load_forecast)
+    hours=len(groups)
     total={key:0. for key in TOTALS};trajectory=[];soc=initial_soc_pct;first=None
     for hour,rows in enumerate(groups):
         part=simulate_storage(steps=rows,initial_soc_pct=soc,nominal_bank_kwh=nominal_bank_kwh,load_ac_w=loads_w[hour])
@@ -78,3 +84,30 @@ def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_fore
         household_ac_load_w_assumptions=loads_w,trajectory=trajectory,**total)
     if hours==72:result['horizon_hours']=72
     return loads(canonical(result))
+
+
+def project_cutoff_unmet_demand(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast,discharge_floor_soc_pct):
+    """Return cumulative unmet DC demand at each original elapsed hour."""
+    groups,loads_w=_profiled_storage_grid(steps,load_forecast)
+    capacity=nominal_bank_kwh
+    energy=capacity*initial_soc_pct/100
+    floor=capacity*discharge_floor_soc_pct/100
+    overhead_kw=STORAGE_ASSUMPTIONS['system_dc_overhead_w']/1000
+    cumulative=[]
+    unserved=0.
+    for rows,watts in zip(groups,loads_w,strict=True):
+        for row in rows:
+            start,end=instant(row['start']),instant(row['end'])
+            hours=(end-start).total_seconds()/3600
+            # The kernel requires a whole elapsed hour. Preserve the step's
+            # net energy in that numerical input and use the original grid
+            # for aggregation. Only the dischargeable energy enters the kernel.
+            reserve=min(energy,floor)
+            step=dict(start=row['start'],end=(start+timedelta(hours=1)).isoformat(),
+                potential_pv_kwh=row['potential_pv_kwh']+overhead_kw*(1-hours))
+            part=simulate_storage(steps=[step],initial_soc_pct=100*(energy-reserve)/capacity,
+                nominal_bank_kwh=capacity,load_ac_w=watts*hours)
+            energy=min(capacity,reserve+part['trajectory'][0]['nominal_energy_kwh'])
+            unserved+=part['modeled_unserved_dc_kwh']
+        cumulative.append(unserved)
+    return cumulative

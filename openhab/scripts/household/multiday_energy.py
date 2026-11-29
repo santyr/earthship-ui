@@ -30,6 +30,21 @@ def _summaries(storage,origin,cutoff):
     return result
 
 
+def _cutoff_unmet_demand(inputs):
+    from household_profiled_storage import project_cutoff_unmet_demand
+
+    cutoff=inputs['discharge_floor_soc_pct']
+    cumulative=project_cutoff_unmet_demand(steps=inputs['pv_steps'],load_forecast=inputs['load'],
+        discharge_floor_soc_pct=cutoff,**inputs['storage_initial'])
+    return dict(schema='earthship-cutoff-unmet-demand/v1',discharge_floor_soc_pct=cutoff,
+        unit='kWh',physical_scope='inverter_dc_input',
+        policy='array_potential_offsets_demand_then_storage_discharges_only_above_floor',
+        predictive_qualification='not_established',
+        cumulative_modeled_unserved_dc_kwh={
+            str(h):cumulative[h-1] for h in (24,48,72)
+        })
+
+
 def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cutoff_soc_pct=None,forecast_snapshot=None):
     from household_ac_load_model import project_load,replay_profile
     from household_ac_load_extension import project_load as project_extended_load
@@ -57,6 +72,8 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
         predictive_qualification='not_established',promotion_allowed=False,automatic_actuation=False)
     if forecast_snapshot is not None:
         result.update(schema='earthship-multiday-energy-candidate/v2',forecast_input_snapshot_id=reference_snapshot['snapshot_id'])
+    if cutoff_soc_pct is not None:
+        result['cutoff_unmet_demand']=None
     def finish(reason=None,**values):
         guard();out={**result,**values,'reason':reason};out['candidate_id']=identity(out);return loads(canonical(out))
     if bundle is None or bundle['scenario_id']!='baseline' or bundle['input_snapshot_id']!=reference_snapshot['snapshot_id']:
@@ -110,6 +127,10 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
         evaluate=lambda d:project_extended_load(d['profile'],origin=clock(d['origin']),now=clock(d['original_load_assessment']),horizon_hours=72)),
         storage=dict(model_id='existing_nominal_profiled_storage_72h/v2',runtime_id=runtime_id,dependencies=['pv_steps','storage_initial','load'],
             evaluate=lambda d:simulate_profiled_storage(steps=d['pv_steps'],load_forecast=d['load'],**d['storage_initial'])))
+    if cutoff_soc_pct is not None:
+        selected['discharge_floor_soc_pct']=cutoff_soc_pct
+        models['cutoff_unmet_demand']=dict(model_id='earthship-cutoff-unmet-demand/v1',runtime_id=runtime_id,
+            dependencies=['pv_steps','storage_initial','load','discharge_floor_soc_pct'],evaluate=_cutoff_unmet_demand)
     computed=evaluate_forecast_products(selected_inputs=selected,initial_state={},scenarios=[dict(scenario_id='baseline',inputs={})],
         configuration={},models=models,cache=cache,guard=guard)['baseline']
     if any(row['status']!='available' for row in computed.values()):return finish('multiday_graph_unavailable')
@@ -126,4 +147,6 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
                 or not isclose(row['value'],total-prior,rel_tol=0,abs_tol=1e-8)):
             return finish('near_term_storage_parity_failed')
         prior=total
+    if cutoff_soc_pct is not None:
+        result['cutoff_unmet_demand']=computed['cutoff_unmet_demand']['value']
     return finish(status='conditional',load=load,storage=storage,near_term_parity_verified=True,horizons=_summaries(storage,bundle['origin'],cutoff_soc_pct))
