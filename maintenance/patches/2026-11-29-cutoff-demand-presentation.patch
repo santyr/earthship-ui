@@ -1,0 +1,351 @@
+--- a/src/server/presentation/forecastInputsReader.js
++++ b/src/server/presentation/forecastInputsReader.js
+@@ -1,6 +1,6 @@
+ // Core failures withdraw the forecast. Optional report failures withdraw only
+ // those supplements, whose own reader already enforces bounds and receipts.
+-export function createForecastInputsReader({ coreReader, supplementReader, readThermalPerformance }) {
++export function createForecastInputsReader({ coreReader, supplementReader, readThermalPerformance, readMultidayCutoff }) {
+   let pending = null, closed = false
+   return {
+     read() {
+@@ -14,7 +14,10 @@
+             ...(readThermalPerformance ? [Promise.resolve().then(readThermalPerformance)] : []),
+           ])
+           if (closed || core.status !== 'fulfilled') throw Error('Core forecast unavailable')
++          const cutoff = readMultidayCutoff ? await Promise.resolve().then(() => readMultidayCutoff(core.value)).catch(() => null) : null
++          if (closed) throw Error('Forecast input reader closed')
+           return { core: core.value, supplements: supplements.status === 'fulfilled' ? supplements.value : {},
++            ...(readMultidayCutoff ? { cutoff } : {}),
+             ...(thermal ? { thermalPerformance: thermal.status === 'fulfilled' ? thermal.value : null } : {}) }
+         } finally { pending = null }
+       })
+--- a/src/server/presentation/storageForecast.js
++++ b/src/server/presentation/storageForecast.js
+@@ -7,22 +7,29 @@
+ import { parseCalibratedEnergy } from '../../lib/household/calibratedEnergy.js'
+ import { HOUSEHOLD_TIMEZONE } from '../../lib/site.js'
+ 
+-export function prepareStorageForecast(input, { sharedStateEnabled, nowMs = Date.now() }) {
++export function prepareStorageForecast(input, { sharedStateEnabled, cutoff, nowMs = Date.now() }) {
+   const forecast = sharedStateEnabled ? sharedStorageForecast(input, nowMs) : storageForecastPresentation(input.calibrated, { fallbackRaw: input.energy, nowMs })
+   if (!forecast) return null
+   if (forecast.points.length > 73) throw Error('Storage series bound exceeded')
+   const target = predictedLowSoc(forecast, nowMs)
++  const cutoffUntil = Date.parse(cutoff?.provenance.sourceValidUntil)
++  const currentCutoff = sharedStateEnabled && cutoff?.provenance.bundleId === input.forecast.bundle_id
++    && nowMs < cutoffUntil && cutoffUntil <= Date.parse(input.forecast.valid_until) ? cutoff : null
+   const time = target ? new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TIMEZONE, weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(target[0]) : null
+   const data = { forecast,
+     lowLabel: target ? `Predicted low SoC ${target[1].toFixed(1)}% · ${time} · dashed` : 'Predicted low SoC unavailable',
+     lowTitle: target ? `${forecast.basis}. Lowest upcoming SoC in the next ${forecast.horizonHours ?? 24}-hour forecast. Provisional estimate; dashed line shows the forecast.` : null,
++    ...(sharedStateEnabled ? { cutoffEstimate: currentCutoff ? {
++      title: currentCutoff.title, basis: currentCutoff.basis, horizons: currentCutoff.horizons,
++    } : { title: 'Cutoff-aware unmet demand unavailable' } } : {}),
+   }
+   if (Buffer.byteLength(JSON.stringify(data)) > 16384) throw Error('Storage presentation exceeds bound')
+   const validUntil = sharedStateEnabled ? Math.min(forecast.validUntilMs, Date.parse(input.forecast.valid_until)) : forecast.validUntilMs
+   return { data, validUntil: new Date(validUntil).toISOString(),
+-    nextEvaluationAt: Math.min(validUntil, ...forecast.points.filter(point => point[0] > nowMs).map(point => point[0])),
++    nextEvaluationAt: Math.min(validUntil, currentCutoff ? cutoffUntil : Infinity, ...forecast.points.filter(point => point[0] > nowMs).map(point => point[0])),
+     provenance: { issuedAt: new Date(forecast.issuedAtMs).toISOString(), sourceValidUntil: new Date(forecast.validUntilMs).toISOString(), source: forecast.source,
+       stateId: sharedStateEnabled ? input.state_id : null, bundleId: sharedStateEnabled ? input.forecast.bundle_id : null,
++      ...(currentCutoff ? { cutoffEstimate: currentCutoff.provenance } : {}),
+       calibratedSha256: !sharedStateEnabled && typeof input.calibrated === 'string' ? createHash('sha256').update(input.calibrated).digest('hex') : null,
+       energySha256: !sharedStateEnabled && typeof input.energy === 'string' ? createHash('sha256').update(input.energy).digest('hex') : null } }
+ }
+--- a/src/server/presentation/plugin.js
++++ b/src/server/presentation/plugin.js
+@@ -21,6 +21,7 @@
+ import { MODAL_CHART_IDS, MODAL_HISTORY_ITEMS } from './modalHistory.js'
+ import { BITCOIN_CARD_ITEMS, createBitcoinCardProducer } from './bitcoinCard.js'
+ import { prepareStorageForecast, createLegacyStorageReader } from './storageForecast.js'
++import { createMultidayCutoffReader } from './multidayCutoff.js'
+ import { createLegacyEnergyReader, createEnergyForecastProducer, prepareEnergyForecast } from './energyForecast.js'
+ import { createTerrainProducer } from './terrain.js'
+ import { ASTRONOMY_ITEMS, ASTRONOMY_THINGS, createAstronomyProducer } from './astronomyProducer.js'
+@@ -112,13 +113,14 @@
+   const forecastReader = createForecastInputsReader({
+     coreReader, supplementReader: createWeatherSupplementReader(),
+     readThermalPerformance: sharedStateEnabled ? () => readSharedThermalPerformance(sharedThermalPerformancePath) : undefined,
++    readMultidayCutoff: sharedStateEnabled ? createMultidayCutoffReader() : undefined,
+   })
+   const forecast = createForecastProducer({
+     reader: forecastReader, snapshots, additionalScopes: FORECAST_DETAIL_SCOPES,
+     projectPresentation: (input, options) => prepareForecastWithDetails(input, { ...options, sharedStateEnabled }),
+     companionViews: sharedStateEnabled ? {
+       'energy-forecast': ({ core }, options) => prepareEnergyForecast(core, { ...options, sharedStateEnabled }),
+-      'storage-forecast': ({ core }, options) => prepareStorageForecast(core, { ...options, sharedStateEnabled }),
++      'storage-forecast': ({ core, cutoff }, options) => prepareStorageForecast(core, { ...options, sharedStateEnabled, cutoff }),
+       'thermal-model': ({ core, thermalPerformance }, options) => prepareThermalModel(core, { ...options, sharedStateEnabled, performance: thermalPerformance }),
+     } : {},
+   })
+--- /dev/null
++++ b/src/server/presentation/multidayCutoff.js
+@@ -0,0 +1,82 @@
++import { createHash } from 'node:crypto'
++import { homedir } from 'node:os'
++import { resolve } from 'node:path'
++import { readObservation } from '../../lib/household/observationServer.js'
++
++const horizons = [24, 48, 72]
++const digest = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
++const estimateSchema = 'earthship-cutoff-unmet-demand/v1'
++
++export function createMultidayCutoffReader({ directory = resolve(homedir(), '.local/state/household-intel/calibrated-energy'), read = readObservation, now = Date.now } = {}) {
++  let cached = null
++
++  async function load(path, limit, expectedDigest) {
++    let value
++    await read(path, now(), raw => {
++      value = JSON.parse(raw)
++      return value !== null && typeof value === 'object' && !Array.isArray(value)
++    }, limit, expectedDigest ? bytes => {
++      if (createHash('sha256').update(bytes).digest('hex') !== expectedDigest) throw Error('Cutoff receipt bytes changed')
++    } : null)
++    return value
++  }
++
++  return async function readMultidayCutoff(core) {
++    const forecast = core?.forecast
++    if (!forecast || Date.parse(forecast.valid_until) <= now()) return null
++    const checkpoint = await load(resolve(directory, 'last-result.json'), 524288)
++    const offer = checkpoint.shared_state?.multiday_candidate
++    if (checkpoint.automatic_actuation !== false || checkpoint.forecast_bundle_id !== forecast.bundle_id
++      || checkpoint.shared_state?.openhab_projection?.status !== 'confirmed' || offer?.status !== 'retained'
++      || offer.origin !== forecast.origin || offer.operationally_selected !== false || offer.available_while_fresh !== true
++      || ![offer.receipt_id, offer.candidate_id, offer.retention_id].every(digest)) return null
++    const availability = Date.parse(offer.available_at)
++    if (!(Date.parse(forecast.origin) <= availability && availability <= now())) return null
++    const key = JSON.stringify([forecast.bundle_id, forecast.input_snapshot_id, offer.receipt_id, offer.candidate_id, offer.retention_id, offer.available_at])
++    if (cached?.key === key) return now() < cached.deadline ? cached.view : null
++
++    const directoryPath = resolve(directory, 'forecasts')
++    const marker = await load(resolve(directoryPath, `${offer.receipt_id}.multiday-retention-v2.json`), 32768)
++    if (marker.schema !== 'earthship-retained-multiday-candidate/v2' || marker.automatic_actuation !== false
++      || marker.operationally_selected !== false || marker.available_while_fresh !== true
++      || !['receipt_id', 'candidate_id', 'retention_id', 'available_at'].every(field => marker[field] === offer[field])
++      || !digest(marker.receipt_bytes_sha256)) return null
++    const path = resolve(directoryPath, `${marker.receipt_bytes_sha256}.multiday-energy-v2.json`)
++    if (marker.receipt_path !== path) return null
++    const receipt = await load(path, 2 * 1024 * 1024, marker.receipt_bytes_sha256)
++    const candidate = receipt.candidate
++    const original = receipt.inputs?.state?.forecast
++    const deadline = Date.parse(candidate?.valid_until)
++    if (receipt.schema !== 'earthship-multiday-energy-receipt/v2' || receipt.receipt_id !== offer.receipt_id
++      || receipt.automatic_actuation !== false || receipt.promotion_allowed !== false
++      || candidate?.status !== 'conditional' || candidate.candidate_id !== offer.candidate_id
++      || candidate.automatic_actuation !== false || candidate.promotion_allowed !== false || candidate.near_term_parity_verified !== true
++      || ![candidate.bundle_id, original?.bundle_id].every(value => value === forecast.bundle_id)
++      || ![candidate.origin, original.origin].every(value => value === forecast.origin)
++      || ![candidate.forecast_input_snapshot_id, original.input_snapshot_id].every(value => value === forecast.input_snapshot_id)
++      || !(availability < deadline && now() < deadline && deadline <= Date.parse(forecast.valid_until))) return null
++
++    const cutoff = candidate.cutoff_unmet_demand
++    const values = cutoff?.cumulative_modeled_unserved_dc_kwh
++    if (cutoff?.schema !== estimateSchema || cutoff.physical_scope !== 'inverter_dc_input' || cutoff.unit !== 'kWh'
++      || cutoff.predictive_qualification !== 'not_established'
++      || cutoff.policy !== 'array_potential_offsets_demand_then_storage_discharges_only_above_floor'
++      || !Number.isFinite(cutoff.discharge_floor_soc_pct) || cutoff.discharge_floor_soc_pct < 0 || cutoff.discharge_floor_soc_pct > 100
++      || cutoff.discharge_floor_soc_pct !== receipt.inputs.cutoff_soc_pct || cutoff.discharge_floor_soc_pct !== candidate.cutoff_soc_pct
++      || !values || Object.keys(values).sort().join(',') !== '24,48,72'
++      || !horizons.every((hour, i) => Number.isFinite(values[hour]) && values[hour] >= (i ? values[horizons[i - 1]] : 0))) return null
++    const view = {
++      schema: estimateSchema,
++      title: 'Conditional unmet demand at inverter input',
++      basis: `The model uses a ${cutoff.discharge_floor_soc_pct}% discharge floor and forecast array potential. Scenario accuracy is unverified.`,
++      horizons: horizons.map(hour => {
++        const amount = values[hour]
++        return { hours: hour, label: `${hour} h · ${amount > 0 && amount < 0.01 ? '<0.01' : amount.toFixed(2)} kWh` }
++      }),
++      provenance: { bundleId: forecast.bundle_id, receiptId: offer.receipt_id, retentionId: offer.retention_id,
++        sourceValidUntil: candidate.valid_until, availableAt: offer.available_at, issuedAt: candidate.origin },
++    }
++    cached = { key, deadline, view }
++    return view
++  }
++}
+--- a/src/screens/Energy.svelte
++++ b/src/screens/Energy.svelte
+@@ -49,6 +49,21 @@
+           <span class="hero-trough" title={preparedStorage?.lowTitle ?? undefined}>{preparedStorage?.lowLabel ?? 'Predicted low SoC unavailable'}</span>
+         </div>
+         {#if SHARED_STATE_ENABLED}<EnergyOutlook presentation={$thermalPresentation.snapshot?.data?.energyOutlook}/>{/if}
++        {#if preparedStorage?.cutoffEstimate}
++          {#if preparedStorage.cutoffEstimate.horizons}
++            <details class="cutoff-estimate">
++              <summary>{preparedStorage.cutoffEstimate.title}</summary>
++              <p>{preparedStorage.cutoffEstimate.basis}</p>
++              <ul>
++                {#each preparedStorage.cutoffEstimate.horizons as horizon (horizon.hours)}
++                  <li>{horizon.label}</li>
++                {/each}
++              </ul>
++            </details>
++          {:else}
++            <p class="cutoff-estimate">{preparedStorage.cutoffEstimate.title}</p>
++          {/if}
++        {/if}
+         <RecommendationPreview group="loads" />
+       </div>
+     </Tile>
+@@ -148,6 +163,10 @@
+ </div>
+ 
+ <style>
++  .cutoff-estimate { font-size: .68rem; color: #9caec5; margin: .25rem 0 0; }
++  .cutoff-estimate summary { cursor: pointer; }
++  .cutoff-estimate p { margin: .25rem 0; }
++  .cutoff-estimate ul { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding-left: 1rem; }
+   .energy-grid {
+     height: 100%;
+     min-height: 0;
+diff --git a/tests/server-multiday-cutoff-presentation.test.mjs b/tests/server-multiday-cutoff-presentation.test.mjs
+new file mode 100644
+index 0000000..9ee1fb3
+--- /dev/null
++++ b/tests/server-multiday-cutoff-presentation.test.mjs
+@@ -0,0 +1,114 @@
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { createHash } from 'node:crypto'
++import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { createForecastInputsReader } from '../src/server/presentation/forecastInputsReader.js'
++import { createMultidayCutoffReader } from '../src/server/presentation/multidayCutoff.js'
++import { prepareStorageForecast } from '../src/server/presentation/storageForecast.js'
++import { parseHouseholdState } from '../src/lib/household/state.js'
++
++const nowMs = Date.parse('2026-10-31T12:01:00Z')
++const candidateValidUntil = '2026-10-31T12:05:00Z'
++const originalState = await parseHouseholdState(await readFile(new URL('./fixtures/shared-state-multiday.json', import.meta.url), 'utf8'), { nowMs })
++
++async function createOffer(t, change = () => {}) {
++  const directory = await mkdtemp(join(tmpdir(), 'earthship-cutoff-'))
++  t.after(() => rm(directory, { recursive: true, force: true }))
++  const forecasts = join(directory, 'forecasts')
++  await mkdir(forecasts, { mode: 0o700 })
++  const core = originalState
++  const forecast = core.forecast
++  const offer = {
++    status: 'retained',
++    origin: forecast.origin,
++    receipt_id: 'a'.repeat(64),
++    candidate_id: 'b'.repeat(64),
++    retention_id: 'c'.repeat(64),
++    available_at: new Date(nowMs - 1000).toISOString(),
++    available_while_fresh: true,
++    operationally_selected: false,
++  }
++  const original = {
++    schema: 'earthship-multiday-energy-receipt/v2',
++    receipt_id: offer.receipt_id,
++    automatic_actuation: false,
++    promotion_allowed: false,
++    inputs: { state: { forecast }, cutoff_soc_pct: 10 },
++    candidate: {
++      status: 'conditional', candidate_id: offer.candidate_id, automatic_actuation: false,
++      promotion_allowed: false, near_term_parity_verified: true, bundle_id: forecast.bundle_id,
++      forecast_input_snapshot_id: forecast.input_snapshot_id, origin: forecast.origin,
++      valid_until: candidateValidUntil, cutoff_soc_pct: 10,
++      cutoff_unmet_demand: {
++        schema: 'earthship-cutoff-unmet-demand/v1', physical_scope: 'inverter_dc_input', unit: 'kWh',
++        predictive_qualification: 'not_established', discharge_floor_soc_pct: 10,
++        policy: 'array_potential_offsets_demand_then_storage_discharges_only_above_floor',
++        cumulative_modeled_unserved_dc_kwh: { 24: 0.004, 48: 1, 72: 2.5 },
++      },
++    },
++  }
++  const checkpoint = {
++    forecast_bundle_id: forecast.bundle_id,
++    automatic_actuation: false,
++    shared_state: { openhab_projection: { status: 'confirmed' }, multiday_candidate: offer },
++  }
++  change(original, checkpoint)
++  const bytes = JSON.stringify(original)
++  const pin = createHash('sha256').update(bytes).digest('hex')
++  const path = join(forecasts, pin + '.multiday-energy-v2.json')
++  const marker = {
++    schema: 'earthship-retained-multiday-candidate/v2', automatic_actuation: false,
++    ...offer, receipt_path: path, receipt_bytes_sha256: pin,
++  }
++  const write = (name, content) => writeFile(name, content, { mode: 0o600 })
++  await write(path, bytes)
++  await write(join(forecasts, offer.receipt_id + '.multiday-retention-v2.json'), JSON.stringify(marker))
++  await write(join(directory, 'last-result.json'), JSON.stringify(checkpoint))
++  return { directory, core, path, write }
++}
++
++test('the server projects three bounded labels from exact original bytes and withdraws only the shortfall at its deadline', async t => {
++  const { directory, core } = await createOffer(t)
++  let clock = nowMs
++  const read = createMultidayCutoffReader({ directory, now: () => clock })
++  const view = await read(core)
++  assert.deepEqual(view.horizons.map(row => row.label), ['24 h · <0.01 kWh', '48 h · 1.00 kWh', '72 h · 2.50 kWh'])
++  const result = prepareStorageForecast(core, { sharedStateEnabled: true, cutoff: view, nowMs: clock })
++  assert.equal(result.nextEvaluationAt, Date.parse(candidateValidUntil))
++  assert.equal(result.data.forecast.points.length, 73)
++  assert.equal(result.provenance.cutoffEstimate.bundleId, core.forecast.bundle_id)
++  assert.equal(result.data.cutoffEstimate.horizons.length, 3)
++  assert.ok(Buffer.byteLength(JSON.stringify(result.data.cutoffEstimate)) < 640)
++  clock = Date.parse(candidateValidUntil)
++  assert.equal(await read(core), null)
++  const expired = prepareStorageForecast(core, { sharedStateEnabled: true, cutoff: view, nowMs: clock })
++  assert.equal(expired.data.cutoffEstimate.title, 'Cutoff-aware unmet demand unavailable')
++  assert.deepEqual(expired.data.forecast, result.data.forecast)
++})
++
++test('wrong origin, mismatched original input and regressing cumulative demand are withheld', async t => {
++  for (const change of [
++    (original, checkpoint) => { checkpoint.shared_state.multiday_candidate.origin = '2026-10-31T11:00:00Z' },
++    original => { original.candidate.forecast_input_snapshot_id = 'd'.repeat(64) },
++    original => { original.candidate.cutoff_unmet_demand.cumulative_modeled_unserved_dc_kwh[72] = 0 },
++  ]) {
++    const { directory, core } = await createOffer(t, change)
++    assert.equal(await createMultidayCutoffReader({ directory, now: () => nowMs })(core), null)
++  }
++})
++
++test('corruption of a current candidate stays isolated from acquisition of the selected household forecast', async t => {
++  const { directory, core, path, write } = await createOffer(t)
++  await write(path, '{}')
++  const reader = createForecastInputsReader({
++    coreReader: { read: async () => core, close() {} },
++    supplementReader: { read: async () => ({}), close() {} },
++    readMultidayCutoff: createMultidayCutoffReader({ directory, now: () => nowMs }),
++  })
++  t.after(() => reader.close())
++  const result = await reader.read()
++  assert.equal(result.core, core)
++  assert.equal(result.cutoff, null)
++})
+--- a/tests/ui/EnergyPreparedForecast.test.js
++++ b/tests/ui/EnergyPreparedForecast.test.js
+@@ -46,3 +46,27 @@
+  }
+  live.set({snapshot:null});await tick();expect(container.querySelector('.hero-soc').textContent).toBe('SoC —');expect(container.textContent).not.toContain('300.3 Ah');
+ });
++
++it('renders the prepared shortfall separately and retains the selected storage view when it expires', async () => {
++  vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }));
++  const lowLabel = 'Predicted low SoC 9.0%';
++  storage.set({ snapshot: { data: { lowLabel, cutoffEstimate: {
++    title: 'Conditional unmet demand at inverter input',
++    basis: 'The model uses a 10% discharge floor.',
++    horizons: [
++      { hours: 24, label: '24 h · <0.01 kWh' },
++      { hours: 48, label: '48 h · 1.00 kWh' },
++      { hours: 72, label: '72 h · 2.50 kWh' },
++    ],
++  } } } });
++  const { container } = render(Energy);
++  expect(container.querySelector('.hero-trough').textContent).toBe(lowLabel);
++  expect(container.querySelector('.cutoff-estimate summary').textContent).toBe('Conditional unmet demand at inverter input');
++  expect([...container.querySelectorAll('.cutoff-estimate li')].map(element => element.textContent))
++    .toEqual(['24 h · <0.01 kWh', '48 h · 1.00 kWh', '72 h · 2.50 kWh']);
++  storage.set({ snapshot: { data: { lowLabel, cutoffEstimate: { title: 'Cutoff-aware unmet demand unavailable' } } } });
++  await tick();
++  expect(container.querySelector('.hero-trough').textContent).toBe(lowLabel);
++  expect(screen.getByText('Cutoff-aware unmet demand unavailable')).toBeTruthy();
++  expect(screen.queryByText('72 h · 2.50 kWh')).toBeNull();
++});

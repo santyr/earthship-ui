@@ -1,0 +1,50 @@
+diff --git a/openhab/scripts/household/demand_scenario.py b/openhab/scripts/household/demand_scenario.py
+index 743a7f0..28b669d 100644
+--- a/openhab/scripts/household/demand_scenario.py
++++ b/openhab/scripts/household/demand_scenario.py
+@@ -2,6 +2,7 @@
+ from decimal import Decimal
+ from math import isfinite
+ 
++from .advice.policy import EXCLUDED
+ from .codec import canonical, identity
+ from .forecast_views import select_state_product
+ from .state_fields import clock
+@@ -58,6 +59,7 @@ def evaluate_demand_scenario(state, *, assumptions, adjustments, now):
+     if (not isinstance(protected,list) or len(protected)>128
+             or any(not isinstance(name,str) or not 1<=len(name)<=128 for name in protected)):
+         raise ValueError('explicit bounded protected entity list required')
++    protected = {name.casefold() for name in (*protected, *EXCLUDED)}
+     remaining = {}
+     for budget in budgets:
+         if set(budget) != {'start','end','essential_kwh','included_discretionary_kwh'}:
+@@ -79,7 +81,7 @@ def evaluate_demand_scenario(state, *, assumptions, adjustments, now):
+         entity = request['entity']
+         if not isinstance(entity,str) or not 1<=len(entity)<=128:
+             raise ValueError('explicit entity required')
+-        if entity in protected:
++        if entity.casefold() in protected:
+             return result('protected_demand')
+         if i not in remaining or entity not in remaining[i]:
+             return result('declared_budget_unavailable')
+diff --git a/openhab/scripts/test_household_state_behavior.py b/openhab/scripts/test_household_state_behavior.py
+index 981b785..c7685b0 100644
+--- a/openhab/scripts/test_household_state_behavior.py
++++ b/openhab/scripts/test_household_state_behavior.py
+@@ -90,6 +90,16 @@ def test_shifted_energy_does_not_increase_later_discretionary_budget():
+     assert result['intervals'] is None and result['reason']=='increment_exceeds_included_load'
+ 
+ 
++@pytest.mark.parametrize('entity', ['Greywater', 'FeederOverride', 'GOAT-CAM'])
++def test_owner_what_if_cannot_omit_existing_energy_policy_exclusions(entity):
++    state, _, assumptions, request = case()
++    assumptions['protected_entities'] = []
++    assumptions['budgets'][0]['included_discretionary_kwh'] = {entity: 0.3}
++    result = run(state, assumptions, {**request, 'entity': entity})
++    assert result['reason'] == 'protected_demand'
++    assert result['intervals'] is None
++
++
+ def test_owner_declaration_cannot_reference_a_state_before_publication():
+     from datetime import datetime, timedelta
+     state, _, assumptions, request = case()
