@@ -1,0 +1,109 @@
+--- a/openhab/scripts/household/multiday_schedule.py
++++ b/openhab/scripts/household/multiday_schedule.py
+@@ -10,7 +10,7 @@
+ from io import BytesIO
+ import gzip,re,os
+ from .codec import canonical,loads,identity
+-from .state_fields import clock
++from .state_fields import clock,DIGEST
+ from .multiday_outcomes import HORIZONS,MAX_BYTES
+ from .multiday_outcome_dispatch import seal_retained_outcomes
+ from .state_archive_multiday import bind_multiday_candidates
+@@ -82,6 +82,52 @@
+     return index
+ 
+ 
++def _writer_marker_hint(owner, index):
++    """Recognize a published hourly offer and verify custody at enrollment."""
++    try:
++        result=loads(_private_file(owner/'last-result.json',1048576)[0])
++        if result['status'] not in ('source_state_published','source_state_already_published','component_household_published'):
++            return None
++        offer=result['shared_state']['multiday_candidate']
++        if (offer['status']!='retained' or offer['available_while_fresh'] is not True
++                or offer['operationally_selected'] is not False
++                or not all(isinstance(offer[key], str) and DIGEST.fullmatch(offer[key])
++                           for key in ('receipt_id','candidate_id','retention_id'))
++                or offer['retention_id'] in index['origins'] or clock(offer['origin']).minute!=0):
++            return None
++        return offer
++    except (OSError,ValueError,KeyError,TypeError):
++        return None
++
++
++def _enroll_marker(owner, index, name, guard, receipt_selection, *, offer=None):
++    guard()
++    path=owner/'forecasts'/name
++    raw=_private_file(path,32768)[0]
++    marker=loads(raw)
++    if offer is not None and any(marker.get(key)!=offer.get(key)
++                                 for key in ('receipt_id','candidate_id','retention_id','available_at')):
++        return False
++    key=marker['retention_id']
++    if key in index['origins']:
++        return True
++    receipt_path=Path(marker['receipt_path'])
++    if receipt_path.parent!=owner/'forecasts' or receipt_path.name not in tuple(
++            marker['receipt_bytes_sha256']+suffix for suffix in ('.multiday-energy-v1.json','.multiday-energy-v2.json')):
++        raise ValueError('literal original candidate receipt required')
++    marker_pin=sha256(raw).hexdigest()
++    packed=_packed_candidate(receipt_selection,owner,path,marker_pin,guard)
++    receipt=loads(_private_file(receipt_path,2*1024**2)[0]) if packed is None else packed[1]
++    candidate=receipt['candidate']
++    if (clock(candidate['origin']).minute!=0 or marker['available_while_fresh'] is not True
++            or candidate['status']!='conditional' or (offer is not None and candidate['origin']!=offer['origin'])):
++        return False
++    ref=dict(marker_path=str(path),marker_sha256=marker_pin,report_path=None,report_sha256=None)
++    _original(owner,ref,guard,receipt_selection)
++    index['origins'][key]=ref
++    return True
++
++
+ def _discover(owner, index, guard, receipt_selection=None):
+     from component_household_capacity import forecast_entry_limit
+ 
+@@ -105,31 +151,21 @@
+     start = 0 if index['cursor'] is None else bisect_right(names, index['cursor'])
+     batch = (names[start:] + names[:start])[:4]
+     scanned = 0
++    offer=_writer_marker_hint(owner,index)
++    offered_name=None
++    if offer is not None:
++        name=offer['receipt_id']+'.multiday-retention-v2.json'
++        if name in names:
++            if _enroll_marker(owner,index,name,guard,receipt_selection,offer=offer):
++                offered_name=name
++            scanned=1
+     for name in batch:
+-        guard()
+-        path = owner / 'forecasts' / name
+-        raw = _private_file(path, 32768)[0]
+-        marker = loads(raw)
+-        key = marker['retention_id']
+-        index['cursor'] = name
+-        scanned += 1
+-        if key in index['origins']:
+-            continue
+-        receipt_path = Path(marker['receipt_path'])
+-        if receipt_path.parent != owner / 'forecasts' or receipt_path.name not in tuple(
+-                marker['receipt_bytes_sha256'] + suffix for suffix in ('.multiday-energy-v1.json', '.multiday-energy-v2.json')):
+-            raise ValueError('literal original candidate receipt required')
+-        marker_pin = sha256(raw).hexdigest()
+-        packed = _packed_candidate(receipt_selection, owner, path, marker_pin, guard)
+-        receipt = loads(_private_file(receipt_path, 2 * 1024**2)[0]) if packed is None else packed[1]
+-        if (clock(receipt['candidate']['origin']).minute != 0 or marker['available_while_fresh'] is not True
+-                or receipt['candidate']['status'] != 'conditional'):
+-            continue
+-        ref = dict(marker_path=str(path), marker_sha256=sha256(raw).hexdigest(), report_path=None, report_sha256=None)
+-        _original(owner, ref, guard, receipt_selection)
+-        index['origins'][key] = ref
+-        if len(index['origins']) == 512:
++        if scanned==4 or len(index['origins'])==512:
+             break
++        if name!=offered_name:
++            _enroll_marker(owner,index,name,guard,receipt_selection)
++            scanned += 1
++        index['cursor']=name
+     return scanned
+ 
+ 
