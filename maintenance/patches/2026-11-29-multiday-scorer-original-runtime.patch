@@ -1,0 +1,70 @@
+--- a/openhab/scripts/household/multiday_outcomes.py
++++ b/openhab/scripts/household/multiday_outcomes.py
+@@ -65,6 +65,21 @@
+ 
+ def seal_multiday_outcomes(*,candidate,state,load_source,forecast_runtime_id,availability,outcome_configuration,
+                           hour_sources,endpoint_sources,assessed_at,runtime_manifest,guard=lambda:None,forecast_snapshot=None):
++    def verify_forecast():
++        repeated=evaluate_multiday_energy(state=state,load_source=load_source,now=candidate['evaluated_at'],
++            runtime_id=forecast_runtime_id,cache={},guard=guard,cutoff_soc_pct=candidate['cutoff_soc_pct'],
++            forecast_snapshot=forecast_snapshot)
++        if canonical(repeated)!=canonical(candidate):raise ValueError('original multiday candidate replay differs')
++
++    return _score_verified_candidate(candidate=candidate,state=state,load_source=load_source,
++        forecast_runtime_id=forecast_runtime_id,availability=availability,outcome_configuration=outcome_configuration,
++        hour_sources=hour_sources,endpoint_sources=endpoint_sources,assessed_at=assessed_at,
++        runtime_manifest=runtime_manifest,guard=guard,verify_forecast=verify_forecast,forecast_snapshot=forecast_snapshot)
++
++
++def _score_verified_candidate(*,candidate,state,load_source,forecast_runtime_id,availability,outcome_configuration,
++                              hour_sources,endpoint_sources,assessed_at,runtime_manifest,guard,verify_forecast,
++                              forecast_snapshot=None):
+     guard();actual_runtime=outcome_runtime_manifest()
+     if runtime_manifest!=actual_runtime:raise ValueError('actual multiday outcome runtime differs')
+     if (not isinstance(candidate,dict) or len(canonical(candidate))>1024**2 or candidate.get('schema') not in ('earthship-multiday-energy-candidate/v1','earthship-multiday-energy-candidate/v2')
+@@ -73,9 +88,7 @@
+     if not isinstance(forecast_runtime_id,str) or not DIGEST.fullmatch(forecast_runtime_id) or candidate.get('runtime_id')!=forecast_runtime_id:
+         raise ValueError('original multiday forecast runtime differs')
+     assessed=utc(assessed_at)
+-    repeated=evaluate_multiday_energy(state=state,load_source=load_source,now=candidate['evaluated_at'],runtime_id=forecast_runtime_id,
+-        cache={},guard=guard,cutoff_soc_pct=candidate['cutoff_soc_pct'],forecast_snapshot=forecast_snapshot)
+-    if canonical(repeated)!=canonical(candidate):raise ValueError('original multiday candidate replay differs')
++    verify_forecast()
+     fields={'schema','candidate_id','available_at','source_ref','population'}
+     if (not isinstance(availability,dict) or set(availability)!=fields or availability['schema']!='earthship-multiday-candidate-availability/v1'
+             or availability['candidate_id']!=candidate['candidate_id'] or availability['population'] not in POPULATIONS
+--- a/openhab/scripts/household/multiday_outcome_dispatch.py
++++ b/openhab/scripts/household/multiday_outcome_dispatch.py
+@@ -10,7 +10,7 @@
+ from .state_fields import clock
+ from .multiday_replay import replay_retained_candidate
+ from .state_archive_multiday import bind_multiday_candidates
+-from .multiday_outcomes import seal_multiday_outcomes,outcome_runtime_manifest,MAX_BYTES
++from .multiday_outcomes import _score_verified_candidate,outcome_runtime_manifest,MAX_BYTES
+ from household_observation import _private_file
+ 
+ SCHEMA='earthship-retained-multiday-outcomes/v1'
+@@ -63,10 +63,21 @@
+             guard()
+     availability=dict(schema='earthship-multiday-candidate-availability/v1',candidate_id=candidate['candidate_id'],
+         available_at=marker['available_at'],source_ref=marker_sha256,population=marker['population'])
+-    score=seal_multiday_outcomes(candidate=candidate,state=receipt['inputs']['state'],load_source=receipt['inputs']['load_source'],
++    def verify_forecast():
++        # The retained receipt runs in its own pinned forecast runtime. The
++        # scorer's installed forecast code can differ from that source.
++        expected=dict(schema='earthship-retained-multiday-replay/v1',receipt_id=receipt['receipt_id'],
++            candidate_id=candidate['candidate_id'],runtime_id=candidate['runtime_id'],retention_id=marker['retention_id'],
++            receipt_bytes_sha256=sha256(canonical(receipt)).hexdigest())
++        if (expected['receipt_bytes_sha256']!=marker['receipt_bytes_sha256']
++                or any(replay.get(key)!=value for key,value in expected.items())
++                or replay.get('original_clocks_and_bytes_equal') is not True):
++            raise ValueError('original retained forecast replay binding differs')
++
++    score=_score_verified_candidate(candidate=candidate,state=receipt['inputs']['state'],load_source=receipt['inputs']['load_source'],
+         forecast_runtime_id=candidate['runtime_id'],availability=availability,outcome_configuration=outcome_configuration,hour_sources=hour_sources,
+         endpoint_sources=endpoint_sources,assessed_at=assessed_at,runtime_manifest=outcome_runtime_manifest(),guard=unchanged,
+-        forecast_snapshot=receipt['inputs'].get('forecast_snapshot'))
++        verify_forecast=verify_forecast,forecast_snapshot=receipt['inputs'].get('forecast_snapshot'))
+     result=dict(schema=SCHEMA,inputs=dict(owner_store=str(owner_store),marker_path=str(marker_path),marker_sha256=marker_sha256,
+         interpreter=str(interpreter)),retention_id=marker['retention_id'],forecast_replay=replay,dispatch_runtime_manifest=runtime,score=score,
+         predictive_qualification='not_established',promotion_allowed=False,automatic_actuation=False)
