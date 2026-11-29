@@ -1,0 +1,269 @@
+--- a/openhab/scripts/household/multiday_schedule.py
++++ b/openhab/scripts/household/multiday_schedule.py
+@@ -19,6 +19,9 @@
+ from household_ac_load_store import _immutable
+
+ SCHEMA='earthship-multiday-outcome-schedule/v1'
++INDEX_NAME = 'multiday-index.json'
++MAX_INDEX_BYTES = 1 << 20
++MAX_ORIGINS = 512
+ SUFFIX='.multiday-outcomes-v1.json.gz'
+ MARKER=re.compile(r'[a-f0-9]{64}\.multiday-retention-v2\.json')
+
+@@ -74,12 +77,45 @@
+             break
+
+
++def _parse_index(raw):
++    index = loads(raw)
++    if (not isinstance(index, dict) or set(index) != {'schema', 'cursor', 'origins'}
++            or index['schema'] != SCHEMA or not isinstance(index['origins'], dict)
++            or len(index['origins']) > MAX_ORIGINS
++            or (index['cursor'] is not None and
++                (not isinstance(index['cursor'], str) or not MARKER.fullmatch(index['cursor'])))):
++        raise ValueError('bounded original candidate schedule required')
++    return index
++
++
+ def _load_index(path):
+-    try:index=loads(_private_file(path,1048576)[0])
+-    except FileNotFoundError:index=dict(schema=SCHEMA,cursor=None,origins={})
+-    if (set(index)!={'schema','cursor','origins'} or index['schema']!=SCHEMA or not isinstance(index['origins'],dict)
+-            or len(index['origins'])>512 or index['cursor'] is not None and not MARKER.fullmatch(index['cursor'])):raise ValueError('bounded original candidate schedule required')
+-    return index
++    try:
++        raw, _ = _private_file(path, MAX_INDEX_BYTES)
++    except FileNotFoundError:
++        return dict(schema=SCHEMA, cursor=None, origins={})
++    return _parse_index(raw)
++
++
++def audit_schedule_capacity(owner_store):
++    """Read the enrollment checkpoint without running discovery or scoring."""
++    path = Path(owner_store) / 'outcomes' / INDEX_NAME
++    try:
++        raw, signature = _private_file(path, MAX_INDEX_BYTES)
++    except FileNotFoundError:
++        return dict(status='unavailable', reason='candidate_schedule_index_missing')
++    index = _parse_index(raw)
++    current, current_signature = _private_file(path, MAX_INDEX_BYTES)
++    if current_signature != signature or current != raw:
++        raise ValueError('candidate schedule changed during capacity inspection')
++    enrolled = len(index['origins'])
++    return dict(
++        status='origin_limit_reached' if enrolled == MAX_ORIGINS else 'available',
++        enrolled_origins=enrolled, max_origins=MAX_ORIGINS,
++        remaining_origin_slots=MAX_ORIGINS - enrolled,
++        index_bytes=len(raw), max_index_bytes=MAX_INDEX_BYTES,
++        remaining_byte_capacity=MAX_INDEX_BYTES - len(raw),
++        index_sha256=sha256(raw).hexdigest(),
++    )
+
+
+ def _writer_marker_hint(owner, index):
+@@ -131,7 +167,7 @@
+ def _discover(owner, index, guard, receipt_selection=None):
+     from component_household_capacity import forecast_entry_limit
+
+-    if len(index['origins']) >= 512:
++    if len(index['origins']) >= MAX_ORIGINS:
+         return 0
+     entry_limit = forecast_entry_limit()
+     names = []
+@@ -160,7 +196,7 @@
+                 offered_name=name
+             scanned=1
+     for name in batch:
+-        if scanned==4 or len(index['origins'])==512:
++        if scanned==4 or len(index['origins'])==MAX_ORIGINS:
+             break
+         if name!=offered_name:
+             _enroll_marker(owner,index,name,guard,receipt_selection)
+@@ -172,7 +208,7 @@
+ def discover(*, owner_store, guard, reserve, receipt_selection=None):
+     """Advance only the marker cursor and enroll validated immutable candidates."""
+     owner = Path(owner_store)
+-    path = directory(owner / 'outcomes') / 'multiday-index.json'
++    path = directory(owner / 'outcomes') / INDEX_NAME
+     guard()
+     index = _load_index(path)
+     before_count, before_cursor = len(index['origins']), index['cursor']
+@@ -180,12 +216,13 @@
+     enrolled = len(index['origins']) - before_count
+     if enrolled or index['cursor'] != before_cursor:
+         _save_index(path, index, reserve=reserve, guard=guard)
+-    return dict(status='scanned', scanned_markers=scanned, enrolled_origins=enrolled)
++    status = 'origin_limit_reached' if len(index['origins']) == MAX_ORIGINS else 'scanned'
++    return dict(status=status, scanned_markers=scanned, enrolled_origins=enrolled)
+
+
+ def run(*,owner_store,scratch,interpreter,clock_now,guard,remaining,reserve,connect,capture_hour,fetch_endpoint,collect_configuration,retained_packets=None,receipt_selection=None):
+     """At most four discoveries, one candidate horizon and two database reads."""
+-    owner=Path(owner_store);outcomes=directory(owner/'outcomes');index_path=outcomes/'multiday-index.json';guard()
++    owner=Path(owner_store);outcomes=directory(owner/'outcomes');index_path=outcomes/INDEX_NAME;guard()
+     index = _load_index(index_path)
+     scanned = _discover(owner, index, guard, receipt_selection) if retained_packets is None else 0
+     due=min(_due_origins(owner,index['origins'],clock_now(),guard,receipt_selection),
+@@ -195,8 +232,10 @@
+         # until we can actually progress with complete retained sources.
+         if retained_packets is not None:
+             return dict(status='deferred_existing_source_window', source_queries=0, automatic_actuation=False)
+-        _save_index(index_path,index,reserve=reserve,guard=guard)
+-        return dict(status='awaiting_mature_candidate',sampled_origins=len(index['origins']),discovered_markers=scanned,source_queries=0,automatic_actuation=False)
++        status = 'origin_limit_reached' if len(index['origins']) == MAX_ORIGINS else 'awaiting_mature_candidate'
++        if scanned or status != 'origin_limit_reached':
++            _save_index(index_path,index,reserve=reserve,guard=guard)
++        return dict(status=status,sampled_origins=len(index['origins']),discovered_markers=scanned,source_queries=0,automatic_actuation=False)
+     target,key,h,previous,need_hour,need_endpoint=due;remaining();guard()
+     hours={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['hour_sources'])))['rows'];endpoints={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['endpoint_sources'])))['rows']
+     queries=0;deferred=[];reused=0
+@@ -265,7 +304,7 @@
+
+ def _save_index(path,index,*,reserve,guard):
+     raw=canonical(index)
+-    if len(raw)>1048576:raise ValueError('bounded candidate index required')
++    if len(raw)>MAX_INDEX_BYTES:raise ValueError('bounded candidate index required')
+     guard();reserve(len(raw)+16384);save(path,index)
+-    if _private_file(path,1048576)[0]!=raw:raise ValueError('candidate index readback differs')
+-    guard()
++    if _private_file(path,MAX_INDEX_BYTES)[0]!=raw:raise ValueError('candidate index readback differs')
++    guard()
+--- a/openhab/scripts/household_state_audit.py
++++ b/openhab/scripts/household_state_audit.py
+@@ -45,6 +45,8 @@
+     p.add_argument('--state-health-store',type=Path)
+     p.add_argument('--history-capacity-store',type=Path,
+                    help='report read-only original, index, and disk usage for the exact history ledger')
++    p.add_argument('--candidate-schedule-store', type=Path,
++                   help='report read-only multiday candidate enrollment and index capacity')
+     p.add_argument('--compare-preceding-state',action='store_true')
+     p.add_argument('--inspect-weather-support',action='store_true',
+                    help='read the bounded weather preparation bound to the selected state')
+@@ -81,6 +83,16 @@
+                 raise TimeoutError('history capacity inspection deadline')
+         report = HistoryStore(a.history_capacity_store, read_only=True).capacity_status(guard=guard)
+         report['evaluated_at'] = datetime.now(timezone.utc).isoformat()
++        print(canonical(report).decode())
++        return 0
++    if a.candidate_schedule_store is not None:
++        if any(value for key, value in vars(a).items() if key != 'candidate_schedule_store'):
++            p.error('candidate schedule inspection is separate from other audit modes')
++        from household.multiday_schedule import audit_schedule_capacity
++
++        report = audit_schedule_capacity(a.candidate_schedule_store)
++        report.update(schema='earthship-multiday-candidate-schedule-capacity/v1',
++                      evaluated_at=datetime.now(timezone.utc).isoformat(), automatic_actuation=False)
+         print(canonical(report).decode())
+         return 0
+     if (a.shared_sensitivity_replay is None)!=(a.shared_sensitivity_replay_sha256 is None):
+--- a/openhab/scripts/test_household_multiday_schedule.py
++++ b/openhab/scripts/test_household_multiday_schedule.py
+@@ -363,6 +363,49 @@
+     assert Path(original['report_path']).read_bytes() == original_report
+
+
++def test_saturated_schedule_reports_enrollment_limit_without_scanning_or_checkpointing(
++        scheduled, monkeypatch):
++    from household import multiday_schedule as schedule
++
++    args, _, calls = scheduled
++    owner = args['owner_store']
++    outcomes = owner / 'outcomes'
++    outcomes.mkdir(mode=0o700)
++    index_path = outcomes / schedule.INDEX_NAME
++    index = dict(schema=schedule.SCHEMA, cursor=None,
++                 origins={f'{i:064x}': {} for i in range(schedule.MAX_ORIGINS)})
++    raw = canonical(index)
++    index_path.write_bytes(raw)
++    index_path.chmod(0o600)
++
++    def unexpected(*args, **kwargs):
++        pytest.fail('saturated enrollment performed discovery, source access, or a checkpoint write')
++
++    monkeypatch.setattr(schedule.os, 'scandir', unexpected)
++    monkeypatch.setattr(schedule, '_due_origins', lambda *a, **kw: iter(()))
++    assert schedule.discover(owner_store=owner, guard=lambda: None, reserve=unexpected) == {
++        'status': 'origin_limit_reached', 'scanned_markers': 0, 'enrolled_origins': 0,
++    }
++    result = run(**{**args, 'reserve': unexpected})
++    assert result['status'] == 'origin_limit_reached'
++    assert result['sampled_origins'] == schedule.MAX_ORIGINS
++    assert result['source_queries'] == 0 and calls == []
++    assert index_path.read_bytes() == raw
++
++
++def test_saturated_schedule_can_score_already_enrolled_outcomes(scheduled, monkeypatch):
++    from household import multiday_schedule as schedule
++
++    args, _, calls = scheduled
++    monkeypatch.setattr(schedule, 'MAX_ORIGINS', 1)
++    first = run(**args)
++    second = run(**args)
++    assert first['status'] == second['status'] == 'candidate_outcome_retained'
++    assert first['retention_id'] == second['retention_id']
++    assert first['horizon_hours'] == 1 and second['horizon_hours'] == 6
++    assert calls == [('soc', 1), ('hour', 6), ('soc', 6)]
++
++
+ @pytest.mark.parametrize('offer_kind',['valid','forged','legacy'])
+ def test_writer_offer_preserves_the_archive_scan_and_original_identity(tmp_path,monkeypatch,offer_kind):
+     from household.multiday_schedule import discover
+--- a/openhab/scripts/test_household_state_audit_health.py
++++ b/openhab/scripts/test_household_state_audit_health.py
+@@ -1,8 +1,56 @@
+ import json
++from hashlib import sha256
+ import pytest
+ from household_state_audit import main
+ from household.state_publication import publish_household_state
+ from test_household_state_monitoring import observation_state
++
++
++@pytest.mark.parametrize('at_limit', [False, True])
++def test_candidate_schedule_capacity_uses_the_exact_index(tmp_path, capsys, at_limit):
++    from household import multiday_schedule as schedule
++
++    outcomes = tmp_path / 'outcomes'
++    outcomes.mkdir(mode=0o700)
++    index = outcomes / schedule.INDEX_NAME
++    count = schedule.MAX_ORIGINS if at_limit else 1
++    raw = json.dumps(dict(schema=schedule.SCHEMA, cursor=None,
++                          origins={f'{i:064x}': {} for i in range(count)})).encode()
++    index.write_bytes(raw)
++    index.chmod(0o600)
++    before = index.stat()
++
++    assert main(['--candidate-schedule-store', str(tmp_path)]) == 0
++    report = json.loads(capsys.readouterr().out)
++    assert report['schema'] == 'earthship-multiday-candidate-schedule-capacity/v1'
++    assert report['status'] == ('origin_limit_reached' if at_limit else 'available')
++    assert report['enrolled_origins'] == count
++    assert report['remaining_origin_slots'] == report['max_origins'] - count
++    assert report['remaining_byte_capacity'] == report['max_index_bytes'] - len(raw)
++    assert report['index_bytes'] == len(raw) and report['index_sha256'] == sha256(raw).hexdigest()
++    assert not report['automatic_actuation']
++    assert index.read_bytes() == raw and index.stat().st_mtime_ns == before.st_mtime_ns
++
++
++def test_candidate_schedule_audit_reports_missing_and_refuses_other_modes(tmp_path, capsys):
++    owner = tmp_path / 'missing'
++    assert main(['--candidate-schedule-store', str(owner)]) == 0
++    report = json.loads(capsys.readouterr().out)
++    assert report['status'] == 'unavailable' and report['reason'] == 'candidate_schedule_index_missing'
++    assert not owner.exists()
++    with pytest.raises(SystemExit, match='2'):
++        main(['--candidate-schedule-store', str(owner), '--history-capacity-store', str(owner)])
++
++
++def test_candidate_schedule_audit_refuses_a_changed_checkpoint(tmp_path, capsys, monkeypatch):
++    from household import multiday_schedule as schedule
++
++    raw = json.dumps(dict(schema=schedule.SCHEMA, cursor=None, origins={})).encode()
++    reads = iter([(raw, 'predecessor'), (raw, 'replacement')])
++    monkeypatch.setattr(schedule, '_private_file', lambda *args: next(reads))
++    with pytest.raises(ValueError, match='changed during capacity inspection'):
++        main(['--candidate-schedule-store', str(tmp_path)])
++    assert capsys.readouterr().out == ''
+
+
+ def test_history_capacity_reports_the_bound_ledger_without_writing(tmp_path, capsys):
