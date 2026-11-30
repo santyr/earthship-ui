@@ -221,6 +221,25 @@ class ProductionWorkerTests(unittest.TestCase):
         self.assertEqual(result['status'],'FAILED');self.assertEqual(len(self.puts()),1)
         self.assertNotIn('AVAILABLE',[json.loads(value).get('providerStatus') for item,value in self.server.states.items() if item=='Forecast_10Day_JSON'])
 
+    def test_runtime_admission_pins_shadow_capacity_implementation(self):
+        relative = 'openhab/scripts/weather_learning/shadow_capacity.py'
+        capacity = self.api.ROOT / relative
+        self.assertEqual(self.config['runtime_manifest'].get(relative),
+                         sha256(capacity.read_bytes()).hexdigest())
+
+        read = self.api._read
+
+        def changed_capacity(path, *args, **kwargs):
+            raw = read(path, *args, **kwargs)
+            if path == capacity:
+                return raw + b'# changed capacity implementation'
+            return raw
+
+        with patch.object(self.api, '_read', side_effect=changed_capacity):
+            with self.assertRaisesRegex(ValueError, 'executing production runtime changed'):
+                self.run_worker()
+        self.assertEqual(self.puts(), [])
+
     def test_private_config_and_exact_runtime_manifest_are_mandatory(self):
         self.config_path.chmod(0o644)
         with self.assertRaises(ValueError):self.run_worker(publish=True)
