@@ -1,0 +1,73 @@
+--- a/openhab/scripts/household/multiday_schedule.py
++++ b/openhab/scripts/household/multiday_schedule.py
+@@ -313,11 +313,15 @@
+     hours={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['hour_sources'])))['rows'];endpoints={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['endpoint_sources'])))['rows']
+     queries=0;deferred=[];reused=0
+     if retained_packets is not None:
+-        configuration = previous['score']['inputs']['outcome_configuration'] if previous is not None else None
+-        if configuration is None:
+-            return dict(status='deferred_existing_source_window', source_queries=0, automatic_actuation=False)
+         hour, endpoint = retained_packets(target)
+         if (need_hour and hour is None) or (need_endpoint and endpoint is None):
++            return dict(status='deferred_existing_source_window', source_queries=0, automatic_actuation=False)
++        # First outcomes can reuse complete observation packets too. Their
++        # configuration comes from the same bounded local files as direct
++        # scoring and is captured only after the packets are available.
++        configuration = (collect_configuration(remaining=remaining).to_dict() if previous is None
++                         else previous['score']['inputs']['outcome_configuration'])
++        if configuration is None:
+             return dict(status='deferred_existing_source_window', source_queries=0, automatic_actuation=False)
+         if need_hour:
+             hours[str(h)] = hour
+--- a/openhab/scripts/test_household_multiday_schedule.py
++++ b/openhab/scripts/test_household_multiday_schedule.py
+@@ -226,6 +226,49 @@
+     assert peak<=5
+
+
++@pytest.mark.parametrize('has_endpoint', [False, True])
++def test_first_outcome_reuses_complete_packets_before_acquiring_local_configuration(
++        scheduled, has_endpoint):
++    from household.multiday_schedule import discover
++
++    args, data, calls = scheduled
++    owner = args['owner_store']
++    assert discover(owner_store=owner, guard=args['guard'], reserve=args['reserve'])['enrolled_origins'] == 1
++    index = owner / 'outcomes/multiday-index.json'
++    initial = index.read_bytes()
++    captures = []
++    looked_up = []
++
++    def retained(target):
++        looked_up.append(target)
++        return None, data['endpoint_sources']['1'] if has_endpoint else None
++
++    def local_configuration(**kwargs):
++        captures.append(kwargs)
++        return SimpleNamespace(to_dict=lambda: data['outcome_configuration'])
++
++    def unexpected(*args, **kwargs):
++        pytest.fail('retained-only scoring attempted an observation query')
++
++    result = run(**{**args, 'connect': unexpected, 'capture_hour': unexpected, 'fetch_endpoint': unexpected,
++                    'collect_configuration': local_configuration, 'retained_packets': retained})
++    assert looked_up == [clock(data['state']['forecast']['origin']) + timedelta(hours=1)]
++    assert result['source_queries'] == 0 and calls == []
++    if not has_endpoint:
++        assert result['status'] == 'deferred_existing_source_window'
++        assert captures == [] and index.read_bytes() == initial
++        return
++    assert result['status'] == 'candidate_outcome_retained'
++    assert result['horizon_hours'] == 1 and result['source_packets_reused'] == 1
++    assert len(captures) == 1 and captures[0]['remaining'] is args['remaining']
++    ref = loads(index.read_bytes())['origins'][result['retention_id']]
++    report = loads(gzip.decompress(Path(ref['report_path']).read_bytes()))
++    inputs = report['score']['inputs']
++    assert inputs['hour_sources'] == {}
++    assert inputs['endpoint_sources'] == {'1': data['endpoint_sources']['1']}
++    assert inputs['outcome_configuration'] == data['outcome_configuration']
++
++
+ @pytest.mark.parametrize('missing_source', [False, True])
+ def test_busy_cycle_reuses_only_complete_retained_packets(scheduled, missing_source, monkeypatch):
+     args, data, calls = scheduled
