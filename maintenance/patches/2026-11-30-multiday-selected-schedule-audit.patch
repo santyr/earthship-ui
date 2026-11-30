@@ -1,0 +1,153 @@
+diff --git a/openhab/scripts/household/state_archive_schedule.py b/openhab/scripts/household/state_archive_schedule.py
+--- a/openhab/scripts/household/state_archive_schedule.py
++++ b/openhab/scripts/household/state_archive_schedule.py
+@@ -109,10 +109,28 @@
+     repeated=bind_candidate_schedule(owner_store=binding['owner_store'],index_sha256=binding['index_sha256'],now=now,
+         receipt_selection=binding.get('receipt_selection'),guard=guard)
+     if canonical(repeated)!=canonical(binding):raise ValueError('original schedule root proof differs')
+-    rows=[dict(id=n['id'],bytes=n['bytes'],dependencies=n['dependencies'],retain_until=None) for n in repeated['objects']]
+-    result=plan_retention(rows,roots=repeated['roots'],now=now)
++    return _protected_schedule_plan(repeated, now)
++
++
++def _protected_schedule_plan(binding, now):
++    rows=[dict(id=n['id'],bytes=n['bytes'],dependencies=n['dependencies'],retain_until=None) for n in binding['objects']]
++    result=plan_retention(rows,roots=binding['roots'],now=now)
+     result.update(binding_id=binding['binding_id'],execution_authorized=False,lifecycle_qualified=False,live_consumer_inventory_qualified=False)
+     result.pop('plan_id');result['plan_id']=identity(result);return result
++
++
++def inspect_candidate_schedule(*, owner_store, index_sha256, now, receipt_selection=None, guard=lambda:None):
++    """Export the exact active and archived schedule graph and protection plan."""
++    binding = bind_candidate_schedule(owner_store=owner_store, index_sha256=index_sha256,
++                                      now=now, receipt_selection=receipt_selection, guard=guard)
++    protected = _protected_schedule_plan(binding, now)
++    report = dict(schema='earthship-multiday-candidate-schedule-retention/v1',
++                  evaluated_at=now, binding=binding, retention=protected,
++                  execution_authorized=False, automatic_actuation=False)
++    if len(canonical(report)) > 16 * 1024**2:
++        raise ValueError('bounded schedule retention report required')
++    guard()
++    return report
+
+
+ def bind_candidate_namespace(*,owner_store,archive_policy=None,receipt_selection=None,guard=lambda:None):
+diff --git a/openhab/scripts/household_state_audit.py b/openhab/scripts/household_state_audit.py
+--- a/openhab/scripts/household_state_audit.py
++++ b/openhab/scripts/household_state_audit.py
+@@ -46,7 +46,11 @@
+     p.add_argument('--history-capacity-store',type=Path,
+                    help='report read-only original, index, and disk usage for the exact history ledger')
+     p.add_argument('--candidate-schedule-store', type=Path,
+-                   help='report read-only multiday candidate enrollment and index capacity')
++                   help='report multiday candidate capacity or inspect an exact pinned schedule')
++    p.add_argument('--candidate-schedule-index-sha256',
++                   help='bind the active and archived roots of this exact index')
++    p.add_argument('--candidate-schedule-receipt-selection', type=Path)
++    p.add_argument('--candidate-schedule-receipt-selection-sha256')
+     p.add_argument('--compare-preceding-state',action='store_true')
+     p.add_argument('--inspect-weather-support',action='store_true',
+                    help='read the bounded weather preparation bound to the selected state')
+@@ -85,9 +89,43 @@
+         report['evaluated_at'] = datetime.now(timezone.utc).isoformat()
+         print(canonical(report).decode())
+         return 0
+-    if a.candidate_schedule_store is not None:
+-        if any(value for key, value in vars(a).items() if key != 'candidate_schedule_store'):
++    schedule_options = {'candidate_schedule_store', 'candidate_schedule_index_sha256',
++                        'candidate_schedule_receipt_selection', 'candidate_schedule_receipt_selection_sha256'}
++    if any(getattr(a, key) is not None for key in schedule_options):
++        from household.state_fields import DIGEST
++
++        if a.candidate_schedule_store is None:
++            p.error('candidate schedule owner store required')
++        allowed = schedule_options | ({'retention_seconds'} if a.candidate_schedule_index_sha256 is not None else set())
++        if any(value is not None and value is not False for key, value in vars(a).items() if key not in allowed):
+             p.error('candidate schedule inspection is separate from other audit modes')
++        selection_path = a.candidate_schedule_receipt_selection
++        selection_pin = a.candidate_schedule_receipt_selection_sha256
++        index_pin = a.candidate_schedule_index_sha256
++        if ((selection_path is None) != (selection_pin is None)
++                or (selection_pin is not None and (index_pin is None or not DIGEST.fullmatch(selection_pin)))):
++            p.error('pinned index and paired receipt selection required')
++        if index_pin is not None:
++            if not DIGEST.fullmatch(index_pin):
++                p.error('candidate schedule index must have a lowercase SHA-256 pin')
++            seconds = 80 if a.retention_seconds is None else a.retention_seconds
++            if not 1 <= seconds <= 180:
++                p.error('bounded candidate schedule inspection deadline required')
++            from time import monotonic
++            from household.state_archive_schedule import inspect_candidate_schedule
++
++            deadline = monotonic() + seconds
++
++            def guard():
++                if monotonic() >= deadline:
++                    raise TimeoutError('candidate schedule retention inspection deadline')
++
++            selection = None if selection_path is None else dict(path=str(selection_path), sha256=selection_pin)
++            report = inspect_candidate_schedule(owner_store=a.candidate_schedule_store, index_sha256=index_pin,
++                                                now=datetime.now(timezone.utc).isoformat(),
++                                                receipt_selection=selection, guard=guard)
++            print(canonical(report).decode())
++            return 0
+         from household.multiday_schedule import audit_schedule_capacity
+
+         report = audit_schedule_capacity(a.candidate_schedule_store)
+diff --git a/openhab/scripts/test_household_state_archive_schedule.py b/openhab/scripts/test_household_state_archive_schedule.py
+--- a/openhab/scripts/test_household_state_archive_schedule.py
++++ b/openhab/scripts/test_household_state_archive_schedule.py
+@@ -101,6 +101,53 @@
+     assert not protected_schedule_plan(proof,now=data['assessed_at'].isoformat())['collection_candidates']
+
+
++def test_schedule_root_command_exports_archived_report_and_protection(scheduled, monkeypatch, capsys):
++    from household import multiday_schedule, multiday_schedule_rollover
++    from household_state_audit import main
++
++    args, data, calls = scheduled
++    monkeypatch.setattr(multiday_schedule, 'HORIZONS', (1, 6))
++    monkeypatch.setattr(multiday_schedule_rollover, 'HORIZONS', (1, 6))
++    run(**args)
++    score = run(**args)
++    store = args['owner_store']
++    index = store / 'outcomes/multiday-index.json'
++    plan = multiday_schedule_rollover.prepare_rollover(owner_store=store,
++        index_sha256=sha256(index.read_bytes()).hexdigest(), assessed_at=data['assessed_at'].isoformat(),
++        max_origins=1)
++    multiday_schedule_rollover.commit_rollover(plan, reserve=lambda *a, **kw: None, guard=lambda: None)
++    before = {path: path.read_bytes() for path in store.rglob('*') if path.is_file()}
++    after_sources = list(calls)
++    assert main(['--candidate-schedule-store', str(store), '--candidate-schedule-index-sha256',
++                 sha256(before[index]).hexdigest(), '--retention-seconds', '25']) == 0
++    report = loads(capsys.readouterr().out)
++    assert report['schema'] == 'earthship-multiday-candidate-schedule-retention/v1'
++    binding = report['binding']
++    protection = report['retention']
++    assert binding['resolved'][score['retention_id']]['report_id'] == score['report_id']
++    assert any('candidate_schedule_archived_page' in node['roles'] for node in binding['objects'])
++    assert protection['binding_id'] == binding['binding_id']
++    assert len(protection['retained']) == len(binding['objects'])
++    assert protection['collection_candidates'] == [] and not report['execution_authorized']
++    assert before == {path: path.read_bytes() for path in store.rglob('*') if path.is_file()}
++    assert after_sources == calls
++
++
++@pytest.mark.parametrize('arguments', [
++    ['--candidate-schedule-index-sha256', 'a' * 64],
++    ['--candidate-schedule-store', '/tmp/unopened', '--candidate-schedule-index-sha256', 'xyz'],
++    ['--candidate-schedule-store', '/tmp/unopened', '--candidate-schedule-receipt-selection', '/tmp/unopened'],
++    ['--candidate-schedule-store', '/tmp/unopened', '--candidate-schedule-index-sha256', 'a' * 64,
++     '--retention-seconds', '0'],
++])
++def test_schedule_root_command_requires_closed_pinned_inputs(arguments, capsys):
++    from household_state_audit import main
++
++    with pytest.raises(SystemExit, match='2'):
++        main(arguments)
++    assert capsys.readouterr().out == ''
++
++
+ def test_index_replacement_during_dependency_walk_invalidates_capture(scheduled,monkeypatch):
+     import household.state_archive_schedule as roots
+     args,data,calls=scheduled;args['clock_now']=lambda:clock(data['state']['published_at'])+timedelta(minutes=30);run(**args)
