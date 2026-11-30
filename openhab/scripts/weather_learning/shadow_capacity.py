@@ -1,6 +1,7 @@
 """Bounded read-only census for the WeatherNext shadow write quota."""
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 import os
 import shutil
 import stat
@@ -18,6 +19,37 @@ MAX_FILES = 10_000
 MAX_BYTES = 2 * 1024**3
 MIN_FREE_BYTES = 32 * 1024**2
 CENSUS_SECONDS = 1.0
+CAPACITY_PROFILE = 'EARTHSHIP_SHADOW_CAPACITY_PROFILE'
+CAPACITY_ROOT = 'EARTHSHIP_SHADOW_CAPACITY_ROOT'
+EXPANDED_PROFILE = 'weather-replay-28d-v1'
+
+
+class ArchiveCapacity(NamedTuple):
+    files: int
+    bytes: int
+    optional_bytes: int
+    priority_files: int
+    priority_bytes: int
+
+
+EXPANDED_CAPACITY = ArchiveCapacity(
+    files=65_536, bytes=5 * 1024**3, optional_bytes=2 * 1024**3,
+    priority_files=6_144, priority_bytes=1024**3,
+)
+
+
+def expanded_capacity(root):
+    """Select the planned bounds only for the explicitly named archive owner."""
+    profile = os.environ.get(CAPACITY_PROFILE)
+    selected = os.environ.get(CAPACITY_ROOT)
+    if profile is None and selected is None:
+        return None
+    if profile != EXPANDED_PROFILE or not selected:
+        raise ValueError('explicit known shadow capacity profile and owner required')
+    owner = Path(selected)
+    if not owner.is_absolute() or str(owner) != selected or owner.resolve() != owner:
+        raise ValueError('literal shadow capacity owner required')
+    return EXPANDED_CAPACITY if Path(root) == owner else None
 
 
 class ShadowCapacityRefusal(ValueError):
@@ -45,16 +77,18 @@ class _ScanLimit(Exception):
 def observe_shadow_capacity(root, *, guard):
     """Count committed quota objects and reject a changing or partial sample."""
     root = Path(root)
+    profile = expanded_capacity(root)
+    max_files, max_bytes = (MAX_FILES, MAX_BYTES) if profile is None else (profile.files, profile.bytes)
     observed_at = datetime.now(timezone.utc).isoformat()
     deadline = time.monotonic() + CENSUS_SECONDS
     paths = [root / bucket for bucket in BUCKETS]
-    summary = dict(observed_at=observed_at, quota_files=MAX_FILES,
-                   quota_bytes=MAX_BYTES, minimum_free_bytes=MIN_FREE_BYTES)
+    summary = dict(observed_at=observed_at, quota_files=max_files,
+                   quota_bytes=max_bytes, minimum_free_bytes=MIN_FREE_BYTES)
     visited = 0
 
     def check():
         guard()
-        if visited > 2 * MAX_FILES or time.monotonic() >= deadline:
+        if visited > 2 * max_files or time.monotonic() >= deadline:
             raise _ScanLimit()
 
     try:
@@ -93,5 +127,5 @@ def observe_shadow_capacity(root, *, guard):
     files = sum(bucket['files'] for bucket in buckets.values())
     size = sum(bucket['bytes'] for bucket in buckets.values())
     return dict(summary, status='available', files=files, bytes=size, buckets=buckets,
-                remaining_files=MAX_FILES - files, remaining_bytes=MAX_BYTES - size,
+                remaining_files=max_files - files, remaining_bytes=max_bytes - size,
                 filesystem_free_bytes=free, filesystem_above_reserve_bytes=free - MIN_FREE_BYTES)
