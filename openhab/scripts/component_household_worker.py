@@ -535,6 +535,9 @@ def main(argv=None):
    from household.state_monitoring import worker_result_checkpoint
    checkpoint=worker_result_checkpoint(result,checked_at=datetime.now(timezone.utc).isoformat(),
     maximum_bytes=MAX_RESULT_BYTES)
+   if a.shared_multiday_candidates and not a.shared_observations:
+    from household.multiday_schedule import carry_hourly_offer
+    checkpoint=carry_hourly_offer(a.state,checkpoint,maximum_bytes=MAX_RESULT_BYTES)
    save(a.state/f'{receipt_prefix}-result.json',checkpoint)
   except Exception as error:
    result=dict(result,status='PUBLISHED' if result.get('production_states_written') is True else result['status'],

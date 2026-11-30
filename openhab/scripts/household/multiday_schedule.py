@@ -10,7 +10,7 @@ from bisect import bisect_right
 from io import BytesIO
 import gzip,re,os
 from .codec import canonical,loads,identity
-from .state_fields import clock
+from .state_fields import clock, DIGEST
 from .multiday_outcomes import HORIZONS,MAX_BYTES
 from .multiday_outcome_dispatch import seal_retained_outcomes
 from .state_archive_multiday import bind_multiday_candidates
@@ -22,6 +22,59 @@ from component_household_capacity import FORECAST_READER_MAX_ENTRIES
 SCHEMA='earthship-multiday-outcome-schedule/v1'
 SUFFIX='.multiday-outcomes-v1.json.gz'
 MARKER=re.compile(r'[a-f0-9]{64}\.multiday-retention-v2\.json')
+
+
+def _writer_checkpoint(owner):
+    try:
+        result = loads(_private_file(owner / 'last-result.json', 1048576)[0])
+        return result if isinstance(result, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _hourly_offer(offer):
+    try:
+        if (offer['status'] != 'retained' or offer['available_while_fresh'] is not True
+                or offer['operationally_selected'] is not False
+                or not all(isinstance(offer[key], str) and DIGEST.fullmatch(offer[key])
+                           for key in ('receipt_id', 'candidate_id', 'retention_id'))
+                or clock(offer['origin']).minute != 0
+                or clock(offer['available_at']) < clock(offer['origin'])):
+            return None
+        return {key: offer[key] for key in ('status', 'origin', 'available_at',
+            'receipt_id', 'candidate_id', 'retention_id', 'available_while_fresh', 'operationally_selected')}
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _current_offer(result):
+    if result.get('status') not in ('source_state_published', 'source_state_already_published',
+                                    'component_household_published'):
+        return None
+    shared = result.get('shared_state')
+    return _hourly_offer(shared.get('multiday_candidate')) if isinstance(shared, dict) else None
+
+
+def _latest_offer(*offers):
+    return max((offer for offer in offers if offer is not None),
+               key=lambda offer: clock(offer['origin']), default=None)
+
+
+def carry_hourly_offer(owner, checkpoint, *, maximum_bytes):
+    """Keep the original offer in the writer's existing byte limit."""
+    prior = _writer_checkpoint(owner)
+    offer = _latest_offer(_current_offer(checkpoint), _hourly_offer(prior.get('hourly_candidate_offer')),
+                          _current_offer(prior))
+    if offer is None:
+        return checkpoint
+    enriched = dict(checkpoint, hourly_candidate_offer=offer)
+    return enriched if len(canonical(enriched)) <= maximum_bytes else checkpoint
+
+
+def read_hourly_offer(owner):
+    """Read current and carried offers, including older writer checkpoints."""
+    result = _writer_checkpoint(owner)
+    return _latest_offer(_current_offer(result), _hourly_offer(result.get('hourly_candidate_offer')))
 
 
 def _original(owner,ref,guard):
