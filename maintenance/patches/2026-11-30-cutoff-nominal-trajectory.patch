@@ -1,0 +1,188 @@
+--- a/src/server/presentation/multidayCutoff.js
++++ b/src/server/presentation/multidayCutoff.js
+@@ -2,10 +2,36 @@
+ import { homedir } from 'node:os'
+ import { resolve } from 'node:path'
+ import { readObservation } from '../../lib/household/observationServer.js'
++import { HOUSEHOLD_TIMEZONE } from '../../lib/site.js'
+ 
+ const horizons = [24, 48, 72]
+ const digest = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
+ const estimateSchema = 'earthship-cutoff-unmet-demand/v1'
++const nominalHours = 72
++const hourMs = 3600000
++const timeLabel = new Intl.DateTimeFormat('en-US', {
++  timeZone: HOUSEHOLD_TIMEZONE, weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
++})
++
++function nominalRiskLabels(candidate, floor) {
++  const summary = candidate.horizons?.[nominalHours]
++  const minimum = summary?.minimum_soc_pct
++  const origin = Date.parse(candidate.origin)
++  const minimumAt = Date.parse(summary?.minimum_at)
++  const firstCutoff = summary?.first_cutoff_at
++  const firstAt = Date.parse(firstCutoff)
++  const withinTrajectory = at => Number.isFinite(at)
++    && at >= origin && at <= origin + nominalHours * hourMs && (at - origin) % hourMs === 0
++  if (summary?.predictive_qualification !== 'not_established'
++    || !Number.isFinite(minimum) || minimum < 0 || minimum > 100 || !withinTrajectory(minimumAt)
++    || (minimum <= floor
++      ? !withinTrajectory(firstAt) || firstAt > minimumAt
++      : firstCutoff !== null)) return null
++  return {
++    minimumLabel: `${nominalHours} h nominal minimum SoC ${minimum.toFixed(1)}% · ${timeLabel.format(minimumAt)}`,
++    firstCutoffLabel: firstCutoff === null ? null : `First nominal SoC at or below ${floor}% · ${timeLabel.format(firstAt)}`,
++  }
++}
+ 
+ export function createMultidayCutoffReader({ directory = resolve(homedir(), '.local/state/household-intel/calibrated-energy'), read = readObservation, now = Date.now } = {}) {
+   let cached = null
+@@ -65,8 +91,11 @@
+       || cutoff.discharge_floor_soc_pct !== receipt.inputs.cutoff_soc_pct || cutoff.discharge_floor_soc_pct !== candidate.cutoff_soc_pct
+       || !values || Object.keys(values).sort().join(',') !== '24,48,72'
+       || !horizons.every((hour, i) => Number.isFinite(values[hour]) && values[hour] >= (i ? values[horizons[i - 1]] : 0))) return null
++    const nominal = nominalRiskLabels(candidate, cutoff.discharge_floor_soc_pct)
++    if (!nominal) return null
+     const view = {
+       schema: estimateSchema,
++      nominal,
+       title: 'Conditional unmet demand at inverter input',
+       basis: `The model uses a ${cutoff.discharge_floor_soc_pct}% discharge floor and forecast array potential. Scenario accuracy is unverified.`,
+       horizons: horizons.map(hour => {
+--- a/src/server/presentation/storageForecast.js
++++ b/src/server/presentation/storageForecast.js
+@@ -20,7 +20,8 @@
+     lowLabel: target ? `Predicted low SoC ${target[1].toFixed(1)}% · ${time} · dashed` : 'Predicted low SoC unavailable',
+     lowTitle: target ? `${forecast.basis}. Lowest upcoming SoC in the next ${forecast.horizonHours ?? 24}-hour forecast. Provisional estimate; dashed line shows the forecast.` : null,
+     ...(sharedStateEnabled ? { cutoffEstimate: currentCutoff ? {
+-      title: currentCutoff.title, basis: currentCutoff.basis, horizons: currentCutoff.horizons,
++      title: currentCutoff.title, basis: currentCutoff.basis, nominal: currentCutoff.nominal,
++      horizons: currentCutoff.horizons,
+     } : { title: 'Cutoff-aware unmet demand unavailable' } } : {}),
+   }
+   if (Buffer.byteLength(JSON.stringify(data)) > 16384) throw Error('Storage presentation exceeds bound')
+--- a/src/screens/Energy.svelte
++++ b/src/screens/Energy.svelte
+@@ -51,15 +51,23 @@
+         {#if SHARED_STATE_ENABLED}<EnergyOutlook presentation={$thermalPresentation.snapshot?.data?.energyOutlook}/>{/if}
+         {#if preparedStorage?.cutoffEstimate}
+           {#if preparedStorage.cutoffEstimate.horizons}
+-            <details class="cutoff-estimate">
+-              <summary>{preparedStorage.cutoffEstimate.title}</summary>
+-              <p>{preparedStorage.cutoffEstimate.basis}</p>
+-              <ul>
+-                {#each preparedStorage.cutoffEstimate.horizons as horizon (horizon.hours)}
+-                  <li>{horizon.label}</li>
+-                {/each}
+-              </ul>
+-            </details>
++            <div class="cutoff-estimate">
++              {#if preparedStorage.cutoffEstimate.nominal?.firstCutoffLabel}
++                <p>{preparedStorage.cutoffEstimate.nominal.firstCutoffLabel}</p>
++              {/if}
++              {#if preparedStorage.cutoffEstimate.nominal?.minimumLabel}
++                <p>{preparedStorage.cutoffEstimate.nominal.minimumLabel}</p>
++              {/if}
++              <details>
++                <summary>{preparedStorage.cutoffEstimate.title}</summary>
++                <p>{preparedStorage.cutoffEstimate.basis}</p>
++                <ul>
++                  {#each preparedStorage.cutoffEstimate.horizons as horizon (horizon.hours)}
++                    <li>{horizon.label}</li>
++                  {/each}
++                </ul>
++              </details>
++            </div>
+           {:else}
+             <p class="cutoff-estimate">{preparedStorage.cutoffEstimate.title}</p>
+           {/if}
+--- a/tests/server-multiday-cutoff-presentation.test.mjs
++++ b/tests/server-multiday-cutoff-presentation.test.mjs
+@@ -41,6 +41,11 @@
+       promotion_allowed: false, near_term_parity_verified: true, bundle_id: forecast.bundle_id,
+       forecast_input_snapshot_id: forecast.input_snapshot_id, origin: forecast.origin,
+       valid_until: candidateValidUntil, cutoff_soc_pct: 10,
++      horizons: { 72: {
++        minimum_soc_pct: 8.7, minimum_at: '2026-11-01T04:00:00Z',
++        first_cutoff_at: '2026-11-01T02:00:00Z', final_soc_pct: 98,
++        predictive_qualification: 'not_established',
++      } },
+       cutoff_unmet_demand: {
+         schema: 'earthship-cutoff-unmet-demand/v1', physical_scope: 'inverter_dc_input', unit: 'kWh',
+         predictive_qualification: 'not_established', discharge_floor_soc_pct: 10,
+@@ -74,25 +79,41 @@
+   let clock = nowMs
+   const read = createMultidayCutoffReader({ directory, now: () => clock })
+   const view = await read(core)
++  assert.match(view.nominal.minimumLabel, /^72 h nominal minimum SoC 8\.7% · Sat,? 10:00 PM MDT$/)
++  assert.match(view.nominal.firstCutoffLabel, /^First nominal SoC at or below 10% · Sat,? 8:00 PM MDT$/)
+   assert.deepEqual(view.horizons.map(row => row.label), ['24 h · <0.01 kWh', '48 h · 1.00 kWh', '72 h · 2.50 kWh'])
+   const result = prepareStorageForecast(core, { sharedStateEnabled: true, cutoff: view, nowMs: clock })
+   assert.equal(result.nextEvaluationAt, Date.parse(candidateValidUntil))
+   assert.equal(result.data.forecast.points.length, 73)
+   assert.equal(result.provenance.cutoffEstimate.bundleId, core.forecast.bundle_id)
+   assert.equal(result.data.cutoffEstimate.horizons.length, 3)
++  assert.deepEqual(result.data.cutoffEstimate.nominal, view.nominal)
+   assert.ok(Buffer.byteLength(JSON.stringify(result.data.cutoffEstimate)) < 640)
+   clock = Date.parse(candidateValidUntil)
+   assert.equal(await read(core), null)
+   const expired = prepareStorageForecast(core, { sharedStateEnabled: true, cutoff: view, nowMs: clock })
+   assert.equal(expired.data.cutoffEstimate.title, 'Cutoff-aware unmet demand unavailable')
+   assert.deepEqual(expired.data.forecast, result.data.forecast)
++  assert.equal(expired.data.cutoffEstimate.nominal, undefined)
+ })
+ 
+-test('wrong origin, mismatched original input and regressing cumulative demand are withheld', async t => {
++test('a 72-hour minimum above the floor does not create a crossing', async t => {
++  const { directory, core } = await createOffer(t, original => {
++    Object.assign(original.candidate.horizons[72], { minimum_soc_pct: 29, first_cutoff_at: null })
++  })
++  const view = await createMultidayCutoffReader({ directory, now: () => nowMs })(core)
++  assert.match(view.nominal.minimumLabel, /72 h nominal minimum SoC 29.0%/)
++  assert.equal(view.nominal.firstCutoffLabel, null)
++})
++
++test('wrong origin, mismatched original input or invalid horizon summaries are withheld', async t => {
+   for (const change of [
+     (original, checkpoint) => { checkpoint.shared_state.multiday_candidate.origin = '2026-10-31T11:00:00Z' },
+     original => { original.candidate.forecast_input_snapshot_id = 'd'.repeat(64) },
+     original => { original.candidate.cutoff_unmet_demand.cumulative_modeled_unserved_dc_kwh[72] = 0 },
++    original => { original.candidate.horizons[72].first_cutoff_at = null },
++    original => { original.candidate.horizons[72].first_cutoff_at = '2026-11-01T05:00:00Z' },
++    original => { original.candidate.horizons[72].minimum_at = '2026-11-03T13:00:00Z' },
+   ]) {
+     const { directory, core } = await createOffer(t, change)
+     assert.equal(await createMultidayCutoffReader({ directory, now: () => nowMs })(core), null)
+--- a/tests/ui/EnergyPreparedForecast.test.js
++++ b/tests/ui/EnergyPreparedForecast.test.js
+@@ -53,6 +53,10 @@
+   storage.set({ snapshot: { data: { lowLabel, cutoffEstimate: {
+     title: 'Conditional unmet demand at inverter input',
+     basis: 'The model uses a 10% discharge floor.',
++    nominal: {
++      minimumLabel: '72 h nominal minimum SoC 8.7%',
++      firstCutoffLabel: 'First nominal SoC at or below 10%',
++    },
+     horizons: [
+       { hours: 24, label: '24 h · <0.01 kWh' },
+       { hours: 48, label: '48 h · 1.00 kWh' },
+@@ -61,7 +65,12 @@
+   } } } });
+   const { container } = render(Energy);
+   expect(container.querySelector('.hero-trough').textContent).toBe(lowLabel);
+-  expect(container.querySelector('.cutoff-estimate summary').textContent).toBe('Conditional unmet demand at inverter input');
++  const summary = container.querySelector('.cutoff-estimate summary');
++  expect(summary.textContent).toBe('Conditional unmet demand at inverter input');
++  const crossing = screen.getByText('First nominal SoC at or below 10%');
++  const minimum = screen.getByText('72 h nominal minimum SoC 8.7%');
++  expect(crossing.compareDocumentPosition(minimum) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
++  expect(minimum.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+   expect([...container.querySelectorAll('.cutoff-estimate li')].map(element => element.textContent))
+     .toEqual(['24 h · <0.01 kWh', '48 h · 1.00 kWh', '72 h · 2.50 kWh']);
+   storage.set({ snapshot: { data: { lowLabel, cutoffEstimate: { title: 'Cutoff-aware unmet demand unavailable' } } } });
+@@ -69,4 +78,5 @@
+   expect(container.querySelector('.hero-trough').textContent).toBe(lowLabel);
+   expect(screen.getByText('Cutoff-aware unmet demand unavailable')).toBeTruthy();
+   expect(screen.queryByText('72 h · 2.50 kWh')).toBeNull();
++  expect(screen.queryByText('First nominal SoC at or below 10%')).toBeNull();
+ });
