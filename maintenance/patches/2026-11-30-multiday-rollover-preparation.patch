@@ -1,0 +1,232 @@
+--- a/openhab/scripts/household/multiday_schedule.py
++++ b/openhab/scripts/household/multiday_schedule.py
+@@ -61,20 +61,42 @@
+     return None
+
+
+-def _due_origins(owner,origins,now,guard,receipt_selection=None):
+-    # Derive clocks and pending sources again from immutable originals, never
+-    # cached index timestamps or derived score values.
+-    for key,ref in origins.items():
+-        guard();marker,_,origin,previous=_original(owner,ref,guard,receipt_selection)
+-        if key!=marker['retention_id']:raise ValueError('candidate schedule identity differs')
+-        if previous is not None and clock(previous['score']['inputs']['assessed_at'])>now:raise ValueError('future candidate outcome clock refused')
+-        hours={} if previous is None else previous['score']['inputs']['hour_sources'];endpoints={} if previous is None else previous['score']['inputs']['endpoint_sources']
+-        for h in HORIZONS:
+-            target=origin+timedelta(hours=h);need_hour=clock(marker['available_at'])<=target-timedelta(hours=1) and str(h) not in hours;need_endpoint=str(h) not in endpoints
+-            if not (need_hour or need_endpoint):continue
+-            if now>=target+timedelta(minutes=5):
+-                yield target,key,h,previous,need_hour,need_endpoint
+-            break
++def _read_scheduled_origin(owner, key, ref, now, guard, receipt_selection=None):
++    guard()
++    marker, _, origin, previous = _original(owner, ref, guard, receipt_selection)
++    if key != marker['retention_id']:
++        raise ValueError('candidate schedule identity differs')
++    if previous is not None and clock(previous['score']['inputs']['assessed_at']) > now:
++        raise ValueError('future candidate outcome clock refused')
++    return marker, origin, previous
++
++
++def _next_outcome_requirement(marker, origin, previous):
++    # Determine pending sources from immutable packets and the actual issue
++    # availability. Derived outcome statuses never prove packet coverage.
++    if previous is None:
++        hours, endpoints = {}, {}
++    else:
++        inputs = previous['score']['inputs']
++        hours, endpoints = inputs['hour_sources'], inputs['endpoint_sources']
++    available_at = clock(marker['available_at'])
++    for horizon in HORIZONS:
++        target = origin + timedelta(hours=horizon)
++        need_hour = available_at <= target - timedelta(hours=1) and str(horizon) not in hours
++        need_endpoint = str(horizon) not in endpoints
++        if need_hour or need_endpoint:
++            return target, horizon, need_hour, need_endpoint
++    return None
++
++
++def _due_origins(owner, origins, now, guard, receipt_selection=None):
++    for key, ref in origins.items():
++        marker, origin, previous = _read_scheduled_origin(owner, key, ref, now, guard, receipt_selection)
++        pending = _next_outcome_requirement(marker, origin, previous)
++        if pending is not None:
++            target, horizon, need_hour, need_endpoint = pending
++            if now >= target + timedelta(minutes=5):
++                yield target, key, horizon, previous, need_hour, need_endpoint
+
+
+ def _parse_index(raw):
+--- /dev/null
++++ b/openhab/scripts/household/multiday_schedule_rollover.py
+@@ -0,0 +1,79 @@
++"""Prepare a bounded, original-bound rollover batch from a scheduler checkpoint."""
++from datetime import timedelta
++from hashlib import sha256
++from pathlib import Path
++
++from household_observation import _private_file
++
++from .codec import canonical, identity
++from .multiday_schedule import (
++    HORIZONS,
++    INDEX_NAME,
++    MAX_INDEX_BYTES,
++    _next_outcome_requirement,
++    _parse_index,
++    _read_scheduled_origin,
++)
++from .state_fields import clock
++
++SCHEMA = 'earthship-multiday-schedule-rollover-plan/v1'
++MAX_BATCH = 64
++
++
++def prepare_rollover(*, owner_store, index_sha256, assessed_at, max_origins,
++                     receipt_selection=None, guard=lambda: None):
++    """Select oldest completed originals and bind them to the exact index."""
++    if type(max_origins) is not int or not 1 <= max_origins <= MAX_BATCH:
++        raise ValueError('bounded completed-origin batch required')
++    owner = Path(owner_store)
++    if not owner.is_absolute() or owner.resolve() != owner:
++        raise ValueError('resolved original candidate owner required')
++    now = clock(assessed_at)
++    index_path = owner / 'outcomes' / INDEX_NAME
++    guard()
++    snapshot = _private_file(index_path, MAX_INDEX_BYTES)
++    raw, _ = snapshot
++    if sha256(raw).hexdigest() != index_sha256:
++        raise ValueError('pinned original candidate index required')
++    index = _parse_index(raw)
++    if canonical(index) != raw:
++        raise ValueError('canonical original candidate index required')
++
++    completed = []
++    for key, ref in index['origins'].items():
++        marker, origin, previous = _read_scheduled_origin(owner, key, ref, now, guard, receipt_selection)
++        last_assessed = None if previous is None else clock(previous['score']['inputs']['assessed_at'])
++        mature_at = origin + timedelta(hours=HORIZONS[-1], minutes=5)
++        if (last_assessed is None or last_assessed < mature_at
++                or _next_outcome_requirement(marker, origin, previous) is not None):
++            continue
++        completed.append((origin, key, dict(
++            origin=origin.isoformat(), available_at=marker['available_at'],
++            final_assessed_at=last_assessed.isoformat(), report_id=previous['report_id'],
++            reference=ref,
++        )))
++
++    batch = sorted(completed)[:max_origins]
++    if receipt_selection is not None:
++        receipt_selection.verify()
++    guard()
++    if _private_file(index_path, MAX_INDEX_BYTES) != snapshot:
++        raise ValueError('candidate index changed during rollover preparation')
++    plan = dict(schema=SCHEMA, owner_store=str(owner), assessed_at=now.isoformat(),
++                index_sha256=index_sha256, cursor=index['cursor'], active_origins=len(index['origins']),
++                receipt_selection_id=None if receipt_selection is None else receipt_selection.id,
++                completed_origins=len(completed), max_origins=max_origins,
++                origins=[dict(retention_id=key, **row) for _, key, row in batch])
++    plan['plan_id'] = identity(plan)
++    if len(canonical(plan)) > MAX_INDEX_BYTES:
++        raise ValueError('bounded completed-origin plan required')
++    return plan
++
++
++def verify_rollover(plan, *, receipt_selection=None, guard=lambda: None):
++    """Refuse a stale or edited plan before any later activation."""
++    repeated = prepare_rollover(owner_store=plan['owner_store'], index_sha256=plan['index_sha256'],
++                                assessed_at=plan['assessed_at'], max_origins=plan['max_origins'],
++                                receipt_selection=receipt_selection, guard=guard)
++    if canonical(repeated) != canonical(plan):
++        raise ValueError('original completed-origin rollover plan differs')
+--- a/openhab/scripts/test_household_multiday_schedule.py
++++ b/openhab/scripts/test_household_multiday_schedule.py
+@@ -429,6 +429,88 @@
+     assert calls == [('soc', 1), ('hour', 6), ('soc', 6)]
+
+
++def test_rollover_plan_selects_only_oldest_completed_originals(tmp_path, monkeypatch):
++    from household import multiday_schedule as schedule
++    from household.multiday_schedule_rollover import prepare_rollover, verify_rollover
++
++    now = clock('2026-11-05T15:00:00Z')
++    origins = {}
++    source = {}
++    for index, (days_ago, state) in enumerate(
++            [(4, 'complete'), (6, 'complete'), (7, 'missing-hour'), (5, 'early-final'),
++             (8, 'no-report'), (6, 'complete')]):
++        origin = now - timedelta(days=days_ago)
++        key = f'{index + 1:064x}'
++        marker = dict(retention_id=key, available_at=(origin + timedelta(seconds=1)).isoformat())
++        mature = origin + timedelta(hours=72, minutes=5)
++        hours = {str(h): {} for h in schedule.HORIZONS if h != 1}
++        endpoints = {str(h): {} for h in schedule.HORIZONS}
++        if state == 'missing-hour':
++            hours.pop('48')
++        assessed = mature - timedelta(seconds=1) if state == 'early-final' else mature
++        previous = dict(report_id=f'{index + 10:064x}', score=dict(inputs=dict(
++            assessed_at=assessed.isoformat(), hour_sources=hours, endpoint_sources=endpoints)))
++        source[key] = (marker, origin, None if state == 'no-report' else previous)
++        origins[key] = dict(marker_sha256=key)
++
++    def original(owner, ref, guard, receipt_selection):
++        assert owner == tmp_path
++        marker, origin, previous = source[ref['marker_sha256']]
++        return marker, None, origin, previous
++
++    monkeypatch.setattr(schedule, '_original', original)
++    folder = tmp_path / 'outcomes'
++    folder.mkdir(mode=0o700)
++    path = folder / schedule.INDEX_NAME
++    index = dict(schema=schedule.SCHEMA, cursor='a' * 64 + '.multiday-retention-v2.json', origins=origins)
++    original_bytes = canonical(index)
++    path.write_bytes(original_bytes)
++    path.chmod(0o600)
++    options = dict(owner_store=tmp_path, index_sha256=sha256(original_bytes).hexdigest(),
++                   assessed_at=now.isoformat(), max_origins=2)
++    plan = prepare_rollover(**options)
++    assert plan['active_origins'] == 6 and plan['completed_origins'] == 3
++    assert plan['cursor'] == index['cursor']
++    selected = list(origins)[1], list(origins)[5]
++    assert [row['retention_id'] for row in plan['origins']] == list(selected)
++    assert [row['reference'] for row in plan['origins']] == [origins[key] for key in selected]
++    assert plan['plan_id'] == identity({key: value for key, value in plan.items() if key != 'plan_id'})
++    assert path.read_bytes() == original_bytes
++    verify_rollover(plan)
++    plan['origins'].reverse()
++    with pytest.raises(ValueError, match='rollover plan differs'):
++        verify_rollover(plan)
++    with pytest.raises(ValueError, match='bounded completed-origin batch'):
++        prepare_rollover(**{**options, 'max_origins': 65})
++
++
++def test_rollover_plan_refuses_concurrent_checkpoint_replacement(scheduled, monkeypatch):
++    from household import multiday_schedule_rollover as rollover
++
++    args, data, _ = scheduled
++    run(**args)
++    owner = args['owner_store']
++    path = owner / 'outcomes/multiday-index.json'
++    before = path.read_bytes()
++    assessed = data['assessed_at'].isoformat()
++    options = dict(owner_store=owner, index_sha256=sha256(before).hexdigest(),
++                   assessed_at=assessed, max_origins=64)
++    plan = rollover.prepare_rollover(**options)
++    assert plan['active_origins'] == 1 and plan['origins'] == []
++    read = rollover._read_scheduled_origin
++
++    def replace(*args, **kwargs):
++        result = read(*args, **kwargs)
++        checkpoint = loads(before)
++        checkpoint['cursor'] = None
++        path.write_bytes(canonical(checkpoint))
++        return result
++
++    monkeypatch.setattr(rollover, '_read_scheduled_origin', replace)
++    with pytest.raises(ValueError, match='index changed during rollover preparation'):
++        rollover.prepare_rollover(**options)
++
++
+ @pytest.mark.parametrize('offer_kind',['valid','forged','legacy'])
+ def test_writer_offer_preserves_the_archive_scan_and_original_identity(tmp_path,monkeypatch,offer_kind):
+     from household.multiday_schedule import discover
