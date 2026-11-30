@@ -1,0 +1,65 @@
+--- a/src/screens/Energy.svelte
++++ b/src/screens/Energy.svelte
+@@ -4,6 +4,7 @@
+   const dailyPresentation = presentationScope('forecast-daily');
+   const storagePresentation = presentationScope('storage-forecast');
+   const preparedStorage = $derived($storagePresentation.snapshot?.data ?? null);
++  let cutoffDetailsOpen = $state(false);
+   const preparedEnergy = $derived($energyPresentation.snapshot?.data ?? null);
+   import {SHARED_STATE_ENABLED} from '../lib/household/stateModeFlag.js';
+   import EnergyOutlook from '../lib/ui/EnergyOutlook.svelte';
+@@ -58,7 +59,7 @@
+               {#if preparedStorage.cutoffEstimate.nominal?.minimumLabel}
+                 <p>{preparedStorage.cutoffEstimate.nominal.minimumLabel}</p>
+               {/if}
+-              <details>
++              <details bind:open={cutoffDetailsOpen}>
+                 <summary>{preparedStorage.cutoffEstimate.title}</summary>
+                 <p>{preparedStorage.cutoffEstimate.basis}</p>
+                 <ul>
+--- a/tests/ui/EnergyPreparedForecast.test.js
++++ b/tests/ui/EnergyPreparedForecast.test.js
+@@ -1,5 +1,5 @@
+ // @vitest-environment jsdom
+-import { cleanup, render, screen } from '@testing-library/svelte';
++import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+ import { tick } from 'svelte';
+ import { afterEach, expect, it, vi } from 'vitest';
+ vi.mock('svelte', async () => import('../../node_modules/svelte/src/index-client.js'));
+@@ -80,3 +80,36 @@
+   expect(screen.queryByText('72 h · 2.50 kWh')).toBeNull();
+   expect(screen.queryByText('First nominal SoC at or below 10%')).toBeNull();
+ });
++
++
++it('keeps the user’s disclosure choice through unavailable and replacement forecasts', async () => {
++  vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }));
++  const show = label => storage.set({ snapshot: { data: { cutoffEstimate: {
++    title: 'Conditional unmet demand at inverter input',
++    horizons: [{ hours: 24, label }],
++  } } } });
++  show('24 h · 0.10 kWh');
++  const { container } = render(Energy);
++  const detail = () => container.querySelector('.cutoff-estimate details');
++  expect(detail().open).toBe(false);
++
++  detail().open = true;
++  await fireEvent(detail(), new Event('toggle'));
++  storage.set({ snapshot: null });
++  await tick();
++  expect(screen.queryByText('24 h · 0.10 kWh')).toBeNull();
++  expect(detail()).toBeNull();
++
++  show('24 h · 0.20 kWh');
++  await tick();
++  expect(detail().open).toBe(true);
++  expect(screen.getByText('24 h · 0.20 kWh')).toBeTruthy();
++  detail().open = false;
++  await fireEvent(detail(), new Event('toggle'));
++  storage.set({ snapshot: null });
++  await tick();
++
++  show('24 h · 0.30 kWh');
++  await tick();
++  expect(detail().open).toBe(false);
++});
