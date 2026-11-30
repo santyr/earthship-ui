@@ -1,0 +1,415 @@
+--- a/openhab/scripts/household/multiday_schedule.py
++++ b/openhab/scripts/household/multiday_schedule.py
+@@ -19,6 +19,8 @@
+ from household_ac_load_store import _immutable
+
+ SCHEMA='earthship-multiday-outcome-schedule/v1'
++ARCHIVED_SCHEMA = 'earthship-multiday-outcome-schedule/v2'
++ARCHIVE_PAGE_SCHEMA = 'earthship-multiday-schedule-archive-page/v1'
+ INDEX_NAME = 'multiday-index.json'
+ MAX_INDEX_BYTES = 1 << 20
+ MAX_ORIGINS = 512
+@@ -101,13 +103,53 @@
+
+ def _parse_index(raw):
+     index = loads(raw)
+-    if (not isinstance(index, dict) or set(index) != {'schema', 'cursor', 'origins'}
+-            or index['schema'] != SCHEMA or not isinstance(index['origins'], dict)
++    schema = index.get('schema')
++    fields = {'schema', 'cursor', 'origins'}
++    if schema == ARCHIVED_SCHEMA:
++        fields.add('archive')
++    if (schema not in (SCHEMA, ARCHIVED_SCHEMA) or set(index) != fields
++            or not isinstance(index['origins'], dict)
+             or len(index['origins']) > MAX_ORIGINS
+             or (index['cursor'] is not None and
+                 (not isinstance(index['cursor'], str) or not MARKER.fullmatch(index['cursor'])))):
+         raise ValueError('bounded original candidate schedule required')
++    archive = index.get('archive', {})
++    if (not isinstance(archive, dict) or len(archive) > 256
++            or any(not re.fullmatch(r'[a-f0-9]{2}', shard) or not isinstance(pin, str)
++                   or not DIGEST.fullmatch(pin) for shard, pin in archive.items())):
++        raise ValueError('bounded candidate archive shard selection required')
+     return index
++
++
++def _archive_page_path(owner, pin):
++    if not isinstance(pin, str) or not DIGEST.fullmatch(pin):
++        raise ValueError('literal candidate archive page pin required')
++    return owner / 'outcomes' / (pin + '.multiday-schedule-archive-v1.json')
++
++
++def _read_archive_page(owner, shard, pin):
++    path = _archive_page_path(owner, pin)
++    raw, _ = _private_file(path, MAX_INDEX_BYTES)
++    page = loads(raw)
++    if (sha256(raw).hexdigest() != pin or canonical(page) != raw
++            or set(page) != {'schema', 'shard', 'entries'} or page['schema'] != ARCHIVE_PAGE_SCHEMA
++            or page['shard'] != shard or not isinstance(page['entries'], dict)
++            or not 1 <= len(page['entries']) <= MAX_ORIGINS):
++        raise ValueError('original candidate archive page differs')
++    for name, row in page['entries'].items():
++        if (not MARKER.fullmatch(name) or name[:2] != shard or not isinstance(row, dict)
++                or set(row) != {'retention_id', 'report_id', 'reference'}
++                or any(not isinstance(row[k], str) or not DIGEST.fullmatch(row[k])
++                       for k in ('retention_id', 'report_id'))):
++            raise ValueError('closed archived candidate entry required')
++        ref = row['reference']
++        if (not isinstance(ref, dict) or set(ref) != {'marker_path', 'marker_sha256', 'report_path', 'report_sha256'}
++                or any(not isinstance(ref[k], str) or not DIGEST.fullmatch(ref[k])
++                       for k in ('marker_sha256', 'report_sha256'))
++                or ref['marker_path'] != str(owner / 'forecasts' / name)
++                or ref['report_path'] != str(owner / 'outcomes' / (ref['report_sha256'] + SUFFIX))):
++            raise ValueError('literal archived candidate reference required')
++    return path, page['entries']
+
+
+ def _load_index(path):
+@@ -167,6 +209,15 @@
+                                  for key in ('receipt_id','candidate_id','retention_id','available_at')):
+         return False
+     key=marker['retention_id']
++    archived_pin = index.get('archive', {}).get(name[:2])
++    if archived_pin is not None:
++        _, entries = _read_archive_page(owner, name[:2], archived_pin)
++        entry = entries.get(name)
++        if entry is not None:
++            if (entry['retention_id'] != key or key in index['origins']
++                    or entry['reference']['marker_sha256'] != sha256(raw).hexdigest()):
++                raise ValueError('original archived candidate membership differs')
++            return True
+     if key in index['origins']:
+         return True
+     receipt_path=Path(marker['receipt_path'])
+@@ -324,9 +375,18 @@
+     guard();return path
+
+
++def _sync_index_directory(path):
++    directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
++    try:
++        os.fsync(directory_fd)
++    finally:
++        os.close(directory_fd)
++
++
+ def _save_index(path,index,*,reserve,guard):
+     raw=canonical(index)
+     if len(raw)>MAX_INDEX_BYTES:raise ValueError('bounded candidate index required')
+     guard();reserve(len(raw)+16384);save(path,index)
++    _sync_index_directory(path)
+     if _private_file(path,MAX_INDEX_BYTES)[0]!=raw:raise ValueError('candidate index readback differs')
+     guard()
+--- a/openhab/scripts/household/multiday_schedule_rollover.py
++++ b/openhab/scripts/household/multiday_schedule_rollover.py
+@@ -4,15 +4,26 @@
+ from pathlib import Path
+
+ from household_observation import _private_file
++from household_ac_load_store import _immutable
++from weather_learning.worker import collector_lock
+
+ from .codec import canonical, identity
+ from .multiday_schedule import (
++    ARCHIVED_SCHEMA,
++    ARCHIVE_PAGE_SCHEMA,
+     HORIZONS,
+     INDEX_NAME,
++    MARKER,
+     MAX_INDEX_BYTES,
++    MAX_ORIGINS,
++    SCHEMA as ACTIVE_SCHEMA,
++    _archive_page_path,
+     _next_outcome_requirement,
+     _parse_index,
++    _read_archive_page,
+     _read_scheduled_origin,
++    _save_index,
++    _sync_index_directory,
+ )
+ from .state_fields import clock
+
+@@ -77,3 +88,133 @@
+                                 receipt_selection=receipt_selection, guard=guard)
+     if canonical(repeated) != canonical(plan):
+         raise ValueError('original completed-origin rollover plan differs')
++
++
++def _planned_entries(plan):
++    if (plan.get('schema') != SCHEMA
++            or plan.get('plan_id') != identity({key: value for key, value in plan.items() if key != 'plan_id'})
++            or not isinstance(plan.get('origins'), list) or not 1 <= len(plan['origins']) <= MAX_BATCH):
++        raise ValueError('sealed nonempty schedule rollover plan required')
++    owner = Path(plan['owner_store'])
++    if not owner.is_absolute() or owner.resolve() != owner:
++        raise ValueError('resolved original candidate owner required')
++    grouped = {}
++    keys = set()
++    for row in plan['origins']:
++        ref = row['reference']
++        marker_path = Path(ref['marker_path'])
++        name = marker_path.name
++        key = row['retention_id']
++        shard = grouped.setdefault(name[:2], {})
++        if (marker_path.parent != owner / 'forecasts' or not MARKER.fullmatch(name)
++                or name in shard or key in keys):
++            raise ValueError('unique original candidate marker required')
++        keys.add(key)
++        shard[name] = dict(retention_id=key, report_id=row['report_id'], reference=ref)
++    return owner, grouped
++
++
++def _switch_rollover(plan, *, reserve, guard, receipt_selection=None, restoring=False):
++    owner, grouped = _planned_entries(plan)
++    path = owner / 'outcomes' / INDEX_NAME
++    guard()
++    snapshot = _private_file(path, MAX_INDEX_BYTES)
++    predecessor = sha256(snapshot[0]).hexdigest() == plan['index_sha256']
++    selection_id = None if receipt_selection is None else receipt_selection.id
++    if plan['receipt_selection_id'] != selection_id:
++        raise ValueError('original rollover receipt selection differs')
++    if not restoring and predecessor:
++        # Reopen the originals before entering the scoring owner's critical
++        # section. The locked read below must match this same checkpoint.
++        verify_rollover(plan, receipt_selection=receipt_selection, guard=guard)
++    if restoring:
++        seen_at = clock(plan['assessed_at'])
++        for row in plan['origins']:
++            _, _, report = _read_scheduled_origin(owner, row['retention_id'], row['reference'],
++                                                  seen_at, guard, receipt_selection)
++            if report is None or report['report_id'] != row['report_id']:
++                raise ValueError('original rollover return report differs')
++    if receipt_selection is not None:
++        receipt_selection.verify()
++
++    guard()
++    with collector_lock(path.parent / 'worker.lock'):
++        if _private_file(path, MAX_INDEX_BYTES) != snapshot:
++            raise ValueError('candidate index changed before rollover switch')
++        index = _parse_index(snapshot[0])
++        archive = index.get('archive', {})
++        active = index['origins']
++        pages = {}
++        before, after = 0, 0
++        for shard, rows in grouped.items():
++            guard()
++            pin = archive.get(shard)
++            entries = {} if pin is None else _read_archive_page(owner, shard, pin)[1]
++            pages[shard] = entries
++            for name, row in rows.items():
++                key, ref = row['retention_id'], row['reference']
++                if active.get(key) == ref and name not in entries:
++                    before += 1
++                elif key not in active and entries.get(name) == row:
++                    after += 1
++                else:
++                    raise ValueError('active and archived candidate ownership differs')
++
++        count = len(plan['origins'])
++        action = 'restored' if restoring else 'archived'
++        if (restoring and before == count) or (not restoring and after == count):
++            _sync_index_directory(path)
++            return dict(status='already_' + action, origins=count)
++        if (restoring and (after != count or len(active) + count > MAX_ORIGINS)
++                or not restoring and (before != count or not predecessor)):
++            raise ValueError('original rollover selection or active slot capacity changed')
++
++        staged_pages = []
++        for shard, rows in grouped.items():
++            entries = pages[shard]
++            for name, row in rows.items():
++                key = row['retention_id']
++                if restoring:
++                    del entries[name]
++                    active[key] = row['reference']
++                else:
++                    entries[name] = row
++                    del active[key]
++            if not entries:
++                archive.pop(shard, None)
++                continue
++            raw = canonical(dict(schema=ARCHIVE_PAGE_SCHEMA, shard=shard, entries=entries))
++            if len(raw) > MAX_INDEX_BYTES or len(entries) > MAX_ORIGINS:
++                raise ValueError('bounded candidate archive page required')
++            pin = sha256(raw).hexdigest()
++            archive[shard] = pin
++            staged_pages.append((shard, pin, raw))
++
++        successor = dict(schema=ARCHIVED_SCHEMA if archive else ACTIVE_SCHEMA,
++                         cursor=index['cursor'], origins=active)
++        if archive:
++            successor['archive'] = archive
++        wire = canonical(successor)
++        if len(wire) > MAX_INDEX_BYTES:
++            raise ValueError('bounded candidate successor index required')
++        guard()
++        reserve(sum(len(page) for _, _, page in staged_pages) + len(wire) + 16384)
++        for shard, pin, raw in staged_pages:
++            guard()
++            _immutable(_archive_page_path(owner, pin), raw)
++            _read_archive_page(owner, shard, pin)
++        if _private_file(path, MAX_INDEX_BYTES) != snapshot:
++            raise ValueError('candidate index changed during rollover switch')
++        _save_index(path, successor, reserve=reserve, guard=guard)
++        return dict(status=action, origins=count, index_sha256=sha256(wire).hexdigest())
++
++
++def commit_rollover(plan, *, reserve, guard, receipt_selection=None):
++    """Publish archived pages, then atomically select the successor index."""
++    return _switch_rollover(plan, reserve=reserve, guard=guard, receipt_selection=receipt_selection)
++
++
++def restore_rollover(plan, *, reserve, guard, receipt_selection=None):
++    """Restore exactly this batch into the current checkpoint."""
++    return _switch_rollover(plan, reserve=reserve, guard=guard,
++                            receipt_selection=receipt_selection, restoring=True)
+--- a/openhab/scripts/household/state_archive_schedule.py
++++ b/openhab/scripts/household/state_archive_schedule.py
+@@ -2,7 +2,7 @@
+ from pathlib import Path
+ from hashlib import sha256
+ from .codec import canonical,loads,identity
+-from .multiday_schedule import SCHEMA,_original,MARKER
++from .multiday_schedule import INDEX_NAME, MAX_INDEX_BYTES, _original, _parse_index, _read_archive_page
+ from .state_archive_multiday import bind_multiday_candidates,bind_multiday_score,_bind_multiday_score
+ from .state_archive_runtime import RuntimeFiles
+ from .state_archive_catalog import MAX_TOTAL
+@@ -24,28 +24,44 @@
+     """Close exactly the pinned index, not all retained or live consumer roots."""
+     at=clock(now);owner=Path(owner_store)
+     if not owner.is_absolute() or owner.resolve()!=owner:raise ValueError('resolved original candidate owner required')
+-    path=owner/'outcomes/multiday-index.json';files=RuntimeFiles(guard)
+-    node=files.add(path,index_sha256,role='candidate_schedule_control',maximum=1048576,private=True)
+-    raw=_private_file(path,1048576)[0]
++    path=owner/'outcomes'/INDEX_NAME;files=RuntimeFiles(guard)
++    node=files.add(path,index_sha256,role='candidate_schedule_control',maximum=MAX_INDEX_BYTES,private=True)
++    raw=_private_file(path,MAX_INDEX_BYTES)[0]
+     if sha256(raw).hexdigest()!=index_sha256:raise ValueError('original schedule bytes differ')
+-    index=loads(raw)
+-    if (canonical(index)!=raw or set(index)!={'schema','cursor','origins'} or index['schema']!=SCHEMA
+-            or not isinstance(index['origins'],dict) or len(index['origins'])>512
+-            or index['cursor'] is not None and (not isinstance(index['cursor'],str) or not MARKER.fullmatch(index['cursor']))):
++    index=_parse_index(raw)
++    if canonical(index)!=raw:
+         raise ValueError('bounded original candidate schedule required')
+     rows={node['id']:node};children=[];resolved={};total=node['bytes']
+     selection=None
+     if receipt_selection is not None:
+         from .calibrated_pack_custody import bind_selected_candidate_root
+         receipt_selection,selection=_open_receipt_selection(receipt_selection,owner)
+-    for key,ref in index['origins'].items():
++    def references():
++        nonlocal total
++        for key, ref in index['origins'].items():
++            yield key, ref, None
++        for shard, pin in index.get('archive', {}).items():
++            guard()
++            page, entries = _read_archive_page(owner, shard, pin)
++            page_node = files.add(page,pin,role='candidate_schedule_archived_page',maximum=MAX_INDEX_BYTES,private=True)
++            rows[page_node['id']] = page_node
++            total += page_node['bytes']
++            children.append(page_node['id'])
++            for row in entries.values():
++                yield row['retention_id'], row['reference'], row['report_id']
++
++    for key,ref,archived_report in references():
+         guard()
++        if key in resolved:
++            raise ValueError('duplicate active or archived candidate schedule root')
+         if selection is None:
+             marker,_,_,previous=_original(owner,ref,guard)
+         else:
+             marker,_,_,previous=_original(owner,ref,guard,selection)
+         if key!=marker['retention_id']:raise ValueError('original schedule retention identity differs')
+         if previous is not None and clock(previous['score']['inputs']['assessed_at'])>at:raise ValueError('future candidate outcome refused')
++        if archived_report is not None and (previous is None or previous['report_id'] != archived_report):
++            raise ValueError('original archived candidate score differs')
+         original_ref=dict(path=ref['marker_path'],bytes_sha256=ref['marker_sha256'])
+         packed=None if selection is None else bind_selected_candidate_root(selection=selection,marker=original_ref,guard=guard)
+         if previous is None:
+--- a/openhab/scripts/test_household_multiday_schedule.py
++++ b/openhab/scripts/test_household_multiday_schedule.py
+@@ -511,6 +511,83 @@
+         rollover.prepare_rollover(**options)
+
+
++def test_rollover_commit_retry_protected_roots_discovery_and_return(scheduled, monkeypatch):
++    from household import multiday_schedule as schedule
++    from household import multiday_schedule_rollover as rollover
++    from household.state_archive_schedule import bind_candidate_schedule, protected_schedule_plan
++
++    args, data, calls = scheduled
++    # Restrict the fixture's scheduled acquisitions. The retained numerical
++    # reports still use the original runtime and full forecast product.
++    monkeypatch.setattr(schedule, 'HORIZONS', (1, 6))
++    monkeypatch.setattr(rollover, 'HORIZONS', (1, 6))
++    owner = args['owner_store']
++    first = run(**args)
++    final = run(**args)
++    assert first['retention_id'] == final['retention_id']
++    after_score = list(calls)
++    path = owner / 'outcomes' / schedule.INDEX_NAME
++    before = path.read_bytes()
++    now = data['assessed_at'].isoformat()
++    plan = rollover.prepare_rollover(owner_store=owner, index_sha256=sha256(before).hexdigest(),
++                                     assessed_at=now, max_origins=64)
++    assert [row['report_id'] for row in plan['origins']] == [final['report_id']]
++    options = dict(reserve=lambda _: None, guard=lambda: None)
++    with monkeypatch.context() as interrupted:
++        def fail(*args, **kwargs):
++            raise TimeoutError('fixture interruption before index switch')
++        interrupted.setattr(rollover, '_save_index', fail)
++        with pytest.raises(TimeoutError, match='interruption'):
++            rollover.commit_rollover(plan, **options)
++    assert path.read_bytes() == before
++    pages = set(path.parent.glob('*.multiday-schedule-archive-v1.json'))
++    assert len(pages) == 1
++
++    with monkeypatch.context() as interrupted:
++        def fail_after_rename(path):
++            raise OSError('fixture interruption before directory sync')
++        interrupted.setattr(schedule, '_sync_index_directory', fail_after_rename)
++        with pytest.raises(OSError, match='directory sync'):
++            rollover.commit_rollover(plan, **options)
++    assert rollover.commit_rollover(plan, **options)['status'] == 'already_archived'
++    assert set(path.parent.glob('*.multiday-schedule-archive-v1.json')) == pages
++    selected = loads(path.read_bytes())
++    assert selected['schema'] == schedule.ARCHIVED_SCHEMA and selected['origins'] == {}
++    readback = bind_candidate_schedule(owner_store=owner, index_sha256=sha256(path.read_bytes()).hexdigest(), now=now)
++    assert readback['resolved'][final['retention_id']]['report_id'] == final['report_id']
++    assert any('candidate_schedule_archived_page' in row['roles'] for row in readback['objects'])
++    assert protected_schedule_plan(readback, now=now)['collection_candidates'] == []
++
++    page, = pages
++    original_page = page.read_bytes()
++    page.write_bytes(original_page + b' ')
++    with pytest.raises(ValueError, match='archive page differs'):
++        schedule.discover(owner_store=owner, **options)
++    page.write_bytes(original_page)
++
++    assert schedule.discover(owner_store=owner, **options)['enrolled_origins'] == 0
++    assert loads(path.read_bytes())['origins'] == {} and calls == after_score
++    later = loads(path.read_bytes())
++    later['cursor'] = None
++    later_key = 'e' * 64
++    later_reference = dict(fixture='later independent enrollment')
++    later['origins'][later_key] = later_reference
++    later_bytes = canonical(later)
++    path.write_bytes(later_bytes)
++    with monkeypatch.context() as constrained:
++        constrained.setattr(rollover, 'MAX_ORIGINS', 1)
++        with pytest.raises(ValueError, match='active slot capacity changed'):
++            rollover.restore_rollover(plan, **options)
++    assert path.read_bytes() == later_bytes
++    assert rollover.restore_rollover(plan, **options)['status'] == 'restored'
++    assert rollover.restore_rollover(plan, **options)['status'] == 'already_restored'
++    returned = loads(path.read_bytes())
++    assert returned['schema'] == schedule.SCHEMA and returned['cursor'] is None
++    assert returned['origins'][later_key] == later_reference
++    assert returned['origins'][final['retention_id']] == loads(before)['origins'][final['retention_id']]
++    assert set(path.parent.glob('*.multiday-schedule-archive-v1.json')) == pages
++
++
+ @pytest.mark.parametrize('offer_kind',['valid','forged','legacy'])
+ def test_writer_offer_preserves_the_archive_scan_and_original_identity(tmp_path,monkeypatch,offer_kind):
+     from household.multiday_schedule import discover
