@@ -3,6 +3,7 @@
 This command computes private observational geometry only. It cannot fit a
 model, publish telemetry, select a model or issue a household device command.
 """
+from contextlib import ExitStack
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
 import time
@@ -89,14 +90,15 @@ class _SourceGuard:
             raise ValueError('native preparation source directories changed during read')
 
 
-def run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def run(config,libraries,*,stage=None,deployment_sha256=None,
+        clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic,sleep=time.sleep):
     from contextlib import nullcontext
     from household_cycle_resources import publication_native_policy
     with publication_native_policy() if deployment_sha256 is not None else nullcontext():
-        return _run(config,libraries,stage=stage,deployment_sha256=deployment_sha256,clock=clock,monotonic=monotonic)
+        return _run(config,libraries,stage=stage,deployment_sha256=deployment_sha256,clock=clock,monotonic=monotonic,sleep=sleep)
 
 
-def _run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def _run(config,libraries,*,stage,deployment_sha256,clock,monotonic,sleep):
     from native_thermal_live import load_settings,prepare_geometry,_resource_preflight
     from thermal_model.native_operational_io import _next_issue
     from thermal_model.capture_guard import SharedScoreLock
@@ -126,9 +128,28 @@ def _run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datet
         binding=verifier(stage)
         if source!=stage/'sources/openhab/scripts/household_native_geometry_prepare.py':
             raise ValueError('staged native preparer execution required')
-    with SharedScoreLock(settings['shared_lock']) as lock:
+    started=monotonic()
+    deadline=started+75
+    latest_lock_at=issue-timedelta(seconds=120)
+    with ExitStack() as stack:
+        while True:
+            if clock()>latest_lock_at:
+                raise BlockingIOError('original forecast preparation window reserved')
+            try:
+                lock=stack.enter_context(SharedScoreLock(settings['shared_lock']))
+            except BlockingIOError:
+                # Wait only for acquisition. Never wait with the lock held or
+                # retry a failure from inside geometry preparation.
+                remaining=min(started+10-monotonic(),(latest_lock_at-clock()).total_seconds())
+                if remaining<=0:
+                    raise
+                sleep(min(.25,remaining))
+                if monotonic()>=started+10:
+                    raise
+                originals.check()
+            else:
+                break
         pressure=NativeInferenceHeadroom();pressure.preflight()
-        deadline=monotonic()+75
         def guard():
             lock.verify();pressure.check()
             if monotonic()>=deadline or clock()>=issue-timedelta(seconds=35):

@@ -27,7 +27,7 @@ def fixture(tmp_path,monkeypatch):
         def check(self):calls.append('pressure')
     monkeypatch.setattr(pressure,'NativeInferenceHeadroom',Headroom)
     def prepare(actual,*,issue,library_paths,guard):
-        guard();assert actual==settings and issue==now[0].replace(minute=5);assert library_paths=={k:Path(v) for k,v in paths.items()}
+        guard();assert actual==settings and issue==now[0].replace(minute=5,second=15,microsecond=0);assert library_paths=={k:Path(v) for k,v in paths.items()}
         assert Path(settings['shared_lock']).is_file()
         return {'status':'prepared','geometry_series_sha256':'c'*64,'automatic_actuation':False}
     monkeypatch.setattr(native,'prepare_geometry',prepare)
@@ -40,6 +40,70 @@ def test_command_prepares_native_geometry_under_original_lock_and_pressure_guard
     assert result['status']=='prepared' and 'quiet_preflight' in calls and 'pressure' in calls
     from thermal_model.capture_guard import SharedScoreLock
     with SharedScoreLock(s['shared_lock']) as lock:lock.verify()
+
+
+def test_geometry_waits_for_the_existing_lock_without_entering_early(tmp_path,monkeypatch):
+    from thermal_model.capture_guard import SharedScoreLock
+    m,c,l,s,now,ticks,calls=fixture(tmp_path,monkeypatch)
+    held=SharedScoreLock(s['shared_lock'])
+    waits=[]
+    def sleep(seconds):
+        waits.append(seconds)
+        assert 'quiet_preflight' not in calls
+        now[0]+=timedelta(seconds=seconds)
+        ticks[0]+=seconds
+        held.__exit__()
+    with held:
+        result=m.run(c,l,clock=lambda:now[0],monotonic=lambda:ticks[0],sleep=sleep)
+    assert result['status']=='prepared' and waits==[.25]
+    with SharedScoreLock(s['shared_lock']) as lock:
+        lock.verify()
+
+
+@pytest.mark.parametrize('seconds_left,wait_limit',[(120.75,.75),(180,10)])
+def test_geometry_never_waits_past_the_original_window_or_wait_budget(tmp_path,monkeypatch,seconds_left,wait_limit):
+    from thermal_model.capture_guard import SharedScoreLock
+    m,c,l,s,now,ticks,calls=fixture(tmp_path,monkeypatch)
+    issue=now[0].replace(minute=5)
+    now[0]=issue-timedelta(seconds=seconds_left)
+    initial_clock=now[0]
+    def sleep(seconds):
+        now[0]+=timedelta(seconds=seconds)
+        ticks[0]+=seconds
+    with SharedScoreLock(s['shared_lock']):
+        with pytest.raises(BlockingIOError):
+            m.run(c,l,clock=lambda:now[0],monotonic=lambda:ticks[0],sleep=sleep)
+    assert (now[0]-initial_clock).total_seconds()==wait_limit
+    assert 'quiet_preflight' not in calls
+
+
+def test_geometry_lock_wait_counts_against_the_existing_preparation_budget(tmp_path,monkeypatch):
+    import native_thermal_live as native
+    from thermal_model.capture_guard import SharedScoreLock
+    m,c,l,s,now,ticks,_=fixture(tmp_path,monkeypatch)
+    held=SharedScoreLock(s['shared_lock'])
+    def sleep(seconds):
+        ticks[0]+=seconds
+        held.__exit__()
+    def prepare(*args,guard,**kwargs):
+        ticks[0]+=74.875
+        guard()
+        pytest.fail('lock wait extended the preparation budget')
+    monkeypatch.setattr(native,'prepare_geometry',prepare)
+    with held:
+        with pytest.raises(ValueError,match='native preparation lifetime elapsed'):
+            m.run(c,l,clock=lambda:now[0],monotonic=lambda:ticks[0],sleep=sleep)
+
+
+def test_geometry_does_not_retry_inside_preparation(tmp_path,monkeypatch):
+    import native_thermal_live as native
+    m,c,l,s,now,ticks,_=fixture(tmp_path,monkeypatch)
+    def prepare(*args,**kwargs):
+        raise BlockingIOError('geometry already started')
+    monkeypatch.setattr(native,'prepare_geometry',prepare)
+    with pytest.raises(BlockingIOError,match='geometry already started'):
+        m.run(c,l,clock=lambda:now[0],monotonic=lambda:ticks[0],
+              sleep=lambda _:pytest.fail('preparation was retried'))
 
 
 @pytest.mark.parametrize('left',[119,90,20])
