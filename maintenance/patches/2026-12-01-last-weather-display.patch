@@ -1,0 +1,350 @@
+diff --git a/src/server/presentation/forecastProducer.js b/src/server/presentation/forecastProducer.js
+--- a/src/server/presentation/forecastProducer.js
++++ b/src/server/presentation/forecastProducer.js
+@@ -1,19 +1,19 @@
+-// One bounded acquisition/projection for every client. Acquisition failure
+-// withdraws the held success; an acquisition lease cannot renew source clocks.
+-export function createForecastProducer({ reader, snapshots, projectPresentation, additionalScopes = [], companionViews = {}, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
++// One bounded acquisition and projection for every client. Historical weather
++// is display-only and never participates in the current companion projections.
++export function createForecastProducer({ reader, snapshots, projectPresentation, additionalScopes = [], companionViews = {}, lastWeather = null, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
+   if (!Array.isArray(additionalScopes) || additionalScopes.length > 24 || new Set(additionalScopes).size !== additionalScopes.length || additionalScopes.some(scope => !/^forecast-(detail|verification)-[0-9]$/.test(scope))) throw Error('Invalid forecast detail scopes')
+   const companions = Object.entries(companionViews)
+   if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
+   const weatherScopes = ['forecast-daily', 'forecast-hourly', ...additionalScopes]
+   const scopes = [...weatherScopes, ...companions.map(([scope]) => scope)]
+-  let running = false, pending = null, poll = null, stopExpiryRefresh = null, latest = null, generations = {}
++  let running = false, startup = null, pending = null, poll = null, stopExpiryRefresh = null, latest = null, generations = {}
+   const later = (fn, delay) => { const timer = schedule(fn, delay); timer?.unref?.(); return timer }
+   function change(name, value, reason) {
+     return { name, value, reason, generation: generations[name] }
+   }
+   function withdraw(reason) {
+     latest = null
+-    snapshots.publishBatch(scopes.map(scope => change(scope, null, reason)))
++    snapshots.publishBatch(scopes.map(scope => change(scope, lastWeather?.read(scope) ?? null, reason)))
+   }
+   function project(retryOnExpiry = true) {
+     if (!running || !latest) return
+@@ -37,6 +37,12 @@
+       daily = null
+       pendingViews = weatherScopes.map(scope => change(scope, null, 'invalid-presentation'))
+     }
++    const hasWeather = daily?.data?.days?.length > 0 && Date.parse(daily.validUntil) > at
++    if (lastWeather && !hasWeather) pendingViews = pendingViews.map(view => {
++      const value = lastWeather.read(view.name)
++      const reason = Date.parse(value?.provenance.sourceValidUntil) <= at ? 'source-expired' : view.reason
++      return value ? { ...view, value, reason } : view
++    })
+     const dailySnapshot = daily?.data != null && Date.parse(daily.validUntil) > at ? { ...daily, status: 'available' } : null
+     for (const [scope, prepareView] of companions) {
+       try {
+@@ -48,7 +54,8 @@
+     }
+     // A clock boundary can pass while preparing or serializing the group.
+     // Re-evaluate once from the same acquisition at the current server clock.
+-    if (snapshots.publishBatch(pendingViews, { retryOnExpiry }) === null) project(false)
++    if (snapshots.publishBatch(pendingViews, { retryOnExpiry }) === null) return project(false)
++    if (hasWeather) lastWeather?.remember(pendingViews.filter(({ value }) => Date.parse(value?.validUntil) > now()))
+   }
+   function refresh() {
+     if (!running) return Promise.resolve()
+@@ -71,10 +78,16 @@
+   }
+   return {
+     start() {
+-      if (running) return pending ?? Promise.resolve()
++      if (running) return startup ?? pending ?? Promise.resolve()
+       stopExpiryRefresh = snapshots.refreshOnExpiry(scopes, project)
+       running = true
+-      return refresh()
++      if (!lastWeather) return refresh()
++      startup = lastWeather.load().then(() => {
++        if (!running) return
++        if (lastWeather.read('forecast-daily')) withdraw('source-unavailable')
++        return refresh()
++      }).finally(() => { startup = null })
++      return startup
+     },
+     refresh,
+     close() { running = false; stopExpiryRefresh?.(); stopExpiryRefresh = null; cancel(poll); poll = null; latest = null },
+diff --git a/src/server/presentation/lastWeatherForecast.js b/src/server/presentation/lastWeatherForecast.js
+new file mode 100644
+--- /dev/null
++++ b/src/server/presentation/lastWeatherForecast.js
+@@ -0,0 +1,87 @@
++import { randomUUID } from 'node:crypto'
++import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
++import { dirname } from 'node:path'
++import { readObservation } from '../../lib/household/observationServer.js'
++
++const schema = 'earthship-last-weather/v1'
++const maxViewBytes = 130000
++const maxArchiveBytes = 12 * maxViewBytes + 1024
++const storedScope = scope => /^forecast-(daily|hourly|detail-[0-9])$/.test(scope)
++const timeLabel = new Intl.DateTimeFormat('en-US', {
++  timeZone: 'America/Denver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
++})
++
++export function createLastWeatherForecast({ path = null, now = Date.now } = {}) {
++  let views = {}, savedIssue = null, writing = null, queued = null
++  function issueOf(value) {
++    const { bundleId, weatherId, issuedAt, detailSha256 } = value.provenance
++    return JSON.stringify([bundleId ?? null, weatherId ?? null, issuedAt, detailSha256 ?? null])
++  }
++  function eligible(scope, value) {
++    if (!storedScope(scope) || value?.data == null || typeof value.data !== 'object') return false
++    const issued = Date.parse(value.provenance?.issuedAt), expiry = Date.parse(value.provenance?.sourceValidUntil)
++    if (!Number.isFinite(expiry) || !(issued < expiry && issued <= now())
++      || Buffer.byteLength(JSON.stringify(value)) > maxViewBytes) return false
++    if (scope === 'forecast-daily') return Array.isArray(value.data.days) && value.data.days.length > 0
++    if (scope === 'forecast-hourly') return Array.isArray(value.data.icons) && value.data.icons.length > 0
++    return typeof value.data.date === 'string'
++  }
++  async function save(bytes) {
++    const temporary = path + '.' + randomUUID() + '.tmp'
++    try {
++      await mkdir(dirname(path), { recursive: true, mode: 0o700 })
++      await writeFile(temporary, bytes, { flag: 'wx', mode: 0o600 })
++      await rename(temporary, path)
++    } catch {
++      savedIssue = null
++    } finally { await unlink(temporary).catch(() => {}) }
++  }
++  function flush() {
++    if (writing || !queued) return
++    const bytes = queued
++    queued = null
++    writing = save(bytes).finally(() => { writing = null; flush() })
++  }
++  return {
++    async load() {
++      if (!path) return
++      try {
++        const raw = await readObservation(path, now(), () => true, maxArchiveBytes)
++        const stored = JSON.parse(raw)
++        const entries = Object.entries(stored.views ?? {})
++        const daily = stored.views?.['forecast-daily']
++        if (stored.schema !== schema || entries.length > 12 || !eligible('forecast-daily', daily)
++          || entries.some(([scope, value]) => !eligible(scope, value) || issueOf(value) !== issueOf(daily))) return
++        views = stored.views
++        savedIssue = issueOf(daily)
++      } catch { /* A missing or invalid archive has no displayable forecast. */ }
++    },
++    remember(changes) {
++      const daily = changes.find(({ name }) => name === 'forecast-daily')?.value
++      if (!eligible('forecast-daily', daily)) return
++      const issue = issueOf(daily)
++      views = Object.fromEntries(changes.filter(({ name, value }) => eligible(name, value) && issueOf(value) === issue)
++        .map(({ name, value: { data, provenance } }) => [name, { data, provenance }]))
++      if (!path || savedIssue === issue) return
++      const bytes = JSON.stringify({ schema, views })
++      if (Buffer.byteLength(bytes) > maxArchiveBytes) return
++      savedIssue = issue
++      queued = bytes
++      flush()
++    },
++    read(scope) {
++      const retained = views[scope]
++      if (!retained) return null
++      const { data, provenance } = retained
++      const issued = timeLabel.format(Date.parse(provenance.issuedAt))
++      const sourceExpiry = timeLabel.format(Date.parse(provenance.sourceValidUntil))
++      return { data: {
++        ...data,
++        lastForecastLabel: `Last forecast · issued ${issued}`,
++        lastForecastTitle: `Updates unavailable. Original forecast validity ends ${sourceExpiry}.`,
++        ...(scope === 'forecast-daily' ? { homeSolarLabel: 'PV forecast unavailable', energyOutlook: [] } : {}),
++      }, provenance, historical: true }
++    },
++    async settled() { while (writing) await writing },
++  }
++}
+diff --git a/src/server/presentation/legacyDailyForecast.js b/src/server/presentation/legacyDailyForecast.js
+--- a/src/server/presentation/legacyDailyForecast.js
++++ b/src/server/presentation/legacyDailyForecast.js
+@@ -51,6 +51,7 @@
+     data: { days: prepareDailyForecastDays(days, { dailyPv }) },
+     provenance: { hourlySha256: detail.status === 'ready' ? null : hash(input.hourlyRaw), source: detail.days.length ? 'Forecast_10Day_JSON' : 'Forecast_Daily_JSON', detailSha256: hash(input.detailRaw), legacySha256: detail.days.length ? null : hash(input.legacyRaw),
+       issuedAt: Number.isFinite(detail.generatedAtMs) ? new Date(detail.generatedAtMs).toISOString() : null,
++      sourceValidUntil: Number.isFinite(sourceDeadline) ? new Date(sourceDeadline).toISOString() : null,
+       dailyPvSha256: dailyPv ? hash(input.dailyPvRaw) : null, dailyPvGeneratedAt: dailyPv?.generatedAt ?? null, dailyPvValidUntil: dailyPv?.validUntil ?? null },
+     validUntil: new Date(deadline).toISOString(),
+     nextEvaluationAt: Math.min(nextDailyForecastEvaluation(days, nowMs), dailyPv ? Date.parse(dailyPv.validUntil) : Infinity, deadline),
+diff --git a/src/server/presentation/plugin.js b/src/server/presentation/plugin.js
+--- a/src/server/presentation/plugin.js
++++ b/src/server/presentation/plugin.js
+@@ -29,6 +29,7 @@
+ import { createOutdoorExtremaProducer, OUTDOOR_TEMPERATURE_ITEM } from './outdoorExtrema.js'
+ import { COMPARISON_ITEMS, createForecastComparisonProducer } from './forecastComparison.js'
+ import { createSharedStateReader } from './sharedStateReader.js'
++import { createLastWeatherForecast } from './lastWeatherForecast.js'
+ import { createForecastProducer } from './forecastProducer.js'
+ import { prepareForecastWithDetails, FORECAST_DETAIL_SCOPES } from './forecastDetails.js'
+ import { createWeatherSupplementReader } from './weatherSupplementReader.js'
+@@ -45,7 +46,7 @@
+ 
+ // The same owner is mounted by development, preview and the production HTTP
+ // host. Construction/build alone never starts acquisition.
+-export function householdPresentationPlugin({ upstream, authorization, scopes = [], presentationSources = new Map(), fetchImpl, terrainReader, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, sharedStateReader, sharedThermalPerformancePath = process.env.EARTHSHIP_SHARED_THERMAL_PERFORMANCE_PATH }) {
++export function householdPresentationPlugin({ upstream, authorization, scopes = [], presentationSources = new Map(), fetchImpl, terrainReader, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, sharedStateReader, sharedThermalPerformancePath = process.env.EARTHSHIP_SHARED_THERMAL_PERFORMANCE_PATH, lastWeatherPath = null }) {
+   const snapshots = createPresentationSnapshots({ maxScopes: 48 })
+   presentationSources = new Map(presentationSources)
+   presentationSources.set('household-advice', householdAdviceSource(snapshots))
+@@ -116,7 +117,7 @@
+     readMultidayCutoff: sharedStateEnabled ? createMultidayCutoffReader() : undefined,
+   })
+   const forecast = createForecastProducer({
+-    reader: forecastReader, snapshots, additionalScopes: FORECAST_DETAIL_SCOPES,
++    reader: forecastReader, snapshots, lastWeather: createLastWeatherForecast({ path: lastWeatherPath }), additionalScopes: FORECAST_DETAIL_SCOPES,
+     projectPresentation: (input, options) => prepareForecastWithDetails(input, { ...options, sharedStateEnabled }),
+     companionViews: sharedStateEnabled ? {
+       'energy-forecast': ({ core }, options) => prepareEnergyForecast(core, { ...options, sharedStateEnabled }),
+diff --git a/src/server/presentation/snapshots.js b/src/server/presentation/snapshots.js
+--- a/src/server/presentation/snapshots.js
++++ b/src/server/presentation/snapshots.js
+@@ -28,7 +28,7 @@
+     const key = JSON.stringify(content)
+     if (key === state.key) return null
+     const wire = JSON.stringify({ schema: 'earthship-presentation/v1', epoch, scope: name, revision: state.revision + 1, publishedAt: new Date(now()).toISOString(), ...content })
+-    if (Buffer.byteLength(wire) > maxBytes - (content.status === 'available' ? 256 : 0)) throw Error('Presentation payload bound exceeded')
++    if (Buffer.byteLength(wire) > maxBytes - (content.status !== 'unavailable' ? 256 : 0)) throw Error('Presentation payload bound exceeded')
+     return { key, wire }
+   }
+   function commit(state, { key, wire }) {
+@@ -100,7 +100,13 @@
+       // any scope. False still means a superseded or unchanged publication.
+       if (retryOnExpiry && expiry <= at) return null
+       let deadline = null, update
+-      if (value != null && expiry > at && value.data !== undefined && value.provenance != null) {
++      if (value?.historical === true) {
++        try {
++          update = prepare(name, state, { status: 'stale', reason, data: value.data, provenance: value.provenance, validUntil: null })
++        } catch {
++          update = prepare(name, state, withdrawn(state, 'invalid-presentation'))
++        }
++      } else if (value != null && expiry > at && value.data !== undefined && value.provenance != null) {
+         try {
+           update = prepare(name, state, { status: 'available', reason: null, data: value.data, provenance: value.provenance, validUntil: value.validUntil })
+           deadline = expiry
+diff --git a/src/server/productionServer.js b/src/server/productionServer.js
+--- a/src/server/productionServer.js
++++ b/src/server/productionServer.js
+@@ -1,3 +1,5 @@
++import { homedir } from 'node:os'
++import { resolve } from 'node:path'
+ import { createTerrainDaylightReader } from '../lib/weather/terrainDaylightServer.js'
+ import { householdPresentationPlugin } from './presentation/plugin.js'
+ import { createSharedStateReader } from './presentation/sharedStateReader.js'
+@@ -14,7 +16,7 @@
+ 
+ // Construct without listening. The release launcher owns address/port selection
+ // and must verify the built release mode before opening the household listener.
+-export async function createProductionServer({ distDirectory, upstream, authorization, profilePath, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, plugins: suppliedPlugins, presentationScopes = [] }) {
++export async function createProductionServer({ distDirectory, upstream, authorization, profilePath, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, plugins: suppliedPlugins, presentationScopes = [], lastWeatherPath = suppliedPlugins ? null : resolve(homedir(), '.local/state/earthship-ui/last-weather', sharedStateEnabled ? 'shared-v1.json' : 'legacy-v1.json') }) {
+   const errors = validateControlCatalog()
+   if (errors.length) throw Error('Invalid control catalog: ' + errors.join('; '))
+   const root = await realpath(distDirectory)
+@@ -26,7 +28,7 @@
+   const sharedStateReader = sharedStateEnabled ? createSharedStateReader({ path: householdStatePath }) : null
+   const ownerPlugins = suppliedPlugins ?? householdMiddlewarePlugins({ releaseMode: mode, upstream, authorization, profilePath, sharedStateEnabled, householdStatePath, sharedStateReader, terrainReader })
+   const presentationSources = new Map(ownerPlugins.flatMap(plugin => [...(plugin.presentationSources ?? [])]))
+-  const presentation = householdPresentationPlugin({ upstream, authorization, scopes: presentationScopes, presentationSources, releaseMode: mode, sharedStateEnabled, sharedStateReader, terrainReader })
++  const presentation = householdPresentationPlugin({ upstream, authorization, scopes: presentationScopes, presentationSources, releaseMode: mode, sharedStateEnabled, sharedStateReader, terrainReader, lastWeatherPath })
+   const plugins = [...ownerPlugins, presentation]
+   const middlewares = createMiddlewareStack()
+   const server = createServer(middlewares)
+diff --git a/src/lib/presentation/transport.js b/src/lib/presentation/transport.js
+--- a/src/lib/presentation/transport.js
++++ b/src/lib/presentation/transport.js
+@@ -107,7 +107,7 @@
+         if (typeof event.data !== 'string' || event.data.length > 131072) throw Error('Oversized presentation')
+         const snapshot = JSON.parse(event.data)
+         if (snapshot.schema !== 'earthship-presentation/v1' || !current.scopes.has(snapshot.scope) || typeof snapshot.epoch !== 'string'
+-          || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 1 || !['available', 'unavailable'].includes(snapshot.status)) throw Error('Invalid presentation')
++          || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 1 || !['available', 'stale', 'unavailable'].includes(snapshot.status)) throw Error('Invalid presentation')
+         const previous = current.ordering.get(snapshot.scope)
+         const sameEpoch = previous?.epoch === snapshot.epoch
+         if (sameEpoch && snapshot.revision < previous.revision) return
+diff --git a/src/lib/ui/WeatherDetailModal.svelte b/src/lib/ui/WeatherDetailModal.svelte
+--- a/src/lib/ui/WeatherDetailModal.svelte
++++ b/src/lib/ui/WeatherDetailModal.svelte
+@@ -197,6 +197,9 @@
+       <header class="weather-detail-header">
+         <div class="weather-detail-heading">
+           <h2 id={TITLE_ID}>{detail?.title ?? `${$weatherDetailStore.label || 'Selected day'} Forecast`}</h2>
++          {#if detailState?.snapshot?.status === 'stale' && detail}
++            <div class="retained-forecast" role="status" title={detail.lastForecastTitle}>{detail.lastForecastLabel}</div>
++          {/if}
+           {#if summary}
+             <p class="weather-detail-summary">
+               <ForecastConditionIcon condition={summary.condition} size="1.15rem" />
+@@ -316,6 +319,7 @@
+     gap: 0.75rem;
+   }
+ 
++  .retained-forecast { color: #fbbf24; font-size: .75rem; }
+   .forecast-verification {text-align:left;border-top:1px solid #273244;margin:.2rem 0;color:#cbd5e1;font-size:.73rem;}
+   .forecast-verification summary {cursor:pointer;min-height:2.75rem;align-content:center;color:#93c5fd;}
+   .forecast-verification summary:focus-visible {outline:2px solid #a78bfa;outline-offset:1px;}
+diff --git a/src/screens/Home.svelte b/src/screens/Home.svelte
+--- a/src/screens/Home.svelte
++++ b/src/screens/Home.svelte
+@@ -465,7 +465,12 @@
+ 
+   <div class="cell forecast-cell">
+     <Tile label="Forecast" accent={colors.forecast} hideLabel fill clip centerBody padding="var(--home-forecast-padding, 0.55rem 0.65rem)">
+-      <DailyForecast days={forecastDays} variant="home" onselect={selectForecastDay} />
++      <div class="home-forecast">
++        {#if $dailyForecast.snapshot?.status === 'stale'}
++          <div class="retained-forecast" role="status" title={$dailyForecast.snapshot.data.lastForecastTitle}>{$dailyForecast.snapshot.data.lastForecastLabel}</div>
++        {/if}
++        <DailyForecast days={forecastDays} variant="home" onselect={selectForecastDay} />
++      </div>
+     </Tile>
+   </div>
+ </div>
+@@ -548,6 +553,8 @@
+   .zones-cell {
+     grid-area: zones;
+   }
++  .home-forecast { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; }
++  .retained-forecast { color: #fbbf24; font-size: .75rem; }
+   .forecast-cell {
+     grid-area: forecast;
+   }
+diff --git a/src/screens/Weather.svelte b/src/screens/Weather.svelte
+--- a/src/screens/Weather.svelte
++++ b/src/screens/Weather.svelte
+@@ -79,9 +79,11 @@
+   </div>
+ 
+   <div class="cell hourly-cell">
+-    <Tile label="Next 14 Hours" accent={colors.forecast}>
++    <Tile label={$hourlyForecast.snapshot?.status === 'stale' ? 'Last hourly forecast' : 'Next 14 Hours'} accent={colors.forecast}>
+       <div class="hourly-wrap">
+-        {#if forecastStatus.status === 'stale'}
++        {#if $hourlyForecast.snapshot?.status === 'stale'}
++          <HourlyStrip presentation={$hourlyForecast.snapshot.data} height={96} />
++        {:else if forecastStatus.status === 'stale'}
+           <div class="forecast-unavailable" role="status">Forecast stale</div>
+         {:else if forecastStatus.status !== 'ready' && !forecastStatus.legacyFallbackAllowed}
+           <div class="forecast-unavailable" role="status">Forecast unavailable</div>
+@@ -94,6 +96,9 @@
+ 
+   <div class="cell daily-cell">
+     <Tile label={forecastStatus.heading} accent={colors.forecast}>
++      {#if $dailyForecast.snapshot?.status === 'stale'}
++        <div class="retained-forecast" role="status" title={$dailyForecast.snapshot.data.lastForecastTitle}>{$dailyForecast.snapshot.data.lastForecastLabel}</div>
++      {/if}
+       <DailyForecast days={forecastDays} variant="weather" onselect={selectForecastDay} />
+       {#if forecastStatus.showComparison && $forecastComparison.snapshot?.data?.visible}
+         <ForecastComparison presentation={$forecastComparison.snapshot?.data ?? null} />
+@@ -260,6 +265,7 @@
+     min-height: 0;
+     overflow: hidden;
+   }
++  .retained-forecast { color: #fbbf24; font-size: .75rem; }
+   .forecast-unavailable {
+     display: grid;
+     place-items: center;
