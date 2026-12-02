@@ -1,0 +1,83 @@
+diff --git a/openhab/scripts/household/multiday_schedule.py b/openhab/scripts/household/multiday_schedule.py
+--- a/openhab/scripts/household/multiday_schedule.py
++++ b/openhab/scripts/household/multiday_schedule.py
+@@ -7,6 +7,7 @@
+ from datetime import timedelta
+ from hashlib import sha256
+ from bisect import bisect_right
++from heapq import nsmallest
+ from io import BytesIO
+ import gzip,re,os
+ from .codec import canonical,loads,identity
+@@ -24,6 +25,7 @@
+ INDEX_NAME = 'multiday-index.json'
+ MAX_INDEX_BYTES = 1 << 20
+ MAX_ORIGINS = 512
++RETAINED_LOOKAHEAD = 8
+ SUFFIX='.multiday-outcomes-v1.json.gz'
+ MARKER=re.compile(r'[a-f0-9]{64}\.multiday-retention-v2\.json')
+ 
+@@ -334,13 +336,36 @@
+     return dict(status=status, scanned_markers=scanned, enrolled_origins=enrolled)
+ 
+ 
+-def run(*,owner_store,scratch,interpreter,clock_now,guard,remaining,reserve,connect,capture_hour,fetch_endpoint,collect_configuration,retained_packets=None,receipt_selection=None):
++def _ready_retained_target(due, retained_packets, remaining):
++    packets = {}
++    for row in due:
++        target, _, _, _, need_hour, need_endpoint = row
++        if target not in packets:
++            remaining()
++            packets[target] = retained_packets(target)
++        hour, endpoint = packets[target]
++        if (not need_hour or hour is not None) and (not need_endpoint or endpoint is not None):
++            return row, hour, endpoint
++    return None
++
++
++def run(*,owner_store,scratch,interpreter,clock_now,guard,remaining,reserve,connect,capture_hour,fetch_endpoint,collect_configuration,
++        retained_packets=None,receipt_selection=None,scan_ready_retained=False):
+     """At most four discoveries, one candidate horizon and two database reads."""
+     owner=Path(owner_store);outcomes=directory(owner/'outcomes');index_path=outcomes/INDEX_NAME;guard()
+     index = _load_index(index_path)
+     scanned = _discover(owner, index, guard, receipt_selection) if retained_packets is None else 0
+-    due=min(_due_origins(owner,index['origins'],clock_now(),guard,receipt_selection),
+-            key=lambda row:(row[0],row[1]),default=None)
++    due_rows = _due_origins(owner, index['origins'], clock_now(), guard, receipt_selection)
++    order = lambda row: (row[0], row[1])
++    retained = None
++    if retained_packets is None:
++        due = min(due_rows, key=order, default=None)
++    else:
++        # A run that cannot acquire measurements may use a later complete
++        # packet. Leave the original head pending for the next free source window.
++        limit = RETAINED_LOOKAHEAD if scan_ready_retained else 1
++        retained = _ready_retained_target(nsmallest(limit, due_rows, key=order), retained_packets, remaining)
++        due = retained[0] if retained else None
+     if due is None:
+         # During a busy shared scoring window, preserve the candidate index
+         # until we can actually progress with complete retained sources.
+@@ -354,9 +379,7 @@
+     hours={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['hour_sources'])))['rows'];endpoints={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['endpoint_sources'])))['rows']
+     queries=0;deferred=[];reused=0
+     if retained_packets is not None:
+-        hour, endpoint = retained_packets(target)
+-        if (need_hour and hour is None) or (need_endpoint and endpoint is None):
+-            return dict(status='deferred_existing_source_window', source_queries=0, automatic_actuation=False)
++        _, hour, endpoint = retained
+         # First outcomes can reuse complete observation packets too. Their
+         # configuration comes from the same bounded local files as direct
+         # scoring and is captured only after the packets are available.
+diff --git a/openhab/scripts/household_calibrated_score.py b/openhab/scripts/household_calibrated_score.py
+--- a/openhab/scripts/household_calibrated_score.py
++++ b/openhab/scripts/household_calibrated_score.py
+@@ -256,7 +256,8 @@
+                 def retained_packets(target):
+                     return retained_source_packets(owner_store=state, shared_store=shared_store,
+                                                    target=target, now=clock(), guard=guard)
+-                reused = schedule_candidates(**options, connect=None, retained_packets=retained_packets)
++                reused = schedule_candidates(**options, connect=None, retained_packets=retained_packets,
++                                             scan_ready_retained=bool(source_reads))
+                 if source_reads or reused['status'] != 'deferred_existing_source_window':
+                     # Finish retained scoring first. The bounded discovery pass
+                     # cannot acquire measurements or change its saved report.
