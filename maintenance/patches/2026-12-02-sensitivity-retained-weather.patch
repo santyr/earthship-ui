@@ -1,0 +1,108 @@
+diff --git a/src/server/presentation/plugin.js b/src/server/presentation/plugin.js
+--- a/src/server/presentation/plugin.js
++++ b/src/server/presentation/plugin.js
+@@ -9,6 +9,7 @@
+ import { prepareEnergyAnalytics } from './energyAnalytics.js'
+ import { prepareProfiledEnergy, createProfiledEnergyReader, createCalibratedEnergyReader } from './profiledEnergy.js'
+ import { prepareWeatherSensitivity, createWeatherSensitivityReader } from './weatherSensitivity.js'
++import { prepareSharedWeatherSensitivity, createSharedWeatherSensitivityReader } from './sharedWeatherSensitivity.js'
+ import { prepareSharedForecastPanels, readSharedEnergyPerformance } from './sharedForecastPanels.js'
+ import { prepareEnergyMonitoring, createEnergyMonitoringReader } from './energyMonitoring.js'
+ import { prepareHouseholdInspection, createHouseholdInspectionReader } from './householdInspection.js'
+@@ -46,7 +47,7 @@
+ 
+ // The same owner is mounted by development, preview and the production HTTP
+ // host. Construction/build alone never starts acquisition.
+-export function householdPresentationPlugin({ upstream, authorization, scopes = [], presentationSources = new Map(), fetchImpl, terrainReader, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, sharedStateReader, sharedThermalPerformancePath = process.env.EARTHSHIP_SHARED_THERMAL_PERFORMANCE_PATH, lastWeatherPath = null }) {
++export function householdPresentationPlugin({ upstream, authorization, scopes = [], presentationSources = new Map(), fetchImpl, terrainReader, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, sharedStateReader, sharedSensitivityPath = null, sharedThermalPerformancePath = process.env.EARTHSHIP_SHARED_THERMAL_PERFORMANCE_PATH, lastWeatherPath = null }) {
+   const snapshots = createPresentationSnapshots({ maxScopes: 48 })
+   presentationSources = new Map(presentationSources)
+   presentationSources.set('household-advice', householdAdviceSource(snapshots))
+@@ -107,7 +108,9 @@
+   const legacyEnergyReader = sharedStateEnabled ? null : createLegacyEnergyReader()
+   const calibratedReader = sharedStateEnabled ? null : createCalibratedEnergyReader()
+   const profiled = sharedStateEnabled ? null : createEnergyForecastProducer({ reader: createProfiledEnergyReader({ calibratedReader }), snapshots, scope: 'profiled-energy', projectPresentation: prepareProfiledEnergy })
+-  const sensitivity = sharedStateEnabled ? null : createEnergyForecastProducer({ reader: createWeatherSensitivityReader(), snapshots, scope: 'weather-sensitivity', projectPresentation: prepareWeatherSensitivity })
++  const sensitivity = sharedStateEnabled
++    ? sharedSensitivityPath === null ? null : createEnergyForecastProducer({ reader: createSharedWeatherSensitivityReader({ coreReader, path: sharedSensitivityPath }), snapshots, scope: 'weather-sensitivity', projectPresentation: prepareSharedWeatherSensitivity })
++    : createEnergyForecastProducer({ reader: createWeatherSensitivityReader(), snapshots, scope: 'weather-sensitivity', projectPresentation: prepareWeatherSensitivity })
+   const monitoring = sharedStateEnabled ? null : createEnergyForecastProducer({ reader: createEnergyMonitoringReader({ energyReader: legacyEnergyReader }), snapshots, scope: 'energy-monitoring', projectPresentation: prepareEnergyMonitoring })
+   const energy = sharedStateEnabled ? null : createEnergyForecastProducer({ reader: legacyEnergyReader, snapshots, sharedStateEnabled })
+   const storage = sharedStateEnabled ? null : createEnergyForecastProducer({ reader: createLegacyStorageReader({ energyReader: legacyEnergyReader, calibratedReader }), snapshots, sharedStateEnabled, scope: 'storage-forecast', projectPresentation: prepareStorageForecast })
+diff --git a/src/server/presentation/sharedWeatherSensitivity.js b/src/server/presentation/sharedWeatherSensitivity.js
+new file mode 100644
+--- /dev/null
++++ b/src/server/presentation/sharedWeatherSensitivity.js
+@@ -0,0 +1,38 @@
++import { isAbsolute, resolve } from 'node:path'
++import { readWeatherSupplement } from '../../lib/household/observationServer.js'
++import { prepareWeatherSensitivity } from './weatherSensitivity.js'
++const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
++
++// The shared deployment has no legacy-file fallback. Its release configuration
++// must explicitly select a qualified worker's receipt-backed public view.
++export function createSharedWeatherSensitivityReader({ coreReader, path, now = Date.now, read = readWeatherSupplement }) {
++  if (typeof coreReader?.read !== 'function' || typeof path !== 'string'
++    || !isAbsolute(path) || resolve(path) !== path || path.length > 4096) {
++    throw Error('Explicit shared sensitivity source required')
++  }
++  return {
++    async read() {
++      const state = await coreReader.read()
++      if (!state?.forecast) throw Error('Selected shared forecast unavailable')
++      const raw = await read({ kind: 'sensitivity', path, nowMs: now() })
++      return { state, raw }
++    },
++  }
++}
++
++export function prepareSharedWeatherSensitivity(input, { nowMs = Date.now() } = {}) {
++  const state = input?.state, bundle = state?.forecast
++  if (!Number.isFinite(nowMs) || !bundle || !digest(state.state_id)
++    || !digest(bundle.bundle_id) || !digest(bundle.input_snapshot_id) || bundle.scenario_id !== 'baseline'
++    || !Number.isFinite(Date.parse(bundle.available_at)) || Date.parse(bundle.available_at) > nowMs
++    || !Number.isFinite(Date.parse(bundle.valid_until)) || Date.parse(bundle.valid_until) <= nowMs) return null
++  const prepared = prepareWeatherSensitivity(input.raw, { nowMs })
++  if (!prepared || prepared.provenance.sharedBundleId !== bundle.bundle_id
++    || prepared.provenance.inputSnapshotId !== bundle.input_snapshot_id
++    || Date.parse(prepared.provenance.origin) !== Date.parse(bundle.origin)
++    || Date.parse(prepared.validUntil) > Date.parse(bundle.valid_until)) return null
++  // sharedStateId identifies the worker's immutable input. Later physical roots
++  // are allowed only while the original selected numerical bundle stays equal.
++  return { ...prepared, provenance: { ...prepared.provenance,
++    currentStateId: state.state_id, selectedBundleId: bundle.bundle_id } }
++}
+diff --git a/src/server/productionServer.js b/src/server/productionServer.js
+--- a/src/server/productionServer.js
++++ b/src/server/productionServer.js
+@@ -16,7 +16,7 @@
+ 
+ // Construct without listening. The release launcher owns address/port selection
+ // and must verify the built release mode before opening the household listener.
+-export async function createProductionServer({ distDirectory, upstream, authorization, profilePath, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, plugins: suppliedPlugins, presentationScopes = [], lastWeatherPath = suppliedPlugins ? null : resolve(homedir(), '.local/state/earthship-ui/last-weather', sharedStateEnabled ? 'shared-v1.json' : 'legacy-v1.json') }) {
++export async function createProductionServer({ distDirectory, upstream, authorization, profilePath, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, sharedSensitivityPath = process.env.EARTHSHIP_SHARED_SENSITIVITY_PATH ?? null, plugins: suppliedPlugins, presentationScopes = [], lastWeatherPath = suppliedPlugins ? null : resolve(homedir(), '.local/state/earthship-ui/last-weather', sharedStateEnabled ? 'shared-v1.json' : 'legacy-v1.json') }) {
+   const errors = validateControlCatalog()
+   if (errors.length) throw Error('Invalid control catalog: ' + errors.join('; '))
+   const root = await realpath(distDirectory)
+@@ -28,7 +28,7 @@
+   const sharedStateReader = sharedStateEnabled ? createSharedStateReader({ path: householdStatePath }) : null
+   const ownerPlugins = suppliedPlugins ?? householdMiddlewarePlugins({ releaseMode: mode, upstream, authorization, profilePath, sharedStateEnabled, householdStatePath, sharedStateReader, terrainReader })
+   const presentationSources = new Map(ownerPlugins.flatMap(plugin => [...(plugin.presentationSources ?? [])]))
+-  const presentation = householdPresentationPlugin({ upstream, authorization, scopes: presentationScopes, presentationSources, releaseMode: mode, sharedStateEnabled, sharedStateReader, terrainReader, lastWeatherPath })
++  const presentation = householdPresentationPlugin({ upstream, authorization, scopes: presentationScopes, presentationSources, releaseMode: mode, sharedStateEnabled, sharedStateReader, terrainReader, sharedSensitivityPath, lastWeatherPath })
+   const plugins = [...ownerPlugins, presentation]
+   const middlewares = createMiddlewareStack()
+   const server = createServer(middlewares)
+diff --git a/src/screens/Earthship.svelte b/src/screens/Earthship.svelte
+--- a/src/screens/Earthship.svelte
++++ b/src/screens/Earthship.svelte
+@@ -159,8 +159,8 @@
+   <HouseholdObservation />
+   <EnergyForecast />
+   <ProfiledEnergy />
++  {/if}
+   <WeatherSensitivity />
+-  {/if}
+ </section>
+ </div>
+ 
