@@ -11,7 +11,7 @@ def test_outer_launcher_disables_bytecode_before_sibling_imports(tmp_path):
     # Private independent import stubs make --help exercise the real launcher's
     # startup without connecting to systemd or invoking a workload.
     (tmp_path/'household_job_budget.py').write_text('class AdmissionDeferred(Exception):pass\nMiB=1048576\n')
-    (tmp_path/'household_job_pool.py').write_text("POOL_NAME='private-test-only.slice'\n")
+    (tmp_path/'household_job_pool.py').write_text("POOL_NAME='private-test-only.slice'\nclass HostPressureDeferred(Exception):pass\n")
     (tmp_path/'household_job_launch.py').write_text('def launch_job(*a,**kw):raise AssertionError()\nstart_scope=launch_job\n')
     environment={k:v for k,v in os.environ.items() if k not in ('PYTHONDONTWRITEBYTECODE','PYTHONPATH')}
     result=subprocess.run([sys.executable,str(tmp_path/source.name),'--help'],env=environment,capture_output=True,timeout=10)

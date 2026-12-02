@@ -59,12 +59,19 @@ def test_host_available_requires_exact_kernel_quantity(tmp_path):
     with pytest.raises(ValueError):available_memory(p)
 
 
-@pytest.mark.parametrize('some,full,available',[(5.01,0,4*GiB),(0,1.01,4*GiB),(0,0,1536*1024**2-1)])
-def test_sustained_pressure_or_emergency_ram_reserve_defers_work(tmp_path,some,full,available):
+@pytest.mark.parametrize('some,full,available,metric,value,threshold',[
+    (5.01,0,4*GiB,'psi_some_avg10_pct',5.01,5.0),
+    (0,1.01,4*GiB,'psi_full_avg10_pct',1.01,1.0),
+    (0,0,1536*1024**2-1,'mem_available_bytes',1536*1024**2-1,1536*1024**2),
+])
+def test_sustained_pressure_or_emergency_ram_reserve_defers_work(
+        tmp_path,some,full,available,metric,value,threshold):
     from household_job_budget import AdmissionDeferred
     from household_job_pool import check_host_pressure
     path=tmp_path/'pressure';path.write_text(f'some avg10={some} avg60=0.00 avg300=0.00 total=0\nfull avg10={full} avg60=0.00 avg300=0.00 total=0\n')
-    with pytest.raises(AdmissionDeferred):check_host_pressure(path,available=lambda:available)
+    with pytest.raises(AdmissionDeferred) as caught:
+        check_host_pressure(path,available=lambda:available)
+    assert caught.value.measurement == dict(metric=metric,value=value,threshold=threshold)
 
 
 def test_transient_pressure_counter_without_sustained_stalls_is_allowed(tmp_path):
