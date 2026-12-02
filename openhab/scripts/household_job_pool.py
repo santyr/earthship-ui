@@ -3,11 +3,19 @@ import os
 from pathlib import Path
 import stat
 
-from household_job_budget import GiB, _bytes
+from household_job_budget import AdmissionDeferred, GiB, MiB, _bytes
 
 POOL_NAME = 'earthship-work.slice'
 POOL_MEMORY_MAX = 6 * GiB
 HOST_RESERVE = 3 * GiB
+
+
+class HostPressureDeferred(AdmissionDeferred):
+    """Carry the kernel reading that caused this refusal."""
+
+    def __init__(self, message, *, metric, value, threshold):
+        super().__init__(message)
+        self.measurement = dict(metric=metric, value=value, threshold=threshold)
 
 
 def _text(path, maximum=16384):
@@ -91,7 +99,6 @@ def check_host_pressure(path=Path('/proc/pressure/memory'), *, available=availab
     additionally leave a3GiB admission reserve; running jobs stop below1.5GiB.
     """
     import math
-    from household_job_budget import AdmissionDeferred, MiB
     try:
         seen=set()
         for line in _text(path).splitlines():
@@ -110,10 +117,15 @@ def check_host_pressure(path=Path('/proc/pressure/memory'), *, available=availab
                 raise ValueError('finite PSI averages required')
             if not values['total'].isascii() or not values['total'].isdecimal():
                 raise ValueError('valid PSI counter required')
-            if averages[0]>(5. if cells[0]=='some' else 1.):
-                raise AdmissionDeferred('sustained host memory pressure')
+            threshold = 5.0 if cells[0] == 'some' else 1.0
+            if averages[0] > threshold:
+                raise HostPressureDeferred('sustained host memory pressure',
+                    metric=f'psi_{cells[0]}_avg10_pct', value=averages[0], threshold=threshold)
         if seen!={'some','full'}:raise ValueError('complete PSI rows required')
-        if _bytes(available())<1536*MiB:
-            raise AdmissionDeferred('emergency host RAM reserve reached')
+        available_bytes = _bytes(available())
+        reserve = 1536 * MiB
+        if available_bytes < reserve:
+            raise HostPressureDeferred('emergency host RAM reserve reached',
+                metric='mem_available_bytes', value=available_bytes, threshold=reserve)
     except (OSError,UnicodeError) as error:
         raise ValueError('host pressure metadata unavailable') from error

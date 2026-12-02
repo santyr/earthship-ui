@@ -127,6 +127,36 @@ def test_pressure_refusal_stops_only_the_scope_created_by_this_launcher(tmp_path
     assert other.name not in stopped and other.exists()
 
 
+def test_launcher_logs_original_pressure_sample_and_terminal_status(tmp_path, monkeypatch, capsys):
+    import json
+    import pytest
+    import household_job_run as runner
+    from household_job_pool import check_host_pressure
+
+    pressure = tmp_path / 'pressure'
+    pressure.write_text('some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n'
+                        'full avg10=1.32 avg60=0.00 avg300=0.00 total=132000\n')
+    scope = 'earthship-job-' + 'a' * 32 + '.scope'
+
+    def launch(*args, **kwargs):
+        with pytest.raises(AdmissionDeferred) as caught:
+            check_host_pressure(pressure, available=lambda: pytest.fail('must not resample RAM'))
+        caught.value.authorized_scope = scope
+        raise caught.value
+
+    uid = runner.os.getuid()
+    monkeypatch.setattr(runner.subprocess, 'check_output', lambda *a, **kw:
+                        f'/user.slice/user-{uid}.slice/user@{uid}.service/earthship.slice/{runner.POOL_NAME}')
+    monkeypatch.setattr(runner.signal, 'signal', lambda *args: None)
+    monkeypatch.setattr(runner.sys, 'argv', ['run-household-job', '--', '/usr/bin/true'])
+    monkeypatch.setattr(runner, 'launch_job', launch)
+    assert runner.main() == 75
+    line, _ = capsys.readouterr().err.splitlines()
+    assert json.loads(line) == dict(event='household_job_deferred', phase='running',
+        reason='host_memory_pressure', scope=scope,
+        measurement=dict(metric='psi_full_avg10_pct', value=1.32, threshold=1.0))
+
+
 def test_unconfirmed_scope_is_stopped_before_gate_can_be_reused(tmp_path,monkeypatch):
     import pytest
     import household_job_launch as launch

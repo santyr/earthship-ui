@@ -15,7 +15,7 @@ sys.dont_write_bytecode=True
 os.environ['PYTHONDONTWRITEBYTECODE']='1'
 
 from household_job_budget import AdmissionDeferred, MiB
-from household_job_pool import POOL_NAME
+from household_job_pool import HostPressureDeferred, POOL_NAME
 from household_job_launch import launch_job, start_scope
 
 
@@ -99,8 +99,10 @@ def main():
         scope = getattr(error, 'authorized_scope', None)
         phase = 'running' if scope else ('admission' if reason != 'unclassified' else 'unknown')
         try:
-            print(json.dumps(dict(event='household_job_deferred', phase=phase,
-                                  reason=reason, scope=scope)), file=sys.stderr, flush=True)
+            report = dict(event='household_job_deferred', phase=phase, reason=reason, scope=scope)
+            if isinstance(error, HostPressureDeferred):
+                report['measurement'] = error.measurement
+            print(json.dumps(report), file=sys.stderr, flush=True)
             print('Job deferred: shared resource headroom is currently reserved.', file=sys.stderr)
         except OSError:
             pass
