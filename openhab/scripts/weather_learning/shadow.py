@@ -81,12 +81,27 @@ class ShadowStore:
         with _archive_commit(self.root):
             if admit is not None:
                 admit()
-            self._commit(path,value,raw,immutable=immutable,unnamed=unnamed)
+            self._commit(path,raw,immutable=immutable,unnamed=unnamed)
 
-    def _commit(self,path,value,raw,*,immutable,unnamed):
+    def _commit(self,path,raw,*,immutable,unnamed):
         profile = expanded_capacity(self.root)
         max_files, max_bytes = (MAX_FILES, MAX_BYTES) if profile is None else (profile.files, profile.bytes)
         if len(raw)>16*1024**2:raise ValueError('shadow disk headroom exhausted')
+        if immutable:
+            try:
+                existing = _read(path, 16 * 1024**2)
+            except FileNotFoundError:
+                pass
+            else:
+                if canonical(existing) != raw:
+                    raise ValueError('immutable shadow object differs')
+                # A retry may follow a loss after link but before directory sync.
+                directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
+                return
         free = shutil.disk_usage(self.root).free
         if free < len(raw) + MIN_FREE_BYTES:
             raise ShadowCapacityRefusal('shadow disk headroom exhausted', 'filesystem_reserve',
@@ -115,7 +130,7 @@ class ShadowStore:
                     try:
                         os.link(f'/proc/self/fd/{fd}',path.name,dst_dir_fd=directory,follow_symlinks=True)
                     except FileExistsError:
-                        if _read(path,16*1024**2)!=value:
+                        if canonical(_read(path,16*1024**2))!=raw:
                             raise ValueError('immutable shadow object differs')
                     os.fsync(directory)
             finally:
@@ -127,7 +142,7 @@ class ShadowStore:
             if immutable:
                 try:os.link(temporary,path)
                 except FileExistsError:
-                    if _read(path,16*1024**2)!=value:raise ValueError('immutable shadow object differs')
+                    if canonical(_read(path,16*1024**2))!=raw:raise ValueError('immutable shadow object differs')
             else:os.replace(temporary,path)
             directory=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)
             try:os.fsync(directory)
