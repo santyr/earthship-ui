@@ -371,6 +371,31 @@ def test_private_reader_dsn_does_not_adopt_other_credentials(override):
     with pytest.raises(t.Refused): f.reader_dsn({'ADVISORY_ASSESS_DSN': dsn})
 
 
+def test_publication_reader_requires_tls_on_the_restricted_loopback_connection(monkeypatch):
+    import psycopg2
+
+    dsn = 'host=127.0.0.1 port=5432 dbname=openhab user=advisory_assessor password=fixture'
+    monkeypatch.setenv('ADVISORY_ASSESS_DSN', dsn)
+    monkeypatch.delenv('PGSERVICE', raising=False)
+    monkeypatch.delenv('PGSERVICEFILE', raising=False)
+    connection = ReadConnection([relational_row()])
+    closed = []
+
+    def connect(actual_dsn, *, hostaddr, sslmode, connect_timeout, options):
+        assert actual_dsn == dsn
+        assert hostaddr == '127.0.0.1'
+        assert sslmode == 'require'
+        assert connect_timeout == 3
+        assert 'statement_timeout=2000' in options
+        return connection
+
+    monkeypatch.setattr(psycopg2, 'connect', connect)
+    monkeypatch.setattr(connection, 'close', lambda: closed.append(True), raising=False)
+    assert f.read_publications({'activated_at': (NOW - timedelta(days=1)).isoformat(),
+                                'bank_epoch': 'test-bank'}, now=NOW) == [evidence()]
+    assert closed == [True]
+
+
 def test_exact_assessor_dsn_is_separate_and_ambient_services_are_refused():
     dsn = 'host=127.0.0.1 port=5432 dbname=openhab user=advisory_assessor password=fixture'
     assert f.reader_dsn({'ADVISORY_ASSESS_DSN': dsn}) == dsn

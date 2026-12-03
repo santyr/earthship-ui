@@ -79,7 +79,7 @@ def read_publications(config, *, now):
     dsn = reader_dsn()
     connection = None
     try:
-        connection = psycopg2.connect(dsn, connect_timeout=3, hostaddr='127.0.0.1', sslmode='disable',
+        connection = psycopg2.connect(dsn, connect_timeout=3, hostaddr='127.0.0.1', sslmode='require',
             options='-c statement_timeout=2000 -c lock_timeout=1000 -c idle_in_transaction_session_timeout=5000')
         return fetch_publications(connection, now=now,
             activated_at=t.aware(config['activated_at']), bank_epoch=config['bank_epoch'])
