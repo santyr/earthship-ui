@@ -1,0 +1,367 @@
+--- a/scripts/mainui-shared-earthship.mjs
++++ b/scripts/mainui-shared-earthship.mjs
+@@ -87,3 +87,42 @@
+   card.config={...config,title:'Thermal buffering history',iconColor:'gray',label:'View temperature swings'};
+   return {component};
+ }
++
++const observationRows = [
++  { block:0,row:0,title:'Passive Thermal Loop',keep:0,caption:'Zone temperature history',label:'View three temperature series',
++    cards:['7cebda75704655a70662c47b1011dc42391e7053e58fb8c03ead744a4866d1b8','b521ca8359ea2a53ad07cff21d89f46f26c4ec2b910461611989735909985824','334d6611598db52b56177e10d32dd2eec150449aa9a0a21834e938a22388e258'] },
++  { block:0,row:1,title:'Passive Thermal Loop',keep:1,caption:'Glazing and room history',label:'Compare two temperature series',
++    cards:['83a90b0eddf800bec20d9d121657a0e5b6694db85507d4dd124abd472863e520','26e51c6cab6be8e53a78f4231383721703592d27552e1cccb49745283a58ab9c'] },
++  { block:1,row:0,title:'Humidity by Zone',keep:0,caption:'Zone humidity history',label:'View three humidity series',
++    cards:['36b2b8508f4b0f8dfaa166f817109bb6fa46bfa140416995394f2bff5f9e98b8','adc21df65c3de97bcda112607a4577b82b9d3f1da4e1b5fe5ce7e468a73adfeb','fd1626af9cbbe815d37d0e94ca68cdbf292ac4194e1870bda0d043a96d2b501b'] },
++  { block:2,row:0,title:'Greywater Circulation',keep:0,caption:'South planter pump history',label:'View recorded pump state',
++    cards:['49b69fb4bfa94533d1d89cc143990e1872bdc240269be58b7119a8d0b3c4c8b3','e25ae6af0abc5120aa475b378608c34416c26bc91c5fd13c18bfbf3ff355df72'] },
++];
++
++export function migrateEarthshipObservationsPresentation(original) {
++  const component = cloneEarthshipPage(original);
++  const blocks = component.slots?.default;
++  const frame = blocks?.[0]?.slots?.default?.[3]?.slots?.default?.[0]?.slots?.default?.[0];
++  if (frame?.component !== 'oh-webframe-card' || !isDeepStrictEqual(frame.config, sharedFrameConfig(SHARED_EARTHSHIP_WRAPPER,450))) {
++    throw Error('Expected the existing shared Earthship frame');
++  }
++  for (const spec of observationRows) {
++    const block = blocks?.[spec.block], row = block?.slots?.default?.[spec.row], columns = row?.slots?.default;
++    if (block?.component !== 'oh-block' || block.config?.title !== spec.title || row?.component !== 'oh-grid-row'
++      || columns?.length !== spec.cards.length) throw Error('Expected isolated Earthship observation row');
++    for (const [index,column] of columns.entries()) {
++      const cards = column?.slots?.default, card = cards?.[0];
++      if (column?.component !== 'oh-grid-col' || !isDeepStrictEqual(column.config,{}) || cards?.length !== 1
++        || card?.component !== 'oh-label-card' || card.slots || !card.config) throw Error('Expected isolated Earthship observation card');
++      const config = Object.entries(card.config).sort(([a],[b])=>a.localeCompare(b));
++      if (createHash('sha256').update(JSON.stringify(config)).digest('hex') !== spec.cards[index]) throw Error('Unrecognized Earthship observation card');
++    }
++    const kept = columns[spec.keep];
++    const config = kept.slots.default[0].config;
++    kept.slots.default[0].config = {action:config.action,actionAnalyzerItems:config.actionAnalyzerItems,
++      item:config.item,icon:config.icon,iconColor:'gray',title:spec.caption,label:spec.label};
++    row.slots.default = [kept];
++  }
++  frame.config = sharedFrameConfig(SHARED_EARTHSHIP_WRAPPER,800);
++  return {component};
++}
+--- a/src/lib/ui/homeCardState.js
++++ b/src/lib/ui/homeCardState.js
+@@ -48,7 +48,7 @@
+   };
+ }
+ 
+-export function relativeAgeText(raw, nowMs = Date.now()) {
++export function relativeAgeText(raw, nowMs = Date.now(), {mainUi = false} = {}) {
+   if (!raw || raw === 'NULL' || raw === 'UNDEF') return '—';
+   const eventMs = new Date(raw).getTime();
+   const clockMs = Number(nowMs);
+@@ -56,6 +56,12 @@
+   const diffMs = clockMs - eventMs;
+   if (diffMs < 0) return '—';
+   const minutes = diffMs / 60_000;
++  if (mainUi) {
++    const wholeMinutes = Math.floor(minutes);
++    if (wholeMinutes < 60) return `${wholeMinutes} min ago`;
++    if (wholeMinutes < 2880) return `${Math.round(wholeMinutes / 60)} h ago`;
++    return `${Math.round(wholeMinutes / 1440)} d ago`;
++  }
+   if (minutes < 60) return `${Math.round(minutes)} m ago`;
+   const hours = minutes / 60;
+   if (hours < 24) return `${Math.round(hours)} h ago`;
+--- a/src/screens/SharedSummary.svelte
++++ b/src/screens/SharedSummary.svelte
+@@ -6,7 +6,8 @@
+   const observationPresentation=$derived(showTemperature?presentationScope('shared-earthship-observations'):null);
+   const view=$derived($presentation.snapshot?.data?.summary??{stateId:null,bundleId:null,available:false,suggestions:[]});
+   const temperature=$derived($temperaturePresentation?.snapshot?.data?.temperatureDifference);
+-  const buffer=$derived($observationPresentation?.snapshot?.data?.mainUiObservations?.thermalBuffer);
++  const observations=$derived($observationPresentation?.snapshot?.data?.mainUiObservations);
++  const buffer=$derived(observations?.thermalBuffer);
+ </script>
+ 
+ <section class="shared-summary" aria-label="Shared household forecast" data-state-id={view.stateId} data-bundle-id={view.bundleId}>
+@@ -37,6 +38,44 @@
+   {:else}
+     <p role="status">Shared forecast unavailable or expired.</p>
+   {/if}
++  {#if showTemperature}
++    <section class="zone-observations" aria-label="Temperature and humidity by zone">
++      <h2>Temperature and humidity by zone</h2>
++      {#if observations?.zones?.length}
++        <div class="zone-readings">
++          {#each observations.zones as zone (zone.label)}
++            <div>
++              <h3>{zone.label}</h3>
++              <strong>{zone.temperatureLabel}</strong>
++              {#if zone.temperatureTime}<small>{zone.temperatureTime}</small>{/if}
++              <strong>{zone.humidityLabel}</strong>
++              {#if zone.humidityTime}<small>{zone.humidityTime}</small>{/if}
++            </div>
++          {/each}
++        </div>
++        <div class="measurements">
++          {#each [observations.mass, observations.glazing] as comparison (comparison.title)}
++            <div>
++              <h3>{comparison.title}</h3>
++              <strong class={comparison.color}>{comparison.label}</strong>
++              <small>{comparison.detail}</small>
++            </div>
++          {/each}
++        </div>
++      {:else}
++        <p>Zone readings unavailable.</p>
++      {/if}
++    </section>
++    <section class="circulation" aria-label="Greywater Circulation">
++      <h2>Greywater Circulation</h2>
++      <div class="measurements">
++        <div><h3>South Planter Pump</h3><strong>{observations?.circulation?.pump??'Unavailable'}</strong>
++          {#if observations?.circulation?.pumpDetail}<small>{observations.circulation.pumpDetail}</small>{/if}
++        </div>
++        <div><h3>Last Circulation</h3><strong>{observations?.circulation?.lastRun??'Unavailable'}</strong></div>
++      </div>
++    </section>
++  {/if}
+ </section>
+ 
+ <style>
+@@ -45,9 +84,16 @@
+   .values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+   strong { display: block; font-size: 1.2rem; } small { display: block; font-size: .7rem; opacity: .8; }
+   .measurements { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-bottom:1rem; }
+-  .thermal-buffering .green { color:#22c55e; }
+-  .thermal-buffering .yellow { color:#eab308; }
+-  .thermal-buffering .orange { color:#f97316; }
++  .green { color:#22c55e; }
++  .yellow { color:#eab308; }
++  .orange { color:#f97316; }
++  .lightblue { color:#7dd3fc; }
++  .zone-observations, .circulation { margin-top:1rem; padding-top:.75rem; border-top:1px solid #64748b; }
++  .zone-observations h2, .circulation h2 { font-size:1rem; }
++  .zone-readings { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; margin:.75rem 0; }
++  h3 { margin:0 0 .3rem; font-size:.85rem; font-weight:500; }
++  .zone-readings small { margin-bottom:.4rem; }
+   p, li { font-size: .8rem; } ul { padding-left: 1.25rem; } .clock { overflow-wrap: anywhere; opacity: .8; }
+   @media(max-width: 650px) { .values { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
++  @media(max-width: 420px) { .zone-readings { grid-template-columns:1fr; } }
+ </style>
+--- a/src/server/presentation/earthshipObservations.js
++++ b/src/server/presentation/earthshipObservations.js
+@@ -1,14 +1,73 @@
+ import { num, fmt } from '../../lib/openhab/values.js'
+ import { colors } from '../../lib/ui/tokens.js'
+ import { parseSourceTimestamp } from '../../lib/openhab/timestamp.js'
++import { ESSENTIAL_STALE_THRESHOLD_MS } from '../../lib/alerts/staleness.js'
++import { HOUSEHOLD_TIMEZONE } from '../../lib/site.js'
+ export const THERMAL_EXTREMA_ITEMS = [
+   'OutdoorTemp_24h_High', 'OutdoorTemp_24h_Low', 'IndoorTemp_24h_High', 'IndoorTemp_24h_Low',
+ ]
++const zones = [
++  { label: 'North Wall', temperature: 'AmbientWeatherWS2902A_WH31E_193_Temperature', humidity: 'AmbientWeatherWS2902A_WH31E_193_RelativeHumidity' },
++  { label: 'Room Air', temperature: 'AmbientWeatherWS2902A_IndoorSensor_Temperature', humidity: 'AmbientWeatherWS2902A_IndoorSensor_RelativeHumidity' },
++  { label: 'South Glazing', temperature: 'Shelly_HT1_Indoor_Temperature', humidity: 'Shelly_HT1_Atmospheric_Humidity' },
++]
++export const ZONE_OBSERVATION_ITEMS = zones.flatMap(({ temperature, humidity }) => [temperature, humidity])
+ export const EARTHSHIP_OBSERVATION_ITEMS = [
+-  'AmbientWeatherWS2902A_WH31E_193_Temperature', 'AmbientWeatherWS2902A_IndoorSensor_Temperature', 'Shelly_HT1_Indoor_Temperature', 'AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature',
+-  ...THERMAL_EXTREMA_ITEMS,
+-  'AmbientWeatherWS2902A_WH31E_193_RelativeHumidity', 'AmbientWeatherWS2902A_IndoorSensor_RelativeHumidity', 'Shelly_HT1_Atmospheric_Humidity',
++  ...zones.map(zone => zone.temperature), 'AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature',
++  ...THERMAL_EXTREMA_ITEMS, ...zones.map(zone => zone.humidity),
+ ]
++const delta = (a, b) => a === null || b === null ? null : a - b
++const scalar = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*(°F|%)?$/i
++const reportClock = new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TIMEZONE, month: 'short', day: 'numeric',
++  hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' })
++
++function observationReadings(items, itemUpdates, station, nowMs) {
++  const stationDeadline = Date.parse(station?.validUntil)
++  const stationAvailable = station?.status === 'available' && stationDeadline > nowMs
++  const legacy = stationAvailable && station.data?.station?.mode === 'legacy' && station.provenance?.reportPresent === false
++  const sources = {}, deadlines = []
++  function reading(name, unit, digits) {
++    let value = null, sourceAt = null, authority = null
++    if (name.startsWith('AmbientWeather') && !legacy) {
++      const observed = stationAvailable ? station.source?.readings?.[name] : null
++      const receivedAt = parseSourceTimestamp(observed?.receivedAt, nowMs)
++      if (observed?.fresh && Number.isFinite(observed.value) && receivedAt !== null && observed.expiresAt > nowMs) {
++        value = observed.value; sourceAt = receivedAt; authority = 'station-reception'
++        deadlines.push(Math.min(stationDeadline, observed.expiresAt))
++      }
++    } else {
++      const state = String(items[name] ?? '').trim(), found = scalar.exec(state)
++      const at = parseSourceTimestamp(itemUpdates[name], nowMs)
++      const expiry = name.startsWith('AmbientWeather') && at !== null ? at + ESSENTIAL_STALE_THRESHOLD_MS + 1 : Infinity
++      if (found && (!found[1] || found[1].toUpperCase() === unit.toUpperCase()) && at !== null && expiry > nowMs) {
++        value = num(state); sourceAt = at; authority = 'openhab-item-update'
++        deadlines.push(expiry)
++      }
++    }
++    if (unit === '%' && value !== null && (value < 0 || value > 100)) value = null
++    sources[name] = { sourceAt, authority, available: value !== null }
++    return { value, label: value === null ? 'Unavailable' : `${value.toFixed(digits)} ${unit}`,
++      detail: value === null ? null : `Last reported ${reportClock.format(sourceAt)}` }
++  }
++  const measurements = zones.map(({ label, temperature, humidity }) => ({ label,
++    temperature: reading(temperature, '°F', 1), humidity: reading(humidity, '%', 0) }))
++  function comparison(title, reference, sample, warmColor, coolLimit) {
++    const difference = delta(sample.value, reference.value)
++    if (difference === null) return { title, label: 'Unavailable', detail: 'Waiting for both observations', color: 'gray' }
++    return {
++      title, label: `${difference >= 0 ? '+' : '−'}${Math.round(Math.abs(difference) * 10) / 10} °F`,
++      detail: difference > 1 ? 'Warmer than room air' : difference < -1 ? 'Cooler than room air' : 'Within 1 °F of room air',
++      color: difference > 1 ? warmColor : difference < coolLimit ? 'lightblue' : 'gray',
++    }
++  }
++  const [wall, room, glazing] = measurements
++  return { data: {
++    zones: measurements.map(({label, temperature, humidity}) => ({label,
++      temperatureLabel:temperature.label, temperatureTime:temperature.detail, humidityLabel:humidity.label, humidityTime:humidity.detail})),
++    mass: comparison('Thermal Mass', room.temperature, wall.temperature, 'orange', -1),
++    glazing: comparison('South Glazing Zone', room.temperature, glazing.temperature, 'yellow', -3),
++  }, sources, nextEvaluationAt: Math.min(...deadlines) }
++}
+ // Moved from ThermalLoop and Earthship; preserve their existing thresholds,
+ // sign conventions and distinct text-versus-color rounding behavior.
+ function arrowInfo(delta, positiveColor = '#f59e0b', negativeColor = '#3b82f6') {
+@@ -29,10 +88,9 @@
+   return { validUntil, itemUpdates: Object.fromEntries(THERMAL_EXTREMA_ITEMS.map((name, i) => [name, updates[i]])) }
+ }
+ 
+-export function prepareEarthshipObservations(items, { includeMainUiBuffer = false } = {}) {
++export function prepareEarthshipObservations(items, { includeMainUiBuffer = false, mainUi = null } = {}) {
+   const mass = num(items.AmbientWeatherWS2902A_WH31E_193_Temperature), room = num(items.AmbientWeatherWS2902A_IndoorSensor_Temperature)
+   const wall = num(items.Shelly_HT1_Indoor_Temperature), outdoor = num(items.AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature)
+-  const delta = (a, b) => a === null || b === null ? null : a - b
+   const massDelta = delta(mass, room)
+   let deltaLabel = '—'
+   if (massDelta !== null) {
+@@ -62,6 +120,7 @@
+   return {
+     mass: { temperatureLabel: fmt(mass, '°'), deltaLabel, color: massColor }, buffer,
+     ...(includeMainUiBuffer ? { mainUiBuffer } : {}),
++    ...(mainUi ? { mainUiReadings: observationReadings(items, mainUi.itemUpdates, mainUi.station, mainUi.nowMs) } : {}),
+     loop: { massLabel: mass === null ? '—' : `${Math.round(mass)}°`, roomLabel: room === null ? '—' : `${Math.round(room)}°`,
+       wallLabel: wall === null ? '—' : `${Math.round(wall)}°`, outdoorLabel: outdoor === null ? '—' : `${Math.round(outdoor)}°`,
+       arrows: [arrowInfo(massDelta), arrowInfo(delta(wall, room)), arrowInfo(delta(wall, outdoor), '#3b82f6', '#f59e0b')] },
+--- a/src/server/presentation/homeLive.js
++++ b/src/server/presentation/homeLive.js
+@@ -1,5 +1,5 @@
+ import { ENERGY_LIVE_ADDITIONAL_ITEMS, prepareEnergyLive } from './energyLive.js'
+-import { EARTHSHIP_OBSERVATION_ITEMS, THERMAL_EXTREMA_ITEMS, prepareEarthshipObservations, thermalExtremaEvidence } from './earthshipObservations.js'
++import { EARTHSHIP_OBSERVATION_ITEMS, THERMAL_EXTREMA_ITEMS, ZONE_OBSERVATION_ITEMS, prepareEarthshipObservations, thermalExtremaEvidence } from './earthshipObservations.js'
+ import { createHomeHistoryOwner, prepareHomeHistory } from './homeHistory.js'
+ import { BATTERY_CARD_ITEMS, prepareBatteryCard } from './batteryCard.js'
+ import { createHash } from 'node:crypto'
+@@ -7,8 +7,11 @@
+ import { batteryPowerFlowPresentation, greywaterState, netStateColor, relativeAgeText, solarPvColor } from '../../lib/ui/homeCardState.js'
+ import { num, splitRoundedMinutes } from '../../lib/openhab/values.js'
+ import { historyRetryDelay } from './historyReader.js'
++import { parseSourceTimestamp } from '../../lib/openhab/timestamp.js'
+ 
+-export const HOME_LIVE_ITEMS = ['SouthOutlet_Outlet2_Switch', 'East_Bed_Socket_Outlet_2_Power', 'SouthOutlet_AutoStatus', 'SouthOutlet_LastAutoRun',
++const southPumpItem = 'SouthOutlet_Outlet2_Switch'
++const lastCirculationItem = 'SouthOutlet_LastAutoRun'
++export const HOME_LIVE_ITEMS = [southPumpItem, 'East_Bed_Socket_Outlet_2_Power', 'SouthOutlet_AutoStatus', lastCirculationItem,
+   'MPPT60_PV_Power', 'ConextGateway_ACPowerValue', 'DCData_Native_Power', 'DCData_Current', 'DCData_Voltage', 'MPPT60_EnergyFromPV_Today', ...BATTERY_CARD_ITEMS, ...EARTHSHIP_OBSERVATION_ITEMS, ...ENERGY_LIVE_ADDITIONAL_ITEMS]
+ const format = (value, signed = false) => value === null ? '—' : `${signed ? value >= 0 ? '+' : '−' : ''}${(signed ? Math.abs(value) : value).toFixed(0)} W`
+ // Moved from Earthship's existing status presentation; no equipment policy.
+@@ -27,29 +30,42 @@
+   }
+   return text;
+ }
+-export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows = [], extremaUpdates = {} } = {}) {
++export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows = [], extremaUpdates = {}, mainUiObservationInputs = null } = {}) {
+   const energy = prepareEnergyLive(states, nowMs)
+   const batteryCard = prepareBatteryCard(states, nowMs, previousSoc, batteryRows)
+-  const evaluated = evaluateGreywaterSchedule({ south: states.SouthOutlet_Outlet2_Switch, east: states.East_Bed_Socket_Outlet_2_Power, status: states.SouthOutlet_AutoStatus, now: nowMs })
++  const evaluated = evaluateGreywaterSchedule({ south: states[southPumpItem], east: states.East_Bed_Socket_Outlet_2_Power, status: states.SouthOutlet_AutoStatus, now: nowMs })
+   const schedule = evaluated.schedule
+   const pv = num(states.MPPT60_PV_Power), load = num(states.ConextGateway_ACPowerValue)
+   const battery = batteryPowerFlowPresentation(batteryCard.terminalWatts)
+   const net = pv === null || load === null ? null : pv - load
+   const solarLabel = format(pv), loadLabel = format(load), netLabel = format(net, true)
+-  const south = greywaterState(states.SouthOutlet_Outlet2_Switch), east = greywaterState(states.East_Bed_Socket_Outlet_2_Power);
++  const south = greywaterState(states[southPumpItem]), east = greywaterState(states.East_Bed_Socket_Outlet_2_Power);
+   const statusText = greywaterStatusText(states.SouthOutlet_AutoStatus);
+-  const last = relativeAgeText(states.SouthOutlet_LastAutoRun, nowMs)
++  const last = relativeAgeText(states[lastCirculationItem], nowMs)
++  const reasonLabel = schedule.next !== 'Next unavailable' && statusText !== '—' ? statusText : null
+   const extrema = thermalExtremaEvidence(extremaUpdates, nowMs)
+-  const { mainUiBuffer, ...earthship } = prepareEarthshipObservations(states, { includeMainUiBuffer: extrema.validUntil !== null })
+-  return { retainedSoc: batteryCard.retained, data: { earthship, mainUiObservations: { thermalBuffer: mainUiBuffer ?? null }, battery: batteryCard.data, energy: energy.data,
++  const { mainUiBuffer, mainUiReadings, ...earthship } = prepareEarthshipObservations(states, { includeMainUiBuffer: extrema.validUntil !== null,
++    mainUi: mainUiObservationInputs ? { ...mainUiObservationInputs, nowMs } : null })
++  const circulation = mainUiObservationInputs ? {
++    pump: south.label,
++    pumpDetail: reasonLabel,
++    lastRun: relativeAgeText(states[lastCirculationItem], nowMs, { mainUi: true }),
++  } : null
++  const observationSources = mainUiReadings ? {
++    ...mainUiReadings.sources,
++    pumpItemUpdateAt: parseSourceTimestamp(mainUiObservationInputs.itemUpdates[southPumpItem], nowMs),
++    lastCirculationAt: parseSourceTimestamp(states[lastCirculationItem], nowMs),
++  } : null
++  return { retainedSoc: batteryCard.retained, data: { earthship, mainUiObservations: { thermalBuffer: mainUiBuffer ?? null, ...mainUiReadings?.data, circulation },
++    battery: batteryCard.data, energy: energy.data,
+     greywater: { schedule, south: { ...south, running: south.label === 'Running' }, east: { ...east, running: east.label === 'Running' },
+-      lastRunLabel: last, reasonLabel: schedule.next !== 'Next unavailable' && statusText !== '—' ? statusText : null, color: greywaterState(schedule.running ? 'ON' : schedule.known ? 'OFF' : null).color,
++      lastRunLabel: last, reasonLabel, color: greywaterState(schedule.running ? 'ON' : schedule.known ? 'OFF' : null).color,
+       accessibleLabel: `Greywater status ${schedule.label.toLowerCase()}. ${schedule.next}. ${schedule.detail}`,
+       title: `${schedule.detail} Last automatic run ${last}` },
+     power: { solarLabel, loadLabel, netLabel, battery, netColor: netStateColor(net), solarColor: solarPvColor(pv),
+       accessibleLabel: `Power: solar ${solarLabel}; battery ${battery.text}; load ${loadLabel}; net ${netLabel}.` },
+-  }, nextEvaluationAt: Math.min(evaluated.nextEvaluationAt, batteryCard.nextEvaluationAt, energy.nextEvaluationAt, extrema.validUntil ?? Infinity, nowMs + 5000),
+-  provenance: { energy: energy.provenance, extrema, controllerStatusSha256: typeof states.SouthOutlet_AutoStatus === 'string' ? createHash('sha256').update(states.SouthOutlet_AutoStatus).digest('hex') : null,
++  }, nextEvaluationAt: Math.min(evaluated.nextEvaluationAt, batteryCard.nextEvaluationAt, energy.nextEvaluationAt, extrema.validUntil ?? Infinity, mainUiReadings?.nextEvaluationAt ?? Infinity, nowMs + 5000),
++  provenance: { energy: energy.provenance, extrema, observationSources, controllerStatusSha256: typeof states.SouthOutlet_AutoStatus === 'string' ? createHash('sha256').update(states.SouthOutlet_AutoStatus).digest('hex') : null,
+     clockMeaning: 'acquisition is transport evidence; controller scheduling retains evaluatedAt and eligibility deadlines' } }
+ }
+ 
+@@ -69,7 +85,9 @@
+     if (at >= lease) { withdraw(); return }
+     try {
+       if (batteryHistory && batteryHistory.acquiredAt + 300000 <= at) batteryHistory = null
+-      const result = prepareHomeLive(latest.states, at, { previousSoc: retainedSoc, batteryRows: batteryHistory?.rows ?? [], extremaUpdates: latest.extremaUpdates }); let deadline = Math.min(lease, result.nextEvaluationAt, batteryHistory ? batteryHistory.acquiredAt + 300000 : Infinity)
++      const result = prepareHomeLive(latest.states, at, { previousSoc: retainedSoc, batteryRows: batteryHistory?.rows ?? [],
++        extremaUpdates: latest.extremaUpdates, mainUiObservationInputs: { itemUpdates: latest.zoneUpdates, station } })
++      let deadline = Math.min(lease, result.nextEvaluationAt, batteryHistory ? batteryHistory.acquiredAt + 300000 : Infinity)
+       const history = historyOwner ? historyOwner.prepare(station, at, latest.states.MPPT60_EnergyFromPV_Today)
+         : prepareHomeHistory(null, station, at, latest.states.MPPT60_EnergyFromPV_Today)
+       result.data.history = history.data
+@@ -103,7 +121,7 @@
+     cancel(poll); poll = null; generation = snapshots.begin(scope)
+     pending = Promise.resolve().then(async () => {
+       try {
+-        const states = {}, clocks = [], acquisition = {}, extremaUpdates = {}
++        const states = {}, clocks = [], acquisition = {}, extremaUpdates = {}, zoneUpdates = {}
+         for (const name of HOME_LIVE_ITEMS) {
+           if (!running) return
+           try {
+@@ -114,6 +132,7 @@
+             states[name] = result.state; clocks.push(result.acquiredAt)
+             acquisition[name] = new Date(result.acquiredAt).toISOString()
+             if (THERMAL_EXTREMA_ITEMS.includes(name)) extremaUpdates[name] = result.lastStateUpdate
++            if (ZONE_OBSERVATION_ITEMS.includes(name) || name === southPumpItem) zoneUpdates[name] = result.lastStateUpdate
+           } catch (error) {
+             acquisition[name] = null
+             if (name === 'Power_Evidence_JSON' && (powerReceiptSeen || error?.code !== 'openhab-item-not-found')) states[name] = null
+@@ -121,7 +140,7 @@
+         }
+         if (!running) return
+         if (!clocks.length) { withdraw(); return }
+-        latest = { states, acquiredAt: Math.min(...clocks), acquisition, extremaUpdates }; project()
++        latest = { states, acquiredAt: Math.min(...clocks), acquisition, extremaUpdates, zoneUpdates }; project()
+       } catch { if (running) withdraw() }
+       finally { pending = null; if (running) poll = later(() => { poll = null; void refresh() }, 5000) }
+     })
+--- a/src/server/presentation/plugin.js
++++ b/src/server/presentation/plugin.js
+@@ -54,7 +54,7 @@
+   presentationSources.set('shared-temperature-difference', projectedSnapshotSource(snapshots, 'telemetry-alerts',
+     'shared-temperature-difference', 'temperatureDifference', ['temperatures', 'station', 'automaticActuation']))
+   presentationSources.set('shared-earthship-observations', projectedSnapshotSource(snapshots, 'home-live',
+-    'shared-earthship-observations', 'mainUiObservations', ['extrema']))
++    'shared-earthship-observations', 'mainUiObservations', ['extrema', 'observationSources']))
+   const weatherScopes = sharedStateEnabled ? ['shared-weather'] : []
+   const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
+   const reader = createOpenhabItemReader({ upstream, authorization, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })
