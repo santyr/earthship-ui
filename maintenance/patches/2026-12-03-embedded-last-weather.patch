@@ -1,0 +1,265 @@
+--- a/src/lib/presentation/transport.js
++++ b/src/lib/presentation/transport.js
+@@ -4,7 +4,7 @@
+ export function createPresentationTransport({ EventSourceClass = globalThis.EventSource, visibility = globalThis.document,
+   fetchImpl = globalThis.fetch, schedule = setTimeout, cancel = clearTimeout } = {}) {
+   const entries = new Map()
+-  const forecastScopes = new Set(['forecast-daily', 'forecast-hourly', 'energy-forecast', 'storage-forecast', 'thermal-model'])
++  const forecastScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model'])
+   const compatibilityScopes = new Set(['shade-policy', 'skylights'])
+   const unsupported = new Set()
+   let compactSupported = true
+--- a/src/screens/SharedWeather.svelte
++++ b/src/screens/SharedWeather.svelte
+@@ -2,10 +2,14 @@
+   import {presentationScope} from '../lib/presentation/state.js';
+   import ForecastConditionIcon from '../lib/ui/ForecastConditionIcon.svelte';
+   const presentation=presentationScope('shared-weather');
+-  const view=$derived($presentation.snapshot?.data?.weather??{stateId:null,bundleId:null,weatherId:null,days:[]});
++  const data=$derived($presentation.snapshot?.data);
++  const view=$derived(data?.weather??{stateId:null,bundleId:null,weatherId:null,days:[]});
+ </script>
+ <section class="shared-weather" aria-label="Shared weather forecast" data-state-id={view.stateId} data-bundle-id={view.bundleId} data-weather-id={view.weatherId}>
+   <h1>Shared weather forecast</h1>
++  {#if data?.lastForecastLabel}
++    <p class="historical" role="status" title={data.lastForecastTitle}>{data.lastForecastLabel}</p>
++  {/if}
+   {#if view.days.length}
+     <div class="days">
+       {#each view.days as day}
+@@ -31,5 +35,6 @@
+   h1 {font-size:1.1rem;margin:0 0 1rem;} h2 {font-size:.95rem;margin:0 0 .4rem;} small {display:block;font-size:.75rem;font-weight:400;}
+   .days {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;} article {border:1px solid #64748b;border-radius:.4rem;padding:.7rem;min-width:0;}
+   strong {font-size:1.1rem;} p,summary {font-size:.8rem;} p {margin:.3rem 0;} .clock {overflow-wrap:anywhere;opacity:.8;}
++  .historical {margin:0 0 .75rem;color:var(--warn,#fbbf24);}
+   @media(max-width:650px){.days{grid-template-columns:repeat(2,minmax(0,1fr));}} @media(max-width:400px){.days{grid-template-columns:1fr;}}
+ </style>
+--- a/src/server/presentation/forecastDetails.js
++++ b/src/server/presentation/forecastDetails.js
+@@ -18,7 +18,7 @@
+ // All clients share these bounded projections. Index scopes carry exact dates;
+ // consumers must reject a scope whose date no longer matches their selection.
+ export function prepareForecastWithDetails({ core, supplements = {} }, { sharedStateEnabled, nowMs = Date.now() }) {
+-  const base = sharedStateEnabled ? sharedDailyForecastPresentation(core, { nowMs }) : legacyDailyForecastPresentation(core, { nowMs })
++  const base = sharedStateEnabled ? sharedDailyForecastPresentation(core, { nowMs, includeEmbeddedWeather: true }) : legacyDailyForecastPresentation(core, { nowMs })
+   const forecast = sharedStateEnabled ? selectSharedWeather(core, { nowMs }) : parseForecast10Day(core.detailRaw, { nowMs })
+   const solarToday = sharedStateEnabled ? null : todayPvForecastKwh(forecast, { nowMs })
+   const homeSolarLabel = solarToday === null ? 'PV forecast unavailable' : `of ${fmt(solarToday, '', 1)} predicted`
+@@ -42,7 +42,7 @@
+   const rain = parseRainShadow(supplements.rain, { nowMs }), marginal = parseWeatherMarginals(supplements.marginal, { nowMs })
+   let shadow = null
+   try { shadow = prepareForecastShadowDetails({ rain, marginal, nowMs, timezone: forecast.timezone }) } catch { /* Withdraw only the optional comparison. */ }
+-  const scopes = Object.fromEntries(FORECAST_DETAIL_SCOPES.map(scope => [scope, null]))
++  const scopes = { ...base.scopes, ...Object.fromEntries(FORECAST_DETAIL_SCOPES.map(scope => [scope, null])) }
+   const days = base.data.days.map((day, index) => {
+     if (!day.date) return { ...day, detailScope: null }
+     const detailScope = `forecast-detail-${index}`, verificationScope = `forecast-verification-${index}`
+--- a/src/server/presentation/forecastProducer.js
++++ b/src/server/presentation/forecastProducer.js
+@@ -1,7 +1,7 @@
+ // One bounded acquisition and projection for every client. Historical weather
+ // is display-only and never participates in the current companion projections.
+ export function createForecastProducer({ reader, snapshots, projectPresentation, additionalScopes = [], companionViews = {}, lastWeather = null, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
+-  if (!Array.isArray(additionalScopes) || additionalScopes.length > 24 || new Set(additionalScopes).size !== additionalScopes.length || additionalScopes.some(scope => !/^forecast-(detail|verification)-[0-9]$/.test(scope))) throw Error('Invalid forecast detail scopes')
++  if (!Array.isArray(additionalScopes) || additionalScopes.length > 24 || new Set(additionalScopes).size !== additionalScopes.length || additionalScopes.some(scope => scope !== 'shared-weather' && !/^forecast-(detail|verification)-[0-9]$/.test(scope))) throw Error('Invalid forecast detail scopes')
+   const companions = Object.entries(companionViews)
+   if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
+   const weatherScopes = ['forecast-daily', 'forecast-hourly', ...additionalScopes]
+@@ -41,7 +41,8 @@
+       pendingViews = weatherScopes.map(scope => change(scope, null, 'invalid-presentation'))
+     }
+     const hasWeather = daily?.data?.days?.length > 0 && Date.parse(daily.validUntil) > at
+-    if (lastWeather && !hasWeather) pendingViews = pendingViews.map(view => {
++    if (lastWeather) pendingViews = pendingViews.map(view => {
++      if (hasWeather && (view.name !== 'shared-weather' || view.value)) return view
+       const value = lastWeather.read(view.name)
+       const reason = Date.parse(value?.provenance.sourceValidUntil) <= at ? 'source-expired' : view.reason
+       return value ? { ...view, value, reason } : view
+--- a/src/server/presentation/http.js
++++ b/src/server/presentation/http.js
+@@ -14,7 +14,7 @@
+   // Keep the internal model available to server subscribers. Share one
+   // serialized display snapshot across all browser transports per revision.
+   let stationInput, stationOutput
+-  const forecastScopes = new Set(['forecast-daily', 'forecast-hourly', 'energy-forecast', 'storage-forecast', 'thermal-model'])
++  const forecastScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model'])
+   const forecastWires = new Map()
+   function forecastFrame(scope, wire) {
+     const previous = forecastWires.get(scope)
+--- a/src/server/presentation/lastWeatherForecast.js
++++ b/src/server/presentation/lastWeatherForecast.js
+@@ -2,11 +2,13 @@
+ import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
+ import { dirname } from 'node:path'
+ import { readObservation } from '../../lib/household/observationServer.js'
++import { maxEmbeddedWeatherBytes } from './sharedEmbeddings.js'
+ 
+ const schema = 'earthship-last-weather/v1'
+ const maxViewBytes = 130000
++const maxEmbeddedEntryBytes = maxEmbeddedWeatherBytes + 4096
+ const maxArchiveBytes = 12 * maxViewBytes + 1024
+-const storedScope = scope => /^forecast-(daily|hourly|detail-[0-9])$/.test(scope)
++const storedScope = scope => scope === 'shared-weather' || /^forecast-(daily|hourly|detail-[0-9])$/.test(scope)
+ const timeLabel = new Intl.DateTimeFormat('en-US', {
+   timeZone: 'America/Denver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+ })
+@@ -17,13 +19,26 @@
+     const { bundleId, weatherId, issuedAt, detailSha256 } = value.provenance
+     return JSON.stringify([bundleId ?? null, weatherId ?? null, issuedAt, detailSha256 ?? null])
+   }
++  function archiveIdentity(daily, embed) {
++    return JSON.stringify([issueOf(daily), embed ? issueOf(embed) : null])
++  }
+   function eligible(scope, value) {
+     if (!storedScope(scope) || value?.data == null || typeof value.data !== 'object') return false
+     const issued = Date.parse(value.provenance?.issuedAt), expiry = Date.parse(value.provenance?.sourceValidUntil)
+     if (!Number.isFinite(expiry) || !(issued < expiry && issued <= now())
+-      || Buffer.byteLength(JSON.stringify(value)) > maxViewBytes) return false
++      || Buffer.byteLength(JSON.stringify(value)) > (scope === 'shared-weather' ? maxEmbeddedEntryBytes : maxViewBytes)) return false
+     if (scope === 'forecast-daily') return Array.isArray(value.data.days) && value.data.days.length > 0
+     if (scope === 'forecast-hourly') return Array.isArray(value.data.icons) && value.data.icons.length > 0
++    if (scope === 'shared-weather') {
++      const weather = value.data.weather
++      return Array.isArray(weather?.days) && weather.days.length > 0 && weather.days.length <= 10
++        && typeof weather.stateId === 'string' && typeof weather.bundleId === 'string' && typeof weather.weatherId === 'string'
++        && typeof weather.issueLabel === 'string'
++        && weather.days.every(day => typeof day?.date === 'string' && Array.isArray(day.hours))
++        && weather.days.reduce((total, day) => total + day.hours.length, 0) <= 240
++        && weather.stateId === value.provenance.stateId && weather.bundleId === value.provenance.bundleId
++        && weather.weatherId === value.provenance.weatherId
++    }
+     return typeof value.data.date === 'string'
+   }
+   async function save(bytes) {
+@@ -51,21 +66,29 @@
+         const entries = Object.entries(stored.views ?? {})
+         const daily = stored.views?.['forecast-daily']
+         if (stored.schema !== schema || entries.length > 12 || !eligible('forecast-daily', daily)
+-          || entries.some(([scope, value]) => !eligible(scope, value) || issueOf(value) !== issueOf(daily))) return
++          || entries.some(([scope, value]) => scope === 'shared-weather' || !eligible(scope, value) || issueOf(value) !== issueOf(daily))) return
+         views = stored.views
+-        savedIssue = issueOf(daily)
++        const embedded = stored.embeddedWeather
++        if (eligible('shared-weather', embedded)) views['shared-weather'] = embedded
++        savedIssue = archiveIdentity(daily, views['shared-weather'])
+       } catch { /* A missing or invalid archive has no displayable forecast. */ }
+     },
+     remember(changes) {
+       const daily = changes.find(({ name }) => name === 'forecast-daily')?.value
+       if (!eligible('forecast-daily', daily)) return
+       const issue = issueOf(daily)
++      const priorEmbed = views['shared-weather']
+       views = Object.fromEntries(changes.filter(({ name, value }) => eligible(name, value) && issueOf(value) === issue)
+         .map(({ name, value: { data, provenance } }) => [name, { data, provenance }]))
+-      if (!path || savedIssue === issue) return
+-      const bytes = JSON.stringify({ schema, views })
++      if (!views['shared-weather'] && priorEmbed) views['shared-weather'] = priorEmbed
++      const signature = archiveIdentity(daily, views['shared-weather'])
++      if (!path || savedIssue === signature) return
++      // The previous release reads the same ordered archive and ignores the optional embed.
++      const { 'shared-weather': embeddedWeather, ...originalViews } = views
++      let bytes = JSON.stringify({ schema, views: originalViews, embeddedWeather })
++      if (Buffer.byteLength(bytes) > maxArchiveBytes) bytes = JSON.stringify({ schema, views: originalViews })
+       if (Buffer.byteLength(bytes) > maxArchiveBytes) return
+-      savedIssue = issue
++      savedIssue = signature
+       queued = bytes
+       flush()
+     },
+--- a/src/server/presentation/plugin.js
++++ b/src/server/presentation/plugin.js
+@@ -50,11 +50,9 @@
+   const snapshots = createPresentationSnapshots({ maxScopes: 48 })
+   presentationSources = new Map(presentationSources)
+   presentationSources.set('household-advice', householdAdviceSource(snapshots))
+-  for (const field of ['summary', 'weather']) {
+-    const scope = 'shared-' + field
+-    presentationSources.set(scope, projectedSnapshotSource(snapshots, 'shared-embeddings', scope, field))
+-  }
+-  const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
++  presentationSources.set('shared-summary', projectedSnapshotSource(snapshots, 'shared-embeddings', 'shared-summary', 'summary'))
++  const weatherScopes = sharedStateEnabled ? ['shared-weather'] : []
++  const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
+   const reader = createOpenhabItemReader({ upstream, authorization, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })
+   const inlineHistoryReader = createHistoryReader({ upstream, authorization, items: [...new Set([...INLINE_HISTORY_ITEMS, ...MODAL_HISTORY_ITEMS, ...HOME_HISTORY_ITEMS])], maxEntries: 8, maxWindowMs: 30 * 86400000, ...(fetchImpl ? { fetchImpl } : {}) })
+   const inlineHistory = createInlineHistoryOwner({ historyReader: inlineHistoryReader, itemReader: reader, snapshots })
+@@ -117,7 +115,7 @@
+     readMultidayCutoff: sharedStateEnabled ? createMultidayCutoffReader() : undefined,
+   })
+   const forecast = createForecastProducer({
+-    reader: forecastReader, snapshots, lastWeather: createLastWeatherForecast({ path: lastWeatherPath }), additionalScopes: FORECAST_DETAIL_SCOPES,
++    reader: forecastReader, snapshots, lastWeather: createLastWeatherForecast({ path: lastWeatherPath }), additionalScopes: [...FORECAST_DETAIL_SCOPES, ...weatherScopes],
+     projectPresentation: (input, options) => prepareForecastWithDetails(input, { ...options, sharedStateEnabled }),
+     companionViews: sharedStateEnabled ? {
+       'energy-forecast': ({ core }, options) => prepareEnergyForecast(core, { ...options, sharedStateEnabled }),
+--- a/src/server/presentation/sharedDailyForecast.js
++++ b/src/server/presentation/sharedDailyForecast.js
+@@ -3,19 +3,26 @@
+ import { hourlyForecastFromDetail } from '../../lib/weather/forecastDetail.js'
+ import { sharedWeatherSummary } from '../../lib/household/sharedWeatherSummary.js'
+ import { prepareDailyForecastDays, nextDailyForecastEvaluation } from './dailyForecast.js'
++import { prepareEmbeddedWeather } from './sharedEmbeddings.js'
+ 
+ // Reuse the validated shared-weather owner: raw JSON and expired selections can
+ // never become a fallback forecast. Daily cards deliberately omit PV in shared
+ // mode, matching the existing Home and Weather contract.
+-export function sharedDailyForecastPresentation(state, { nowMs = Date.now() } = {}) {
++export function sharedDailyForecastPresentation(state, { nowMs = Date.now(), includeEmbeddedWeather = false } = {}) {
+   const view = sharedWeatherSummary(state, nowMs)
+   const deadline = Math.min(Date.parse(view.validUntil), Date.parse(state?.forecast?.valid_until))
+   if (view.reason || !Number.isFinite(deadline) || deadline <= nowMs) return null
+-  return {
++  const result = {
+     hourlyData: prepareHourlyForecast(hourlyForecastFromDetail(selectSharedWeather(state, { nowMs }), { nowMs })),
+     data: { days: prepareDailyForecastDays(view.days, { showPv: false }) },
+     provenance: { stateId: view.stateId, bundleId: view.bundleId, weatherId: view.weatherId, issuedAt: view.issuedAt, sourceValidUntil: view.validUntil },
+     validUntil: new Date(deadline).toISOString(),
+     nextEvaluationAt: Math.min(nextDailyForecastEvaluation(view.days, nowMs), deadline),
+   }
++  if (includeEmbeddedWeather) {
++    try {
++      result.scopes = { 'shared-weather': { weather: prepareEmbeddedWeather(view) } }
++    } catch { /* An oversized embed leaves ordinary weather available. */ }
++  }
++  return result
+ }
+--- a/src/server/presentation/sharedEmbeddings.js
++++ b/src/server/presentation/sharedEmbeddings.js
+@@ -3,21 +3,29 @@
+ import { forecastCondition, forecastWind, forecastPrecipitation } from '../../lib/weather/presentation.js'
+ const number = (value,suffix) => value == null ? 'Unavailable' : `${value.toFixed(1)}${suffix}`
+ const hourTime=new Intl.DateTimeFormat('en-US',{timeZone:'America/Denver',hour:'numeric',minute:'2-digit',timeZoneName:'short'})
+-export function prepareSharedEmbeddings(state,{nowMs=Date.now()}={}){
+- const summary=sharedSummary(state,nowMs),weather=sharedWeatherSummary(state,nowMs)
++export const maxEmbeddedWeatherBytes = 65536
++
++export function prepareEmbeddedWeather(weather){
+  if(weather.days.length>10||weather.days.reduce((total,day)=>total+day.hours.length,0)>240)throw Error('Shared weather window exceeds bound')
+- const data={summary:{stateId:summary.stateId,bundleId:summary.bundleId,available:summary.available,suggestions:summary.suggestions,
+-  potentialLabel:number(summary.potentialPvKwh,' kWh'),capturedLabel:number(summary.capturedPvKwh,' kWh'),minimumSocLabel:number(summary.minimumSocPct,'%'),
+-  hallwayLabel:`${number(summary.hallwayLowF,'°F')} / ${number(summary.hallwayHighF,'°F')}`,issueLabel:`Issued ${summary.issuedAt} · Valid until ${summary.validUntil}`},
+- weather:{stateId:weather.stateId,bundleId:weather.bundleId,weatherId:weather.weatherId,issueLabel:`Issued ${weather.issuedAt} · Valid until ${weather.validUntil}`,
++ const data={stateId:weather.stateId,bundleId:weather.bundleId,weatherId:weather.weatherId,issueLabel:`Issued ${weather.issuedAt} · Valid until ${weather.validUntil}`,
+   days:weather.days.map(day=>{
+    const rain=forecastPrecipitation(day.summary)
+    return {date:day.date,label:day.label,condition:forecastCondition({...day.summary,hours:day.hours,isDay:true}),temperatureLabel:`${number(day.summary.highF,'°F')} / ${number(day.summary.lowF,'°F')}`,
+     temperatureScopeLabel:`${day.summary.temperatureScope==='remaining'?'Remaining-day':'Forecast day'} high / low`,wind:forecastWind(day.hours),
+     rainLabel:rain.visible?`${rain.unavailable?rain.text:`Precipitation: ${rain.text}`}${day.summary.precipitationScope==='remaining'?' (remaining)':''}`:null,
+     hours:day.hours.map(hour=>{const rain=forecastPrecipitation(hour,{hourly:true});return {label:`${hourTime.format(hour.atMs)}: ${number(hour.tempF,'°F')}${rain.visible?` · ${rain.unavailable?rain.text:`rain ${rain.text}`}`:''} · wind ${number(hour.windMph,' mph')}`}})}
+-  })}}
+- if(Buffer.byteLength(JSON.stringify(data))>65536)throw Error('Shared embedding response exceeds bound')
++  })}
++ if(Buffer.byteLength(JSON.stringify({weather:data}))>maxEmbeddedWeatherBytes)throw Error('Shared weather response exceeds bound')
++ return data
++}
++
++export function prepareSharedEmbeddings(state,{nowMs=Date.now()}={}){
++ const summary=sharedSummary(state,nowMs)
++ const data={summary:{stateId:summary.stateId,bundleId:summary.bundleId,available:summary.available,suggestions:summary.suggestions,
++  potentialLabel:number(summary.potentialPvKwh,' kWh'),capturedLabel:number(summary.capturedPvKwh,' kWh'),minimumSocLabel:number(summary.minimumSocPct,'%'),
++  hallwayLabel:`${number(summary.hallwayLowF,'°F')} / ${number(summary.hallwayHighF,'°F')}`,issueLabel:`Issued ${summary.issuedAt} · Valid until ${summary.validUntil}`},
++  weather:prepareEmbeddedWeather(sharedWeatherSummary(state,nowMs))}
++ if(Buffer.byteLength(JSON.stringify(data))>maxEmbeddedWeatherBytes)throw Error('Shared embedding response exceeds bound')
+  let deadline=Math.min(nowMs+30000,(Math.floor(nowMs/3600000)+1)*3600000)
+  for(const source of [state?.forecast,...(state?.forecast?.products??[]),state?.forecast?.weather,...(state?.forecast?.weather?.products??[]),state?.advisories]){
+   for(const field of ['available_at','valid_until','evaluated_at']){const at=Date.parse(source?.[field]);if(at>nowMs)deadline=Math.min(deadline,at)}
