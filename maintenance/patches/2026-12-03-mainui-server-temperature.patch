@@ -1,0 +1,295 @@
+--- /dev/null
++++ b/openhab/file-config/html/household-shared-earthship.html
+@@ -0,0 +1,14 @@
++<!doctype html>
++<html lang="en">
++<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shared Earthship forecast and temperature</title></head>
++<body>
++<p role="status">Opening Earthship forecast and temperature…</p>
++<noscript>JavaScript is required to display the Earthship forecast and temperature.</noscript>
++<script>
++const target = new URL(window.location.href);
++target.username = ''; target.password = ''; target.port = '5190';
++target.pathname = '/'; target.search = ''; target.hash = '/shared-earthship';
++window.location.replace(target.href);
++</script>
++</body>
++</html>
+--- a/scripts/mainui-shared-earthship.mjs
++++ b/scripts/mainui-shared-earthship.mjs
+@@ -1,10 +1,25 @@
++import {createHash} from 'node:crypto';
++import {isDeepStrictEqual} from 'node:util';
+ import {SHARED_SUMMARY_WRAPPER} from './mainui-shared-solar.mjs';
+ const INDOOR = 'AmbientWeatherWS2902A_IndoorSensor_Temperature';
+ const OUTDOOR = 'AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature';
++export const SHARED_EARTHSHIP_WRAPPER = '/static/household-shared-earthship.html';
++const legacyDifferenceLabelSha256 = '7bc66ebf3f279c1e7ddd126c78b072ce31262adf1fc0baea7b5fb12a1e7a66f8';
++const historyConfig = {
++  action:'analyzer', actionAnalyzerItems:[INDOOR,OUTDOOR], item:INDOOR,
++  title:'Temperature history', icon:'iconify:mdi:thermometer', iconColor:'gray', label:'View indoor and outdoor readings',
++};
++function sharedFrameConfig(src, height) {
++  return {title:'Shared forecast',src,height,borders:false};
++}
++function cloneEarthshipPage(original) {
++  if (original?.uid !== 'earthship' || Buffer.byteLength(JSON.stringify(original)) > 65536) throw Error('Identified bounded Earthship page required');
++  return structuredClone(original);
++}
++
+ /** Fixed presentation migration only: no network, acquisition or commands. */
+ export function buildSharedEarthshipView(original) {
+-  if (original?.uid !== 'earthship' || Buffer.byteLength(JSON.stringify(original)) > 65536) throw Error('Identified bounded Earthship page required');
+-  const component = structuredClone(original);
++  const component = cloneEarthshipPage(original);
+   const block = component.slots?.default?.[0];
+   const rows = block?.slots?.default;
+   const cols = rows?.[2]?.slots?.default;
+@@ -12,16 +27,40 @@
+   const cooling = cols[1]?.slots?.default;
+   const advisory = cols[2]?.slots?.default;
+   if (cols[1]?.component !== 'oh-grid-col' || cols[2]?.component !== 'oh-grid-col' || cooling?.length !== 1 || advisory?.length !== 1 || cooling[0].component !== 'oh-label-card' || advisory[0].component !== 'oh-label-card' || cooling[0].config?.title !== 'Free Cooling' || cooling[0].config?.item !== INDOOR || advisory[0].config?.item !== 'Thermal_Advisory' || advisory[0].config?.title !== 'Thermal Advisory' || cooling[0].slots || advisory[0].slots || cooling[0].config?.action !== 'analyzer' || advisory[0].config?.action !== 'analyzer') throw Error('Expected isolated advice cards required');
+-  const valid = name => `(items.${name}.state && items.${name}.state !== 'NULL' && items.${name}.state !== 'UNDEF' && /^[+-]?[0-9]+(?:\\.[0-9]+)?(?: °F)?$/.test(items.${name}.state+'') && Number.isFinite(Number((items.${name}.state+'').replace(/[^0-9.-]/g,''))))`;
+-  const number = name => `Number((items.${name}.state+'').replace(/[^0-9.-]/g,''))`;
+-  cooling[0].config = {
+-    action:'analyzer', actionAnalyzerItems:[INDOOR,OUTDOOR],
+-    item:INDOOR, title:'Indoor / outdoor difference', icon:'iconify:mdi:thermometer', iconColor:'gray',
+-    label:`=(${valid(INDOOR)} && ${valid(OUTDOOR)}) ? ((${number(INDOOR)} - ${number(OUTDOOR)}).toFixed(1) + ' °F inside minus outside') : 'Unavailable'`,
+-    footer:'Measured temperature difference · ventilation effects unqualified',
+-  };
++  cooling[0].config = structuredClone(historyConfig);
+   cols.splice(2,1);
+-  rows.splice(3,0,{component:'oh-grid-row',config:{},slots:{default:[{component:'oh-grid-col',config:{},slots:{default:[{component:'oh-webframe-card',config:{title:'Shared forecast',src:SHARED_SUMMARY_WRAPPER,height:390,borders:false}}]}}]}});
++  rows.splice(3,0,{component:'oh-grid-row',config:{},slots:{default:[{component:'oh-grid-col',config:{},slots:{default:[{component:'oh-webframe-card',config:sharedFrameConfig(SHARED_EARTHSHIP_WRAPPER,450)}]}}]}});
+   if (/Thermal_Advisory|Forecast_Daily_High|Forecast_Tomorrow_High|Forecast_Tomorrow_Low/.test(JSON.stringify(component))) throw Error('Legacy advisory reference remains');
+   return {component};
+ }
++
++export function migrateEarthshipTemperaturePresentation(original) {
++  const component = cloneEarthshipPage(original);
++  const block = component.slots?.default?.[0];
++  const rows = block?.slots?.default;
++  const temperatureColumn = rows?.[2]?.slots?.default?.[1];
++  const temperatureCards = temperatureColumn?.slots?.default;
++  const frameColumns = rows?.[3]?.slots?.default;
++  const frameCards = frameColumns?.[0]?.slots?.default;
++  const card = temperatureCards?.[0], frame = frameCards?.[0];
++  if (block?.component !== 'oh-block' || block.config?.title !== 'Passive Thermal Loop'
++    || rows[2]?.component !== 'oh-grid-row' || temperatureColumn?.component !== 'oh-grid-col'
++    || temperatureCards?.length !== 1 || card?.component !== 'oh-label-card' || card.slots
++    || rows[3]?.component !== 'oh-grid-row' || frameColumns?.length !== 1
++    || frameColumns[0]?.component !== 'oh-grid-col' || frameCards?.length !== 1
++    || frame?.component !== 'oh-webframe-card' || frame.slots
++    || !isDeepStrictEqual(frame.config, sharedFrameConfig(SHARED_SUMMARY_WRAPPER, 390))) {
++    throw Error('Expected isolated Earthship temperature and shared forecast cards');
++  }
++  const {label, ...config} = card.config ?? {};
++  const {label: historyLabel, ...analyzer} = historyConfig;
++  const legacyConfig = {...analyzer, title:'Indoor / outdoor difference', footer:'Measured temperature difference · ventilation effects unqualified'};
++  if (!isDeepStrictEqual(config, legacyConfig) || typeof label !== 'string'
++    || createHash('sha256').update(label).digest('hex') !== legacyDifferenceLabelSha256) {
++    throw Error('Unrecognized Earthship temperature display');
++  }
++  card.config = {...config, title:historyConfig.title, label:historyLabel};
++  delete card.config.footer;
++  frame.config = sharedFrameConfig(SHARED_EARTHSHIP_WRAPPER, 450);
++  return {component};
++}
+--- a/src/App.svelte
++++ b/src/App.svelte
+@@ -7,6 +7,8 @@
+ 
+ {#if $currentRoute === 'shared-summary'}
+   <SharedSummary />
++{:else if $currentRoute === 'shared-earthship'}
++  <SharedSummary showTemperature />
+ {:else if $currentRoute === 'shared-weather'}
+   <SharedWeather />
+ {:else}
+--- a/src/lib/presentation/transport.js
++++ b/src/lib/presentation/transport.js
+@@ -4,7 +4,7 @@
+ export function createPresentationTransport({ EventSourceClass = globalThis.EventSource, visibility = globalThis.document,
+   fetchImpl = globalThis.fetch, schedule = setTimeout, cancel = clearTimeout } = {}) {
+   const entries = new Map()
+-  const forecastScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model'])
++  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference'])
+   const compatibilityScopes = new Set(['shade-policy', 'skylights'])
+   const unsupported = new Set()
+   let compactSupported = true
+@@ -64,7 +64,7 @@
+     }))
+     const current = { source: null, scopes: new Set(selected), ordering, key: JSON.stringify(selected), fail: null }
+     const awaitingReplay = new Set(selected)
+-    const compact = compactSupported && selected.some(scope => forecastScopes.has(scope))
++    const compact = compactSupported && selected.some(scope => compactScopes.has(scope))
+     channel = current
+     function failed() {
+       if (channel !== current) return
+@@ -93,7 +93,7 @@
+         const entry = entries.get(scope)
+         const previous = entry?.value.snapshot
+         const published = Date.parse(publishedAt), deadline = Date.parse(validUntil)
+-        if (schema !== 'earthship-presentation/v1' || !current.scopes.has(scope) || !forecastScopes.has(scope) || awaitingReplay.has(scope)
++        if (schema !== 'earthship-presentation/v1' || !current.scopes.has(scope) || !compactScopes.has(scope) || awaitingReplay.has(scope)
+           || previous?.status !== 'available' || previous.epoch !== epoch || !Number.isSafeInteger(revision) || revision !== previous.revision + 1
+           || !Number.isFinite(published) || !Number.isFinite(deadline) || deadline <= published) throw Error('Invalid presentation lease')
+         current.ordering.set(scope, { epoch, revision })
+--- a/src/routes.js
++++ b/src/routes.js
+@@ -12,7 +12,7 @@
+     .trim()
+     .replace(/^#\/?/, '');
+   if (name === 'household' || name === 'ventilation') return 'earthship';
+-  if (name === READ_ONLY_SUMMARY_ROUTE || name === 'shared-weather') return name;
++  if (name === READ_ONLY_SUMMARY_ROUTE || name === 'shared-weather' || name === 'shared-earthship') return name;
+   return ROUTES.includes(name) ? name : DEFAULT_ROUTE;
+ }
+ 
+--- a/src/screens/SharedSummary.svelte
++++ b/src/screens/SharedSummary.svelte
+@@ -1,11 +1,20 @@
+ <script>
+   import {presentationScope} from '../lib/presentation/state.js';
++  const {showTemperature=false}=$props();
+   const presentation=presentationScope('shared-summary');
++  const temperaturePresentation=$derived(showTemperature?presentationScope('shared-temperature-difference'):null);
+   const view=$derived($presentation.snapshot?.data?.summary??{stateId:null,bundleId:null,available:false,suggestions:[]});
++  const temperature=$derived($temperaturePresentation?.snapshot?.data?.temperatureDifference);
+ </script>
+ 
+ <section class="shared-summary" aria-label="Shared household forecast" data-state-id={view.stateId} data-bundle-id={view.bundleId}>
+   <h1>Shared household forecast</h1>
++  {#if showTemperature}
++    <div class="temperature-difference">
++      <h2>Indoor / outdoor difference</h2>
++      <strong>{temperature?.label??'Unavailable'}</strong>
++    </div>
++  {/if}
+   {#if view.available}
+     <div class="values">
+       <div><h2>Potential PV</h2><strong>{view.potentialLabel}</strong><small>Forecast horizon</small></div>
+@@ -26,6 +35,7 @@
+   h1 { font-size: 1.1rem; margin: 0 0 1rem; } h2 { font-size: .85rem; margin: 0 0 .3rem; font-weight: 500; }
+   .values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+   strong { display: block; font-size: 1.2rem; } small { display: block; font-size: .7rem; opacity: .8; }
++  .temperature-difference { margin-bottom: 1rem; }
+   p, li { font-size: .8rem; } ul { padding-left: 1.25rem; } .clock { overflow-wrap: anywhere; opacity: .8; }
+   @media(max-width: 650px) { .values { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+ </style>
+--- a/src/server/presentation/http.js
++++ b/src/server/presentation/http.js
+@@ -2,7 +2,7 @@
+ // client input. Every SSE connection begins with the current full snapshot;
+ // reconnect never depends on an unbounded replay log.
+ export function createPresentationHttp({ snapshots, scopes, sources = new Map(), maxStreams = 64, maxBufferedBytes = 262144, heartbeatMs = 15000 }) {
+-  if (!Array.isArray(scopes) || scopes.length > 52 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
++  if (!Array.isArray(scopes) || scopes.length > 53 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
+   if (!Number.isInteger(maxStreams) || maxStreams < 1 || maxStreams > 64 || !Number.isInteger(maxBufferedBytes) || maxBufferedBytes < 1024 || maxBufferedBytes > 1048576 || !Number.isInteger(heartbeatMs) || heartbeatMs < 100 || heartbeatMs > 30000) throw Error('Invalid presentation transport limits')
+   const allowed = new Set(scopes), streams = new Set()
+   if (!(sources instanceof Map) || sources.size > scopes.length || [...sources].some(([scope, source]) => !allowed.has(scope)
+@@ -14,10 +14,10 @@
+   // Keep the internal model available to server subscribers. Share one
+   // serialized display snapshot across all browser transports per revision.
+   let stationInput, stationOutput
+-  const forecastScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model'])
+-  const forecastWires = new Map()
+-  function forecastFrame(scope, wire) {
+-    const previous = forecastWires.get(scope)
++  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference'])
++  const compactWires = new Map()
++  function compactFrame(scope, wire) {
++    const previous = compactWires.get(scope)
+     if (previous?.wire === wire) return previous
+     const { schema, scope: name, epoch, revision, publishedAt, validUntil, status, reason, data, provenance } = JSON.parse(wire)
+     const content = status === 'available' ? JSON.stringify({ status, reason, data, provenance }) : null
+@@ -25,7 +25,7 @@
+       ? JSON.stringify({ schema, scope: name, epoch, revision, publishedAt, validUntil })
+       : null
+     const frame = { wire, content, epoch, revision, lease }
+-    forecastWires.set(scope, frame)
++    compactWires.set(scope, frame)
+     return frame
+   }
+   function publicWire(scope, wire) {
+@@ -100,8 +100,8 @@
+             res.setHeader('Cache-Control', 'no-store')
+             res.setHeader('X-Accel-Buffering', 'no')
+           }
+-          const useCompact = compact && forecastScopes.has(scope)
+-          const envelope = forecastScopes.has(scope) ? forecastFrame(scope, wire) : JSON.parse(wire)
++          const useCompact = compact && compactScopes.has(scope)
++          const envelope = compactScopes.has(scope) ? compactFrame(scope, wire) : JSON.parse(wire)
+           const id = multiplex ? `${envelope.epoch}:${scope}:${envelope.revision}` : `${envelope.epoch}:${envelope.revision}`
+           const lease = useCompact && sent?.epoch === envelope.epoch && sent.revision + 1 === envelope.revision && envelope.lease
+           stream.send(lease ? `id: ${id}\nevent: presentation-lease\ndata: ${lease}\n\n` : `id: ${id}\nevent: presentation\ndata: ${publicWire(scope, wire)}\n\n`)
+--- a/src/server/presentation/plugin.js
++++ b/src/server/presentation/plugin.js
+@@ -51,6 +51,8 @@
+   presentationSources = new Map(presentationSources)
+   presentationSources.set('household-advice', householdAdviceSource(snapshots))
+   presentationSources.set('shared-summary', projectedSnapshotSource(snapshots, 'shared-embeddings', 'shared-summary', 'summary'))
++  presentationSources.set('shared-temperature-difference', projectedSnapshotSource(snapshots, 'telemetry-alerts',
++    'shared-temperature-difference', 'temperatureDifference', ['temperatures', 'station', 'automaticActuation']))
+   const weatherScopes = sharedStateEnabled ? ['shared-weather'] : []
+   const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
+   const reader = createOpenhabItemReader({ upstream, authorization, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })
+--- a/src/server/presentation/projectedSnapshotSource.js
++++ b/src/server/presentation/projectedSnapshotSource.js
+@@ -1,11 +1,14 @@
+ // Derive the wire view once per source revision, shared by REST and SSE clients.
+-export function projectedSnapshotSource(snapshots, sourceScope, scope, field) {
++export function projectedSnapshotSource(snapshots, sourceScope, scope, field, provenanceKeys = null) {
+   let previous, projected
+   function project(wire) {
+     if (wire !== previous) {
+       const envelope = JSON.parse(wire)
+       envelope.scope = scope
+       if (envelope.data) envelope.data = { [field]: envelope.data[field] }
++      if (provenanceKeys && envelope.provenance) {
++        envelope.provenance = Object.fromEntries(provenanceKeys.map(key => [key, envelope.provenance[key]]))
++      }
+       projected = JSON.stringify(envelope)
+       previous = wire
+     }
+--- a/src/server/presentation/telemetryAlerts.js
++++ b/src/server/presentation/telemetryAlerts.js
+@@ -3,11 +3,28 @@
+ import { computeStaleEssentials, ESSENTIAL_STALE_THRESHOLD_MS, TEMPERATURE_ITEMS } from '../../lib/alerts/staleness.js'
+ import { atomicSocFreshness } from '../../lib/alerts/atomicSoc.js'
+ import { advanceSourceEvidence } from '../../lib/openhab/sourceEvidence.js'
++import { parseSourceTimestamp } from '../../lib/openhab/timestamp.js'
+ import { createEnergyForecastProducer } from './energyForecast.js'
+ 
+ export const TELEMETRY_ALERT_ITEMS = [...TEMPERATURE_ITEMS.map(item => item.name), 'BMS_SOC_Evidence_JSON', 'BMS_Comms_Status', 'BMS_DevicePresent']
+ const TEMPERATURE_NAMES = new Set(TEMPERATURE_ITEMS.map(item => item.name))
+ const LEASE_MS = 30000
++const [outdoorTemperature, indoorTemperature] = TEMPERATURE_ITEMS.map(item => item.name)
++
++function temperatureDifference(states, evidence, station, nowMs) {
++  const readings = [indoorTemperature, outdoorTemperature].map(name => {
++    const source = evidence[name]
++    const value = states[name]
++    const at = source?.available && source.state === value ? parseSourceTimestamp(source.lastKnown, nowMs) : null
++    if (at === null || nowMs - at > ESSENTIAL_STALE_THRESHOLD_MS || station && station.current[name] == null) return null
++    if (typeof value !== 'string' || !/^[+-]?[0-9]+(?:\.[0-9]+)?(?: °F)?$/.test(value)) return null
++    const fahrenheit = Number(value.replace(/ °F$/, ''))
++    return Number.isFinite(fahrenheit) ? fahrenheit : null
++  })
++  const [inside, outside] = readings
++  const difference = inside === null || outside === null ? null : inside - outside
++  return { label: Number.isFinite(difference) ? `${difference.toFixed(1)} °F inside minus outside` : 'Unavailable' }
++}
+ 
+ // This reader retains only the two original temperature clock/value pairs.
+ // Acquisition time is a transport lease, never temperature freshness evidence.
+@@ -89,7 +106,8 @@
+     if (receipt) { consider(receipt.validUntil); consider(receipt.recordedAt + 180000 + 1) }
+     const label = view => ({ ...view, politeText: view.winner ? `${view.winner.shortText}${view.additionalCount ? ` +${view.additionalCount}` : ''}` : 'No active alerts',
+       additionalLabel: `Show ${view.additionalCount} additional alert${view.additionalCount === 1 ? '' : 's'}` })
+-    const data = { schema: 'earthship-telemetry-alerts-presentation/v1', full: label(full), withoutFreshness: label(withoutFreshness) }
++    const data = { schema: 'earthship-telemetry-alerts-presentation/v1', full: label(full), withoutFreshness: label(withoutFreshness),
++      temperatureDifference: temperatureDifference(states, evidence, station, nowMs) }
+     if (Buffer.byteLength(JSON.stringify(data)) > 16384 || full.ordered.length > 8) throw Error('Telemetry alert presentation bound exceeded')
+     return { data, validUntil: new Date(deadline).toISOString(), nextEvaluationAt: deadline, provenance: {
+       acquisition: input.acquisition,
