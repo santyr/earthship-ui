@@ -237,6 +237,7 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
     scope=shared_weather_scope(observation_policy_sha256)
     recovery=queue.recover_shared(guard=guard) if prepared_recovery is None else prepared_recovery
     attempted=completed=0;withheld={}
+    missing_labels=set()
     def defer(key,reason):
         withheld[reason]=withheld.get(reason,0)+1;queue.defer_shared(scope,key,now,reason)
     # Expired targets without a retained label require no original validation
@@ -265,11 +266,18 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
                 validate_membership()
                 requested=True
                 attempted+=1
+                # Distinct forecasts retain their own validation and retry.
+                # Only the raw missing-label query is shared in this pass.
+                if observation_pin in missing_labels:
+                    return None
                 return read_observation(request,assessed)
             captured=captured_observations(queue.state,[work],now=now,observation_policy_sha256=observation_policy_sha256,
                 read=acquire,apply=True,clock=clock_now,guard=guard)
             observation=captured.get(observation_pin)
-            if observation is None:defer(key,'missing_outcome');continue
+            if observation is None:
+                missing_labels.add(observation_pin)
+                defer(key,'missing_outcome')
+                continue
             if clock(observation.to_dict()['available_at'])>clock(target)+timedelta(days=7):
                 if not requested:
                     validate_membership()

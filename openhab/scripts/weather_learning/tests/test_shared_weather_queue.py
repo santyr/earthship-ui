@@ -59,6 +59,45 @@ def test_zero_shared_allowance_never_reads_observations(tmp_path,custody):
  assert r['observations_attempted']==0 and r['pending']>0
 
 
+def test_missing_label_is_queried_once_per_window_in_each_pass(tmp_path, monkeypatch):
+    queue = SharedWeatherQueue(ShadowStore(tmp_path/'outcomes'), tmp_path/'shared')
+    now = NOW.replace(minute=0) + timedelta(hours=3, minutes=3)
+    first = now.replace(minute=0) - timedelta(hours=2)
+    second = first + timedelta(hours=1)
+    targets = [('a', first), ('b', first), ('c', second)]
+    with queue.connect() as db:
+        db.executemany('INSERT INTO shared_weather_targets VALUES(?,?,?,?,?,?)', [
+            (key, key, key, end.isoformat(), (end-timedelta(hours=1)).isoformat(), 'wind')
+            for key, end in targets
+        ])
+    validated, reads = [], []
+
+    def emission(store, pin):
+        assert store == queue.shared_store
+        validated.append(pin)
+        return {'score_rows': [{'row_sha256': pin}]}, None, None
+
+    def read(work, assessment):
+        reads.append((work['end'], assessment))
+        return None
+
+    monkeypatch.setattr('household.shared_weather_queue.read_shared_weather_emission', emission)
+    for assessment in (now, now + timedelta(hours=1)):
+        result = monitor_shared_weather(queue, now=assessment, observation_policy_sha256='c'*64,
+            read_observation=read, limit=3, clock_now=lambda: assessment, guard=lambda: None,
+            prepared_recovery={})
+        assert result['observations_attempted'] == 3
+        assert result['withheld'] == {'missing_outcome': 3}
+        assert result['new_scores'] == 0
+        with queue.connect() as db:
+            assert db.execute('SELECT id,retry,reason FROM shared_weather_attempts ORDER BY id').fetchall() == [
+                (key, (assessment+timedelta(hours=1)).isoformat(), 'missing_outcome') for key, _ in targets
+            ]
+    assert validated == ['a', 'b', 'c'] * 2
+    assert reads == [(target.isoformat(), assessment)
+                     for assessment in (now, now+timedelta(hours=1)) for target in (first, second)]
+
+
 def test_recovery_skips_known_and_fills_allowance_across_wrap(tmp_path,custody,monkeypatch):
  queue,_,_=setup(tmp_path,custody)
  root=queue.shared_store/'weather-emissions'
