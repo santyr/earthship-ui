@@ -22,6 +22,7 @@ CENSUS_SECONDS = 1.0
 CAPACITY_PROFILE = 'EARTHSHIP_SHADOW_CAPACITY_PROFILE'
 CAPACITY_ROOT = 'EARTHSHIP_SHADOW_CAPACITY_ROOT'
 EXPANDED_PROFILE = 'weather-replay-28d-v1'
+PRIORITY_PROFILE = 'weather-replay-28d-v2'
 
 
 class ArchiveCapacity(NamedTuple):
@@ -36,6 +37,7 @@ EXPANDED_CAPACITY = ArchiveCapacity(
     files=65_536, bytes=5 * 1024**3, optional_bytes=2 * 1024**3,
     priority_files=6_144, priority_bytes=1024**3,
 )
+PRIORITY_CAPACITY = EXPANDED_CAPACITY._replace(priority_files=8_192)
 
 
 def expanded_capacity(root):
@@ -44,12 +46,13 @@ def expanded_capacity(root):
     selected = os.environ.get(CAPACITY_ROOT)
     if profile is None and selected is None:
         return None
-    if profile != EXPANDED_PROFILE or not selected:
+    capacity = {EXPANDED_PROFILE: EXPANDED_CAPACITY, PRIORITY_PROFILE: PRIORITY_CAPACITY}.get(profile)
+    if capacity is None or not selected:
         raise ValueError('explicit known shadow capacity profile and owner required')
     owner = Path(selected)
     if not owner.is_absolute() or str(owner) != selected or owner.resolve() != owner:
         raise ValueError('literal shadow capacity owner required')
-    return EXPANDED_CAPACITY if Path(root) == owner else None
+    return capacity if Path(root) == owner else None
 
 
 class ShadowCapacityRefusal(ValueError):
