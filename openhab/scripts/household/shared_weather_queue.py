@@ -236,7 +236,8 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
     if not isinstance(observation_policy_sha256,str) or not DIGEST.fullmatch(observation_policy_sha256):raise ValueError('original observation policy required')
     scope=shared_weather_scope(observation_policy_sha256)
     recovery=queue.recover_shared(guard=guard) if prepared_recovery is None else prepared_recovery
-    attempted=completed=0;withheld={}
+    attempted=completed=raw_callbacks=0;withheld={}
+    failures_by_stage={}
     missing_labels=set()
     def defer(key,reason):
         withheld[reason]=withheld.get(reason,0)+1;queue.defer_shared(scope,key,now,reason)
@@ -255,22 +256,30 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
             defer(key,'expired');continue
         if validation_slots==0:continue
         validation_slots-=1
+        stage='retained_observation'
         try:
             def validate_membership():
+                nonlocal stage
+                stage='forecast_confirmation'
                 emission,_,_=read_shared_weather_emission(queue.shared_store,pin)
                 if row not in {r['row_sha256'] for r in emission['score_rows']}:
                     raise ValueError('original shared target differs')
             requested=False
             def acquire(request,assessed):
-                nonlocal requested,attempted
+                nonlocal requested,attempted,raw_callbacks,stage
                 validate_membership()
                 requested=True
                 attempted+=1
                 # Distinct forecasts retain their own validation and retry.
                 # Only the raw missing-label query is shared in this pass.
                 if observation_pin in missing_labels:
+                    stage='observation_admission'
                     return None
-                return read_observation(request,assessed)
+                stage='observation_acquisition'
+                raw_callbacks+=1
+                value=read_observation(request,assessed)
+                stage='observation_admission'
+                return value
             captured=captured_observations(queue.state,[work],now=now,observation_policy_sha256=observation_policy_sha256,
                 read=acquire,apply=True,clock=clock_now,guard=guard)
             observation=captured.get(observation_pin)
@@ -285,10 +294,14 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
                 defer(key,'expired');continue
             # The scorer validates the original and its row before computing
             # anything. A retained, timely label needs only that validation.
+            stage='original_score_replay'
             score=score_shared_weather(queue.shared_store,emission_id=pin,row_sha256=row,observation=observation,assessed_at=max(now,clock_now()).isoformat())
             if not requested:attempted+=1
         except (TimeoutError,AdmissionDeferred,MemoryError):raise
-        except (OSError,ValueError,KeyError,TypeError):defer(key,'original_or_outcome_unqualified');continue
+        except (OSError,ValueError,KeyError,TypeError):
+            failures_by_stage[stage]=failures_by_stage.get(stage,0)+1
+            defer(key,'original_or_outcome_unqualified')
+            continue
         encoded=canonical(score).decode()
         with queue.connect() as db:
             prior=db.execute('SELECT body FROM shared_weather_scores WHERE scope=? AND id=?',(scope,key)).fetchone()
@@ -302,7 +315,9 @@ def monitor_shared_weather(queue,*,now,observation_policy_sha256,read_observatio
         maturity=queue.pending_maturity(db,scope,now)
         expired=db.execute("SELECT COUNT(*) FROM shared_weather_attempts WHERE scope=? AND reason='expired'",(scope,)).fetchone()[0]
     return dict(status='assessed',scope_id=scope,observations_attempted=attempted,completed_scores=total,new_scores=completed,pending=sum(maturity.values()),pending_by_acquisition_window=maturity,
-                acquisition_windows_as_of=now.isoformat(),expired=expired,recovery=recovery,withheld=withheld,automatic_actuation=False)
+                acquisition_windows_as_of=now.isoformat(),expired=expired,recovery=recovery,withheld=withheld,
+                raw_observation_callbacks=raw_callbacks,qualification_failures_by_stage=failures_by_stage,
+                automatic_actuation=False)
 
 
 def shared_weather_scope(observation_policy_sha256):

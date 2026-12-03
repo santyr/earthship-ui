@@ -4,7 +4,7 @@ from test_cycle_weather_custody import custody,selected,serving,NOW
 from learning_fixtures import receipt as temperature_receipt,EPOCH
 from household.state_publication import publish_household_state
 from household.weather_originals import confirm_weather_publication
-from household.shared_weather_queue import SharedWeatherQueue,monitor_shared_weather
+from household.shared_weather_queue import SharedWeatherQueue,monitor_shared_weather,shared_weather_scope
 from weather_learning.shadow import ShadowStore
 from weather_learning.marginal_outcomes import observation_key, temperature_observation
 
@@ -87,6 +87,8 @@ def test_missing_label_is_queried_once_per_window_in_each_pass(tmp_path, monkeyp
             read_observation=read, limit=3, clock_now=lambda: assessment, guard=lambda: None,
             prepared_recovery={})
         assert result['observations_attempted'] == 3
+        assert result['raw_observation_callbacks'] == 2
+        assert result['qualification_failures_by_stage'] == {}
         assert result['withheld'] == {'missing_outcome': 3}
         assert result['new_scores'] == 0
         with queue.connect() as db:
@@ -197,7 +199,8 @@ def test_invalid_original_consumes_validation_slot(tmp_path,custody):
   read_observation=lambda *a:pytest.fail('invalid original spent a label read'),limit=1,
   clock_now=lambda:now,guard=lambda:None,prepared_recovery={})
  assert result['withheld']=={'original_or_outcome_unqualified':1}
- assert result['observations_attempted']==0
+ assert result['qualification_failures_by_stage']=={'forecast_confirmation':1}
+ assert result['observations_attempted']==result['raw_observation_callbacks']==0
 
 
 def test_known_receipt_lookup_uses_bounded_pages_and_checks_cancellation():
@@ -418,3 +421,43 @@ def test_retained_label_rotates_into_one_slot_without_displacing_imminent_acquis
         assert queue.due_shared('scope',now,1,observation_policy_sha256=policy)==baseline[:1]
     else:
         assert selected==baseline
+
+@pytest.mark.parametrize('stage', ['retained_observation', 'observation_acquisition',
+                                  'observation_admission', 'original_score_replay'])
+def test_unqualified_outcome_reports_fixed_failure_stage_without_changing_retry(
+        tmp_path, custody, monkeypatch, stage):
+    queue, emission, _ = setup(tmp_path, custody)
+    queue.register_shared(emission['emission_id'])
+    now = NOW.replace(minute=0) + timedelta(hours=1, minutes=3)
+    policy = 'c' * 64
+    [(key, _, _, end, start, kind)] = queue.due_shared(shared_weather_scope(policy), now, 1)
+    if stage == 'retained_observation':
+        path = queue.state.root / 'weather-outcomes' / (observation_key(dict(kind=kind, start=start, end=end), policy) + '.marginal.json')
+        path.touch(mode=0o600)
+        path.write_text('{}')
+    if stage == 'original_score_replay':
+        def refuse_score(*args, **kwargs):
+            raise ValueError('private input must not enter report')
+        monkeypatch.setattr('household.shared_weather_queue.score_shared_weather', refuse_score)
+
+    def read(work, assessed):
+        if stage == 'retained_observation':
+            pytest.fail('invalid retained observation triggered reacquisition')
+        if stage == 'observation_acquisition':
+            raise ValueError('private source must not enter report')
+        if stage == 'observation_admission':
+            return {'not_an_original_observation': True}
+        at = datetime.fromisoformat(work['end'])
+        return temperature_observation(temperature_receipt(at, celsius=12), target=at, acquired_at=now,
+                                       sensor_epoch=EPOCH, observation_policy_sha256=policy)
+
+    report = monitor_shared_weather(queue, now=now, observation_policy_sha256=policy, read_observation=read,
+                                    limit=1, clock_now=lambda: now, guard=lambda: None, prepared_recovery={})
+    assert report['withheld'] == {'original_or_outcome_unqualified': 1}
+    assert report['qualification_failures_by_stage'] == {stage: 1}
+    assert report['raw_observation_callbacks'] == (0 if stage == 'retained_observation' else 1)
+    assert report['new_scores'] == 0
+    with queue.connect() as db:
+        assert db.execute('SELECT id,retry,reason FROM shared_weather_attempts').fetchall() == [
+            (key, (now+timedelta(hours=1)).isoformat(), 'original_or_outcome_unqualified')
+        ]
