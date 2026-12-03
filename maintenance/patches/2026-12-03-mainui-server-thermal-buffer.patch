@@ -1,0 +1,265 @@
+--- a/scripts/mainui-shared-earthship.mjs
++++ b/scripts/mainui-shared-earthship.mjs
+@@ -5,6 +5,7 @@
+ const OUTDOOR = 'AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature';
+ export const SHARED_EARTHSHIP_WRAPPER = '/static/household-shared-earthship.html';
+ const legacyDifferenceLabelSha256 = '7bc66ebf3f279c1e7ddd126c78b072ce31262adf1fc0baea7b5fb12a1e7a66f8';
++const legacyBufferExpressionsSha256 = '05f847cd4cd4eef347f0b29082dc22bb2a386f57ef30cad07471bd9981fea1ee';
+ const historyConfig = {
+   action:'analyzer', actionAnalyzerItems:[INDOOR,OUTDOOR], item:INDOOR,
+   title:'Temperature history', icon:'iconify:mdi:thermometer', iconColor:'gray', label:'View indoor and outdoor readings',
+@@ -64,3 +65,25 @@
+   frame.config = sharedFrameConfig(SHARED_EARTHSHIP_WRAPPER, 450);
+   return {component};
+ }
++
++export function migrateEarthshipBufferPresentation(original) {
++  const component = cloneEarthshipPage(original);
++  const block = component.slots?.default?.[0];
++  const rows = block?.slots?.default;
++  const column = rows?.[2]?.slots?.default?.[0];
++  const cards = column?.slots?.default;
++  const frame = rows?.[3]?.slots?.default?.[0]?.slots?.default?.[0];
++  const card = cards?.[0];
++  if (block?.component !== 'oh-block' || block.config?.title !== 'Passive Thermal Loop'
++    || rows[2]?.component !== 'oh-grid-row' || column?.component !== 'oh-grid-col'
++    || cards?.length !== 1 || card?.component !== 'oh-label-card' || card.slots
++    || frame?.component !== 'oh-webframe-card' || !isDeepStrictEqual(frame.config, sharedFrameConfig(SHARED_EARTHSHIP_WRAPPER,450))) {
++    throw Error('Expected isolated Earthship buffering card and read-only Earthship frame');
++  }
++  const {label, footer, iconColor, ...config}=card.config??{};
++  const expected={action:'analyzer',actionAnalyzerItems:[INDOOR,OUTDOOR],icon:'iconify:mdi:shield-sun',item:'IndoorTemp_24h_High',title:'Thermal Buffering'};
++  const hash=createHash('sha256').update(JSON.stringify([label,footer,iconColor])).digest('hex');
++  if(!isDeepStrictEqual(config,expected)||hash!==legacyBufferExpressionsSha256) throw Error('Unrecognized Earthship buffering display');
++  card.config={...config,title:'Thermal buffering history',iconColor:'gray',label:'View temperature swings'};
++  return {component};
++}
+--- a/src/lib/presentation/transport.js
++++ b/src/lib/presentation/transport.js
+@@ -4,7 +4,7 @@
+ export function createPresentationTransport({ EventSourceClass = globalThis.EventSource, visibility = globalThis.document,
+   fetchImpl = globalThis.fetch, schedule = setTimeout, cancel = clearTimeout } = {}) {
+   const entries = new Map()
+-  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference'])
++  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations'])
+   const compatibilityScopes = new Set(['shade-policy', 'skylights'])
+   const unsupported = new Set()
+   let compactSupported = true
+--- a/src/screens/SharedSummary.svelte
++++ b/src/screens/SharedSummary.svelte
+@@ -3,16 +3,25 @@
+   const {showTemperature=false}=$props();
+   const presentation=presentationScope('shared-summary');
+   const temperaturePresentation=$derived(showTemperature?presentationScope('shared-temperature-difference'):null);
++  const observationPresentation=$derived(showTemperature?presentationScope('shared-earthship-observations'):null);
+   const view=$derived($presentation.snapshot?.data?.summary??{stateId:null,bundleId:null,available:false,suggestions:[]});
+   const temperature=$derived($temperaturePresentation?.snapshot?.data?.temperatureDifference);
++  const buffer=$derived($observationPresentation?.snapshot?.data?.mainUiObservations?.thermalBuffer);
+ </script>
+ 
+ <section class="shared-summary" aria-label="Shared household forecast" data-state-id={view.stateId} data-bundle-id={view.bundleId}>
+   <h1>Shared household forecast</h1>
+   {#if showTemperature}
+-    <div class="temperature-difference">
+-      <h2>Indoor / outdoor difference</h2>
+-      <strong>{temperature?.label??'Unavailable'}</strong>
++    <div class="measurements">
++      <div class="temperature-difference">
++        <h2>Indoor / outdoor difference</h2>
++        <strong>{temperature?.label??'Unavailable'}</strong>
++      </div>
++      <div class="thermal-buffering">
++        <h2>Thermal Buffering</h2>
++        <strong class={buffer?.color}>{buffer?.label??'Unavailable'}</strong>
++        {#if buffer?.detail}<small>{buffer.detail}</small>{/if}
++      </div>
+     </div>
+   {/if}
+   {#if view.available}
+@@ -35,7 +44,10 @@
+   h1 { font-size: 1.1rem; margin: 0 0 1rem; } h2 { font-size: .85rem; margin: 0 0 .3rem; font-weight: 500; }
+   .values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+   strong { display: block; font-size: 1.2rem; } small { display: block; font-size: .7rem; opacity: .8; }
+-  .temperature-difference { margin-bottom: 1rem; }
++  .measurements { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-bottom:1rem; }
++  .thermal-buffering .green { color:#22c55e; }
++  .thermal-buffering .yellow { color:#eab308; }
++  .thermal-buffering .orange { color:#f97316; }
+   p, li { font-size: .8rem; } ul { padding-left: 1.25rem; } .clock { overflow-wrap: anywhere; opacity: .8; }
+   @media(max-width: 650px) { .values { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+ </style>
+--- a/src/server/presentation/earthshipObservations.js
++++ b/src/server/presentation/earthshipObservations.js
+@@ -1,8 +1,12 @@
+ import { num, fmt } from '../../lib/openhab/values.js'
+ import { colors } from '../../lib/ui/tokens.js'
++import { parseSourceTimestamp } from '../../lib/openhab/timestamp.js'
++export const THERMAL_EXTREMA_ITEMS = [
++  'OutdoorTemp_24h_High', 'OutdoorTemp_24h_Low', 'IndoorTemp_24h_High', 'IndoorTemp_24h_Low',
++]
+ export const EARTHSHIP_OBSERVATION_ITEMS = [
+   'AmbientWeatherWS2902A_WH31E_193_Temperature', 'AmbientWeatherWS2902A_IndoorSensor_Temperature', 'Shelly_HT1_Indoor_Temperature', 'AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature',
+-  'OutdoorTemp_24h_High', 'OutdoorTemp_24h_Low', 'IndoorTemp_24h_High', 'IndoorTemp_24h_Low',
++  ...THERMAL_EXTREMA_ITEMS,
+   'AmbientWeatherWS2902A_WH31E_193_RelativeHumidity', 'AmbientWeatherWS2902A_IndoorSensor_RelativeHumidity', 'Shelly_HT1_Atmospheric_Humidity',
+ ]
+ // Moved from ThermalLoop and Earthship; preserve their existing thresholds,
+@@ -13,7 +17,19 @@
+   const color = dir === 1 ? positiveColor : negativeColor
+   return { dir, mag, color, marker: color === '#f59e0b' ? 'url(#tl-head-amber)' : 'url(#tl-head-blue)' }
+ }
+-export function prepareEarthshipObservations(items) {
++const extremaCadenceMs = 15 * 60000
++export function thermalExtremaEvidence(lastUpdates, nowMs) {
++  const updates = THERMAL_EXTREMA_ITEMS.map(name => parseSourceTimestamp(lastUpdates[name], nowMs))
++  const complete = updates.every(at => at !== null)
++  const first = complete ? Math.min(...updates) : null, last = complete ? Math.max(...updates) : null
++  // The extents are published as two sequential pairs by the OpenHAB
++  // quarter-hour persistence rule. Item reads must not mix adjacent cycles.
++  const validUntil = complete && Math.floor(first / extremaCadenceMs) === Math.floor(last / extremaCadenceMs)
++    && nowMs < first + 2 * extremaCadenceMs ? first + 2 * extremaCadenceMs : null
++  return { validUntil, itemUpdates: Object.fromEntries(THERMAL_EXTREMA_ITEMS.map((name, i) => [name, updates[i]])) }
++}
++
++export function prepareEarthshipObservations(items, { includeMainUiBuffer = false } = {}) {
+   const mass = num(items.AmbientWeatherWS2902A_WH31E_193_Temperature), room = num(items.AmbientWeatherWS2902A_IndoorSensor_Temperature)
+   const wall = num(items.Shelly_HT1_Indoor_Temperature), outdoor = num(items.AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature)
+   const delta = (a, b) => a === null || b === null ? null : a - b
+@@ -24,15 +40,28 @@
+     deltaLabel = Math.abs(rounded) < 0.3 ? 'equilibrium' : rounded > 0 ? `+${Math.abs(rounded).toFixed(1)}°F, discharging into room` : `−${Math.abs(rounded).toFixed(1)}°F, absorbing`
+   }
+   const massColor = massDelta === null ? colors.label : massDelta > 0.3 ? '#f59e0b' : massDelta < -0.3 ? '#3b82f6' : colors.label
+-  const oHi = num(items.OutdoorTemp_24h_High), oLo = num(items.OutdoorTemp_24h_Low), iHi = num(items.IndoorTemp_24h_High), iLo = num(items.IndoorTemp_24h_Low)
++  const values = THERMAL_EXTREMA_ITEMS.map(name => num(items[name]))
++  const [oHi, oLo, iHi, iLo] = values
+   let buffer = { text: '—', color: colors.label }
+-  if ([oHi, oLo, iHi, iLo].every(value => value !== null)) {
+-    const indoorSwing = iHi - iLo
++  let mainUiBuffer = null
++  if (values.every(value => value !== null)) {
++    const indoorSwing = iHi - iLo, outdoorSwing = oHi - oLo
++    const ratio = indoorSwing >= 0.5 ? outdoorSwing / indoorSwing : null
+     if (indoorSwing < 0.5) buffer = { text: '≥20×', color: '#22c55e' }
+-    else { const ratio = (oHi - oLo) / indoorSwing; buffer = { text: `${ratio.toFixed(1)}×`, color: ratio >= 8 ? '#22c55e' : ratio >= 4 ? '#eab308' : '#f97316' } }
++    else buffer = { text: `${ratio.toFixed(1)}×`, color: ratio >= 8 ? '#22c55e' : ratio >= 4 ? '#eab308' : '#f97316' }
++    if (includeMainUiBuffer && indoorSwing >= 0 && outdoorSwing >= 0
++        && THERMAL_EXTREMA_ITEMS.every(name => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(?:\s*°F)?$/i.test(String(items[name]).trim()))) {
++      const lowSwing = indoorSwing <= 0.5
++      mainUiBuffer = {
++        label: lowSwing ? '≥ 20×' : `${Math.round(ratio * 10) / 10}×`,
++        detail: `Outside swung ${Math.round(outdoorSwing * 10) / 10}° · inside ${Math.round(indoorSwing * 10) / 10}°`,
++        color: lowSwing || ratio >= 8 ? 'green' : ratio >= 4 ? 'yellow' : 'orange',
++      }
++    }
+   }
+   return {
+     mass: { temperatureLabel: fmt(mass, '°'), deltaLabel, color: massColor }, buffer,
++    ...(includeMainUiBuffer ? { mainUiBuffer } : {}),
+     loop: { massLabel: mass === null ? '—' : `${Math.round(mass)}°`, roomLabel: room === null ? '—' : `${Math.round(room)}°`,
+       wallLabel: wall === null ? '—' : `${Math.round(wall)}°`, outdoorLabel: outdoor === null ? '—' : `${Math.round(outdoor)}°`,
+       arrows: [arrowInfo(massDelta), arrowInfo(delta(wall, room)), arrowInfo(delta(wall, outdoor), '#3b82f6', '#f59e0b')] },
+--- a/src/server/presentation/homeLive.js
++++ b/src/server/presentation/homeLive.js
+@@ -1,5 +1,5 @@
+ import { ENERGY_LIVE_ADDITIONAL_ITEMS, prepareEnergyLive } from './energyLive.js'
+-import { EARTHSHIP_OBSERVATION_ITEMS, prepareEarthshipObservations } from './earthshipObservations.js'
++import { EARTHSHIP_OBSERVATION_ITEMS, THERMAL_EXTREMA_ITEMS, prepareEarthshipObservations, thermalExtremaEvidence } from './earthshipObservations.js'
+ import { createHomeHistoryOwner, prepareHomeHistory } from './homeHistory.js'
+ import { BATTERY_CARD_ITEMS, prepareBatteryCard } from './batteryCard.js'
+ import { createHash } from 'node:crypto'
+@@ -27,7 +27,7 @@
+   }
+   return text;
+ }
+-export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows = [] } = {}) {
++export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows = [], extremaUpdates = {} } = {}) {
+   const energy = prepareEnergyLive(states, nowMs)
+   const batteryCard = prepareBatteryCard(states, nowMs, previousSoc, batteryRows)
+   const evaluated = evaluateGreywaterSchedule({ south: states.SouthOutlet_Outlet2_Switch, east: states.East_Bed_Socket_Outlet_2_Power, status: states.SouthOutlet_AutoStatus, now: nowMs })
+@@ -39,15 +39,17 @@
+   const south = greywaterState(states.SouthOutlet_Outlet2_Switch), east = greywaterState(states.East_Bed_Socket_Outlet_2_Power);
+   const statusText = greywaterStatusText(states.SouthOutlet_AutoStatus);
+   const last = relativeAgeText(states.SouthOutlet_LastAutoRun, nowMs)
+-  return { retainedSoc: batteryCard.retained, data: { earthship: prepareEarthshipObservations(states), battery: batteryCard.data, energy: energy.data,
++  const extrema = thermalExtremaEvidence(extremaUpdates, nowMs)
++  const { mainUiBuffer, ...earthship } = prepareEarthshipObservations(states, { includeMainUiBuffer: extrema.validUntil !== null })
++  return { retainedSoc: batteryCard.retained, data: { earthship, mainUiObservations: { thermalBuffer: mainUiBuffer ?? null }, battery: batteryCard.data, energy: energy.data,
+     greywater: { schedule, south: { ...south, running: south.label === 'Running' }, east: { ...east, running: east.label === 'Running' },
+       lastRunLabel: last, reasonLabel: schedule.next !== 'Next unavailable' && statusText !== '—' ? statusText : null, color: greywaterState(schedule.running ? 'ON' : schedule.known ? 'OFF' : null).color,
+       accessibleLabel: `Greywater status ${schedule.label.toLowerCase()}. ${schedule.next}. ${schedule.detail}`,
+       title: `${schedule.detail} Last automatic run ${last}` },
+     power: { solarLabel, loadLabel, netLabel, battery, netColor: netStateColor(net), solarColor: solarPvColor(pv),
+       accessibleLabel: `Power: solar ${solarLabel}; battery ${battery.text}; load ${loadLabel}; net ${netLabel}.` },
+-  }, nextEvaluationAt: Math.min(evaluated.nextEvaluationAt, batteryCard.nextEvaluationAt, energy.nextEvaluationAt, nowMs + 5000),
+-  provenance: { energy: energy.provenance, controllerStatusSha256: typeof states.SouthOutlet_AutoStatus === 'string' ? createHash('sha256').update(states.SouthOutlet_AutoStatus).digest('hex') : null,
++  }, nextEvaluationAt: Math.min(evaluated.nextEvaluationAt, batteryCard.nextEvaluationAt, energy.nextEvaluationAt, extrema.validUntil ?? Infinity, nowMs + 5000),
++  provenance: { energy: energy.provenance, extrema, controllerStatusSha256: typeof states.SouthOutlet_AutoStatus === 'string' ? createHash('sha256').update(states.SouthOutlet_AutoStatus).digest('hex') : null,
+     clockMeaning: 'acquisition is transport evidence; controller scheduling retains evaluatedAt and eligibility deadlines' } }
+ }
+ 
+@@ -67,7 +69,7 @@
+     if (at >= lease) { withdraw(); return }
+     try {
+       if (batteryHistory && batteryHistory.acquiredAt + 300000 <= at) batteryHistory = null
+-      const result = prepareHomeLive(latest.states, at, { previousSoc: retainedSoc, batteryRows: batteryHistory?.rows ?? [] }); let deadline = Math.min(lease, result.nextEvaluationAt, batteryHistory ? batteryHistory.acquiredAt + 300000 : Infinity)
++      const result = prepareHomeLive(latest.states, at, { previousSoc: retainedSoc, batteryRows: batteryHistory?.rows ?? [], extremaUpdates: latest.extremaUpdates }); let deadline = Math.min(lease, result.nextEvaluationAt, batteryHistory ? batteryHistory.acquiredAt + 300000 : Infinity)
+       const history = historyOwner ? historyOwner.prepare(station, at, latest.states.MPPT60_EnergyFromPV_Today)
+         : prepareHomeHistory(null, station, at, latest.states.MPPT60_EnergyFromPV_Today)
+       result.data.history = history.data
+@@ -101,7 +103,7 @@
+     cancel(poll); poll = null; generation = snapshots.begin(scope)
+     pending = Promise.resolve().then(async () => {
+       try {
+-        const states = {}, clocks = [], acquisition = {}
++        const states = {}, clocks = [], acquisition = {}, extremaUpdates = {}
+         for (const name of HOME_LIVE_ITEMS) {
+           if (!running) return
+           try {
+@@ -111,6 +113,7 @@
+                 || !Number.isFinite(result.acquiredAt) || result.acquiredAt > now()) throw Error('Invalid Home input')
+             states[name] = result.state; clocks.push(result.acquiredAt)
+             acquisition[name] = new Date(result.acquiredAt).toISOString()
++            if (THERMAL_EXTREMA_ITEMS.includes(name)) extremaUpdates[name] = result.lastStateUpdate
+           } catch (error) {
+             acquisition[name] = null
+             if (name === 'Power_Evidence_JSON' && (powerReceiptSeen || error?.code !== 'openhab-item-not-found')) states[name] = null
+@@ -118,7 +121,7 @@
+         }
+         if (!running) return
+         if (!clocks.length) { withdraw(); return }
+-        latest = { states, acquiredAt: Math.min(...clocks), acquisition }; project()
++        latest = { states, acquiredAt: Math.min(...clocks), acquisition, extremaUpdates }; project()
+       } catch { if (running) withdraw() }
+       finally { pending = null; if (running) poll = later(() => { poll = null; void refresh() }, 5000) }
+     })
+--- a/src/server/presentation/http.js
++++ b/src/server/presentation/http.js
+@@ -2,7 +2,7 @@
+ // client input. Every SSE connection begins with the current full snapshot;
+ // reconnect never depends on an unbounded replay log.
+ export function createPresentationHttp({ snapshots, scopes, sources = new Map(), maxStreams = 64, maxBufferedBytes = 262144, heartbeatMs = 15000 }) {
+-  if (!Array.isArray(scopes) || scopes.length > 53 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
++  if (!Array.isArray(scopes) || scopes.length > 54 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
+   if (!Number.isInteger(maxStreams) || maxStreams < 1 || maxStreams > 64 || !Number.isInteger(maxBufferedBytes) || maxBufferedBytes < 1024 || maxBufferedBytes > 1048576 || !Number.isInteger(heartbeatMs) || heartbeatMs < 100 || heartbeatMs > 30000) throw Error('Invalid presentation transport limits')
+   const allowed = new Set(scopes), streams = new Set()
+   if (!(sources instanceof Map) || sources.size > scopes.length || [...sources].some(([scope, source]) => !allowed.has(scope)
+@@ -14,7 +14,7 @@
+   // Keep the internal model available to server subscribers. Share one
+   // serialized display snapshot across all browser transports per revision.
+   let stationInput, stationOutput
+-  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference'])
++  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations'])
+   const compactWires = new Map()
+   function compactFrame(scope, wire) {
+     const previous = compactWires.get(scope)
+--- a/src/server/presentation/plugin.js
++++ b/src/server/presentation/plugin.js
+@@ -53,6 +53,8 @@
+   presentationSources.set('shared-summary', projectedSnapshotSource(snapshots, 'shared-embeddings', 'shared-summary', 'summary'))
+   presentationSources.set('shared-temperature-difference', projectedSnapshotSource(snapshots, 'telemetry-alerts',
+     'shared-temperature-difference', 'temperatureDifference', ['temperatures', 'station', 'automaticActuation']))
++  presentationSources.set('shared-earthship-observations', projectedSnapshotSource(snapshots, 'home-live',
++    'shared-earthship-observations', 'mainUiObservations', ['extrema']))
+   const weatherScopes = sharedStateEnabled ? ['shared-weather'] : []
+   const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
+   const reader = createOpenhabItemReader({ upstream, authorization, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })

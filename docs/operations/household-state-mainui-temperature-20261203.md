@@ -45,8 +45,9 @@ forecast bundle. At 1280 pixels, activating Temperature history caused
 read-only persistence requests for both original Items. Both viewport
 checks reported zero page errors, Item writes and horizontal overflow.
 The browser-namespace census reread all 13 pages and four widgets.
-Separate MainUI expressions, including Thermal Buffering, remain open
-for migration. The corrected 1280-pixel preview screenshot was recaptured
+Separate MainUI expressions remained open at this check. The later
+`household-state-mainui-buffer-20261203.md` records the Thermal Buffering
+migration. The corrected 1280-pixel preview screenshot was recaptured
 after the private rollback preview reused its filename. The original
 preview JSON and both live browser records are retained.
 
