@@ -50,3 +50,46 @@ as the service owner. It verifies both immutable manifests, removes the one
 exact owned selection drop-in, reloads systemd, restarts the UI, and checks
 the original selection against the captured hashes. The private weather
 archive can remain. The file transaction was tested in isolation.
+
+## December 3 publication-deadline follow-up
+
+During the December 3 native maintenance window, one daily endpoint sample
+at 15:57:40 UTC showed zero days even though its last confirmed issue still
+had an original deadline of 16:10:15 UTC. The neighboring ten-second samples
+both rendered ten days. The recorded sample did not identify its cause.
+
+A deterministic regression reproduced an empty publication when the
+grouped forecast crossed the deadline on both its first projection and
+its bounded retry. The snapshot owner now takes the optional retained
+weather value at the same point that it withdraws an expired prepared view.
+The historical envelope keeps the original source issue and expiry and
+has no fresh lease. Expired thermal, energy, and storage views have no
+weather fallback. Neither the browser bundle nor its calculation boundary
+changed.
+
+All 40 focused tests passed. The packaged HTTP and Chromium regression
+observed only `available` followed by `stale`, and the day-detail
+dialog remained usable. A separate staged outage test showed ten days,
+14 hourly entries, and rain down to 0.01 inches. The two-file server delta
+kept the browser assets byte-identical.
+
+The first UI selection reached the service's early startup state before
+the process environment could be read. The selector removed its new
+drop-in and restored the predecessor. The retry waited for the expected
+executable and process environment with a ten-second bound, then
+verified the selected immutable release and relative environment binding.
+Live Chromium verified Home, Weather, day detail, and five displayed rain
+amounts, with zero page errors or write requests. The first ordinary
+post-restart issue was published at 16:15:15 UTC. The live daily,
+hourly, and day-detail endpoints agreed by 16:16:31 UTC and kept
+its original 16:30:15 UTC deadline. The package manifest is
+`d1c9b6de1af5408f7261289acc652ee81afba5fb7d7b5a970d17d053aaae7821`.
+
+Evidence, the incremental patch, and the verified selection script are
+under
+`artifacts/last-weather-forecast-20261201.local/expiry-commit-20261203.vD6C98n6/`.
+Apply the incremental source patch to the December 1 weather-display
+source. For a UI-only return, use the successor evidence directory's
+`select.mjs` with the maintenance worktree and `--rollback`. It removes
+only its matching December 3 selection and verifies the restored December 1
+runtime. The private retained archive can stay in place.
