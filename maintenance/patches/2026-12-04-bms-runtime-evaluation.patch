@@ -1,0 +1,294 @@
+diff --git a/openhab/file-config/items/bms-runtime-evaluation.items b/openhab/file-config/items/bms-runtime-evaluation.items
+new file mode 100644
+--- /dev/null
++++ b/openhab/file-config/items/bms-runtime-evaluation.items
+@@ -0,0 +1,2 @@
++// Observational heartbeat. Exclude from JDBC and restore-on-startup before staging.
++String BMS_Runtime_Evaluation_JSON "Battery runtime evaluation"
+diff --git a/openhab/file-config/persistence/jdbc.persist b/openhab/file-config/persistence/jdbc.persist
+--- a/openhab/file-config/persistence/jdbc.persist
++++ b/openhab/file-config/persistence/jdbc.persist
+@@ -4,7 +4,7 @@
+ }
+ 
+ Items {
+-    *, !Shade_RecommendationAutomationSession, !Power_Evidence_JSON, !Inverter_AC_Evidence_JSON, !MPPT60_PV_Day_Evidence_JSON, !MPPT60_PV_Day_Observation_JSON, !Dishwasher_Switch_Observation_JSON, !Cistern_Pump_Switch_Observation_JSON, !TPLink_Switch_Evidence_JSON, !BMS_Aux_Evidence_JSON, !BMS_Runtime_Input_Evidence_JSON : strategy = everyChange, restoreOnStartup
++    *, !Shade_RecommendationAutomationSession, !Power_Evidence_JSON, !Inverter_AC_Evidence_JSON, !MPPT60_PV_Day_Evidence_JSON, !MPPT60_PV_Day_Observation_JSON, !Dishwasher_Switch_Observation_JSON, !Cistern_Pump_Switch_Observation_JSON, !TPLink_Switch_Evidence_JSON, !BMS_Aux_Evidence_JSON, !BMS_Runtime_Input_Evidence_JSON, !BMS_Runtime_Evaluation_JSON : strategy = everyChange, restoreOnStartup
+     gForecast* : strategy = forecast, everyChange
+     Power_Evidence_JSON, Inverter_AC_Evidence_JSON, MPPT60_PV_Day_Evidence_JSON, TPLink_Switch_Evidence_JSON, BMS_Aux_Evidence_JSON, BMS_Runtime_Input_Evidence_JSON : strategy = restoreOnStartup
+ }
+diff --git a/openhab/rules/bms-runtime-estimator-evidence.js b/openhab/rules/bms-runtime-estimator-evidence.js
+--- a/openhab/rules/bms-runtime-estimator-evidence.js
++++ b/openhab/rules/bms-runtime-estimator-evidence.js
+@@ -41,6 +41,7 @@
+   return parseFloat(raw);
+ }
+ const nowMs = Date.now();
++let dischargeEvaluation, chargeEvaluation;
+ function receipt(name, basis) {
+   try {
+     const body = String(items.getItem(name).state);
+@@ -121,6 +122,7 @@
+   if (String(rounded) !== String(parseInt(outItem.state))) outItem.postUpdate(rounded);
+   const bItem = items.getItem("BMS_Runtime_Basis");
+   if (bItem.state !== basis) bItem.postUpdate(basis);
++  dischargeEvaluation = { basis, minutes: evaluatedMinutes(rounded) };
+ }
+ 
+ function overnightW() {
+@@ -237,11 +239,13 @@
+   const out = items.getItem("BMS_TimeToFull_Smoothed");
+   const bmsTtf = bmsMinutes('battery.ttf_min')?.value ?? NaN;
+   let ttf = 0;
++  let estimator = null;
+   if (!bankReady || i < 0.5) {
+     // A still-fresh BMS TTF or lagging charge EMA cannot outlive charging.
+     cache.private.put("i_chg", null);
+   } else if (Number.isFinite(bmsTtf) && bmsTtf > 0) {
+     ttf = Math.round(bmsTtf);
++    estimator = "native_register";
+   } else {
+     const stateOfCharge = soc(), rem = remainingAh();
+     const iChg = ema("i_chg", i, current.identity);
+@@ -250,9 +254,12 @@
+       const bankAh = rem / stateOfCharge * 100;
+       const missingAh = bankAh * (100 - stateOfCharge) / 100;
+       ttf = Math.round(missingAh / iChg * 60 / 10) * 10;
++      estimator = "charge_rate";
+     }
+   }
+   if (String(ttf) !== String(parseInt(out.state))) out.postUpdate(ttf);
++  const minutes = evaluatedMinutes(ttf);
++  chargeEvaluation = { estimator: minutes === null ? null : estimator, minutes };
+ })();
+ 
+ const ttd = bankReady ? bmsMinutes('battery.ttd_min') : null;
+@@ -295,3 +302,23 @@
+ } else {
+   projection(false);
+ }
++
++function evaluatedMinutes(value) {
++  return Number.isSafeInteger(value) && value > 0 ? value : null;
++}
++
++function publishRuntimeEvaluation() {
++  if (!dischargeEvaluation || !chargeEvaluation) return;
++  const decision = { discharge: dischargeEvaluation, charge: chargeEvaluation };
++  const key = JSON.stringify(decision);
++  const previous = cache.private.get("runtime_evaluation_publication");
++  // Keep a heartbeat at the existing cron cadence, and report a changed
++  // decision immediately. A backward clock cannot replace a later receipt.
++  if (previous && (nowMs < previous.evaluatedAt ||
++      (key === previous.key && nowMs - previous.evaluatedAt < 30000))) return;
++  const receipt = { version: 1, evaluatedAt: nowMs, ...decision };
++  items.getItem("BMS_Runtime_Evaluation_JSON").postUpdate(JSON.stringify(receipt));
++  cache.private.put("runtime_evaluation_publication", { key, evaluatedAt: nowMs });
++}
++
++publishRuntimeEvaluation();
+diff --git a/src/server/presentation/batteryCard.js b/src/server/presentation/batteryCard.js
+--- a/src/server/presentation/batteryCard.js
++++ b/src/server/presentation/batteryCard.js
+@@ -4,9 +4,10 @@
+ import { freshSocSparkline } from '../../lib/charts/socSparkline.js'
+ import { prepareHistorySeries, smoothSocDisplay } from '../../lib/charts/historyPipeline.js'
+ import { batteryDirectionState, batteryIcon } from '../../lib/ui/homeCardState.js'
+-import { fmt, num, runtimeText, socBands } from '../../lib/openhab/values.js'
++import { fmt, num, socBands } from '../../lib/openhab/values.js'
+ import { HOUSEHOLD_TIMEZONE } from '../../lib/site.js'
+ import { prepareSparklineExtent } from './liveHistorySparkline.js'
++import { prepareBatteryRuntime } from './batteryRuntime.js'
+ 
+ export const BATTERY_CARD_ITEMS = ['BMS_Comms_Status', 'BMS_DevicePresent', 'BMS_SOC_Evidence_JSON', 'BatteryIcon', 'Power_Evidence_JSON', 'ChargerStatus', 'BMS_TimeToDischarge_Smoothed', 'BMS_TimeToFull_Smoothed']
+ // Read the OpenHAB power owner’s bounded original terminal field. The PV
+@@ -27,7 +28,7 @@
+   } catch { return null }
+ }
+ 
+-export function prepareBatteryCard(items, nowMs, previous = null, rows = []) {
++export function prepareBatteryCard(items, nowMs, previous = null, rows = [], runtime = prepareBatteryRuntime(items, nowMs)) {
+   if (!Array.isArray(rows) || rows.length > 300000) throw Error('Battery history bound exceeded')
+   const current = freshCurrentSoc(items, nowMs), retained = retainSocReading(previous, items, nowMs)
+   const receipt = current === null ? null : atomicSocFreshness(items.BMS_SOC_Evidence_JSON, nowMs)
+@@ -52,15 +53,15 @@
+   const xAxis = prepareSparklineExtent(sparkPoints, tail)
+   const displayId = createHash('sha256').update(JSON.stringify({ points: sparkPoints, tail, xAxis })).digest('hex')
+   const title = held ? `Last valid SoC received ${new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TIMEZONE, dateStyle: 'short', timeStyle: 'medium' }).format(retained.recordedAt)}; awaiting a valid update` : null
+-  return { retained, terminalWatts, nextEvaluationAt: Math.min(receipt?.validUntil ?? Infinity, terminal?.validUntil ?? Infinity), data: {
++  return { retained, terminalWatts, nextEvaluationAt: Math.min(receipt?.validUntil ?? Infinity, terminal?.validUntil ?? Infinity, runtime.nextEvaluationAt), data: {
+     value, valueLabel: value === null ? '—' : `${Math.round(value)}%`, held, heldLabel: held ? 'Last known · stale' : null, title, color,
+     chartLabel: value === null ? 'Open Battery chart; current SoC unavailable' : `Open Battery chart; ${held ? 'last known' : 'current'} SoC ${Math.round(value)}%`,
+     currentLabel: fmt(items.DCData_Current, ' A', 1), icon: batteryIcon(items.BatteryIcon), direction, charging: direction.text === 'charging',
+     chargerLabel: status && !['NULL', 'UNDEF'].includes(status.toUpperCase()) ? status : 'unavailable',
+-    emptyLabel: runtimeText(num(items.BMS_TimeToDischarge_Smoothed)), fullLabel: runtimeText(num(items.BMS_TimeToFull_Smoothed)),
++    emptyLabel: runtime.emptyLabel, fullLabel: runtime.fullLabel,
+     spark: { displayId, points: sparkPoints, tail, xAxis, curve: 0.25, tailType: 'solid', connectNulls: true,
+       title: 'Tail is a held historical value, not a fresh sensor reading' },
+-    provenance: { terminalSource: receiptExpected ? 'Power_Evidence_JSON' : 'legacy_signed_telemetry',
++    provenance: { runtime: runtime.provenance, terminalSource: receiptExpected ? 'Power_Evidence_JSON' : 'legacy_signed_telemetry',
+       terminalObservedAt: terminal?.observedAt ?? null, terminalValidUntil: terminal?.validUntil ?? null,
+       receiptRecordedAt: receipt?.recordedAt ?? null, receiptValidUntil: receipt?.validUntil ?? null,
+       retainedRecordedAt: retained?.recordedAt ?? null, retainedValidUntil: retained?.validUntil ?? null },
+diff --git a/src/server/presentation/batteryRuntime.js b/src/server/presentation/batteryRuntime.js
+new file mode 100644
+--- /dev/null
++++ b/src/server/presentation/batteryRuntime.js
+@@ -0,0 +1,54 @@
++import { num, runtimeText } from '../../lib/openhab/values.js'
++
++export const BATTERY_RUNTIME_EVALUATION_ITEM = 'BMS_Runtime_Evaluation_JSON'
++export const MAX_RUNTIME_EVALUATION_BYTES = 512
++// A changed evaluation can land just before a cron tick and suppress its
++// duplicate heartbeat. Two 30-second ticks bound the assessment's display age.
++const ASSESSMENT_MAX_AGE_MS = 60_000
++const BASIS_LABELS = new Map([['bms', 'live'], ['now', 'projected'], ['evening', 'overnight']])
++
++function readEvaluation(raw, nowMs) {
++  if (typeof raw !== 'string' || Buffer.byteLength(raw) > MAX_RUNTIME_EVALUATION_BYTES) return null
++  const positive = n => Number.isSafeInteger(n) && n > 0
++  try {
++    const receipt = JSON.parse(raw)
++    const { version, evaluatedAt, discharge, charge } = receipt
++    if (JSON.stringify(receipt) !== raw
++      || Object.keys(receipt).sort().join(',') !== 'charge,discharge,evaluatedAt,version'
++      || version !== 1 || !positive(evaluatedAt) || !Number.isSafeInteger(nowMs) || evaluatedAt > nowMs
++      || Object.keys(discharge).sort().join(',') !== 'basis,minutes'
++      || (discharge.basis === 'off' ? discharge.minutes !== null
++        : !BASIS_LABELS.has(discharge.basis) || !(discharge.minutes === null || positive(discharge.minutes)))
++      || Object.keys(charge).sort().join(',') !== 'estimator,minutes'
++      || (charge.estimator === null ? charge.minutes !== null
++        : !['native_register', 'charge_rate'].includes(charge.estimator) || !positive(charge.minutes))) return null
++    return receipt
++  } catch {
++    return null
++  }
++}
++
++export function prepareBatteryRuntime(items, nowMs) {
++  if (!Object.hasOwn(items, BATTERY_RUNTIME_EVALUATION_ITEM)) {
++    const raw = items.BMS_Runtime_Basis
++    const basis = raw && !['NULL', 'UNDEF'].includes(raw) ? String(raw).toLowerCase() : ''
++    return {
++      emptyLabel: runtimeText(num(items.BMS_TimeToDischarge_Smoothed)),
++      fullLabel: runtimeText(num(items.BMS_TimeToFull_Smoothed)),
++      basisLabel: BASIS_LABELS.get(basis) ?? (basis || '—'),
++      nextEvaluationAt: Infinity,
++      provenance: { status: 'legacy', evaluatedAt: null, assessmentDeadline: null },
++    }
++  }
++  const receipt = readEvaluation(items[BATTERY_RUNTIME_EVALUATION_ITEM], nowMs)
++  const assessmentDeadline = receipt ? receipt.evaluatedAt + ASSESSMENT_MAX_AGE_MS : null
++  const current = receipt && nowMs < assessmentDeadline ? receipt : null
++  return {
++    emptyLabel: runtimeText(current?.discharge.minutes),
++    fullLabel: runtimeText(current?.charge.minutes),
++    basisLabel: current?.discharge.minutes ? BASIS_LABELS.get(current.discharge.basis) : '—',
++    nextEvaluationAt: current ? assessmentDeadline : Infinity,
++    provenance: { status: current ? 'available' : receipt ? 'stale' : 'unavailable',
++      evaluatedAt: receipt?.evaluatedAt ?? null, assessmentDeadline },
++  }
++}
+diff --git a/src/server/presentation/energyLive.js b/src/server/presentation/energyLive.js
+--- a/src/server/presentation/energyLive.js
++++ b/src/server/presentation/energyLive.js
+@@ -3,17 +3,17 @@
+ import { atomicSocFreshness } from '../../lib/alerts/atomicSoc.js'
+ import { freshBmsTemperatureReading } from '../../lib/battery/auxTemperature.js'
+ import { bmsHealthPresentation } from '../../lib/alerts/batteryHealth.js'
+-import { num, fmt, socBands, runtimeText } from '../../lib/openhab/values.js'
++import { num, fmt, socBands } from '../../lib/openhab/values.js'
++import { prepareBatteryRuntime } from './batteryRuntime.js'
+ export const ENERGY_LIVE_ADDITIONAL_ITEMS = ['BMS_Runtime_Basis', 'BMS_Aux_Evidence_JSON', 'BMS_Charge_Cycles', 'BMS_Capacity_Remaining_Ah']
+-export function prepareEnergyLive(items, nowMs) {
++export function prepareEnergyLive(items, nowMs, runtime = prepareBatteryRuntime(items, nowMs)) {
+   const soc = freshCurrentSoc(items, nowMs), receipt = soc === null ? null : atomicSocFreshness(items.BMS_SOC_Evidence_JSON, nowMs)
+   const temperature = freshBmsTemperatureReading(items.BMS_Aux_Evidence_JSON, nowMs)
+-  const basis = items.BMS_Runtime_Basis && !['NULL', 'UNDEF'].includes(items.BMS_Runtime_Basis) ? String(items.BMS_Runtime_Basis).toLowerCase() : ''
+   const pv = num(items.MPPT60_EnergyFromPV_Today)
+   return { data: { socLabel: soc === null ? '—' : `${Math.round(soc)}%`, socColor: socBands(soc),
+-    runtimeLabel: runtimeText(num(items.BMS_TimeToDischarge_Smoothed)), basisLabel: basis === 'bms' ? 'live' : basis === 'now' ? 'projected' : basis === 'evening' ? 'overnight' : basis || '—',
++    runtimeLabel: runtime.emptyLabel, basisLabel: runtime.basisLabel,
+     pvTodayLabel: pv === null ? '—' : pv.toFixed(1), temperatureLabel: fmt(temperature?.fahrenheit ?? null, '°'),
+     cyclesLabel: fmt(items.BMS_Charge_Cycles), capacityLabel: fmt(items.BMS_Capacity_Remaining_Ah, ' Ah', 1), health: bmsHealthPresentation(items.BMS_Comms_Status, items.BMS_DevicePresent) },
+-    nextEvaluationAt: Math.min(receipt?.validUntil ?? Infinity, temperature?.validUntil ?? Infinity, temperature?.publicationDeadline ?? Infinity),
+-    provenance: { soc: receipt, temperature: temperature ? { observedAt: temperature.observedAt, recordedAt: temperature.recordedAt, validUntil: temperature.validUntil, reportSha256: createHash('sha256').update(items.BMS_Aux_Evidence_JSON).digest('hex') } : null } }
++    nextEvaluationAt: Math.min(receipt?.validUntil ?? Infinity, temperature?.validUntil ?? Infinity, temperature?.publicationDeadline ?? Infinity, runtime.nextEvaluationAt),
++    provenance: { runtime: runtime.provenance, soc: receipt, temperature: temperature ? { observedAt: temperature.observedAt, recordedAt: temperature.recordedAt, validUntil: temperature.validUntil, reportSha256: createHash('sha256').update(items.BMS_Aux_Evidence_JSON).digest('hex') } : null } }
+ }
+diff --git a/src/server/presentation/homeLive.js b/src/server/presentation/homeLive.js
+--- a/src/server/presentation/homeLive.js
++++ b/src/server/presentation/homeLive.js
+@@ -2,6 +2,7 @@
+ import { EARTHSHIP_OBSERVATION_ITEMS, THERMAL_EXTREMA_ITEMS, ZONE_OBSERVATION_ITEMS, prepareEarthshipObservations, thermalExtremaEvidence } from './earthshipObservations.js'
+ import { createHomeHistoryOwner, prepareHomeHistory } from './homeHistory.js'
+ import { BATTERY_CARD_ITEMS, prepareBatteryCard } from './batteryCard.js'
++import { BATTERY_RUNTIME_EVALUATION_ITEM, MAX_RUNTIME_EVALUATION_BYTES, prepareBatteryRuntime } from './batteryRuntime.js'
+ import { createHash } from 'node:crypto'
+ import { evaluateGreywaterSchedule } from '../../lib/ui/greywaterSchedule.js'
+ import { batteryPowerFlowPresentation, greywaterState, netStateColor, relativeAgeText, solarPvColor } from '../../lib/ui/homeCardState.js'
+@@ -11,8 +12,13 @@
+ 
+ const southPumpItem = 'SouthOutlet_Outlet2_Switch'
+ const lastCirculationItem = 'SouthOutlet_LastAutoRun'
++const stateLengths = new Map([
++  ['Power_Evidence_JSON', 4096], ['BMS_Aux_Evidence_JSON', 4096],
++  ['SouthOutlet_AutoStatus', 2048], ['BMS_SOC_Evidence_JSON', 2048],
++  [BATTERY_RUNTIME_EVALUATION_ITEM, MAX_RUNTIME_EVALUATION_BYTES],
++])
+ export const HOME_LIVE_ITEMS = [southPumpItem, 'East_Bed_Socket_Outlet_2_Power', 'SouthOutlet_AutoStatus', lastCirculationItem,
+-  'MPPT60_PV_Power', 'ConextGateway_ACPowerValue', 'DCData_Native_Power', 'DCData_Current', 'DCData_Voltage', 'MPPT60_EnergyFromPV_Today', ...BATTERY_CARD_ITEMS, ...EARTHSHIP_OBSERVATION_ITEMS, ...ENERGY_LIVE_ADDITIONAL_ITEMS]
++  'MPPT60_PV_Power', 'ConextGateway_ACPowerValue', 'DCData_Native_Power', 'DCData_Current', 'DCData_Voltage', 'MPPT60_EnergyFromPV_Today', BATTERY_RUNTIME_EVALUATION_ITEM, ...BATTERY_CARD_ITEMS, ...EARTHSHIP_OBSERVATION_ITEMS, ...ENERGY_LIVE_ADDITIONAL_ITEMS]
+ const format = (value, signed = false) => value === null ? '—' : `${signed ? value >= 0 ? '+' : '−' : ''}${(signed ? Math.abs(value) : value).toFixed(0)} W`
+ // Moved from Earthship's existing status presentation; no equipment policy.
+ function greywaterStatusText(raw) {
+@@ -31,8 +37,9 @@
+   return text;
+ }
+ export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows = [], extremaUpdates = {}, mainUiObservationInputs = null } = {}) {
+-  const energy = prepareEnergyLive(states, nowMs)
+-  const batteryCard = prepareBatteryCard(states, nowMs, previousSoc, batteryRows)
++  const runtime = prepareBatteryRuntime(states, nowMs)
++  const energy = prepareEnergyLive(states, nowMs, runtime)
++  const batteryCard = prepareBatteryCard(states, nowMs, previousSoc, batteryRows, runtime)
+   const evaluated = evaluateGreywaterSchedule({ south: states[southPumpItem], east: states.East_Bed_Socket_Outlet_2_Power, status: states.SouthOutlet_AutoStatus, now: nowMs })
+   const schedule = evaluated.schedule
+   const pv = num(states.MPPT60_PV_Power), load = num(states.ConextGateway_ACPowerValue)
+@@ -73,6 +80,7 @@
+   const scope = 'home-live'
+   const historyOwner = historyReader ? createHomeHistoryOwner({ reader: historyReader, now, onChange: () => { if (running) project() } }) : null
+   let powerReceiptSeen = false
++  let runtimeReceiptSeen = false
+   let station = null, unsubscribeStation = null
+   let retainedSoc = null, batteryHistory = null, historyPending = null, historyRetryAt = -Infinity
+   let running = false, pending = null, poll = null, evaluation = null, latest = null, generation
+@@ -127,7 +135,8 @@
+           try {
+             const result = await reader.read(name)
+             if (name === 'Power_Evidence_JSON') powerReceiptSeen = true
+-            if (typeof result.state !== 'string' || result.state.length > (['Power_Evidence_JSON', 'BMS_Aux_Evidence_JSON'].includes(name) ? 4096 : ['SouthOutlet_AutoStatus', 'BMS_SOC_Evidence_JSON'].includes(name) ? 2048 : 128)
++            if (name === BATTERY_RUNTIME_EVALUATION_ITEM) runtimeReceiptSeen = true
++            if (typeof result.state !== 'string' || result.state.length > (stateLengths.get(name) ?? 128)
+                 || !Number.isFinite(result.acquiredAt) || result.acquiredAt > now()) throw Error('Invalid Home input')
+             states[name] = result.state; clocks.push(result.acquiredAt)
+             acquisition[name] = new Date(result.acquiredAt).toISOString()
+@@ -136,6 +145,7 @@
+           } catch (error) {
+             acquisition[name] = null
+             if (name === 'Power_Evidence_JSON' && (powerReceiptSeen || error?.code !== 'openhab-item-not-found')) states[name] = null
++            if (name === BATTERY_RUNTIME_EVALUATION_ITEM && (runtimeReceiptSeen || error?.code !== 'openhab-item-not-found')) states[name] = null
+           }
+         }
+         if (!running) return
+diff --git a/src/server/presentation/plugin.js b/src/server/presentation/plugin.js
+--- a/src/server/presentation/plugin.js
++++ b/src/server/presentation/plugin.js
+@@ -60,7 +60,7 @@
+     'shared-weather-extrema', 'weatherExtrema', ['extrema']))
+   const weatherScopes = sharedStateEnabled ? ['shared-weather'] : []
+   const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
+-  const reader = createOpenhabItemReader({ upstream, authorization, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...SKY_PRESENTATION_ITEMS, ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })
++  const reader = createOpenhabItemReader({ upstream, authorization, maxItems: 65, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...SKY_PRESENTATION_ITEMS, ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })
+   const inlineHistoryReader = createHistoryReader({ upstream, authorization, items: [...new Set([...INLINE_HISTORY_ITEMS, ...MODAL_HISTORY_ITEMS, ...HOME_HISTORY_ITEMS])], maxEntries: 8, maxWindowMs: 30 * 86400000, ...(fetchImpl ? { fetchImpl } : {}) })
+   const inlineHistory = createInlineHistoryOwner({ historyReader: inlineHistoryReader, itemReader: reader, snapshots })
+   const inlineHttp = createInlineHistoryHttp({ owner: inlineHistory })
