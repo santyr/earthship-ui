@@ -18,7 +18,7 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
     let state = scopes.get(name)
     if (!state) {
       if (scopes.size >= maxScopes) throw Error('Presentation scope bound exceeded')
-      state = { generation: 0, revision: 0, key: null, deadline: null, listeners: new Set(), wire: null }
+      state = { generation: 0, revision: 0, key: null, deadline: null, listeners: new Map(), wire: null }
       scopes.set(name, state)
       replace(name, state, { status: 'unavailable', reason: 'not-ready', data: null, provenance: null, validUntil: null })
     }
@@ -35,8 +35,9 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
     state.key = key; state.wire = wire; state.revision++
   }
   function notify(state, wire) {
-    for (const listener of [...state.listeners]) {
-      try { listener(wire) } catch { state.listeners.delete(listener); subscribers-- }
+    for (const [listener, stop] of [...state.listeners]) {
+      if (state.listeners.get(listener) !== stop) continue
+      try { listener(wire) } catch { stop() }
     }
   }
   function replace(name, state, content) {
@@ -179,12 +180,18 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
     unavailable,
     read(name) { expire(); return entry(name).wire },
     subscribe(name, listener) {
+      expire()
       const state = entry(name)
       if (typeof listener !== 'function' || state.listeners.has(listener)) throw Error('Unique presentation listener required')
       if (subscribers >= maxSubscribers) throw Error('Presentation subscriber bound exceeded')
-      expire(); state.listeners.add(listener); subscribers++
-      try { listener(state.wire) } catch (error) { state.listeners.delete(listener); subscribers--; throw error }
-      return () => { if (state.listeners.delete(listener)) subscribers-- }
+      const stop = () => {
+        if (state.listeners.get(listener) !== stop) return
+        state.listeners.delete(listener)
+        subscribers--
+      }
+      state.listeners.set(listener, stop); subscribers++
+      try { listener(state.wire) } catch (error) { stop(); throw error }
+      return stop
     },
     close() { if (closed) return; closed = true; expiryRefresh = null; if (timer !== null) cancel(timer); timer = null; for (const state of scopes.values()) state.listeners.clear(); scopes.clear(); subscribers = 0 },
     get statistics() { return { scopes: scopes.size, subscribers, timerActive: timer !== null, closed } },
