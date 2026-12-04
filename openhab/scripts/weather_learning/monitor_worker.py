@@ -7,7 +7,7 @@ from datetime import datetime,timezone
 from hashlib import sha256
 from .cli import _parser,_context
 from .contracts import canonical,instant,identity
-from .monitoring import monitor_once
+from .monitoring import WIND_HISTORY_HTTP_LIMIT, monitor_once
 from .shadow_capacity import ShadowCapacityRefusal
 from .worker import collector_lock
 
@@ -194,11 +194,21 @@ def main(argv=None):
                 source_capture=lambda **kw:captured.append(capture_rain_day(**kw)))
             return captured[0] if captured else None
         from .correction_monitor import monitor_corrections,NativeCorrectionDiscovery,solar_outcome
+        from urllib.request import build_opener, ProxyHandler
         from .wind_history import read_wind_hour
-        from openhab_runtime_io import ReadBudget
-        wind_budget=ReadBudget(90,max_requests=32,guard=guard)
+        from openhab_runtime_io import ReadBudget, _NoRedirect
+        wind_budget=ReadBudget(90,max_requests=WIND_HISTORY_HTTP_LIMIT,guard=guard)
+        wind_http_attempts=0
+
+        def open_wind_history(request, *, timeout):
+            nonlocal wind_http_attempts
+            opener=build_opener(ProxyHandler({}),_NoRedirect())
+            wind_http_attempts+=1
+            return opener.open(request,timeout=timeout)
+
         def wind(work,assessed_at):
-            return read_wind_hour(start=instant(work['start']),assessed_at=assessed_at,budget=wind_budget)
+            return read_wind_hour(start=instant(work['start']),assessed_at=assessed_at,budget=wind_budget,
+                                  opener=open_wind_history)
         def proxy(work,assessed_at):
             value=solar(instant(work['start']),instant(work['end']),assessed_at)
             return None if value is None else solar_outcome(value,start=instant(work['start']))
@@ -250,7 +260,8 @@ def main(argv=None):
             intent_sha256=args.shared_archive_intent_sha256,guard=guard,
         ):
             report=monitor_once(archive,state,now=datetime.now(timezone.utc),site=site,sensor_epoch=epoch,code_revision=args.code_revision,
-                observation_policy_sha256=policy_sha256,read_temperature=temperatures,read_solar=solar,read_rain=rainfall,apply=args.apply,guard=guard,read_corrections=corrections,read_capabilities=capability_reader,read_refresh=refresh_reader,read_marginals=marginal_reader,read_rain_intervals=rain_interval_reader,read_production=production_reader)
+                observation_policy_sha256=policy_sha256,read_temperature=temperatures,read_solar=solar,read_rain=rainfall,apply=args.apply,guard=guard,read_corrections=corrections,read_capabilities=capability_reader,read_refresh=refresh_reader,read_marginals=marginal_reader,read_rain_intervals=rain_interval_reader,read_production=production_reader,
+                wind_http_attempts=lambda:wind_http_attempts)
         print(json.dumps(dict(status='weather_performance_refreshed' if args.apply else 'weather_performance_prepared',
             temperature_pairs=0 if report['temperature']['raw'] is None else report['temperature']['raw']['pairs'],
             solar_pairs=len(report['solar']['pairs']),rain_days=len(report['rain']['pairs']),pending=report['pending'],
