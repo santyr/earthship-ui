@@ -33,7 +33,7 @@ diff --git a/scripts/mainui-overview-solar.mjs b/scripts/mainui-overview-solar.m
 new file mode 100644
 --- /dev/null
 +++ b/scripts/mainui-overview-solar.mjs
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,43 @@
 +import { createHash } from 'node:crypto';
 +
 +export const OVERVIEW_SOLAR_WRAPPER = '/static/household-shared-overview-solar.html';
@@ -49,18 +49,18 @@ new file mode 100644
 +  if (block?.component !== 'oh-block' || !Array.isArray(block.slots?.default)) throw Error('Unrecognized Overview layout');
 +
 +  const matches = [];
-+  for (const row of block.slots.default) {
++  for (const [rowIndex, row] of block.slots.default.entries()) {
 +    if (row?.component !== 'oh-grid-row' || !Array.isArray(row.slots?.default)) continue;
 +    for (const column of row.slots.default) {
 +      const cards = column?.slots?.default;
 +      if (column?.component !== 'oh-grid-col' || !Array.isArray(cards)) continue;
 +      for (const card of cards) {
-+        if (card?.config?.action === 'navigate' && card.config.actionPage === solarPage) matches.push({ cards, card });
++        if (card?.config?.action === 'navigate' && card.config.actionPage === solarPage) matches.push({ cards, card, rowIndex });
 +      }
 +    }
 +  }
 +  if (matches.length !== 1) throw Error('Expected one Overview Solar card');
-+  const { cards, card } = matches[0];
++  const { cards, card, rowIndex } = matches[0];
 +  const entries = Object.entries(card.config).sort(([a], [b]) => a.localeCompare(b));
 +  if (card.component !== 'oh-label-card' || card.slots || cards.length !== 1 ||
 +      createHash('sha256').update(JSON.stringify(entries)).digest('hex') !== originalConfigHash) {
@@ -68,8 +68,13 @@ new file mode 100644
 +  }
 +
 +  const { action, actionPage, icon, noBorder, noShadow } = card.config;
-+  card.config = { title: 'Solar details', action, actionPage, icon, noBorder, noShadow };
-+  cards.unshift({ component: 'oh-webframe-card', config: { src: OVERVIEW_SOLAR_WRAPPER, height: 160, borders: false } });
++  card.config = { title: 'Solar details', label: 'Open Solar page', action, actionPage, icon, noBorder, noShadow };
++  // MainUI renders only the first widget in a grid column.
++  block.slots.default.splice(rowIndex + 1, 0, { component: 'oh-grid-row', config: {}, slots: { default: [
++    { component: 'oh-grid-col', config: {}, slots: { default: [
++      { component: 'oh-webframe-card', config: { src: OVERVIEW_SOLAR_WRAPPER, height: 160, borders: false } },
++    ] } },
++  ] } });
 +  return { component };
 +}
 diff --git a/src/App.svelte b/src/App.svelte
