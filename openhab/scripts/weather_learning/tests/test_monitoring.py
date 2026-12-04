@@ -53,6 +53,22 @@ class MonitoringTests(unittest.TestCase):
         import json
         self.assertEqual(json.loads((self.state.root/'weather-performance.json').read_text()),report)
         self.assertEqual(len(report['temperature']['pair_manifest']),2)
+    def test_applied_operations_counts_wind_http_attempts_without_altering_score_report(self):
+        import json
+        attempts=Mock(return_value=3)
+        self.run_monitor(wind_http_attempts=attempts)
+        attempts.assert_not_called()
+
+        report=self.run_monitor(apply=True,wind_http_attempts=attempts)
+        attempts.assert_called_once_with()
+        operations=json.loads((self.state.root/'operations.json').read_text())
+        accounting=operations['evaluation']['observation_accounting']
+        self.assertEqual(accounting['openhab_wind_history_http_attempts'],3)
+        self.assertIsNone(accounting['sql_query_count'])
+        self.assertEqual(accounting['sql_query_count_status'],'not_observed_at_this_boundary')
+        self.assertEqual(operations['evaluation']['source_report_sha256'],report['report_sha256'])
+        self.assertNotIn('openhab_wind_history_http_attempts',report)
+
     def test_missing_original_is_a_named_dependency_not_whole_monitor_failure(self):
         path=next((self.state.root/'issues').glob('*.json'));path.unlink()
         report=self.run_monitor(apply=True)

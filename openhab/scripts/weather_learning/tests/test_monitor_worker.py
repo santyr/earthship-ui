@@ -6,6 +6,74 @@ from learning_fixtures import T,EPOCH
 from weather_temperature_evidence import TemperaturePolicy
 from weather_learning import monitor_worker
 
+def test_evaluator_counts_wind_at_http_dispatch(tmp_path,monkeypatch,capsys):
+    import json
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    import hourly_temperature_runtime
+    import household_capture
+    import household_observation
+    from datetime import timedelta
+    from urllib import request
+    from weather_learning import wind_history
+
+    pin='c'*64
+    policy=TemperaturePolicy(model='Fineoffset-WH65B',sensor_id=123,minimum_f=-50,maximum_f=130,validity_seconds=120)
+    monkeypatch.setattr(monitor_worker,'_context',lambda args:(None,SimpleNamespace(root=tmp_path),None,policy,EPOCH))
+    monkeypatch.setattr(hourly_temperature_runtime,'read_db_config',lambda path:{})
+    monkeypatch.setattr(household_capture,'_connection',lambda *args:None)
+    monkeypatch.setattr(household_observation,'_private_file',lambda *args:(b'{"version":1,"sensor_id":123}',None))
+    events=[]
+    requests=[]
+    wind_reader={}
+    read_original_wind=wind_history.read_wind_hour
+
+    def open_wind_history(outgoing, *, timeout):
+        requests.append((outgoing.get_method(),outgoing.full_url,timeout))
+        raise ConnectionError('fixture transport unavailable')
+
+    def production_callback(*args,read_wind,**kwargs):
+        wind_reader['read']=read_wind
+        return None
+
+    monkeypatch.setattr(request,'build_opener',lambda *_:SimpleNamespace(open=open_wind_history))
+    monkeypatch.setattr(wind_history,'read_wind_hour',
+                        lambda **kwargs:read_original_wind(**kwargs,token_reader=lambda:'fixture-token'))
+    monkeypatch.setattr(monitor_worker,'production_monitor_callback',production_callback)
+
+    @contextmanager
+    def selection(lock_path):
+        assert lock_path==tmp_path/'monitor.lock'
+        events.append('select')
+        yield
+        events.append('release')
+
+    def monitor(*args,**kwargs):
+        assert events==['select'] and kwargs['apply']
+        count=kwargs['wind_http_attempts']
+        start=T.replace(minute=0,second=0,microsecond=0)
+        work={'start':start.isoformat()}
+        with pytest.raises(ValueError,match='mature complete native wind hour'):
+            wind_reader['read'](work,start+timedelta(minutes=30))
+        assert count()==0 and not requests
+        with pytest.raises(ConnectionError,match='fixture transport unavailable'):
+            wind_reader['read'](work,start+timedelta(hours=1))
+        assert count()==1 and len(requests)==1
+        method,url,timeout=requests[0]
+        assert method=='GET' and url.startswith('http://127.0.0.1:8080/rest/persistence/items/')
+        assert timeout<=5
+        events.append('monitor')
+        return dict(temperature={'raw':None},solar={'pairs':[]},rain={'pairs':[]},pending=0,report_sha256=pin)
+
+    monkeypatch.setattr(monitor_worker,'collector_lock',selection)
+    monkeypatch.setattr(monitor_worker,'monitor_once',monitor)
+    argv=['--archive','unused','--state','unused','--temperature-policy','unused',
+          '--temperature-db-config','unused','--observation-cutover',T.isoformat(),
+          '--code-revision','test','--apply']
+    assert monitor_worker.main(argv)==0
+    assert events==['select','monitor','release']
+    assert json.loads(capsys.readouterr().out)['status']=='weather_performance_refreshed'
+
 class MonitorPolicyTests(unittest.TestCase):
     def test_temperature_freshness_changes_observation_identity(self):
         self.assertTrue(hasattr(monitor_worker,'observation_policy_identity'))
