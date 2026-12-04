@@ -141,3 +141,41 @@ def test_new_scope_preserves_acquisition_and_archive_work(tmp_path, shared):
         db.execute(f'DELETE FROM {prefix}targets WHERE CAST({key} AS INTEGER) < 0')
     expected_open = ['2', '0', '3', '4'] if shared else ['0', '2', '3', '4']
     assert [r[0] for r in due('new', NOW, 4)] == expected_open
+
+
+def test_only_exact_packed_reader_transport_reuses_its_prior_score_scope(monkeypatch):
+    from hashlib import sha256
+    from pathlib import Path
+    from household.shared_weather_queue import shared_weather_scope
+    from weather_learning import production_queue
+    from weather_learning.contracts import identity
+
+    original_read = Path.read_bytes
+    package = Path(production_queue.__file__).parent
+    packed = original_read(package / 'production_emissions.py')
+    loose = packed.replace(
+        b'        from household.weather_originals import read_weather_blob\n',
+        b'        from household_observation import _private_file\n',
+    ).replace(
+        b'            raw=read_weather_blob(store,key,16*1024**2)\n',
+        b'            raw=_private_file(path,16*1024**2)[0]\n',
+    )
+    assert sha256(loose).hexdigest() == '75d0205e1664ace728bf6ee4e93b6f7bff565490f07b665db03dacd11f206c87'
+    policy = 'a' * 64
+    def scopes():
+        legacy = identity(dict(observation_policy_sha256=policy,
+                               contract_sha256=production_queue.CONTRACT_SHA256,
+                               scoring_producer_sha256=production_queue._producer()))
+        return legacy, shared_weather_scope(policy)
+
+    packed_scopes = scopes()
+    with monkeypatch.context() as original:
+        original.setattr(Path, 'read_bytes', lambda path: loose if
+                         path.name == 'production_emissions.py' else original_read(path))
+        assert scopes() == packed_scopes
+
+    for filename in ('production_emissions.py', 'production_scoring.py', 'weather_blob_pack.py'):
+        with monkeypatch.context() as changed:
+            changed.setattr(Path, 'read_bytes', lambda path: original_read(path) +
+                            (b'\n# changed source' if path.name == filename else b''))
+            assert all(old != new for old, new in zip(packed_scopes, scopes(), strict=True))

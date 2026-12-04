@@ -18,8 +18,32 @@ CONTRACT=dict(schema='earthship-confirmed-production-evaluation-contract/v1',sco
 CONTRACT_SHA256=identity(CONTRACT)
 
 
+# Exact reader-only compatibility pair. The packed reader returns the same
+# validated original bytes. Score manifests always record the actual reader
+# digest; only queue scheduling and performance cohort identity are shared.
+_PACKED_READER_SHA256 = '5650909b450f0b24c35074e379e4f823472e8b003de886c2e9417019b195fbe9'
+_LOOSE_READER_SHA256 = '75d0205e1664ace728bf6ee4e93b6f7bff565490f07b665db03dacd11f206c87'
+_PACKED_TRANSPORT_SHA256 = {
+    'weather_originals.py': 'faaaf84e19befb17537e236f147ef1761f0dda6df6752706b6f3e9a7618214aa',
+    'weather_blob_pack.py': '5e1c4aaa76795054554275e605b56bfd9c424581bd1621f4cb69f89a1efa7638',
+    'weather_blob_storage.py': 'daecb692a9828b56d003070add1ffc5d2ddcc1ca43424baae2188ed060f2254c',
+    'state_storage.py': 'ed3da921c1998839a229e867c47d60d14a37764aa3bbfafbf1a295c17f2cedf2',
+}
+
+
 def _producer():
-    return identity(dict(files={name:sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in ('production_scoring.py','production_emissions.py','probabilistic.py','probabilistic_evaluation.py','marginal_outcomes.py')},runtime=scoring_runtime()))
+    names = ('production_scoring.py', 'production_emissions.py', 'probabilistic.py',
+             'probabilistic_evaluation.py', 'marginal_outcomes.py')
+    files = {name: sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in names}
+    if files['production_emissions.py'] == _PACKED_READER_SHA256:
+        household = Path(__file__).resolve().parents[1] / 'household'
+        transport = {name: sha256((household / name).read_bytes()).hexdigest()
+                     for name in _PACKED_TRANSPORT_SHA256}
+        if transport == _PACKED_TRANSPORT_SHA256:
+            files['production_emissions.py'] = _LOOSE_READER_SHA256
+        else:
+            files.update({f'household/{name}': value for name, value in transport.items()})
+    return identity(dict(files=files, runtime=scoring_runtime()))
 
 
 def _paths(root):
