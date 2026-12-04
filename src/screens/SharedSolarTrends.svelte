@@ -3,7 +3,8 @@
   import { fetchPreparedChart } from '../lib/presentation/chartTransport.js';
   import PreparedSparkline from '../lib/ui/PreparedSparkline.svelte';
 
-  let region, cards = $state([]), telemetry = $state([]), batteryHealth = $state(null), status = $state('Loading history…');
+  // The server supplies immutable chart series, which the renderer must be able to clone.
+  let region, cards = $state.raw([]), telemetry = $state([]), batteryHealth = $state(null), status = $state('Loading history…');
 
   onMount(() => {
     let active = false, visible = false, request, refresh, expiry, timeout, displayId;
