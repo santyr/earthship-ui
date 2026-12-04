@@ -69,7 +69,7 @@ new file mode 100644
 +
 +  const { action, actionPage, icon, noBorder, noShadow } = card.config;
 +  card.config = { title: 'Solar details', action, actionPage, icon, noBorder, noShadow };
-+  cards.unshift({ component: 'oh-webframe-card', config: { src: OVERVIEW_SOLAR_WRAPPER, height: 130, borders: false } });
++  cards.unshift({ component: 'oh-webframe-card', config: { src: OVERVIEW_SOLAR_WRAPPER, height: 160, borders: false } });
 +  return { component };
 +}
 diff --git a/src/App.svelte b/src/App.svelte
