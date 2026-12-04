@@ -11,9 +11,10 @@ def receipt(value=70, **kw):
     return dict(value=value, observed_at=NOW, received_at=NOW, available_at=NOW,
         valid_until='2026-10-31T12:05:00+00:00', source_ref='a'*64, source_id='hall',
         evidence_class='native_observation', **kw)
-def snapshot(fields):
+def snapshot(fields, *, groups=None):
     return build_household_snapshot(observations=fields, estimates=[],entity_registry={'epoch':'e1'},
-        operating_context={}, as_of=NOW,known_at=NOW,temporal_policy={'groups':{}},code_revision='a'*40,config_revision='b'*64)
+        operating_context={}, as_of=NOW,known_at=NOW,temporal_policy={'groups':{} if groups is None else groups},
+        code_revision='a'*40,config_revision='b'*64)
 class Contracts(unittest.TestCase):
     def test_old_snapshot_replay_unchanged(self):
         """Replay a synthetic golden snapshot made by the original v1 commit."""
@@ -186,3 +187,19 @@ class Contracts(unittest.TestCase):
                 code_revision='a'*40,config_revision='b'*64).to_dict()
             self.assertEqual(s['completeness']['paired_temperature']['available'],expected)
             self.assertEqual([s['fields'][f['key']]['status'] for f in (hall,bed)],['available','available'])
+
+    def test_group_requires_bounded_unique_semantic_field_keys(self):
+        hall = normalize_observation(receipt(), field_spec=spec(), available_at=NOW)
+        key = hall['key']
+        invalid_groups = {'string': key, 'mapping': {key: True}, 'duplicates': [key, key],
+                          'number': [0], 'unqualified': ['unqualified'], 'oversized': [key] * 257}
+        for label, invalid in invalid_groups.items():
+            with self.subTest(required_fields=label), self.assertRaisesRegex(ValueError, 'bounded unique semantic fields'):
+                snapshot([hall], groups={'thermal': {'required_fields': invalid, 'max_skew_seconds': 0}})
+
+        groups = {'thermal': {'required_fields': [key, spec('bed')['key']], 'max_skew_seconds': 0}}
+        original = snapshot([hall], groups=groups).to_dict()
+        self.assertEqual(original['fields'][key]['status'], 'available')
+        self.assertEqual(original['completeness']['thermal'],
+                         {'available': False, 'reason': 'required_source_unavailable_or_skewed'})
+        self.assertEqual(restore_shared_snapshot(original).to_dict(), original)

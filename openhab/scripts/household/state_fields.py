@@ -114,7 +114,9 @@ def build_household_snapshot(*,observations,estimates,entity_registry,operating_
     a,k=clock(as_of),clock(known_at)
     if not re.fullmatch('[0-9a-f]{40}',code_revision) or not DIGEST.fullmatch(config_revision):raise ValueError('explicit source/config identities required')
     if not isinstance(observations,list) or not isinstance(estimates,list) or len(observations)+len(estimates)>256:raise ValueError('bounded fields required')
-    if set(temporal_policy)!={'groups'} or not isinstance(temporal_policy['groups'],dict) or len(temporal_policy['groups'])>32:raise ValueError('closed bounded temporal policy required')
+    if (not isinstance(temporal_policy,dict) or set(temporal_policy)!={'groups'}
+            or not isinstance(temporal_policy['groups'],dict) or len(temporal_policy['groups'])>32):
+        raise ValueError('closed bounded temporal policy required')
     fields={}
     for original in observations+estimates:
         f=validate_field(detached(original))
@@ -127,10 +129,16 @@ def build_household_snapshot(*,observations,estimates,entity_registry,operating_
         if reason is not None:f.update(value=None,status='unavailable',reason=reason)
         fields[f['key']]=f
     completeness={}
-    for group,policy in temporal_policy.get('groups',{}).items():
-        if not re.fullmatch('[a-z][a-z0-9_]{0,63}',group) or set(policy)!={'required_fields','max_skew_seconds'}:raise ValueError('closed field group required')
+    for group,policy in temporal_policy['groups'].items():
+        if (not isinstance(group,str) or not re.fullmatch('[a-z][a-z0-9_]{0,63}',group)
+                or not isinstance(policy,dict) or set(policy)!={'required_fields','max_skew_seconds'}):
+            raise ValueError('closed field group required')
         keys=policy['required_fields'];limit=policy['max_skew_seconds']
-        if not keys or type(limit) is not int or not 0<=limit<=86400:raise ValueError('explicit group skew required')
+        if (not isinstance(keys,list) or not 1<=len(keys)<=256
+                or any(not isinstance(key,str) or not KEY.fullmatch(key) for key in keys)
+                or len(set(keys))!=len(keys)):
+            raise ValueError('group requires bounded unique semantic fields')
+        if type(limit) is not int or not 0<=limit<=86400:raise ValueError('explicit group skew required')
         good=all(x in fields and fields[x]['status']=='available' for x in keys)
         if good:
             clocks=[clock(fields[x]['observed_at']) for x in keys];good=(max(clocks)-min(clocks)).total_seconds()<=limit
