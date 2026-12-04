@@ -1,0 +1,312 @@
+--- a/scripts/mainui-shared-weather.mjs
++++ b/scripts/mainui-shared-weather.mjs
+@@ -39,3 +39,13 @@
+  component.slots.default=[frame,blocks[2]];
+  return {component};
+ }
++
++export function migrateWeatherAstronomyPresentation(original) {
++ if(original?.uid!=='page_69e95753c4'||Buffer.byteLength(JSON.stringify(original))>65536)throw Error('Identified bounded Weather page required');
++ const component=structuredClone(original),blocks=component.slots?.default;
++ if(blocks?.length!==2||blockHash(blocks[0])!=='8c9384f2a64d206a2fc9364c3de2377dbe19c14d651c74b896c518b1c53ebbfe'
++   ||blockHash(blocks[1])!=='c7762fc4803311d7a91693d80357c5d495b48e832ec0e0e508e66cb98f47afa5') throw Error('Unrecognized Weather astronomy or embed block');
++ blocks[0].slots.default[0].slots.default[0].slots.default[0].config.height=1160;
++ component.slots.default=[blocks[0]];
++ return {component};
++}
+--- a/src/lib/weather/astroPresentation.js
++++ b/src/lib/weather/astroPresentation.js
+@@ -6,6 +6,7 @@
+ export const ASTRO_EVIDENCE_ITEMS = Object.freeze([
+   'Sun_TimeLeft', 'Sun_NextSeason', 'Sun_Daylight_Duration',
+   'Sun_Rise_Start', 'Sun_Set_End', 'Moon_MoonPhaseName',
++  'Sun_SunPhaseName', 'Sun_Position_Elevation', 'Sun_Azimuth', 'Moon_MoonIllumination', 'Moon_FullMoon',
+ ]);
+ const siteDate = new Intl.DateTimeFormat('en-CA', {
+   timeZone: ASTRO_SITE_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+@@ -16,7 +17,7 @@
+ function sameDay(a, b) {
+   return Number.isFinite(a) && Number.isFinite(b) && siteDate.format(a) === siteDate.format(b);
+ }
+-function current(context, name) {
++export function isCurrentAstroItem(context, name) {
+   const { states = {}, evidence = {}, now } = context;
+   const row = evidence[name];
+   const at = parseSourceTimestamp(row?.lastKnown, now);
+@@ -32,7 +33,7 @@
+   return Number.isFinite(result) ? result : null;
+ }
+ export function nativeSeasonLabel(context) {
+-  if (!context.sunOnline || !['Sun_TimeLeft','Sun_NextSeason'].every(name => current(context,name))) return 'Season unavailable';
++  if (!context.sunOnline || !['Sun_TimeLeft','Sun_NextSeason'].every(name => isCurrentAstroItem(context,name))) return 'Season unavailable';
+   // Astro publishes these together. Withhold intermediate SSE/rollover pairs;
+   // never combine a new duration with a prior generation's name.
+   if (Math.abs(context.evidence.Sun_TimeLeft.lastKnown - context.evidence.Sun_NextSeason.lastKnown) > 100) return 'Season unavailable';
+@@ -43,7 +44,7 @@
+   return `${days === 0 ? 'less than 1 day' : `${days} ${days === 1 ? 'day' : 'days'}`} until ${season[0]} ${season[1]}`;
+ }
+ function currentSunBounds(context) {
+-  if (!context.sunOnline || !['Sun_Rise_Start','Sun_Set_End'].every(name => current(context,name))) return null;
++  if (!context.sunOnline || !['Sun_Rise_Start','Sun_Set_End'].every(name => isCurrentAstroItem(context,name))) return null;
+   // The timestamp parser requires a finite upper bound; future daily events are valid.
+   const endOfRange = 8640000000000000;
+   const r = parseSourceTimestamp(context.states.Sun_Rise_Start, endOfRange);
+@@ -54,21 +55,22 @@
+ export function nativeCurrentSkyContext(context) {
+   return { at:context.now, ...(currentSunBounds(context) ?? {}), currentMoonIcon:nativeCurrentMoon(context) };
+ }
+-export function nativeDaylightText(context) {
+-  if (!currentSunBounds(context) || !current(context,'Sun_Daylight_Duration')) return '—';
++export function nativeDaylightText(context, {decimalHours = false} = {}) {
++  if (!currentSunBounds(context) || !isCurrentAstroItem(context,'Sun_Daylight_Duration')) return '—';
+   const seconds = durationSeconds(context.states.Sun_Daylight_Duration);
+   if (!(seconds > 0 && seconds < 86400)) return '—';
++  if (decimalHours) return `${(seconds / 3600).toFixed(1)} h`;
+   const { hours, minutes } = splitRoundedMinutes(seconds / 60);
+   return `${hours}h ${minutes}m`;
+ }
+-export function siteTimeLabel(raw, locale) {
++export function siteTimeLabel(raw, locale, {shortMeridiem = true} = {}) {
+   const at = parseSourceTimestamp(raw, 8640000000000000);
+   if (at === null) return '—';
+-  return new Date(at).toLocaleTimeString(locale, { timeZone:ASTRO_SITE_TIMEZONE, hour:'numeric', minute:'2-digit' })
+-    .replace(/\s?([AP])M$/i, (_,part) => part.toLowerCase());
++  const label = new Date(at).toLocaleTimeString(locale, { timeZone:ASTRO_SITE_TIMEZONE, hour:'numeric', minute:'2-digit' });
++  return shortMeridiem ? label.replace(/\s?([AP])M$/i, (_,part) => part.toLowerCase()) : label;
+ }
+ export function nativeCurrentMoon(context) {
+-  if (!context.moonOnline || !current(context,'Moon_MoonPhaseName')) return 'mdi:weather-night';
++  if (!context.moonOnline || !isCurrentAstroItem(context,'Moon_MoonPhaseName')) return 'mdi:weather-night';
+   const phase = phases[context.states.Moon_MoonPhaseName];
+   return phase ? `mdi:moon-${phase}` : 'mdi:weather-night';
+ }
+--- a/src/screens/SharedWeather.svelte
++++ b/src/screens/SharedWeather.svelte
+@@ -5,10 +5,12 @@
+   const presentation=presentationScope('shared-weather');
+   const stationPresentation=presentationScope('station-status');
+   const extremaPresentation=presentationScope('shared-weather-extrema');
++  const astronomyPresentation=presentationScope('astronomy');
+   const data=$derived($presentation.snapshot?.data);
+   const view=$derived(data?.weather??{stateId:null,bundleId:null,weatherId:null,days:[]});
+   const station=$derived($stationPresentation.snapshot?.data);
+   const extrema=$derived($extremaPresentation.snapshot?.data?.weatherExtrema);
++  const astronomy=$derived($astronomyPresentation.snapshot?.data?.mainUiAstronomy);
+ </script>
+ <section class="shared-weather" aria-label="Shared weather forecast" data-state-id={view.stateId} data-bundle-id={view.bundleId} data-weather-id={view.weatherId}>
+   <section class="measured-weather" aria-label="Local weather measurements">
+@@ -39,6 +41,14 @@
+         {/each}
+       </div>
+     {/if}
++    <div class="feed-health">
++      <h2>Feed Health</h2>
++      <strong>{station?.feedHealth?.label??'Unavailable'}</strong>
++      {#if station?.feedHealth}
++        <p>{station.feedHealth.outdoor}</p>
++        <p>{station.feedHealth.indoor}</p>
++      {/if}
++    </div>
+   </section>
+   <h1>Shared weather forecast</h1>
+   {#if data?.lastForecastLabel}
+@@ -63,6 +73,20 @@
+   {:else}
+     <p role="status">Shared weather unavailable or expired.</p>
+   {/if}
++  <section class="astronomy" aria-label="Sun &amp; Moon">
++    <h2>Sun &amp; Moon</h2>
++    {#if astronomy?.length}
++      <div class="observations">
++        {#each astronomy as card}
++          <div class="reading"><h3 class={card.color}>{#if card.icon}<span aria-hidden="true"><OhIcon icon={card.icon} /></span>{/if}{card.title}</h3>
++            <strong>{card.label}</strong>{#if card.subtitle}<p>{card.subtitle}</p>{/if}
++          </div>
++        {/each}
++      </div>
++    {:else}
++      <p>Astronomy unavailable.</p>
++    {/if}
++  </section>
+ </section>
+ <style>
+   .shared-weather {padding:1rem;min-height:100vh;box-sizing:border-box;background:var(--surface,#151b24);color:var(--text-primary,#e5e7eb);font:1rem/1.4 system-ui,sans-serif;}
+@@ -72,6 +96,8 @@
+   .historical {margin:0 0 .75rem;color:var(--warn,#fbbf24);}
+   .measured-weather {margin-bottom:1.1rem;}
+   .measured-weather > h2 {margin:.7rem 0;font-size:1.03rem;}
++  .feed-health, .astronomy {margin-top:1rem;}
++  .feed-health h2, .astronomy h2 {font-size:1.03rem;}
+   .observations {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem;}
+   .reading {min-width:0;border:1px solid #64748b;border-radius:.4rem;padding:.5rem;}
+   .reading h3 {font-size:.8rem;margin:0 0 .3rem;display:flex;align-items:center;gap:.35rem;}
+--- a/src/server/presentation/astronomy.js
++++ b/src/server/presentation/astronomy.js
+@@ -1,10 +1,46 @@
+-import { nativeCurrentSkyContext, nativeDaylightText, nativeSeasonLabel, nativeCurrentMoon, ASTRO_EVIDENCE_ITEMS } from '../../lib/weather/astroPresentation.js'
++import { nativeCurrentSkyContext, nativeDaylightText, nativeSeasonLabel, nativeCurrentMoon, isCurrentAstroItem, siteTimeLabel, ASTRO_EVIDENCE_ITEMS, ASTRO_SITE_TIMEZONE } from '../../lib/weather/astroPresentation.js'
+ import { outdoorConditionIcon } from '../../lib/ui/homeCardState.js'
+ import { skyIconColor } from '../../lib/ui/wmo.js'
+ import { nextHistoryDay } from './outdoorExtrema.js'
++import { parseSourceTimestamp } from '../../lib/openhab/timestamp.js'
+ 
+ export const ASTRONOMY_DISPLAY_ITEMS = ['SkyConditionIcon', 'SunPhaseIcon', 'MoonPhaseicon']
+ const displayIcon = raw => typeof raw === 'string' && raw && !['NULL', 'UNDEF'].includes(raw) ? raw : null
++const monthDay = new Intl.DateTimeFormat('en-US',{ timeZone:ASTRO_SITE_TIMEZONE, month:'short', day:'numeric' })
++const currentAstronomyWindowMs = 5 * 60000
++const mainUiSunNames = ['Sun_SunPhaseName','Sun_Position_Elevation','Sun_Azimuth']
++const mainUiCard = (title,label,icon,color,subtitle=null) => ({title,label,icon,color,subtitle})
++function angle(raw,low,high) {
++  const matched = /^([+-]?\d+(?:\.\d+)?)(?: °)?$/.exec(raw??'')
++  const value = matched ? Number(matched[1]) : NaN
++  return value >= low && value <= high ? Math.round(value) : null
++}
++function moonIllumination(raw) {
++  const matched = /^(\d+(?:\.\d+)?)(?: (one|%))?$/.exec(raw??'')
++  if (!matched) return null
++  const percent = Number(matched[1]) * (matched[2] === '%' ? 1 : 100)
++  return percent >= 0 && percent <= 100 ? `${Math.round(percent)}% illuminated` : null
++}
++function mainUiAstronomy(context, sky, moonIcon, moonLabel) {
++  const {states,evidence,sunOnline,moonOnline,now} = context
++  const sun = name => sunOnline && isCurrentAstroItem(context,name) && evidence[name].lastKnown + currentAstronomyWindowMs > now ? states[name] : null
++  const phase = sun('Sun_SunPhaseName')
++  const knownPhase = phase && !['NULL','UNDEF','UNKNOWN'].includes(phase) && /^[A-Z]+(?:_[A-Z]+)*$/.test(phase)
++  const sunPhase = knownPhase ? phase.replace(/_/g,' ') : 'Unavailable'
++  const elevation = angle(sun('Sun_Position_Elevation'),-90,90), azimuth = angle(sun('Sun_Azimuth'),0,360)
++  const sunPosition = elevation === null || azimuth === null ? null : `Elevation ${elevation}° · Azimuth ${azimuth}°`
++  const illumination = moonOnline && isCurrentAstroItem(context,'Moon_MoonIllumination') ? moonIllumination(states.Moon_MoonIllumination) : null
++  const fullAt = moonOnline && isCurrentAstroItem(context,'Moon_FullMoon') ? parseSourceTimestamp(states.Moon_FullMoon, 8640000000000000) : null
++  const full = fullAt !== null && fullAt >= now && fullAt - now < 40 * 86400000 ? `Full ${monthDay.format(fullAt)}` : null
++  const daylight = nativeDaylightText(context,{decimalHours:true})
++  return [
++    mainUiCard('Sun',sunPhase,knownPhase ? displayIcon(states.SunPhaseIcon) : null,phase === 'DAYLIGHT' ? 'yellow' : phase?.includes('NIGHT') ? 'purple' : 'orange',sunPosition),
++    mainUiCard('Sunrise',sky.sunrise ? siteTimeLabel(sky.sunrise,'en-US',{shortMeridiem:false}) : 'Unavailable','iconify:mdi:weather-sunset-up','yellow'),
++    mainUiCard('Sunset',sky.sunset ? siteTimeLabel(sky.sunset,'en-US',{shortMeridiem:false}) : 'Unavailable','iconify:mdi:weather-sunset-down','orange',daylight === '—' ? null : `Daylight ${daylight}`),
++    mainUiCard('Moon',moonLabel === '—' ? 'Unavailable' : moonLabel,moonIcon,'lightblue',[illumination,full].filter(Boolean).join(' · ') || null),
++    mainUiCard('Season',nativeSeasonLabel(context),null,'gray'),
++  ]
++}
+ 
+ // Input evidence must be the original atomically acquired Item state/clock
+ // pairs, accepted by sourceEvidence. Acquisition time is never a substitute.
+@@ -18,12 +54,17 @@
+     const at = Date.parse(value)
+     if (Number.isFinite(at) && at > nowMs) nextEvaluationAt = Math.min(nextEvaluationAt, at)
+   }
+-  const phaseName = nativeCurrentMoon(context) === 'mdi:weather-night' ? null : states.Moon_MoonPhaseName
++  for(const name of mainUiSunNames) {
++    const until=evidence[name]?.lastKnown + currentAstronomyWindowMs
++    if(Number.isFinite(until)&&until>nowMs) nextEvaluationAt=Math.min(nextEvaluationAt,until)
++  }
++  const moonIcon = nativeCurrentMoon(context)
++  const phaseName = moonIcon === 'mdi:weather-night' ? null : states.Moon_MoonPhaseName
+   const moonLabel = !phaseName || phaseName === 'NULL' || phaseName === 'UNDEF' ? '—' : phaseName.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase())
+   return {
+-    data: { sunPhaseIcon: connected ? displayIcon(states.SunPhaseIcon) : null, moonPhaseIcon: connected ? displayIcon(states.MoonPhaseicon) : null, skyIcon: icon, skyColor: skyIconColor(icon) ?? 'currentColor', moonIcon: nativeCurrentMoon(context),
++    data: { sunPhaseIcon: connected ? displayIcon(states.SunPhaseIcon) : null, moonPhaseIcon: connected ? displayIcon(states.MoonPhaseicon) : null, skyIcon: icon, skyColor: skyIconColor(icon) ?? 'currentColor', moonIcon,
+       moonLabel, daylightTitle: `Estimated direct sunlight above local terrain, at five-minute resolution. Astronomical daylight: ${nativeDaylightText(context)}. Terrain is a map estimate.`,
+-      daylightLabel: nativeDaylightText(context), seasonLabel: nativeSeasonLabel(context) },
++      daylightLabel: nativeDaylightText(context), seasonLabel: nativeSeasonLabel(context), mainUiAstronomy:mainUiAstronomy(context,sky,moonIcon,moonLabel) },
+     provenance: { sunOnline, moonOnline, connected, displayMetadata: metadata,
+       sourceClocks: Object.fromEntries(ASTRO_EVIDENCE_ITEMS.map(name => [name, { observedAt: Number.isFinite(evidence[name]?.lastKnown) ? evidence[name].lastKnown : null, available: evidence[name]?.available === true, conflicted: evidence[name]?.conflicted === true }])) },
+     nextEvaluationAt,
+--- a/src/server/presentation/stationModel.js
++++ b/src/server/presentation/stationModel.js
+@@ -26,6 +26,7 @@
+   return { mode, status:'unavailable', current:Object.fromEntries([...FIELD_SPECS.map(([name])=>name),...DERIVED.map(name=>A+name)].map(name=>[name,null])),
+     readings:{},outages:{outdoor:[],indoor:[]},
+     outdoor:{status:'unavailable',lastReceivedAt:null,reason:'report_unavailable'},
++    indoor:{status:'unavailable',lastReceivedAt:null},
+     pressure:{value:null,trend:null,label:'Station pressure',trendLabel:'3h trend unavailable'},
+     rain:{day:null,week:null,month:null,event:null,hour:null,rate:null,partialDay:null,partialWeek:null,partialMonth:null,recordedDay:null,recordedWeek:null,recordedMonth:null} };
+ }
+@@ -42,22 +43,26 @@
+   if (!Number.isFinite(generated) || generated > nowMs+5000) return result;
+   // Expired packets can prove only a last reception time, never a current value.
+   // Keep that original clock even when the report's own heartbeat has expired.
+-  const receptions=[];
++  const receptions={outdoor:[],indoor:[]};
+   for(const [name,role,min,max] of FIELD_SPECS){
+     const f=report.fields?.[name],received=clock(f?.receivedAt),deadline=clock(f?.validUntil);
+     if(f?.role===role && ['fresh','stale'].includes(f.status) && finite(f.value) && f.value>=min && f.value<=max
+         && received<=generated+5000 && received<=nowMs && deadline>received && deadline-received<=120000){
+       result.readings[name]={value:f.value,receivedAt:received,expiresAt:Math.min(deadline,generated+90000),fresh:false};
+-      if(role==='outdoor')receptions.push(received);
++      if(Object.hasOwn(receptions,role))receptions[role].push(received);
+     }
+   }
+-  if(receptions.length)result.outdoor.lastReceivedAt=new Date(Math.max(...receptions)).toISOString();
++  for(const [role,times] of Object.entries(receptions)){
++    if(times.length)result[role].lastReceivedAt=new Date(Math.max(...times)).toISOString();
++  }
+   const health=report.health;
+   const ownedHealth=health?.schema==='earthship-station-health/v1'&&health.authority==='station_ingestion'
+     &&health.streamEpoch===report.streamEpoch&&health.generatedAt===report.generatedAt;
+   if(ownedHealth){
+-    const last=clock(health.sensors?.outdoor?.lastReceivedAt);
+-    if(Number.isFinite(last)&&last<=generated&&last<=nowMs)result.outdoor.lastReceivedAt=new Date(last).toISOString();
++    for(const role of ['outdoor','indoor']){
++      const last=clock(health.sensors?.[role]?.lastReceivedAt);
++      if(Number.isFinite(last)&&last<=generated&&last<=nowMs)result[role].lastReceivedAt=new Date(last).toISOString();
++    }
+     if(health.historyStatus==='durable'||health.historyStatus==='memory_only'){
+       for(const role of ['outdoor','indoor']){
+         const source=health.sensors?.[role],gaps=source?.outages;
+@@ -146,9 +151,12 @@
+     }
+   }
+   const fresh=FIELD_SPECS.filter(([name,role])=>role==='outdoor'&&result.current[name]!==null).length;
++  const indoorFresh=FIELD_SPECS.filter(([name,role])=>role==='indoor'&&result.current[name]!==null).length;
+   const declared=ownedHealth?health.sensors?.outdoor?.status:report.sensors?.outdoor?.status;
+   result.outdoor.status=declared==='fresh'&&fresh?'fresh':declared==='partial'||declared==='degraded'&&fresh?'partial':'unavailable';
+-  result.outdoor.reason=result.outdoor.status==='fresh'?null:fresh?'partial':receptions.length?'expired':'readings_unavailable';
++  result.outdoor.reason=result.outdoor.status==='fresh'?null:fresh?'partial':receptions.outdoor.length?'expired':'readings_unavailable';
++  const indoorDeclared=ownedHealth?health.sensors?.indoor?.status:report.sensors?.indoor?.status;
++  result.indoor.status=indoorFresh ? (indoorDeclared==='fresh'?'fresh':'partial') : 'unavailable';
+   result.status = Object.values(result.current).some(value=>value!==null) || Object.values(result.rain).some(finite) ? 'partial' : 'unavailable';
+   return result;
+ }
+--- a/src/server/presentation/stationStatus.js
++++ b/src/server/presentation/stationStatus.js
+@@ -7,6 +7,8 @@
+ import { stationPresentation, rainPeriodText } from './stationModel.js'
+ import { HOUSEHOLD_TIMEZONE } from '../../lib/site.js'
+ import { mainUiStationConditions } from './mainUiStationConditions.js'
++const receptionClock = new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TIMEZONE,
++  month:'short', day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short' })
+ 
+ // Server route producers use this projection, never send the ingestion report
+ // or internal station history to browsers. Forecast availability belongs to its own source.
+@@ -45,6 +47,13 @@
+   const lastReceivedLabel = reception ? new Date(reception).toLocaleString('en-US', {
+     timeZone: HOUSEHOLD_TIMEZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+   }) : null
++  const roles = [station.outdoor, station.indoor]
++  const feedHealth = {
++    label: roles.every(role=>role.status==='fresh') ? 'Fresh'
++      : roles.some(role=>role.status!=='unavailable') ? 'Partial' : 'Unavailable',
++    outdoor: reception ? `Outdoor · Last received ${receptionClock.format(Date.parse(reception))}` : 'Outdoor · No reception recorded',
++    indoor: station.indoor.lastReceivedAt ? `Indoor · Last received ${receptionClock.format(Date.parse(station.indoor.lastReceivedAt))}` : 'Indoor · No reception recorded',
++  }
+   let generatedAt = null, nextEvaluationAt = null
+   if (typeof raw === 'string' && raw.length <= 32768) {
+     try {
+@@ -65,7 +74,7 @@
+   if (mainUi.skyUntil !== null && (!nextEvaluationAt || mainUi.skyUntil < Date.parse(nextEvaluationAt))) nextEvaluationAt = new Date(mainUi.skyUntil).toISOString()
+   const presentation = {
+     data: {
+-      display, wind, mainUiConditions: mainUi.data,
++      display, wind, mainUiConditions: mainUi.data, feedHealth,
+       pressure: { ...pressure, valueLabel: fmt(pressure.value, '', 2), status: pressureStatus },
+       rainDisplay,
+       station: { mode: station.mode, current: station.current, pressure: station.pressure, rain: station.rain },
+@@ -79,7 +88,7 @@
+       message: lastReceivedLabel ? `Last received ${lastReceivedLabel}.` : 'Waiting for a fresh station reading.',
+     },
+     provenance: { item: 'WeatherStation_Quality_JSON', reportPresent, reportSha256: typeof raw === 'string' && raw.length <= 32768 ? createHash('sha256').update(raw).digest('hex') : null, generatedAt, lastReceivedAt: reception,
+-      skyEvaluatedAt: mainUi.skyAt, skySourceValidUntil: mainUi.skyUntil },
++      skyEvaluatedAt: mainUi.skyAt, skySourceValidUntil: mainUi.skyUntil, lastIndoorReceivedAt: station.indoor.lastReceivedAt },
+     zones, nextEvaluationAt,
+   }
+   // Private owner context is intentionally omitted by JSON/spread serialization.
