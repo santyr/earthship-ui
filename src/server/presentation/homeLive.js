@@ -10,6 +10,7 @@ import { num, splitRoundedMinutes } from '../../lib/openhab/values.js'
 import { historyRetryDelay } from './historyReader.js'
 import { parseSourceTimestamp } from '../../lib/openhab/timestamp.js'
 import { prepareOverviewWeather } from './overviewWeather.js'
+import { projectedSnapshotSource } from './projectedSnapshotSource.js'
 import { prepareOverviewSolar } from './overviewSolar.js'
 import { OVERVIEW_CHARGER_CLOCK, OVERVIEW_DC_RECEIPT, OVERVIEW_DC_RECEIPT_LIMIT, prepareOverviewBatteryDc } from './overviewBatteryDc.js'
 
@@ -87,6 +88,24 @@ export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows
     overviewBattery: { runtime: runtime.provenance, capacity: energy.capacitySource, dc: overviewDc.provenance },
     extrema, observationSources, controllerStatusSha256: typeof states.SouthOutlet_AutoStatus === 'string' ? createHash('sha256').update(states.SouthOutlet_AutoStatus).digest('hex') : null,
     clockMeaning: 'acquisition is transport evidence; controller scheduling retains evaluatedAt and eligibility deadlines' } }
+}
+
+export function createHomeLiveSources(snapshots) {
+  return new Map([
+    ['home-metrics', projectedSnapshotSource(snapshots, 'home-live', 'home-metrics', data => {
+      const { outdoor, indoor, gustLabel, gustColor, energy } = data.history ?? {}
+      return { greywater: data.greywater, power: data.power, battery: data.battery,
+        history: { outdoor, indoor, gustLabel, gustColor, energy } }
+    }, ['history', 'controllerStatusSha256', 'clockMeaning', 'acquisition'])],
+    ['home-sparklines', projectedSnapshotSource(snapshots, 'home-live', 'home-sparklines', data => {
+      const { outdoorSpark, indoorSpark, pressureSpark } = data.history ?? {}
+      return { history: { outdoorSpark, indoorSpark, pressureSpark } }
+    }, ['history'])],
+    ['energy-live', projectedSnapshotSource(snapshots, 'home-live', 'energy-live', 'energy', ['energy'])],
+    ['earthship-live', projectedSnapshotSource(snapshots, 'home-live', 'earthship-live',
+      data => ({ earthship: data.earthship, greywater: data.greywater }),
+      ['observationSources', 'controllerStatusSha256', 'clockMeaning'])],
+  ])
 }
 
 export function createHomeLiveProducer({ reader, historyReader, snapshots, stationOwner, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {

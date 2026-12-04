@@ -1,6 +1,6 @@
 <script>
   import StationStatus from '../lib/ui/StationStatus.svelte';
-  import { presentationScope } from '../lib/presentation/state.js';
+  import { presentationScope, presentationScopeWithLegacy } from '../lib/presentation/state.js';
   const stationStatus = presentationScope('station-status');
   const dailyForecast = presentationScope('forecast-daily');
   const zoneStatus = presentationScope('zones');
@@ -89,7 +89,7 @@
     }
   }
 
-  const homeLive = presentationScope('home-live');
+  const homeLive = presentationScopeWithLegacy('home-metrics', 'home-live');
   const liveHome = $derived($homeLive.snapshot?.data);
   const gwSchedule = $derived(liveHome?.greywater?.schedule ?? { label: 'Unavailable', next: 'Next unavailable' });
   const gwColor = $derived(liveHome?.greywater?.color ?? '#8b93a1');
@@ -100,6 +100,8 @@
   const battFlow = $derived(livePower?.battery ?? { text: '—', glyph: '', color: '#8b93a1' });
   const netColor = $derived(livePower?.netColor ?? '#8b93a1');
   const history = $derived(liveHome?.history);
+  const sparklineScope = presentationScopeWithLegacy('home-sparklines', 'home-live');
+  const sparklines = $derived($sparklineScope.snapshot?.data?.history);
   const dailyEnergy = $derived(history?.energy);
   const netTodayColor = $derived(dailyEnergy?.netColor ?? '#8b93a1');
   const powerFlowLabel = $derived(livePower?.accessibleLabel ?? 'Power data unavailable');
@@ -241,7 +243,7 @@
           </div>
         </div>
         <StationStatus presentation={$stationStatus} />
-        <div class="outdoor-spark"><PreparedSparkline presentation={history?.outdoorSpark} color={outdoorIconColor} /></div>
+        <div class="outdoor-spark"><PreparedSparkline presentation={sparklines?.outdoorSpark} color={outdoorIconColor} /></div>
       </div>
     </Tile>
   </div>
@@ -269,7 +271,7 @@
           </div>
         </div>
         <div class="indoor-spark">
-          <PreparedSparkline presentation={history?.indoorSpark} color={indoorIconColor} />
+          <PreparedSparkline presentation={sparklines?.indoorSpark} color={indoorIconColor} />
         </div>
       </div>
     </Tile>
@@ -372,7 +374,7 @@
             {pressure.valueLabel} <span class="unit">inHg</span>
           </div>
         </div>
-        <div class="baro-spark"><PreparedSparkline presentation={history?.pressureSpark} color={colors.label} /></div>
+        <div class="baro-spark"><PreparedSparkline presentation={sparklines?.pressureSpark} color={colors.label} /></div>
         <div class="baro-trend" style="color: {pressureStatus.color}">{pressureStatus.label}</div>
       </div>
     </Tile>

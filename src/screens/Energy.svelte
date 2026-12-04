@@ -1,5 +1,5 @@
 <script>
-  import { presentationScope } from '../lib/presentation/state.js';
+  import { presentationScope, presentationScopeWithLegacy } from '../lib/presentation/state.js';
   const energyPresentation = presentationScope('energy-forecast');
   const dailyPresentation = presentationScope('forecast-daily');
   const storagePresentation = presentationScope('storage-forecast');
@@ -19,7 +19,7 @@
   import HistoryChart from '../lib/ui/HistoryChart.svelte';
   import EnergyAnalyticsDetail from '../lib/ui/EnergyAnalyticsDetail.svelte';
   import { colors } from '../lib/ui/tokens.js';
-  const livePresentation = presentationScope('home-live');
+  const livePresentation = presentationScopeWithLegacy('energy-live', 'home-live');
   const live = $derived($livePresentation.snapshot?.data?.energy);
   const socColor = $derived(live?.socColor ?? '#6b7280');
   const basisLabel = $derived(live?.basisLabel ?? '—');

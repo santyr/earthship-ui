@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPresentationTransport } from '../src/lib/presentation/transport.js'
+import { presentationScopeWithLegacy } from '../src/lib/presentation/state.js'
 class Source extends EventTarget {
   static instances = []
   constructor(url) { super(); this.url = url; Source.instances.push(this) }
@@ -512,5 +513,56 @@ test('control patches with a missing revision or an unknown row withdraw the pre
       assert.equal(seen.at(-1).connection, 'unavailable')
       assert.equal(seen.at(-1).snapshot, null)
     } finally { stop(); transport.close() }
+  }
+})
+
+test('a projected Home scope falls back only after confirmed absence and releases the legacy connection', async t => {
+  const originals = Object.fromEntries(['EventSource', 'fetch', 'setTimeout', 'clearTimeout'].map(name => [name, globalThis[name]]))
+  const timers = new Map()
+  let nextTimer = 0
+  let capabilityStatus = 503
+  Object.assign(globalThis, {
+    EventSource: Source,
+    async fetch(url, options) {
+      assert.equal(url, '/api/presentation/v1/home-sparklines')
+      assert.equal(options.method, 'HEAD')
+      return { status: capabilityStatus }
+    },
+    setTimeout(fn, delay) { timers.set(++nextTimer, { fn, delay }); return nextTimer },
+    clearTimeout(id) { timers.delete(id) },
+  })
+  t.after(() => Object.assign(globalThis, originals))
+  const values = []
+  const stop = presentationScopeWithLegacy('home-sparklines', 'home-live').subscribe(value => values.push(value))
+  function retry() {
+    const entry = [...timers].find(([,timer]) => timer.delay === 5000)
+    assert(entry)
+    timers.delete(entry[0])
+    entry[1].fn()
+  }
+  try {
+    await Promise.resolve()
+    const primary = Source.instances.at(-1)
+    assert.equal(primary.url, '/api/presentation/v1/home-sparklines/events')
+    primary.dispatchEvent(new Event('error'))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(values.at(-1).connection, 'unavailable')
+    retry()
+    const retried = Source.instances.at(-1)
+    assert.equal(retried.url, primary.url)
+    capabilityStatus = 404
+    retried.dispatchEvent(new Event('error'))
+    await new Promise(resolve => setImmediate(resolve))
+    retry()
+    const fallback = Source.instances.at(-1)
+    assert.equal(fallback.url, '/api/presentation/v1/home-live/events')
+    const legacy = { ...snapshot(1), scope: 'home-live' }
+    fallback.send('presentation', legacy)
+    assert.deepEqual(values.at(-1).snapshot, legacy)
+    stop()
+    assert.equal(fallback.closed, true)
+    assert.equal(timers.size, 0)
+  } finally {
+    stop()
   }
 })

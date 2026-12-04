@@ -16,7 +16,7 @@ import { prepareShadeObservations, createShadeObservationsReader } from './shade
 import { readSharedThermalPerformance } from './sharedThermalPerformance.js'
 import { prepareThermalModel } from './thermalModel.js'
 import { HOME_HISTORY_ITEMS } from './homeHistory.js'
-import { HOME_LIVE_ITEMS, createHomeLiveProducer } from './homeLive.js'
+import { HOME_LIVE_ITEMS, createHomeLiveProducer, createHomeLiveSources } from './homeLive.js'
 import { createModalHistoryOwner } from './modalHistoryOwner.js'
 import { MODAL_CHART_IDS, MODAL_HISTORY_ITEMS } from './modalHistory.js'
 import { BITCOIN_CARD_ITEMS, createBitcoinCardProducer } from './bitcoinCard.js'
@@ -59,6 +59,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   presentationSources.set('shared-summary', projectedSnapshotSource(snapshots, 'shared-embeddings', 'shared-summary', 'summary'))
   presentationSources.set('shared-temperature-difference', projectedSnapshotSource(snapshots, 'telemetry-alerts',
     'shared-temperature-difference', 'temperatureDifference', ['temperatures', 'station', 'automaticActuation']))
+  for (const [scope, source] of createHomeLiveSources(snapshots)) presentationSources.set(scope, source)
   presentationSources.set('shared-earthship-observations', projectedSnapshotSource(snapshots, 'home-live',
     'shared-earthship-observations', 'mainUiObservations', ['extrema', 'observationSources']))
   presentationSources.set('shared-weather-extrema', projectedSnapshotSource(snapshots, 'home-live',

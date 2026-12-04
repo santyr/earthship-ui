@@ -7,7 +7,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar'])
   const acquisitionScopes = new Set(['controls', 'shade-policy'])
   compactScopes.add('household-advice-header')
-  const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header'])
+  const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header', 'home-metrics', 'home-sparklines', 'energy-live', 'earthship-live'])
   const headerScopes = new Set(['connection-status', 'telemetry-alerts'])
   const unsupported = new Set()
   let compactVersion = 5, replayBatchSupported = true

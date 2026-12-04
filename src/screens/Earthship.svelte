@@ -16,7 +16,7 @@
   import WeatherSensitivity from '../lib/ui/WeatherSensitivity.svelte';
   import ProfiledEnergy from '../lib/ui/ProfiledEnergy.svelte';
   import { colors } from '../lib/ui/tokens.js';
-  import { presentationScope } from '../lib/presentation/state.js';
+  import { presentationScope, presentationScopeWithLegacy } from '../lib/presentation/state.js';
   import { openChart } from '../lib/ui/chartStore.js';
 
   function onKeyActivate(e, fn) {
@@ -40,7 +40,7 @@
   // ---- Greywater — South and East planters in service; West planned -----------
   // Shared with Home: ON -> Running, OFF -> Idle, NULL/UNDEF/missing ->
   // Unavailable (an unknown switch state must not masquerade as "Idle").
-  const homeLive = presentationScope('home-live');
+  const homeLive = presentationScopeWithLegacy('earthship-live', 'home-live');
   const greywater = $derived($homeLive.snapshot?.data?.greywater);
   const gwState = $derived(greywater?.south ?? { label: 'Unavailable', running: false });
   const gwEastState = $derived(greywater?.east ?? { label: 'Unavailable', running: false });

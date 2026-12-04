@@ -8,7 +8,7 @@ import { prepareForecastWithDetails } from '../src/server/presentation/forecastD
 import { createPresentationSnapshots } from '../src/server/presentation/snapshots.js'
 import { createPresentationHttp } from '../src/server/presentation/http.js'
 import { projectedSnapshotSource } from '../src/server/presentation/projectedSnapshotSource.js'
-import { prepareHomeLive } from '../src/server/presentation/homeLive.js'
+import { prepareHomeLive, createHomeLiveSources } from '../src/server/presentation/homeLive.js'
 class Response extends EventEmitter {
   headers = {}; chunks = []; writableLength = 0; headersSent = false; destroyed = false; statusCode = 200
   setHeader(k, v) { this.headers[k] = v }
@@ -243,7 +243,7 @@ test('unknown scopes allocate no state and slow consumers are disconnected withi
   assert.equal(http.statistics.streams, 0); http.close(); snapshots.close()
 })
 test('registered extension scopes fit within the fixed HTTP registration ceiling and excess scopes are rejected', () => {
-  const scopes = Array.from({ length: 62 }, (_, index) => `registered-${index}`)
+  const scopes = Array.from({ length: 66 }, (_, index) => `registered-${index}`)
   const snapshots = createPresentationSnapshots({ maxScopes: 48 })
   const http = createPresentationHttp({ snapshots, scopes })
   assert.throws(() => createPresentationHttp({ snapshots, scopes: [...scopes, 'excess'] }), /Invalid presentation scopes/)
@@ -540,4 +540,50 @@ test('mode 5 sends changed prepared control rows with their source envelope and 
     assert.equal(last(current).type, 'event: presentation')
     assert.equal(last(current).snapshot.status, 'unavailable')
   } finally { http.close(); snapshots.close() }
+})
+
+test('Home, Energy and Earthship share exact live projections without resending unrelated sparklines', () => {
+  const snapshots = createPresentationSnapshots()
+  const sources = createHomeLiveSources(snapshots)
+  const http = createPresentationHttp({ snapshots, scopes: ['home-live', ...sources.keys()], sources })
+  const clocks = { acquiredAt: '2026-12-04T09:05:00Z', reconstruction: { recoveredPoints: 312 } }
+  const points = [[1796385900000, 68], [1796386000000, null], [1796386100000, 68.1]]
+  const tail = [[1796386100000, 68.1], [1796386200000, 68.1]]
+  const spark = { points, tail, xAxis: { min: points[0][0], max: tail[1][0] } }
+  const data = {
+    earthship: { outdoorLabel: '42°' }, greywater: { accessibleLabel: 'Greywater idle' },
+    energy: { socLabel: '86%' }, power: { solarLabel: '350 W' }, battery: { color: '#f66' },
+    history: { indoor: { highLabel: '70°' }, gustLabel: '10', indoorSpark: spark },
+  }
+  const provenance = { history: { histories: { indoor: clocks } }, energy: { observation: 'selected BMS' } }
+  function read(scope) {
+    const response = new Response()
+    http.middleware({ method: 'GET', url: '/api/presentation/v1/' + scope }, response, () => assert.fail('Route fell through'))
+    assert.equal(response.statusCode, 200)
+    return JSON.parse(response.body)
+  }
+  try {
+    snapshots.publish('home-live', { ...value, data, provenance })
+    const legacy = read('home-live')
+    const metrics = read('home-metrics')
+    const sparklines = read('home-sparklines')
+    const energy = read('energy-live')
+    const earthship = read('earthship-live')
+    for (const view of [metrics, sparklines, energy, earthship]) {
+      for (const key of ['epoch', 'revision', 'publishedAt', 'validUntil', 'status']) assert.equal(view[key], legacy[key])
+    }
+    assert.deepEqual(metrics.data, { greywater: data.greywater, power: data.power, battery: data.battery,
+      history: { indoor: data.history.indoor, gustLabel: data.history.gustLabel } })
+    assert.deepEqual(sparklines.data, { history: { indoorSpark: spark } })
+    assert.deepEqual(legacy.data.history.indoorSpark, spark)
+    assert.deepEqual(sparklines.provenance.history.histories.indoor, clocks)
+    assert.deepEqual(energy.data, { energy: data.energy })
+    assert.deepEqual(energy.provenance, { energy: provenance.energy })
+    assert.deepEqual(earthship.data, { greywater: data.greywater, earthship: data.earthship })
+    snapshots.unavailable('home-live')
+    for (const scope of sources.keys()) assert.equal(read(scope).data, null)
+  } finally {
+    http.close()
+    snapshots.close()
+  }
 })

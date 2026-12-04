@@ -27,6 +27,26 @@ export function presentationScope(name) {
   } }
 }
 
+// An older server can explicitly refuse a new scope after a UI rollback.
+export function presentationScopeWithLegacy(name, legacyName) {
+  const primary = presentationScope(name)
+  const legacy = presentationScope(legacyName)
+  return {
+    subscribe(listener) {
+      let stopLegacy
+      const stopPrimary = primary.subscribe(value => {
+        if (value.connection === 'unsupported') {
+          stopLegacy ??= legacy.subscribe(listener)
+        } else if (!stopLegacy) listener(value)
+      })
+      return () => {
+        stopPrimary()
+        stopLegacy?.()
+      }
+    },
+  }
+}
+
 // Select an already prepared row. The server's identity covers the full view,
 // including the permission, command contract, labels and phases.
 export function controlRowStore(scope, controlId) {
