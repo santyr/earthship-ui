@@ -28,7 +28,8 @@
     appliedId = id; appliedColor = color;
     chart.setOption({ ...echartsTheme, grid: { left: 0, right: 0, top: 4, bottom: 0 },
       // Domain coordinates and their temporal extent are prepared server-side.
-      xAxis: { type: 'value', show: false, scale: true, min: presentation?.xAxis?.min ?? null, max: presentation?.xAxis?.max ?? null, boundaryGap: [0, 0] }, yAxis: { type: 'value', show: false, scale: true },
+      xAxis: { type: 'value', show: false, scale: true, min: presentation?.xAxis?.min ?? null, max: presentation?.xAxis?.max ?? null, boundaryGap: [0, 0] },
+      yAxis: { type: 'value', show: false, scale: true, min: presentation?.yAxis?.min ?? null, max: presentation?.yAxis?.max ?? null },
       series: [{ type: 'line', data: structuredClone(presentation?.points ?? []), showSymbol: false, smooth: presentation?.curve ?? 0.25, smoothMonotone: 'x', connectNulls: presentation?.connectNulls ?? true,
         lineStyle: { width: 2, color }, areaStyle: { color, opacity: 0.12 } },
       { type: 'line', data: structuredClone(presentation?.tail ?? []), showSymbol: false, smooth: false, silent: true, lineStyle: { width: 2, color, type: presentation?.tailType ?? 'solid', opacity: 0.65 } }],

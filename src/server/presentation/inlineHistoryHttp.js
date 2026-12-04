@@ -1,8 +1,8 @@
-import { INLINE_CHART_IDS } from './inlineHistory.js'
+import { INLINE_CHART_IDS, isInlineBitcoinChart } from './inlineHistory.js'
 
 export function createInlineHistoryHttp({ owner }) {
   return createRegisteredChartHttp({ owner, path: '/api/charts/v1/inline', chartIds: INLINE_CHART_IDS,
-    allowed: (chart, hours) => chart !== 'home-bitcoin' || hours === 24 })
+    allowed: (chart, hours) => !isInlineBitcoinChart(chart) || hours === 24 })
 }
 
 export function createRegisteredChartHttp({ owner, path, chartIds, allowed = () => true }) {

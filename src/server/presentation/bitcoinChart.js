@@ -5,6 +5,7 @@ import { isHistoryPeriod } from '../../lib/charts/periods.js'
 import { localDayHistoryRange } from '../../lib/ui/homeCardState.js'
 import { HOUSEHOLD_TIMEZONE } from '../../lib/site.js'
 import { nextHistoryDay } from './outdoorExtrema.js'
+import { prepareOverviewTrend } from './overviewTrend.js'
 
 // When only recent prices exist, keep the Home preview legible within its
 // existing 24 candle slots. Count UTC-aligned buckets including partial ends.
@@ -20,6 +21,19 @@ function compactInterval(rows, startMs, endMs) {
     if (buckets <= 24) return { unit: 'minutes', value: minutes }
   }
   return bitcoinCandleInterval(24)
+}
+
+export function prepareBitcoinOverviewChart(history) {
+  const description = 'Bitcoin price history over the past 24 hours'
+  const trend = prepareOverviewTrend(history.rows, history, { allowedUnits: getSeriesPolicy('BTC_USD_Price').allowedUnits, title: description })
+  const points = trend?.points ?? []
+  const option = { animation: false, grid: { left: 0, right: 0, top: 4, bottom: 0 },
+    xAxis: { type: 'value', show: false, scale: true, ...trend?.xAxis },
+    yAxis: { type: 'value', show: false, scale: true },
+    tooltip: { show: false },
+    series: [{ type: 'line', data: points, smooth: true, showSymbol: points.length === 1,
+      lineStyle: { width: 2, color: '#2196f3' }, areaStyle: { color: '#5ac8fa', opacity: 0.15 } }] }
+  return { option, tooltipRows: [[]], headings: {}, description, pointCount: points.length }
 }
 
 // Reuse the candle aggregation/formatting owner with explicit household

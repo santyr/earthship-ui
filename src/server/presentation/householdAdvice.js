@@ -25,3 +25,8 @@ export function prepareHouseholdAdvice(state, nowMs) {
 export function householdAdviceSource(snapshots) {
   return projectedSnapshotSource(snapshots, 'thermal-model', 'household-advice', 'sharedAdvice')
 }
+
+export function householdAdviceHeaderSource(snapshots) {
+  return projectedSnapshotSource(snapshots, 'thermal-model', 'household-advice-header',
+    data => ({ text: data.sharedAdvice?.all?.text ?? 'Awaiting fresh evidence' }), ['advice'])
+}

@@ -6,9 +6,10 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   const entries = new Map()
   const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar'])
   const acquisitionScopes = new Set(['controls', 'shade-policy'])
-  const compatibilityScopes = new Set(['shade-policy', 'skylights'])
+  compactScopes.add('household-advice-header')
+  const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header'])
   const unsupported = new Set()
-  let compactVersion = 3
+  let compactVersion = 3, batchOnReturn = true
   let disposed = false, channel = null, watchdog = null, retry = null, reconfigureQueued = false
   let capabilityProbe = null
   const selectedScopes = () => [...entries.keys()].filter(scope => !unsupported.has(scope)).sort()
@@ -55,7 +56,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
       stop(true); start()
     })
   }
-  function start() {
+  function start(returning = false) {
     if (disposed || visibility?.hidden || !entries.size || channel || retry !== null || capabilityProbe) return
     const selected = selectedScopes()
     if (!selected.length) return
@@ -69,9 +70,16 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
       : compactVersion >= 2 && selected.includes('controls') ? '2'
         : compactVersion >= 1 && selected.some(scope => compactScopes.has(scope)) ? '1' : ''
     const compact = Boolean(compactMode)
+    const requestBatch = returning && batchOnReturn && compactMode === '3' && selected.length > 1 && selected.includes('controls')
     channel = current
     function failed() {
       if (channel !== current) return
+      if (requestBatch && awaitingReplay.size === selected.length) {
+        batchOnReturn = false
+        stop()
+        start()
+        return
+      }
       // A tab with newer assets can reconnect after a server rollback.
       if (compact && awaitingReplay.size === selected.length) compactVersion = Number(compactMode) - 1
       const candidates = awaitingReplay.size === selected.length ? selected.filter(scope => compatibilityScopes.has(scope)) : []
@@ -86,7 +94,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
     current.fail = failed
     function alive() { cancel(watchdog); watchdog = schedule(() => channel?.fail(), 45000) }
     const url = selected.length === 1 ? `/api/presentation/v1/${selected[0]}/events${compact ? '?compact=' + compactMode : ''}`
-      : '/api/presentation/v1/events?' + new URLSearchParams({ scopes: selected.join(','), ...(compact ? { compact: compactMode } : {}) })
+      : '/api/presentation/v1/events?' + new URLSearchParams({ scopes: selected.join(','), ...(compact ? { compact: compactMode } : {}), ...(requestBatch ? { batch: '1' } : {}) })
     try { current.source = new EventSourceClass(url) } catch { failed(); return }
     current.source.addEventListener('heartbeat', () => { if (channel === current && !awaitingReplay.size) alive() })
     if (compact) current.source.addEventListener('presentation-lease', event => {
@@ -108,24 +116,41 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
         if (!awaitingReplay.size) alive()
       } catch { failed() }
     })
+    function validSnapshot(snapshot) {
+      return snapshot?.schema === 'earthship-presentation/v1' && current.scopes.has(snapshot.scope) && typeof snapshot.epoch === 'string'
+        && Number.isSafeInteger(snapshot.revision) && snapshot.revision >= 1 && ['available', 'stale', 'unavailable'].includes(snapshot.status)
+    }
+    function acceptSnapshot(snapshot) {
+      const previous = current.ordering.get(snapshot.scope)
+      const sameEpoch = previous?.epoch === snapshot.epoch
+      if (sameEpoch && snapshot.revision < previous.revision) return false
+      // A replacement stream owes one current snapshot for every requested scope.
+      awaitingReplay.delete(snapshot.scope)
+      if (!sameEpoch || snapshot.revision !== previous.revision) {
+        current.ordering.set(snapshot.scope, { epoch: snapshot.epoch, revision: snapshot.revision })
+        const entry = entries.get(snapshot.scope)
+        if (entry) notify(entry, { connection: 'connected', snapshot })
+      }
+      return true
+    }
     current.source.addEventListener('presentation', event => {
       if (channel !== current) return
       try {
         if (typeof event.data !== 'string' || event.data.length > 131072) throw Error('Oversized presentation')
         const snapshot = JSON.parse(event.data)
-        if (snapshot.schema !== 'earthship-presentation/v1' || !current.scopes.has(snapshot.scope) || typeof snapshot.epoch !== 'string'
-          || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 1 || !['available', 'stale', 'unavailable'].includes(snapshot.status)) throw Error('Invalid presentation')
-        const previous = current.ordering.get(snapshot.scope)
-        const sameEpoch = previous?.epoch === snapshot.epoch
-        if (sameEpoch && snapshot.revision < previous.revision) return
-        // A replacement stream owes one current snapshot for every requested
-        // scope. Traffic for another tile cannot confirm a carried forecast.
-        awaitingReplay.delete(snapshot.scope)
-        if (!awaitingReplay.size) alive()
-        if (sameEpoch && snapshot.revision === previous.revision) return
-        current.ordering.set(snapshot.scope, { epoch: snapshot.epoch, revision: snapshot.revision })
-        const entry = entries.get(snapshot.scope)
-        if (entry) notify(entry, { connection: 'connected', snapshot })
+        if (!validSnapshot(snapshot)) throw Error('Invalid presentation')
+        if (acceptSnapshot(snapshot) && channel === current && !awaitingReplay.size) alive()
+      } catch { failed() }
+    })
+    if (requestBatch) current.source.addEventListener('presentation-batch', event => {
+      if (channel !== current) return
+      try {
+        if (awaitingReplay.size !== selected.length || typeof event.data !== 'string' || event.data.length > 131072) throw Error('Unexpected presentation batch')
+        const initial = JSON.parse(event.data)
+        if (!Array.isArray(initial) || initial.length !== selected.length || !initial.every(validSnapshot)
+          || new Set(initial.map(snapshot => snapshot.scope)).size !== selected.length) throw Error('Invalid presentation batch')
+        for (const snapshot of initial) acceptSnapshot(snapshot)
+        if (channel === current) alive()
       } catch { failed() }
     })
     current.source.addEventListener('error', failed)
@@ -153,7 +178,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   }
   function changed() {
     if (visibility?.hidden) { stop(); withdraw('hidden') }
-    else if (!channel) { withdraw('connecting'); start() }
+    else if (!channel) { withdraw('connecting'); start(true) }
   }
   visibility?.addEventListener('visibilitychange', changed)
   return {

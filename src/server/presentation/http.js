@@ -2,7 +2,7 @@
 // client input. Every SSE connection begins with the current full snapshot;
 // reconnect never depends on an unbounded replay log.
 export function createPresentationHttp({ snapshots, scopes, sources = new Map(), maxStreams = 64, maxBufferedBytes = 262144, heartbeatMs = 15000 }) {
-  if (!Array.isArray(scopes) || scopes.length > 59 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
+  if (!Array.isArray(scopes) || scopes.length > 62 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
   if (!Number.isInteger(maxStreams) || maxStreams < 1 || maxStreams > 64 || !Number.isInteger(maxBufferedBytes) || maxBufferedBytes < 1024 || maxBufferedBytes > 1048576 || !Number.isInteger(heartbeatMs) || heartbeatMs < 100 || heartbeatMs > 30000) throw Error('Invalid presentation transport limits')
   const allowed = new Set(scopes), streams = new Set()
   if (!(sources instanceof Map) || sources.size > scopes.length || [...sources].some(([scope, source]) => !allowed.has(scope)
@@ -15,6 +15,7 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
   // serialized display snapshot across all browser transports per revision.
   const sharedWire = new Map()
   const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar'])
+  compactScopes.add('household-advice-header')
   const acquisitionFields = new Map([['controls', 'acquisition'], ['shade-policy', 'acquiredAt']])
   const compactWires = new Map()
   function compactFrame(scope, wire) {
@@ -39,16 +40,21 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     return frame
   }
   function publicWire(scope, wire, compactControls = false) {
-    if (scope !== 'station-status' && scope !== 'home-live' && !(scope === 'controls' && compactControls)) return wire
+    if (scope !== 'station-status' && scope !== 'home-live' && scope !== 'bitcoin-card' && !(scope === 'controls' && compactControls)) return wire
     const cached = sharedWire.get(scope)
     if (cached?.wire === wire) return cached.output
     const envelope = JSON.parse(wire)
     if (scope === 'station-status' && envelope.data) delete envelope.data.station
+    if (scope === 'bitcoin-card' && envelope.data) delete envelope.data.overviewBitcoin
     if (scope === 'home-live') {
       if (envelope.data) delete envelope.data.overviewWeather
       if (envelope.provenance) delete envelope.provenance.overviewWeather
       if (envelope.data) delete envelope.data.overviewSolar
       if (envelope.provenance) delete envelope.provenance.overviewSolar
+      if (envelope.data) delete envelope.data.overviewFountain
+      if (envelope.provenance) delete envelope.provenance.overviewFountain
+      if (envelope.data?.overviewBattery) delete envelope.data.overviewBattery.dc
+      if (envelope.provenance?.overviewBattery) delete envelope.provenance.overviewBattery.dc
     }
     if (scope === 'controls') {
       const rows = envelope.data?.controls
@@ -78,7 +84,7 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     if (!multiplex && (!match || !allowed.has(match[1]))) { res.statusCode = 404; res.end(); return }
     if (req.method !== 'GET') { res.statusCode = 405; res.setHeader('Allow', 'GET'); res.end(); return }
     if (closed) { res.statusCode = 503; res.end(); return }
-    let selected, compact = false, compactControls = false, compactAcquisition = false
+    let selected, compact = false, compactControls = false, compactAcquisition = false, batch = false
     if (multiplex) {
       try {
         if (req.url.length > 4096) throw Error('Scope request bound')
@@ -87,7 +93,8 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
         compactAcquisition = query.get('compact') === '3'
         compactControls = compactAcquisition || query.get('compact') === '2'
         compact = compactControls || query.get('compact') === '1'
-        if ([...query.keys()].length !== (compact ? 2 : 1) || query.getAll('scopes').length !== 1 || !selected?.length || selected.length > 32
+        batch = query.get('batch') === '1' && compactAcquisition && selected?.length > 1 && selected.includes('controls')
+        if ([...query.keys()].length !== 1 + Number(compact) + Number(batch) || query.getAll('scopes').length !== 1 || !selected?.length || selected.length > 32
           || new Set(selected).size !== selected.length || selected.some(scope => !allowed.has(scope))) throw Error('Invalid selected scopes')
       } catch { res.statusCode = 400; res.end(); return }
     } else {
@@ -104,6 +111,7 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     }
     if (streams.size >= maxStreams) { res.statusCode = 503; res.setHeader('Retry-After', '5'); res.end(); return }
     const subscriptions = []
+    let initial = batch ? [] : null, initialBytes = 2
     let ended = false
     const stream = {
       send(text) {
@@ -115,8 +123,17 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     }
     function cleanup() {
       if (ended) return
-      ended = true; for (const unsubscribe of subscriptions) unsubscribe(); subscriptions.length = 0; streams.delete(stream)
+      ended = true; initial = null; for (const unsubscribe of subscriptions) unsubscribe(); subscriptions.length = 0; streams.delete(stream)
       res.off('close', cleanup); res.off('error', cleanup); maintainHeartbeat()
+    }
+    function flushInitial(complete) {
+      const frames = initial
+      initial = null
+      if (complete && frames.length === selected.length) {
+        stream.send(`event: presentation-batch\ndata: [${frames.map(frame => frame.wire).join(',')}]\n\n`)
+      } else {
+        for (const { id, wire } of frames) stream.send(`id: ${id}\nevent: presentation\ndata: ${wire}\n\n`)
+      }
     }
     streams.add(stream); res.once('close', cleanup); res.once('error', cleanup)
     try {
@@ -133,11 +150,23 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
           const envelope = compactScopes.has(scope) || acquisitionFields.has(scope) ? compactFrame(scope, wire) : JSON.parse(wire)
           const id = multiplex ? `${envelope.epoch}:${scope}:${envelope.revision}` : `${envelope.epoch}:${envelope.revision}`
           const lease = useCompact && sent?.epoch === envelope.epoch && sent.revision + 1 === envelope.revision && envelope.lease
-          stream.send(lease ? `id: ${id}\nevent: presentation-lease\ndata: ${lease}\n\n` : `id: ${id}\nevent: presentation\ndata: ${publicWire(scope, wire, compactControls)}\n\n`)
+          if (lease) {
+            if (initial) flushInitial(false)
+            stream.send(`id: ${id}\nevent: presentation-lease\ndata: ${lease}\n\n`)
+          } else {
+            const output = publicWire(scope, wire, compactControls)
+            if (initial) {
+              const bytes = Buffer.byteLength(output) + Number(initial.length > 0)
+              if (initial.some(frame => frame.scope === scope) || initialBytes + bytes > Math.min(131072, maxBufferedBytes - 48)) flushInitial(false)
+              else { initial.push({ id, scope, wire: output }); initialBytes += bytes }
+            }
+            if (!initial) stream.send(`id: ${id}\nevent: presentation\ndata: ${output}\n\n`)
+          }
           if (useCompact) sent = { epoch: envelope.epoch, revision: envelope.revision }
         })
         if (ended) unsubscribe(); else subscriptions.push(unsubscribe)
       }
+      if (initial) flushInitial(true)
       maintainHeartbeat()
     } catch {
       cleanup()

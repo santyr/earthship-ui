@@ -26,6 +26,9 @@ import { createLegacyEnergyReader, createEnergyForecastProducer, prepareEnergyFo
 import { createTerrainProducer } from './terrain.js'
 import { ASTRONOMY_ITEMS, ASTRONOMY_THINGS, createAstronomyProducer } from './astronomyProducer.js'
 import { createHistoryReader } from './historyReader.js'
+import { createSolarDiagnosticHistory, SOLAR_DIAGNOSTIC_CHART } from './solarDiagnosticHistory.js'
+import { SOLAR_DIAGNOSTIC_TREND_ITEMS } from './solarDiagnosticTrends.js'
+import { createSolarNativeTelemetryOwner, solarStationDetail, SOLAR_NATIVE_TELEMETRY_ITEMS } from './solarNativeTelemetry.js'
 import { createOutdoorExtremaProducer, OUTDOOR_TEMPERATURE_ITEM } from './outdoorExtrema.js'
 import { COMPARISON_ITEMS, createForecastComparisonProducer } from './forecastComparison.js'
 import { createSharedStateReader } from './sharedStateReader.js'
@@ -40,7 +43,7 @@ import { createStationProducer } from './stationProducer.js'
 import { SKY_PRESENTATION_ITEMS } from './mainUiStationConditions.js'
 import { createPresentationSnapshots } from './snapshots.js'
 import { projectedSnapshotSource } from './projectedSnapshotSource.js'
-import { householdAdviceSource } from './householdAdvice.js'
+import { householdAdviceHeaderSource, householdAdviceSource } from './householdAdvice.js'
 import { createPresentationHttp } from './http.js'
 import { createInlineHistoryOwner, INLINE_HISTORY_ITEMS, INLINE_BATTERY_ITEMS } from './inlineHistory.js'
 import { createInlineHistoryHttp, createRegisteredChartHttp } from './inlineHistoryHttp.js'
@@ -51,6 +54,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   const snapshots = createPresentationSnapshots({ maxScopes: 48 })
   presentationSources = new Map(presentationSources)
   presentationSources.set('household-advice', householdAdviceSource(snapshots))
+  presentationSources.set('household-advice-header', householdAdviceHeaderSource(snapshots))
   presentationSources.set('shared-summary', projectedSnapshotSource(snapshots, 'shared-embeddings', 'shared-summary', 'summary'))
   presentationSources.set('shared-temperature-difference', projectedSnapshotSource(snapshots, 'telemetry-alerts',
     'shared-temperature-difference', 'temperatureDifference', ['temperatures', 'station', 'automaticActuation']))
@@ -66,12 +70,26 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
     'shared-overview-weather', 'overviewWeather', ['overviewWeather']))
   presentationSources.set('shared-overview-solar', projectedSnapshotSource(snapshots, 'home-live',
     'shared-overview-solar', 'overviewSolar', ['overviewSolar']))
+  presentationSources.set('shared-overview-fountain', projectedSnapshotSource(snapshots, 'home-live',
+    'shared-overview-fountain', 'overviewFountain', ['overviewFountain']))
+  presentationSources.set('shared-overview-bitcoin', projectedSnapshotSource(snapshots, 'bitcoin-card',
+    'shared-overview-bitcoin', 'overviewBitcoin', ['receiptAt', 'receiptSha256', 'clockMeaning', 'acquisition']))
   const weatherScopes = sharedStateEnabled ? ['shared-weather'] : []
   const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
-  const reader = createOpenhabItemReader({ upstream, authorization, maxItems: 65, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...SKY_PRESENTATION_ITEMS, ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })
-  const inlineHistoryReader = createHistoryReader({ upstream, authorization, items: [...new Set([...INLINE_HISTORY_ITEMS, ...MODAL_HISTORY_ITEMS, ...HOME_HISTORY_ITEMS])], maxEntries: 8, maxWindowMs: 30 * 86400000, ...(fetchImpl ? { fetchImpl } : {}) })
+  const reader = createOpenhabItemReader({ upstream, authorization, maxItems: 99, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, ...SOLAR_NATIVE_TELEMETRY_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...SKY_PRESENTATION_ITEMS, ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })
+  const inlineHistoryReader = createHistoryReader({ upstream, authorization, items: [...new Set([...INLINE_HISTORY_ITEMS, ...MODAL_HISTORY_ITEMS, ...HOME_HISTORY_ITEMS, ...SOLAR_DIAGNOSTIC_TREND_ITEMS])], maxEntries: 8, maxWindowMs: 30 * 86400000, ...(fetchImpl ? { fetchImpl } : {}) })
   const inlineHistory = createInlineHistoryOwner({ historyReader: inlineHistoryReader, itemReader: reader, snapshots })
   const inlineHttp = createInlineHistoryHttp({ owner: inlineHistory })
+  let stationWire, solarSky
+  const solarTelemetry = createSolarNativeTelemetryOwner({ reader, readStation: () => {
+    const wire = snapshots.read('station-status')
+    if (wire !== stationWire) { solarSky = solarStationDetail(JSON.parse(wire)); stationWire = wire }
+    return solarSky
+  } })
+  const solarHistory = createSolarDiagnosticHistory({ reader: inlineHistoryReader,
+    readBattery: () => homeLive.readSolarBattery(), readTelemetry: solarTelemetry.read })
+  const solarHistoryHttp = createRegisteredChartHttp({ owner: solarHistory, path: '/api/charts/v1/solar',
+    chartIds: [SOLAR_DIAGNOSTIC_CHART], allowed: (_chart, hours) => hours === 24 })
   const historyReader = createHistoryReader({ upstream, authorization, items: [OUTDOOR_TEMPERATURE_ITEM], maxEntries: 1, maxConcurrent: 1, maxWindowMs: 26 * 3600000, ...(fetchImpl ? { fetchImpl } : {}) })
   const extrema = createOutdoorExtremaProducer({ reader: historyReader, snapshots })
   const station = createStationProducer({ reader, snapshots })
@@ -146,7 +164,8 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
     if (closed) return
     closed = true
     server?.off('listening', start); server?.off('close', close)
-    homeLive.close(); modalHttp.close(); modalHistory.close(); bitcoin.close(); inlineHttp.close(); inlineHistory.close(); inlineHistoryReader.close()
+    homeLive.close(); modalHttp.close(); modalHistory.close(); bitcoin.close(); inlineHttp.close(); inlineHistory.close()
+    solarHistoryHttp.close(); solarHistory.close(); solarTelemetry.close(); stationWire = solarSky = null; inlineHistoryReader.close()
     controlInteractions.close(); controls.close(); controlReader.close(); controlItems.close(); telemetryAlerts.close(); alertReader.close(); analytics.close(); profiled?.close(); calibratedReader?.close(); sensitivity?.close(); embeddings?.close(); sharedPanels?.close(); monitoring?.close(); inspection.close(); shadeObservations.close(); thermal?.close(); storage?.close(); legacyEnergyReader?.close(); energy?.close(); terrain?.close(); connection.close(); goat.close(); goatEvents.close(); clock.close(); astronomy.close(); extrema.close(); historyReader.close(); station.close(); forecast?.close(); comparison?.close(); reader.close(); forecastReader.close(); http.close(); snapshots.close()
   }
   function attach(host) {
@@ -155,6 +174,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
     host.middlewares.use(controlInteractions.middleware)
     host.middlewares.use(modalHttp.middleware)
     host.middlewares.use(inlineHttp.middleware)
+    host.middlewares.use(solarHistoryHttp.middleware)
     host.middlewares.use(http.middleware)
     if (server?.listening) start()
     else server?.once('listening', start)

@@ -11,6 +11,7 @@ import { historyRetryDelay } from './historyReader.js'
 import { parseSourceTimestamp } from '../../lib/openhab/timestamp.js'
 import { prepareOverviewWeather } from './overviewWeather.js'
 import { prepareOverviewSolar } from './overviewSolar.js'
+import { OVERVIEW_CHARGER_CLOCK, OVERVIEW_DC_RECEIPT, OVERVIEW_DC_RECEIPT_LIMIT, prepareOverviewBatteryDc } from './overviewBatteryDc.js'
 
 const southPumpItem = 'SouthOutlet_Outlet2_Switch'
 const lastCirculationItem = 'SouthOutlet_LastAutoRun'
@@ -18,9 +19,11 @@ const stateLengths = new Map([
   ['Power_Evidence_JSON', 4096], ['BMS_Aux_Evidence_JSON', 4096],
   ['SouthOutlet_AutoStatus', 2048], ['BMS_SOC_Evidence_JSON', 2048],
   [BATTERY_RUNTIME_EVALUATION_ITEM, MAX_RUNTIME_EVALUATION_BYTES],
+  [OVERVIEW_DC_RECEIPT, OVERVIEW_DC_RECEIPT_LIMIT],
 ])
 export const HOME_LIVE_ITEMS = [southPumpItem, 'East_Bed_Socket_Outlet_2_Power', 'SouthOutlet_AutoStatus', lastCirculationItem,
-  'MPPT60_PV_Power', 'ConextGateway_ACPowerValue', 'DCData_Native_Power', 'DCData_Current', 'DCData_Voltage', 'MPPT60_EnergyFromPV_Today', BATTERY_RUNTIME_EVALUATION_ITEM, ...BATTERY_CARD_ITEMS, ...EARTHSHIP_OBSERVATION_ITEMS, ...ENERGY_LIVE_ADDITIONAL_ITEMS]
+  'MPPT60_PV_Power', 'ConextGateway_ACPowerValue', 'DCData_Native_Power', 'DCData_Current', 'DCData_Voltage', 'MPPT60_EnergyFromPV_Today', BATTERY_RUNTIME_EVALUATION_ITEM,
+  OVERVIEW_DC_RECEIPT, OVERVIEW_CHARGER_CLOCK, 'BatteryChargingStatus', ...BATTERY_CARD_ITEMS, ...EARTHSHIP_OBSERVATION_ITEMS, ...ENERGY_LIVE_ADDITIONAL_ITEMS]
 const format = (value, signed = false) => value === null ? '—' : `${signed ? value >= 0 ? '+' : '−' : ''}${(signed ? Math.abs(value) : value).toFixed(0)} W`
 // Moved from Earthship's existing status presentation; no equipment policy.
 function greywaterStatusText(raw) {
@@ -38,10 +41,11 @@ function greywaterStatusText(raw) {
   }
   return text;
 }
-export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows = [], extremaUpdates = {}, mainUiObservationInputs = null } = {}) {
+export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows = [], extremaUpdates = {}, mainUiObservationInputs = null, includeSolarBattery = false } = {}) {
   const runtime = prepareBatteryRuntime(states, nowMs)
   const energy = prepareEnergyLive(states, nowMs, runtime)
   const batteryCard = prepareBatteryCard(states, nowMs, previousSoc, batteryRows, runtime)
+  const overviewDc = prepareOverviewBatteryDc(states, nowMs)
   const evaluated = evaluateGreywaterSchedule({ south: states[southPumpItem], east: states.East_Bed_Socket_Outlet_2_Power, status: states.SouthOutlet_AutoStatus, now: nowMs })
   const schedule = evaluated.schedule
   const pv = num(states.MPPT60_PV_Power), load = num(states.ConextGateway_ACPowerValue)
@@ -65,17 +69,22 @@ export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows
     pumpItemUpdateAt: parseSourceTimestamp(mainUiObservationInputs.itemUpdates[southPumpItem], nowMs),
     lastCirculationAt: parseSourceTimestamp(states[lastCirculationItem], nowMs),
   } : null
-  return { retainedSoc: batteryCard.retained, data: { earthship, weatherExtrema: weatherExtrema ?? null, mainUiObservations: { thermalBuffer: mainUiBuffer ?? null, ...mainUiReadings?.data, circulation },
+  return { retainedSoc: batteryCard.retained,
+    ...(includeSolarBattery ? { solarBattery: { data: energy.solarBattery, provenance: energy.solarBatterySources,
+      validUntil: energy.solarBatteryNextEvaluationAt } } : {}),
+    data: { earthship, weatherExtrema: weatherExtrema ?? null, mainUiObservations: { thermalBuffer: mainUiBuffer ?? null, ...mainUiReadings?.data, circulation },
     battery: batteryCard.data, energy: energy.data, solarRuntime: runtime.solar ?? null,
-    overviewBattery: { runtime: runtime.solar ?? null, capacity: energy.overviewCapacity },
+    overviewBattery: { runtime: runtime.solar ?? null, capacity: energy.overviewCapacity, dc: overviewDc.data },
     greywater: { schedule, south: { ...south, running: south.label === 'Running' }, east: { ...east, running: east.label === 'Running' },
       lastRunLabel: last, reasonLabel, color: greywaterState(schedule.running ? 'ON' : schedule.known ? 'OFF' : null).color,
       accessibleLabel: `Greywater status ${schedule.label.toLowerCase()}. ${schedule.next}. ${schedule.detail}`,
       title: `${schedule.detail} Last automatic run ${last}` },
     power: { solarLabel, loadLabel, netLabel, battery, netColor: netStateColor(net), solarColor: solarPvColor(pv),
       accessibleLabel: `Power: solar ${solarLabel}; battery ${battery.text}; load ${loadLabel}; net ${netLabel}.` },
-  }, nextEvaluationAt: Math.min(evaluated.nextEvaluationAt, batteryCard.nextEvaluationAt, energy.nextEvaluationAt, extrema.validUntil ?? Infinity, mainUiReadings?.nextEvaluationAt ?? Infinity, nowMs + 5000),
-  provenance: { energy: energy.provenance, solarRuntime: runtime.provenance, overviewBattery: { runtime: runtime.provenance, capacity: energy.capacitySource },
+  }, nextEvaluationAt: Math.min(evaluated.nextEvaluationAt, batteryCard.nextEvaluationAt, energy.nextEvaluationAt, overviewDc.nextEvaluationAt,
+    extrema.validUntil ?? Infinity, mainUiReadings?.nextEvaluationAt ?? Infinity, nowMs + 5000),
+  provenance: { energy: energy.provenance, solarRuntime: runtime.provenance,
+    overviewBattery: { runtime: runtime.provenance, capacity: energy.capacitySource, dc: overviewDc.provenance },
     extrema, observationSources, controllerStatusSha256: typeof states.SouthOutlet_AutoStatus === 'string' ? createHash('sha256').update(states.SouthOutlet_AutoStatus).digest('hex') : null,
     clockMeaning: 'acquisition is transport evidence; controller scheduling retains evaluatedAt and eligibility deadlines' } }
 }
@@ -87,9 +96,10 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
   let runtimeReceiptSeen = false
   let station = null, unsubscribeStation = null
   let retainedSoc = null, batteryHistory = null, historyPending = null, historyRetryAt = -Infinity
+  let solarBattery = null
   let running = false, pending = null, poll = null, evaluation = null, latest = null, generation
   const later = (fn, delay) => { const timer = schedule(fn, delay); timer?.unref?.(); return timer }
-  function withdraw() { latest = null; cancel(evaluation); evaluation = null; snapshots.unavailable(scope, 'source-unavailable', generation) }
+  function withdraw() { latest = solarBattery = null; cancel(evaluation); evaluation = null; snapshots.unavailable(scope, 'source-unavailable', generation) }
   function project() {
     cancel(evaluation); evaluation = null
     if (!running || !latest) return
@@ -98,7 +108,7 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
     try {
       if (batteryHistory && batteryHistory.acquiredAt + 300000 <= at) batteryHistory = null
       const result = prepareHomeLive(latest.states, at, { previousSoc: retainedSoc, batteryRows: batteryHistory?.rows ?? [],
-        extremaUpdates: latest.extremaUpdates, mainUiObservationInputs: { itemUpdates: latest.zoneUpdates, station } })
+        extremaUpdates: latest.extremaUpdates, mainUiObservationInputs: { itemUpdates: latest.zoneUpdates, station }, includeSolarBattery: true })
       let deadline = Math.min(lease, result.nextEvaluationAt, batteryHistory ? batteryHistory.acquiredAt + 300000 : Infinity)
       const history = historyOwner ? historyOwner.prepare(station, at, latest.states.MPPT60_EnergyFromPV_Today)
         : prepareHomeHistory(null, station, at, latest.states.MPPT60_EnergyFromPV_Today)
@@ -114,10 +124,24 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
       const overviewSolar = prepareOverviewSolar(latest.states.Power_Evidence_JSON, station, { ...homeHistory, pvTrend }, at, latest.pvDayUpdate, eligibleTrendSource)
       result.data.overviewSolar = overviewSolar.data
       result.provenance.overviewSolar = overviewSolar.provenance
+      const fountain = latest.states[southPumpItem], automation = latest.states.SouthOutlet_AutoStatus
+      result.data.overviewFountain = {
+        label: result.data.greywater.south.label,
+        color: fountain === 'ON' ? 'blue' : fountain === 'OFF' ? 'gray' : 'amber',
+        detail: !automation || automation === 'NULL' || automation === 'UNDEF' ? 'Automation unavailable'
+          : automation.split(',', 1)[0].replace('reason=', '').replaceAll('_', ' '),
+      }
+      result.provenance.overviewFountain = {
+        equipment: { item: southPumpItem, acquiredAt: latest.acquisition[southPumpItem],
+          observedAt: parseSourceTimestamp(latest.zoneUpdates[southPumpItem], at) },
+        automation: { item: 'SouthOutlet_AutoStatus', acquiredAt: latest.acquisition.SouthOutlet_AutoStatus,
+          receiptSha256: result.provenance.controllerStatusSha256 },
+      }
       deadline = Math.min(deadline, history.nextEvaluationAt, overviewSolar.nextEvaluationAt)
       retainedSoc = result.retainedSoc
       result.data.battery.provenance.history = batteryHistory ? { starttime: batteryHistory.starttime, endtime: batteryHistory.endtime, acquiredAt: batteryHistory.acquiredAt } : null
       snapshots.publish(scope, { data: result.data, provenance: { ...result.provenance, acquisition: latest.acquisition }, validUntil: new Date(deadline).toISOString() }, generation)
+      solarBattery = { ...result.solarBattery, validUntil: Math.min(lease, result.solarBattery.validUntil) }
       evaluation = later(project, Math.max(1, deadline - now()))
     } catch { withdraw() }
   }
@@ -177,6 +201,7 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
       unsubscribeStation = stationOwner ? stationOwner.subscribeModel(changed)
         : snapshots.subscribe?.('station-status', wire => changed(wire ? JSON.parse(wire) : null))
       return refresh() }, refresh,
-    close() { running = false; unsubscribeStation?.(); historyOwner?.close(); station = null; latest = null; retainedSoc = batteryHistory = null; cancel(poll); cancel(evaluation); poll = evaluation = null },
+    readSolarBattery() { return solarBattery?.validUntil > now() ? solarBattery : null },
+    close() { running = false; unsubscribeStation?.(); historyOwner?.close(); station = null; latest = solarBattery = null; retainedSoc = batteryHistory = null; cancel(poll); cancel(evaluation); poll = evaluation = null },
     get statistics() { return { running, pending: Boolean(pending), timers: Number(poll !== null) + Number(evaluation !== null) } } }
 }

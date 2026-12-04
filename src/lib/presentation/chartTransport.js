@@ -1,7 +1,7 @@
 // Bounded transport only. The envelope is a prepared chart, never persistence
 // rows. Its server lease governs withdrawal, not domain/source interpretation.
 export async function fetchPreparedChart({ chart, hours, width, kind = 'inline', signal, fetchImpl = fetch, monotonic = () => performance.now() }) {
-  if (!['inline', 'modal'].includes(kind)) throw Error('Invalid chart transport')
+  if (!['inline', 'modal', 'solar'].includes(kind)) throw Error('Invalid chart transport')
   const started=monotonic()
   const response = await fetchImpl(`/api/charts/v1/${kind}?${new URLSearchParams({ chart, hours, width })}`, { signal, cache: 'no-store' })
   if (!response.ok || !response.body) {
@@ -14,13 +14,14 @@ export async function fetchPreparedChart({ chart, hours, width, kind = 'inline',
     throw Error('Invalid chart lease')
   }
   const reader = response.body.getReader(), chunks = []
+  const byteLimit = kind === 'solar' ? 32768 : 524288
   let bytes = 0
   try {
     while (true) {
       const { value, done } = await reader.read()
       if (done) break
       bytes += value.byteLength
-      if (bytes > 524288) throw Error('Chart response exceeds bound')
+      if (bytes > byteLimit) throw Error('Chart response exceeds bound')
       chunks.push(value)
     }
   } catch (error) {

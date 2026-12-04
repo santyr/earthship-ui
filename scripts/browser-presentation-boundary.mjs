@@ -5,7 +5,8 @@ const modules = {
  rendering: [
   'src/main.js', 'src/App.svelte', 'src/OperationalApp.svelte', 'src/app.css', 'src/routes.js',
   'src/screens/Controls.svelte', 'src/screens/Earthship.svelte', 'src/screens/Energy.svelte',
-  'src/screens/Home.svelte', 'src/screens/Shades.svelte', 'src/screens/SharedOverviewSolar.svelte', 'src/screens/SharedOverviewWeather.svelte', 'src/screens/SharedSolarRuntime.svelte', 'src/screens/SharedSummary.svelte', 'src/screens/SharedWeather.svelte', 'src/screens/Weather.svelte',
+  'src/screens/Home.svelte', 'src/screens/Shades.svelte', 'src/screens/SharedOverviewBitcoin.svelte', 'src/screens/SharedOverviewSolar.svelte', 'src/screens/SharedOverviewWeather.svelte', 'src/screens/SharedSolarRuntime.svelte', 'src/screens/SharedSolarTrends.svelte', 'src/screens/SharedSummary.svelte', 'src/screens/SharedWeather.svelte', 'src/screens/Weather.svelte',
+  'src/screens/SharedLightsStatus.svelte', 'src/screens/SharedOverviewFountain.svelte',
   'src/lib/charts/echarts.js', 'src/lib/charts/loadEcharts.js', 'src/lib/charts/preparedHistory.js', 'src/lib/charts/preparedWeatherDetail.js',
   ...['Arc','AtmosphericContext','BitcoinCandles','ChartModal','Clock','CompassRose','ControlButton','DailyForecast',
    'DecisionRecommendations','EnergyAnalyticsDetail','EnergyForecast','EnergyOutlook','ForecastComparison','ForecastConditionIcon',

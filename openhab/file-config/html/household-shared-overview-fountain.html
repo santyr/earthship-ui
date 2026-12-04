@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fountain status</title></head>
+<body>
+<p role="status">Opening fountain status…</p>
+<script>
+const target = new URL(window.location.href);
+target.username = ''; target.password = ''; target.port = '5190';
+target.pathname = '/'; target.search = ''; target.hash = '/shared-overview-fountain';
+window.location.replace(target.href);
+</script>
+</body>
+</html>

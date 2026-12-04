@@ -5,7 +5,7 @@ import { socBands } from '../../lib/openhab/values.js'
 import { colors } from '../../lib/ui/tokens.js'
 import { prepareHistoryChart } from './historyChart.js'
 import { createHash } from 'node:crypto'
-import { prepareBitcoinChart } from './bitcoinChart.js'
+import { prepareBitcoinChart, prepareBitcoinOverviewChart } from './bitcoinChart.js'
 
 export const INLINE_HISTORY_ITEMS = ['BMS_SOC', 'MPPT60_PV_Power', 'BTC_USD_Price']
 export const INLINE_BATTERY_ITEMS = ['BMS_SOC_Evidence_JSON', 'BMS_Comms_Status', 'BMS_DevicePresent']
@@ -13,14 +13,16 @@ const DEFINITIONS = Object.freeze({
   'energy-solar': { name: 'MPPT60_PV_Power', label: 'PV Power', color: colors.solar },
   'energy-battery': { name: 'BMS_SOC', label: 'SoC' },
   'home-bitcoin': { name: 'BTC_USD_Price', label: 'BTC/USD' },
+  'overview-bitcoin': { name: 'BTC_USD_Price', label: 'BTC/USD' },
 })
 export const INLINE_CHART_IDS = Object.freeze(Object.keys(DEFINITIONS))
+export const isInlineBitcoinChart = chart => chart === 'home-bitcoin' || chart === 'overview-bitcoin'
 // Historical candles tolerate a missed refresh; the live price receipt has its
 // own shorter policy. This deadline is tied to acquisition, never retry time.
 export const BITCOIN_HISTORY_MAX_AGE_MS = 600000
 const BITCOIN_REFRESH_MS = 15000
 
-// Two four-period charts plus one fixed-period card bound anchors to nine.
+// Two four-period charts plus one shared Bitcoin window bound anchors to nine.
 // Viewport choices can never create an unbounded history or projection cache.
 // Reader ownership remains with the parent middleware and is shared by clients.
 export function createInlineHistoryOwner({ historyReader, itemReader, snapshots, now = Date.now } = {}) {
@@ -28,8 +30,9 @@ export function createInlineHistoryOwner({ historyReader, itemReader, snapshots,
   let active = 0, closed = false
   function read({ chart, hours, width }) {
     if (closed) return Promise.reject(Error('Chart owner closed'))
-    if (!Object.hasOwn(DEFINITIONS, chart) || !isHistoryPeriod(hours) || (chart === 'home-bitcoin' && hours !== 24) || !Number.isInteger(width) || width < 1 || width > 2048) return Promise.reject(Error('Invalid registered chart request'))
-    const key = JSON.stringify([chart, hours, width]), clock = now(), bitcoin = chart === 'home-bitcoin'
+    const bitcoin = isInlineBitcoinChart(chart)
+    if (!Object.hasOwn(DEFINITIONS, chart) || !isHistoryPeriod(hours) || (bitcoin && hours !== 24) || !Number.isInteger(width) || width < 1 || width > 2048) return Promise.reject(Error('Invalid registered chart request'))
+    const key = JSON.stringify([chart, hours, width]), clock = now()
     const held = cache.get(key)
     const retained = bitcoin && held?.wire && held.expires > clock ? held : null
     if (held?.pending) return retained ? Promise.resolve(held.wire) : held.pending
@@ -44,7 +47,7 @@ export function createInlineHistoryOwner({ historyReader, itemReader, snapshots,
       if (!entry.pending) cache.delete(candidate)
     }
     if (cache.size >= 8) return Promise.reject(Error('Chart cache capacity unavailable'))
-    const anchorKey = JSON.stringify([chart, hours])
+    const anchorKey = JSON.stringify([bitcoin ? 'bitcoin' : chart, hours])
     let anchor = anchors.get(anchorKey)
     if (!anchor || anchor.expires <= clock) {
       anchor = { at: clock, expires: clock + 300000 }
@@ -56,11 +59,7 @@ export function createInlineHistoryOwner({ historyReader, itemReader, snapshots,
       try {
         const definition = DEFINITIONS[chart]
         const window = createHistoryWindow(hours, { nowMs: anchor.at }).history
-        // Home has always shown the current partial hour and previous 23 whole
-        // hours, rather than including a 25th partial candle at the left edge.
-        const historyWindow = chart === 'home-bitcoin' ? { ...window,
-          starttime: new Date(Math.floor(anchor.at / 3600000) * 3600000 - 23 * 3600000).toISOString() } : window
-        const history = await historyReader.read(definition.name, { ...historyWindow, includeStartState: chart === 'energy-battery' })
+        const history = await historyReader.read(definition.name, { ...window, includeStartState: chart === 'energy-battery' })
         const items = {}
         if (chart === 'energy-battery') {
           // Optional current evidence must not erase measured history on failure.
@@ -78,10 +77,20 @@ export function createInlineHistoryOwner({ historyReader, itemReader, snapshots,
         const forecast = storage?.status === 'available' && storageDeadline > preparedAt ? storage.data?.forecast : null
         const evidence = atomicSocFreshness(items.BMS_SOC_Evidence_JSON, preparedAt)
         const series = [{ ...definition, ...(chart === 'energy-battery' ? { color: socBands(freshCurrentSoc(items, preparedAt)) } : {}) }]
-        const data = chart === 'home-bitcoin' ? prepareBitcoinChart({ rows: history.rows, hours: 24, nowMs: anchor.at, compact: true }) : prepareHistoryChart({ series, pointsPerSeries: [history.rows], widthPx: width, nowMs: preparedAt,
-          socForecast: forecast, socEvidenceRaw: items.BMS_SOC_Evidence_JSON,
-          grid: { left: 40, right: 12, top: 6, bottom: 22 } })
-        if (chart !== 'home-bitcoin') {
+        let data, historyStart = history.starttime
+        if (chart === 'home-bitcoin') {
+          // Both screens share acquisition. Home still renders only the
+          // current partial hour and the previous 23 complete hours.
+          const homeStart = Math.floor(anchor.at / 3600000) * 3600000 - 23 * 3600000
+          historyStart = new Date(homeStart).toISOString()
+          const rows = history.rows.filter(row => (typeof row.time === 'number' ? row.time : new Date(row.time).getTime()) >= homeStart)
+          data = prepareBitcoinChart({ rows, hours: 24, nowMs: anchor.at, compact: true })
+        } else if (chart === 'overview-bitcoin') {
+          data = prepareBitcoinOverviewChart(history)
+        } else {
+          data = prepareHistoryChart({ series, pointsPerSeries: [history.rows], widthPx: width, nowMs: preparedAt,
+            socForecast: forecast, socEvidenceRaw: items.BMS_SOC_Evidence_JSON,
+            grid: { left: 40, right: 12, top: 6, bottom: 22 } })
           data.option.legend.show = false
           data.option.yAxis.splitNumber = 3
           data.option.yAxis.axisLabel = { ...data.option.yAxis.axisLabel, hideOverlap: true }
@@ -94,7 +103,7 @@ export function createInlineHistoryOwner({ historyReader, itemReader, snapshots,
         const envelope = { schema: 'earthship-inline-history/v1', chart, hours, width,
           displayId: createHash('sha256').update(JSON.stringify(data)).digest('hex'),
           generatedAt: new Date(preparedAt).toISOString(), validUntil: new Date(expires).toISOString(),
-          provenance: { item: definition.name, historyStart: history.starttime, historyEnd: history.endtime,
+          provenance: { item: definition.name, historyStart, historyEnd: history.endtime,
             historyAcquiredAt: new Date(history.acquiredAt).toISOString(),
             socRecordedAt: evidence?.recordedAt ?? null, storage: forecast ? storage.provenance : null }, data }
         const wire = JSON.stringify(envelope)
@@ -123,9 +132,10 @@ export function createInlineHistoryOwner({ historyReader, itemReader, snapshots,
     const entry = cache.get(JSON.stringify([input.chart,input.hours,input.width]))
     // Background refresh may have replaced the cache since this immutable
     // Bitcoin view was selected. Its own original server deadline still holds.
-    const expires = input.chart === 'home-bitcoin' ? Date.parse(JSON.parse(wire).validUntil) : entry?.expires
+    const bitcoin = isInlineBitcoinChart(input.chart)
+    const expires = bitcoin ? Date.parse(JSON.parse(wire).validUntil) : entry?.expires
     const leaseMs = Number.isFinite(expires) ? Math.min(30000,expires-now()) : 0
-    if(closed||(input.chart !== 'home-bitcoin' && entry?.wire!==wire)||leaseMs<=0)throw Error('Chart presentation expired')
+    if(closed||(!bitcoin && entry?.wire!==wire)||leaseMs<=0)throw Error('Chart presentation expired')
     return {wire,leaseMs}
   }
   return { read, readWithLease, close() { closed = true; cache.clear(); anchors.clear() },

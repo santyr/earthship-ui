@@ -4,7 +4,7 @@ import { writable } from 'svelte/store';
 export const ROUTES = ['home', 'energy', 'weather', 'earthship', 'shades', 'controls'];
 export const READ_ONLY_SUMMARY_ROUTE = 'shared-summary';
 const DEFAULT_ROUTE = 'home';
-const EMBED_ROUTES = new Set([READ_ONLY_SUMMARY_ROUTE, 'shared-weather', 'shared-earthship', 'shared-solar-runtime', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar']);
+const EMBED_ROUTES = new Set([READ_ONLY_SUMMARY_ROUTE, 'shared-weather', 'shared-earthship', 'shared-solar-runtime', 'shared-solar-trends', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar', 'shared-overview-bitcoin', 'shared-overview-fountain', 'shared-lights-status']);
 
 // Pure: hash string -> route name. Unknown/empty hash falls back to default.
 // Accepts '#/energy', '#energy', or 'energy'.

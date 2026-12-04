@@ -1,15 +1,27 @@
 <script>
  import { presentationScope } from '../presentation/state.js';
- const presentation = presentationScope('household-advice');
  let {scope=null,header=false,tiny=false,compact=false}=$props();
+ const idle = { subscribe(listener) { listener({ connection:'idle', snapshot:null }); return () => {}; } };
+ const summary = presentationScope('household-advice-header');
+ const details = presentationScope('household-advice');
+ let opened = $state(false);
+ let detailSnapshot = $state(null);
+ const summaryView = $derived(header ? summary : idle);
+ const useSummary = $derived(header && $summaryView.connection !== 'unsupported');
+ $effect(() => {
+  if (useSummary && !opened) { detailSnapshot = null; return; }
+  return details.subscribe(value => { detailSnapshot = value.snapshot; });
+ });
  const id=$props.id();
- const advice=$derived($presentation.snapshot?.data?.sharedAdvice?.[scope ?? 'all']);
- const text=$derived(advice?.text||'Awaiting fresh evidence');
+ const advice=$derived(detailSnapshot?.data?.sharedAdvice?.[scope ?? 'all']);
+ const text=$derived((useSummary ? $summaryView.snapshot?.data?.text : advice?.text) || 'Awaiting fresh evidence');
 </script>
 <button class="household-advice" class:header class:tiny class:compact popovertarget={id}>{text}</button>
-<div id={id} popover="auto" class="household-advice-details">
- <p>{text}</p>
- {#if advice?.available}<p>{advice.reasonsLabel}</p><p>{advice.scenarioLabel}</p>{:else}<p>Current shared advice is unavailable.</p>{/if}
+<div id={id} popover="auto" class="household-advice-details" ontoggle={event => { opened = event.newState === 'open'; }}>
+ {#if !header || opened}
+  <p>{advice?.text ?? text}</p>
+  {#if advice?.available}<p>{advice.reasonsLabel}</p><p>{advice.scenarioLabel}</p>{:else}<p>Current shared advice is unavailable.</p>{/if}
+ {/if}
  <button popovertarget={id} popovertargetaction="hide">Close details</button>
 </div>
 <style>

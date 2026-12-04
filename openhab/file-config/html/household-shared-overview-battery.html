@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Battery metrics</title></head>
+<body>
+<p role="status">Opening battery metrics…</p>
+<noscript>JavaScript is required to display the battery metrics.</noscript>
+<script>
+const target = new URL(window.location.href);
+target.username = ''; target.password = ''; target.port = '5190';
+target.pathname = '/'; target.search = ''; target.hash = '/shared-overview-battery';
+window.location.replace(target.href);
+</script>
+</body>
+</html>

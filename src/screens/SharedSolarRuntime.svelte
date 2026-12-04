@@ -1,5 +1,6 @@
 <script>
   import { presentationScope } from '../lib/presentation/state.js';
+  import OhIcon from '../lib/ui/OhIcon.svelte';
 
   let { overview = false } = $props();
   const solarPresentation = presentationScope('shared-solar-runtime');
@@ -8,10 +9,19 @@
   const data = $derived($presentation.snapshot?.data);
   const runtime = $derived(overview ? data?.overviewBattery?.runtime : data?.solarRuntime);
   const capacity = $derived(data?.overviewBattery?.capacity);
+  const dc = $derived(data?.overviewBattery?.dc);
 </script>
 
 <section class:overview aria-label={overview ? 'Battery metrics' : 'Battery runtime'} aria-live="polite">
   {#if overview}
+    <article class="dc" style:background={dc?.background} style:color={dc?.color}>
+      <h2>Battery voltage and current</h2>
+      <strong class="soc" aria-label={`State of charge ${dc?.socLabel ?? 'unavailable'}`}>
+        <span class:charging={dc?.charging} aria-hidden="true"><OhIcon icon={dc?.icon ?? 'iconify:mdi:battery-unknown'} /></span>
+        {dc?.socLabel ?? '—'}
+      </strong>
+      <p>{dc?.title ?? 'Battery voltage and current unavailable'}</p>
+    </article>
     <article>
       <h2>Remaining Capacity</h2>
       <strong style:color={capacity?.color}>{capacity?.label ?? 'Unavailable'}</strong>
@@ -40,4 +50,10 @@
   .overview article { display:grid; grid-template-columns:1fr auto; gap:.15rem .3rem; align-items:baseline; padding:.25rem .4rem; }
   .overview h2, .overview p { margin:0; }
   .overview p { grid-column:1 / -1; }
+  .soc { display:flex; align-items:center; gap:.2rem; white-space:nowrap; }
+  .dc p { font-variant-numeric:tabular-nums; }
+  @media (prefers-reduced-motion: no-preference) {
+    .charging { animation:flash 1.5s infinite; }
+  }
+  @keyframes flash { 50% { opacity:.4; } }
 </style>

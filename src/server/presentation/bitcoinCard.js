@@ -4,15 +4,23 @@ import { bitcoinStateColor } from '../../lib/ui/homeCardState.js'
 import { num } from '../../lib/openhab/values.js'
 
 export const BITCOIN_CARD_ITEMS = ['BTC_USD_Price', 'BTC_Price_24h_PercentChange', 'BTC_Output_Receipt_JSON']
+const overviewNumber = value => typeof value === 'string' && value.trim() && Number.isFinite(Number(value)) ? Number(value) : null
+
 export function prepareBitcoinCard(states, nowMs = Date.now()) {
   const price = num(states.BTC_USD_Price), change = num(states.BTC_Price_24h_PercentChange)
   const raw = states.BTC_Output_Receipt_JSON
   const feed = bitcoinReceiptState(raw, price, nowMs)
   const receipt = feed.status !== 'unknown' ? JSON.parse(raw) : null
   const deadline = receipt ? receipt.receivedAt + BITCOIN_RECEIPT_MAX_AGE_MS : Infinity
+  const overviewPrice = overviewNumber(states.BTC_USD_Price), overviewChange = overviewNumber(states.BTC_Price_24h_PercentChange)
+  const direction = Math.sign(overviewChange ?? 0)
+  const title = direction === 0 ? 'BTC' : `${direction > 0 ? '▲' : '▼'}${Math.abs(overviewChange).toFixed(1)}%`
   return { data: { priceLabel: price === null ? '—' : `$${Math.round(price).toLocaleString('en-US')}`,
     changeLabel: change === null ? '—' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`,
-    changeColor: bitcoinStateColor(change), feed },
+    changeColor: bitcoinStateColor(change), feed, overviewBitcoin: {
+      priceLabel: overviewPrice === null ? '—' : `${overviewPrice.toFixed(0)} USD`,
+      title, iconColor: direction > 0 ? 'green' : direction < 0 ? 'red' : '#F7931A', feed,
+    } },
     nextEvaluationAt: deadline > nowMs ? deadline : Infinity,
     provenance: { receiptAt: receipt ? new Date(receipt.receivedAt).toISOString() : null,
       receiptSha256: typeof raw === 'string' && raw.length <= 512 ? createHash('sha256').update(raw).digest('hex') : null,
