@@ -1,0 +1,112 @@
+diff --git a/openhab/scripts/household_native_pv_transition.py b/openhab/scripts/household_native_pv_transition.py
+--- a/openhab/scripts/household_native_pv_transition.py
++++ b/openhab/scripts/household_native_pv_transition.py
+@@ -108,18 +108,22 @@
+ def _verify_daily_release(manifest, calendar_raw, *, guard):
+     keys = {'original', 'successor', 'original_files', 'successor_files',
+             'changed', 'production_changed', 'same_fitter_source'}
+-    if (set(manifest) != keys or manifest['changed'] != [CALENDAR]
++    if (set(manifest) != keys
+             or manifest['production_changed'] is not False or manifest['same_fitter_source'] is not True):
+-        raise ValueError('exact daily calendar-only release required')
++        raise ValueError('exact daily release manifest required')
+     original = manifest['original_files']
+     successor = manifest['successor_files']
+-    _unchanged(original, successor, {CALENDAR}, 'daily release changed outside the calendar reader')
+-    if original.get(CALENDAR) == successor.get(CALENDAR) or successor.get(CALENDAR) != sha256(calendar_raw).hexdigest():
++    roots = tuple(deploy._path(manifest[key]) for key in ('original', 'successor'))
++    reuse = roots[0] == roots[1]
++    changes = [] if reuse else [CALENDAR]
++    if manifest['changed'] != changes:
++        raise ValueError('daily release paths and change declaration differ')
++    _unchanged(original, successor, set(changes), 'daily release changed outside the calendar reader')
++    if successor.get(CALENDAR) != sha256(calendar_raw).hexdigest() or (
++            not reuse and original.get(CALENDAR) == successor.get(CALENDAR)):
+         raise ValueError('daily calendar reader differs from the verified native source')
+-    roots = tuple(deploy._path(manifest[key]) for key in ('original', 'successor'))
+-    if roots[0] == roots[1]:
+-        raise ValueError('distinct retained daily releases required')
+-    for root, files in zip(roots, (original, successor), strict=True):
++    releases = ((roots[0], original),) if reuse else zip(roots, (original, successor), strict=True)
++    for root, files in releases:
+         if not 1 <= len(files) <= 4096 or not root.is_dir():
+             raise ValueError('bounded daily release required')
+         seen = set()
+@@ -217,10 +221,12 @@
+         raise ValueError('distinct current reviewed PV fit required')
+     prior_day, next_day = (_daily_owner(root, service_command(commands[DAILY][phase]), profile)
+                            for root, phase, profile in zip(daily_roots, ('before', 'candidate'), daily_profiles, strict=True))
+-    _unchanged(prior_day['profile'], next_day['profile'], PROFILE_KEYS | {'runtime_sha256'},
++    daily_source_changed = daily_roots[0] != daily_roots[1]
++    allowed_profile_changes = PROFILE_KEYS | ({'runtime_sha256'} if daily_source_changed else set())
++    _unchanged(prior_day['profile'], next_day['profile'], allowed_profile_changes,
+                'daily owner profile changes other policy')
+     if ((prior_day['model'], next_day['model']) != (baseline.body, candidate_model)
+-            or prior_day['profile']['runtime_sha256'] == next_day['profile']['runtime_sha256']):
++            or (prior_day['profile']['runtime_sha256'] != next_day['profile']['runtime_sha256']) != daily_source_changed):
+         raise ValueError('both daily profiles must bind the same reviewed before and after PV fits')
+     guard()
+     return dict(schema='earthship-native-pv-profile-transition/v1', previous=previous, selected=selected,
+diff --git a/openhab/scripts/test_household_native_pv_transition.py b/openhab/scripts/test_household_native_pv_transition.py
+--- a/openhab/scripts/test_household_native_pv_transition.py
++++ b/openhab/scripts/test_household_native_pv_transition.py
+@@ -12,6 +12,9 @@
+ REVISION = 'd' * 40
+ PROFILES = (dict(profile_path='/state/old.json', profile_sha256='a' * 64),
+             dict(profile_path='/state/new.json', profile_sha256='b' * 64))
++CAPTURES = tuple(dict(profile, weather_config='/state/weather.json', shared_state_store='/state/shared',
++                      packed_archive=dict(journal='/state/archive-journal', intent_sha256='c' * 64))
++                 for profile in PROFILES)
+ ROOTS = ('/release/old', '/release/new')
+ 
+ 
+@@ -28,6 +31,8 @@
+             '/usr/bin/python3', '/writer/component_household_worker.py',
+             '--profile', profile['profile_path'], '--profile-sha256', profile['profile_sha256'],
+             '--shared-state-revision', REVISION, '--shared-independent-capture', '--shared-common-prepare',
++            '--shared-weather-config', '/state/weather.json', '--shared-state-store', '/state/shared',
++            '--shared-archive-journal', '/state/archive-journal', '--shared-archive-intent-sha256', 'c' * 64,
+         ])
+         daily[phase] = effective([
+             '/usr/bin/python3', root + '/scripts/run-household-job.py', '--production',
+@@ -39,7 +44,7 @@
+ 
+ 
+ def verify(commands):
+-    verify_commands(commands, PROFILES, PROFILES, tuple(map(Path, ROOTS)), REVISION)
++    verify_commands(commands, CAPTURES, PROFILES, tuple(map(Path, ROOTS)), REVISION)
+ 
+ 
+ def test_verifies_both_commands_and_ignores_invocation_metadata(commands):
+@@ -114,6 +119,31 @@
+     assert _verify_daily_release(manifest, b'calendar v3', guard=lambda: None) == (original, successor)
+ 
+ 
++def test_daily_fit_switch_reuses_exact_already_compatible_release(release, commands):
++    manifest, _, successor = release
++    manifest.update(original=str(successor), original_files=manifest['successor_files'].copy(), changed=[])
++    assert _verify_daily_release(manifest, b'calendar v3', guard=lambda: None) == (successor, successor)
++    commands[DAILY]['candidate'] = commands[DAILY]['candidate'].replace(ROOTS[1], ROOTS[0])
++    verify_commands(commands, CAPTURES, PROFILES, (Path(ROOTS[0]), Path(ROOTS[0])), REVISION)
++    commands[DAILY]['candidate'] = commands[DAILY]['candidate'].replace('/state/original-archive', '/state/wrong-archive')
++    with pytest.raises(ValueError, match='unreviewed change'):
++        verify_commands(commands, CAPTURES, PROFILES, (Path(ROOTS[0]), Path(ROOTS[0])), REVISION)
++
++
++def test_daily_reuse_rejects_unmatched_source_preimages(release):
++    manifest, _, successor = release
++    with pytest.raises(ValueError, match='paths and change declaration differ'):
++        _verify_daily_release(dict(manifest, changed=[]), b'calendar v3', guard=lambda: None)
++    manifest.update(original=str(successor), original_files=manifest['successor_files'].copy(), changed=[])
++    manifest['original_files']['worker.py'] = 'f' * 64
++    with pytest.raises(ValueError, match='outside the calendar reader'):
++        _verify_daily_release(manifest, b'calendar v3', guard=lambda: None)
++    manifest['original_files']['worker.py'] = manifest['successor_files']['worker.py']
++    (successor / 'worker.py').write_bytes(b'changed worker')
++    with pytest.raises(ValueError, match='daily package file'):
++        _verify_daily_release(manifest, b'calendar v3', guard=lambda: None)
++
++
+ @pytest.mark.parametrize('alteration', ('extra-file', 'rewritten-worker', 'symlink', 'unreviewed-inventory'))
+ def test_daily_release_refuses_broader_changes(release, alteration):
+     manifest, original, successor = release
