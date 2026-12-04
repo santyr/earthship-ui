@@ -1683,6 +1683,41 @@
       "migration": "verified",
       "source": "items/lorawan-health.items",
       "destination": "/etc/openhab/items/lorawan-health.items"
+    },
+    {
+      "kind": "item",
+      "id": "AC_Metrics_Display",
+      "provider": "file",
+      "migration": "prepared",
+      "source": "items/ac-metrics-display.items",
+      "destination": "/etc/openhab/items/ac-metrics-display.items",
+      "state_writer": "ac_metrics_display"
+    },
+    {
+      "kind": "rule",
+      "id": "ac_metrics_display",
+      "provider": "file",
+      "migration": "prepared",
+      "source": "automation/js/ac-metrics-presentation.js",
+      "destination": "/etc/openhab/automation/js/ac-metrics-presentation.js"
+    },
+    {
+      "kind": "item",
+      "id": "LoRaWAN_Last_Statistics_Display",
+      "provider": "file",
+      "migration": "prepared",
+      "source": "items/lorawan-health.items",
+      "destination": "/etc/openhab/items/lorawan-health.items",
+      "state_writer": "lorawan_gateway_health"
+    },
+    {
+      "kind": "item",
+      "id": "LoRaWAN_Statistics_Age_Display",
+      "provider": "file",
+      "migration": "prepared",
+      "source": "items/lorawan-health.items",
+      "destination": "/etc/openhab/items/lorawan-health.items",
+      "state_writer": "lorawan_gateway_health"
     }
   ]
 }

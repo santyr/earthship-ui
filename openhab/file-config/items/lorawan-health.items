@@ -1,4 +1,6 @@
 String LoRaWAN_Gateway_Status "RAK5146 status" (gEarthship_Sensors)
 DateTime LoRaWAN_Last_Statistics "Last gateway statistics" (gEarthship_Sensors)
+String LoRaWAN_Last_Statistics_Display "Last gateway statistics (Denver)"
+String LoRaWAN_Statistics_Age_Display "Gateway statistics age"
 String LoRaWAN_Pipeline "Observation pipeline" (gEarthship_Sensors)
 String LoRaWAN_Sensors "Enrolled sensors" (gEarthship_Sensors)
