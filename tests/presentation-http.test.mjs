@@ -8,6 +8,7 @@ import { prepareForecastWithDetails } from '../src/server/presentation/forecastD
 import { createPresentationSnapshots } from '../src/server/presentation/snapshots.js'
 import { createPresentationHttp } from '../src/server/presentation/http.js'
 import { projectedSnapshotSource } from '../src/server/presentation/projectedSnapshotSource.js'
+import { createSharedWeatherSources } from '../src/server/presentation/sharedWeatherScopes.js'
 import { prepareHomeLive, createHomeLiveSources } from '../src/server/presentation/homeLive.js'
 class Response extends EventEmitter {
   headers = {}; chunks = []; writableLength = 0; headersSent = false; destroyed = false; statusCode = 200
@@ -243,7 +244,7 @@ test('unknown scopes allocate no state and slow consumers are disconnected withi
   assert.equal(http.statistics.streams, 0); http.close(); snapshots.close()
 })
 test('registered extension scopes fit within the fixed HTTP registration ceiling and excess scopes are rejected', () => {
-  const scopes = Array.from({ length: 66 }, (_, index) => `registered-${index}`)
+  const scopes = Array.from({ length: 77 }, (_, index) => `registered-${index}`)
   const snapshots = createPresentationSnapshots({ maxScopes: 48 })
   const http = createPresentationHttp({ snapshots, scopes })
   assert.throws(() => createPresentationHttp({ snapshots, scopes: [...scopes, 'excess'] }), /Invalid presentation scopes/)
@@ -635,6 +636,54 @@ test('sparkline tail updates retain exact points and send full snapshots on reco
     snapshots.unavailable('home-live')
     assert.equal(frame(compact).type, 'presentation')
     assert.equal(frame(compact).data.status, 'unavailable')
+  } finally {
+    http.close()
+    snapshots.close()
+  }
+})
+
+test('shared weather projects only daily labels and one requested hourly day with the original stale and fresh clocks', () => {
+  const snapshots = createPresentationSnapshots()
+  const sources = createSharedWeatherSources(snapshots)
+  const http = createPresentationHttp({ snapshots, scopes: ['shared-weather', ...sources.keys()], sources })
+  const days = [
+    { date: '2026-12-04', rainLabel: '0.15″', wind: { text: 'Wind 2–5 mph' }, hours: [{ label: '10 AM · 50°F' }] },
+    { date: '2026-12-05', rainLabel: '', wind: { text: 'Wind 4–8 mph' }, hours: [{ label: '11 AM · 44°F' }] },
+  ]
+  const body = { ...value, data: { weather: { days, bundleId: 'original', issueLabel: 'Original issue' } } }
+  function read(scope) {
+    const response = new Response()
+    http.middleware({ method: 'GET', url: '/api/presentation/v1/' + scope }, response, () => assert.fail('Route fell through'))
+    assert.equal(response.statusCode, 200)
+    return JSON.parse(response.body)
+  }
+  try {
+    snapshots.publish('shared-weather', body)
+    assert.deepEqual(read('shared-weather').data.weather.days, days)
+    const summary = read('shared-weather-summary')
+    assert.deepEqual(summary.data.weather.days, days.map(({ hours, ...day }, index) => ({
+      ...day, hourlyScope: 'shared-weather-hour-' + index,
+    })))
+    const detail = read('shared-weather-hour-1')
+    assert.deepEqual(detail.data, { date: days[1].date, bundleId: 'original', hours: days[1].hours })
+    for (const key of ['epoch', 'revision', 'publishedAt', 'validUntil', 'status', 'provenance']) {
+      assert.deepEqual(detail[key], summary[key])
+    }
+    snapshots.publishBatch([{ name: 'shared-weather', value: {
+      historical: true, provenance: { issuedAt: 'original' },
+      data: { ...body.data, lastForecastLabel: 'Last forecast' },
+    } }])
+    const stale = read('shared-weather-summary')
+    const staleDetail = read('shared-weather-hour-1')
+    assert.equal(stale.data.lastForecastLabel, 'Last forecast')
+    assert.equal(stale.status, 'stale')
+    assert.equal(staleDetail.status, 'stale')
+    assert.equal(staleDetail.validUntil, null)
+    assert.deepEqual(staleDetail.data, detail.data)
+    assert.deepEqual(staleDetail.provenance, stale.provenance)
+    snapshots.unavailable('shared-weather')
+    assert.equal(read('shared-weather-summary').data, null)
+    assert.equal(read('shared-weather-hour-1').data, null)
   } finally {
     http.close()
     snapshots.close()

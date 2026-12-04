@@ -44,6 +44,7 @@ import { createStationProducer } from './stationProducer.js'
 import { SKY_PRESENTATION_ITEMS } from './mainUiStationConditions.js'
 import { createPresentationSnapshots } from './snapshots.js'
 import { projectedSnapshotSource } from './projectedSnapshotSource.js'
+import { createSharedWeatherSources } from './sharedWeatherScopes.js'
 import { householdAdviceHeaderSource, householdAdviceSource } from './householdAdvice.js'
 import { createPresentationHttp } from './http.js'
 import { createInlineHistoryOwner, INLINE_HISTORY_ITEMS, INLINE_BATTERY_ITEMS } from './inlineHistory.js'
@@ -77,6 +78,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   presentationSources.set('shared-overview-bitcoin', projectedSnapshotSource(snapshots, 'bitcoin-card',
     'shared-overview-bitcoin', 'overviewBitcoin', ['receiptAt', 'receiptSha256', 'clockMeaning', 'acquisition']))
   const weatherScopes = sharedStateEnabled ? ['shared-weather'] : []
+  if (sharedStateEnabled) for (const [scope, source] of createSharedWeatherSources(snapshots)) presentationSources.set(scope, source)
   const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
   const reader = createOpenhabItemReader({ upstream, authorization, maxItems: 99, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, ...SOLAR_NATIVE_TELEMETRY_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...SKY_PRESENTATION_ITEMS, ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })
   const recoveryPath = process.env.EARTHSHIP_STATION_HISTORY_RECOVERY_PATH

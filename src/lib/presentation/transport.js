@@ -7,7 +7,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar'])
   const acquisitionScopes = new Set(['controls', 'shade-policy'])
   compactScopes.add('household-advice-header')
-  const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header', 'home-metrics', 'home-sparklines', 'energy-live', 'earthship-live'])
+  const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header', 'home-metrics', 'home-sparklines', 'energy-live', 'earthship-live', 'shared-weather-summary'])
   const headerScopes = new Set(['connection-status', 'telemetry-alerts'])
   const unsupported = new Set()
   let compactVersion = 6, replayBatchSupported = true
@@ -92,7 +92,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
       }
       // A tab with newer assets can reconnect after a server rollback.
       if (compact && awaitingReplay.size === selected.length) compactVersion = Number(compactMode) - 1
-      const candidates = awaitingReplay.size === selected.length ? selected.filter(scope => compatibilityScopes.has(scope)) : []
+      const candidates = awaitingReplay.size === selected.length ? selected.filter(scope => compatibilityScopes.has(scope) || /^shared-weather-hour-[0-9]$/.test(scope)) : []
       stop(); withdraw('unavailable')
       const later = () => {
         if (!disposed && !visibility?.hidden && entries.size) retry = schedule(() => { retry = null; start() }, 5000)

@@ -1,9 +1,9 @@
 <script>
-  import {presentationScope} from '../lib/presentation/state.js';
+  import {presentationScope, presentationScopeWithLegacy} from '../lib/presentation/state.js';
   import ForecastConditionIcon from '../lib/ui/ForecastConditionIcon.svelte';
   import ForecastHourlyDisclosure from '../lib/ui/ForecastHourlyDisclosure.svelte';
   import OhIcon from '../lib/ui/OhIcon.svelte';
-  const presentation=presentationScope('shared-weather');
+  const presentation=presentationScopeWithLegacy('shared-weather-summary','shared-weather');
   const stationPresentation=presentationScope('station-status');
   const extremaPresentation=presentationScope('shared-weather-extrema');
   const astronomyPresentation=presentationScope('astronomy');
@@ -63,7 +63,7 @@
           <strong>{day.temperatureLabel}</strong><p>{day.temperatureScopeLabel}</p>
           {#if day.wind}<p title={day.wind.title}>{day.wind.text}</p>{/if}
           {#if day.rainLabel}<p>{day.rainLabel}</p>{/if}
-          <ForecastHourlyDisclosure hours={day.hours} />
+          <ForecastHourlyDisclosure hours={day.hours} hourlyScope={day.hourlyScope} date={day.date} bundleId={view.bundleId} />
         </article>
       {/each}
     </div>
