@@ -1,6 +1,7 @@
 """Prospective shadow inference and separately scheduled candidate training."""
-from contextlib import contextmanager
+from contextlib import ExitStack,contextmanager
 from datetime import datetime,timedelta,timezone
+from time import monotonic,sleep
 import json,os,pathlib,re,shutil,sqlite3,stat,tempfile
 from zoneinfo import ZoneInfo
 
@@ -10,11 +11,33 @@ from .features import temperature_targets,local_temperature_outcome,training_pai
 from .publish import seal_payload,validate_payload,publish_bundle
 from .training import fit_bias,fit_residual,validate_artifact,TemperaturePredictor
 from .worker import collector_lock
+from .shadow_capacity import BUCKETS, MAX_FILES, MAX_BYTES, MIN_FREE_BYTES, ShadowCapacityRefusal, expanded_capacity
 from .provenance import issue_provenance,validate_provenance,validate_training_policy,native_training_policy,validate_issue_provenance,validate_model_training_policy
 
 # One original decision per local date; fixed native-hour offsets chosen before
 # outcomes. At most 40 targets/day, never more than the model's 20,000-pair bound.
 TRAIN_OFFSETS=frozenset([*range(1,25),36,48,60,72,*range(96,361,24)])
+
+ARCHIVE_COMMIT_LOCK = 'archive-commit.lock'
+ARCHIVE_COMMIT_WAIT_SECONDS = 2.0
+
+
+@contextmanager
+def _archive_commit(root):
+    """Serialize shadow capacity admission and the corresponding file commit."""
+    deadline = monotonic() + ARCHIVE_COMMIT_WAIT_SECONDS
+    with ExitStack() as stack:
+        while True:
+            try:
+                stack.enter_context(collector_lock(root / ARCHIVE_COMMIT_LOCK))
+            except BlockingIOError:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise
+                sleep(min(.025, remaining))
+            else:
+                break
+        yield
 
 
 def _directory(path):
@@ -53,21 +76,53 @@ class ShadowStore:
             with connection:yield connection
         finally:connection.close()
 
-    def _write(self,path,value,*,immutable=False):
+    def _write(self,path,value,*,immutable=False,admit=None):
         raw=canonical(value)
-        if len(raw)>16*1024**2 or shutil.disk_usage(self.root).free<len(raw)+32*1024**2:raise ValueError('shadow disk headroom exhausted')
+        with _archive_commit(self.root):
+            if admit is not None:
+                admit()
+            self._commit(path,raw,immutable=immutable)
+
+    def _commit(self,path,raw,*,immutable):
+        profile = expanded_capacity(self.root)
+        max_files, max_bytes = (MAX_FILES, MAX_BYTES) if profile is None else (profile.files, profile.bytes)
+        if len(raw)>16*1024**2:raise ValueError('shadow disk headroom exhausted')
+        if immutable:
+            try:
+                existing = _read(path, 16 * 1024**2)
+            except FileNotFoundError:
+                pass
+            else:
+                if canonical(existing) != raw:
+                    raise ValueError('immutable shadow object differs')
+                # A retry may follow a loss after link but before directory sync.
+                directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
+                return
+        free = shutil.disk_usage(self.root).free
+        if free < len(raw) + MIN_FREE_BYTES:
+            raise ShadowCapacityRefusal('shadow disk headroom exhausted', 'filesystem_reserve',
+                                        free_bytes=free, required_bytes=len(raw)+MIN_FREE_BYTES)
         count=used=0
-        for directory in ('issues','models','weather-outcomes','capability-issues','refresh-issues','marginal-models','marginal-issues','marginal-emissions','scenario-reports','rain-issues','rain-emissions','rain-producers','rain-acquisitions','production-models','production-admissions','production-issues','production-emissions','production-views'):
+        for directory in BUCKETS:
             for item in (self.root/directory).glob('*.json'):
                 count+=1;used+=item.stat().st_size
-                if count>=10000 or used+len(raw)>2*1024**3:raise ValueError('shadow state capacity exhausted')
+                if count >= max_files:
+                    raise ShadowCapacityRefusal('shadow state capacity exhausted', 'archive_files',
+                                                observed_files_at_least=count, quota_files=max_files)
+                if used + len(raw) > max_bytes:
+                    raise ShadowCapacityRefusal('shadow state capacity exhausted', 'archive_bytes',
+                                                projected_bytes_at_least=used+len(raw), quota_bytes=max_bytes)
         fd,temporary=tempfile.mkstemp(prefix='.pending-',dir=path.parent)
         try:
             with os.fdopen(fd,'wb') as stream:stream.write(raw);stream.flush();os.fsync(stream.fileno())
             if immutable:
                 try:os.link(temporary,path)
                 except FileExistsError:
-                    if _read(path,16*1024**2)!=value:raise ValueError('immutable shadow object differs')
+                    if canonical(_read(path,16*1024**2))!=raw:raise ValueError('immutable shadow object differs')
             else:os.replace(temporary,path)
             directory=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)
             try:os.fsync(directory)

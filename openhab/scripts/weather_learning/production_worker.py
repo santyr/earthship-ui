@@ -34,7 +34,7 @@ SOURCE_FILES=tuple('openhab/scripts/weather_learning/'+name+'.py' for name in (
     '__init__','archive','config','contracts','evidence','features','normalize','provider',
     'weathernext_ee','transport','production_publish','production_runtime','production_worker',
     'refresh_runtime','refresh_queue','refresh_scoring','refresh_evaluation','near_term_correction',
-    'historical_serving','site_calibration','historical_pairs','weather_response','weights','publish','shadow','training','provenance','worker'))+tuple(
+    'historical_serving','site_calibration','historical_pairs','weather_response','weights','publish','shadow','shadow_capacity','training','provenance','worker'))+tuple(
     'openhab/scripts/'+name+'.py' for name in ('weather_publish','weather_source_files',
     'openhab_runtime_io','astro_forecast_context','hourly_temperature_runtime','daily_temperature_runtime',
     'weather_temperature_config','weather_temperature_history','weather_temperature_reader','weather_temperature_evidence','household_cycle_resources','household_job_run','household_job_launch',

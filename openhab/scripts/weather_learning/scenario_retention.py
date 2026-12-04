@@ -11,11 +11,16 @@ import base64,gzip,io,json
 from .contracts import canonical,identity,digest,instant
 from .scenario_reporting import ScenarioReport,MAX_BYTES,CACHE,public_view
 from .shadow import ShadowStore,_directory
+from .shadow_capacity import expanded_capacity
 from .worker import collector_lock
 from household_observation import _private_file
 
 OPTIONAL_MAX_BYTES=256*1024**2
 CORE_RESERVE_BYTES=384*1024**2
+SHARED_MAX_BYTES = 2 * 1024**3
+SHARED_MAX_FILES = 10_000
+# Match the existing protected share of byte capacity in the independent file quota.
+CORE_RESERVE_FILES = (SHARED_MAX_FILES * CORE_RESERVE_BYTES + SHARED_MAX_BYTES - 1) // SHARED_MAX_BYTES
 # These are the only factored locations. No sentinel supplied by an input can
 # create a reference, and no path comes from the public GET reader.
 SOURCE_PATHS=(('runtime','source_package'),('inputs','household_inputs','thermal_context','original_source_package'))
@@ -51,7 +56,17 @@ def _unzip(encoded,maximum):
 def _read(path,maximum=MAX_BYTES):return json.loads(_private_file(Path(path),maximum)[0])
 
 
-def _capacity(state,extra,guard):
+def _capacity(state, extra, guard, *, added_files=0):
+    guard()
+    profile = expanded_capacity(state.root)
+    if profile is None:
+        file_limit = SHARED_MAX_FILES - CORE_RESERVE_FILES
+        byte_limit = SHARED_MAX_BYTES - CORE_RESERVE_BYTES
+        optional_limit = OPTIONAL_MAX_BYTES
+    else:
+        file_limit = profile.files - profile.priority_files
+        byte_limit = profile.bytes - profile.priority_bytes
+        optional_limit = profile.optional_bytes
     own=shared=count=0
     for directory in state.root.iterdir():
         if not directory.is_dir() or directory.is_symlink():continue
@@ -59,9 +74,10 @@ def _capacity(state,extra,guard):
             if count%100==0:guard()
             count+=1;size=path.lstat().st_size;shared+=size
             if directory.name=='scenario-reports':own+=size
-            if count>=10000:raise ValueError('shared scenario object capacity exhausted')
-    if own+extra>OPTIONAL_MAX_BYTES:raise ValueError('optional scenario capacity exhausted')
-    if shared+extra>2*1024**3-CORE_RESERVE_BYTES:raise ValueError('shared core reserve unavailable')
+            if count + added_files > file_limit:
+                raise ValueError('shared core file reserve unavailable')
+    if own+extra>optional_limit:raise ValueError('optional scenario capacity exhausted')
+    if shared+extra>byte_limit:raise ValueError('shared core reserve unavailable')
 
 
 def _write(state,path,value,guard):
@@ -71,7 +87,9 @@ def _write(state,path,value,guard):
     if old is not None:
         if old!=raw:raise ValueError('immutable compact object differs')
         return
-    guard();_capacity(state,len(raw),guard);state._write(path,value,immutable=True);guard()
+    guard()
+    state._write(path, value, immutable=True, admit=lambda: _capacity(state, len(raw), guard, added_files=1))
+    guard()
     if _private_file(path,MAX_BYTES)[0]!=raw:raise ValueError('compact original readback differs')
 
 
@@ -164,7 +182,10 @@ def retain_compact(root,report,*,parents,clock=lambda:datetime.now(timezone.utc)
                 previous=_read(marker,32768)
                 if previous['cache_bytes_sha256']!=sha256(raw).hexdigest():raise ValueError('confirmed scenario view differs')
                 return dict(retained=True,cached=_private_file(state.root/CACHE,256*1024)[0]==raw,report_sha256=view['original_report_sha256'],already_confirmed=True)
-            guard();before_confirm();_capacity(state,len(raw)+32768,guard);state._write(state.root/CACHE,view)
+            guard()
+            before_confirm()
+            state._write(state.root/CACHE, view,
+                         admit=lambda: _capacity(state, len(raw) + 32768, guard, added_files=1))
             if _private_file(state.root/CACHE,256*1024)[0]!=raw:raise ValueError('scenario cache readback differs')
             guard();before_confirm();published=clock()
             if not now<=published<instant(view['valid_until']):raise ValueError('scenario publication expired or clock regressed')
