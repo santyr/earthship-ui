@@ -16,6 +16,38 @@ def issue(kind='wind_m_s',hours=1):
 
 def state(tmp_path):return SimpleNamespace(root=tmp_path)
 
+def test_temperature_only_replay_keeps_bound_terminal_evidence_without_scores(tmp_path):
+    from weather_learning.correction_monitor import CorrectionStore,EXCLUSION_SCHEMA,EXCLUSION_RETRY
+
+    store=CorrectionStore(state(tmp_path))
+    header=dict(capture_sha256='a'*64,delivery_sha256='b'*64,runtime_sha256='c'*64,
+                issued_at=NOW.isoformat())
+    deployment='d'*64
+    reference='e'*64
+    indexed=(NOW+timedelta(seconds=13)).isoformat()
+    replay=dict(header,schema=EXCLUSION_SCHEMA,reason='temperature_only_context',
+                deployment_sha256=deployment,context_sha256='f'*64)
+    with store.connect() as db:
+        db.execute('CREATE TABLE native_replay (name TEXT PRIMARY KEY,state TEXT,retry TEXT,reason TEXT)')
+        db.execute('INSERT INTO native_replay VALUES(?,?,?,?)',
+                   (reference,'dependency',indexed,'original_replay_unavailable'))
+    kwargs=dict(reference=reference,header=header,deployment=deployment,indexed=indexed)
+    with pytest.raises(ValueError,match='binding differs'):
+        store.exclude_temperature_only(replay=dict(replay,runtime_sha256='0'*64),**kwargs)
+    name=store.exclude_temperature_only(replay=replay,**kwargs)
+    assert store.exclude_temperature_only(replay=replay,**kwargs)==name
+    with pytest.raises(ValueError,match='conflicting'):
+        store.exclude_temperature_only(replay=dict(replay,context_sha256='0'*64),**kwargs)
+    assert store.read_object(name)==dict(replay,native_reference_sha256=reference,indexed_at=indexed)
+    with store.connect() as db:
+        assert db.execute('SELECT state,retry,reason FROM native_replay WHERE name=?',(reference,)).fetchone()==(
+            'excluded',EXCLUSION_RETRY,name)
+        # The preceding release selects retries by timestamp alone.
+        assert db.execute('SELECT COUNT(*) FROM native_replay WHERE retry IS NULL OR retry<=?',(indexed,)).fetchone()==(0,)
+        assert db.execute('SELECT COUNT(*) FROM originals').fetchone()==(0,)
+        assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(0,)
+        assert db.execute('SELECT COUNT(*) FROM objects').fetchone()==(1,)
+
 def outcome(work,now):
     return dict(start=work['start'],end=work['end'],assessed_at=now.isoformat(),available_at=now.isoformat(),
         value=7.,source_sha256='e'*64,measurement_health_qualified=work['kind']=='irradiance_w_m2',original={'receipts':'retained'})
