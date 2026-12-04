@@ -1,8 +1,9 @@
 import { validateAnalyticsForecast, currentAnalyticsForecast, currentLegacyForecast } from './analyticsForecast.js';
+import { validateSharedAnalyticsForecast, currentSharedAnalyticsForecast } from './sharedAnalyticsForecast.js';
 export const ENERGY_ANALYTICS_MAX_BYTES = 16 * 1024;
 export const ENERGY_ANALYTICS_STALE_MS = 15 * 60_000;
 export const ENERGY_ANALYTICS_REFRESH_MS = 30_000;
-const SCHEMAS = new Set(['earthship-energy-ui/v1', 'earthship-energy-ui/v2', 'earthship-energy-ui/v3', 'earthship-energy-ui/v4', 'earthship-energy-ui/v5']);
+const SCHEMAS = new Set(['earthship-energy-ui/v1', 'earthship-energy-ui/v2', 'earthship-energy-ui/v3', 'earthship-energy-ui/v4', 'earthship-energy-ui/v5', 'earthship-energy-ui/v6']);
 const STATUS = new Set(['ok', 'degraded', 'unavailable', 'stale', 'fault']);
 const FORECAST_STATUS = new Set(['current', 'stale', 'unavailable', 'degraded']);
 
@@ -123,8 +124,8 @@ function boundedText(value, path, optional = true) {
 }
 
 function validatePayload(payload) {
-  const qualified = ['earthship-energy-ui/v3', 'earthship-energy-ui/v4', 'earthship-energy-ui/v5'].includes(payload?.schema);
-  exact(payload, ['earthship-energy-ui/v4', 'earthship-energy-ui/v5'].includes(payload?.schema)
+  const qualified = ['earthship-energy-ui/v3', 'earthship-energy-ui/v4', 'earthship-energy-ui/v5', 'earthship-energy-ui/v6'].includes(payload?.schema);
+  exact(payload, ['earthship-energy-ui/v4', 'earthship-energy-ui/v5', 'earthship-energy-ui/v6'].includes(payload?.schema)
     ? ['acLoad', 'accounting', ...TOP] : qualified ? ['accounting', ...TOP] : TOP, 'payload');
   if (!SCHEMAS.has(payload.schema)) throw new Error('schema');
   const generatedAtMs = timestamp(payload.generatedAt, 'generatedAt');
@@ -212,7 +213,9 @@ function validatePayload(payload) {
   number(moduleHealth.latestCurrentSharingRangeA, 'moduleHealth_currentRange');
   number(moduleHealth.maximumCellSpreadMv, 'moduleHealth_cellSpread');
 
-  if (payload.schema === 'earthship-energy-ui/v5') {
+  if (payload.schema === 'earthship-energy-ui/v6') {
+    validateSharedAnalyticsForecast(payload.forecast, generatedAtMs);
+  } else if (payload.schema === 'earthship-energy-ui/v5') {
     validateAnalyticsForecast(payload.forecast, generatedAtMs);
   } else {
   const forecast = exact(payload.forecast, FORECAST, 'forecast');
@@ -232,7 +235,7 @@ function validatePayload(payload) {
   if (!Array.isArray(health.reasons) || health.reasons.length > 16) throw new Error('health_reasons');
   health.reasons.forEach((reason, index) => boundedText(reason, `health_reason_${index}`, false));
   if (qualified) validateAccounting(payload, generatedAtMs);
-  if (['earthship-energy-ui/v4', 'earthship-energy-ui/v5'].includes(payload.schema)) validateAcLoad(payload, generatedAtMs);
+  if (['earthship-energy-ui/v4', 'earthship-energy-ui/v5', 'earthship-energy-ui/v6'].includes(payload.schema)) validateAcLoad(payload, generatedAtMs);
   return generatedAtMs;
 }
 
@@ -361,7 +364,9 @@ export function parseEnergyAnalyticsResult(raw, nowMs = Date.now()) {
     const stale = nowMs - generatedAtMs > ENERGY_ANALYTICS_STALE_MS;
     const reasons = [...payload.health.reasons];
     if (stale) reasons.push('analytics_payload_stale');
-    const forecast = payload.schema === 'earthship-energy-ui/v5'
+    const forecast = payload.schema === 'earthship-energy-ui/v6'
+      ? currentSharedAnalyticsForecast(payload.forecast, { nowMs, parentStale: stale })
+      : payload.schema === 'earthship-energy-ui/v5'
       ? currentAnalyticsForecast(payload.forecast, { nowMs, parentStale: stale })
       : currentLegacyForecast(payload.forecast, { nowMs, parentStale: stale });
     const health = structuredClone(payload.health);

@@ -1,0 +1,148 @@
+// Fixed scopes are registered by server producers, never allocated from arbitrary
+// client input. Every SSE connection begins with the current full snapshot;
+// reconnect never depends on an unbounded replay log.
+export function createPresentationHttp({ snapshots, scopes, sources = new Map(), maxStreams = 64, maxBufferedBytes = 262144, heartbeatMs = 15000 }) {
+  if (!Array.isArray(scopes) || scopes.length > 59 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
+  if (!Number.isInteger(maxStreams) || maxStreams < 1 || maxStreams > 64 || !Number.isInteger(maxBufferedBytes) || maxBufferedBytes < 1024 || maxBufferedBytes > 1048576 || !Number.isInteger(heartbeatMs) || heartbeatMs < 100 || heartbeatMs > 30000) throw Error('Invalid presentation transport limits')
+  const allowed = new Set(scopes), streams = new Set()
+  if (!(sources instanceof Map) || sources.size > scopes.length || [...sources].some(([scope, source]) => !allowed.has(scope)
+    || typeof source?.read !== 'function' || typeof source?.subscribe !== 'function')) throw Error('Invalid presentation sources')
+  // Trusted server-owned scopes can share transport without sharing acquisition,
+  // expiry or equipment authority. Copy the registry; clients cannot extend it.
+  const selectedSources = new Map(sources)
+  const sourceFor = scope => selectedSources.get(scope) ?? snapshots
+  // Keep the internal model available to server subscribers. Share one
+  // serialized display snapshot across all browser transports per revision.
+  const sharedWire = new Map()
+  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar'])
+  const acquisitionFields = new Map([['controls', 'acquisition'], ['shade-policy', 'acquiredAt']])
+  const compactWires = new Map()
+  function compactFrame(scope, wire) {
+    const previous = compactWires.get(scope)
+    if (previous?.wire === wire) return previous
+    const { schema, scope: name, epoch, revision, publishedAt, validUntil, status, reason, data, provenance } = JSON.parse(wire)
+    const acquisitionField = acquisitionFields.get(scope)
+    let stableProvenance = provenance
+    if (acquisitionField && provenance) {
+      stableProvenance = { ...provenance }
+      delete stableProvenance[acquisitionField]
+    }
+    const content = status === 'available' ? JSON.stringify({ status, reason, data, provenance: stableProvenance }) : null
+    let lease = null
+    const validProvenance = !acquisitionField || provenance && typeof provenance === 'object' && !Array.isArray(provenance)
+    if (validProvenance && content !== null && previous?.content === content && previous.epoch === epoch && previous.revision + 1 === revision) {
+      const renewal = JSON.stringify({ schema, scope: name, epoch, revision, publishedAt, validUntil, ...(acquisitionField ? { provenance } : {}) })
+      if (Buffer.byteLength(renewal) <= (acquisitionField ? 2048 : 1024)) lease = renewal
+    }
+    const frame = { wire, content, epoch, revision, lease }
+    compactWires.set(scope, frame)
+    return frame
+  }
+  function publicWire(scope, wire, compactControls = false) {
+    if (scope !== 'station-status' && scope !== 'home-live' && !(scope === 'controls' && compactControls)) return wire
+    const cached = sharedWire.get(scope)
+    if (cached?.wire === wire) return cached.output
+    const envelope = JSON.parse(wire)
+    if (scope === 'station-status' && envelope.data) delete envelope.data.station
+    if (scope === 'home-live') {
+      if (envelope.data) delete envelope.data.overviewWeather
+      if (envelope.provenance) delete envelope.provenance.overviewWeather
+      if (envelope.data) delete envelope.data.overviewSolar
+      if (envelope.provenance) delete envelope.provenance.overviewSolar
+    }
+    if (scope === 'controls') {
+      const rows = envelope.data?.controls
+      const phases = Array.isArray(rows) ? rows[0]?.phases : undefined
+      const encoded = JSON.stringify(phases)
+      if (encoded && rows.every(row => JSON.stringify(row.phases) === encoded)) {
+        envelope.data.phases = phases
+        for (const row of rows) delete row.phases
+      }
+    }
+    const output = JSON.stringify(envelope)
+    sharedWire.set(scope, { wire, output })
+    return output
+  }
+  let heartbeat = null, closed = false
+  function maintainHeartbeat() {
+    if (!streams.size) { clearInterval(heartbeat); heartbeat = null; return }
+    if (heartbeat) return
+    heartbeat = setInterval(() => { for (const stream of streams) stream.send('event: heartbeat\ndata: {}\n\n') }, heartbeatMs)
+    heartbeat.unref?.()
+  }
+  function middleware(req, res, next) {
+    const path = (req.url || '').split('?')[0]
+    if (!path.startsWith('/api/presentation/')) return next()
+    const match = /^\/api\/presentation\/v1\/([a-z][a-z0-9-]{0,63})(\/events)?$/.exec(path)
+    const multiplex = path === '/api/presentation/v1/events'
+    if (!multiplex && (!match || !allowed.has(match[1]))) { res.statusCode = 404; res.end(); return }
+    if (req.method !== 'GET') { res.statusCode = 405; res.setHeader('Allow', 'GET'); res.end(); return }
+    if (closed) { res.statusCode = 503; res.end(); return }
+    let selected, compact = false, compactControls = false, compactAcquisition = false
+    if (multiplex) {
+      try {
+        if (req.url.length > 4096) throw Error('Scope request bound')
+        const query = new URL(req.url, 'http://household.invalid').searchParams
+        selected = query.get('scopes')?.split(',')
+        compactAcquisition = query.get('compact') === '3'
+        compactControls = compactAcquisition || query.get('compact') === '2'
+        compact = compactControls || query.get('compact') === '1'
+        if ([...query.keys()].length !== (compact ? 2 : 1) || query.getAll('scopes').length !== 1 || !selected?.length || selected.length > 32
+          || new Set(selected).size !== selected.length || selected.some(scope => !allowed.has(scope))) throw Error('Invalid selected scopes')
+      } catch { res.statusCode = 400; res.end(); return }
+    } else {
+      selected = [match[1]]
+      compactAcquisition = match[2] && req.url.endsWith('/events?compact=3')
+      compactControls = compactAcquisition || match[2] && req.url.endsWith('/events?compact=2')
+      compact = compactControls || match[2] && req.url.endsWith('/events?compact=1')
+    }
+    if (!multiplex && !match[2]) {
+      const scope = selected[0]
+      try { const wire = sourceFor(scope).read(scope); res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(publicWire(scope, wire)) }
+      catch { res.statusCode = 503; res.end() }
+      return
+    }
+    if (streams.size >= maxStreams) { res.statusCode = 503; res.setHeader('Retry-After', '5'); res.end(); return }
+    const subscriptions = []
+    let ended = false
+    const stream = {
+      send(text) {
+        if (ended) return
+        if (res.destroyed || res.writableLength + Buffer.byteLength(text) > maxBufferedBytes) { cleanup(); res.destroy(); return }
+        res.write(text)
+      },
+      close() { cleanup(); res.destroy() },
+    }
+    function cleanup() {
+      if (ended) return
+      ended = true; for (const unsubscribe of subscriptions) unsubscribe(); subscriptions.length = 0; streams.delete(stream)
+      res.off('close', cleanup); res.off('error', cleanup); maintainHeartbeat()
+    }
+    streams.add(stream); res.once('close', cleanup); res.once('error', cleanup)
+    try {
+      for (const scope of selected) {
+        if (ended) break
+        let sent = null
+        const unsubscribe = sourceFor(scope).subscribe(scope, wire => {
+          if (!res.headersSent) {
+            res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+            res.setHeader('Cache-Control', 'no-store')
+            res.setHeader('X-Accel-Buffering', 'no')
+          }
+          const useCompact = compact && (compactScopes.has(scope) || compactAcquisition && acquisitionFields.has(scope))
+          const envelope = compactScopes.has(scope) || acquisitionFields.has(scope) ? compactFrame(scope, wire) : JSON.parse(wire)
+          const id = multiplex ? `${envelope.epoch}:${scope}:${envelope.revision}` : `${envelope.epoch}:${envelope.revision}`
+          const lease = useCompact && sent?.epoch === envelope.epoch && sent.revision + 1 === envelope.revision && envelope.lease
+          stream.send(lease ? `id: ${id}\nevent: presentation-lease\ndata: ${lease}\n\n` : `id: ${id}\nevent: presentation\ndata: ${publicWire(scope, wire, compactControls)}\n\n`)
+          if (useCompact) sent = { epoch: envelope.epoch, revision: envelope.revision }
+        })
+        if (ended) unsubscribe(); else subscriptions.push(unsubscribe)
+      }
+      maintainHeartbeat()
+    } catch {
+      cleanup()
+      if (!res.headersSent) { res.statusCode = 503; res.end() } else res.destroy()
+    }
+  }
+  return { middleware, close() { closed = true; for (const stream of [...streams]) stream.close(); maintainHeartbeat() }, get statistics() { return { streams: streams.size, heartbeatActive: heartbeat !== null } } }
+}

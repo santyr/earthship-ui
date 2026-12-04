@@ -2,7 +2,9 @@
 import { writable } from 'svelte/store';
 
 export const ROUTES = ['home', 'energy', 'weather', 'earthship', 'shades', 'controls'];
+export const READ_ONLY_SUMMARY_ROUTE = 'shared-summary';
 const DEFAULT_ROUTE = 'home';
+const EMBED_ROUTES = new Set([READ_ONLY_SUMMARY_ROUTE, 'shared-weather', 'shared-earthship', 'shared-solar-runtime', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar']);
 
 // Pure: hash string -> route name. Unknown/empty hash falls back to default.
 // Accepts '#/energy', '#energy', or 'energy'.
@@ -11,7 +13,7 @@ export function parseHash(hash) {
     .trim()
     .replace(/^#\/?/, '');
   if (name === 'household' || name === 'ventilation') return 'earthship';
-  return ROUTES.includes(name) ? name : DEFAULT_ROUTE;
+  return EMBED_ROUTES.has(name) || ROUTES.includes(name) ? name : DEFAULT_ROUTE;
 }
 
 const initialHash = typeof location !== 'undefined' ? location.hash : '';

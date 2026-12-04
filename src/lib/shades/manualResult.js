@@ -57,9 +57,9 @@ export function parseManualCommandResult(raw,expected) {
  return {requestId:value.request_id,status:value.status,label:labels[value.status],updatedAtMs:value.updated_at_ms};
 }
 
-export function manualOutcomePresentation(response,request,slots,itemStates={},contexts={}) {
+export function manualOutcomePresentation(response,request,slots,itemStates={},contexts={}, {includeEvidence=false}={}) {
  const fallback=manualResultPresentation(response,request);
- const numbers=request.slots??[request.slot],rows=[];let known=0;
+ const numbers=request.slots??[request.slot],rows=[],evidence=[];let known=0;
  for(const number of numbers){
   const slot=slots.find(row=>row.number===number);
   const matches=Array.isArray(request.slots)&&Array.isArray(response?.results)?response.results.filter(row=>row?.slot===number):[];
@@ -72,10 +72,15 @@ export function manualOutcomePresentation(response,request,slots,itemStates={},c
    commissionedEpoch:slot.commissionedEpoch,shadeId:slot.adapterShadeId??null,
    adapterSession:contexts[number]?.adapterSession??null,sourceGeneration:contexts[number]?.sourceGeneration??null,
   }):null;
-  if(parsed)known++;
+  if(parsed){
+   known++;
+   evidence.push({slot:number,requestId:parsed.requestId,status:parsed.status,updatedAtMs:parsed.updatedAtMs,
+    requestedAtMs:request.requested_at_ms,commissionedEpoch:slot.commissionedEpoch});
+  }
   rows.push({slot:number,label:parsed?.label??fallback.rows.find(row=>row.slot===number)?.label??'Result unavailable · outcome unknown'});
  }
- if(Array.isArray(request.slots))return {summary:known?'Adapter results received; review each shade. Position remains based on motor Reports.':response?.request_id===request.request_id&&response.status==='not_published'?fallback.summary:`${fallback.summary} Motor outcome unknown.`,rows};
- return {summary:known?`${rows[0].label}. Position remains based on motor Reports.`:
+ const provenance=includeEvidence?{evidence}:{};
+ if(Array.isArray(request.slots))return {...provenance,summary:known?'Adapter results received; review each shade. Position remains based on motor Reports.':response?.request_id===request.request_id&&response.status==='not_published'?fallback.summary:`${fallback.summary} Motor outcome unknown.`,rows};
+ return {...provenance,summary:known?`${rows[0].label}. Position remains based on motor Reports.`:
   published.has(response?.status)?`${fallback.summary} Motor outcome unknown.`:fallback.summary,rows:[]};
 }

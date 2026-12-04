@@ -1,79 +1,12 @@
 <script>
-  import { itemUpdateEvidence, thingStatuses } from '../lib/openhab/store.js';
-  import { nativeCurrentSkyContext } from '../lib/weather/astroPresentation.js';
-  import { stationPresentation, rainPeriodText } from '../lib/weather/stationPresentation.js';
-  import { pressureProduct } from '../lib/weather/pressureProduct.js';
-
-  import { onMount } from 'svelte';
-  import {
-    historyExtremaForDay,
-    localDayHistoryRange,
-    outdoorConditionIcon,
-  } from '../lib/ui/homeCardState.js';
-  import { createLatestRefreshCoordinator } from '../lib/ui/latestRefresh.js';
-  import { getClientOnce } from '../lib/openhab';
-  let wallClock = $state(Date.now());
-  let outdoorTodayHistory = $state([]);
-  let temperatureHistoryDay = $state(null);
-  const temperatureRefresh = createLatestRefreshCoordinator();
-  const outdoorToday = $derived(historyExtremaForDay(
-    outdoorTodayHistory, temperatureHistoryDay, wallClock,
-    stationItems.AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature,
-  ));
-
-  async function refreshOutdoorToday() {
-    const range = localDayHistoryRange(new Date());
-    if (!range) return;
-    return temperatureRefresh.run(async (signal) => {
-      for (let attempt = 0; attempt < 10; attempt++) {
-        if (signal.aborted) return [];
-        const client = getClientOnce();
-        if (client) {
-          try {
-            return await client.getHistory('AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature', {
-              ...range, includeStartState: true, signal,
-            });
-          } catch {
-            return [];
-          }
-        }
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      }
-      return [];
-    }, (points) => {
-      if (range.starttime !== localDayHistoryRange(new Date())?.starttime) return;
-      temperatureHistoryDay = range.starttime;
-      outdoorTodayHistory = points;
-    });
-  }
-
-  onMount(() => {
-    const update = () => {
-      const priorDay = localDayHistoryRange(new Date(wallClock))?.starttime;
-      wallClock = Date.now();
-      if (localDayHistoryRange(new Date(wallClock))?.starttime !== priorDay) {
-        temperatureHistoryDay = null;
-        outdoorTodayHistory = [];
-        refreshOutdoorToday();
-      }
-    };
-    refreshOutdoorToday();
-    const timer = setInterval(update, 5000);
-    const historyTimer = setInterval(refreshOutdoorToday, 300000);
-    document.addEventListener('visibilitychange', update);
-    return () => {
-      temperatureRefresh.destroy();
-      clearInterval(timer);
-      clearInterval(historyTimer);
-      document.removeEventListener('visibilitychange', update);
-    };
-  });
-  const astroContext = $derived({ states:$items, evidence:$itemUpdateEvidence, now:Math.max(wallClock, Date.now()),
-    connected:$connection === 'live', sunOnline:$thingStatuses['astro:sun:local']?.status === 'ONLINE',
-    moonOnline:$thingStatuses['astro:moon:local']?.status === 'ONLINE' });
-  const skyIcon = $derived(outdoorConditionIcon($items.SkyConditionIcon, {
-    ...nativeCurrentSkyContext(astroContext),
-  }));
+  import StationStatus from '../lib/ui/StationStatus.svelte';
+  import { presentationScope } from '../lib/presentation/state.js';
+  const stationStatus = presentationScope('station-status');
+  const outdoorExtrema = presentationScope('outdoor-extrema');
+  const dailyForecast = presentationScope('forecast-daily');
+  const hourlyForecast = presentationScope('forecast-hourly');
+  const forecastComparison = presentationScope('forecast-comparison');
+  const astronomy = presentationScope('astronomy');
   // Task 5.1 — Weather console: current conditions, 14h hourly strip, 10-day
   // forecast, and measured wind/rain/pressure tiles. Mirrors Home's
   // dark-console aesthetic (Tile/StatTile chrome, tokens.colors,
@@ -86,20 +19,8 @@
   import DailyForecast from '../lib/ui/DailyForecast.svelte';
   import ForecastComparison from '../lib/ui/ForecastComparison.svelte';
   import { colors } from '../lib/ui/tokens.js';
-  import { skyIconColor } from '../lib/ui/wmo.js';
-  import { items, connection, num, fmt } from '../lib/openhab';
   import { openChart } from '../lib/ui/chartStore.js';
   import { openWeatherDetail } from '../lib/weather/detailStore.js';
-  import {
-    parseForecast10Day,
-    parseLegacyDailyForecast,
-    forecastDaysFromToday,
-    hourlyForecastFromDetail,
-  } from '../lib/weather/forecastDetail.js';
-
-  function hasItem(name) {
-    return Object.prototype.hasOwnProperty.call($items, name);
-  }
 
   function onKeyActivate(e, fn) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -108,149 +29,79 @@
     }
   }
 
-  // ---- Hourly (14h) ------------------------------------------------------
-  const forecastDetail = $derived(parseForecast10Day($items.Forecast_10Day_JSON,
-    { nowMs: wallClock }));
-  const forecastHourly = $derived.by(() => {
-    if (forecastDetail.status === 'ready') {
-      return hourlyForecastFromDetail(forecastDetail, { nowMs: wallClock });
-    }
-    if (!forecastDetail.legacyFallbackAllowed) return [];
-    try {
-      const raw = $items.Forecast_Hourly_JSON;
-      if (!raw || raw === 'NULL' || raw === 'UNDEF') return [];
-      const arr = JSON.parse(raw);
-      const currentHourMs = Math.floor(wallClock / 3_600_000) * 3_600_000;
-      return Array.isArray(arr) ? arr.filter((hour) => {
-        if (!hour?.at) return true; // Compatibility with undated legacy payloads.
-        const atMs = Date.parse(hour.at);
-        return Number.isFinite(atMs) && atMs >= currentHourMs;
-      }).slice(0, 14) : [];
-    } catch {
-      return [];
-    }
-  });
+  const forecastStatus = $derived($dailyForecast.snapshot?.data?.status ?? { status: 'unavailable', legacyFallbackAllowed: false, heading: '10-Day Forecast', showComparison: false });
 
   // ---- 10-day controls with null-safe legacy fallback ---------------------
-  const legacyForecast = $derived(parseLegacyDailyForecast($items.Forecast_Daily_JSON));
-  const forecastDays = $derived(
-    forecastDetail.status === 'stale' || (forecastDetail.status !== 'ready' && !forecastDetail.legacyFallbackAllowed) ? []
-      : forecastDetail.days.length > 0
-        ? forecastDaysFromToday(forecastDetail, { nowMs: wallClock }) : legacyForecast
-  );
+  const forecastDays = $derived($dailyForecast.snapshot?.data?.days ?? []);
 
   function selectForecastDay(day) {
-    openWeatherDetail({ date: day.date, label: day.label });
+    openWeatherDetail({ date: day.date, label: day.label, detailScope: day.detailScope });
   }
 
-  const station = $derived(stationPresentation($items, { nowMs:Math.max(wallClock,Date.now()) }));
-  const stationItems = $derived(station.mode === 'legacy' ? $items : {...$items,...station.current});
-  const pressure = $derived(pressureProduct(station, $items));
-  const rainDay = $derived(station.mode === 'legacy' ? stationItems.AmbientWeatherWS2902A_RainFallDay : station.rain.day);
-
-  // ---- Rain footer (mirrors Home's Rain tile) ------------------------------
-  const rainFooter = $derived.by(() => {
-    if (station.mode === 'v2') {
-      const amount = value => value === null ? '—' : `${value.toFixed(2)}″`;
-      return `event ${amount(station.rain.event)} · wk ${rainPeriodText(station.rain, 'week')} · mo ${rainPeriodText(station.rain, 'month')}`;
-    }
-    const parts = [];
-    if (hasItem('AmbientWeatherWS2902A_RainFallEvent'))
-      parts.push(`event ${fmt(stationItems.AmbientWeatherWS2902A_RainFallEvent, '″', 2)}`);
-    if (hasItem('AmbientWeatherWS2902A_RainFallWeek'))
-      parts.push(`wk ${fmt(stationItems.AmbientWeatherWS2902A_RainFallWeek, '″', 2)}`);
-    if (hasItem('AmbientWeatherWS2902A_RainFallMonth'))
-      parts.push(`mo ${fmt(stationItems.AmbientWeatherWS2902A_RainFallMonth, '″', 2)}`);
-    return parts.join(' · ');
-  });
-
-  const baroTrend = $derived.by(() => {
-    if (station.mode === 'v2') return station.pressure.trendLabel;
-    const t = stationItems.AmbientWeatherWS2902A_PressureTrend;
-    return t && t !== 'NULL' && t !== 'UNDEF' ? String(t).toLowerCase() : '—';
-  });
+  const pressure = $derived($stationStatus.snapshot?.data?.pressure ?? {item:'WeatherStation_PressureAbsoluteV2',label:'Station pressure',chartTitle:'Station pressure (absolute)',valueLabel:'—'});
+  const rainFooter = $derived($stationStatus.snapshot?.data?.rainDisplay?.weatherFooter ?? 'event — · wk — · mo —');
+  const baroTrend = $derived(pressure.status?.label ?? '3h trend unavailable');
 
   // ---- Click-to-chart handlers ---------------------------------------------
-  function openWindChart() {
-    openChart({
-      title: 'Wind',
-      series: [
-        { name: 'AmbientWeatherWS2902A_WindSpeed', color: colors.wind, label: 'Speed' },
-        { name: 'AmbientWeatherWS2902A_WindGust', color: colors.forecast, label: 'Gust' },
-      ],
-      hours: 24,
-    });
-  }
-  function openRainChart() {
-    openChart({
-      title: 'Rain',
-      series: [{ name: 'AmbientWeatherWS2902A_RainFallDay', color: colors.rain, label: 'Recorded rain/day' }],
-      hours: 24,
-    });
-  }
-  function openPressureChart() {
-    openChart({
-      title: pressure.chartTitle,
-      series: [
-        {
-          name: pressure.item,
-          color: colors.label,
-          label: pressure.chartTitle,
-        },
-      ],
-      hours: 24,
-    });
-  }
+  function openWindChart() { openChart({ chart: 'wind' }); }
+  function openRainChart() { openChart({ chart: 'rain' }); }
+  function openPressureChart() { openChart({ chart: 'pressure' }); }
 </script>
 
-<div class="weather-grid">
+<div class="weather-grid" data-bundle-id={$dailyForecast.snapshot?.provenance?.bundleId ?? undefined} data-weather-id={$dailyForecast.snapshot?.provenance?.weatherId ?? undefined}>
   <div class="cell current-cell">
     <Tile label="Current Conditions" accent={colors.temperature}>
       <div class="current-body">
         <div class="cur-main">
           <span class="cur-icon">
             <OhIcon
-              icon={skyIcon}
+              icon={$astronomy.snapshot?.data?.skyIcon ?? 'iconify:mdi:weather-partly-cloudy'}
               size="2.4rem"
-              color={skyIconColor(skyIcon) ?? 'currentColor'}
+              color={$astronomy.snapshot?.data?.skyColor ?? 'currentColor'}
             />
           </span>
-          <span class="cur-temp">{fmt(stationItems.AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature, '°')}</span>
+          <span class="cur-temp">{($stationStatus.snapshot?.data?.display?.outdoorTemperature ?? '—')}</span>
           <div class="cur-meta">
             <div class="cur-feels">
-              feels like {fmt(stationItems.AmbientWeatherWS2902A_ApparentTemperature, '°')}
+              feels like {($stationStatus.snapshot?.data?.display?.apparentTemperature ?? '—')}
             </div>
             <div class="cur-hilo">
-              H {fmt(outdoorToday.high, '°')} &nbsp;/&nbsp; L {fmt(outdoorToday.low, '°')}
+              H {$outdoorExtrema.snapshot?.data?.highLabel ?? '—'} &nbsp;/&nbsp; L {$outdoorExtrema.snapshot?.data?.lowLabel ?? '—'}
             </div>
             <div class="cur-hum">
-              {fmt(stationItems.AmbientWeatherWS2902A_WeatherDataWs2902a_RelativeHumidity, '%')} RH
+              {($stationStatus.snapshot?.data?.display?.outdoorHumidity ?? '—')} RH
             </div>
           </div>
         </div>
+        <StationStatus presentation={$stationStatus} />
       </div>
     </Tile>
   </div>
 
   <div class="cell hourly-cell">
-    <Tile label="Next 14 Hours" accent={colors.forecast}>
+    <Tile label={$hourlyForecast.snapshot?.status === 'stale' ? 'Last hourly forecast' : 'Next 14 Hours'} accent={colors.forecast}>
       <div class="hourly-wrap">
-        {#if forecastDetail.status === 'stale'}
+        {#if $hourlyForecast.snapshot?.status === 'stale'}
+          <HourlyStrip presentation={$hourlyForecast.snapshot.data} height={96} />
+        {:else if forecastStatus.status === 'stale'}
           <div class="forecast-unavailable" role="status">Forecast stale</div>
-        {:else if forecastDetail.status !== 'ready' && !forecastDetail.legacyFallbackAllowed}
+        {:else if forecastStatus.status !== 'ready' && !forecastStatus.legacyFallbackAllowed}
           <div class="forecast-unavailable" role="status">Forecast unavailable</div>
         {:else}
-          <HourlyStrip hours={forecastHourly} height={96} />
+          <HourlyStrip presentation={$hourlyForecast.snapshot?.data ?? null} height={96} />
         {/if}
       </div>
     </Tile>
   </div>
 
   <div class="cell daily-cell">
-    <Tile label={forecastDetail.provider === 'weathernext3' ? '10-Day Forecast · WeatherNext 3' : '10-Day Forecast'} accent={colors.forecast}>
+    <Tile label={forecastStatus.heading} accent={colors.forecast}>
+      {#if $dailyForecast.snapshot?.status === 'stale'}
+        <div class="retained-forecast" role="status" title={$dailyForecast.snapshot.data.lastForecastTitle}>{$dailyForecast.snapshot.data.lastForecastLabel}</div>
+      {/if}
       <DailyForecast days={forecastDays} variant="weather" onselect={selectForecastDay} />
-      {#if !forecastDetail.productionModel && (hasItem('Forecast_Provider_Status_JSON') || hasItem('Forecast_Comparison_JSON') || hasItem('Forecast_Local_Shadow_JSON'))}
-        <ForecastComparison statusRaw={$items.Forecast_Provider_Status_JSON} comparisonRaw={$items.Forecast_Comparison_JSON} localRaw={$items.Forecast_Local_Shadow_JSON} nowMs={wallClock} connected={$connection === 'live'} />
+      {#if forecastStatus.showComparison && $forecastComparison.snapshot?.data?.visible}
+        <ForecastComparison presentation={$forecastComparison.snapshot?.data ?? null} />
       {/if}
     </Tile>
   </div>
@@ -264,10 +115,10 @@
   >
     <StatTile
       label="Wind"
-      value={fmt(stationItems.AmbientWeatherWS2902A_WindSpeed, '', 0)}
+      value={($stationStatus.snapshot?.data?.display?.windSpeed ?? '—')}
       unit=" mph"
       accent={colors.wind}
-      footer={`gust ${fmt(stationItems.AmbientWeatherWS2902A_WindGust, ' mph', 0)}`}
+      footer={`gust ${($stationStatus.snapshot?.data?.display?.windGust ?? '—')}`}
     />
   </div>
 
@@ -281,8 +132,8 @@
   >
     <StatTile
       label="Rain"
-      value={station.mode === 'v2' ? rainPeriodText(station.rain, 'day') : fmt(rainDay, '', 2)}
-      unit={station.mode === 'v2' ? '' : '″'}
+      value={$stationStatus.snapshot?.data?.rainLabels?.day ?? '—'}
+      unit=""
       accent={colors.rain}
       footer={rainFooter}
     />
@@ -299,7 +150,7 @@
   >
     <StatTile
       label={pressure.label}
-      value={fmt(pressure.value, '', 2)}
+      value={pressure.valueLabel}
       unit=" inHg"
       accent={colors.label}
       footer={baroTrend}
@@ -414,6 +265,7 @@
     min-height: 0;
     overflow: hidden;
   }
+  .retained-forecast { color: #fbbf24; font-size: .75rem; }
   .forecast-unavailable {
     display: grid;
     place-items: center;

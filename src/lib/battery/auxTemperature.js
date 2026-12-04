@@ -3,7 +3,7 @@ const TTL_MS = 120_000;
 const MAX_PUBLICATION_AGE_MS = 180_000;
 const BASIS = 'discover_bms_190_native_aux_v1';
 
-export function freshBmsTemperatureF(raw, nowMs = Date.now()) {
+function readBmsAuxReceipt(raw, nowMs) {
   if (typeof raw !== 'string' || new TextEncoder().encode(raw).length > 4096
       || !Number.isSafeInteger(nowMs) || nowMs <= 0) return null;
   try {
@@ -20,19 +20,45 @@ export function freshBmsTemperatureF(raw, nowMs = Date.now()) {
     const fields = receipt.fields;
     if (!fields || typeof fields !== 'object' || Array.isArray(fields)
         || Object.keys(fields).sort().join(',') !== 'battery.remaining_ah,battery.temperature_raw') return null;
-    const temperature = fields['battery.temperature_raw'];
-    if (!temperature || typeof temperature !== 'object' || Array.isArray(temperature)
-        || Object.keys(temperature).sort().join(',') !== 'observedAt,reason,status,validUntil,value'
-        || temperature.status !== 'valid' || temperature.reason !== 'ok'
-        || !Number.isSafeInteger(temperature.observedAt)
-        || !Number.isSafeInteger(temperature.validUntil)
-        || temperature.observedAt <= 0 || temperature.observedAt > receipt.recordedAt
-        || temperature.validUntil !== temperature.observedAt + TTL_MS
-        || nowMs >= temperature.validUntil
-        || !Number.isSafeInteger(temperature.value)
-        || temperature.value < 23300 || temperature.value > 33855) return null;
-    return (temperature.value * 0.01 - 273) * 9 / 5 + 32;
+    return receipt;
   } catch {
     return null;
   }
+}
+
+function freshBmsAuxField(receipt, nowMs, name, minimum, maximum) {
+  const field = receipt?.fields[name];
+  if (!field || typeof field !== 'object' || Array.isArray(field)
+      || Object.keys(field).sort().join(',') !== 'observedAt,reason,status,validUntil,value'
+      || field.status !== 'valid' || field.reason !== 'ok'
+      || !Number.isSafeInteger(field.observedAt)
+      || !Number.isSafeInteger(field.validUntil)
+      || field.observedAt <= 0 || field.observedAt > receipt.recordedAt
+      || field.validUntil !== field.observedAt + TTL_MS
+      || nowMs >= field.validUntil
+      || !Number.isSafeInteger(field.value)
+      || field.value < minimum || field.value > maximum) return null;
+  return { value: field.value, observedAt: field.observedAt, recordedAt: receipt.recordedAt,
+    validUntil: field.validUntil, publicationDeadline: receipt.recordedAt + MAX_PUBLICATION_AGE_MS + 1 };
+}
+
+function temperatureReading(receipt, nowMs) {
+  const field = freshBmsAuxField(receipt, nowMs, 'battery.temperature_raw', 23300, 33855);
+  if (!field) return null;
+  const { value, ...clocks } = field;
+  return { fahrenheit: (value * 0.01 - 273) * 9 / 5 + 32, ...clocks };
+}
+
+export function freshBmsAuxReadings(raw, nowMs = Date.now()) {
+  const receipt = readBmsAuxReceipt(raw, nowMs);
+  return { temperature: temperatureReading(receipt, nowMs),
+    capacity: freshBmsAuxField(receipt, nowMs, 'battery.remaining_ah', 0, 450) };
+}
+
+export function freshBmsTemperatureReading(raw, nowMs = Date.now()) {
+  return temperatureReading(readBmsAuxReceipt(raw, nowMs), nowMs);
+}
+
+export function freshBmsTemperatureF(raw, nowMs = Date.now()) {
+  return freshBmsTemperatureReading(raw, nowMs)?.fahrenheit ?? null;
 }

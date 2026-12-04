@@ -1,13 +1,14 @@
 <script>
-  import { energyForecastRaw, energyForecastClock } from '../lib/energy/forecastState.js';
-  import { calibratedForecastRaw } from '../lib/energy/calibratedForecastState.js';
-  import { storageForecastPresentation, predictedLowSoc } from '../lib/energy/storageForecast.js';
-  const socForecast = $derived(storageForecastPresentation($calibratedForecastRaw, { fallbackRaw: $energyForecastRaw, nowMs: $energyForecastClock }));
-  const socTarget = $derived(predictedLowSoc(socForecast, $energyForecastClock));
-  const socTargetLabel = $derived(socTarget ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(socTarget[0]) : '');
-  import { energyForecastPresentation } from '../lib/energy/forecastPresentation.js';
-  const liveEnergyForecast = $derived(energyForecastPresentation($energyForecastRaw, { nowMs: $energyForecastClock }));
-  import { onMount } from 'svelte';
+  import { presentationScope } from '../lib/presentation/state.js';
+  const energyPresentation = presentationScope('energy-forecast');
+  const dailyPresentation = presentationScope('forecast-daily');
+  const storagePresentation = presentationScope('storage-forecast');
+  const preparedStorage = $derived($storagePresentation.snapshot?.data ?? null);
+  let cutoffDetailsOpen = $state(false);
+  const preparedEnergy = $derived($energyPresentation.snapshot?.data ?? null);
+  import {SHARED_STATE_ENABLED} from '../lib/household/stateModeFlag.js';
+  import EnergyOutlook from '../lib/ui/EnergyOutlook.svelte';
+  const thermalPresentation = presentationScope('thermal-model');
   // Task 4.1 — Energy console: battery + solar + forecast story with
   // history charts. Reuses Home's dark instrument-panel aesthetic (Tile /
   // StatTile chrome, tokens.colors) but favors inline HistoryChart panels
@@ -17,87 +18,61 @@
   import StatTile from '../lib/ui/StatTile.svelte';
   import HistoryChart from '../lib/ui/HistoryChart.svelte';
   import EnergyAnalyticsDetail from '../lib/ui/EnergyAnalyticsDetail.svelte';
-  import { ENERGY_ANALYTICS_REFRESH_MS, parseEnergyAnalyticsResult } from '../lib/energy/analyticsResult.js';
-  import { parseForecast10Day, pvForecastDaysFromToday } from '../lib/weather/forecastDetail.js';
   import { colors } from '../lib/ui/tokens.js';
-  import { items, num, fmt, socBands, runtimeText } from '../lib/openhab';
-  import { freshCurrentSoc } from '../lib/battery/currentSoc.js';
-  import { freshBmsTemperatureF } from '../lib/battery/auxTemperature.js';
-  import { bmsHealthPresentation } from '../lib/alerts/batteryHealth.js';
-
-  let analyticsNowMs = $state(Date.now());
-  // ---- Battery / SoC -------------------------------------------------------
-  const soc = $derived(freshCurrentSoc($items, Math.max(analyticsNowMs, Date.now())));
-  const socColor = $derived(socBands(soc));
-  // Keep measured history separate from the estimated minimum in the footer.
-  const socSeries = $derived([
-    { name: 'BMS_SOC', color: socColor, label: 'SoC' },
-  ]);
-
-  // ---- Runtime + basis ------------------------------------------------------
-  const basisRaw = $derived(
-    $items.BMS_Runtime_Basis && $items.BMS_Runtime_Basis !== 'NULL' && $items.BMS_Runtime_Basis !== 'UNDEF'
-      ? String($items.BMS_Runtime_Basis).toLowerCase()
-      : ''
-  );
-  const basisLabel = $derived.by(() => {
-    if (basisRaw === 'bms') return 'live';
-    if (basisRaw === 'now') return 'projected';
-    if (basisRaw === 'evening') return 'overnight';
-    return basisRaw || '—';
-  });
-
+  const livePresentation = presentationScope('home-live');
+  const live = $derived($livePresentation.snapshot?.data?.energy);
+  const socColor = $derived(live?.socColor ?? '#6b7280');
+  const basisLabel = $derived(live?.basisLabel ?? '—');
   // ---- PV production --------------------------------------------------------
-  const pvToday = $derived(num($items.MPPT60_EnergyFromPV_Today));
-  const forecastDetail = $derived(parseForecast10Day($items.Forecast_10Day_JSON, { nowMs: analyticsNowMs }));
-  const pvPredictionText = $derived(liveEnergyForecast ? `${liveEnergyForecast.potentialRemainingTodayKwh.toFixed(1)} kWh potential remaining today` : 'PV forecast unavailable');
-  const pvAccuracyBadge = $derived(liveEnergyForecast ? 'Potential estimate · uncalibrated' : 'Potential estimate unavailable');
-
-  // ---- Curtailment ------------------------------------------------------
-  const curtailKwh = $derived(liveEnergyForecast?.curtailment24hKwh ?? null);
-  const curtailPct = $derived(liveEnergyForecast?.curtailmentPct ?? 0);
-  const curtailText = $derived(curtailKwh === null ? 'Unavailable' : `${curtailKwh.toFixed(1)} kWh`);
-
-  // ---- 7-day PV outlook -------------------------------------------------
-  const pvOutlook = $derived.by(() => {
-    if (liveEnergyForecast) return liveEnergyForecast.periods;
-    const days = pvForecastDaysFromToday(forecastDetail, { nowMs: analyticsNowMs })
-      .map((day, index) => ({ label: index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : day.label, pv: day.summary.pvKwh }));
-    if (!days.some(d => d.pv !== null)) return [];
-    const maxPv = Math.max(1, ...days.map((d) => d.pv ?? 0));
-    return days.map((d) => ({ ...d, pct: d.pv === null ? 0 : Math.max(2, (d.pv / maxPv) * 100) }));
-  });
+  const pvTodayLabel = $derived(live?.pvTodayLabel ?? '—');
+  const pvPredictionText = $derived(preparedEnergy?.predictionLabel ?? 'PV forecast unavailable');
+  const pvAccuracyBadge = $derived(preparedEnergy?.accuracyBadge ?? 'Potential estimate unavailable');
+  const curtailPct = $derived(preparedEnergy?.curtailmentPct ?? 0);
+  const curtailText = $derived(preparedEnergy?.curtailmentDisplay ?? 'Unavailable');
+  const pvOutlook = $derived(preparedEnergy?.periods ?? $dailyPresentation.snapshot?.data?.energyOutlook ?? []);
 
   // ---- Battery vitals ------------------------------------------------------
-  const battTemp = $derived(fmt(freshBmsTemperatureF($items.BMS_Aux_Evidence_JSON,
-    Math.max(analyticsNowMs, Date.now())), '°'));
-  const battCycles = $derived(fmt($items.BMS_Charge_Cycles));
-  const battCapacity = $derived(fmt($items.BMS_Capacity_Remaining_Ah, ' Ah', 1));
-  const bmsHealth = $derived(bmsHealthPresentation($items.BMS_Comms_Status, $items.BMS_DevicePresent));
-  onMount(() => {
-    const refresh = setInterval(() => {
-      analyticsNowMs = Date.now();
-    }, ENERGY_ANALYTICS_REFRESH_MS);
-    return () => clearInterval(refresh);
-  });
-  const analytics = $derived(
-    parseEnergyAnalyticsResult($items.Energy_Analytics_JSON, analyticsNowMs)
-  );
+  const battTemp = $derived(live?.temperatureLabel ?? '—');
+  const battCycles = $derived(live?.cyclesLabel ?? '—');
+  const battCapacity = $derived(live?.capacityLabel ?? '—');
+  const bmsHealth = $derived(live?.health ?? { state: 'unknown', label: 'Unknown', detail: 'BMS communication status is unavailable.' });
+  const analyticsPresentation = presentationScope('energy-analytics');
+
 </script>
 
-<div class="energy-grid">
+<div class="energy-grid" data-bundle-id={$analyticsPresentation.snapshot?.provenance?.bundleId ?? undefined}>
   <div class="cell hero-cell">
     <Tile label="Battery history" accent={socColor} padding="0.65rem 0.9rem">
       <div class="hero-body">
-        <div class="hero-chart"><HistoryChart series={socSeries} {socForecast} compact={true} initialHours={24} refreshMs={30 * 60 * 1_000} /></div>
+        <div class="hero-chart"><HistoryChart chartId="energy-battery" initialHours={24} /></div>
         <div class="hero-footer">
-          <span class="hero-soc" style="color: {socColor}">SoC {soc === null ? '—' : Math.round(soc) + '%'}</span>
-          {#if socTarget}
-            <span class="hero-trough" title={`${socForecast.basis}. Lowest upcoming SoC in the next 24-hour forecast. Provisional estimate; dashed line shows the forecast.`}>Predicted low SoC {socTarget[1].toFixed(1)}% · {socTargetLabel} · dashed</span>
-          {:else}
-            <span class="hero-trough">Predicted low SoC unavailable</span>
-          {/if}
+          <span class="hero-soc" style="color: {socColor}">SoC {live?.socLabel ?? '—'}</span>
+          <span class="hero-trough" title={preparedStorage?.lowTitle ?? undefined}>{preparedStorage?.lowLabel ?? 'Predicted low SoC unavailable'}</span>
         </div>
+        {#if SHARED_STATE_ENABLED}<EnergyOutlook presentation={$thermalPresentation.snapshot?.data?.energyOutlook}/>{/if}
+        {#if preparedStorage?.cutoffEstimate}
+          {#if preparedStorage.cutoffEstimate.horizons}
+            <div class="cutoff-estimate">
+              {#if preparedStorage.cutoffEstimate.nominal?.firstCutoffLabel}
+                <p>{preparedStorage.cutoffEstimate.nominal.firstCutoffLabel}</p>
+              {/if}
+              {#if preparedStorage.cutoffEstimate.nominal?.minimumLabel}
+                <p>{preparedStorage.cutoffEstimate.nominal.minimumLabel}</p>
+              {/if}
+              <details bind:open={cutoffDetailsOpen}>
+                <summary>{preparedStorage.cutoffEstimate.title}</summary>
+                <p>{preparedStorage.cutoffEstimate.basis}</p>
+                <ul>
+                  {#each preparedStorage.cutoffEstimate.horizons as horizon (horizon.hours)}
+                    <li>{horizon.label}</li>
+                  {/each}
+                </ul>
+              </details>
+            </div>
+          {:else}
+            <p class="cutoff-estimate">{preparedStorage.cutoffEstimate.title}</p>
+          {/if}
+        {/if}
         <RecommendationPreview group="loads" />
       </div>
     </Tile>
@@ -108,16 +83,15 @@
       <div class="pv-body">
         <div class="pv-top">
           <div class="pv-numbers">
-            <span class="pv-today">{pvToday === null ? '—' : pvToday.toFixed(1)}</span>
+            <span class="pv-today">{pvTodayLabel}</span>
             <span class="pv-unit">kWh today</span>
           </div>
           <div class="pv-sub">{pvPredictionText}</div>
-          <span class="pv-badge" title={liveEnergyForecast ? 'Uncalibrated array potential; battery charging and household demand can limit captured energy.' : 'Waiting for a current PV potential forecast.'}>{pvAccuracyBadge}</span>
+          <span class="pv-badge" title={preparedEnergy ? 'Uncalibrated array potential; battery charging and household demand can limit captured energy.' : 'Waiting for a current PV potential forecast.'}>{pvAccuracyBadge}</span>
         </div>
         <div class="pv-chart">
           <HistoryChart
-            series={[{ name: 'MPPT60_PV_Power', color: colors.solar, label: 'PV Power' }]}
-            compact={true}
+            chartId="energy-solar"
             initialHours={24}
           />
         </div>
@@ -128,7 +102,7 @@
   <div class="cell runtime-cell">
     <Tile label="Runtime" accent={colors.label}>
       <div class="runtime-body">
-        <div class="runtime-value">{runtimeText(num($items.BMS_TimeToDischarge_Smoothed))}</div>
+        <div class="runtime-value">{live?.runtimeLabel ?? '—'}</div>
         <div class="runtime-basis">{basisLabel}</div>
       </div>
     </Tile>
@@ -138,7 +112,7 @@
     <Tile label="Predicted Curtailment · Next 24 Hours" accent={colors.advisory}>
       <div class="curtail-body">
         <div class="curtail-value">{curtailText}</div>
-        <div class="curtail-note">Current-load estimate · uncalibrated</div>
+        <div class="curtail-note">{SHARED_STATE_ENABLED ? "Selected scenario · conditional" : "Current-load estimate · uncalibrated"}</div>
         <div class="curtail-bar-track">
           <div class="curtail-bar-fill" style="width: {curtailPct}%; background: {colors.advisory}"></div>
         </div>
@@ -147,9 +121,9 @@
   </div>
 
   <div class="cell outlook-cell">
-    <Tile label={liveEnergyForecast ? 'PV Potential · Next 24 Hours' : '7-Day PV Outlook'} accent={colors.solar}>
+    <Tile label={preparedEnergy ? 'PV Potential · Next 24 Hours' : '7-Day PV Outlook'} accent={colors.solar}>
       <div class="outlook-layout">
-      <div class="outlook-body" style:grid-template-columns={`repeat(${liveEnergyForecast ? 8 : 7}, minmax(0, 1fr))`}>
+      <div class="outlook-body" style:grid-template-columns={`repeat(${preparedEnergy ? 8 : 7}, minmax(0, 1fr))`}>
         {#if pvOutlook.length === 0}
           <div class="outlook-empty">PV forecast unavailable</div>
         {:else}
@@ -159,12 +133,12 @@
                 <div class="outlook-bar-fill" style="height: {d.pct}%"></div>
               </div>
               <div class="outlook-label">{d.label}</div>
-              <div class="outlook-value">{d.pv === null ? '—' : d.pv.toFixed(1)}</div>
+              <div class="outlook-value">{d.valueLabel}</div>
             </div>
           {/each}
         {/if}
       </div>
-      {#if liveEnergyForecast}<div class="outlook-note">3-hour potential energy · kWh · uncalibrated{liveEnergyForecast.captured24hKwh === null ? ' · capture estimate unavailable' : ` · ${liveEnergyForecast.captured24hKwh.toFixed(1)} kWh modeled capture`}</div>{/if}
+      {#if preparedEnergy}<div class="outlook-note">{preparedEnergy.outlookNote}</div>{/if}
       </div>
     </Tile>
   </div>
@@ -191,13 +165,17 @@
             {bmsHealth.label}
           </div>
         </div>
-        <div class="analytics-slot"><EnergyAnalyticsDetail result={analytics} /></div>
+        <div class="analytics-slot"><EnergyAnalyticsDetail presentation={$analyticsPresentation.snapshot?.data ?? null} /></div>
       </div>
     </Tile>
   </div>
 </div>
 
 <style>
+  .cutoff-estimate { font-size: .68rem; color: #9caec5; margin: .25rem 0 0; }
+  .cutoff-estimate summary { cursor: pointer; }
+  .cutoff-estimate p { margin: .25rem 0; }
+  .cutoff-estimate ul { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding-left: 1rem; }
   .energy-grid {
     height: 100%;
     min-height: 0;

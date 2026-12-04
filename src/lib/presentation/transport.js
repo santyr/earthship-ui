@@ -1,0 +1,187 @@
+// One bounded connection for the active prepared scopes. Separate EventSources
+// per scope exhaust HTTP/1 browser connections and starve chart/control reads.
+// Only framing, ordering, interaction lifetime and transport liveness live here.
+export function createPresentationTransport({ EventSourceClass = globalThis.EventSource, visibility = globalThis.document,
+  fetchImpl = globalThis.fetch, schedule = setTimeout, cancel = clearTimeout } = {}) {
+  const entries = new Map()
+  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar'])
+  const acquisitionScopes = new Set(['controls', 'shade-policy'])
+  const compatibilityScopes = new Set(['shade-policy', 'skylights'])
+  const unsupported = new Set()
+  let compactVersion = 3
+  let disposed = false, channel = null, watchdog = null, retry = null, reconfigureQueued = false
+  let capabilityProbe = null
+  const selectedScopes = () => [...entries.keys()].filter(scope => !unsupported.has(scope)).sort()
+  function stopCapabilityProbe() {
+    const probe = capabilityProbe; capabilityProbe = null
+    if (probe) { cancel(probe.timer); probe.controller.abort() }
+  }
+  function stop(preserveWatchdog = false) {
+    const current = channel; channel = null; current?.source?.close()
+    if (!preserveWatchdog) { cancel(watchdog); watchdog = null }
+    cancel(retry); retry = null
+    stopCapabilityProbe()
+  }
+  function releaseEmpty(entry) {
+    if (entry.listeners.size) return
+    if (entries.get(entry.scope) === entry) entries.delete(entry.scope)
+    entry.value = null
+    if (!entries.size) stop()
+    else reconfigure()
+  }
+  function notify(entry, value) {
+    entry.value = value
+    for (const listener of [...entry.listeners]) { try { listener(value) } catch { entry.listeners.delete(listener) } }
+    releaseEmpty(entry)
+  }
+  function withdraw(connection) {
+    for (const entry of [...entries.values()]) notify(entry, {
+      connection: unsupported.has(entry.scope) ? 'unsupported' : connection,
+      snapshot: null,
+    })
+  }
+  function reconfigure() {
+    if (disposed || visibility?.hidden || reconfigureQueued) return
+    reconfigureQueued = true
+    // Scope mounts/unmounts in one render turn produce one stream replacement.
+    queueMicrotask(() => {
+      reconfigureQueued = false
+      if (disposed || visibility?.hidden || !entries.size || retry !== null || capabilityProbe) return
+      const selected = selectedScopes()
+      if (channel && JSON.stringify(selected) === channel.key) return
+      // Changing selected scopes is not loss of the existing prepared views.
+      // Preserve their identity/order and the current liveness deadline so
+      // modal teardown cannot destroy its focus return target or renew a lease.
+      stop(true); start()
+    })
+  }
+  function start() {
+    if (disposed || visibility?.hidden || !entries.size || channel || retry !== null || capabilityProbe) return
+    const selected = selectedScopes()
+    if (!selected.length) return
+    const ordering = new Map(selected.flatMap(scope => {
+      const snapshot = entries.get(scope).value.snapshot
+      return snapshot ? [[scope, { epoch: snapshot.epoch, revision: snapshot.revision }]] : []
+    }))
+    const current = { source: null, scopes: new Set(selected), ordering, key: JSON.stringify(selected), fail: null }
+    const awaitingReplay = new Set(selected)
+    const compactMode = compactVersion >= 3 && selected.some(scope => acquisitionScopes.has(scope)) ? '3'
+      : compactVersion >= 2 && selected.includes('controls') ? '2'
+        : compactVersion >= 1 && selected.some(scope => compactScopes.has(scope)) ? '1' : ''
+    const compact = Boolean(compactMode)
+    channel = current
+    function failed() {
+      if (channel !== current) return
+      // A tab with newer assets can reconnect after a server rollback.
+      if (compact && awaitingReplay.size === selected.length) compactVersion = Number(compactMode) - 1
+      const candidates = awaitingReplay.size === selected.length ? selected.filter(scope => compatibilityScopes.has(scope)) : []
+      stop(); withdraw('unavailable')
+      const later = () => {
+        if (!disposed && !visibility?.hidden && entries.size) retry = schedule(() => { retry = null; start() }, 5000)
+      }
+      if (candidates.length) {
+        probeScopes(candidates, later)
+      } else later()
+    }
+    current.fail = failed
+    function alive() { cancel(watchdog); watchdog = schedule(() => channel?.fail(), 45000) }
+    const url = selected.length === 1 ? `/api/presentation/v1/${selected[0]}/events${compact ? '?compact=' + compactMode : ''}`
+      : '/api/presentation/v1/events?' + new URLSearchParams({ scopes: selected.join(','), ...(compact ? { compact: compactMode } : {}) })
+    try { current.source = new EventSourceClass(url) } catch { failed(); return }
+    current.source.addEventListener('heartbeat', () => { if (channel === current && !awaitingReplay.size) alive() })
+    if (compact) current.source.addEventListener('presentation-lease', event => {
+      if (channel !== current) return
+      try {
+        if (typeof event.data !== 'string' || event.data.length > (compactMode === '3' ? 2048 : 1024)) throw Error('Oversized presentation lease')
+        const { schema, scope, epoch, revision, publishedAt, validUntil, provenance } = JSON.parse(event.data)
+        const entry = entries.get(scope)
+        const previous = entry?.value.snapshot
+        const published = Date.parse(publishedAt), deadline = Date.parse(validUntil)
+        const acquisition = compactMode === '3' && acquisitionScopes.has(scope)
+        const validProvenance = acquisition ? provenance && typeof provenance === 'object' && !Array.isArray(provenance) : provenance === undefined
+        if (schema !== 'earthship-presentation/v1' || !current.scopes.has(scope) || !(compactScopes.has(scope) || acquisition) || awaitingReplay.has(scope)
+          || !validProvenance
+          || previous?.status !== 'available' || previous.epoch !== epoch || !Number.isSafeInteger(revision) || revision !== previous.revision + 1
+          || !Number.isFinite(published) || !Number.isFinite(deadline) || deadline <= published) throw Error('Invalid presentation lease')
+        current.ordering.set(scope, { epoch, revision })
+        entry.value = { connection: 'connected', snapshot: { ...previous, revision, publishedAt, validUntil, ...(acquisition ? { provenance } : {}) } }
+        if (!awaitingReplay.size) alive()
+      } catch { failed() }
+    })
+    current.source.addEventListener('presentation', event => {
+      if (channel !== current) return
+      try {
+        if (typeof event.data !== 'string' || event.data.length > 131072) throw Error('Oversized presentation')
+        const snapshot = JSON.parse(event.data)
+        if (snapshot.schema !== 'earthship-presentation/v1' || !current.scopes.has(snapshot.scope) || typeof snapshot.epoch !== 'string'
+          || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 1 || !['available', 'stale', 'unavailable'].includes(snapshot.status)) throw Error('Invalid presentation')
+        const previous = current.ordering.get(snapshot.scope)
+        const sameEpoch = previous?.epoch === snapshot.epoch
+        if (sameEpoch && snapshot.revision < previous.revision) return
+        // A replacement stream owes one current snapshot for every requested
+        // scope. Traffic for another tile cannot confirm a carried forecast.
+        awaitingReplay.delete(snapshot.scope)
+        if (!awaitingReplay.size) alive()
+        if (sameEpoch && snapshot.revision === previous.revision) return
+        current.ordering.set(snapshot.scope, { epoch: snapshot.epoch, revision: snapshot.revision })
+        const entry = entries.get(snapshot.scope)
+        if (entry) notify(entry, { connection: 'connected', snapshot })
+      } catch { failed() }
+    })
+    current.source.addEventListener('error', failed)
+    if (watchdog === null) alive()
+  }
+  function probeScopes(candidates, done) {
+    const controller = new AbortController()
+    const probe = { controller, timer: schedule(() => controller.abort(), 3000) }
+    capabilityProbe = probe
+    // A failed stream alone cannot distinguish rollback from a network outage.
+    // A definite 404 selects compatibility for this document.
+    Promise.allSettled(candidates.map(async scope => {
+      const response = await fetchImpl('/api/presentation/v1/' + scope, {
+        method: 'HEAD', cache: 'no-store', signal: controller.signal,
+      })
+      if (capabilityProbe !== probe || response.status !== 404) return
+      unsupported.add(scope)
+      const entry = entries.get(scope)
+      if (entry) notify(entry, { connection: 'unsupported', snapshot: null })
+    })).finally(() => {
+      if (capabilityProbe !== probe) return
+      stopCapabilityProbe()
+      done()
+    })
+  }
+  function changed() {
+    if (visibility?.hidden) { stop(); withdraw('hidden') }
+    else if (!channel) { withdraw('connecting'); start() }
+  }
+  visibility?.addEventListener('visibilitychange', changed)
+  return {
+    scope(scope) {
+      if (typeof scope !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(scope)) throw Error('Invalid presentation scope')
+      return { subscribe(listener) {
+        if (disposed) throw Error('Presentation transport closed')
+        if (typeof listener !== 'function') throw Error('Invalid presentation subscription')
+        let entry = entries.get(scope), added = false
+        if (!entry) {
+          if (entries.size >= 32) throw Error('Presentation scope limit')
+          const connection = unsupported.has(scope) ? 'unsupported' : visibility?.hidden ? 'hidden' : 'connecting'
+          entry = { scope, listeners: new Set(), value: { connection, snapshot: null } }
+          entries.set(scope, entry); added = true
+        }
+        if (entry.listeners.has(listener) || entry.listeners.size >= 64) throw Error('Invalid presentation subscription')
+        try { listener(entry.value) } catch (error) { releaseEmpty(entry); throw error }
+        entry.listeners.add(listener)
+        if (added) reconfigure()
+        let removed = false
+        return () => { if (removed) return; removed = true; entry.listeners.delete(listener); releaseEmpty(entry) }
+      } }
+    },
+    close() {
+      disposed = true; visibility?.removeEventListener('visibilitychange', changed); stop()
+      for (const entry of entries.values()) { entry.listeners.clear(); entry.value = null }
+      entries.clear()
+    },
+    get statistics() { return { scopes: entries.size, sourceActive: channel !== null, timers: Number(watchdog !== null) + Number(retry !== null) + Number(capabilityProbe !== null), closed: disposed } },
+  }
+}

@@ -1,7 +1,5 @@
 const PROVIDER_THINGS = Object.freeze({
-  living1: 'tplinksmarthome:kl125:E7FA31',
-  living2: 'tplinksmarthome:kl125:E62B6D',
-  living3: 'tplinksmarthome:kl125:E7CAD9',
+  skylights: 'nanoleaf:controller:0AD943B5EF9A',
   dishwasher: 'tplinksmarthome:hs103:a34b4957dc',
   shureflo: 'tplinksmarthome:hs103:08482dd378',
   goat: 'tplinksmarthome:ep40:3cb500a208',
@@ -31,9 +29,7 @@ const ownedBinary = (label, stateItem, device, extra = {}) => ({
 });
 
 export const CONTROL_CATALOG = Object.freeze({
-  living1: directBinary('Living Room 1', 'living_room_1_Switch', { providerThingUid: PROVIDER_THINGS.living1 }),
-  living2: directBinary('Living Room 2', 'living_room_2_Switch', { providerThingUid: PROVIDER_THINGS.living2 }),
-  living3: directBinary('Living Room 3', 'LED_living_room_1_Switch', { providerThingUid: PROVIDER_THINGS.living3 }),
+  skylights: directBinary('Skylights (all 3)', 'LivingRoom_Skylights_Switch', { providerThingUid: PROVIDER_THINGS.skylights }),
   circadian: {
     label: 'Circadian',
     kind: 'binary-policy',
@@ -56,6 +52,14 @@ export const CONTROL_CATALOG = Object.freeze({
     // openhab/rules/night-load-owner.js is the enforcing counterpart).
     overrideIndependent: true,
   }),
+  feederOverride: {
+    label: 'Feeder Override',
+    kind: 'binary-policy',
+    stateItem: 'FeederOverride',
+    commandItem: 'FeederOverride',
+    ticketOnly: true,
+    stateDetails: { ON: 'Blocks automatic feeding' },
+  },
   feedOnce: {
     label: 'Feed once',
     kind: 'action',
@@ -102,6 +106,13 @@ export function commandTargetFor(control) {
 
 export const DIRECT_COMMAND_ITEMS = Object.freeze(
   Object.values(CONTROL_CATALOG)
+    .map(commandTargetFor)
+    .filter(Boolean),
+);
+
+export const TICKET_ONLY_COMMAND_ITEMS = Object.freeze(
+  Object.values(CONTROL_CATALOG)
+    .filter(control => control.ticketOnly)
     .map(commandTargetFor)
     .filter(Boolean),
 );

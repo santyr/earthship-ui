@@ -1,0 +1,99 @@
+// One bounded acquisition and projection for every client. Historical weather
+// is display-only and never participates in the current companion projections.
+export function createForecastProducer({ reader, snapshots, projectPresentation, additionalScopes = [], companionViews = {}, lastWeather = null, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
+  if (!Array.isArray(additionalScopes) || additionalScopes.length > 24 || new Set(additionalScopes).size !== additionalScopes.length || additionalScopes.some(scope => scope !== 'shared-weather' && !/^forecast-(detail|verification)-[0-9]$/.test(scope))) throw Error('Invalid forecast detail scopes')
+  const companions = Object.entries(companionViews)
+  if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
+  const weatherScopes = ['forecast-daily', 'forecast-hourly', ...additionalScopes]
+  const scopes = [...weatherScopes, ...companions.map(([scope]) => scope)]
+  const expiredFallback = lastWeather
+    ? scope => weatherScopes.includes(scope) ? lastWeather.read(scope) : null
+    : undefined
+  let running = false, startup = null, pending = null, poll = null, stopExpiryRefresh = null, latest = null, generations = {}
+  const later = (fn, delay) => { const timer = schedule(fn, delay); timer?.unref?.(); return timer }
+  function change(name, value, reason) {
+    return { name, value, reason, generation: generations[name] }
+  }
+  function withdraw(reason) {
+    latest = null
+    snapshots.publishBatch(scopes.map(scope => change(scope, lastWeather?.read(scope) ?? null, reason)))
+  }
+  function project(retryOnExpiry = true) {
+    if (!running || !latest) return
+    const at = now(), lease = latest.acquiredAt + 30000
+    if (at >= lease) { withdraw('source-expired'); return }
+    function prepared(result) {
+      if (!result) return null
+      const deadline = Math.min(lease, Date.parse(result.validUntil), result.nextEvaluationAt ?? Infinity)
+      return { data: result.data, provenance: result.provenance,
+        validUntil: Number.isFinite(deadline) ? new Date(deadline).toISOString() : null }
+    }
+    let pendingViews, daily
+    try {
+      const result = projectPresentation(latest.state, { nowMs: at })
+      daily = prepared(result)
+      const data = result ? { 'forecast-daily': result.data, 'forecast-hourly': result.hourlyData, ...result.scopes } : {}
+      pendingViews = weatherScopes.map(scope => data[scope] == null
+        ? change(scope, null, result ? 'source-unavailable' : 'source-expired')
+        : change(scope, { ...daily, data: data[scope] }))
+    } catch {
+      daily = null
+      pendingViews = weatherScopes.map(scope => change(scope, null, 'invalid-presentation'))
+    }
+    const hasWeather = daily?.data?.days?.length > 0 && Date.parse(daily.validUntil) > at
+    if (lastWeather) pendingViews = pendingViews.map(view => {
+      if (hasWeather && (view.name !== 'shared-weather' || view.value)) return view
+      const value = lastWeather.read(view.name)
+      const reason = Date.parse(value?.provenance.sourceValidUntil) <= at ? 'source-expired' : view.reason
+      return value ? { ...view, value, reason } : view
+    })
+    const dailySnapshot = daily?.data != null && Date.parse(daily.validUntil) > at ? { ...daily, status: 'available' } : null
+    for (const [scope, prepareView] of companions) {
+      try {
+        const value = prepared(prepareView(latest.state, { nowMs: at, dailySnapshot }))
+        pendingViews.push(change(scope, value, 'source-unavailable'))
+      } catch {
+        pendingViews.push(change(scope, null, 'invalid-presentation'))
+      }
+    }
+    // A clock boundary can pass while preparing or serializing the group.
+    // Re-evaluate once from the same acquisition at the current server clock.
+    if (snapshots.publishBatch(pendingViews, { retryOnExpiry, expiredFallback }) === null) return project(false)
+    if (hasWeather) lastWeather?.remember(pendingViews.filter(({ value }) => Date.parse(value?.validUntil) > now()))
+  }
+  function refresh() {
+    if (!running) return Promise.resolve()
+    if (pending) return pending
+    cancel(poll); poll = null
+    generations = Object.fromEntries(scopes.map(scope => [scope, snapshots.begin(scope)]))
+    pending = Promise.resolve().then(async () => {
+      try {
+        const acquiredAt = now(), state = await reader.read()
+        if (!running) return
+        latest = { state, acquiredAt }; project()
+      } catch {
+        if (running) withdraw('source-unavailable')
+      } finally {
+        pending = null
+        if (running) poll = later(() => { poll = null; void refresh() }, 15000)
+      }
+    })
+    return pending
+  }
+  return {
+    start() {
+      if (running) return startup ?? pending ?? Promise.resolve()
+      stopExpiryRefresh = snapshots.refreshOnExpiry(scopes, project)
+      running = true
+      if (!lastWeather) return refresh()
+      startup = lastWeather.load().then(() => {
+        if (!running) return
+        if (lastWeather.read('forecast-daily')) withdraw('source-unavailable')
+        return refresh()
+      }).finally(() => { startup = null })
+      return startup
+    },
+    refresh,
+    close() { running = false; stopExpiryRefresh?.(); stopExpiryRefresh = null; cancel(poll); poll = null; latest = null },
+  }
+}

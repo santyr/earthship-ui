@@ -1,22 +1,12 @@
 <script>
   import { onDestroy, onMount } from 'svelte';
   import Tile from './Tile.svelte';
-  import {
-    advanceGoatFeederTracker,
-    createGoatFeederTracker,
-    formatGoatFeedings,
-  } from './homeCardState.js';
-
-  let { feedings, motorState, feedbackMs = 1800 } = $props();
-
+  let { presentation = null } = $props();
   let active = $state(false);
-  let tracker = createGoatFeederTracker();
-  let feedbackTimer;
+  let initialized = false, previousCue = null, mounted = true;
   let audioContext;
   let audioArmed = false;
-
-  const feedingText = $derived(formatGoatFeedings(feedings));
-
+  const feedingText = $derived(presentation?.feedingText ?? 'Feedings unavailable');
   function removeAudioArmListeners() {
     if (typeof window === 'undefined') return;
     window.removeEventListener('pointerdown', armAudio);
@@ -38,7 +28,8 @@
     }
   }
 
-  function scheduleChime() {
+  function scheduleChime(context = audioContext) {
+    if (!mounted || !context || context !== audioContext || context.state === 'closed') return;
     const now = audioContext.currentTime;
     const oscillator = audioContext.createOscillator();
     const gain = audioContext.createGain();
@@ -57,7 +48,8 @@
     if (!audioArmed || !audioContext) return;
     try {
       if (audioContext.state === 'suspended' && audioContext.resume) {
-        Promise.resolve(audioContext.resume()).then(scheduleChime).catch(() => {});
+        const context = audioContext;
+        Promise.resolve(context.resume()).then(() => scheduleChime(context)).catch(() => {});
         return;
       }
       scheduleChime();
@@ -66,19 +58,13 @@
     }
   }
 
-  function activateFeedback() {
-    active = true;
-    clearTimeout(feedbackTimer);
-    feedbackTimer = setTimeout(() => {
-      active = false;
-    }, feedbackMs);
-    playChime();
-  }
-
+  // Cue identity is prepared by the server. This only starts presentation
+  // effects once per cue, and suppresses replay on first display/reconnection.
   $effect(() => {
-    const result = advanceGoatFeederTracker(tracker, motorState);
-    tracker = result.tracker;
-    if (result.activated) activateFeedback();
+    if (!presentation) { initialized = false; previousCue = null; active = false; return; }
+    const cue = presentation.activationCue;
+    if (!initialized) { initialized = true; previousCue = cue; active = false; return; }
+    if (cue !== previousCue) { previousCue = cue; active = Boolean(cue); if (cue) playChime(); }
   });
 
   onMount(() => {
@@ -87,10 +73,11 @@
   });
 
   onDestroy(() => {
-    clearTimeout(feedbackTimer);
+    mounted = false;
     removeAudioArmListeners();
     try {
-      const close = audioContext?.close?.();
+      const context = audioContext; audioContext = null;
+      const close = context?.close?.();
       close?.catch?.(() => {});
     } catch {
       // Teardown remains safe when a browser rejects closing the context.
@@ -100,7 +87,7 @@
 
 <Tile
   label="Goat Feedings"
-  accessibleLabel={`Goat feedings: ${feedingText}`}
+  accessibleLabel={presentation?.accessibleLabel ?? 'Goat feedings: Feedings unavailable'}
   accent="#8b5cf6"
   hideLabel
   fill

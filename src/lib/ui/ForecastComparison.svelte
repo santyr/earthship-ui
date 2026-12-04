@@ -1,26 +1,20 @@
 <script>
   import { onDestroy, tick } from 'svelte';
-  import { parseProviderForecast } from '../weather/providerForecast.js';
-  let { statusRaw, comparisonRaw, localRaw, nowMs = Date.now(), connected = true } = $props();
+  let { presentation = null } = $props();
+  const forecast = $derived(presentation ?? { status: 'unavailable', reason: 'Forecast comparison unavailable', entryLabel: 'Local correction · unavailable', rows: [] });
   let open = $state(false);
   let closeEl = $state();
   let panelEl = $state();
   let opener;
-  const forecast = $derived(parseProviderForecast(comparisonRaw, statusRaw, localRaw, { nowMs, connected }));
   function close() { open = false; if (opener?.isConnected) opener.focus(); }
   async function show(event) { opener = event.currentTarget; open = true; await tick(); closeEl?.focus(); }
   function keydown(event) {
     if (event.key === 'Escape') { event.preventDefault(); close(); }
     if (event.key === 'Tab') { event.preventDefault(); closeEl?.focus(); }
   }
-  function time(at) {
-    if (!Number.isFinite(at)) return 'Unavailable';
-    return new Intl.DateTimeFormat(undefined, { timeZone: forecast.source?.timezone || 'America/Denver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at);
-  }
-  const temperature = (value) => value === null ? '—' : `${value.toFixed(1)}°F`;
   onDestroy(() => { if (open && opener?.isConnected) opener.focus(); });
 </script>
-<button class="comparison-entry" onclick={show}>Local correction · {forecast.status === 'ready' ? 'shadow' : forecast.status}</button>
+<button class="comparison-entry" onclick={show}>{forecast.entryLabel}</button>
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -30,18 +24,16 @@
       {#if forecast.status !== 'ready'}
         <p role="status">{forecast.reason}</p>
       {/if}
-      {#if forecast.source}
-        <dl><div><dt>Source run</dt><dd>{time(forecast.source.initializedAtMs)} · {forecast.sourceAgeHours.toFixed(1)} hours old</dd></div>
-          <div><dt>Decision</dt><dd>{time(forecast.decisionAtMs)}</dd></div></dl>
+      {#if forecast.sourceLabel}
+        <dl><div><dt>Source run</dt><dd>{forecast.sourceLabel}</dd></div>
+          <div><dt>Decision</dt><dd>{forecast.decisionLabel}</dd></div></dl>
       {/if}
-      {#if forecast.model?.status === 'SHADOW_ONLY'}
-        <p>{forecast.model.sampleCount} training {forecast.model.sampleCount === 1 ? 'pair' : 'pairs'} across {forecast.model.targetDates} observed {forecast.model.targetDates === 1 ? 'date' : 'dates'}.</p>
-      {:else}<p>No trained local candidate available.</p>{/if}
+      <p>{forecast.modelLabel}</p>
       <p class="validation">Validation unavailable; candidate not qualified.</p>
       {#if forecast.status === 'ready'}
-        <p>Forecast horizon: {forecast.horizonHours.toFixed(1)} hours. Showing the first {Math.min(24, forecast.hours.length)} hours.</p>
+        <p>{forecast.horizonLabel}</p>
         <div class="table-wrap"><table><thead><tr><th>Local time</th><th>Raw WeatherNext</th><th>Local candidate</th></tr></thead>
-          <tbody>{#each forecast.hours.slice(0,24) as hour (hour.at)}<tr><th>{time(hour.atMs)}</th><td>{temperature(hour.rawF)}</td><td>{temperature(hour.localF)}</td></tr>{/each}</tbody>
+          <tbody>{#each forecast.rows as hour (hour.at)}<tr><th>{hour.timeLabel}</th><td>{hour.rawLabel}</td><td>{hour.localLabel}</td></tr>{/each}</tbody>
         </table></div>
       {/if}
     </div>

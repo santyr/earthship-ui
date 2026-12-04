@@ -61,3 +61,18 @@ export function currentShadeObservation(slot, states, connection, nowMs = Date.n
     observedAtMs: report.report_received_at * 1000, observationId: observation.id,
     adapterSession: report.adapter_session_id, sourceGeneration: report.source_generation };
 }
+
+// Server scheduling shares the exact inclusive freshness boundaries above.
+// This returns source deadlines only; it never renews or qualifies a report.
+export function nextShadeObservationEvaluation(slot, states, nowMs) {
+  let next = Infinity;
+  for (const [item, field, maximum] of [[slot.serviceStateItem, 'emitted_at', SHADE_HEALTH_MAX_AGE_MS],
+    [slot.bridgeStateItem, 'emitted_at', SHADE_HEALTH_MAX_AGE_MS], [slot.stateItem, 'report_received_at', MAX_REPORT_AGE_MS]]) {
+    const at = object(states?.[item])?.[field];
+    if (!timestamp(at)) continue;
+    for (const candidate of [at * 1000 - 5000, at * 1000 + maximum + 1]) {
+      if (candidate > nowMs) next = Math.min(next, candidate);
+    }
+  }
+  return Number.isFinite(next) ? next : null;
+}
