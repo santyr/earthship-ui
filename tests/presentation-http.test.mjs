@@ -499,3 +499,45 @@ test('negotiated header renewal carries provenance and retains a full display up
     snapshots.close()
   }
 })
+
+test('mode 5 sends changed prepared control rows with their source envelope and reconnects in full', () => {
+  const scope = 'controls', snapshots = createPresentationSnapshots()
+  const http = createPresentationHttp({ snapshots, scopes: [scope] })
+  const open = mode => {
+    const response = new Response()
+    http.middleware({ method: 'GET', url: '/api/presentation/v1/controls/events?compact=' + mode }, response)
+    return response
+  }
+  const last = response => {
+    const [, type, data] = response.chunks.at(-1).split('\n')
+    return { type, snapshot: JSON.parse(data.slice(6)) }
+  }
+  try {
+    const phases = { idle: { label: 'Idle', tone: 'muted' } }
+    const initial = { ...value, data: { schema: 'controls', controls: [
+      { id: 'loadA', label: 'First load', phases, preparedDetail: 'a'.repeat(600) },
+      { id: 'loadB', label: 'Second load', phases, preparedDetail: 'b'.repeat(600) },
+    ] } }
+    snapshots.publish(scope, initial)
+    const current = open(5), rollback = open(4)
+    assert.equal(last(current).type, 'event: presentation')
+    const changed = { ...initial.data.controls[1], label: 'Second load ready' }
+    snapshots.publish(scope, { ...initial, data: { ...initial.data, controls: [initial.data.controls[0], changed] },
+      provenance: { acquisition: { loadA: 37, loadB: 41 } } })
+    const next = last(current), original = last(rollback)
+    assert.equal(next.type, 'event: presentation-control-patch')
+    assert.equal(original.type, 'event: presentation')
+    assert.deepEqual(next.snapshot.controls, [original.snapshot.data.controls[1]])
+    assert.deepEqual(next.snapshot.provenance, original.snapshot.provenance)
+    assert.equal(next.snapshot.validUntil, original.snapshot.validUntil)
+    assert(Buffer.byteLength(current.chunks.at(-1)) < Buffer.byteLength(rollback.chunks.at(-1)))
+    const reconnect = open(5)
+    assert.deepEqual(last(reconnect), original)
+    const reordered = { ...initial, data: { ...initial.data, controls: [changed, initial.data.controls[0]] } }
+    snapshots.publish(scope, reordered)
+    assert.equal(last(current).type, 'event: presentation')
+    snapshots.unavailable(scope, 'source-expired')
+    assert.equal(last(current).type, 'event: presentation')
+    assert.equal(last(current).snapshot.status, 'unavailable')
+  } finally { http.close(); snapshots.close() }
+})

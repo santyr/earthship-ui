@@ -10,7 +10,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header'])
   const headerScopes = new Set(['connection-status', 'telemetry-alerts'])
   const unsupported = new Set()
-  let compactVersion = 4, replayBatchSupported = true
+  let compactVersion = 5, replayBatchSupported = true
   let disposed = false, channel = null, watchdog = null, retry = null, reconfigureQueued = false
   let capabilityProbe = null
   const selectedScopes = () => [...entries.keys()].filter(scope => !unsupported.has(scope)).sort()
@@ -67,7 +67,8 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
     }))
     const current = { source: null, scopes: new Set(selected), ordering, key: JSON.stringify(selected), fail: null }
     const awaitingReplay = new Set(selected)
-    const compactMode = compactVersion >= 4 && selected.some(scope => headerScopes.has(scope)) ? '4'
+    const compactMode = compactVersion >= 5 && selected.includes('controls') ? '5'
+      : compactVersion >= 4 && selected.some(scope => headerScopes.has(scope)) ? '4'
       : compactVersion >= 3 && selected.some(scope => acquisitionScopes.has(scope)) ? '3'
       : compactVersion >= 2 && selected.includes('controls') ? '2'
         : compactVersion >= 1 && selected.some(scope => compactScopes.has(scope)) ? '1' : ''
@@ -76,8 +77,8 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
     channel = current
     function failed() {
       if (channel !== current) return
-      if (compactMode === '4' && awaitingReplay.size === selected.length) {
-        compactVersion = 3
+      if (Number(compactMode) >= 4 && awaitingReplay.size === selected.length) {
+        compactVersion = Number(compactMode) - 1
         stop()
         start()
         return
@@ -114,7 +115,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
         const previous = entry?.value.snapshot
         const published = Date.parse(publishedAt), deadline = Date.parse(validUntil)
         const acquisition = Number(compactMode) >= 3 && acquisitionScopes.has(scope)
-          || compactMode === '4' && headerScopes.has(scope)
+          || Number(compactMode) >= 4 && headerScopes.has(scope)
         const validProvenance = acquisition ? provenance && typeof provenance === 'object' && !Array.isArray(provenance) : provenance === undefined
         if (schema !== 'earthship-presentation/v1' || !current.scopes.has(scope) || !(compactScopes.has(scope) || acquisition) || awaitingReplay.has(scope)
           || !validProvenance
@@ -148,6 +149,30 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
         if (typeof event.data !== 'string' || event.data.length > 131072) throw Error('Oversized presentation')
         const snapshot = JSON.parse(event.data)
         if (!validSnapshot(snapshot)) throw Error('Invalid presentation')
+        if (acceptSnapshot(snapshot) && channel === current && !awaitingReplay.size) alive()
+      } catch { failed() }
+    })
+    if (compactMode === '5') current.source.addEventListener('presentation-control-patch', event => {
+      if (channel !== current) return
+      try {
+        if (typeof event.data !== 'string' || event.data.length > 16384) throw Error('Oversized control patch')
+        const { schema, scope, epoch, revision, publishedAt, validUntil, provenance, controls } = JSON.parse(event.data)
+        const previous = entries.get(scope)?.value.snapshot
+        const rows = previous?.data?.controls
+        const published = Date.parse(publishedAt), deadline = Date.parse(validUntil)
+        if (schema !== 'earthship-presentation/v1' || scope !== 'controls' || !current.scopes.has(scope) || awaitingReplay.has(scope)
+          || previous?.status !== 'available' || previous.epoch !== epoch || !Number.isSafeInteger(revision) || revision !== previous.revision + 1
+          || !Number.isFinite(published) || !Number.isFinite(deadline) || deadline <= published
+          || !provenance || typeof provenance !== 'object' || Array.isArray(provenance)
+          || !Array.isArray(rows) || !Array.isArray(controls) || !controls.length || controls.length >= rows.length || rows.length > 16) {
+          throw Error('Invalid control patch')
+        }
+        const changes = new Map(controls.map(row => [row?.id, row]))
+        if (changes.size !== controls.length || controls.some(row => typeof row?.id !== 'string' || !rows.some(prior => prior.id === row.id))) {
+          throw Error('Unknown control patch row')
+        }
+        const snapshot = { ...previous, revision, publishedAt, validUntil, provenance,
+          data: { ...previous.data, controls: rows.map(row => changes.get(row.id) ?? row) } }
         if (acceptSnapshot(snapshot) && channel === current && !awaitingReplay.size) alive()
       } catch { failed() }
     })

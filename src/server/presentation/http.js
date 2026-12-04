@@ -38,7 +38,9 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
       const renewal = JSON.stringify({ schema, scope: name, epoch, revision, publishedAt, validUntil, ...(carriesProvenance ? { provenance } : {}) })
       if (Buffer.byteLength(renewal) <= (carriesProvenance ? 2048 : 1024)) lease = renewal
     }
-    const frame = { wire, content, epoch, revision, lease }
+    const previousControlWire = scope === 'controls' && previous?.epoch === epoch && previous.revision + 1 === revision
+      ? previous.wire : null
+    const frame = { wire, content, epoch, revision, lease, previousControlWire }
     compactWires.set(scope, frame)
     return frame
   }
@@ -72,6 +74,29 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     sharedWire.set(scope, { wire, output })
     return output
   }
+  function controlPatch(frame) {
+    if (frame.patch !== undefined) return frame.patch
+    frame.patch = null
+    if (!frame.previousControlWire) return null
+    const before = JSON.parse(publicWire('controls', frame.previousControlWire, true))
+    frame.previousControlWire = null
+    const current = publicWire('controls', frame.wire, true)
+    const { schema, scope, epoch, revision, publishedAt, validUntil, status, reason, data, provenance } = JSON.parse(current)
+    if (before.status !== 'available' || status !== 'available' || reason !== before.reason || !before.data || !data) return null
+    const { controls: previousRows, ...previousData } = before.data
+    const { controls: rows, ...currentData } = data
+    if (!Array.isArray(rows) || !Array.isArray(previousRows) || rows.length !== previousRows.length
+      || rows.length > 16 || JSON.stringify(previousData) !== JSON.stringify(currentData)
+      || provenance === null || typeof provenance !== 'object' || Array.isArray(provenance)
+      || new Set(rows.map(row => row?.id)).size !== rows.length
+      || rows.some((row, index) => typeof row?.id !== 'string' || row.id !== previousRows[index]?.id)) return null
+    const changed = rows.filter((row, index) => JSON.stringify(row) !== JSON.stringify(previousRows[index]))
+    if (!changed.length || changed.length === rows.length) return null
+    const patch = JSON.stringify({ schema, scope, epoch, revision, publishedAt, validUntil, provenance, controls: changed })
+    const bytes = Buffer.byteLength(patch)
+    if (bytes <= 16384 && bytes + '-control-patch'.length < Buffer.byteLength(current)) frame.patch = patch
+    return frame.patch
+  }
   let heartbeat = null, closed = false
   function maintainHeartbeat() {
     if (!streams.size) { clearInterval(heartbeat); heartbeat = null; return }
@@ -87,13 +112,14 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     if (!multiplex && (!match || !allowed.has(match[1]))) { res.statusCode = 404; res.end(); return }
     if (req.method !== 'GET') { res.statusCode = 405; res.setHeader('Allow', 'GET'); res.end(); return }
     if (closed) { res.statusCode = 503; res.end(); return }
-    let selected, compact = false, compactControls = false, compactAcquisition = false, compactHeader = false, batch = false
+    let selected, compact = false, compactControls = false, compactAcquisition = false, compactHeader = false, compactRows = false, batch = false
     if (multiplex) {
       try {
         if (req.url.length > 4096) throw Error('Scope request bound')
         const query = new URL(req.url, 'http://household.invalid').searchParams
         selected = query.get('scopes')?.split(',')
-        compactHeader = query.get('compact') === '4'
+        compactRows = query.get('compact') === '5'
+        compactHeader = compactRows || query.get('compact') === '4'
         compactAcquisition = compactHeader || query.get('compact') === '3'
         compactControls = compactAcquisition || query.get('compact') === '2'
         compact = compactControls || query.get('compact') === '1'
@@ -103,7 +129,8 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
       } catch { res.statusCode = 400; res.end(); return }
     } else {
       selected = [match[1]]
-      compactHeader = Boolean(match[2] && req.url.endsWith('/events?compact=4'))
+      compactRows = Boolean(match[2] && req.url.endsWith('/events?compact=5'))
+      compactHeader = compactRows || Boolean(match[2] && req.url.endsWith('/events?compact=4'))
       compactAcquisition = compactHeader || match[2] && req.url.endsWith('/events?compact=3')
       compactControls = compactAcquisition || match[2] && req.url.endsWith('/events?compact=2')
       compact = compactControls || match[2] && req.url.endsWith('/events?compact=1')
@@ -155,10 +182,15 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
           const useCompact = compact && (compactScopes.has(scope) || compactAcquisition && acquisitionFields.has(scope) || useHeader)
           const envelope = compactScopes.has(scope) || acquisitionFields.has(scope) || useHeader ? compactFrame(scope, wire) : JSON.parse(wire)
           const id = multiplex ? `${envelope.epoch}:${scope}:${envelope.revision}` : `${envelope.epoch}:${envelope.revision}`
-          const lease = useCompact && sent?.epoch === envelope.epoch && sent.revision + 1 === envelope.revision && envelope.lease
+          const continuous = useCompact && sent?.epoch === envelope.epoch && sent.revision + 1 === envelope.revision
+          const lease = continuous && envelope.lease
+          const patch = continuous && !lease && scope === 'controls' && compactRows && controlPatch(envelope)
           if (lease) {
             if (initial) flushInitial(false)
             stream.send(`id: ${id}\nevent: presentation-lease\ndata: ${lease}\n\n`)
+          } else if (patch) {
+            if (initial) flushInitial(false)
+            stream.send(`id: ${id}\nevent: presentation-control-patch\ndata: ${patch}\n\n`)
           } else {
             const output = publicWire(scope, wire, compactControls)
             if (initial) {

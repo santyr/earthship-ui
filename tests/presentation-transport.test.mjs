@@ -70,7 +70,7 @@ test('Controls renewal keeps new provenance without a display publication and fa
   const stop = transport.scope(scope).subscribe(value => values.push(value))
   await Promise.resolve()
   const initialSource = Source.instances.at(-1)
-  assert.match(initialSource.url, /compact=3$/)
+  assert.match(initialSource.url, /compact=5$/)
   const first = { ...snapshot(1), scope, provenance: { acquisition: { Switch: 1 } } }
   initialSource.send('presentation', first)
   const count = values.length
@@ -86,6 +86,9 @@ test('Controls renewal keeps new provenance without a display publication and fa
   assert.equal(values.at(-1).snapshot.status, 'unavailable')
   initialSource.dispatchEvent(new Event('error'))
   ;[...timers.values()].at(-1)()
+  const retryWithPatch = Source.instances.at(-1)
+  assert.match(retryWithPatch.url, /compact=5$/)
+  retryWithPatch.dispatchEvent(new Event('error'))
   const retry = Source.instances.at(-1)
   assert.match(retry.url, /compact=3$/)
   retry.dispatchEvent(new Event('error'))
@@ -150,8 +153,11 @@ test('rolling back one scope keeps supported controls on the shared stream', asy
   }))
   await Promise.resolve()
   const source = Source.instances.at(-1)
-  assert.equal(source.url, '/api/presentation/v1/events?scopes=controls%2Cshade-policy%2Cskylights&compact=3&batch=1')
+  assert.equal(source.url, '/api/presentation/v1/events?scopes=controls%2Cshade-policy%2Cskylights&compact=5&batch=1')
   source.dispatchEvent(new Event('error'))
+  const oldBatch = Source.instances.at(-1)
+  assert.match(oldBatch.url, /compact=3&batch=1$/)
+  oldBatch.dispatchEvent(new Event('error'))
   const unbatched = Source.instances.at(-1)
   assert.equal(unbatched.url, '/api/presentation/v1/events?scopes=controls%2Cshade-policy%2Cskylights&compact=3')
   unbatched.dispatchEvent(new Event('error'))
@@ -197,7 +203,7 @@ test('Controls validates the full replay on entry and return, and falls back on 
     try {
       await Promise.resolve()
       const first = Source.instances.at(-1)
-      assert.match(first.url, /compact=3&batch=1$/)
+      assert.match(first.url, /compact=5&batch=1$/)
       first.send('presentation-batch', scopes.map(scope => ({ ...snapshot(2), scope })))
       assert.ok([...states.values()].every(state => state.snapshot.revision === 2))
       visibility.hidden = true; visibility.dispatchEvent(new Event('visibilitychange'))
@@ -205,7 +211,7 @@ test('Controls validates the full replay on entry and return, and falls back on 
       assert([...states.values()].every(value => value.snapshot === null))
       visibility.hidden = false; visibility.dispatchEvent(new Event('visibilitychange'))
       const returning = Source.instances.at(-1)
-      assert.match(returning.url, /compact=3&batch=1$/)
+      assert.match(returning.url, /compact=5&batch=1$/)
       const current = scopes.map(scope => ({ ...snapshot(3), scope }))
       if (outcome === 'complete') {
         returning.send('presentation-batch', current)
@@ -218,6 +224,9 @@ test('Controls validates the full replay on entry and return, and falls back on 
         else returning.dispatchEvent(new Event('error'))
         assert(returning.closed)
         assert([...states.values()].every(value => value.snapshot === null))
+        const oldBatch = Source.instances.at(-1)
+        assert.match(oldBatch.url, /compact=3&batch=1$/)
+        oldBatch.dispatchEvent(new Event('error'))
         const fallback = Source.instances.at(-1)
         assert.match(fallback.url, /compact=3$/)
         for (const entry of current) fallback.send('presentation', entry)
@@ -240,7 +249,7 @@ test('adding Controls to a foreground route coalesces its initial replay without
   await Promise.resolve()
   const replacement = Source.instances.at(-1)
   assert(prior.closed)
-  assert.match(replacement.url, /compact=3&batch=1$/)
+  assert.match(replacement.url, /compact=5&batch=1$/)
   replacement.send('presentation-batch', [{ ...snapshot(2), scope: 'controls' }, shade])
   assert.equal(policy.length, retainedPublications)
   assert.equal(controls.at(-1).snapshot.revision, 2)
@@ -420,8 +429,11 @@ test('header renewals preserve display identity, original provenance, and mode 3
   const stopControls = transport.scope('controls').subscribe(value => controls.push(value))
   await Promise.resolve()
   const rejected = Source.instances.at(-1)
-  assert.match(rejected.url,/compact=4&batch=1$/)
+  assert.match(rejected.url,/compact=5&batch=1$/)
   rejected.dispatchEvent(new Event('error'))
+  const noPatch = Source.instances.at(-1)
+  assert.match(noPatch.url,/compact=4&batch=1$/)
+  noPatch.dispatchEvent(new Event('error'))
   const rollback = Source.instances.at(-1)
   assert.match(rollback.url,/compact=3&batch=1$/)
   assert.equal(rejected.closed,true)
@@ -445,4 +457,60 @@ test('header renewals preserve display identity, original provenance, and mode 3
   assert.deepEqual(retained[0].snapshot.provenance,{observedAt:2})
   assert.equal(retained[0].snapshot.data.label,'prepared')
   late();stop();next.close()
+})
+
+test('control patches replace one ordered prepared row and preserve provenance and authority', async () => {
+  const scope = 'controls', visibility = new EventTarget()
+  visibility.hidden = false
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility })
+  const seen = [], stop = transport.scope(scope).subscribe(value => seen.push(value))
+  try {
+    await Promise.resolve()
+    const active = Source.instances.at(-1)
+    assert.match(active.url, /compact=5$/)
+    const initial = { ...snapshot(1), scope, data: { phases: { idle: 'Idle' },
+      controls: [{ id: 'loadA', commandContract: 'initial-a' }, { id: 'loadB', commandContract: 'initial-b' }] } }
+    active.send('presentation', initial)
+    const change = { id: 'loadB', commandContract: 'replacement-b', view: { enabled: false } }
+    const patch = { schema: initial.schema, scope, epoch: initial.epoch, revision: 2, controls: [change],
+      publishedAt: '2026-12-04T15:00:00Z', validUntil: '2026-12-04T15:00:15Z', provenance: { acquisition: { loadA: 41 } } }
+    active.send('presentation-control-patch', patch)
+    const result = seen.at(-1).snapshot
+    assert.equal(result.data.controls[0], seen.at(-2).snapshot.data.controls[0])
+    assert.deepEqual(result.data.controls[1], change)
+    assert.equal(result.data.phases, seen.at(-2).snapshot.data.phases)
+    assert.deepEqual(result.provenance, patch.provenance)
+    assert.equal(result.validUntil, patch.validUntil)
+    visibility.hidden = true; visibility.dispatchEvent(new Event('visibilitychange'))
+    assert(active.closed)
+    assert.equal(seen.at(-1).snapshot, null)
+    visibility.hidden = false; visibility.dispatchEvent(new Event('visibilitychange'))
+    const reopened = Source.instances.at(-1)
+    reopened.send('presentation-control-patch', { ...patch, revision: 3 })
+    assert(reopened.closed)
+    assert.equal(seen.at(-1).snapshot, null)
+    const legacy = Source.instances.at(-1)
+    assert.match(legacy.url, /compact=3$/)
+    legacy.send('presentation', { ...initial, revision: 3 })
+    assert.equal(seen.at(-1).snapshot.revision, 3)
+  } finally { stop(); transport.close() }
+})
+
+test('control patches with a missing revision or an unknown row withdraw the prepared view', async () => {
+  for (const edits of [{ revision: 4 }, { controls: [{ id: 'unknown' }] }]) {
+    const scope = 'controls', transport = createPresentationTransport({ EventSourceClass: Source, visibility: null })
+    const seen = [], stop = transport.scope(scope).subscribe(value => seen.push(value))
+    try {
+      await Promise.resolve()
+      const source = Source.instances.at(-1)
+      const initial = { ...snapshot(1), scope, data: { controls: [{ id: 'a' }, { id: 'b' }] } }
+      source.send('presentation', initial)
+      source.send('presentation-control-patch', { schema: initial.schema, scope, epoch: initial.epoch, revision: 2,
+        controls: [{ id: 'a' }], publishedAt: '2026-12-04T15:00:00Z', validUntil: '2026-12-04T15:00:15Z',
+        provenance: { acquisition: 42 }, ...edits })
+      assert(source.closed)
+      assert.equal(seen.at(-1).connection, 'unavailable')
+      assert.equal(seen.at(-1).snapshot, null)
+    } finally { stop(); transport.close() }
+  }
 })
