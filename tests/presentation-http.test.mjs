@@ -462,3 +462,40 @@ test('forecast GET and SSE viewers reuse scheduled projections and do not start 
     snapshots.close()
   }
 })
+
+test('negotiated header renewal carries provenance and retains a full display update on change', () => {
+  const scopes = ['connection-status', 'telemetry-alerts']
+  const snapshots = createPresentationSnapshots()
+  const http = createPresentationHttp({ snapshots, scopes })
+  const open = compact => {
+    const response = new Response()
+    http.middleware({method:'GET',url:'/api/presentation/v1/events?scopes='+scopes.join(',')+'&compact='+compact},response)
+    return response
+  }
+  try {
+    const initial = { ...value, data:{label:'Prepared header', detail:'x'.repeat(1000)} }
+    for (const scope of scopes) snapshots.publish(scope, initial)
+    const next = open(4), previous = open(3)
+    const updated = { ...initial, provenance:{ observedAt:71, origin:'server' } }
+    for (const scope of scopes) snapshots.publish(scope, updated)
+    for (const [index,scope] of scopes.entries()) {
+      const renewed = next.chunks[2+index], full = previous.chunks[2+index]
+      assert.match(renewed,/event: presentation-lease\n/)
+      const frame = JSON.parse(renewed.split('data: ')[1])
+      assert.equal(frame.scope,scope)
+      assert.deepEqual(frame.provenance,updated.provenance)
+      assert.equal(frame.validUntil,updated.validUntil)
+      assert.equal(Object.hasOwn(frame,'data'),false)
+      assert.match(full,/event: presentation\n/)
+      assert(Buffer.byteLength(renewed)<Buffer.byteLength(full))
+    }
+    snapshots.publish('telemetry-alerts', { ...updated, data:{label:'Alert changed'} })
+    assert.match(next.chunks.at(-1),/event: presentation\n/)
+    assert.match(next.chunks.at(-1),/Alert changed/)
+    snapshots.unavailable('telemetry-alerts')
+    assert.match(next.chunks.at(-1),/"status":"unavailable"/)
+  } finally {
+    http.close()
+    snapshots.close()
+  }
+})

@@ -8,8 +8,9 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   const acquisitionScopes = new Set(['controls', 'shade-policy'])
   compactScopes.add('household-advice-header')
   const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header'])
+  const headerScopes = new Set(['connection-status', 'telemetry-alerts'])
   const unsupported = new Set()
-  let compactVersion = 3, replayBatchSupported = true
+  let compactVersion = 4, replayBatchSupported = true
   let disposed = false, channel = null, watchdog = null, retry = null, reconfigureQueued = false
   let capabilityProbe = null
   const selectedScopes = () => [...entries.keys()].filter(scope => !unsupported.has(scope)).sort()
@@ -66,14 +67,21 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
     }))
     const current = { source: null, scopes: new Set(selected), ordering, key: JSON.stringify(selected), fail: null }
     const awaitingReplay = new Set(selected)
-    const compactMode = compactVersion >= 3 && selected.some(scope => acquisitionScopes.has(scope)) ? '3'
+    const compactMode = compactVersion >= 4 && selected.some(scope => headerScopes.has(scope)) ? '4'
+      : compactVersion >= 3 && selected.some(scope => acquisitionScopes.has(scope)) ? '3'
       : compactVersion >= 2 && selected.includes('controls') ? '2'
         : compactVersion >= 1 && selected.some(scope => compactScopes.has(scope)) ? '1' : ''
     const compact = Boolean(compactMode)
-    const requestBatch = replayBatchSupported && compactMode === '3' && selected.length > 1 && selected.includes('controls')
+    const requestBatch = replayBatchSupported && Number(compactMode) >= 3 && selected.length > 1 && selected.includes('controls')
     channel = current
     function failed() {
       if (channel !== current) return
+      if (compactMode === '4' && awaitingReplay.size === selected.length) {
+        compactVersion = 3
+        stop()
+        start()
+        return
+      }
       if (requestBatch && awaitingReplay.size === selected.length) {
         replayBatchSupported = false
         stop()
@@ -100,12 +108,13 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
     if (compact) current.source.addEventListener('presentation-lease', event => {
       if (channel !== current) return
       try {
-        if (typeof event.data !== 'string' || event.data.length > (compactMode === '3' ? 2048 : 1024)) throw Error('Oversized presentation lease')
+        if (typeof event.data !== 'string' || event.data.length > (Number(compactMode) >= 3 ? 2048 : 1024)) throw Error('Oversized presentation lease')
         const { schema, scope, epoch, revision, publishedAt, validUntil, provenance } = JSON.parse(event.data)
         const entry = entries.get(scope)
         const previous = entry?.value.snapshot
         const published = Date.parse(publishedAt), deadline = Date.parse(validUntil)
-        const acquisition = compactMode === '3' && acquisitionScopes.has(scope)
+        const acquisition = Number(compactMode) >= 3 && acquisitionScopes.has(scope)
+          || compactMode === '4' && headerScopes.has(scope)
         const validProvenance = acquisition ? provenance && typeof provenance === 'object' && !Array.isArray(provenance) : provenance === undefined
         if (schema !== 'earthship-presentation/v1' || !current.scopes.has(scope) || !(compactScopes.has(scope) || acquisition) || awaitingReplay.has(scope)
           || !validProvenance

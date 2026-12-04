@@ -412,3 +412,37 @@ test('joining during retry preserves backoff and reconnects all current scopes',
   assert.equal(Source.instances.at(-1).url, '/api/presentation/v1/events?scopes=home%2Cweather')
   stopHome(); stopWeather(); transport.close()
 })
+
+test('header renewals preserve display identity, original provenance, and mode 3 rollback', async () => {
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null })
+  const header = [], controls = []
+  const stopHeader = transport.scope('telemetry-alerts').subscribe(value => header.push(value))
+  const stopControls = transport.scope('controls').subscribe(value => controls.push(value))
+  await Promise.resolve()
+  const rejected = Source.instances.at(-1)
+  assert.match(rejected.url,/compact=4&batch=1$/)
+  rejected.dispatchEvent(new Event('error'))
+  const rollback = Source.instances.at(-1)
+  assert.match(rollback.url,/compact=3&batch=1$/)
+  assert.equal(rejected.closed,true)
+  stopHeader();stopControls();transport.close()
+
+  const next = createPresentationTransport({ EventSourceClass: Source, visibility: null })
+  const displays = []
+  const stop = next.scope('telemetry-alerts').subscribe(value => displays.push(value))
+  await Promise.resolve()
+  const wire = Source.instances.at(-1)
+  assert.match(wire.url,/telemetry-alerts\/events\?compact=4$/)
+  const initial = { ...snapshot(1),scope:'telemetry-alerts',provenance:{observedAt:1} }
+  wire.send('presentation',initial)
+  const before=displays.length
+  wire.send('presentation-lease',{schema:initial.schema,scope:initial.scope,epoch:initial.epoch,revision:2,
+    publishedAt:'2026-12-04T15:00:00.000Z',validUntil:'2026-12-04T15:00:15.000Z',provenance:{observedAt:2}})
+  assert.equal(displays.length,before)
+  const retained=[]
+  const late = next.scope('telemetry-alerts').subscribe(value=>retained.push(value))
+  assert.equal(retained[0].snapshot.revision,2)
+  assert.deepEqual(retained[0].snapshot.provenance,{observedAt:2})
+  assert.equal(retained[0].snapshot.data.label,'prepared')
+  late();stop();next.close()
+})
