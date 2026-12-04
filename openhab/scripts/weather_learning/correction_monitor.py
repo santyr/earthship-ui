@@ -427,6 +427,10 @@ with os.fdopen(fd,'wb') as f:f.write(encoded)
 '''
 
 
+class RetainedReplayDeferred(Exception):
+    """Optional retained replay cannot fit inside this evaluation."""
+
+
 class NativeCorrectionDiscovery:
     """Bounded header bootstrap plus explicitly pinned original-stage replay.
 
@@ -498,10 +502,27 @@ class NativeCorrectionDiscovery:
                 env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','EARTHSHIP_QUALIFICATION_FIT':'0',
                     'EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0','PYTHONPATH':str(stage/'sources/openhab/scripts')+':/home/sat/Solar_PV/analytics/src'}
                 runtime=None
+                replay_deadline=None
+
+                def replay_guard():
+                    nonlocal replay_deadline
+                    guard()
+                    clock=time.monotonic()
+                    if replay_deadline is None:
+                        # Keep room for the replay and for ordinary report work.
+                        if self.deadline-clock<9:
+                            raise RetainedReplayDeferred
+                        replay_deadline=min(clock+8,self.deadline-3)
+                    if clock>=replay_deadline:
+                        raise RetainedReplayDeferred
+
                 if self.replay_runtime is not None:
                     try:
                         runtime=retained_replay_runtime(*self.replay_runtime,
-                            deployment=selection['deployment_sha256'],runtime=header['runtime_sha256'],guard=guard)
+                            deployment=selection['deployment_sha256'],runtime=header['runtime_sha256'],guard=replay_guard)
+                    except RetainedReplayDeferred:
+                        self.last_status['retained_runtime_replay']='deferred_for_monitor_deadline'
+                        continue
                     except (OSError,ValueError,KeyError,TypeError):
                         guard()
                         with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
@@ -511,21 +532,29 @@ class NativeCorrectionDiscovery:
                     command=[str(binary),'-I','-S','-B']
                     env={'PATH':'/usr/bin:/bin','OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1',
                          'EARTHSHIP_QUALIFICATION_FIT':'0','EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0'}
-                    body.update(runtime_site=str(site),companion_source='/home/sat/Solar_PV/analytics/src')
+                    body.update(runtime_site=str(site),companion_source='/home/sat/Solar_PV/analytics/src',
+                                deadline=replay_deadline)
                 fd=os.open(request,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
                 with os.fdopen(fd,'wb') as f:f.write(canonical(body))
-                remaining=self.deadline-time.monotonic()
-                if remaining<=1:raise TimeoutError('native correction deadline elapsed')
-                completed=subprocess.run([*command,'-c',_NATIVE_REPLAY_CHILD,str(request),str(result)],env=env,
-                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=remaining)
-                guard()
-                if runtime is not None:
-                    try:
+                try:
+                    remaining=(replay_deadline if runtime is not None else self.deadline)-time.monotonic()
+                    if remaining<=1:
+                        if runtime is not None:raise RetainedReplayDeferred
+                        raise TimeoutError('native correction deadline elapsed')
+                    completed=subprocess.run([*command,'-c',_NATIVE_REPLAY_CHILD,str(request),str(result)],env=env,
+                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=remaining)
+                    guard()
+                    if runtime is not None:
                         verify_runtime()
-                    except (OSError,ValueError):
-                        guard()
-                        with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
-                        continue
+                except (RetainedReplayDeferred,subprocess.TimeoutExpired):
+                    if runtime is None:raise
+                    self.last_status['retained_runtime_replay']='deferred_for_monitor_deadline'
+                    continue
+                except (OSError,ValueError):
+                    if runtime is None:raise
+                    guard()
+                    with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
+                    continue
                 if completed.returncode:
                     with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'original_replay_unavailable'))
                     continue
@@ -539,6 +568,7 @@ class NativeCorrectionDiscovery:
                     training_policy_sha256=None,selection_policy_sha256=None,source_grid_sha256=None))
             body['issue_sha256']=identity(body);receipts.append(validate_issue(body))
             if runtime is not None:
+                self.last_status['retained_runtime_replay']='verified'
                 self.last_status['retained_runtime_manifest_sha256']=self.replay_runtime[1]
         return receipts,dict(after=str(page[-1]) if page else after,publishers=publisher_cursors)
 
