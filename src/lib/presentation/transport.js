@@ -2,7 +2,7 @@
 // per scope exhaust HTTP/1 browser connections and starve chart/control reads.
 // Only framing, ordering, interaction lifetime and transport liveness live here.
 export function createPresentationTransport({ EventSourceClass = globalThis.EventSource, visibility = globalThis.document,
-  fetchImpl = globalThis.fetch, schedule = setTimeout, cancel = clearTimeout } = {}) {
+  fetchImpl = globalThis.fetch, schedule = setTimeout, cancel = clearTimeout, monotonic = () => performance.now() } = {}) {
   const entries = new Map()
   const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime', 'shared-overview-battery', 'shared-overview-weather', 'shared-overview-solar'])
   const acquisitionScopes = new Set(['controls', 'shade-policy'])
@@ -12,15 +12,32 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   const unsupported = new Set()
   let compactVersion = 6, replayBatchSupported = true
   let disposed = false, channel = null, watchdog = null, retry = null, reconfigureQueued = false
-  let capabilityProbe = null
+  let capabilityProbe = null, livenessDeadline = 0
   const selectedScopes = () => [...entries.keys()].filter(scope => !unsupported.has(scope)).sort()
   function stopCapabilityProbe() {
     const probe = capabilityProbe; capabilityProbe = null
     if (probe) { cancel(probe.timer); probe.controller.abort() }
   }
+  function scheduleWatchdog(delay) {
+    const timer = schedule(() => {
+      if (watchdog !== timer) return
+      watchdog = null
+      if (!channel) return
+      const remaining = livenessDeadline - monotonic()
+      if (remaining > 0) scheduleWatchdog(Math.ceil(remaining))
+      else channel.fail()
+    }, delay)
+    watchdog = timer
+  }
+  function alive() {
+    // A valid transport frame extends liveness without replacing the timer.
+    // The original timer checks the current deadline before declaring a loss.
+    livenessDeadline = monotonic() + 45000
+    if (watchdog === null) scheduleWatchdog(45000)
+  }
   function stop(preserveWatchdog = false) {
     const current = channel; channel = null; current?.source?.close()
-    if (!preserveWatchdog) { cancel(watchdog); watchdog = null }
+    if (!preserveWatchdog) { cancel(watchdog); watchdog = null; livenessDeadline = 0 }
     cancel(retry); retry = null
     stopCapabilityProbe()
   }
@@ -102,7 +119,6 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
       } else later()
     }
     current.fail = failed
-    function alive() { cancel(watchdog); watchdog = schedule(() => channel?.fail(), 45000) }
     const url = selected.length === 1 ? `/api/presentation/v1/${selected[0]}/events${compact ? '?compact=' + compactMode : ''}`
       : '/api/presentation/v1/events?' + new URLSearchParams({ scopes: selected.join(','), ...(compact ? { compact: compactMode } : {}), ...(requestBatch ? { batch: '1' } : {}) })
     try { current.source = new EventSourceClass(url) } catch { failed(); return }

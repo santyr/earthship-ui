@@ -257,14 +257,16 @@ test('adding Controls to a foreground route coalesces its initial replay without
   stopControls(); stopPolicy(); transport.close()
 })
 test('watchdog withdraws apparent success and heartbeats do not republish domain state', async () => {
+  let monotonicNow = 0
   const timers = new Map(); let id = 0; const values = []
-  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null, schedule(fn) { timers.set(++id, fn); return id }, cancel(id) { timers.delete(id) } })
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null, monotonic: () => monotonicNow, schedule(fn) { timers.set(++id, fn); return id }, cancel(id) { timers.delete(id) } })
   const stop = transport.scope('home').subscribe(value => values.push(value))
   await Promise.resolve()
   const source = Source.instances.at(-1)
   source.send('presentation', snapshot(1)); const count = values.length
   source.send('heartbeat', {}); assert.equal(values.length, count)
-  const watchdog = [...timers.values()][0]; watchdog()
+  const [handle, watchdog] = [...timers.entries()][0]
+  monotonicNow = 45000; timers.delete(handle); watchdog()
   assert.equal(values.at(-1).connection, 'unavailable'); assert.equal(values.at(-1).snapshot, null)
   stop(); transport.close(); assert.equal(timers.size, 0)
 })
@@ -319,8 +321,9 @@ test('many scopes share one coalesced connection with per-scope ordering and bou
 })
 test('scope churn cannot renew liveness and an inherited watchdog withdraws the replacement stream', async () => {
   Source.instances = []
+  let monotonicNow = 0
   const timers = new Map(); let timerId = 0
-  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null, monotonic: () => monotonicNow,
     schedule(fn) { timers.set(++timerId, fn); return timerId }, cancel(id) { timers.delete(id) } })
   const values = [], stopHome = transport.scope('home').subscribe(value => values.push(value))
   await Promise.resolve()
@@ -333,7 +336,7 @@ test('scope churn cannot renew liveness and an inherited watchdog withdraws the 
     assert.equal(values.at(-1).snapshot.revision, 2)
   }
   const replacement = Source.instances.at(-1)
-  watchdog()
+  monotonicNow = 45000; timers.delete(watchdogId); watchdog()
   assert.equal(replacement.closed, true)
   assert.equal(values.at(-1).connection, 'unavailable'); assert.equal(values.at(-1).snapshot, null)
   assert.equal(timers.size, 1) // Only the bounded reconnect remains.
@@ -341,9 +344,10 @@ test('scope churn cannot renew liveness and an inherited watchdog withdraws the 
 })
 
 test('replacement stream must replay every requested scope before extending liveness', async () => {
+  let monotonicNow = 0
   const timers = new Map()
   let id = 0
-  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null, monotonic: () => monotonicNow,
     schedule(fn) { timers.set(++id, fn); return id }, cancel(handle) { timers.delete(handle) } })
   const states = []
   const stopForecast = transport.scope('forecast-daily').subscribe(value => states.push(value))
@@ -359,7 +363,8 @@ test('replacement stream must replay every requested scope before extending live
   replacement.send('presentation', { ...forecast, revision: 2 })
   assert.equal([...timers.keys()][0], deadline)
   assert.equal(states.at(-1).snapshot.revision, 3)
-  timers.get(deadline)()
+  const expire = timers.get(deadline)
+  monotonicNow = 45000; timers.delete(deadline); expire()
   assert.equal(states.at(-1).connection, 'unavailable')
   assert.equal(states.at(-1).snapshot, null)
   assert.equal(replacement.closed, true)
@@ -368,10 +373,11 @@ test('replacement stream must replay every requested scope before extending live
 })
 
 test('matching replay renews connection liveness without republishing unchanged values', async () => {
+  let monotonicNow = 0
   const timers = new Map()
   let id = 0
-  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
-    schedule(fn) { timers.set(++id, fn); return id }, cancel(handle) { timers.delete(handle) } })
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null, monotonic: () => monotonicNow,
+    schedule(fn, delay) { timers.set(++id, { fn, delay }); return id }, cancel(handle) { timers.delete(handle) } })
   const values = []
   const stopHome = transport.scope('home').subscribe(value => values.push(value))
   await Promise.resolve()
@@ -383,12 +389,25 @@ test('matching replay renews connection liveness without republishing unchanged 
   const deadline = [...timers.keys()][0]
   source.send('presentation', { ...snapshot(1), scope: 'forecast-daily', status: 'unavailable' })
   assert.equal([...timers.keys()][0], deadline)
+  monotonicNow = 10000
   source.send('presentation', snapshot(5))
-  assert.notEqual([...timers.keys()][0], deadline)
+  assert.equal([...timers.keys()][0], deadline)
   assert.equal(values.at(-1), original)
-  const renewed = [...timers.keys()][0]
-  source.send('heartbeat', {})
-  assert.notEqual([...timers.keys()][0], renewed)
+  for (let count = 0; count < 100; count++) {
+    monotonicNow += 100
+    source.send('heartbeat', {})
+  }
+  assert.equal(id, 1)
+  assert.equal([...timers.keys()][0], deadline)
+  assert.equal(values.at(-1), original)
+  const first = timers.get(deadline).fn
+  timers.delete(deadline); monotonicNow = 45000; first()
+  const [renewed, check] = [...timers.entries()][0]
+  assert.equal(check.delay, 20000)
+  assert.equal(values.at(-1), original)
+  monotonicNow = 65000; timers.delete(renewed); check.fn()
+  assert.equal(values.at(-1).connection, 'unavailable')
+  assert.equal(values.at(-1).snapshot, null)
   stopHome(); stopForecast(); transport.close()
   assert.equal(timers.size, 0)
 })
