@@ -1160,10 +1160,15 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
     item=read(store)
     if item is None:return None
     from .weather_originals import retained_input_reads
+    pending_multiday=None
+    def defer_multiday(state):
+        nonlocal pending_multiday
+        pending_multiday=state
     with lease(item),retained_input_reads():
         result=_consume_locked(item=item,selected=selected,shared_state_store=shared_state_store,
             producer_revision=producer_revision,maximum_store_bytes=maximum_store_bytes,
-            history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline,capture_inputs=capture_inputs,preparation=preparation,publish_forecast=publish_forecast)
+            history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline,capture_inputs=capture_inputs,preparation=preparation,publish_forecast=publish_forecast,
+            defer_multiday=defer_multiday)
     if result is not None and project_openhab:
         from .state_projection_transport import publish_committed_projection
         try:
@@ -1172,13 +1177,26 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
         except (OSError,ValueError,TimeoutError):
             delivery={'status':'FAILED_AFTER_STATE_PUBLICATION','automatic_actuation':False}
         result['shared_state']['openhab_projection']=delivery
+    if pending_multiday is not None:
+        # Deliver the operational forecast before optional candidate retention
+        # competes for the remainder of the same run.
+        try:
+            with lease(item),retained_input_reads():
+                marker=preparation.retain_multiday(pending_multiday,store=shared_state_store)
+            candidate=dict(status='retained',origin=pending_multiday['forecast']['origin'],
+                **{k:marker[k] for k in ('candidate_id','receipt_id','retention_id','available_at',
+                                        'available_while_fresh','operationally_selected')})
+        except (OSError,ValueError,TimeoutError,KeyError,TypeError) as error:
+            candidate=dict(status='unavailable',reason='original_multiday_candidate_retention_refused',
+                failure=_preparation_failure(error,'multiday_retention'),operationally_selected=False)
+        result['shared_state']['multiday_candidate']=candidate
     if result is not None and preparation is not None:
         from .state_monitoring import attach_worker_execution
         result=attach_worker_execution(result,preparation.publication_owner)
     return result
 
 
-def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum_store_bytes,
+def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum_store_bytes,defer_multiday,
                     history_store,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None,publish_forecast=False):
     from .state_publication import read_current,assemble_household_state,publish_household_state
     document=item['document'];now=clock_now().isoformat()
@@ -1335,15 +1353,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                         **_advice_confirmation_status(shared_state_store,committed),**_root_confirmation_status(shared_state_store,committed,guard=check))
                     result['independent_forecast_preparation'].update(status='published',numerical_originals_retained=True,forecast_published=True)
                     if preparation.multiday_candidates:
-                        try:
-                            marker=preparation.retain_multiday(committed,store=shared_state_store)
-                            result['shared_state']['multiday_candidate']=dict(status='retained',
-                                origin=committed['forecast']['origin'],
-                                **{k:marker[k] for k in ('candidate_id','receipt_id','retention_id','available_at',
-                                                        'available_while_fresh','operationally_selected')})
-                        except (OSError,ValueError,TimeoutError,KeyError,TypeError) as error:
-                            result['shared_state']['multiday_candidate']=dict(status='unavailable',reason='original_multiday_candidate_retention_refused',
-                                failure=_preparation_failure(error,'multiday_retention'),operationally_selected=False)
+                        defer_multiday(committed)
             except Exception as error:
                 # Physical publication is already confirmed. A later numerical
                 # refusal cannot relabel it as absent or emit an unsafe bundle.

@@ -365,6 +365,47 @@ def test_projection_transport_runs_after_intake_lease_is_released(tmp_path,monke
     assert read(args['store'])['document']==later
 
 
+@pytest.mark.parametrize('outcome',['retained','deadline','superseded'])
+def test_openhab_projection_precedes_optional_multiday_retention(tmp_path,monkeypatch,outcome):
+    from household.forecast_graph import ForecastOpportunity
+    import household.state_projection_transport as transport
+
+    packet_original=packet(tmp_path);later=later_packet(packet_original)
+    consumer,args=consume_args(tmp_path,monkeypatch,packet_original)
+    owner=ForecastOpportunity(clock=args['clock_now'],guard=args['guard'])
+    preparation=consumer.ForecastIntakePreparation(publication_owner=owner,clock_now=args['clock_now'],multiday_candidates=True)
+    state={'state_id':'a'*64,'forecast':{'origin':NOW.isoformat()}}
+    calls=[]
+
+    def commit(*,defer_multiday,**kwargs):
+        calls.append('commit')
+        defer_multiday(state)
+        return {'shared_state':{'status':'published','state_id':state['state_id']}}
+
+    def project(*args_unused,**kwargs):
+        calls.append('projection')
+        if outcome=='superseded':retain(later,store=args['store'],guard=lambda:None)
+        return {'status':'confirmed','automatic_actuation':False}
+
+    def optional(original,*,store):
+        calls.append('multiday')
+        assert original==state and store==args['shared_state_store']
+        with pytest.raises(BlockingIOError):retain(later,store=args['store'],guard=lambda:None)
+        if outcome=='deadline':raise TimeoutError('optional retention deadline')
+        return dict(candidate_id='b'*64,receipt_id='c'*64,retention_id='d'*64,
+                    available_at=NOW.isoformat(),available_while_fresh=True,operationally_selected=False)
+
+    monkeypatch.setattr(consumer,'_consume_locked',commit)
+    monkeypatch.setattr(transport,'publish_committed_projection',project)
+    monkeypatch.setattr(preparation,'retain_multiday',optional)
+    args.update(project_openhab=True,preparation=preparation,capture_inputs=lambda item:None)
+    result=consumer.consume(**args)['shared_state']
+    assert result['status']=='published' and result['state_id']==state['state_id']
+    assert result['openhab_projection']['status']=='confirmed'
+    assert result['multiday_candidate']['status']==('retained' if outcome=='retained' else 'unavailable')
+    assert calls==(['commit','projection'] if outcome=='superseded' else ['commit','projection','multiday'])
+
+
 @pytest.mark.parametrize('operational_refusal',[False,True])
 def test_projection_uses_operational_guard_after_original_preparation_expires(tmp_path,monkeypatch,operational_refusal):
     import household.state_projection_transport as transport
