@@ -397,11 +397,14 @@ available=instant(capture['inputs_available_at']);published=max(_receipt(receipt
 actions=_origin_actions(inputs['action_snapshot'],issue,allow_removed=capture['candidate']['fit']['model_rule'] in ('earthship-native-joint-shade-dynamics/v3','earthship-native-irradiance-shade-dynamics/v4'))
 raw=_forecast_forcing(inputs['forecast'],issue,available,actions);initial=capture['output']['initial']['outdoor_f']
 corrected=apply_conditioning(raw,context,issue=issue,available=available,initial_outdoor_f=initial)
+if not corrected:raise ValueError('original conditioned forecast grid unavailable')
+grid_end=corrected[-1].at
 from datetime import timedelta
 positions={p['at']:p for p in context['midpoint_positions']};hours=[]
 for row in context['rows']:
  end=instant(row['at']);start=end-timedelta(hours=1)
- if start<published:continue
+ # The last weather bracket may extend beyond the original thermal grid.
+ if start<published or end>grid_end:continue
  # A complete interior five-minute step has exactly this ending-hour mean
  # in both preserved endpoint and corrected interval numerical producers.
  interior=[r.radiation_wm2 for r in corrected if start<=r.at-timedelta(minutes=5) and r.at<=end]
