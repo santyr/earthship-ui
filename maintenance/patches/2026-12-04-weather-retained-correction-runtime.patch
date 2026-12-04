@@ -1,0 +1,350 @@
+diff --git a/openhab/scripts/weather_learning/correction_monitor.py b/openhab/scripts/weather_learning/correction_monitor.py
+index 2ada4a9..af6c27c 100644
+--- a/openhab/scripts/weather_learning/correction_monitor.py
++++ b/openhab/scripts/weather_learning/correction_monitor.py
+@@ -378,6 +378,8 @@ def verify():
+   guard();p=root/name;s=p.lstat()
+   if p.resolve()!=p or not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o022 or s.st_size>2*1024**2 or hashlib.sha256(p.read_bytes()).hexdigest()!=pin:raise ValueError('original producer source changed')
+ verify();sys.path.insert(0,str(root/'openhab/scripts'))
++if request.get('runtime_site'):
++ sys.path.extend([request['runtime_site'],request['companion_source']])
+ from household_cycle import load_cycle_delivery
+ from native_model_serving_receipt import load_serving_selection,read_serving_model
+ from household.codec import canonical,identity
+@@ -397,11 +399,14 @@ available=instant(capture['inputs_available_at']);published=max(_receipt(receipt
+ actions=_origin_actions(inputs['action_snapshot'],issue,allow_removed=capture['candidate']['fit']['model_rule'] in ('earthship-native-joint-shade-dynamics/v3','earthship-native-irradiance-shade-dynamics/v4'))
+ raw=_forecast_forcing(inputs['forecast'],issue,available,actions);initial=capture['output']['initial']['outdoor_f']
+ corrected=apply_conditioning(raw,context,issue=issue,available=available,initial_outdoor_f=initial)
++if not corrected:raise ValueError('original conditioned forecast grid unavailable')
++grid_end=corrected[-1].at
+ from datetime import timedelta
+ positions={p['at']:p for p in context['midpoint_positions']};hours=[]
+ for row in context['rows']:
+  end=instant(row['at']);start=end-timedelta(hours=1)
+- if start<published:continue
++ # The last weather bracket may extend beyond the original thermal grid.
++ if start<published or end>grid_end:continue
+  # A complete interior five-minute step has exactly this ending-hour mean
+  # in both preserved endpoint and corrected interval numerical producers.
+  interior=[r.radiation_wm2 for r in corrected if start<=r.at-timedelta(minutes=5) and r.at<=end]
+@@ -422,20 +427,26 @@ with os.fdopen(fd,'wb') as f:f.write(encoded)
+ '''
+ 
+ 
++class RetainedReplayDeferred(Exception):
++    """Optional retained replay cannot fit inside this evaluation."""
++
++
+ class NativeCorrectionDiscovery:
+     """Bounded header bootstrap plus explicitly pinned original-stage replay.
+ 
+     Sampling commits the first indexed delivery before observing outcomes; it
+     does not claim the earliest delivery among every historical archive file.
+     """
+-    def __init__(self,state,*,stage,deployment_sha256,now,deadline):
++    def __init__(self,state,*,stage,deployment_sha256,now,deadline,replay_runtime=None):
+         self.state=state;self.stage=Path(stage);self.pin=digest(deployment_sha256);self.now=utc(now);self.deadline=deadline
++        self.replay_runtime=replay_runtime
+ 
+     def __call__(self,cursor,*,limit=16,guard=lambda:None,store=None):
+         import tempfile,subprocess,time
+         import household_cycle_deploy as deploy
+         from household_forecast_score import read_score_dispatch
+         from .shadow import _read
++        from .correction_replay_runtime import retained_replay_runtime
+         if type(limit) is not int or not 1<=limit<=16:raise ValueError('bounded native header page required')
+         guard();record=deploy.verify_stage(self.stage,expected_deployment_sha256=self.pin)
+         dispatch=read_score_dispatch(self.stage,deployment_sha256=self.pin,guard=guard)
+@@ -487,14 +498,63 @@ class NativeCorrectionDiscovery:
+             with tempfile.TemporaryDirectory(prefix='native-correction-',dir=store.root) as temporary:
+                 request=Path(temporary)/'request.json';result=Path(temporary)/'result.json'
+                 body=dict(stage=str(stage),deployment_sha256=selection['deployment_sha256'],source_manifest=verified['source_manifest'],header=header,delivery_path=path,deadline=self.deadline)
++                command=['/usr/bin/python3','-P']
++                env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','EARTHSHIP_QUALIFICATION_FIT':'0',
++                    'EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0','PYTHONPATH':str(stage/'sources/openhab/scripts')+':/home/sat/Solar_PV/analytics/src'}
++                runtime=None
++                replay_deadline=None
++
++                def replay_guard():
++                    nonlocal replay_deadline
++                    guard()
++                    clock=time.monotonic()
++                    if replay_deadline is None:
++                        # Keep room for the replay and for ordinary report work.
++                        if self.deadline-clock<9:
++                            raise RetainedReplayDeferred
++                        replay_deadline=min(clock+8,self.deadline-3)
++                    if clock>=replay_deadline:
++                        raise RetainedReplayDeferred
++
++                if self.replay_runtime is not None:
++                    try:
++                        runtime=retained_replay_runtime(*self.replay_runtime,
++                            deployment=selection['deployment_sha256'],runtime=header['runtime_sha256'],guard=replay_guard)
++                    except RetainedReplayDeferred:
++                        self.last_status['retained_runtime_replay']='deferred_for_monitor_deadline'
++                        continue
++                    except (OSError,ValueError,KeyError,TypeError):
++                        guard()
++                        with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
++                        continue
++                if runtime is not None:
++                    binary,site,verify_runtime=runtime
++                    command=[str(binary),'-I','-S','-B']
++                    env={'PATH':'/usr/bin:/bin','OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1',
++                         'EARTHSHIP_QUALIFICATION_FIT':'0','EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0'}
++                    body.update(runtime_site=str(site),companion_source='/home/sat/Solar_PV/analytics/src',
++                                deadline=replay_deadline)
+                 fd=os.open(request,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+                 with os.fdopen(fd,'wb') as f:f.write(canonical(body))
+-                remaining=self.deadline-time.monotonic()
+-                if remaining<=1:raise TimeoutError('native correction deadline elapsed')
+-                completed=subprocess.run(['/usr/bin/python3','-P','-c',_NATIVE_REPLAY_CHILD,str(request),str(result)],
+-                    env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','EARTHSHIP_QUALIFICATION_FIT':'0','EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0','PYTHONPATH':str(stage/'sources/openhab/scripts')+':/home/sat/Solar_PV/analytics/src'},
+-                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=remaining)
+-                guard()
++                try:
++                    remaining=(replay_deadline if runtime is not None else self.deadline)-time.monotonic()
++                    if remaining<=1:
++                        if runtime is not None:raise RetainedReplayDeferred
++                        raise TimeoutError('native correction deadline elapsed')
++                    completed=subprocess.run([*command,'-c',_NATIVE_REPLAY_CHILD,str(request),str(result)],env=env,
++                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=remaining)
++                    guard()
++                    if runtime is not None:
++                        verify_runtime()
++                except (RetainedReplayDeferred,subprocess.TimeoutExpired):
++                    if runtime is None:raise
++                    self.last_status['retained_runtime_replay']='deferred_for_monitor_deadline'
++                    continue
++                except (OSError,ValueError):
++                    if runtime is None:raise
++                    guard()
++                    with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
++                    continue
+                 if completed.returncode:
+                     with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'original_replay_unavailable'))
+                     continue
+@@ -507,6 +567,9 @@ class NativeCorrectionDiscovery:
+                     method_policy_sha256=identity(dict(rule='exact_original_conditioned_proxy_replay',kind='irradiance_w_m2',producer_sha256=body['producer_sha256'])),
+                     training_policy_sha256=None,selection_policy_sha256=None,source_grid_sha256=None))
+             body['issue_sha256']=identity(body);receipts.append(validate_issue(body))
++            if runtime is not None:
++                self.last_status['retained_runtime_replay']='verified'
++                self.last_status['retained_runtime_manifest_sha256']=self.replay_runtime[1]
+         return receipts,dict(after=str(page[-1]) if page else after,publishers=publisher_cursors)
+ 
+ 
+diff --git a/openhab/scripts/weather_learning/correction_replay_runtime.py b/openhab/scripts/weather_learning/correction_replay_runtime.py
+new file mode 100644
+index 0000000..798f85e
+--- /dev/null
++++ b/openhab/scripts/weather_learning/correction_replay_runtime.py
+@@ -0,0 +1,94 @@
++"""Verify the optional retained execution bundle for native correction replay."""
++import os
++import stat
++from hashlib import sha256
++from pathlib import Path
++
++from household.codec import loads
++from weather_source_files import _read
++
++from .contracts import digest
++
++MAX_FILES = 4096
++MAX_BYTES = 224 * 1024**2
++MAX_FILE = 64 * 1024**2
++
++
++def retained_replay_runtime(root, pin, *, deployment, runtime, guard):
++    """Return the executable and import root only for an exact archived selection."""
++    root = Path(root)
++    descriptor = root / 'runtime.json'
++    raw = _read(descriptor, 1024**2, source=True)
++    if sha256(raw).hexdigest() != digest(pin):
++        raise ValueError('retained correction runtime manifest changed')
++    manifest = loads(raw)
++    if (not isinstance(manifest, dict)
++            or set(manifest) != {'schema', 'deployments', 'runtime_sha256', 'files'}
++            or manifest['schema'] != 'earthship-correction-replay-runtime/v1'):
++        raise ValueError('closed retained correction runtime manifest required')
++    digest(manifest['runtime_sha256'])
++    deployments = manifest['deployments']
++    if (not isinstance(deployments, list) or not 1 <= len(deployments) <= 16
++            or deployments != sorted({digest(value) for value in deployments})):
++        raise ValueError('bounded retained correction deployments required')
++    if runtime != manifest['runtime_sha256'] or deployment not in deployments:
++        return None
++
++    files = manifest['files']
++    if not isinstance(files, dict) or not 2 <= len(files) <= MAX_FILES:
++        raise ValueError('bounded retained correction runtime files required')
++    expected = {'runtime.json': (len(raw), pin)}
++    for name, entry in files.items():
++        path = Path(name)
++        if ((name != 'python' and (path.parts[:1] != ('site',) or len(path.parts) < 2))
++                or path.as_posix() != name or '..' in path.parts or len(name) > 240
++                or not isinstance(entry, dict) or set(entry) != {'bytes', 'sha256'}
++                or type(entry['bytes']) is not int or not 0 <= entry['bytes'] <= MAX_FILE):
++            raise ValueError('invalid retained correction runtime file')
++        expected[name] = entry['bytes'], digest(entry['sha256'])
++    if 'python' not in files or sum(size for size, _ in expected.values()) > MAX_BYTES:
++        raise ValueError('retained correction runtime byte limit exceeded')
++
++    directories = {parent.as_posix() for name in expected for parent in Path(name).parents}
++    pending = [root]
++    signatures = {}
++    while pending:
++        guard()
++        folder = pending.pop()
++        info = folder.lstat()
++        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
++                or info.st_mode & 0o277):
++            raise ValueError('retained correction runtime directory is writable or foreign')
++        signatures[folder] = signature(info)
++        with os.scandir(folder) as contents:
++            for item in contents:
++                guard()
++                path = Path(item.path)
++                name = path.relative_to(root).as_posix()
++                info = item.stat(follow_symlinks=False)
++                if name in directories and stat.S_ISDIR(info.st_mode):
++                    pending.append(path)
++                    continue
++                if (name not in expected or not stat.S_ISREG(info.st_mode)
++                        or info.st_uid != os.getuid() or info.st_nlink != 1
++                        or info.st_mode & 0o277 or (name == 'python' and not info.st_mode & 0o100)):
++                    raise ValueError('unexpected retained correction runtime file')
++                size, checksum = expected.pop(name)
++                if info.st_size != size or sha256(_read(path, size, source=True)).hexdigest() != checksum:
++                    raise ValueError('retained correction runtime file changed')
++                signatures[path] = signature(info)
++    if expected:
++        raise ValueError('missing retained correction runtime file')
++
++    def verify_unchanged():
++        for path, expected_signature in signatures.items():
++            guard()
++            if signature(path.lstat()) != expected_signature:
++                raise ValueError('retained correction runtime changed during replay')
++
++    verify_unchanged()
++    return root / 'python', root / 'site', verify_unchanged
++
++
++def signature(info):
++    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+diff --git a/openhab/scripts/weather_learning/monitor_worker.py b/openhab/scripts/weather_learning/monitor_worker.py
+index 8567a2b..7dad417 100644
+--- a/openhab/scripts/weather_learning/monitor_worker.py
++++ b/openhab/scripts/weather_learning/monitor_worker.py
+@@ -147,8 +147,13 @@ def main(argv=None):
+     parser.add_argument('--rain-resolution-source',type=Path)
+     parser.add_argument('--apply',action='store_true')
+     parser.add_argument('--shared-weather-store',type=Path)
++    parser.add_argument('--native-replay-runtime',type=Path)
++    parser.add_argument('--native-replay-runtime-sha256')
+     add_publication_selection_arguments(parser)
+     args=parser.parse_args(argv)
++    if (args.native_replay_runtime is None) != (args.native_replay_runtime_sha256 is None):
++        parser.error('native replay runtime and SHA256 are required together')
++    replay_runtime=(args.native_replay_runtime,args.native_replay_runtime_sha256) if args.native_replay_runtime is not None else None
+     try:
+         packed_selection_requested(args.shared_weather_store,args.shared_archive_journal,args.shared_archive_intent_sha256)
+         from hourly_temperature_runtime import read_db_config
+@@ -219,8 +224,11 @@ def main(argv=None):
+                 from household_native_training import effective_selection
+                 guard();selection=effective_selection();guard()
+                 reader=NativeCorrectionDiscovery(state,stage=selection['stage'],
+-                    deployment_sha256=selection['deployment_sha256'],now=now,deadline=deadline)
+-                return reader(cursor,**kwargs)
++                    deployment_sha256=selection['deployment_sha256'],now=now,deadline=deadline,
++                    replay_runtime=replay_runtime)
++                result=reader(cursor,**kwargs)
++                discover.last_status=reader.last_status
++                return result
+             return monitor_corrections(state,now=now,observation_policy_sha256=policy_sha256,
+                 read_wind=wind,read_solar=proxy,limit=limit,apply=apply,guard=guard,discover=discover,
+                 clock=lambda:datetime.now(timezone.utc))
+diff --git a/openhab/scripts/weather_learning/tests/test_correction_replay_runtime.py b/openhab/scripts/weather_learning/tests/test_correction_replay_runtime.py
+new file mode 100644
+index 0000000..61dd680
+--- /dev/null
++++ b/openhab/scripts/weather_learning/tests/test_correction_replay_runtime.py
+@@ -0,0 +1,75 @@
++from hashlib import sha256
++
++import pytest
++
++from weather_learning.contracts import canonical
++from weather_learning.correction_replay_runtime import retained_replay_runtime
++
++DEPLOYMENT = 'a' * 64
++RUNTIME = 'b' * 64
++
++
++@pytest.fixture
++def bundle(tmp_path):
++    # Test mutations leave the pytest-owned parent writable for cleanup.
++    site = tmp_path / 'site'
++    site.mkdir()
++    files = {'python': b'archived interpreter', 'site/numerics.py': b'x = 1'}
++    for name, value in files.items():
++        path = tmp_path / name
++        path.write_bytes(value)
++        path.chmod(0o500 if name == 'python' else 0o400)
++    raw = canonical(dict(schema='earthship-correction-replay-runtime/v1',
++        deployments=[DEPLOYMENT], runtime_sha256=RUNTIME,
++        files={name: dict(bytes=len(value), sha256=sha256(value).hexdigest())
++               for name, value in files.items()}))
++    manifest = tmp_path / 'runtime.json'
++    manifest.write_bytes(raw)
++    manifest.chmod(0o400)
++    site.chmod(0o500)
++    tmp_path.chmod(0o500)
++    yield tmp_path, sha256(raw).hexdigest()
++    tmp_path.chmod(0o700)
++    site.chmod(0o700)
++
++
++def select(bundle, *, deployment=DEPLOYMENT, runtime=RUNTIME):
++    return retained_replay_runtime(*bundle, deployment=deployment, runtime=runtime, guard=lambda: None)
++
++
++def test_exact_identity_dispatch_and_post_read_custody(bundle):
++    root, _ = bundle
++    binary, site, verify = select(bundle)
++    assert (binary, site) == (root / 'python', root / 'site')
++    assert select(bundle, deployment='c' * 64) is None
++    assert select(bundle, runtime='c' * 64) is None
++    verify()
++    path = site / 'numerics.py'
++    path.chmod(0o600)
++    with pytest.raises(ValueError, match='changed during replay'):
++        verify()
++
++
++def test_reject_changed_or_unlisted_dependency(bundle):
++    root, _ = bundle
++    site = root / 'site'
++    path = site / 'numerics.py'
++    path.chmod(0o600)
++    path.write_bytes(b'x = 2')
++    path.chmod(0o400)
++    with pytest.raises(ValueError, match='runtime file changed'):
++        select(bundle)
++    path.chmod(0o600)
++    path.write_bytes(b'x = 1')
++    path.chmod(0o400)
++    site.chmod(0o700)
++    (site / 'numerics.so').symlink_to(path)
++    site.chmod(0o500)
++    with pytest.raises(ValueError, match='unexpected retained'):
++        select(bundle)
++
++
++def test_reject_unpinned_manifest(bundle):
++    root, _ = bundle
++    with pytest.raises(ValueError, match='manifest changed'):
++        select((root, 'c' * 64))
