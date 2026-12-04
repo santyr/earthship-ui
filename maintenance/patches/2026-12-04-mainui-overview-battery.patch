@@ -1,0 +1,293 @@
+diff --git a/openhab/file-config/html/household-shared-overview-battery.html b/openhab/file-config/html/household-shared-overview-battery.html
+new file mode 100644
+--- /dev/null
++++ b/openhab/file-config/html/household-shared-overview-battery.html
+@@ -0,0 +1,14 @@
++<!doctype html>
++<html lang="en">
++<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Battery metrics</title></head>
++<body>
++<p role="status">Opening battery metrics…</p>
++<noscript>JavaScript is required to display the battery metrics.</noscript>
++<script>
++const target = new URL(window.location.href);
++target.username = ''; target.password = ''; target.port = '5190';
++target.pathname = '/'; target.search = ''; target.hash = '/shared-overview-battery';
++window.location.replace(target.href);
++</script>
++</body>
++</html>
+diff --git a/scripts/mainui-overview-battery.mjs b/scripts/mainui-overview-battery.mjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/mainui-overview-battery.mjs
+@@ -0,0 +1,30 @@
++import { createHash } from 'node:crypto';
++
++export const OVERVIEW_BATTERY_WRAPPER = '/static/household-shared-overview-battery.html';
++const originalHash = 'ade3deb1f593c5a8cac365212112d40c6271198dbc2ecc334d6a89e28b00b9d2';
++
++function canonical(value) {
++  if (Array.isArray(value)) return value.map(canonical);
++  if (!value || typeof value !== 'object') return value;
++  return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
++}
++
++export function migrateOverviewBatteryPresentation(original) {
++  if (original?.uid !== 'battery-metrics-vertical' || Buffer.byteLength(JSON.stringify(original)) > 65536) {
++    throw Error('Identified bounded battery widget required');
++  }
++  const { timestamp, ...body } = original;
++  if (createHash('sha256').update(JSON.stringify(canonical(body))).digest('hex') !== originalHash) {
++    throw Error('Unrecognized battery widget layout or settings');
++  }
++  const component = structuredClone(original);
++  const list = component.slots.default[0];
++  for (const item of list.slots.default) {
++    const { action, actionAnalyzerItems, title } = item.config;
++    item.config = { action, actionAnalyzerItems, title: `${title} history` };
++  }
++  component.slots.default.unshift({ component: 'oh-webframe-card', config: {
++    src: OVERVIEW_BATTERY_WRAPPER, height: 180, borders: false,
++  } });
++  return { component };
++}
+diff --git a/src/App.svelte b/src/App.svelte
+--- a/src/App.svelte
++++ b/src/App.svelte
+@@ -14,6 +14,8 @@
+   <SharedWeather />
+ {:else if $currentRoute === 'shared-solar-runtime'}
+   <SharedSolarRuntime />
++{:else if $currentRoute === 'shared-overview-battery'}
++  <SharedSolarRuntime overview />
+ {:else}
+   <OperationalApp />
+ {/if}
+diff --git a/src/lib/battery/auxTemperature.js b/src/lib/battery/auxTemperature.js
+--- a/src/lib/battery/auxTemperature.js
++++ b/src/lib/battery/auxTemperature.js
+@@ -3,7 +3,7 @@
+ const MAX_PUBLICATION_AGE_MS = 180_000;
+ const BASIS = 'discover_bms_190_native_aux_v1';
+ 
+-export function freshBmsTemperatureReading(raw, nowMs = Date.now()) {
++function readBmsAuxReceipt(raw, nowMs) {
+   if (typeof raw !== 'string' || new TextEncoder().encode(raw).length > 4096
+       || !Number.isSafeInteger(nowMs) || nowMs <= 0) return null;
+   try {
+@@ -20,23 +20,45 @@
+     const fields = receipt.fields;
+     if (!fields || typeof fields !== 'object' || Array.isArray(fields)
+         || Object.keys(fields).sort().join(',') !== 'battery.remaining_ah,battery.temperature_raw') return null;
+-    const temperature = fields['battery.temperature_raw'];
+-    if (!temperature || typeof temperature !== 'object' || Array.isArray(temperature)
+-        || Object.keys(temperature).sort().join(',') !== 'observedAt,reason,status,validUntil,value'
+-        || temperature.status !== 'valid' || temperature.reason !== 'ok'
+-        || !Number.isSafeInteger(temperature.observedAt)
+-        || !Number.isSafeInteger(temperature.validUntil)
+-        || temperature.observedAt <= 0 || temperature.observedAt > receipt.recordedAt
+-        || temperature.validUntil !== temperature.observedAt + TTL_MS
+-        || nowMs >= temperature.validUntil
+-        || !Number.isSafeInteger(temperature.value)
+-        || temperature.value < 23300 || temperature.value > 33855) return null;
+-    return { fahrenheit: (temperature.value * 0.01 - 273) * 9 / 5 + 32, observedAt: temperature.observedAt, recordedAt: receipt.recordedAt, validUntil: temperature.validUntil, publicationDeadline: receipt.recordedAt + MAX_PUBLICATION_AGE_MS + 1 };
++    return receipt;
+   } catch {
+     return null;
+   }
+ }
+ 
++function freshBmsAuxField(receipt, nowMs, name, minimum, maximum) {
++  const field = receipt?.fields[name];
++  if (!field || typeof field !== 'object' || Array.isArray(field)
++      || Object.keys(field).sort().join(',') !== 'observedAt,reason,status,validUntil,value'
++      || field.status !== 'valid' || field.reason !== 'ok'
++      || !Number.isSafeInteger(field.observedAt)
++      || !Number.isSafeInteger(field.validUntil)
++      || field.observedAt <= 0 || field.observedAt > receipt.recordedAt
++      || field.validUntil !== field.observedAt + TTL_MS
++      || nowMs >= field.validUntil
++      || !Number.isSafeInteger(field.value)
++      || field.value < minimum || field.value > maximum) return null;
++  return { value: field.value, observedAt: field.observedAt, recordedAt: receipt.recordedAt,
++    validUntil: field.validUntil, publicationDeadline: receipt.recordedAt + MAX_PUBLICATION_AGE_MS + 1 };
++}
++
++function temperatureReading(receipt, nowMs) {
++  const field = freshBmsAuxField(receipt, nowMs, 'battery.temperature_raw', 23300, 33855);
++  if (!field) return null;
++  const { value, ...clocks } = field;
++  return { fahrenheit: (value * 0.01 - 273) * 9 / 5 + 32, ...clocks };
++}
++
++export function freshBmsAuxReadings(raw, nowMs = Date.now()) {
++  const receipt = readBmsAuxReceipt(raw, nowMs);
++  return { temperature: temperatureReading(receipt, nowMs),
++    capacity: freshBmsAuxField(receipt, nowMs, 'battery.remaining_ah', 0, 450) };
++}
++
++export function freshBmsTemperatureReading(raw, nowMs = Date.now()) {
++  return temperatureReading(readBmsAuxReceipt(raw, nowMs), nowMs);
++}
++
+ export function freshBmsTemperatureF(raw, nowMs = Date.now()) {
+   return freshBmsTemperatureReading(raw, nowMs)?.fahrenheit ?? null;
+ }
+diff --git a/src/lib/presentation/transport.js b/src/lib/presentation/transport.js
+--- a/src/lib/presentation/transport.js
++++ b/src/lib/presentation/transport.js
+@@ -4,7 +4,7 @@
+ export function createPresentationTransport({ EventSourceClass = globalThis.EventSource, visibility = globalThis.document,
+   fetchImpl = globalThis.fetch, schedule = setTimeout, cancel = clearTimeout } = {}) {
+   const entries = new Map()
+-  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime'])
++  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime', 'shared-overview-battery'])
+   const compatibilityScopes = new Set(['shade-policy', 'skylights'])
+   const unsupported = new Set()
+   let compactSupported = true
+diff --git a/src/routes.js b/src/routes.js
+--- a/src/routes.js
++++ b/src/routes.js
+@@ -4,6 +4,7 @@
+ export const ROUTES = ['home', 'energy', 'weather', 'earthship', 'shades', 'controls'];
+ export const READ_ONLY_SUMMARY_ROUTE = 'shared-summary';
+ const DEFAULT_ROUTE = 'home';
++const EMBED_ROUTES = new Set([READ_ONLY_SUMMARY_ROUTE, 'shared-weather', 'shared-earthship', 'shared-solar-runtime', 'shared-overview-battery']);
+ 
+ // Pure: hash string -> route name. Unknown/empty hash falls back to default.
+ // Accepts '#/energy', '#energy', or 'energy'.
+@@ -12,8 +13,7 @@
+     .trim()
+     .replace(/^#\/?/, '');
+   if (name === 'household' || name === 'ventilation') return 'earthship';
+-  if (name === READ_ONLY_SUMMARY_ROUTE || name === 'shared-weather' || name === 'shared-earthship' || name === 'shared-solar-runtime') return name;
+-  return ROUTES.includes(name) ? name : DEFAULT_ROUTE;
++  return EMBED_ROUTES.has(name) || ROUTES.includes(name) ? name : DEFAULT_ROUTE;
+ }
+ 
+ const initialHash = typeof location !== 'undefined' ? location.hash : '';
+diff --git a/src/screens/SharedSolarRuntime.svelte b/src/screens/SharedSolarRuntime.svelte
+--- a/src/screens/SharedSolarRuntime.svelte
++++ b/src/screens/SharedSolarRuntime.svelte
+@@ -1,11 +1,22 @@
+ <script>
+   import { presentationScope } from '../lib/presentation/state.js';
+ 
+-  const presentation = presentationScope('shared-solar-runtime');
+-  const runtime = $derived($presentation.snapshot?.data?.solarRuntime);
++  let { overview = false } = $props();
++  const solarPresentation = presentationScope('shared-solar-runtime');
++  const overviewPresentation = presentationScope('shared-overview-battery');
++  const presentation = $derived(overview ? overviewPresentation : solarPresentation);
++  const data = $derived($presentation.snapshot?.data);
++  const runtime = $derived(overview ? data?.overviewBattery?.runtime : data?.solarRuntime);
++  const capacity = $derived(data?.overviewBattery?.capacity);
+ </script>
+ 
+-<section aria-label="Battery runtime" aria-live="polite">
++<section class:overview aria-label={overview ? 'Battery metrics' : 'Battery runtime'} aria-live="polite">
++  {#if overview}
++    <article>
++      <h2>Remaining Capacity</h2>
++      <strong style:color={capacity?.color}>{capacity?.label ?? 'Unavailable'}</strong>
++    </article>
++  {/if}
+   <article>
+     <h2 data-color={runtime?.emptyColor}>Runtime to Empty</h2>
+     <strong>{runtime?.emptyLabel ?? 'Unavailable'}</strong>
+@@ -25,4 +36,8 @@
+   h2[data-color='orange'] { color:#fdba74; }
+   h2[data-color='green'] { color:#86efac; }
+   p { margin:.25rem 0 0; font-size:.78rem; }
++  .overview { grid-template-columns:1fr; gap:.25rem; padding:.35rem; }
++  .overview article { display:grid; grid-template-columns:1fr auto; gap:.15rem .3rem; align-items:baseline; padding:.25rem .4rem; }
++  .overview h2, .overview p { margin:0; }
++  .overview p { grid-column:1 / -1; }
+ </style>
+diff --git a/src/server/presentation/energyLive.js b/src/server/presentation/energyLive.js
+--- a/src/server/presentation/energyLive.js
++++ b/src/server/presentation/energyLive.js
+@@ -1,19 +1,24 @@
+ import { createHash } from 'node:crypto'
+ import { freshCurrentSoc } from '../../lib/battery/currentSoc.js'
+ import { atomicSocFreshness } from '../../lib/alerts/atomicSoc.js'
+-import { freshBmsTemperatureReading } from '../../lib/battery/auxTemperature.js'
++import { freshBmsAuxReadings } from '../../lib/battery/auxTemperature.js'
+ import { bmsHealthPresentation } from '../../lib/alerts/batteryHealth.js'
+ import { num, fmt, socBands } from '../../lib/openhab/values.js'
+ import { prepareBatteryRuntime } from './batteryRuntime.js'
+ export const ENERGY_LIVE_ADDITIONAL_ITEMS = ['BMS_Runtime_Basis', 'BMS_Aux_Evidence_JSON', 'BMS_Charge_Cycles', 'BMS_Capacity_Remaining_Ah']
+ export function prepareEnergyLive(items, nowMs, runtime = prepareBatteryRuntime(items, nowMs)) {
+   const soc = freshCurrentSoc(items, nowMs), receipt = soc === null ? null : atomicSocFreshness(items.BMS_SOC_Evidence_JSON, nowMs)
+-  const temperature = freshBmsTemperatureReading(items.BMS_Aux_Evidence_JSON, nowMs)
++  const { temperature, capacity } = freshBmsAuxReadings(items.BMS_Aux_Evidence_JSON, nowMs)
++  const auxSha256 = temperature || capacity ? createHash('sha256').update(items.BMS_Aux_Evidence_JSON).digest('hex') : null
+   const pv = num(items.MPPT60_EnergyFromPV_Today)
+   return { data: { socLabel: soc === null ? '—' : `${Math.round(soc)}%`, socColor: socBands(soc),
+     runtimeLabel: runtime.emptyLabel, basisLabel: runtime.basisLabel,
+     pvTodayLabel: pv === null ? '—' : pv.toFixed(1), temperatureLabel: fmt(temperature?.fahrenheit ?? null, '°'),
+     cyclesLabel: fmt(items.BMS_Charge_Cycles), capacityLabel: fmt(items.BMS_Capacity_Remaining_Ah, ' Ah', 1), health: bmsHealthPresentation(items.BMS_Comms_Status, items.BMS_DevicePresent) },
+-    nextEvaluationAt: Math.min(receipt?.validUntil ?? Infinity, temperature?.validUntil ?? Infinity, temperature?.publicationDeadline ?? Infinity, runtime.nextEvaluationAt),
+-    provenance: { runtime: runtime.provenance, soc: receipt, temperature: temperature ? { observedAt: temperature.observedAt, recordedAt: temperature.recordedAt, validUntil: temperature.validUntil, reportSha256: createHash('sha256').update(items.BMS_Aux_Evidence_JSON).digest('hex') } : null } }
++    overviewCapacity: capacity ? { label: fmt(capacity.value, ' Ah'), color: soc === null ? null : socBands(soc) } : null,
++    capacitySource: capacity ? { observedAt: capacity.observedAt, recordedAt: capacity.recordedAt, validUntil: capacity.validUntil,
++      reportSha256: auxSha256, colorBasisRecordedAt: receipt?.recordedAt ?? null, colorValidUntil: receipt?.validUntil ?? null } : null,
++    nextEvaluationAt: Math.min(receipt?.validUntil ?? Infinity, temperature?.validUntil ?? Infinity, temperature?.publicationDeadline ?? Infinity,
++      capacity?.validUntil ?? Infinity, capacity?.publicationDeadline ?? Infinity, runtime.nextEvaluationAt),
++    provenance: { runtime: runtime.provenance, soc: receipt, temperature: temperature ? { observedAt: temperature.observedAt, recordedAt: temperature.recordedAt, validUntil: temperature.validUntil, reportSha256: auxSha256 } : null } }
+ }
+diff --git a/src/server/presentation/homeLive.js b/src/server/presentation/homeLive.js
+--- a/src/server/presentation/homeLive.js
++++ b/src/server/presentation/homeLive.js
+@@ -65,6 +65,7 @@
+   } : null
+   return { retainedSoc: batteryCard.retained, data: { earthship, weatherExtrema: weatherExtrema ?? null, mainUiObservations: { thermalBuffer: mainUiBuffer ?? null, ...mainUiReadings?.data, circulation },
+     battery: batteryCard.data, energy: energy.data, solarRuntime: runtime.solar ?? null,
++    overviewBattery: { runtime: runtime.solar ?? null, capacity: energy.overviewCapacity },
+     greywater: { schedule, south: { ...south, running: south.label === 'Running' }, east: { ...east, running: east.label === 'Running' },
+       lastRunLabel: last, reasonLabel, color: greywaterState(schedule.running ? 'ON' : schedule.known ? 'OFF' : null).color,
+       accessibleLabel: `Greywater status ${schedule.label.toLowerCase()}. ${schedule.next}. ${schedule.detail}`,
+@@ -72,7 +73,8 @@
+     power: { solarLabel, loadLabel, netLabel, battery, netColor: netStateColor(net), solarColor: solarPvColor(pv),
+       accessibleLabel: `Power: solar ${solarLabel}; battery ${battery.text}; load ${loadLabel}; net ${netLabel}.` },
+   }, nextEvaluationAt: Math.min(evaluated.nextEvaluationAt, batteryCard.nextEvaluationAt, energy.nextEvaluationAt, extrema.validUntil ?? Infinity, mainUiReadings?.nextEvaluationAt ?? Infinity, nowMs + 5000),
+-  provenance: { energy: energy.provenance, solarRuntime: runtime.provenance, extrema, observationSources, controllerStatusSha256: typeof states.SouthOutlet_AutoStatus === 'string' ? createHash('sha256').update(states.SouthOutlet_AutoStatus).digest('hex') : null,
++  provenance: { energy: energy.provenance, solarRuntime: runtime.provenance, overviewBattery: { runtime: runtime.provenance, capacity: energy.capacitySource },
++    extrema, observationSources, controllerStatusSha256: typeof states.SouthOutlet_AutoStatus === 'string' ? createHash('sha256').update(states.SouthOutlet_AutoStatus).digest('hex') : null,
+     clockMeaning: 'acquisition is transport evidence; controller scheduling retains evaluatedAt and eligibility deadlines' } }
+ }
+ 
+diff --git a/src/server/presentation/http.js b/src/server/presentation/http.js
+--- a/src/server/presentation/http.js
++++ b/src/server/presentation/http.js
+@@ -2,7 +2,7 @@
+ // client input. Every SSE connection begins with the current full snapshot;
+ // reconnect never depends on an unbounded replay log.
+ export function createPresentationHttp({ snapshots, scopes, sources = new Map(), maxStreams = 64, maxBufferedBytes = 262144, heartbeatMs = 15000 }) {
+-  if (!Array.isArray(scopes) || scopes.length > 56 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
++  if (!Array.isArray(scopes) || scopes.length > 57 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
+   if (!Number.isInteger(maxStreams) || maxStreams < 1 || maxStreams > 64 || !Number.isInteger(maxBufferedBytes) || maxBufferedBytes < 1024 || maxBufferedBytes > 1048576 || !Number.isInteger(heartbeatMs) || heartbeatMs < 100 || heartbeatMs > 30000) throw Error('Invalid presentation transport limits')
+   const allowed = new Set(scopes), streams = new Set()
+   if (!(sources instanceof Map) || sources.size > scopes.length || [...sources].some(([scope, source]) => !allowed.has(scope)
+@@ -14,7 +14,7 @@
+   // Keep the internal model available to server subscribers. Share one
+   // serialized display snapshot across all browser transports per revision.
+   let stationInput, stationOutput
+-  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime'])
++  const compactScopes = new Set(['forecast-daily', 'forecast-hourly', 'shared-weather', 'energy-forecast', 'storage-forecast', 'thermal-model', 'shared-temperature-difference', 'shared-earthship-observations', 'shared-weather-extrema', 'shared-solar-runtime', 'shared-overview-battery'])
+   const compactWires = new Map()
+   function compactFrame(scope, wire) {
+     const previous = compactWires.get(scope)
+diff --git a/src/server/presentation/plugin.js b/src/server/presentation/plugin.js
+--- a/src/server/presentation/plugin.js
++++ b/src/server/presentation/plugin.js
+@@ -60,6 +60,8 @@
+     'shared-weather-extrema', 'weatherExtrema', ['extrema']))
+   presentationSources.set('shared-solar-runtime', projectedSnapshotSource(snapshots, 'home-live',
+     'shared-solar-runtime', 'solarRuntime', ['solarRuntime']))
++  presentationSources.set('shared-overview-battery', projectedSnapshotSource(snapshots, 'home-live',
++    'shared-overview-battery', 'overviewBattery', ['overviewBattery']))
+   const weatherScopes = sharedStateEnabled ? ['shared-weather'] : []
+   const http = createPresentationHttp({ snapshots, sources: presentationSources, scopes: [...new Set(['connection-status', 'shared-embeddings', 'goat-feedings', 'clock', 'controls', 'telemetry-alerts', 'energy-analytics', 'profiled-energy', 'weather-sensitivity', 'shared-forecast-panels', 'energy-monitoring', 'household-inspection', 'shade-observations', 'thermal-model', 'station-status', 'home-live', 'bitcoin-card', 'zones', 'astronomy', 'outdoor-extrema', 'terrain-daylight', 'energy-forecast', 'storage-forecast', 'forecast-daily', 'forecast-hourly', 'forecast-comparison', 'shared-weather', ...FORECAST_DETAIL_SCOPES, ...scopes, ...presentationSources.keys()])] })
+   const reader = createOpenhabItemReader({ upstream, authorization, maxItems: 65, maxConcurrent: 8, maxBytes: 262144, things: ASTRONOMY_THINGS, items: [...new Set([...TELEMETRY_ALERT_ITEMS, 'Energy_Analytics_JSON', ...HOME_LIVE_ITEMS, ...GOAT_FEEDING_ITEMS, ...ASTRONOMY_ITEMS, ...INLINE_BATTERY_ITEMS, ...BITCOIN_CARD_ITEMS, 'WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON', ...SKY_PRESENTATION_ITEMS, ...(!sharedStateEnabled ? ['Forecast_10Day_JSON', 'Forecast_Daily_JSON', 'Forecast_Hourly_JSON', 'Thermal_Model_JSON', ...COMPARISON_ITEMS] : [])])], ...(fetchImpl ? { fetchImpl } : {}) })
