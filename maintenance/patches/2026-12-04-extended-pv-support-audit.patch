@@ -1,0 +1,255 @@
+diff --git a/openhab/scripts/household/state_monitoring.py b/openhab/scripts/household/state_monitoring.py
+--- a/openhab/scripts/household/state_monitoring.py
++++ b/openhab/scripts/household/state_monitoring.py
+@@ -254,6 +254,86 @@
+                 interpreted_at=issued['interpreted_at'], classification=issued['classification'],
+                 as_served=issued['as_served'], history_fact_created=issued['history_fact_created'],
+                 receiver_context=receiver_context)
++
++
++def _pv_window_support(window, *, start, end, guard):
++    """Inventory retained native segments clipped to the published scope."""
++    from collections import Counter
++
++    left, right = clock(start), clock(end)
++    calibrated = window['mode'] == 'selected_native_gain'
++    segments = window['raw_projection']['segments']
++    if (not left < right or not 1 <= len(segments) <= 4096 or
++            window['mode'] not in ('selected_native_gain', 'native_components_raw_fallback')):
++        raise ValueError('bounded original native PV support required')
++    groups = {}
++    fallback_reasons = Counter()
++    cursor = left
++    for row in segments:
++        guard()
++        begin, finish = max(left, clock(row['start'])), min(right, clock(row['end']))
++        if begin >= finish:
++            continue
++        if begin != cursor:
++            raise ValueError('complete original PV support required')
++        method, reason = row['method'], row['reason']
++        if method == 'native_components' and reason is None:
++            group = 'native_gain' if calibrated else 'native_raw'
++        elif method == 'total_only_fallback' and isinstance(reason, str) and 1 <= len(reason) <= 128:
++            group = 'total_only_raw'
++            fallback_reasons[reason] += 1
++        else:
++            raise ValueError('original PV component method required')
++        subtotal = groups.setdefault(group, dict(segments=0, seconds=0))
++        subtotal['segments'] += 1
++        subtotal['seconds'] += (finish - begin).total_seconds()
++        cursor = finish
++    if cursor != right:
++        raise ValueError('incomplete published PV window')
++    return dict(start=start, end=end, support=groups, model_refusal=window['reason'],
++                component_fallback_reasons=dict(fallback_reasons))
++
++
++def audit_extended_pv_support(state, *, store, now, guard):
++    """Read near and extended PV source support from the exact committed preparation."""
++    from .forecast_originals import read_preparation_original
++    from .independent_extended_pv import read_record
++    from .weather_originals import original_read_guard, retained_input_reads
++
++    bundle = state['forecast']
++    component = ((bundle or {}).get('component_status') or {}).get('extended_pv')
++    reference = dict(automatic_actuation=False, scientific_coverage_qualified=False)
++    if bundle is not None:
++        reference.update(bundle_id=bundle['bundle_id'], origin=bundle['origin'])
++    if component is None or not component['available']:
++        reason = 'no_selected_extended_pv_preparation' if component is None else component['reason']
++        return dict(reference, status='unavailable', reason=reason)
++
++    selected, reason = assess_bundle_product(bundle, target='potential_pv', now=now,
++                                             applicability=state['applicability'])
++    reference.update(available_at_audit=selected is not None, selection_reason_at_audit=reason)
++    try:
++        guard()
++        with original_read_guard(lambda _path: guard()), retained_input_reads():
++            preparation, _, original_bundle = read_preparation_original(store, bundle['selection_id'])
++            if original_bundle != bundle:
++                raise ValueError('original extended PV preparation differs from committed bundle')
++            extension = preparation['extended_pv']
++            near = preparation['energy']['component']
++            record = read_record(extension['inputs']['backbone'])
++        guard()
++        output = extension['output']
++        near_support = _pv_window_support(near['component_window'], start=bundle['origin'], end=output['start'], guard=guard)
++        extended_support = _pv_window_support(record['backbone']['window'], start=output['start'], end=output['end'], guard=guard)
++    except TimeoutError:
++        return dict(reference, status='unavailable', reason='read_deadline')
++    except (OSError, ValueError, KeyError, TypeError):
++        return dict(reference, status='unavailable', reason='original_evidence_unavailable')
++    return dict(reference, status='observed', selection_id=bundle['selection_id'],
++                receipt_sha256=extension['receipt_sha256'], backbone_id=record['backbone']['backbone_id'],
++                backbone_reused=extension['inputs']['backbone_reused'], model_id=output['model_id'],
++                calibration_sha256=output['calibration_sha256'], interval_count=len(output['intervals']),
++                physical_calibration_qualified=False, near=near_support, extended=extended_support)
+ 
+ 
+ def audit_state_archive(store, *, maximum_store_bytes, now, summarize_buckets=False):
+diff --git a/openhab/scripts/test_household_state_monitoring.py b/openhab/scripts/test_household_state_monitoring.py
+--- a/openhab/scripts/test_household_state_monitoring.py
++++ b/openhab/scripts/test_household_state_monitoring.py
+@@ -1,6 +1,67 @@
+ import unittest
+ import test_household_state_publication as fixtures
+ from household.state_monitoring import audit_household_state
++
++
++def test_extended_pv_support_uses_only_the_exact_published_windows(tmp_path, monkeypatch):
++    from household import forecast_originals, independent_extended_pv
++    from household.state_monitoring import audit_extended_pv_support
++
++    origin = '2026-12-04T09:00:15+00:00'
++    join = '2026-12-05T09:00:15+00:00'
++    end = '2026-12-05T10:00:00+00:00'
++    expiry = '2026-12-04T09:10:15+00:00'
++    bundle = dict(bundle_id='bundle', selection_id='selection', origin=origin, available_at=origin,
++                  valid_until=expiry, component_status={'extended_pv': dict(available=True, reason=None)},
++                  products=[dict(target='potential_pv', quality='conditional', available_at=origin, valid_until=expiry)])
++    frame = dict(forecast=bundle, applicability={})
++
++    def segment(start, finish, method='native_components', reason=None):
++        return dict(start=start, end=finish, method=method, reason=reason)
++
++    def window(rows, *, reason=None):
++        return dict(mode='selected_native_gain' if reason is None else 'native_components_raw_fallback',
++                    reason=reason, raw_projection=dict(segments=rows))
++
++    hour = '2026-12-05T09:30:00+00:00'
++    nearer = window([segment(origin, join)], reason='registered_model_expired')
++    extended = window([segment('2026-12-05T09:00:00+00:00', hour),
++                       segment(hour, end, 'total_only_fallback', 'no_direct_projection_support'),
++                       segment(end, '2026-12-05T10:05:00+00:00')])
++    retained = dict(extended_pv=dict(receipt_sha256='extension',
++                    inputs=dict(backbone='backbone-reference', backbone_reused=True),
++                    output=dict(start=join, end=end, model_id='model', calibration_sha256='calibration', intervals=[{}])),
++                    energy=dict(component=dict(component_window=nearer)))
++
++    def read(store, pin):
++        assert store == tmp_path and pin == 'selection'
++        return retained, None, bundle
++
++    def read_backbone(reference):
++        assert reference == 'backbone-reference'
++        return dict(backbone=dict(window=extended, backbone_id='backbone'))
++
++    monkeypatch.setattr(forecast_originals, 'read_preparation_original', read)
++    monkeypatch.setattr(independent_extended_pv, 'read_record', read_backbone)
++    result = audit_extended_pv_support(frame, store=tmp_path, now=expiry, guard=lambda: None)
++    assert result['status'] == 'observed' and result['backbone_reused']
++    assert result['available_at_audit'] is False and result['selection_reason_at_audit'] == 'original_validity_expired'
++    assert result['near']['support'] == {'native_raw': {'segments': 1, 'seconds': 86400}}
++    assert result['near']['model_refusal'] == 'registered_model_expired'
++    assert result['extended']['support'] == {'native_gain': {'segments': 1, 'seconds': 1785},
++                                            'total_only_raw': {'segments': 1, 'seconds': 1800}}
++    assert result['extended']['component_fallback_reasons'] == {'no_direct_projection_support': 1}
++    assert result['scientific_coverage_qualified'] is result['physical_calibration_qualified'] is False
++
++    extended['raw_projection']['segments'].pop(1)
++    assert audit_extended_pv_support(frame, store=tmp_path, now=origin, guard=lambda: None)['reason'] == 'original_evidence_unavailable'
++    monkeypatch.setattr(forecast_originals, 'read_preparation_original', lambda *_: (retained, None, {}))
++    assert audit_extended_pv_support(frame, store=tmp_path, now=origin, guard=lambda: None)['reason'] == 'original_evidence_unavailable'
++
++    def exhausted():
++        raise TimeoutError('bounded test deadline')
++
++    assert audit_extended_pv_support(frame, store=tmp_path, now=origin, guard=exhausted)['reason'] == 'read_deadline'
+ 
+ 
+ def test_thermal_support_preserves_issue_context_after_original_expiry(tmp_path, monkeypatch):
+diff --git a/openhab/scripts/test_household_state_audit_health.py b/openhab/scripts/test_household_state_audit_health.py
+--- a/openhab/scripts/test_household_state_audit_health.py
++++ b/openhab/scripts/test_household_state_audit_health.py
+@@ -4,6 +4,24 @@
+ from household_state_audit import main
+ from household.state_publication import publish_household_state
+ from test_household_state_monitoring import observation_state
++
++
++def test_extended_pv_inspection_requires_state_health_and_reports_absent_component(tmp_path, capsys):
++    from household.state_publication import read_current
++
++    with pytest.raises(SystemExit, match='2'):
++        main(['--inspect-extended-pv-support'])
++
++    store = tmp_path / 'state'
++    store.mkdir(mode=0o700)
++    state = observation_state()
++    publish_household_state(state, store=store, expected_current_id=None, guard=lambda: None)
++    assert main(['--state-health-store', str(store), '--inspect-extended-pv-support']) == 0
++    report = json.loads(capsys.readouterr().out)
++    assert report['state_id'] == read_current(store)['state_id']
++    support = report['extended_pv_serving_support']
++    assert support['reason'] == 'no_selected_extended_pv_preparation'
++    assert not support['automatic_actuation'] and not support['scientific_coverage_qualified']
+ 
+ 
+ @pytest.mark.parametrize('at_limit', [False, True])
+diff --git a/openhab/scripts/household_state_audit.py b/openhab/scripts/household_state_audit.py
+--- a/openhab/scripts/household_state_audit.py
++++ b/openhab/scripts/household_state_audit.py
+@@ -58,6 +58,8 @@
+                    help='inspect calendar PV and storage coverage in the selected state')
+     p.add_argument('--inspect-thermal-support',action='store_true',
+                    help='inspect retained receiver-clock context for the selected thermal preparation')
++    p.add_argument('--inspect-extended-pv-support',action='store_true',
++                   help='inspect original native-gain and fallback support for near and extended PV')
+     a=p.parse_args(argv);os.umask(0o077)
+     packed_options={'shared_archive_journal','shared_archive_intent_sha256'}
+     try:
+@@ -74,8 +76,9 @@
+                                              intent_sha256=a.shared_archive_intent_sha256,roots=a.packed_weather_root)
+         print(canonical(report).decode())
+         return 0
+-    if packed and not (a.state_health_store and (a.inspect_weather_support or a.inspect_thermal_support)):
+-        p.error('packed archive selection requires a weather evidence, weather support or thermal support audit')
++    archive_support = a.inspect_weather_support or a.inspect_thermal_support or a.inspect_extended_pv_support
++    if packed and not (a.state_health_store and archive_support):
++        p.error('packed archive selection requires a weather evidence or retained forecast support audit')
+     if a.history_capacity_store is not None:
+         if any(value for key, value in vars(a).items() if key != 'history_capacity_store'):
+             p.error('history capacity inspection is separate from other audit modes')
+@@ -183,7 +186,7 @@
+         except ValueError as error:p.error(str(error))
+     if a.state_health_store:
+         allowed={'state_health_store','compare_preceding_state','inspect_weather_support','inspect_energy_support',
+-                 'inspect_thermal_support',*packed_options}
++                 'inspect_thermal_support','inspect_extended_pv_support',*packed_options}
+         if any(value for name,value in vars(a).items() if name not in allowed):
+             p.error('state health inspection is separate from retention/shadow modes')
+         from household.state_publication import read_current
+@@ -198,10 +201,10 @@
+         if a.inspect_energy_support:
+             from household.state_monitoring import audit_energy_support
+             report['energy_serving_support']=audit_energy_support(state,now=report['evaluated_at'])
+-        if a.inspect_weather_support or a.inspect_thermal_support:
++        if archive_support:
+             from time import monotonic
+             from household.packed_archive_rollover import selected_packed_read
+-            from household.state_monitoring import audit_thermal_support, audit_weather_support
++            from household.state_monitoring import audit_extended_pv_support, audit_thermal_support, audit_weather_support
+             deadline=monotonic()+10
+             def guard():
+                 if monotonic()>=deadline:raise TimeoutError('selected archive support inspection deadline')
+@@ -214,6 +217,11 @@
+                         deadline=monotonic()+10
+                     report['thermal_serving_support']=audit_thermal_support(
+                         state,store=a.state_health_store,now=report['evaluated_at'],guard=guard)
++                if a.inspect_extended_pv_support:
++                    if a.inspect_weather_support or a.inspect_thermal_support:
++                        deadline=monotonic()+10
++                    report['extended_pv_serving_support']=audit_extended_pv_support(
++                        state,store=a.state_health_store,now=report['evaluated_at'],guard=guard)
+         current=read_current(a.state_health_store)
+         if current is None or current['state_id']!=state['state_id']:
+             raise ValueError('selected state changed during health inspection')
+@@ -222,6 +230,7 @@
+     if a.inspect_weather_support:p.error('state health store required for weather support inspection')
+     if a.inspect_energy_support:p.error('state health store required for energy support inspection')
+     if a.inspect_thermal_support:p.error('state health store required for thermal support inspection')
++    if a.inspect_extended_pv_support:p.error('state health store required for extended PV support inspection')
+     if a.retention_store:
+         if any([a.producer_revision,a.current_selected,a.plan,a.energy,a.component,a.shadow_store]):p.error('retention inspection and shadow assembly are separate modes')
+         if composed_retention:
