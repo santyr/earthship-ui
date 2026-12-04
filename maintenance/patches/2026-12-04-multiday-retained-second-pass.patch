@@ -1,0 +1,95 @@
+diff --git a/openhab/scripts/household/multiday_schedule.py b/openhab/scripts/household/multiday_schedule.py
+--- a/openhab/scripts/household/multiday_schedule.py
++++ b/openhab/scripts/household/multiday_schedule.py
+@@ -93,10 +93,17 @@
+     return None
+ 
+ 
+-def _due_origins(owner, origins, now, guard, receipt_selection=None):
++def _due_origins(owner, origins, now, guard, receipt_selection=None, verified_pending=None):
+     for key, ref in origins.items():
+-        marker, origin, previous = _read_scheduled_origin(owner, key, ref, now, guard, receipt_selection)
+-        pending = _next_outcome_requirement(marker, origin, previous)
++        cached = None if verified_pending is None else verified_pending.get(key)
++        if cached is not None and cached[0] == ref and cached[1] <= now:
++            guard()
++            pending, previous = cached[2], None
++        else:
++            marker, origin, previous = _read_scheduled_origin(owner, key, ref, now, guard, receipt_selection)
++            pending = _next_outcome_requirement(marker, origin, previous)
++            if verified_pending is not None and (key in verified_pending or len(verified_pending) < MAX_ORIGINS):
++                verified_pending[key] = (ref.copy(), now, pending)
+         if pending is not None:
+             target, horizon, need_hour, need_endpoint = pending
+             if now >= target + timedelta(minutes=5):
+@@ -350,12 +357,13 @@
+ 
+ 
+ def run(*,owner_store,scratch,interpreter,clock_now,guard,remaining,reserve,connect,capture_hour,fetch_endpoint,collect_configuration,
+-        retained_packets=None,receipt_selection=None,scan_ready_retained=False):
++        retained_packets=None,receipt_selection=None,scan_ready_retained=False,verified_pending=None):
+     """At most four discoveries, one candidate horizon and two database reads."""
+     owner=Path(owner_store);outcomes=directory(owner/'outcomes');index_path=outcomes/INDEX_NAME;guard()
+     index = _load_index(index_path)
+     scanned = _discover(owner, index, guard, receipt_selection) if retained_packets is None else 0
+-    due_rows = _due_origins(owner, index['origins'], clock_now(), guard, receipt_selection)
++    now = clock_now()
++    due_rows = _due_origins(owner, index['origins'], now, guard, receipt_selection, verified_pending)
+     order = lambda row: (row[0], row[1])
+     retained = None
+     if retained_packets is None:
+@@ -376,6 +384,11 @@
+             _save_index(index_path,index,reserve=reserve,guard=guard)
+         return dict(status=status,sampled_origins=len(index['origins']),discovered_markers=scanned,source_queries=0,automatic_actuation=False)
+     target,key,h,previous,need_hour,need_endpoint=due;remaining();guard()
++    if verified_pending is not None:
++        # Reopen the selected report and its source before using its packets.
++        marker, origin, previous = _read_scheduled_origin(owner, key, index['origins'][key], now, guard, receipt_selection)
++        if _next_outcome_requirement(marker, origin, previous) != (target, h, need_hour, need_endpoint):
++            raise ValueError('verified candidate requirement changed')
+     hours={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['hour_sources'])))['rows'];endpoints={} if previous is None else loads(canonical(dict(rows=previous['score']['inputs']['endpoint_sources'])))['rows']
+     queries=0;deferred=[];reused=0
+     if retained_packets is not None:
+diff --git a/openhab/scripts/household_calibrated_score.py b/openhab/scripts/household_calibrated_score.py
+--- a/openhab/scripts/household_calibrated_score.py
++++ b/openhab/scripts/household_calibrated_score.py
+@@ -20,6 +20,9 @@
+ FORECAST_SUFFIX='.calibrated-energy-v1.json'
+ SCORE_SUFFIX='.calibrated-score-v1.json.gz'
+ SAMPLE_SUFFIX='.calibrated-sample-v1.json'
++# A private run spent about 22 seconds scanning and sealing two retained
++# candidates. Keep the existing 10-second tail reserve and time for quota checks.
++SECOND_RETAINED_PASS_MIN_SECONDS=28
+ 
+ 
+ def sample_key(forecast):
+@@ -256,8 +259,11 @@
+                 def retained_packets(target):
+                     return retained_source_packets(owner_store=state, shared_store=shared_store,
+                                                    target=target, now=clock(), guard=guard)
+-                reused = schedule_candidates(**options, connect=None, retained_packets=retained_packets,
+-                                             scan_ready_retained=bool(source_reads))
++                # Both passes run within the same worker lock. Cache only the
++                # pending requirement, never an original report or its packets.
++                retained_options = dict(options, connect=None, retained_packets=retained_packets,
++                                        scan_ready_retained=bool(source_reads), verified_pending={})
++                reused = schedule_candidates(**retained_options)
+                 if source_reads or reused['status'] != 'deferred_existing_source_window':
+                     # Finish retained scoring first. The bounded discovery pass
+                     # cannot acquire measurements or change its saved report.
+@@ -267,6 +273,15 @@
+                             receipt_selection=options.get('receipt_selection'))
+                     except Exception as error:
+                         reused['discovery'] = dict(status='deferred', reason=type(error).__name__)
++                        return reused
++                    if (reused['status'] == 'candidate_outcome_retained'
++                            and deadline-time.monotonic() >= SECOND_RETAINED_PASS_MIN_SECONDS):
++                        try:
++                            guard()
++                            reused['second_retained'] = schedule_candidates(**retained_options)
++                        except Exception as error:
++                            reused['second_retained'] = dict(status='deferred_candidate_outcome',
++                                                             reason=type(error).__name__)
+                     return reused
+                 if deadline-time.monotonic()<25:
+                     return {'status':'deferred_existing_deadline','source_queries':0,'automatic_actuation':False}
