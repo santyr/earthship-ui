@@ -21,7 +21,7 @@
   const activationMode = $derived(prepared.activationMode);
   const commandContract = $derived(prepared.commandContract);
   const statusText = $derived(prepared.statusText);
-  const descriptionId = $derived(prepared.descriptionId);
+  const descriptionId = $props.id();
   $effect(() => { if (view.enabled && submissionPhase === 'unavailable') submissionPhase = 'confirmed'; });
   function onPhaseChange(phase) {
     if (phase === 'holding' || phase === 'pending') { submissionReason = ''; previousOutcome = outcomeKey; }

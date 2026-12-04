@@ -10,7 +10,7 @@
   onDestroy(() => policy.close());
   // Fixed unavailable placeholders identify the controls during transport loss.
   const unavailable = [['kitchen', 'Kitchen'], ['living', 'Living Room'], ['bathroom', 'Bathroom'], ['bedroom', 'Bedroom']].map(([id, label]) => ({
-    id, label, descriptionId: `shade-policy-${id}`, isOn: false, activationMode: 'hold', commandContract: null,
+    id, label, isOn: false, activationMode: 'hold', commandContract: null,
     statusText: 'Unavailable', title: 'Policy presentation unavailable', hint: '',
     view: { enabled: false, value: null, valueLabel: 'Unavailable', reason: 'Policy presentation unavailable' },
     phases: { unavailable: { label: 'Unavailable', tone: 'muted' } },

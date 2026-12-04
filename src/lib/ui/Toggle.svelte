@@ -10,7 +10,7 @@
     isOn: false, activationMode: 'hold', statusText: 'Unavailable', title: 'Control presentation unavailable',
     commandContract: '', hint: '', phases: { unavailable: { label: 'Unavailable', tone: 'muted' } } };
   const prepared = $derived($selected?.row
-    ?? { ...fallback, label, descriptionId: `control-${controlId}-description` });
+    ?? { ...fallback, label });
   const outcome = $derived($controlPresentation.snapshot?.data?.controls?.[controlId] ?? null);
   let request;
   async function submit() {
