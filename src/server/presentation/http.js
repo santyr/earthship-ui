@@ -64,8 +64,9 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     lastSparklineFrame = { wire, epoch, revision, reason, pointWire, tailPatch }
     return lastSparklineFrame
   }
-  function publicWire(scope, wire, compactControls = false) {
-    if (scope !== 'station-status' && scope !== 'home-live' && scope !== 'bitcoin-card' && !(scope === 'controls' && compactControls)) return wire
+  function publicWire(scope, wire, compactControls = false, compactShadePolicy = false) {
+    const compactPhases = scope === 'controls' && compactControls || scope === 'shade-policy' && compactShadePolicy
+    if (scope !== 'station-status' && scope !== 'home-live' && scope !== 'bitcoin-card' && !compactPhases) return wire
     const cached = sharedWire.get(scope)
     if (cached?.wire === wire) return cached.output
     const envelope = JSON.parse(wire)
@@ -81,11 +82,11 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
       if (envelope.data?.overviewBattery) delete envelope.data.overviewBattery.dc
       if (envelope.provenance?.overviewBattery) delete envelope.provenance.overviewBattery.dc
     }
-    if (scope === 'controls') {
+    if (compactPhases) {
       const rows = envelope.data?.controls
       const phases = Array.isArray(rows) ? rows[0]?.phases : undefined
       const encoded = JSON.stringify(phases)
-      if (encoded && rows.every(row => JSON.stringify(row.phases) === encoded)) {
+      if (encoded && envelope.data.phases === undefined && rows.every(row => JSON.stringify(row.phases) === encoded)) {
         envelope.data.phases = phases
         for (const row of rows) delete row.phases
       }
@@ -132,13 +133,14 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     if (!multiplex && (!match || !allowed.has(match[1]))) { res.statusCode = 404; res.end(); return }
     if (req.method !== 'GET') { res.statusCode = 405; res.setHeader('Allow', 'GET'); res.end(); return }
     if (closed) { res.statusCode = 503; res.end(); return }
-    let selected, compact = false, compactControls = false, compactAcquisition = false, compactHeader = false, compactRows = false, compactSparks = false, batch = false
+    let selected, compact = false, compactControls = false, compactAcquisition = false, compactHeader = false, compactRows = false, compactSparks = false, compactShadePolicy = false, batch = false
     if (multiplex) {
       try {
         if (req.url.length > 4096) throw Error('Scope request bound')
         const query = new URL(req.url, 'http://household.invalid').searchParams
         selected = query.get('scopes')?.split(',')
-        compactSparks = query.get('compact') === '6'
+        compactShadePolicy = query.get('compact') === '7'
+        compactSparks = compactShadePolicy || query.get('compact') === '6'
         compactRows = compactSparks || query.get('compact') === '5'
         compactHeader = compactRows || query.get('compact') === '4'
         compactAcquisition = compactHeader || query.get('compact') === '3'
@@ -150,7 +152,8 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
       } catch { res.statusCode = 400; res.end(); return }
     } else {
       selected = [match[1]]
-      compactSparks = Boolean(match[2] && req.url.endsWith('/events?compact=6'))
+      compactShadePolicy = Boolean(match[2] && req.url.endsWith('/events?compact=7'))
+      compactSparks = compactShadePolicy || Boolean(match[2] && req.url.endsWith('/events?compact=6'))
       compactRows = compactSparks || Boolean(match[2] && req.url.endsWith('/events?compact=5'))
       compactHeader = compactRows || Boolean(match[2] && req.url.endsWith('/events?compact=4'))
       compactAcquisition = compactHeader || match[2] && req.url.endsWith('/events?compact=3')
@@ -220,7 +223,7 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
             if (initial) flushInitial(false)
             stream.send(`id: ${id}\nevent: presentation-sparkline-tail\ndata: ${sparklineTail}\n\n`)
           } else {
-            const output = publicWire(scope, wire, compactControls)
+            const output = publicWire(scope, wire, compactControls, compactShadePolicy)
             if (initial) {
               const bytes = Buffer.byteLength(output) + Number(initial.length > 0)
               if (initial.some(frame => frame.scope === scope) || initialBytes + bytes > Math.min(131072, maxBufferedBytes - 48)) flushInitial(false)

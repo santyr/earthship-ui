@@ -10,7 +10,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header', 'home-metrics', 'home-sparklines', 'energy-live', 'earthship-live', 'shared-weather-summary'])
   const headerScopes = new Set(['connection-status', 'telemetry-alerts'])
   const unsupported = new Set()
-  let compactVersion = 6, replayBatchSupported = true
+  let compactVersion = 7, replayBatchSupported = true
   let disposed = false, channel = null, watchdog = null, retry = null, reconfigureQueued = false
   let capabilityProbe = null, livenessDeadline = 0
   const selectedScopes = () => [...entries.keys()].filter(scope => !unsupported.has(scope)).sort()
@@ -84,7 +84,8 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
     }))
     const current = { source: null, scopes: new Set(selected), ordering, key: JSON.stringify(selected), fail: null }
     const awaitingReplay = new Set(selected)
-    const compactMode = compactVersion >= 6 && selected.includes('home-sparklines') ? '6'
+    const compactMode = compactVersion >= 7 && selected.includes('shade-policy') ? '7'
+      : compactVersion >= 6 && selected.includes('home-sparklines') ? '6'
       : compactVersion >= 5 && selected.includes('controls') ? '5'
       : compactVersion >= 4 && selected.some(scope => headerScopes.has(scope)) ? '4'
       : compactVersion >= 3 && selected.some(scope => acquisitionScopes.has(scope)) ? '3'
@@ -193,7 +194,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
         if (acceptSnapshot(snapshot) && channel === current && !awaitingReplay.size) alive()
       } catch { failed() }
     })
-    if (compactMode === '6') current.source.addEventListener('presentation-sparkline-tail', event => {
+    if (Number(compactMode) >= 6) current.source.addEventListener('presentation-sparkline-tail', event => {
       if (channel !== current) return
       try {
         if (typeof event.data !== 'string' || event.data.length > 16384) throw Error('Oversized sparkline update')

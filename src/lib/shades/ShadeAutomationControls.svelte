@@ -15,7 +15,8 @@
     view: { enabled: false, value: null, valueLabel: 'Unavailable', reason: 'Policy presentation unavailable' },
     phases: { unavailable: { label: 'Unavailable', tone: 'muted' } },
   }));
-  const rows = $derived((legacy ? $policy.snapshot : $prepared.snapshot)?.data?.controls ?? unavailable);
+  const display = $derived((legacy ? $policy.snapshot : $prepared.snapshot)?.data);
+  const rows = $derived(display?.controls ?? unavailable);
   let error = $state('');
   let errorZone = $state('');
   async function submit(row) {
@@ -27,7 +28,7 @@
 </script>
 {#each rows as row (row.id)}
   <div class="policy-control" data-shade-automation-zone={row.id}>
-    <ControlButton prepared={row} interactionBlocked={$policy.busy} onSubmit={() => submit(row)} />
+    <ControlButton prepared={row} phaseLabels={display?.phases} interactionBlocked={$policy.busy} onSubmit={() => submit(row)} />
     {#if $policy.busy && errorZone === row.id}<span role="status">Saving…</span>{/if}
     {#if error && errorZone === row.id}<span class="policy-error" role="alert">{error}</span>{/if}
   </div>
