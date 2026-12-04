@@ -20,6 +20,10 @@ def detached(value):return loads(canonical(value))
 def clock(value):
     if not isinstance(value,str):raise ValueError('offset timestamp required')
     return instant(value)
+def _validate_last_change(changed_at, observed_at):
+    if changed_at is not None and (observed_at is None or clock(changed_at) > clock(observed_at)):
+        raise ValueError('last change must be at or before the native observation')
+
 def normalize_observation(raw_receipt, *, field_spec, available_at):
     s=detached(field_spec);r=detached(raw_receipt)
     if set(s)-SPEC_KEYS or not KEY.fullmatch(s.get('key','')):raise ValueError('closed semantic field specification required')
@@ -35,6 +39,12 @@ def normalize_observation(raw_receipt, *, field_spec, available_at):
     if s['value_type']=='enum' and (not isinstance(s.get('enum_values'),list) or not 1<=len(s['enum_values'])<=64 or any(not isinstance(v,str) or not 1<=len(v)<=128 for v in s['enum_values']) or len(s['enum_values'])!=len(set(s['enum_values']))):raise ValueError('closed documented enum vocabulary required')
     if type(s['max_age_seconds']) is not int or not 0<s['max_age_seconds']<=86400:raise ValueError('bounded native freshness required')
     if r.get('source_id')!=s['source_id'] or (r.get('source_ref') is not None and not DIGEST.fullmatch(r['source_ref'])):raise ValueError('source binding differs')
+    # Adapters may supply already normalized receipt semantics. Do not silently
+    # relabel a different unit, entity or physical scope with the registry's
+    # selected meaning. Older receipts rely on the existing explicit binding.
+    _,entity,_,scope=s['key'].split('/')
+    for name,expected in (('unit',s['unit']),('entity_id',entity),('physical_scope',scope)):
+        if name in r and r[name]!=expected:raise ValueError('receipt '+name+' differs from selected field')
     times={k:r.get(k) for k in ('observed_at','received_at','valid_until')};times['available_at']=available_at
     for v in times.values():
         if v is not None:clock(v)
@@ -58,7 +68,7 @@ def normalize_observation(raw_receipt, *, field_spec, available_at):
         if not clock(start)<clock(end)<=clock(times['observed_at']):raise ValueError('explicit completed interval required')
     elif start is not None or end is not None:raise ValueError('point has no interval')
     changed=r.get('last_changed_at')
-    if changed is not None and (times['observed_at'] is None or clock(changed)>clock(times['observed_at'])):raise ValueError('future last-change')
+    _validate_last_change(changed, times['observed_at'])
     dependencies=r.get('dependencies',[])
     if not isinstance(dependencies,list) or len(dependencies)>64 or any(not DIGEST.fullmatch(x) for x in dependencies):raise ValueError('bounded dependency references required')
     if kind=='derived_estimate' and not dependencies:raise ValueError('estimate requires dependencies')
@@ -81,6 +91,7 @@ def validate_field(f):
     elif f['value_type']=='enum' and (not isinstance(value,str) or len(value)>128):raise ValueError('bounded enum required')
     for name in ('observed_at','received_at','available_at','valid_until'):
         if f[name] is not None:clock(f[name])
+    _validate_last_change(f['last_changed_at'], f['observed_at'])
     if f['status']=='available' and (any(f[k] is None for k in ('observed_at','received_at','available_at','valid_until')) or f['source_ref'] is None):raise ValueError('available field requires complete clocks and original reference')
     if all(f[k] is not None for k in ('observed_at','received_at','available_at','valid_until')) and (not clock(f['observed_at'])<=clock(f['received_at'])<=clock(f['available_at']) or clock(f['valid_until'])<=clock(f['observed_at'])):raise ValueError('source clocks inconsistent')
     if f['source_ref'] is not None and not DIGEST.fullmatch(f['source_ref']):raise ValueError('original reference invalid')
@@ -103,7 +114,9 @@ def build_household_snapshot(*,observations,estimates,entity_registry,operating_
     a,k=clock(as_of),clock(known_at)
     if not re.fullmatch('[0-9a-f]{40}',code_revision) or not DIGEST.fullmatch(config_revision):raise ValueError('explicit source/config identities required')
     if not isinstance(observations,list) or not isinstance(estimates,list) or len(observations)+len(estimates)>256:raise ValueError('bounded fields required')
-    if set(temporal_policy)!={'groups'} or not isinstance(temporal_policy['groups'],dict) or len(temporal_policy['groups'])>32:raise ValueError('closed bounded temporal policy required')
+    if (not isinstance(temporal_policy,dict) or set(temporal_policy)!={'groups'}
+            or not isinstance(temporal_policy['groups'],dict) or len(temporal_policy['groups'])>32):
+        raise ValueError('closed bounded temporal policy required')
     fields={}
     for original in observations+estimates:
         f=validate_field(detached(original))
@@ -116,10 +129,16 @@ def build_household_snapshot(*,observations,estimates,entity_registry,operating_
         if reason is not None:f.update(value=None,status='unavailable',reason=reason)
         fields[f['key']]=f
     completeness={}
-    for group,policy in temporal_policy.get('groups',{}).items():
-        if not re.fullmatch('[a-z][a-z0-9_]{0,63}',group) or set(policy)!={'required_fields','max_skew_seconds'}:raise ValueError('closed field group required')
+    for group,policy in temporal_policy['groups'].items():
+        if (not isinstance(group,str) or not re.fullmatch('[a-z][a-z0-9_]{0,63}',group)
+                or not isinstance(policy,dict) or set(policy)!={'required_fields','max_skew_seconds'}):
+            raise ValueError('closed field group required')
         keys=policy['required_fields'];limit=policy['max_skew_seconds']
-        if not keys or type(limit) is not int or not 0<=limit<=86400:raise ValueError('explicit group skew required')
+        if (not isinstance(keys,list) or not 1<=len(keys)<=256
+                or any(not isinstance(key,str) or not KEY.fullmatch(key) for key in keys)
+                or len(set(keys))!=len(keys)):
+            raise ValueError('group requires bounded unique semantic fields')
+        if type(limit) is not int or not 0<=limit<=86400:raise ValueError('explicit group skew required')
         good=all(x in fields and fields[x]['status']=='available' for x in keys)
         if good:
             clocks=[clock(fields[x]['observed_at']) for x in keys];good=(max(clocks)-min(clocks)).total_seconds()<=limit
