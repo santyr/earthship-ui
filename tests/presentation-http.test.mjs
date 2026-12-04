@@ -587,3 +587,56 @@ test('Home, Energy and Earthship share exact live projections without resending 
     snapshots.close()
   }
 })
+
+test('sparkline tail updates retain exact points and send full snapshots on reconnect or a real series change', () => {
+  const snapshots = createPresentationSnapshots()
+  const sources = createHomeLiveSources(snapshots)
+  const http = createPresentationHttp({ snapshots, scopes: ['home-live', ...sources.keys()], sources })
+  const names = ['outdoorSpark', 'indoorSpark', 'pressureSpark']
+  const before = [[1796385900000, 68], [1796386000000, null], [1796386100000, 68.1]]
+  function publish(points, end, acquiredAt) {
+    const history = Object.fromEntries(names.map(name => [name, { points, tail: [points.at(-1), [end, 68.1]],
+      xAxis: { min: points[0][0], max: end }, displayId: name + end }]))
+    const provenance = { history: { acquiredAt } }
+    snapshots.publish('home-live', { ...value, data: { history }, provenance })
+    return { history, provenance }
+  }
+  function open(mode) {
+    const response = new Response()
+    http.middleware({ method: 'GET', url: '/api/presentation/v1/home-sparklines/events?compact=' + mode }, response, () => assert.fail('Route fell through'))
+    return response
+  }
+  function frame(response) {
+    const raw = response.chunks.at(-1)
+    return { type: raw.match(/^event: ([^\n]+)/m)[1], data: JSON.parse(raw.match(/^data: (.*)/m)[1]), bytes: Buffer.byteLength(raw) }
+  }
+  try {
+    publish(before, 1796386200000, '2026-12-04T09:05:00Z')
+    const compact = open(6)
+    const legacy = open(5)
+    assert.equal(frame(compact).type, 'presentation')
+    const later = publish(before, 1796386300000, '2026-12-04T09:05:05Z')
+    const tail = frame(compact)
+    const full = frame(legacy)
+    assert.equal(tail.type, 'presentation-sparkline-tail')
+    assert.equal(full.type, 'presentation')
+    assert(tail.bytes < full.bytes)
+    assert.deepEqual(tail.data.provenance, later.provenance)
+    for (const key of ['epoch', 'revision', 'publishedAt', 'validUntil']) assert.equal(tail.data[key], full.data[key])
+    for (const name of names) {
+      assert(!Object.hasOwn(tail.data.history[name], 'points'))
+      assert.deepEqual({ ...tail.data.history[name], points: before }, later.history[name])
+    }
+    const second = open(6)
+    assert.equal(frame(second).type, 'presentation')
+    const changed = [...before, [1796386320000, 68.1]]
+    publish(changed, 1796386330000, '2026-12-04T09:05:10Z')
+    assert.deepEqual(frame(compact).data.data.history.indoorSpark.points, changed)
+    snapshots.unavailable('home-live')
+    assert.equal(frame(compact).type, 'presentation')
+    assert.equal(frame(compact).data.status, 'unavailable')
+  } finally {
+    http.close()
+    snapshots.close()
+  }
+})

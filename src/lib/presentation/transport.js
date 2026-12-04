@@ -10,7 +10,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header', 'home-metrics', 'home-sparklines', 'energy-live', 'earthship-live'])
   const headerScopes = new Set(['connection-status', 'telemetry-alerts'])
   const unsupported = new Set()
-  let compactVersion = 5, replayBatchSupported = true
+  let compactVersion = 6, replayBatchSupported = true
   let disposed = false, channel = null, watchdog = null, retry = null, reconfigureQueued = false
   let capabilityProbe = null
   const selectedScopes = () => [...entries.keys()].filter(scope => !unsupported.has(scope)).sort()
@@ -67,7 +67,8 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
     }))
     const current = { source: null, scopes: new Set(selected), ordering, key: JSON.stringify(selected), fail: null }
     const awaitingReplay = new Set(selected)
-    const compactMode = compactVersion >= 5 && selected.includes('controls') ? '5'
+    const compactMode = compactVersion >= 6 && selected.includes('home-sparklines') ? '6'
+      : compactVersion >= 5 && selected.includes('controls') ? '5'
       : compactVersion >= 4 && selected.some(scope => headerScopes.has(scope)) ? '4'
       : compactVersion >= 3 && selected.some(scope => acquisitionScopes.has(scope)) ? '3'
       : compactVersion >= 2 && selected.includes('controls') ? '2'
@@ -152,7 +153,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
         if (acceptSnapshot(snapshot) && channel === current && !awaitingReplay.size) alive()
       } catch { failed() }
     })
-    if (compactMode === '5') current.source.addEventListener('presentation-control-patch', event => {
+    if (Number(compactMode) >= 5) current.source.addEventListener('presentation-control-patch', event => {
       if (channel !== current) return
       try {
         if (typeof event.data !== 'string' || event.data.length > 16384) throw Error('Oversized control patch')
@@ -173,6 +174,29 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
         }
         const snapshot = { ...previous, revision, publishedAt, validUntil, provenance,
           data: { ...previous.data, controls: rows.map(row => changes.get(row.id) ?? row) } }
+        if (acceptSnapshot(snapshot) && channel === current && !awaitingReplay.size) alive()
+      } catch { failed() }
+    })
+    if (compactMode === '6') current.source.addEventListener('presentation-sparkline-tail', event => {
+      if (channel !== current) return
+      try {
+        if (typeof event.data !== 'string' || event.data.length > 16384) throw Error('Oversized sparkline update')
+        const { schema, scope, epoch, revision, publishedAt, validUntil, provenance, history } = JSON.parse(event.data)
+        const previous = entries.get(scope)?.value.snapshot
+        const charts = previous?.data?.history
+        const published = Date.parse(publishedAt), deadline = Date.parse(validUntil)
+        const names = ['outdoorSpark', 'indoorSpark', 'pressureSpark']
+        if (schema !== 'earthship-presentation/v1' || scope !== 'home-sparklines' || !current.scopes.has(scope) || awaitingReplay.has(scope)
+          || previous?.status !== 'available' || previous.epoch !== epoch || !Number.isSafeInteger(revision) || revision !== previous.revision + 1
+          || !Number.isFinite(published) || !Number.isFinite(deadline) || deadline <= published
+          || !provenance || typeof provenance !== 'object' || Array.isArray(provenance)
+          || !history || Object.keys(history).length !== names.length || !names.every(name => {
+            const next = history[name]
+            return Array.isArray(charts?.[name]?.points) && next && typeof next === 'object' && !Array.isArray(next)
+              && !Object.hasOwn(next, 'points') && Array.isArray(next.tail) && next.tail.length <= 2
+          })) throw Error('Invalid sparkline update')
+        const prepared = Object.fromEntries(names.map(name => [name, { ...history[name], points: charts[name].points }]))
+        const snapshot = { ...previous, revision, publishedAt, validUntil, provenance, data: { history: prepared } }
         if (acceptSnapshot(snapshot) && channel === current && !awaitingReplay.size) alive()
       } catch { failed() }
     })

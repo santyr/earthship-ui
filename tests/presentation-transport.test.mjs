@@ -542,6 +542,9 @@ test('a projected Home scope falls back only after confirmed absence and release
   }
   try {
     await Promise.resolve()
+    const negotiated = Source.instances.at(-1)
+    assert.equal(negotiated.url, '/api/presentation/v1/home-sparklines/events?compact=6')
+    negotiated.dispatchEvent(new Event('error'))
     const primary = Source.instances.at(-1)
     assert.equal(primary.url, '/api/presentation/v1/home-sparklines/events')
     primary.dispatchEvent(new Event('error'))
@@ -564,5 +567,41 @@ test('a projected Home scope falls back only after confirmed absence and release
     assert.equal(timers.size, 0)
   } finally {
     stop()
+  }
+})
+
+test('prepared sparkline tail patches keep history by reference and reject broken revision continuity', async () => {
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null })
+  const scope = 'home-sparklines'
+  const values = []
+  const stop = transport.scope(scope).subscribe(value => values.push(value))
+  try {
+    await Promise.resolve()
+    const source = Source.instances.at(-1)
+    assert.equal(source.url, '/api/presentation/v1/home-sparklines/events?compact=6')
+    const names = ['outdoorSpark', 'indoorSpark', 'pressureSpark']
+    const points = [[1796385900000, 68], [1796386000000, null], [1796386100000, 68.1]]
+    const before = Object.fromEntries(names.map(name => [name, { points, tail: [], displayId: name }]))
+    source.send('presentation', { ...snapshot(1), scope, data: { history: before }, provenance: { source: 'original' } })
+    const original = values.at(-1).snapshot
+    const tail = [points.at(-1), [1796386200000, 68.1]]
+    const history = Object.fromEntries(names.map(name => [name, { tail, displayId: name + ' next' }]))
+    const patch = { schema: original.schema, scope, epoch: original.epoch, revision: 2,
+      publishedAt: '2026-12-04T09:05:05Z', validUntil: '2026-12-04T09:05:12Z',
+      provenance: { source: 'later original' }, history }
+    source.send('presentation-sparkline-tail', patch)
+    const updated = values.at(-1).snapshot
+    assert.equal(updated.revision, 2)
+    assert.deepEqual(updated.provenance, patch.provenance)
+    for (const name of names) {
+      assert.equal(updated.data.history[name].points, original.data.history[name].points)
+      assert.deepEqual(updated.data.history[name].tail, tail)
+    }
+    source.send('presentation-sparkline-tail', { ...patch, revision: 4 })
+    assert.equal(source.closed, true)
+    assert.equal(values.at(-1).snapshot, null)
+  } finally {
+    stop()
+    transport.close()
   }
 })

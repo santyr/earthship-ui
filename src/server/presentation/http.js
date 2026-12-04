@@ -44,6 +44,26 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     compactWires.set(scope, frame)
     return frame
   }
+  let lastSparklineFrame
+  function sparklineFrame(wire) {
+    const previous = lastSparklineFrame
+    if (previous?.wire === wire) return previous
+    const { schema, scope, epoch, revision, publishedAt, validUntil, status, reason, data, provenance } = JSON.parse(wire)
+    const charts = data?.history
+    let pointWire = null, tailPatch = null
+    if (status === 'available' && charts && Object.keys(charts).length === 3
+      && ['outdoorSpark', 'indoorSpark', 'pressureSpark'].every(key => Array.isArray(charts[key]?.points))) {
+      const parts = Object.entries(charts).map(([key, { points, ...presentation }]) => ({ key, points, presentation }))
+      pointWire = JSON.stringify(parts.map(({ key, points }) => [key, points]))
+      if (previous?.epoch === epoch && previous.revision + 1 === revision && previous.pointWire === pointWire && previous.reason === reason) {
+        const history = Object.fromEntries(parts.map(({ key, presentation }) => [key, presentation]))
+        const patch = JSON.stringify({ schema, scope, epoch, revision, publishedAt, validUntil, provenance, history })
+        if (Buffer.byteLength(patch) <= 16384 && Buffer.byteLength(patch) + '-sparkline-tail'.length < Buffer.byteLength(wire)) tailPatch = patch
+      }
+    }
+    lastSparklineFrame = { wire, epoch, revision, reason, pointWire, tailPatch }
+    return lastSparklineFrame
+  }
   function publicWire(scope, wire, compactControls = false) {
     if (scope !== 'station-status' && scope !== 'home-live' && scope !== 'bitcoin-card' && !(scope === 'controls' && compactControls)) return wire
     const cached = sharedWire.get(scope)
@@ -112,13 +132,14 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     if (!multiplex && (!match || !allowed.has(match[1]))) { res.statusCode = 404; res.end(); return }
     if (req.method !== 'GET') { res.statusCode = 405; res.setHeader('Allow', 'GET'); res.end(); return }
     if (closed) { res.statusCode = 503; res.end(); return }
-    let selected, compact = false, compactControls = false, compactAcquisition = false, compactHeader = false, compactRows = false, batch = false
+    let selected, compact = false, compactControls = false, compactAcquisition = false, compactHeader = false, compactRows = false, compactSparks = false, batch = false
     if (multiplex) {
       try {
         if (req.url.length > 4096) throw Error('Scope request bound')
         const query = new URL(req.url, 'http://household.invalid').searchParams
         selected = query.get('scopes')?.split(',')
-        compactRows = query.get('compact') === '5'
+        compactSparks = query.get('compact') === '6'
+        compactRows = compactSparks || query.get('compact') === '5'
         compactHeader = compactRows || query.get('compact') === '4'
         compactAcquisition = compactHeader || query.get('compact') === '3'
         compactControls = compactAcquisition || query.get('compact') === '2'
@@ -129,7 +150,8 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
       } catch { res.statusCode = 400; res.end(); return }
     } else {
       selected = [match[1]]
-      compactRows = Boolean(match[2] && req.url.endsWith('/events?compact=5'))
+      compactSparks = Boolean(match[2] && req.url.endsWith('/events?compact=6'))
+      compactRows = compactSparks || Boolean(match[2] && req.url.endsWith('/events?compact=5'))
       compactHeader = compactRows || Boolean(match[2] && req.url.endsWith('/events?compact=4'))
       compactAcquisition = compactHeader || match[2] && req.url.endsWith('/events?compact=3')
       compactControls = compactAcquisition || match[2] && req.url.endsWith('/events?compact=2')
@@ -179,18 +201,24 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
             res.setHeader('X-Accel-Buffering', 'no')
           }
           const useHeader = compactHeader && headerScopes.has(scope)
-          const useCompact = compact && (compactScopes.has(scope) || compactAcquisition && acquisitionFields.has(scope) || useHeader)
-          const envelope = compactScopes.has(scope) || acquisitionFields.has(scope) || useHeader ? compactFrame(scope, wire) : JSON.parse(wire)
+          const useSparks = compactSparks && scope === 'home-sparklines'
+          const useCompact = compact && (compactScopes.has(scope) || compactAcquisition && acquisitionFields.has(scope) || useHeader || useSparks)
+          const envelope = useSparks ? sparklineFrame(wire)
+            : compactScopes.has(scope) || acquisitionFields.has(scope) || useHeader ? compactFrame(scope, wire) : JSON.parse(wire)
           const id = multiplex ? `${envelope.epoch}:${scope}:${envelope.revision}` : `${envelope.epoch}:${envelope.revision}`
           const continuous = useCompact && sent?.epoch === envelope.epoch && sent.revision + 1 === envelope.revision
           const lease = continuous && envelope.lease
           const patch = continuous && !lease && scope === 'controls' && compactRows && controlPatch(envelope)
+          const sparklineTail = continuous && useSparks && envelope.tailPatch
           if (lease) {
             if (initial) flushInitial(false)
             stream.send(`id: ${id}\nevent: presentation-lease\ndata: ${lease}\n\n`)
           } else if (patch) {
             if (initial) flushInitial(false)
             stream.send(`id: ${id}\nevent: presentation-control-patch\ndata: ${patch}\n\n`)
+          } else if (sparklineTail) {
+            if (initial) flushInitial(false)
+            stream.send(`id: ${id}\nevent: presentation-sparkline-tail\ndata: ${sparklineTail}\n\n`)
           } else {
             const output = publicWire(scope, wire, compactControls)
             if (initial) {
