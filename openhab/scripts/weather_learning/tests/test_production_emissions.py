@@ -85,3 +85,64 @@ def test_original_emission_reader_does_not_regenerate_forecasts_with_a_later_pub
  emission=emissions.confirm_publication(state,product,provider=serving['provider'],attempt=attempt,result=result)
  monkeypatch.setattr(emissions,'production_states',lambda *args,**kwargs:pytest.fail('original reader reran a later publisher'))
  assert emissions.read_emission(state,emission['emission_sha256'])==emission
+
+
+def test_original_issue_reuses_selected_packed_weather_blobs(serving, tmp_path):
+    from hashlib import sha256
+    from household import weather_blob_pack
+    from household.state_storage import signature
+    from household.weather_blob_storage import encode_production_issue
+    from household.weather_originals import retained_blob_custody
+    from weather_learning.contracts import canonical
+    from weather_learning.production_emissions import read_issue
+
+    product = prepare(serving).to_dict()
+    capsule, blobs = encode_production_issue(product)
+    assert blobs
+    shared = tmp_path / 'shared'
+    blob_folder = shared / 'weather-blobs'
+    shared.mkdir(mode=0o700)
+    blob_folder.mkdir(mode=0o700)
+    state = ShadowStore(tmp_path / 'owner')
+    state.production_issue_blob_store = shared
+    issue_folder = state.root / 'production-issues'
+    issue_folder.mkdir(mode=0o700)
+    issue = product['issue_sha256']
+    (issue_folder / (issue + '.json')).write_bytes(capsule)
+    (issue_folder / (issue + '.json')).chmod(0o600)
+    originals = []
+    for pin, content in sorted(blobs.items()):
+        blob = blob_folder / (pin + '.json')
+        blob.write_bytes(content)
+        blob.chmod(0o600)
+        originals.append(dict(path=blob, bytes_sha256=sha256(content).hexdigest()))
+
+    loose_sources = {}
+    assert read_issue(state, issue, blob_sources=loose_sources).to_dict() == product
+    packed_source = originals[0]
+    blob = packed_source['path']
+    carrier = tmp_path / 'pack'
+    receipt = weather_blob_pack.write_pack([packed_source], directory=carrier)
+    proof = dict(schema=weather_blob_pack.CUSTODY_SCHEMA, inventory='e' * 64,
+                 inventory_manifest_sha256='d' * 64, original_store=str(shared),
+                 packs=[dict(receipt, directory=str(carrier), manifest_bytes=(
+                     carrier / weather_blob_pack.MANIFEST).stat().st_size)],
+                 bindings={blob.stem: dict(path='weather-blobs/' + blob.name,
+                     original_signature=signature(blob), bytes_sha256=packed_source['bytes_sha256'],
+                     pack_id=receipt['pack_id'], pack_manifest_sha256=receipt['manifest_sha256'])},
+                 collection_authorized=False)
+    proof['custody_id'] = identity(proof)
+    reference = tmp_path / 'custody.json'
+    raw = canonical(proof)
+    reference.write_bytes(raw)
+    reference.chmod(0o600)
+    blob.unlink()
+
+    with pytest.raises(FileNotFoundError):
+        read_issue(state, issue)
+    custody = weather_blob_pack.PackedWeatherBlobCustody(reference, custody_sha256=sha256(raw).hexdigest())
+    with retained_blob_custody(custody):
+        packed_sources = {}
+        assert read_issue(state, issue, blob_sources=packed_sources).to_dict() == product
+        assert packed_sources == loose_sources
+    assert not blob.exists()
