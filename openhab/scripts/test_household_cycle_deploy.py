@@ -276,3 +276,29 @@ def test_more_than_480_sources_refuses_before_staging(tmp_path):
     args,_=active_fixture(tmp_path);pad_committed_sources(args,481)
     with pytest.raises(ValueError,match='bounded complete committed source'):api().stage_deployment(**args)
     assert not args['stage'].exists()
+
+
+def test_read_bound_matches_native_owner_without_expanding_local_staging(tmp_path):
+    args, _ = active_fixture(tmp_path)
+    deploy = api()
+    deploy.stage_deployment(**args)
+    stage = args['stage']
+    manifest = stage / 'deployment.json'
+    record = json.loads(manifest.read_bytes())
+    while len(record['source_manifest']) < deploy.MAX_VERIFIABLE_STAGE_SOURCES:
+        name = f"openhab/scripts/foreign_{len(record['source_manifest'])}.py"
+        content = b'ORIGINAL = True\n'
+        write(stage / 'sources' / name, content, 0o644)
+        record['source_manifest'][name] = sha256(content).hexdigest()
+    write(manifest, encode(record))
+    assert deploy.verify_stage(stage) == record
+    write(stage / 'sources' / name, b'ORIGINAL = False\n', 0o644)
+    with pytest.raises(ValueError, match='staged source changed'):
+        deploy.verify_stage(stage)
+    write(stage / 'sources' / name, content, 0o644)
+    extra = 'openhab/scripts/after_foreign_limit.py'
+    write(stage / 'sources' / extra, content, 0o644)
+    record['source_manifest'][extra] = sha256(content).hexdigest()
+    write(manifest, encode(record))
+    with pytest.raises(ValueError, match='bounded complete staged source set required'):
+        deploy.verify_stage(stage)
