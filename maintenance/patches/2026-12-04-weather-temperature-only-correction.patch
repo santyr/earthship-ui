@@ -1,0 +1,233 @@
+diff --git a/openhab/scripts/test_weather_correction_monitor.py b/openhab/scripts/test_weather_correction_monitor.py
+index ded3757..8efde61 100644
+--- a/openhab/scripts/test_weather_correction_monitor.py
++++ b/openhab/scripts/test_weather_correction_monitor.py
+@@ -16,6 +16,38 @@ def issue(kind='wind_m_s',hours=1):
+ 
+ def state(tmp_path):return SimpleNamespace(root=tmp_path)
+ 
++def test_temperature_only_replay_keeps_bound_terminal_evidence_without_scores(tmp_path):
++    from weather_learning.correction_monitor import CorrectionStore,EXCLUSION_SCHEMA,EXCLUSION_RETRY
++
++    store=CorrectionStore(state(tmp_path))
++    header=dict(capture_sha256='a'*64,delivery_sha256='b'*64,runtime_sha256='c'*64,
++                issued_at=NOW.isoformat())
++    deployment='d'*64
++    reference='e'*64
++    indexed=(NOW+timedelta(seconds=13)).isoformat()
++    replay=dict(header,schema=EXCLUSION_SCHEMA,reason='temperature_only_context',
++                deployment_sha256=deployment,context_sha256='f'*64)
++    with store.connect() as db:
++        db.execute('CREATE TABLE native_replay (name TEXT PRIMARY KEY,state TEXT,retry TEXT,reason TEXT)')
++        db.execute('INSERT INTO native_replay VALUES(?,?,?,?)',
++                   (reference,'dependency',indexed,'original_replay_unavailable'))
++    kwargs=dict(reference=reference,header=header,deployment=deployment,indexed=indexed)
++    with pytest.raises(ValueError,match='binding differs'):
++        store.exclude_temperature_only(replay=dict(replay,runtime_sha256='0'*64),**kwargs)
++    name=store.exclude_temperature_only(replay=replay,**kwargs)
++    assert store.exclude_temperature_only(replay=replay,**kwargs)==name
++    with pytest.raises(ValueError,match='conflicting'):
++        store.exclude_temperature_only(replay=dict(replay,context_sha256='0'*64),**kwargs)
++    assert store.read_object(name)==dict(replay,native_reference_sha256=reference,indexed_at=indexed)
++    with store.connect() as db:
++        assert db.execute('SELECT state,retry,reason FROM native_replay WHERE name=?',(reference,)).fetchone()==(
++            'excluded',EXCLUSION_RETRY,name)
++        # The preceding release selects retries by timestamp alone.
++        assert db.execute('SELECT COUNT(*) FROM native_replay WHERE retry IS NULL OR retry<=?',(indexed,)).fetchone()==(0,)
++        assert db.execute('SELECT COUNT(*) FROM originals').fetchone()==(0,)
++        assert db.execute('SELECT COUNT(*) FROM work').fetchone()==(0,)
++        assert db.execute('SELECT COUNT(*) FROM objects').fetchone()==(1,)
++
+ def outcome(work,now):
+     return dict(start=work['start'],end=work['end'],assessed_at=now.isoformat(),available_at=now.isoformat(),
+         value=7.,source_sha256='e'*64,measurement_health_qualified=work['kind']=='irradiance_w_m2',original={'receipts':'retained'})
+diff --git a/openhab/scripts/weather_learning/correction_monitor.py b/openhab/scripts/weather_learning/correction_monitor.py
+index af6c27c..cc43249 100644
+--- a/openhab/scripts/weather_learning/correction_monitor.py
++++ b/openhab/scripts/weather_learning/correction_monitor.py
+@@ -20,6 +20,10 @@ CONTRACT=dict(version=VERSION,interval='complete_future_hour',population=dict(wi
+     arrival_allowance_days=7,weighting='equal_local_target_dates_equal_targets_equal_original_forecasts',qualification='diagnostic_only')
+ CONTRACT_SHA256=identity(CONTRACT)
+ FIELDS={'schema','kind','issued_at','completed_at','timezone','source_sha256','model_sha256','policy_sha256','producer_sha256','evidence','targets','automatic_actuation','issue_sha256'}
++EXCLUSION_SCHEMA='earthship-native-correction-exclusion/v1'
++EXCLUSION_BINDINGS=('capture_sha256','delivery_sha256','runtime_sha256','issued_at')
++# Keep the disposition terminal for older evaluators after rollback too.
++EXCLUSION_RETRY='9999-12-31T23:59:59+00:00'
+ 
+ 
+ def validate_issue(value):
+@@ -76,12 +80,36 @@ class CorrectionStore:
+         finally:db.close()
+ 
+     def retain_object(self,value):
++        with self.connect() as db:
++            return self._retain_object(db,value)
++
++    @staticmethod
++    def _retain_object(db,value):
+         raw=canonical(value);name=identity(value)
+         if len(raw)>4*1024**2:raise ValueError('bounded frozen correction object required')
++        previous=db.execute('SELECT value FROM objects WHERE name=?',(name,)).fetchone()
++        if previous is not None and previous!=(raw.decode(),):raise ValueError('immutable correction object differs')
++        db.execute('INSERT OR IGNORE INTO objects VALUES(?,?)',(name,raw.decode()))
++        return name
++
++    def exclude_temperature_only(self,*,reference,replay,header,deployment,indexed):
++        expected={key:header[key] for key in EXCLUSION_BINDINGS}
++        expected.update(schema=EXCLUSION_SCHEMA,reason='temperature_only_context',
++                        deployment_sha256=deployment)
++        if (not isinstance(replay,dict) or set(replay)!=set(expected)|{'context_sha256'}
++                or any(replay[key]!=value for key,value in expected.items())):
++            raise ValueError('original temperature-only replay binding differs')
++        digest(replay['context_sha256'])
++        receipt=dict(replay,native_reference_sha256=digest(reference),indexed_at=instant(indexed).isoformat())
+         with self.connect() as db:
+-            previous=db.execute('SELECT value FROM objects WHERE name=?',(name,)).fetchone()
+-            if previous is not None and previous!=(raw.decode(),):raise ValueError('immutable correction object differs')
+-            db.execute('INSERT OR IGNORE INTO objects VALUES(?,?)',(name,raw.decode()))
++            db.execute('BEGIN IMMEDIATE')
++            previous=db.execute('SELECT reason FROM native_replay WHERE name=? AND state=?',
++                                (reference,'excluded')).fetchone()
++            name=self._retain_object(db,receipt)
++            if previous is not None and previous!=(name,):
++                raise ValueError('conflicting native correction exclusion')
++            db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',
++                       (reference,'excluded',EXCLUSION_RETRY,name))
+         return name
+ 
+     def read_object(self,name):
+@@ -400,6 +428,20 @@ actions=_origin_actions(inputs['action_snapshot'],issue,allow_removed=capture['c
+ raw=_forecast_forcing(inputs['forecast'],issue,available,actions);initial=capture['output']['initial']['outdoor_f']
+ corrected=apply_conditioning(raw,context,issue=issue,available=available,initial_outdoor_f=initial)
+ if not corrected:raise ValueError('original conditioned forecast grid unavailable')
++def write(value):
++ encoded=canonical(value)
++ if len(encoded)>256*1024:raise ValueError('bounded replayed correction required')
++ fd=os.open(sys.argv[2],os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
++ with os.fdopen(fd,'wb') as f:f.write(encoded)
++if context['schema']=='earthship-thermal-weather-context/v2':
++ if (context['solar_policy']!='unchanged_native_ending_hour_horizontal_mean' or len(raw)!=len(corrected)
++     or any(a.at!=b.at or a.radiation_wm2!=b.radiation_wm2 for a,b in zip(raw,corrected))):
++  raise ValueError('original temperature-only solar forcing differs')
++ archive['verify_unchanged']();verify()
++ write(dict(schema='earthship-native-correction-exclusion/v1',reason='temperature_only_context',
++  issued_at=header['issued_at'],capture_sha256=header['capture_sha256'],delivery_sha256=header['delivery_sha256'],
++  runtime_sha256=header['runtime_sha256'],deployment_sha256=request['deployment_sha256'],context_sha256=context['context_sha256']))
++ raise SystemExit(0)
+ grid_end=corrected[-1].at
+ from datetime import timedelta
+ positions={p['at']:p for p in context['midpoint_positions']};hours=[]
+@@ -420,10 +462,7 @@ value=dict(hours=hours,issued_at=capture['issued_at'],completed_at=published.iso
+  evidence=dict(capture_sha256=capture['capture_sha256'],capture_path=header['capture_path'],delivery_sha256=header['delivery_sha256'],delivery_path=path,
+  artifact_sha256=header['artifact_sha256'],runtime_sha256=header['runtime_sha256'],conditioning=context,initial_outdoor_f=initial,
+  deployment_sha256=request['deployment_sha256'],source_manifest=request['source_manifest'],selection_population='first_indexed_verified_delivery_per_site_date'))
+-encoded=canonical(value)
+-if len(encoded)>256*1024:raise ValueError('bounded replayed correction required')
+-fd=os.open(sys.argv[2],os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+-with os.fdopen(fd,'wb') as f:f.write(encoded)
++write(value)
+ '''
+ 
+ 
+@@ -445,6 +484,7 @@ class NativeCorrectionDiscovery:
+         import tempfile,subprocess,time
+         import household_cycle_deploy as deploy
+         from household_forecast_score import read_score_dispatch
++        from household_native_family import selected_interpreter
+         from .shadow import _read
+         from .correction_replay_runtime import retained_replay_runtime
+         if type(limit) is not int or not 1<=limit<=16:raise ValueError('bounded native header page required')
+@@ -476,7 +516,7 @@ class NativeCorrectionDiscovery:
+         with store.connect() as db:
+             exists=db.execute("SELECT 1 FROM sqlite_master WHERE name='native_refs'").fetchone()
+             db.execute('CREATE TABLE IF NOT EXISTS native_replay (name TEXT PRIMARY KEY,state TEXT,retry TEXT,reason TEXT)')
+-            refs=[] if not exists else db.execute('SELECT n.name,n.path,n.header,n.origin,n.indexed FROM native_refs n JOIN native_daily d ON d.name=n.name LEFT JOIN originals o ON o.issued=n.issued AND o.kind=? LEFT JOIN native_replay r ON r.name=n.name WHERE o.name IS NULL AND (r.retry IS NULL OR r.retry<=?) ORDER BY n.sequence LIMIT 1',('irradiance_w_m2',self.now.isoformat())).fetchall()
++            refs=[] if not exists else db.execute('SELECT n.name,n.path,n.header,n.origin,n.indexed FROM native_refs n JOIN native_daily d ON d.name=n.name LEFT JOIN originals o ON o.issued=n.issued AND o.kind=? LEFT JOIN native_replay r ON r.name=n.name WHERE o.name IS NULL AND (r.state IS NULL OR r.state!=?) AND (r.retry IS NULL OR r.retry<=?) ORDER BY n.sequence LIMIT 1',('irradiance_w_m2','excluded',self.now.isoformat())).fetchall()
+         receipts=[]
+         for pin,path,raw,origin,indexed in refs:
+             guard();header=json.loads(raw)
+@@ -502,6 +542,7 @@ class NativeCorrectionDiscovery:
+                 env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','EARTHSHIP_QUALIFICATION_FIT':'0',
+                     'EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0','PYTHONPATH':str(stage/'sources/openhab/scripts')+':/home/sat/Solar_PV/analytics/src'}
+                 runtime=None
++                family=None
+                 replay_deadline=None
+ 
+                 def replay_guard():
+@@ -516,17 +557,20 @@ class NativeCorrectionDiscovery:
+                     if clock>=replay_deadline:
+                         raise RetainedReplayDeferred
+ 
+-                if self.replay_runtime is not None:
+-                    try:
++                try:
++                    if self.replay_runtime is not None:
+                         runtime=retained_replay_runtime(*self.replay_runtime,
+                             deployment=selection['deployment_sha256'],runtime=header['runtime_sha256'],guard=replay_guard)
+-                    except RetainedReplayDeferred:
+-                        self.last_status['retained_runtime_replay']='deferred_for_monitor_deadline'
+-                        continue
+-                    except (OSError,ValueError,KeyError,TypeError):
+-                        guard()
+-                        with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
+-                        continue
++                    if runtime is None:
++                        family=selected_interpreter(stage,deployment_sha256=selection['deployment_sha256'],
++                                                    guard=replay_guard,retained=True)
++                except RetainedReplayDeferred:
++                    self.last_status['retained_runtime_replay']='deferred_for_monitor_deadline'
++                    continue
++                except (OSError,ValueError,KeyError,TypeError):
++                    guard()
++                    with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
++                    continue
+                 if runtime is not None:
+                     binary,site,verify_runtime=runtime
+                     command=[str(binary),'-I','-S','-B']
+@@ -534,24 +578,31 @@ class NativeCorrectionDiscovery:
+                          'EARTHSHIP_QUALIFICATION_FIT':'0','EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0'}
+                     body.update(runtime_site=str(site),companion_source='/home/sat/Solar_PV/analytics/src',
+                                 deadline=replay_deadline)
++                if family is not None:
++                    command=[family['path'],'-P','-B']
++                    body['deadline']=replay_deadline
++                bounded=runtime is not None or family is not None
+                 fd=os.open(request,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+                 with os.fdopen(fd,'wb') as f:f.write(canonical(body))
+                 try:
+-                    remaining=(replay_deadline if runtime is not None else self.deadline)-time.monotonic()
++                    remaining=(replay_deadline if bounded else self.deadline)-time.monotonic()
+                     if remaining<=1:
+-                        if runtime is not None:raise RetainedReplayDeferred
++                        if bounded:raise RetainedReplayDeferred
+                         raise TimeoutError('native correction deadline elapsed')
+                     completed=subprocess.run([*command,'-c',_NATIVE_REPLAY_CHILD,str(request),str(result)],env=env,
+                         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=remaining)
+                     guard()
+                     if runtime is not None:
+                         verify_runtime()
++                    if family is not None and selected_interpreter(stage,deployment_sha256=selection['deployment_sha256'],
++                            guard=replay_guard,retained=True)!=family:
++                        raise ValueError('retained native interpreter changed during replay')
+                 except (RetainedReplayDeferred,subprocess.TimeoutExpired):
+-                    if runtime is None:raise
++                    if not bounded:raise
+                     self.last_status['retained_runtime_replay']='deferred_for_monitor_deadline'
+                     continue
+                 except (OSError,ValueError):
+-                    if runtime is None:raise
++                    if not bounded:raise
+                     guard()
+                     with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
+                     continue
+@@ -560,6 +611,10 @@ class NativeCorrectionDiscovery:
+                     continue
+                 replayed=_read(result,256*1024)
+             if deploy.verify_stage(stage,expected_deployment_sha256=selection['deployment_sha256'])!=verified:raise ValueError('native stage changed during correction replay')
++            if replayed.get('schema')==EXCLUSION_SCHEMA:
++                self.last_status['temperature_only_exclusion_sha256']=store.exclude_temperature_only(
++                    reference=pin,replay=replayed,header=header,deployment=selection['deployment_sha256'],indexed=indexed)
++                continue
+             body={k:v for k,v in replayed.items() if k!='hours'}
+             body.update(schema='earthship-issued-correction/v1',kind='irradiance_w_m2',targets=replayed['hours'],automatic_actuation=False)
+             body['evidence'].update(index_origin=origin,indexed_at=indexed,
