@@ -9,7 +9,7 @@ const modules = {
   'src/screens/SharedLightsStatus.svelte', 'src/screens/SharedOverviewFountain.svelte',
   'src/lib/charts/echarts.js', 'src/lib/charts/loadEcharts.js', 'src/lib/charts/preparedHistory.js', 'src/lib/charts/preparedWeatherDetail.js',
   ...['Arc','AtmosphericContext','BitcoinCandles','ChartModal','Clock','CompassRose','ControlButton','DailyForecast',
-   'DecisionRecommendations','EnergyAnalyticsDetail','EnergyForecast','EnergyOutlook','ForecastComparison','ForecastConditionIcon',
+   'DecisionRecommendations','EnergyAnalyticsDetail','EnergyForecast','EnergyOutlook','ForecastComparison','ForecastConditionIcon','ForecastHourlyDisclosure',
    'ForecastShadowDetails','GoatFeedingsCard','Header','HeaderAlerts','HistoryChart','HourlyStrip','HouseholdAdvice','HouseholdObservation',
    'LegacyDecisionRecommendations','LegacyRecommendationPreview','OhIcon','PreparedSparkline','ProductionForecastDetails','ProfiledEnergy',
    'PvPotentialAccuracy','RecommendationPreview','SeasonCountdown','ShadeObservations','SharedForecastPanel','Shell','StatTile','StationStatus',

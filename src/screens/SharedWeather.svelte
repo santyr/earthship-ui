@@ -1,6 +1,7 @@
 <script>
   import {presentationScope} from '../lib/presentation/state.js';
   import ForecastConditionIcon from '../lib/ui/ForecastConditionIcon.svelte';
+  import ForecastHourlyDisclosure from '../lib/ui/ForecastHourlyDisclosure.svelte';
   import OhIcon from '../lib/ui/OhIcon.svelte';
   const presentation=presentationScope('shared-weather');
   const stationPresentation=presentationScope('station-status');
@@ -56,15 +57,13 @@
   {/if}
   {#if view.days.length}
     <div class="days">
-      {#each view.days as day}
+      {#each view.days as day (day.date)}
         <article>
           <h2><span role="img" aria-label={day.condition.label} title={day.condition.label}><ForecastConditionIcon condition={day.condition} /></span> {day.label} <small>{day.date}</small></h2>
           <strong>{day.temperatureLabel}</strong><p>{day.temperatureScopeLabel}</p>
           {#if day.wind}<p title={day.wind.title}>{day.wind.text}</p>{/if}
           {#if day.rainLabel}<p>{day.rainLabel}</p>{/if}
-          <details><summary>Hourly forecast</summary>
-            {#each day.hours as hour}<p>{hour.label}</p>{/each}
-          </details>
+          <ForecastHourlyDisclosure hours={day.hours} />
         </article>
       {/each}
     </div>
@@ -92,7 +91,7 @@
   .shared-weather {padding:1rem;min-height:100vh;box-sizing:border-box;background:var(--surface,#151b24);color:var(--text-primary,#e5e7eb);font:1rem/1.4 system-ui,sans-serif;}
   h1 {font-size:1.1rem;margin:0 0 1rem;} h2 {font-size:.95rem;margin:0 0 .4rem;} small {display:block;font-size:.75rem;font-weight:400;}
   .days {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;} article {border:1px solid #64748b;border-radius:.4rem;padding:.7rem;min-width:0;}
-  strong {font-size:1.1rem;} p,summary {font-size:.8rem;} p {margin:.3rem 0;} .clock {overflow-wrap:anywhere;opacity:.8;}
+  strong {font-size:1.1rem;} p {font-size:.8rem;} p {margin:.3rem 0;} .clock {overflow-wrap:anywhere;opacity:.8;}
   .historical {margin:0 0 .75rem;color:var(--warn,#fbbf24);}
   .measured-weather {margin-bottom:1.1rem;}
   .measured-weather > h2 {margin:.7rem 0;font-size:1.03rem;}
