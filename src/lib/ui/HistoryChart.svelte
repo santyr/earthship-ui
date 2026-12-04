@@ -9,7 +9,7 @@
   const periods = [{ hours: 4, label: '4h' }, { hours: 24, label: '24h' }, { hours: 168, label: '7d' }, { hours: 720, label: '30d' }];
   let activeHours = $state(untrack(() => initialHours));
   let el, chart, controller, refresh, lease, timeout, resizeTimer;
-  let generation = 0, mounted = false, width = 320, stopObserving = () => {};
+  let generation = 0, mounted = false, width = 320;
   let state = $state('loading');
   let description = $state('History chart');
   let warning = $state('');
@@ -68,20 +68,37 @@
   onMount(() => {
     mounted = true;
     const parent = el.parentElement;
-    width = Math.max(1, Math.min(2048, Math.round(parent?.clientWidth || 320)));
-    stopObserving = observeElementSize(parent, ({ width: measured }) => {
+    let stopObserving;
+    const sizeChanged = ({ width: measured }) => {
       const next = Math.max(1, Math.min(2048, Math.round(measured)));
       chart?.resize();
       if (measured > 0 && Math.abs(next - width) >= 8) {
         width = next; clearTimeout(resizeTimer); resizeTimer = setTimeout(load, 150);
       }
-    });
-    const visible = () => { clearTimeout(resizeTimer); if (document.hidden) { cancel(); withdraw('hidden'); } else void load(); };
+    };
+    function stopResize() {
+      clearTimeout(resizeTimer);
+      stopObserving?.();
+      stopObserving = null;
+    }
+    function visible() {
+      if (document.hidden) {
+        stopResize();
+        cancel();
+        withdraw('hidden');
+        return;
+      }
+      if (!stopObserving) {
+        width = Math.max(1, Math.min(2048, Math.round(parent?.clientWidth || 320)));
+        stopObserving = observeElementSize(parent, sizeChanged);
+      }
+      void load();
+    }
     document.addEventListener('visibilitychange', visible);
-    void load();
+    visible();
     return () => {
-      mounted = false; cancel(); clearTimeout(resizeTimer);
-      document.removeEventListener('visibilitychange', visible); stopObserving(); withdraw();
+      mounted = false; cancel(); stopResize();
+      document.removeEventListener('visibilitychange', visible); withdraw();
     };
   });
 </script>
