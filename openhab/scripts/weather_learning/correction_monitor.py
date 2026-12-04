@@ -378,6 +378,8 @@ def verify():
   guard();p=root/name;s=p.lstat()
   if p.resolve()!=p or not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o022 or s.st_size>2*1024**2 or hashlib.sha256(p.read_bytes()).hexdigest()!=pin:raise ValueError('original producer source changed')
 verify();sys.path.insert(0,str(root/'openhab/scripts'))
+if request.get('runtime_site'):
+ sys.path.extend([request['runtime_site'],request['companion_source']])
 from household_cycle import load_cycle_delivery
 from native_model_serving_receipt import load_serving_selection,read_serving_model
 from household.codec import canonical,identity
@@ -431,14 +433,16 @@ class NativeCorrectionDiscovery:
     Sampling commits the first indexed delivery before observing outcomes; it
     does not claim the earliest delivery among every historical archive file.
     """
-    def __init__(self,state,*,stage,deployment_sha256,now,deadline):
+    def __init__(self,state,*,stage,deployment_sha256,now,deadline,replay_runtime=None):
         self.state=state;self.stage=Path(stage);self.pin=digest(deployment_sha256);self.now=utc(now);self.deadline=deadline
+        self.replay_runtime=replay_runtime
 
     def __call__(self,cursor,*,limit=16,guard=lambda:None,store=None):
         import tempfile,subprocess,time
         import household_cycle_deploy as deploy
         from household_forecast_score import read_score_dispatch
         from .shadow import _read
+        from .correction_replay_runtime import retained_replay_runtime
         if type(limit) is not int or not 1<=limit<=16:raise ValueError('bounded native header page required')
         guard();record=deploy.verify_stage(self.stage,expected_deployment_sha256=self.pin)
         dispatch=read_score_dispatch(self.stage,deployment_sha256=self.pin,guard=guard)
@@ -490,14 +494,38 @@ class NativeCorrectionDiscovery:
             with tempfile.TemporaryDirectory(prefix='native-correction-',dir=store.root) as temporary:
                 request=Path(temporary)/'request.json';result=Path(temporary)/'result.json'
                 body=dict(stage=str(stage),deployment_sha256=selection['deployment_sha256'],source_manifest=verified['source_manifest'],header=header,delivery_path=path,deadline=self.deadline)
+                command=['/usr/bin/python3','-P']
+                env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','EARTHSHIP_QUALIFICATION_FIT':'0',
+                    'EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0','PYTHONPATH':str(stage/'sources/openhab/scripts')+':/home/sat/Solar_PV/analytics/src'}
+                runtime=None
+                if self.replay_runtime is not None:
+                    try:
+                        runtime=retained_replay_runtime(*self.replay_runtime,
+                            deployment=selection['deployment_sha256'],runtime=header['runtime_sha256'],guard=guard)
+                    except (OSError,ValueError,KeyError,TypeError):
+                        guard()
+                        with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
+                        continue
+                if runtime is not None:
+                    binary,site,verify_runtime=runtime
+                    command=[str(binary),'-I','-S','-B']
+                    env={'PATH':'/usr/bin:/bin','OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1',
+                         'EARTHSHIP_QUALIFICATION_FIT':'0','EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0'}
+                    body.update(runtime_site=str(site),companion_source='/home/sat/Solar_PV/analytics/src')
                 fd=os.open(request,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
                 with os.fdopen(fd,'wb') as f:f.write(canonical(body))
                 remaining=self.deadline-time.monotonic()
                 if remaining<=1:raise TimeoutError('native correction deadline elapsed')
-                completed=subprocess.run(['/usr/bin/python3','-P','-c',_NATIVE_REPLAY_CHILD,str(request),str(result)],
-                    env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','EARTHSHIP_QUALIFICATION_FIT':'0','EARTHSHIP_REMOTE_QUALIFICATION_FIT':'0','PYTHONPATH':str(stage/'sources/openhab/scripts')+':/home/sat/Solar_PV/analytics/src'},
+                completed=subprocess.run([*command,'-c',_NATIVE_REPLAY_CHILD,str(request),str(result)],env=env,
                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=remaining)
                 guard()
+                if runtime is not None:
+                    try:
+                        verify_runtime()
+                    except (OSError,ValueError):
+                        guard()
+                        with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'retained_runtime_unavailable'))
+                        continue
                 if completed.returncode:
                     with store.connect() as db:db.execute('INSERT OR REPLACE INTO native_replay VALUES(?,?,?,?)',(pin,'dependency',(self.now+timedelta(hours=1)).isoformat(),'original_replay_unavailable'))
                     continue
@@ -510,6 +538,8 @@ class NativeCorrectionDiscovery:
                     method_policy_sha256=identity(dict(rule='exact_original_conditioned_proxy_replay',kind='irradiance_w_m2',producer_sha256=body['producer_sha256'])),
                     training_policy_sha256=None,selection_policy_sha256=None,source_grid_sha256=None))
             body['issue_sha256']=identity(body);receipts.append(validate_issue(body))
+            if runtime is not None:
+                self.last_status['retained_runtime_manifest_sha256']=self.replay_runtime[1]
         return receipts,dict(after=str(page[-1]) if page else after,publishers=publisher_cursors)
 
 

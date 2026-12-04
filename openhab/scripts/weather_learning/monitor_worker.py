@@ -147,8 +147,13 @@ def main(argv=None):
     parser.add_argument('--rain-resolution-source',type=Path)
     parser.add_argument('--apply',action='store_true')
     parser.add_argument('--shared-weather-store',type=Path)
+    parser.add_argument('--native-replay-runtime',type=Path)
+    parser.add_argument('--native-replay-runtime-sha256')
     add_publication_selection_arguments(parser)
     args=parser.parse_args(argv)
+    if (args.native_replay_runtime is None) != (args.native_replay_runtime_sha256 is None):
+        parser.error('native replay runtime and SHA256 are required together')
+    replay_runtime=(args.native_replay_runtime,args.native_replay_runtime_sha256) if args.native_replay_runtime is not None else None
     try:
         packed_selection_requested(args.shared_weather_store,args.shared_archive_journal,args.shared_archive_intent_sha256)
         from hourly_temperature_runtime import read_db_config
@@ -219,8 +224,11 @@ def main(argv=None):
                 from household_native_training import effective_selection
                 guard();selection=effective_selection();guard()
                 reader=NativeCorrectionDiscovery(state,stage=selection['stage'],
-                    deployment_sha256=selection['deployment_sha256'],now=now,deadline=deadline)
-                return reader(cursor,**kwargs)
+                    deployment_sha256=selection['deployment_sha256'],now=now,deadline=deadline,
+                    replay_runtime=replay_runtime)
+                result=reader(cursor,**kwargs)
+                discover.last_status=reader.last_status
+                return result
             return monitor_corrections(state,now=now,observation_policy_sha256=policy_sha256,
                 read_wind=wind,read_solar=proxy,limit=limit,apply=apply,guard=guard,discover=discover,
                 clock=lambda:datetime.now(timezone.utc))
