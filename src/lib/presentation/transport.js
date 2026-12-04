@@ -9,7 +9,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   compactScopes.add('household-advice-header')
   const compatibilityScopes = new Set(['shade-policy', 'skylights', 'household-advice-header'])
   const unsupported = new Set()
-  let compactVersion = 3, batchOnReturn = true
+  let compactVersion = 3, replayBatchSupported = true
   let disposed = false, channel = null, watchdog = null, retry = null, reconfigureQueued = false
   let capabilityProbe = null
   const selectedScopes = () => [...entries.keys()].filter(scope => !unsupported.has(scope)).sort()
@@ -56,7 +56,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
       stop(true); start()
     })
   }
-  function start(returning = false) {
+  function start() {
     if (disposed || visibility?.hidden || !entries.size || channel || retry !== null || capabilityProbe) return
     const selected = selectedScopes()
     if (!selected.length) return
@@ -70,12 +70,12 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
       : compactVersion >= 2 && selected.includes('controls') ? '2'
         : compactVersion >= 1 && selected.some(scope => compactScopes.has(scope)) ? '1' : ''
     const compact = Boolean(compactMode)
-    const requestBatch = returning && batchOnReturn && compactMode === '3' && selected.length > 1 && selected.includes('controls')
+    const requestBatch = replayBatchSupported && compactMode === '3' && selected.length > 1 && selected.includes('controls')
     channel = current
     function failed() {
       if (channel !== current) return
       if (requestBatch && awaitingReplay.size === selected.length) {
-        batchOnReturn = false
+        replayBatchSupported = false
         stop()
         start()
         return
@@ -178,7 +178,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
   }
   function changed() {
     if (visibility?.hidden) { stop(); withdraw('hidden') }
-    else if (!channel) { withdraw('connecting'); start(true) }
+    else if (!channel) { withdraw('connecting'); start() }
   }
   visibility?.addEventListener('visibilitychange', changed)
   return {

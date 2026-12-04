@@ -2,6 +2,10 @@ import { buildHistoryOption, formatHistoryTooltip } from '../../lib/charts/optio
 import { describeExtremaMarkers } from '../../lib/charts/extremaMarkers.js'
 import { HOUSEHOLD_TIMEZONE } from '../../lib/site.js'
 
+const dayMs = 86400000
+const historyTickSteps = [60000, 300000, 900000, 1800000, 3600000, 10800000, 21600000, 43200000,
+  ...[1, 2, 7, 14, 28, 56, 91, 182, 365, 730, 1461, 2192].map(days => days * dayMs)]
+
 // Numerical preparation reuses the existing history owner. A future chart
 // endpoint supplies registered series and bounded histories; this function does
 // not authorize arbitrary Item names or expose a browser acquisition route.
@@ -41,12 +45,13 @@ export function prepareHistoryChart(input) {
   if (Number.isFinite(first)) {
     const span = Math.max(60000, last - first)
     const slots = Math.max(2, Math.min(8, Math.floor(input.widthPx / 100)))
-    const step = [60000, 300000, 900000, 1800000, 3600000, 10800000, 21600000, 43200000, 86400000, 172800000, 604800000, 1209600000]
-      .find(value => value >= span / slots)
+    const step = historyTickSteps.find(value => value >= span / slots)
     if (!step) throw Error('Chart axis window exceeds bound')
     const min = Math.floor(first / step) * step, max = Math.max(min + step, Math.ceil(last / step) * step)
-    const formatter = new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TIMEZONE,
-      ...(span >= 2 * 86400000 ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+    const format = span >= 365 * dayMs ? { month: 'short', year: 'numeric' } : {
+      ...(span >= 2 * dayMs ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    }
+    const formatter = new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TIMEZONE, ...format })
     for (let at = min; at <= max; at += step) xTicks[at] = formatter.format(at)
     Object.assign(option.xAxis, { type: 'value', min, max, interval: step })
   }

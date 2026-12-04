@@ -30,7 +30,8 @@ export function createOutdoorExtremaProducer({ reader, snapshots, now = Date.now
       const extrema = historyExtrema(held ? [{ state: held.high }, { state: held.low }] : [], current)
       snapshots.publish(scope, { data: { highLabel: fmt(extrema.high, '°'), lowLabel: fmt(extrema.low, '°') },
         provenance: { item: OUTDOOR_TEMPERATURE_ITEM, dayStart: day, historyEnd: held?.endtime ?? null,
-          historyAcquiredAt: held ? new Date(held.acquiredAt).toISOString() : null, station: current !== null ? station.provenance : null },
+          historyAcquiredAt: held ? new Date(held.acquiredAt).toISOString() : null, station: current !== null ? station.provenance : null,
+          ...(held?.reconstruction ? { reconstruction: held.reconstruction } : {}) },
         validUntil: new Date(deadline).toISOString() }, generation)
     }
     boundary = later(() => { boundary = null; project(); if (localDayHistoryRange(new Date(now())).starttime !== day) void refresh() }, Math.max(1, (Number.isFinite(deadline) ? deadline : nextHistoryDay(at)) - now()))
@@ -44,7 +45,8 @@ export function createOutdoorExtremaProducer({ reader, snapshots, now = Date.now
       try {
         const result = await reader.read(OUTDOOR_TEMPERATURE_ITEM, { ...range, includeStartState: true })
         if (!running) return
-        if (range.starttime === localDayHistoryRange(new Date(now())).starttime) held = { ...historyExtrema(result.rows), day: range.starttime, endtime: result.endtime, acquiredAt: result.acquiredAt }
+        if (range.starttime === localDayHistoryRange(new Date(now())).starttime) held = { ...historyExtrema(result.rows), day: range.starttime,
+          endtime: result.endtime, acquiredAt: result.acquiredAt, reconstruction: result.reconstruction }
         else held = null
       } catch { held = null }
       finally {

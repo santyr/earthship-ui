@@ -14,7 +14,7 @@ export function historyRetryDelay(error) {
 // Reuse the existing bounded response parser and boundary semantics. This is a
 // process-wide acquisition owner; raw histories stay behind server projections.
 export function createHistoryReader({ upstream, authorization, items, fetchImpl = fetch, now = Date.now,
-  maxEntries = 4, maxConcurrent = 2, cacheMs = 300000, maxWindowMs = 7 * 86400000 } = {}) {
+  maxEntries = 4, maxConcurrent = 2, cacheMs = 300000, maxWindowMs = 7 * 86400000, recovery } = {}) {
   const origin = new URL(upstream)
   if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw Error('History origin required')
   if (!Array.isArray(items) || items.length > 64 || new Set(items).size !== items.length || items.some(name => !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name))) throw Error('Registered history Items required')
@@ -48,10 +48,14 @@ export function createHistoryReader({ upstream, authorization, items, fetchImpl 
     entries.set(key, entry); active++
     entry.pending = Promise.resolve().then(async () => {
       try {
-        const rows = await client.getHistory(name, { starttime: new Date(start).toISOString(), endtime: new Date(end).toISOString(), includeStartState, signal: entry.controller.signal })
+        const window = { starttime: new Date(start).toISOString(), endtime: new Date(end).toISOString(), includeStartState }
+        const original = await client.getHistory(name, { ...window, signal: entry.controller.signal })
         if (closed || entry.controller.signal.aborted) throw Error('History acquisition cancelled')
         const acquiredAt = now()
-        const value = Object.freeze({ name, starttime: new Date(start).toISOString(), endtime: new Date(end).toISOString(), includeStartState, acquiredAt, rows: Object.freeze(rows.map(Object.freeze)) })
+        const { rows, reconstruction } = recovery ? await recovery.supplement(name, window, original) : { rows: original }
+        if (closed || entry.controller.signal.aborted) throw Error('History acquisition cancelled')
+        const value = Object.freeze({ name, ...window, acquiredAt, rows: Object.freeze(rows.map(Object.freeze)),
+          ...(reconstruction ? { reconstruction: Object.freeze(reconstruction) } : {}) })
         entry.value = value; entry.expires = acquiredAt + cacheMs
         return value
       } catch (error) { entries.delete(key); throw error }

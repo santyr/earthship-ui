@@ -1,0 +1,414 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createPresentationTransport } from '../src/lib/presentation/transport.js'
+class Source extends EventTarget {
+  static instances = []
+  constructor(url) { super(); this.url = url; Source.instances.push(this) }
+  close() { this.closed = true }
+  send(type, data) { const event = new Event(type); event.data = JSON.stringify(data); this.dispatchEvent(event) }
+}
+const snapshot = revision => ({ schema: 'earthship-presentation/v1', scope: 'home', epoch: 'server', revision, status: 'available', data: { label: 'prepared' } })
+test('forecast lease updates only transport metadata and invalid ordering withdraws the scope', async () => {
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null })
+  const values = [], scope = 'forecast-daily'
+  const stop = transport.scope(scope).subscribe(value => values.push(value))
+  await Promise.resolve()
+  const first = Source.instances.at(-1)
+  assert.equal(first.url, '/api/presentation/v1/forecast-daily/events?compact=1')
+  const initial = { ...snapshot(1), scope }
+  first.send('presentation', initial)
+  const lease = { schema: initial.schema, scope, epoch: initial.epoch, revision: 2,
+    publishedAt: '2026-11-29T05:00:00Z', validUntil: '2026-11-29T05:00:30Z' }
+  const count = values.length
+  first.send('presentation-lease', lease)
+  assert.equal(values.length, count)
+  const stopSecond = transport.scope(scope).subscribe(value => {
+    assert.equal(value.snapshot.revision, 2)
+    assert.equal(value.snapshot.validUntil, lease.validUntil)
+    assert.equal(value.snapshot.data, values.at(-1).snapshot.data)
+  })
+  stopSecond()
+  first.send('presentation', { ...initial, revision: 2 })
+  assert.equal(values.length, count)
+  first.send('presentation-lease', { ...lease, revision: 4 })
+  assert.equal(first.closed, true)
+  assert.equal(values.at(-1).connection, 'unavailable')
+  assert.equal(values.at(-1).snapshot, null)
+  stop(); transport.close()
+  assert.equal(transport.statistics.timers, 0)
+})
+
+test('a newer tab can reconnect using the original stream after a server rollback', async () => {
+  const timers = new Map()
+  let timerId = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+    schedule(fn) { timers.set(++timerId, fn); return timerId }, cancel(id) { timers.delete(id) } })
+  const stopHome = transport.scope('home').subscribe(() => {})
+  const readings = []
+  const stopForecast = transport.scope('forecast-hourly').subscribe(value => readings.push(value))
+  await Promise.resolve()
+  const first = Source.instances.at(-1)
+  assert.match(first.url, /&compact=1$/)
+  first.dispatchEvent(new Event('error'))
+  assert.equal(readings.at(-1).connection, 'unavailable')
+  const [retry] = timers.values()
+  retry()
+  const legacy = Source.instances.at(-1)
+  assert.equal(legacy.url, '/api/presentation/v1/events?scopes=forecast-hourly%2Chome')
+  legacy.send('presentation', { ...snapshot(1), scope: 'forecast-hourly' })
+  legacy.send('presentation', snapshot(1))
+  assert.equal(readings.at(-1).connection, 'connected')
+  stopForecast(); stopHome(); transport.close()
+})
+
+test('Controls renewal keeps new provenance without a display publication and falls back after a mode 3 rejection', async () => {
+  const timers = new Map()
+  let next = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+    schedule(fn) { timers.set(++next, fn); return next }, cancel(id) { timers.delete(id) } })
+  const values = [], scope = 'controls'
+  const stop = transport.scope(scope).subscribe(value => values.push(value))
+  await Promise.resolve()
+  const initialSource = Source.instances.at(-1)
+  assert.match(initialSource.url, /compact=3$/)
+  const first = { ...snapshot(1), scope, provenance: { acquisition: { Switch: 1 } } }
+  initialSource.send('presentation', first)
+  const count = values.length
+  const latest = { acquisition: { Switch: 2 } }
+  initialSource.send('presentation-lease', { schema: first.schema, scope, epoch: first.epoch, revision: 2,
+    publishedAt: '2026-12-04T09:30:00Z', validUntil: '2026-12-04T09:30:15Z', provenance: latest })
+  assert.equal(values.length, count)
+  transport.scope(scope).subscribe(value => {
+    assert.deepEqual(value.snapshot.provenance, latest)
+    assert.equal(value.snapshot.data, values.at(-1).snapshot.data)
+  })()
+  initialSource.send('presentation', { ...first, revision: 3, status: 'unavailable', data: null })
+  assert.equal(values.at(-1).snapshot.status, 'unavailable')
+  initialSource.dispatchEvent(new Event('error'))
+  ;[...timers.values()].at(-1)()
+  const retry = Source.instances.at(-1)
+  assert.match(retry.url, /compact=3$/)
+  retry.dispatchEvent(new Event('error'))
+  ;[...timers.values()].at(-1)()
+  const fallback = Source.instances.at(-1)
+  assert.match(fallback.url, /compact=2$/)
+  fallback.send('presentation', { ...first, revision: 4 })
+  assert.equal(values.at(-1).snapshot.status, 'available')
+  stop(); transport.close()
+})
+
+test('only a confirmed missing Skylight scope enables the previous release transport', async () => {
+  for (const status of [404, 503]) {
+    const timers = new Map()
+    let timerId = 0, probes = 0
+    const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+      async fetchImpl(url, options) {
+        probes++
+        assert.equal(url, '/api/presentation/v1/skylights')
+        assert.equal(options.method, 'HEAD')
+        assert.equal(options.signal.aborted, false)
+        return { status }
+      },
+      schedule(fn) { timers.set(++timerId, fn); return timerId }, cancel(id) { timers.delete(id) } })
+    const lighting = [], home = []
+    const stopLighting = transport.scope('skylights').subscribe(value => lighting.push(value))
+    const stopHome = transport.scope('home').subscribe(value => home.push(value))
+    await Promise.resolve()
+    const original = Source.instances.at(-1)
+    assert.equal(original.url, '/api/presentation/v1/events?scopes=home%2Cskylights')
+    original.dispatchEvent(new Event('error'))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.ok(original.closed)
+    assert.equal(probes, 1)
+    assert.equal(lighting.at(-1).connection, status === 404 ? 'unsupported' : 'unavailable')
+    assert.equal(timers.size, 1)
+    const [[timer, retry]] = timers
+    timers.delete(timer); retry()
+    const replacement = Source.instances.at(-1)
+    assert.equal(replacement.url, status === 404 ? '/api/presentation/v1/home/events' : original.url)
+    replacement.send('presentation', snapshot(1))
+    assert.equal(home.at(-1).connection, 'connected')
+    if (status === 503) {
+      replacement.send('presentation', { ...snapshot(1), scope: 'skylights' })
+      assert.equal(lighting.at(-1).connection, 'connected')
+    }
+    stopLighting(); stopHome(); transport.close()
+    assert.equal(timers.size, 0)
+  }
+})
+
+test('rolling back one scope keeps supported controls on the shared stream', async () => {
+  const timers = new Map()
+  let next = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+    fetchImpl: async url => ({ status: url.endsWith('/shade-policy') ? 404 : 405 }),
+    schedule(fn) { timers.set(++next, fn); return next }, cancel(id) { timers.delete(id) } })
+  const policy = [], lighting = []
+  const stop = ['controls', 'shade-policy', 'skylights'].map(scope => transport.scope(scope).subscribe(value => {
+    if (scope === 'shade-policy') policy.push(value)
+    if (scope === 'skylights') lighting.push(value)
+  }))
+  await Promise.resolve()
+  const source = Source.instances.at(-1)
+  assert.equal(source.url, '/api/presentation/v1/events?scopes=controls%2Cshade-policy%2Cskylights&compact=3&batch=1')
+  source.dispatchEvent(new Event('error'))
+  const unbatched = Source.instances.at(-1)
+  assert.equal(unbatched.url, '/api/presentation/v1/events?scopes=controls%2Cshade-policy%2Cskylights&compact=3')
+  unbatched.dispatchEvent(new Event('error'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(policy.at(-1).connection, 'unsupported')
+  const [[timer, retry]] = timers
+  timers.delete(timer); retry()
+  const previous = Source.instances.at(-1)
+  assert.equal(previous.url, '/api/presentation/v1/events?scopes=controls%2Cskylights&compact=2')
+  for (const scope of ['controls', 'skylights']) previous.send('presentation', { ...snapshot(1), scope })
+  assert.equal(lighting.at(-1).connection, 'connected')
+  stop.forEach(dispose => dispose()); transport.close()
+  assert.equal(timers.size, 0)
+})
+
+test('one shared connection, ordered snapshots, hidden teardown and foreground reconciliation', async () => {
+  Source.instances = []; const visibility = new EventTarget(); visibility.hidden = false
+  const timers = new Map(); let id = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility, schedule(fn) { timers.set(++id, fn); return id }, cancel(id) { timers.delete(id) } })
+  const values = [], stop = transport.scope('home').subscribe(value => values.push(value)), stop2 = transport.scope('home').subscribe(() => {})
+  await Promise.resolve()
+  assert.equal(Source.instances.length, 1)
+  const first = Source.instances[0]; first.send('presentation', snapshot(2)); first.send('presentation', snapshot(1))
+  assert.equal(values.at(-1).snapshot.revision, 2)
+  const publications = values.length
+  visibility.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(values.length, publications); assert.equal(Source.instances.length, 1)
+  assert.equal(values.at(-1).connection, 'connected')
+  visibility.hidden = true; visibility.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(first.closed, true); assert.equal(timers.size, 0); assert.equal(values.at(-1).snapshot, null)
+  visibility.hidden = false; visibility.dispatchEvent(new Event('visibilitychange'))
+  const second = Source.instances[1]; first.send('presentation', snapshot(3)); assert.equal(values.at(-1).snapshot, null)
+  second.send('presentation', snapshot(2)); assert.equal(values.at(-1).connection, 'connected')
+  stop(); stop2(); assert.equal(second.closed, true); assert.equal(timers.size, 0); transport.close()
+})
+
+test('Controls validates the full replay on entry and return, and falls back on malformed or rejected batches', async () => {
+  for (const outcome of ['complete', 'duplicate', 'rejected']) {
+    const visibility = new EventTarget(); visibility.hidden = false
+    const transport = createPresentationTransport({ EventSourceClass: Source, visibility })
+    const states = new Map(), scopes = ['controls', 'shade-policy']
+    const stop = scopes.map(scope => transport.scope(scope).subscribe(value => states.set(scope, value)))
+    try {
+      await Promise.resolve()
+      const first = Source.instances.at(-1)
+      assert.match(first.url, /compact=3&batch=1$/)
+      first.send('presentation-batch', scopes.map(scope => ({ ...snapshot(2), scope })))
+      assert.ok([...states.values()].every(state => state.snapshot.revision === 2))
+      visibility.hidden = true; visibility.dispatchEvent(new Event('visibilitychange'))
+      assert(first.closed)
+      assert([...states.values()].every(value => value.snapshot === null))
+      visibility.hidden = false; visibility.dispatchEvent(new Event('visibilitychange'))
+      const returning = Source.instances.at(-1)
+      assert.match(returning.url, /compact=3&batch=1$/)
+      const current = scopes.map(scope => ({ ...snapshot(3), scope }))
+      if (outcome === 'complete') {
+        returning.send('presentation-batch', current)
+        assert.deepEqual([...states.values()].map(value => value.snapshot), current)
+        returning.send('presentation', { ...current[0], revision: 4, status: 'unavailable', data: null })
+        assert.equal(states.get('controls').snapshot.status, 'unavailable')
+        assert.equal(states.get('shade-policy').snapshot.revision, 3)
+      } else {
+        if (outcome === 'duplicate') returning.send('presentation-batch', [current[0], current[0]])
+        else returning.dispatchEvent(new Event('error'))
+        assert(returning.closed)
+        assert([...states.values()].every(value => value.snapshot === null))
+        const fallback = Source.instances.at(-1)
+        assert.match(fallback.url, /compact=3$/)
+        for (const entry of current) fallback.send('presentation', entry)
+        assert.deepEqual([...states.values()].map(value => value.snapshot), current)
+      }
+    } finally { stop.forEach(dispose => dispose()); transport.close() }
+    assert.equal(transport.statistics.timers, 0)
+  }
+})
+test('adding Controls to a foreground route coalesces its initial replay without republishing retained scopes', async () => {
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null })
+  const policy = [], controls = []
+  const stopPolicy = transport.scope('shade-policy').subscribe(value => policy.push(value))
+  await Promise.resolve()
+  const prior = Source.instances.at(-1)
+  const shade = { ...snapshot(1), scope: 'shade-policy' }
+  prior.send('presentation', shade)
+  const retainedPublications = policy.length
+  const stopControls = transport.scope('controls').subscribe(value => controls.push(value))
+  await Promise.resolve()
+  const replacement = Source.instances.at(-1)
+  assert(prior.closed)
+  assert.match(replacement.url, /compact=3&batch=1$/)
+  replacement.send('presentation-batch', [{ ...snapshot(2), scope: 'controls' }, shade])
+  assert.equal(policy.length, retainedPublications)
+  assert.equal(controls.at(-1).snapshot.revision, 2)
+  stopControls(); stopPolicy(); transport.close()
+})
+test('watchdog withdraws apparent success and heartbeats do not republish domain state', async () => {
+  const timers = new Map(); let id = 0; const values = []
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null, schedule(fn) { timers.set(++id, fn); return id }, cancel(id) { timers.delete(id) } })
+  const stop = transport.scope('home').subscribe(value => values.push(value))
+  await Promise.resolve()
+  const source = Source.instances.at(-1)
+  source.send('presentation', snapshot(1)); const count = values.length
+  source.send('heartbeat', {}); assert.equal(values.length, count)
+  const watchdog = [...timers.values()][0]; watchdog()
+  assert.equal(values.at(-1).connection, 'unavailable'); assert.equal(values.at(-1).snapshot, null)
+  stop(); transport.close(); assert.equal(timers.size, 0)
+})
+
+test('a failing last listener releases the source, timers and scope capacity', async () => {
+  const timers = new Map(); let id = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+    schedule(fn) { timers.set(++id, fn); return id }, cancel(id) { timers.delete(id) } })
+  for (let n = 0; n < 40; n++) {
+    const scope = `scope-${n}`
+    const stop = transport.scope(scope).subscribe(value => { if (value.snapshot) throw Error('Consumer failed') })
+    await Promise.resolve()
+    const source = Source.instances.at(-1)
+    source.send('presentation', { ...snapshot(1), scope })
+    assert.equal(source.closed, true); assert.equal(timers.size, 0)
+    stop()
+  }
+  for (let n = 0; n < 40; n++) {
+    assert.throws(() => transport.scope(`initial-${n}`).subscribe(() => { throw Error('Initial failure') }), /Initial failure/)
+  }
+  transport.close()
+})
+test('many scopes share one coalesced connection with per-scope ordering and bounded teardown', async () => {
+  Source.instances = []
+  const timers = new Map(); let timerId = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+    schedule(fn) { timers.set(++timerId, fn); return timerId }, cancel(id) { timers.delete(id) } })
+  const values = new Map(), stops = []
+  for (let i = 0; i < 12; i++) { const scope = `display-${i}`; stops.push(transport.scope(scope).subscribe(value => values.set(scope, value))) }
+  await Promise.resolve()
+  assert.equal(Source.instances.length, 1)
+  const active = Source.instances.filter(source => !source.closed)
+  assert.equal(active.length, 1)
+  assert.equal(new URL(active[0].url, 'http://fixture').searchParams.get('scopes').split(',').length, 12)
+  for (let i = 0; i < 12; i++) active[0].send('presentation', { ...snapshot(2), scope: `display-${i}` })
+  active[0].send('presentation', { ...snapshot(1), scope: 'display-0' })
+  assert.equal(values.get('display-0').snapshot.revision, 2)
+  assert.equal(values.get('display-11').snapshot.revision, 2)
+  const watchdogId = [...timers.keys()][0], before = values.get('display-11')
+  stops[0](); await Promise.resolve()
+  const next = Source.instances.at(-1)
+  assert.equal(active[0].closed, true); assert.equal(next.closed, undefined)
+  active[0].send('presentation', { ...snapshot(3), scope: 'display-11' })
+  assert.equal(values.get('display-11'), before)
+  assert.equal([...timers.keys()][0], watchdogId)
+  next.send('presentation', { ...snapshot(2), scope: 'display-11' })
+  assert.equal(values.get('display-11').snapshot.revision, 2)
+  assert.equal(values.get('display-11'), before)
+  stops.forEach(stop => stop()); await Promise.resolve()
+  assert.equal(Source.instances.filter(source => !source.closed).length, 0)
+  assert.equal(timers.size, 0); assert.equal(transport.statistics.scopes, 0); transport.close()
+})
+test('scope churn cannot renew liveness and an inherited watchdog withdraws the replacement stream', async () => {
+  Source.instances = []
+  const timers = new Map(); let timerId = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+    schedule(fn) { timers.set(++timerId, fn); return timerId }, cancel(id) { timers.delete(id) } })
+  const values = [], stopHome = transport.scope('home').subscribe(value => values.push(value))
+  await Promise.resolve()
+  Source.instances.at(-1).send('presentation', snapshot(2))
+  const watchdog = [...timers.values()][0], watchdogId = [...timers.keys()][0]
+  for (let i = 0; i < 5; i++) {
+    const stop = transport.scope(`detail-${i}`).subscribe(() => {})
+    await Promise.resolve(); stop(); await Promise.resolve()
+    assert.equal([...timers.keys()][0], watchdogId)
+    assert.equal(values.at(-1).snapshot.revision, 2)
+  }
+  const replacement = Source.instances.at(-1)
+  watchdog()
+  assert.equal(replacement.closed, true)
+  assert.equal(values.at(-1).connection, 'unavailable'); assert.equal(values.at(-1).snapshot, null)
+  assert.equal(timers.size, 1) // Only the bounded reconnect remains.
+  stopHome(); transport.close(); assert.equal(timers.size, 0)
+})
+
+test('replacement stream must replay every requested scope before extending liveness', async () => {
+  const timers = new Map()
+  let id = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+    schedule(fn) { timers.set(++id, fn); return id }, cancel(handle) { timers.delete(handle) } })
+  const states = []
+  const stopForecast = transport.scope('forecast-daily').subscribe(value => states.push(value))
+  const forecast = { ...snapshot(3), scope: 'forecast-daily' }
+  await Promise.resolve()
+  Source.instances.at(-1).send('presentation', forecast)
+  const deadline = [...timers.keys()][0]
+  const stopHome = transport.scope('home').subscribe(() => {})
+  await Promise.resolve()
+  const replacement = Source.instances.at(-1)
+  replacement.send('presentation', snapshot(1))
+  replacement.send('heartbeat', {})
+  replacement.send('presentation', { ...forecast, revision: 2 })
+  assert.equal([...timers.keys()][0], deadline)
+  assert.equal(states.at(-1).snapshot.revision, 3)
+  timers.get(deadline)()
+  assert.equal(states.at(-1).connection, 'unavailable')
+  assert.equal(states.at(-1).snapshot, null)
+  assert.equal(replacement.closed, true)
+  stopForecast(); stopHome(); transport.close()
+  assert.equal(timers.size, 0)
+})
+
+test('matching replay renews connection liveness without republishing unchanged values', async () => {
+  const timers = new Map()
+  let id = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+    schedule(fn) { timers.set(++id, fn); return id }, cancel(handle) { timers.delete(handle) } })
+  const values = []
+  const stopHome = transport.scope('home').subscribe(value => values.push(value))
+  await Promise.resolve()
+  Source.instances.at(-1).send('presentation', snapshot(5))
+  const original = values.at(-1)
+  const stopForecast = transport.scope('forecast-daily').subscribe(() => {})
+  await Promise.resolve()
+  const source = Source.instances.at(-1)
+  const deadline = [...timers.keys()][0]
+  source.send('presentation', { ...snapshot(1), scope: 'forecast-daily', status: 'unavailable' })
+  assert.equal([...timers.keys()][0], deadline)
+  source.send('presentation', snapshot(5))
+  assert.notEqual([...timers.keys()][0], deadline)
+  assert.equal(values.at(-1), original)
+  const renewed = [...timers.keys()][0]
+  source.send('heartbeat', {})
+  assert.notEqual([...timers.keys()][0], renewed)
+  stopHome(); stopForecast(); transport.close()
+  assert.equal(timers.size, 0)
+})
+
+test('a scope removed before mounting completes never opens a stream', async () => {
+  Source.instances = []
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null })
+  const stop = transport.scope('controls').subscribe(() => {})
+  stop()
+  await Promise.resolve()
+  assert.equal(Source.instances.length, 0)
+  assert.equal(transport.statistics.timers, 0)
+  transport.close()
+})
+
+test('joining during retry preserves backoff and reconnects all current scopes', async () => {
+  Source.instances = []
+  const timers = new Map()
+  let id = 0
+  const transport = createPresentationTransport({ EventSourceClass: Source, visibility: null,
+    schedule(fn) { timers.set(++id, fn); return id }, cancel(handle) { timers.delete(handle) } })
+  const stopHome = transport.scope('home').subscribe(() => {})
+  await Promise.resolve()
+  Source.instances[0].dispatchEvent(new Event('error'))
+  const retry = [...timers.values()][0]
+  const stopWeather = transport.scope('weather').subscribe(() => {})
+  await Promise.resolve()
+  assert.equal(Source.instances.length, 1)
+  assert.deepEqual([...timers.values()], [retry])
+  retry()
+  assert.equal(Source.instances.at(-1).url, '/api/presentation/v1/events?scopes=home%2Cweather')
+  stopHome(); stopWeather(); transport.close()
+})

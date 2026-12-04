@@ -48,7 +48,8 @@ export function prepareHomeHistory(record, station, nowMs, pvRaw, projectSpark =
     energy: { pvValueLabel: fmt(pv, '', 1), pvLabel, loadLabel, netLabel, netColor: netStateColor(net),
       accessibleLabel: `Today: ${pvLabel} in · ${loadLabel} used · ${netLabel} net. Load and daily net are estimates from held power-history states, refreshed every five minutes; not a source-health measurement.` },
   }, nextEvaluationAt: Math.min(...deadlines), provenance: { dayStart: record?.day ?? null, pressureItem: record?.pressureItem ?? null,
-    histories: Object.fromEntries(Object.entries(entries).map(([key, entry]) => [key, { item: entry.item, acquiredAt: entry.acquiredAt, starttime: entry.starttime, endtime: entry.endtime }])),
+    histories: Object.fromEntries(Object.entries(entries).map(([key, entry]) => [key, { item: entry.item, acquiredAt: entry.acquiredAt,
+      starttime: entry.starttime, endtime: entry.endtime, ...(entry.reconstruction ? { reconstruction: entry.reconstruction } : {}) }])),
     station: station?.provenance ?? null, stationAvailable: Boolean(currentStation) } }
 }
 export function createHomeHistoryOwner({ reader, now = Date.now, onChange = () => {} }) {
@@ -89,7 +90,8 @@ export function createHomeHistoryOwner({ reader, now = Date.now, onChange = () =
             const result = await reader.read(item, { ...window, includeStartState })
             if (closed || selected !== generation) return
             if (!Array.isArray(result.rows) || result.rows.length > 300000 || !Number.isFinite(result.acquiredAt) || result.acquiredAt > now()) throw Error('Invalid Home history')
-            const entry = { item, starttime: window.starttime, endtime: window.endtime, acquiredAt: result.acquiredAt }
+            const entry = { item, starttime: window.starttime, endtime: window.endtime, acquiredAt: result.acquiredAt,
+              ...(result.reconstruction ? { reconstruction: result.reconstruction } : {}) }
             if (project) entry.value = project(result.rows)
             else {
               // Borrow the existing shared reader's immutable rows, never copy

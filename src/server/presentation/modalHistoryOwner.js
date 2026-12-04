@@ -45,7 +45,8 @@ export function createModalHistoryOwner({ historyReader, itemReader, coreReader,
           const value = await abortable(historyReader.read(name, options))
           check(); if (options.signal?.aborted) throw options.signal.reason
           acquisition.push({ item: name, starttime: value.starttime, endtime: value.endtime, acquiredAt: new Date(value.acquiredAt).toISOString(),
-            ...(options.includeStartState ? { startStateRequested: true } : {}) })
+            ...(options.includeStartState ? { startStateRequested: true } : {}),
+            ...(value.reconstruction ? { reconstruction: value.reconstruction } : {}) })
           return value.rows
         }).finally(() => { queued-- })
         tail = task.catch(() => {})
