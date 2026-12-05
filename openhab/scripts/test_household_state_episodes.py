@@ -114,11 +114,59 @@ class ActionEpisodes(unittest.TestCase):
         self.assertFalse(result[0]['action_effect_qualified'])
         self.assertTrue(result[0]['context']['action_physically_confirmed'])
 
-    def test_ack_command_and_report_cannot_confirm_action(self):
+    def test_unconfirmed_action_outcome_unknown(self):
         for kind in ('acknowledged','request_observed','transport_accepted','operator_reported'):
             result=self.build(self.action(kind,'operator_report',None))[0]
             self.assertTrue(result['censored']);self.assertIsNone(result['target'])
             self.assertIn('action_not_physically_confirmed',result['censor_reasons'])
+
+    def test_delayed_physical_feedback_cannot_repair_a_source_gap(self):
+        from tempfile import TemporaryDirectory
+
+        from household.episodes import build_action_outcomes
+        from household.state_history import HistoryStore
+
+        start = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+        reported = start + timedelta(hours=2)
+        key = 'thermal/hall/temperature/sensor_location'
+        feedback = self.action()
+        feedback.pop('event_id')
+        feedback.update(received_at=reported.isoformat(), available_at=reported.isoformat())
+        feedback['event_id'] = identity(feedback)
+        acknowledged = self.action('acknowledged', 'operator_report', None)
+        acknowledged.pop('event_id')
+        acknowledged['source_sequence'] = 'ack-1'
+        acknowledged['event_id'] = identity(acknowledged)
+        gap = fact(start + timedelta(minutes=30), None, key=key, unit='degF', reason='native_disconnected')
+
+        with TemporaryDirectory() as directory:
+            store = HistoryStore(directory)
+            store.append_action_event(acknowledged)
+            store.append_action_event(feedback)
+            store.append_facts([fact(start, 70, key=key, unit='degF'), gap,
+                                fact(start + timedelta(hours=1), 75, key=key, unit='degF')])
+
+            def episodes(known):
+                rows = store.read_as_known(keys=[key, 'front_shade'], as_of=known, known_at=known)
+                return build_action_outcomes(
+                    events=[row for row in rows if 'event_id' in row],
+                    samples=[row for row in rows if 'fact_id' in row],
+                    key=key, unit='degF', domain='shade', entity_id='front_shade', known_at=known,
+                    outcome_seconds=3600, maximum_endpoint_age_seconds=60,
+                )
+
+            before, = episodes((reported - timedelta(microseconds=1)).isoformat())
+            self.assertFalse(before['context']['action_physically_confirmed'])
+            self.assertIn('action_not_physically_confirmed', before['censor_reasons'])
+            self.assertEqual(before['context']['action_event_id'], acknowledged['event_id'])
+            after = next(episode for episode in episodes(reported.isoformat())
+                         if episode['context']['action_event_id'] == feedback['event_id'])
+            self.assertTrue(after['context']['action_physically_confirmed'])
+            self.assertEqual(after['target_start'], start.isoformat())
+            self.assertTrue(after['censored'])
+            self.assertIsNone(after['target'])
+            self.assertFalse(after['action_effect_qualified'])
+            self.assertIn(gap['fact_id'], after['source_ids'])
 
     def test_false_feedback_and_missing_outcome_refused_or_censored(self):
         with self.assertRaises(ValueError):self.build(self.action(evidence='autoupdate'))

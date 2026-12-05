@@ -99,30 +99,62 @@ class History(unittest.TestCase):
             recovered.append_facts(events)
             self.assertEqual(recovered.read_as_known(**query), events)
 
-    def test_late_report_not_known_earlier_and_rebuild(self):
-        with tempfile.TemporaryDirectory() as d:
-            s=HistoryStore(d);f=fact();s.append_fact(f);s.append_fact(f)
-            self.assertEqual(s.read_as_known(keys=[f['key']],as_of=f['event_at'],known_at=f['event_at']),[])
-            self.assertEqual(len(s.read_as_known(keys=[f['key']],as_of=f['available_at'],known_at=f['available_at'])),1)
-            s.rebuild_index();self.assertEqual(s.count(),1)
+    def test_late_report_not_known_earlier(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = HistoryStore(directory)
+            original = fact()
+            store.append_fact(original)
+            window = dict(keys=[original['key']], as_of=original['event_at'])
+            self.assertEqual(store.read_as_known(**window, known_at=original['event_at']), [])
+            self.assertEqual(store.read_as_known(**window, known_at=original['available_at']), [original])
+
     def test_ack_not_physical_action(self):
-        with tempfile.TemporaryDirectory() as d:
-            s=HistoryStore(d)
-            with self.assertRaises(ValueError):s.append_action_event(dict(event_kind='acknowledged',confirmed_value=50))
-    def test_correction_preserves_original(self):
-        with tempfile.TemporaryDirectory() as d:
-            s=HistoryStore(d);a=fact();b=fact(at='2026-10-31T10:01:00+00:00',supersedes_id=a['fact_id']);s.append_fact(a);s.append_fact(b)
-            self.assertEqual(s.count(),2)
+        from household.action_history import import_operator_feedback
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = HistoryStore(directory)
+            at = '2026-10-31T11:00:00+00:00'
+            record = dict(event_id='entry1', episode_id='b'*64, recommendation_id='c'*64,
+                          kind='acknowledge', at=at, origin='operator')
+            import_operator_feedback(record, source_ref=identity(record), store=store, guard=lambda: None)
+            fields, = store.read_as_known(keys=['human_advice'], as_of=at, known_at=at)
+            self.assertEqual(fields['event_kind'], 'acknowledged')
+            fields.pop('event_id')
+            fields['confirmed_value'] = 50
+            with self.assertRaisesRegex(ValueError, 'physical action cannot be inferred'):
+                store.append_action_event(dict(fields, event_id=identity(fields)))
+            self.assertEqual(store.count(), 1)
+
+    def test_append_correction_preserves_original(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = HistoryStore(directory)
+            original = fact()
+            correction = fact(at='2026-10-31T10:01:00+00:00', supersedes_id=original['fact_id'])
+            store.append_fact(original)
+            store.append_fact(correction)
+            query = dict(keys=[original['key']], as_of=correction['event_at'], known_at=correction['available_at'])
+            self.assertEqual(store.read_as_known(**query), [original, correction])
+
     def test_distinct_unchanged_observations_retained(self):
-        with tempfile.TemporaryDirectory() as d:
-            s=HistoryStore(d);s.append_fact(fact());s.append_fact(fact(at='2026-10-31T10:00:01+00:00'))
-            self.assertEqual(s.count(),2)
-    def test_lost_index_is_rebuilt_on_restart(self):
-        from pathlib import Path
-        with tempfile.TemporaryDirectory() as d:
-            s=HistoryStore(d);s.append_fact(fact());(Path(d)/'index.sqlite').unlink()
-            self.assertEqual(HistoryStore(d).count(),1)
-    def test_existing_operator_action_report_stays_unconfirmed_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = HistoryStore(directory)
+            store.append_fact(fact())
+            store.append_fact(fact(at='2026-10-31T10:00:01+00:00'))
+            self.assertEqual(store.count(), 2)
+
+    def test_index_rebuild_reproduces_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = HistoryStore(directory)
+            original = fact()
+            store.append_fact(original)
+            expected = store.references()
+            (Path(directory) / 'index.sqlite').unlink()
+            rebuilt = HistoryStore(directory)
+            self.assertEqual(rebuilt.references(), expected)
+            query = dict(keys=[original['key']], as_of=original['event_at'], known_at=original['available_at'])
+            self.assertEqual(rebuilt.read_as_known(**query), [original])
+
+    def test_replay_duplicate_idempotent(self):
         from household.action_history import import_operator_feedback
         with tempfile.TemporaryDirectory() as d:
             s=HistoryStore(d);r={'event_id':'entry1','episode_id':'b'*64,'recommendation_id':'c'*64,'kind':'report_action_taken','at':'2026-10-31T11:00:00Z','origin':'operator'}
@@ -130,6 +162,7 @@ class History(unittest.TestCase):
             self.assertEqual(a,b);self.assertEqual(s.count(),1)
             row=s.read_as_known(keys=['human_advice'],as_of=r['at'],known_at=r['at'])[0]
             self.assertEqual(row['event_kind'],'operator_reported');self.assertIsNone(row['confirmed_value'])
+
     def test_restart_recovers_interrupted_links_without_changing_original_bytes(self):
         import os
         from pathlib import Path
