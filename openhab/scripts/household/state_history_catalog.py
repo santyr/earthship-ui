@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 import os
 import shutil
+import stat
 
 from .codec import canonical, loads
 from .state_history import (
@@ -310,6 +311,38 @@ def _checkpoint_segments(root, watermark, max_segments, guard):
 def read_history_checkpoint(root, watermark, *, max_segments, guard):
     """Resolve published history identity to its original segment watermarks."""
     return _checkpoint_segments(_directory(root), watermark, max_segments, guard)[1]
+
+
+def history_membership_capacity(root, *, max_segments, guard):
+    """Report the bounded membership inventory under the catalog and checkpoint locks."""
+    root = _directory(root)
+    with open_history_catalog(root, max_segments=max_segments, guard=guard) as (generation, _):
+        checkpoints = _directory(root / 'checkpoints')
+        with _ledger_lock(checkpoints, exclusive=False, writable=False):
+            directory = _directory(root / 'membership')
+            count = used = 0
+            for path in iter_entries(directory, maximum=MAX_MEMBERSHIP_STORE_PAGES):
+                if count % 128 == 0:
+                    guard()
+                info = path.stat(follow_symlinks=False)
+                if (path.suffix != '.json' or not _digest(path.stem)
+                        or not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                        or info.st_mode & 0o777 != 0o600
+                        or not 0 < info.st_size <= MAX_MEMBERSHIP_PAGE_BYTES):
+                    raise ValueError('unclassified history membership entry')
+                count += 1
+                used += info.st_size
+            free = shutil.disk_usage(directory).free
+            guard()
+    return dict(
+        schema='earthship-household-history-membership-capacity/v1',
+        catalog_sha256=generation,
+        membership=dict(pages=count, maximum_pages=MAX_MEMBERSHIP_STORE_PAGES,
+                        remaining_pages=MAX_MEMBERSHIP_STORE_PAGES-count, bytes=used,
+                        maximum_bytes=MAX_MEMBERSHIP_STORE_BYTES,
+                        remaining_bytes=max(0, MAX_MEMBERSHIP_STORE_BYTES-used)),
+        filesystem=dict(free_bytes=free, reserve_bytes=HISTORY_DISK_RESERVE_BYTES),
+    )
 
 
 def _membership_page(directory, prefix, digest):

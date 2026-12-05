@@ -18,7 +18,33 @@ def main(argv=None):
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
     p.add_argument('--analytics-row-id',type=int,action='append')
     p.add_argument('--retention-report-dir',type=Path)
+    p.add_argument('--history-membership-catalog', type=Path,
+                   help='report read-only membership page and byte headroom for the selected history catalog')
+    p.add_argument('--history-membership-max-segments', type=int,
+                   help='segment bound of the selected history catalog')
     a=p.parse_args(argv);os.umask(0o077)
+    membership_options = {'history_membership_catalog', 'history_membership_max_segments'}
+    if any(getattr(a, name) is not None for name in membership_options):
+        if (a.history_membership_catalog is None or not a.history_membership_max_segments
+                or a.history_membership_max_segments < 1):
+            p.error('membership capacity inspection requires the catalog and its positive segment bound')
+        if any(value for name, value in vars(a).items() if name not in membership_options):
+            p.error('membership capacity inspection is separate from other audit modes')
+        from time import monotonic
+        from household.state_history_catalog import history_membership_capacity
+
+        deadline = monotonic() + 5
+
+        def guard():
+            if monotonic() >= deadline:
+                raise TimeoutError('history membership capacity inspection deadline')
+
+        report = history_membership_capacity(
+            a.history_membership_catalog, max_segments=a.history_membership_max_segments, guard=guard,
+        )
+        report['evaluated_at'] = datetime.now(timezone.utc).isoformat()
+        print(canonical(report).decode())
+        return 0
     history_requested=a.retention_history_catalog is not None or a.retention_history_max_segments is not None
     if history_requested and (a.retention_store is None or a.retention_history_catalog is None
             or a.retention_history_max_segments is None or a.retention_history_max_segments<1):
