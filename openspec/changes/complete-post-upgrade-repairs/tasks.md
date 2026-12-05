@@ -38,6 +38,8 @@ Runtime work remains open until its actual deployed behavior is verified.
 - [x] 5.1 Carry forward the qualified time/date/energy layout and 11 focused live-view results; verify the retained release/evidence identities and preserve the two unbroken energy rows and temperature-sized time.
 - [x] 5.2 Carry forward the Oct27 600-sample radio watch with all four roles fresh at both layers, Bedroom reachable, and no observed errors/resets; retain its bounded time interval and receipt identities.
 - [x] 5.3 Recheck the final deployed receiver/OpenHAB/UI path and host health; verify new receipts, freshness, Bedroom mapping/docs, Wi-Fi, required helpers, package/service configuration, and any remaining kernel or failed-unit errors with timestamped evidence.
+- [x] 5.4 Restore the RAK5146 after USB re-enumeration and verify fresh statistics through Gateway Bridge, ChirpStack, ingestion and OpenHAB. The previous Basics Station start failed while the configured USB device was absent. The December 5 recovery restarted only the existing stopped Basics Station container.
+- [x] 5.5 Install the concentrator-specific USB add rule and device-bound service for Basics Station. The rule passed udev validation and the real sysfs add-event test selected only the expected service. The installed service attached to the existing container without changing its start time, and OpenHAB statistics advanced. The deployment and return steps are in `docs/operations/lorawan-sensors.md`. Physical replug and cold-boot observations are recorded separately from this test.
 
 ## 6. Final integration
 

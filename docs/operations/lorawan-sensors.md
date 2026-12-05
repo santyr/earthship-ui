@@ -397,3 +397,28 @@ Items and rule from `items/lorawan-health.items` and
 An expired observation or offline publisher sets gateway status to UNKNOWN.
 Last statistics retains the last observed receipt time. The inventory shows
 battery and link metrics when reported, grouped by project or registry zone.
+
+### USB reconnect recovery
+
+If Docker attempts to start Basics Station before the USB by-id path exists,
+its device mapping can fail before the container process starts. The Docker
+restart policy does not react to a later USB add event. Install
+`deploy/lorawan/gateway/98-earthship-rak5146.rules` in `/etc/udev/rules.d/`
+and `deploy/lorawan/gateway/earthship-basicstation-device.service` in
+`/etc/systemd/system/` on this ThinkCentre. Reload systemd and the udev
+rules. For an already connected concentrator, start the service once to
+adopt the existing container. Future add events activate the service after
+Snap Docker starts. Device removal stops only that container through the
+service's binding to the stable USB device unit.
+
+Inspect the real device with `udevadm info` and use `udevadm test --action=add`
+with its sysfs path to verify the `SYSTEMD_WANTS` property. Check that the
+service is active, the container is running, and OpenHAB's last statistics
+timestamp advances. The December 5 installation adopted the running
+container without changing its start time. Its matched add-event test set
+the expected `SYSTEMD_WANTS` property. A physical replug and host reboot
+remain separate checks.
+
+To return to manual container management, remove the udev rule and reload
+udev, stop the device service, remove its unit file and reload systemd.
+Start `earthship-basicstation` manually if the USB device is present.
