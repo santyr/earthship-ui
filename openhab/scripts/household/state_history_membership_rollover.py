@@ -30,15 +30,12 @@ def _entry_size(path):
     return info.st_size
 
 
-def standby_bytes(catalog, *, guard):
-    """Charge any retained standby contents under the existing checkpoint lease."""
-    path = catalog / STANDBY
-    if not path.exists() and not path.is_symlink():
-        return 0
+def membership_directory_bytes(path, *, guard):
+    """Charge the bounded, stable contents of one membership directory."""
     _directory(path)
     before = signature(path)
-    if before[0] != signature(catalog)[0]:
-        raise ValueError('history standby must share the catalog filesystem')
+    if before[0] != signature(path.parent)[0]:
+        raise ValueError('history membership must share the catalog filesystem')
     total = 0
     for index, entry in enumerate(iter_entries(path, maximum=MAX_MEMBERSHIP_STORE_PAGES)):
         # The caller holds the checkpoint lease. Recheck admission between
@@ -48,8 +45,18 @@ def standby_bytes(catalog, *, guard):
         total += _entry_size(entry)
     guard()
     if signature(path) != before:
-        raise ValueError('history standby changed during byte accounting')
+        if path.name == STANDBY:
+            raise ValueError('history standby changed during byte accounting')
+        raise ValueError('history membership changed during byte accounting')
     return total
+
+
+def standby_bytes(catalog, *, guard):
+    """Charge any retained standby contents under the existing checkpoint lease."""
+    path = catalog / STANDBY
+    if not path.exists() and not path.is_symlink():
+        return 0
+    return membership_directory_bytes(path, guard=guard)
 
 
 def _read_member(path):

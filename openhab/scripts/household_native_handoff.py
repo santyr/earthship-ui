@@ -33,14 +33,12 @@ def _require_history_custody(selected,previous,state,*,guard):
         raise ValueError('native handoff must preserve the exact history catalog selection')
     previous_archive = None if original is None else original.get('membership_archive')
     next_archive = None if history is None else history.get('membership_archive')
-    if previous_archive is not None and next_archive not in (None, previous_archive):
-        raise ValueError('membership archive replacement requires a separately verified rollover')
     if history is None:
         if checkpoint:raise ValueError('committed history checkpoint requires a catalog-compatible writer')
         return False
 
     from household.state_history_catalog import (
-        _checkpoint, _membership_page, open_history_catalog, read_history_checkpoint,
+        _checkpoint, _membership_page, history_membership_capacity, open_history_catalog, read_history_checkpoint,
     )
     from household.state_history_membership_pack import HistoryMembershipPack
     from pathlib import Path
@@ -69,9 +67,14 @@ def _require_history_custody(selected,previous,state,*,guard):
             from household.state_history import HistoryStore
             if HistoryStore(oldest,read_only=True).references()!=state['history']:
                 raise ValueError('initial catalog ledger must match the incumbent state history')
-        if previous_archive is not None and next_archive is None:
+        if previous_archive is not None and next_archive != previous_archive:
             archived = HistoryMembershipPack(previous_archive['directory'], catalog=root,
                                               manifest_sha256=previous_archive['sha256'])
+            if archive is not None:
+                archive.require_successor_of(archived, guard=guard)
+                budget = history_membership_capacity(root, membership_pack=archive, **options)['membership']
+                if budget['charged_bytes'] > budget['maximum_bytes']:
+                    raise ValueError('membership rotation exceeds the retained archive budget')
             archived.require_loose_membership(root/'membership', guard=guard)
         guard()
     return True
