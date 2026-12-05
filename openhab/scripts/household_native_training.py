@@ -603,13 +603,15 @@ class NativeTraining:
 
 
 def wait_for_handoff_window(*,guard,read_pids,clock=lambda:datetime.now(timezone.utc),
-                            monotonic=time.monotonic,sleep=time.sleep,seconds=240,minimum_lead=150,qualify=None):
+                            monotonic=time.monotonic,sleep=time.sleep,seconds=240,minimum_lead=150,qualify=None,
+                            protected_issue=None):
     """Wait before private preparation; never retry a begun handoff.
 
     The preparer reserves the last120s before the next original issue. Allow
     150s for its75s budget, the protected35s boundary and transaction overhead.
     Keep checking worker idleness and resource pressure through the wait.
     A deferred read-only qualifier may try again within the same wait budget.
+    A managed handoff that has paused triggers must keep its admitted issue.
     """
     from household_job_budget import AdmissionDeferred
     from thermal_model.native_operational_io import _next_issue
@@ -626,6 +628,10 @@ def wait_for_handoff_window(*,guard,read_pids,clock=lambda:datetime.now(timezone
         pids=read_pids();now=clock();issue=_next_issue(now)
         if not isinstance(pids,list) or len(pids)!=3 or any(not isinstance(p,str) or not p.isdecimal() for p in pids):
             raise ValueError('three original serving worker identities required')
+        if protected_issue is not None and (issue != protected_issue or
+                issue - now < timedelta(seconds=minimum_lead)):
+            if deferred is not None:raise deferred
+            raise TimeoutError('protected serving window elapsed')
         if pids==['0','0','0'] and issue-now>=timedelta(seconds=minimum_lead):
             if qualify is None:return issue
             try:

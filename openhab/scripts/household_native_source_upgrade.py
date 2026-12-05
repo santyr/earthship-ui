@@ -300,7 +300,7 @@ def source_observation_options(context,reservation,*,previous,selection,guard):
         previous_observation_schedule=paths['previous'])
 
 
-def activate_source(run):
+def activate_source(run, *, protected_issue=None):
     from household_native_training import read,save,RamGuard,effective_selection,wait_for_handoff_window,selected_family_interpreter
     from household_native_lifecycle import attach
     from household_cycle_deploy import verify_stage,_qualify,_inactive_capped,_service_state
@@ -361,7 +361,7 @@ def activate_source(run):
     units=('thermal-provisional-forecast.service','thermal-provisional-score.service','thermal-native-geometry-prepare.service')
     import subprocess
     deadline=time.monotonic()+240
-    opportunity=wait_for_handoff_window(guard=guard,minimum_lead=195,read_pids=lambda:[
+    opportunity=wait_for_handoff_window(guard=guard,minimum_lead=195,protected_issue=protected_issue,read_pids=lambda:[
         subprocess.check_output(['systemctl','--user','show',unit,'-p','MainPID','--value'],text=True,timeout=10).strip() for unit in units])
     _qualify(stage, deployment_sha256=selection['deployment_sha256'],
              interpreter=selected_family_interpreter(selection, guard=guard), source_handoff=True)
@@ -374,6 +374,8 @@ def activate_source(run):
     prepared=prepare_geometry(run/'final-config.json',run/'geometry-libraries.json',stage=stage,
         deployment_sha256=selection['deployment_sha256'],previous=previous)
     issue=_next_issue(datetime.now(timezone.utc));geometry=geometry_path(settings,issue)
+    if protected_issue is not None and issue != protected_issue:
+        raise TimeoutError('protected serving window elapsed')
     if prepared.get('status')!='prepared' or prepared.get('path')!=str(geometry):
         raise ValueError('next issue model-bound geometry required')
     geometry_raw=_owned_bytes(geometry,GEOMETRY_MAX)
@@ -418,11 +420,14 @@ def activate_source(run):
 
 def main():
     import argparse
+    from household.state_fields import clock
     from household_native_lifecycle import activation_lock,cancellation_boundary
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--activate',required=True,type=Path)
+    parser.add_argument('--protected-issue',type=clock)
     args=parser.parse_args()
     try:
-        with activation_lock(args.activate),cancellation_boundary():result=activate_source(args.activate)
+        with activation_lock(args.activate),cancellation_boundary():
+            result=activate_source(args.activate,protected_issue=args.protected_issue)
     except Exception as error:
         # Preserve private diagnostic evidence without printing endpoint/config data.
         try:
