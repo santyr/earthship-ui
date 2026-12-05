@@ -24,8 +24,32 @@ def verify_same_model(previous, selected, old_config_raw, new_config_raw):
         raise ValueError('source upgrade requires an explicit changed source package')
 
 
-def verify_observation_selection(previous,selected,old_config_raw,new_config_raw,*,observation_schedules):
-    """An explicit presence toggle may reuse exact qualified numerical sources."""
+def verify_membership_reselection(previous, selected, old_config_raw, new_config_raw, *,
+                                  previous_capture, selected_capture, guard):
+    """Allow an exact source to change only its qualified history archive selection."""
+    from household.state_history_membership_pack import HistoryMembershipPack
+
+    _verify_model_identity(previous,selected,old_config_raw,new_config_raw)
+    if (previous['code_revision']!=selected['code_revision']
+            or previous['source_manifest']!=selected['source_manifest']):
+        raise ValueError('membership-only reselection requires the exact same source')
+    if previous_capture is None or selected_capture is None or not callable(guard):
+        raise ValueError('membership-only reselection requires both pinned captures')
+    before, after = map(_capture_settings, (previous_capture, selected_capture))
+    key = 'history_membership_archive'
+    if (key not in before or before.keys()!=after.keys()
+            or {name for name in before if before[name]!=after[name]}!={key}):
+        raise ValueError('membership-only reselection must change only the archive binding')
+    catalog = before['history_catalog']['path']
+    old, new = [HistoryMembershipPack(settings[key]['directory'], catalog=catalog,
+                                      manifest_sha256=settings[key]['sha256'])
+                for settings in (before, after)]
+    new.require_handoff_from(old, guard=guard)
+
+
+def verify_observation_selection(previous,selected,old_config_raw,new_config_raw,*,observation_schedules,
+                                 membership_captures=None,guard=None):
+    """An explicit presence or archive selection change may reuse qualified sources."""
     import re
     _verify_model_identity(previous,selected,old_config_raw,new_config_raw)
     refs=observation_schedules
@@ -39,6 +63,11 @@ def verify_observation_selection(previous,selected,old_config_raw,new_config_raw
                 not isinstance(reference['sha256'],str) or re.fullmatch('[0-9a-f]{64}',reference['sha256']) is None):
             raise ValueError('pinned source observation reference required')
     if (refs['previous'] is None)!=(refs['selected'] is None):return
+    if membership_captures is not None and previous['source_manifest']==selected['source_manifest']:
+        before,after=membership_captures
+        verify_membership_reselection(previous,selected,old_config_raw,new_config_raw,
+                                      previous_capture=before,selected_capture=after,guard=guard)
+        return
     # Preserving a schedule alone cannot disguise an otherwise empty upgrade.
     verify_same_model(previous,selected,old_config_raw,new_config_raw)
 
@@ -305,7 +334,13 @@ def activate_source(run):
         if transition is not None:
             return verify_intake_selection(current,target,old_raw,new_raw,old_cycle=old_cycle,new_cycle=cycle,transition=transition)
         if 'observation_schedules' in context:
-            return verify_observation_selection(current,target,old_raw,new_raw,observation_schedules=context['observation_schedules'])
+            captures=None
+            if current['source_manifest']==target['source_manifest']:
+                prior_capture=selected_common_capture(Path(previous['stage']),
+                    deployment_sha256=previous['deployment_sha256'],guard=guard)
+                captures=(prior_capture,common_capture)
+            return verify_observation_selection(current,target,old_raw,new_raw,
+                observation_schedules=context['observation_schedules'],membership_captures=captures,guard=guard)
         return verify_same_model(current,target,old_raw,new_raw)
     verify_selection(current,target,old_raw,new_raw)
     verify_writer()
