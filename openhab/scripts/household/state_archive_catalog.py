@@ -186,9 +186,9 @@ def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
             if previous is not None:historical.append('objects/'+previous+'.json')
             external.append(('producer_revision',update['producer_revision']))
             external.extend(('observation_decoder_runtime',pin) for pin in update['power_receipt']['runtime_manifest'].values())
-        elif retained.get('schema') in ('earthship-household-outcome-checkpoint/v1','earthship-household-outcome-page/v1'):
-            from .state_outcome_checkpoint import CHECKPOINT, validate_checkpoint, validate_page
-            if retained['schema']==CHECKPOINT:
+        elif retained.get('schema') in ('earthship-household-outcome-checkpoint/v1','earthship-household-outcome-checkpoint/v2','earthship-household-outcome-page/v1'):
+            from .state_outcome_checkpoint import PAGE, validate_checkpoint, validate_page
+            if retained['schema']!=PAGE:
                 for pin in validate_checkpoint(retained)['pages']:
                     dep('weather-blobs',pin)
             else:
