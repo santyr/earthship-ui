@@ -244,7 +244,7 @@ test('unknown scopes allocate no state and slow consumers are disconnected withi
   assert.equal(http.statistics.streams, 0); http.close(); snapshots.close()
 })
 test('registered extension scopes fit within the fixed HTTP registration ceiling and excess scopes are rejected', () => {
-  const scopes = Array.from({ length: 77 }, (_, index) => `registered-${index}`)
+  const scopes = Array.from({ length: 78 }, (_, index) => `registered-${index}`)
   const snapshots = createPresentationSnapshots({ maxScopes: 48 })
   const http = createPresentationHttp({ snapshots, scopes })
   assert.throws(() => createPresentationHttp({ snapshots, scopes: [...scopes, 'excess'] }), /Invalid presentation scopes/)

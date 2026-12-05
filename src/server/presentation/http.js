@@ -2,7 +2,7 @@
 // client input. Every SSE connection begins with the current full snapshot;
 // reconnect never depends on an unbounded replay log.
 export function createPresentationHttp({ snapshots, scopes, sources = new Map(), maxStreams = 64, maxBufferedBytes = 262144, heartbeatMs = 15000 }) {
-  if (!Array.isArray(scopes) || scopes.length > 77 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
+  if (!Array.isArray(scopes) || scopes.length > 78 || new Set(scopes).size !== scopes.length || scopes.some(name => !/^[a-z][a-z0-9-]{0,63}$/.test(name))) throw Error('Invalid presentation scopes')
   if (!Number.isInteger(maxStreams) || maxStreams < 1 || maxStreams > 64 || !Number.isInteger(maxBufferedBytes) || maxBufferedBytes < 1024 || maxBufferedBytes > 1048576 || !Number.isInteger(heartbeatMs) || heartbeatMs < 100 || heartbeatMs > 30000) throw Error('Invalid presentation transport limits')
   const allowed = new Set(scopes), streams = new Set()
   if (!(sources instanceof Map) || sources.size > scopes.length || [...sources].some(([scope, source]) => !allowed.has(scope)

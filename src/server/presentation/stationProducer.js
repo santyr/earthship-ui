@@ -1,5 +1,6 @@
 import { stationStatusPresentation } from './stationStatus.js'
 import { SKY_PRESENTATION_ITEMS } from './mainUiStationConditions.js'
+import { FRONT_HOUSE_TEMPERATURE_ITEMS, FRONT_HOUSE_TEMPERATURE_SCOPE, frontHouseTemperaturePresentation } from './frontHouseTemperature.js'
 
 // One producer per household process, independent of browser subscriber count.
 // A short acquisition lease bounds transport uncertainty; original station
@@ -60,8 +61,14 @@ export function createStationProducer({ reader, snapshots, now = Date.now, sched
     pending = (async () => {
       try {
         const names = ['WeatherStation_Quality_JSON', 'Shelly_HT1_Indoor_Temperature', 'Weather_Temperature_Evidence_JSON']
-        const outcomes = await Promise.allSettled(names.map(name => reader.read(name)))
+        const frontHouseGeneration = snapshots.begin(FRONT_HOUSE_TEMPERATURE_SCOPE)
+        const allOutcomes = await Promise.allSettled([...names, ...FRONT_HOUSE_TEMPERATURE_ITEMS].map(name => reader.read(name)))
         if (!running) return
+        const [reading, receipt] = allOutcomes.slice(names.length).map(outcome => outcome.status === 'fulfilled' ? outcome.value : null)
+        const frontHouse = frontHouseTemperaturePresentation(reading, receipt, now())
+        if (frontHouse) snapshots.publish(FRONT_HOUSE_TEMPERATURE_SCOPE, frontHouse, frontHouseGeneration)
+        else snapshots.unavailable(FRONT_HOUSE_TEMPERATURE_SCOPE, 'source-unavailable', frontHouseGeneration)
+        const outcomes = allOutcomes.slice(0, names.length)
         const accepted = outcomes.map((outcome, index) => {
           const value = outcome.status === 'fulfilled' ? outcome.value : null
           const limit = index === 0 ? 32768 : index === 2 ? 8192 : 128

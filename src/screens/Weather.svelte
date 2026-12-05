@@ -2,6 +2,7 @@
   import StationStatus from '../lib/ui/StationStatus.svelte';
   import { presentationScope } from '../lib/presentation/state.js';
   const stationStatus = presentationScope('station-status');
+  const frontHouseTemperature = presentationScope('front-house-temperature');
   const outdoorExtrema = presentationScope('outdoor-extrema');
   const dailyForecast = presentationScope('forecast-daily');
   const hourlyForecast = presentationScope('forecast-hourly');
@@ -72,6 +73,10 @@
               {($stationStatus.snapshot?.data?.display?.outdoorHumidity ?? '—')} RH
             </div>
           </div>
+        </div>
+        <div class="front-temperature">
+          <span>Front of house · T-Echo 1</span>
+          <strong>{$frontHouseTemperature.snapshot?.data?.temperatureLabel ?? 'Unavailable'}</strong>
         </div>
         <StationStatus presentation={$stationStatus} />
       </div>
@@ -224,6 +229,17 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+  }
+  .front-temperature {
+    display: grid;
+    gap: 0.2rem;
+    align-content: center;
+    min-width: 0;
+    font-size: 0.75rem;
+  }
+  .front-temperature strong {
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
   }
   .cur-main {
     display: flex;
