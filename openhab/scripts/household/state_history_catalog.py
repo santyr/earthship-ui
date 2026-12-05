@@ -497,6 +497,39 @@ class CatalogHistoryWriter:
         self._retained_verified = True
         return identifier
 
+    def append_action_originals(self, actions, *, guard):
+        """Validate a closed batch before writing. A retry reuses any linked originals."""
+        from .state_history import _action_record
+
+        if not isinstance(actions, (tuple, list)) or not 1 <= len(actions) <= 32:
+            raise ValueError('bounded action original batch required')
+        self._append_guard = guard
+        validated = []
+        total = 0
+        ids = set()
+        for pair in actions:
+            self._check()
+            if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+                raise ValueError('action event and exact source pair required')
+            event, source = pair
+            (value, identifier, _, _), raw = _action_record(event, source)
+            if raw is None or identifier in ids:
+                raise ValueError('unique action event and private original required')
+            total += len(raw)
+            if total > 2 * 1024**2:
+                raise ValueError('action original batch byte limit exceeded')
+            ids.add(identifier)
+            validated.append((value, identifier, loads(raw)))
+
+        remaining = set(ids)
+        for event, identifier, source in validated:
+            if event['supersedes_event_id'] in remaining:
+                raise ValueError('action correction precedes its original in the batch')
+            remaining.remove(identifier)
+
+        return tuple(self.append_action_event(event, guard=guard, source_original=source)
+                     for event, _, source in validated)
+
     def _verify_retained(self):
         with ExitStack() as leases:
             for row in self._selection['retained']:
