@@ -390,7 +390,7 @@ def _write_origin_capture(directory, record, validator, suffix):
     return target
 
 
-def _source_bytes(path,*,maximum):
+def _source_bytes(path, *, maximum, staged_deployment=False):
     """Read stable source/executable bytes; never read credentials or configs."""
     try:info=path.lstat()
     except OSError:raise ValueError('runtime source unavailable') from None
@@ -402,8 +402,14 @@ def _source_bytes(path,*,maximum):
         before=os.fstat(fd)
         if (before.st_dev,before.st_ino)!=(info.st_dev,info.st_ino):
             raise ValueError('runtime source changed')
+        if staged_deployment and (before.st_uid != os.getuid() or before.st_nlink != 1
+                                  or before.st_mode != info.st_mode):
+            raise ValueError('owned single-link staged source required')
         with os.fdopen(fd,'rb',closefd=False) as stream:raw=stream.read(maximum+1)
         after=os.fstat(fd)
+        if staged_deployment and (after.st_uid, after.st_nlink, after.st_mode) != (
+                before.st_uid, before.st_nlink, before.st_mode):
+            raise ValueError('staged source ownership or permissions changed')
     finally:os.close(fd)
     if (len(raw)!=info.st_size or len(raw)>maximum or
             (before.st_size,before.st_mtime_ns,before.st_ctime_ns)!=(

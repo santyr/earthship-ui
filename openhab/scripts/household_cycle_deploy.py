@@ -360,10 +360,16 @@ def _verify_staged_source_tree(stage,sources,*,serving):
         raise ValueError('native geometry worker source closure is incomplete')
     actual={str(path.relative_to(root)) for path in root.rglob('*') if not path.is_dir()}
     if actual!=set(sources):raise ValueError('closed staged source set differs')
-    if any(sha256(_bytes(root/name)).hexdigest()!=digest for name,digest in sources.items()):raise ValueError('staged source changed')
     if serving:
         from thermal_model.origin_capture import _source_bytes
-    if serving and any(sha256(_source_bytes(root/name,maximum=MAX_BYTES)).hexdigest()!=digest for name,digest in sources.items()):raise ValueError('serving source permissions or bytes changed')
+    for name, digest in sources.items():
+        path = root / name
+        if serving:
+            raw = _source_bytes(_path(path), maximum=MAX_BYTES, staged_deployment=True)
+        else:
+            raw = _bytes(path)
+        if sha256(raw).hexdigest() != digest:
+            raise ValueError('staged source changed')
 
 
 def verify_staged_writer_source(stage,*,code_revision,source_manifest):
