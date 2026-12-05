@@ -339,22 +339,28 @@ def _membership_documents(identifiers):
     return documents
 
 
-def _publish_membership(root, documents, guard):
+def _publish_membership(root, documents, guard, *, membership_pack=None):
     directory = root / 'membership'
     directory.mkdir(mode=0o700, exist_ok=True)
     _directory(directory)
     _sync_directory(root)
+    candidates = documents.items()
+    if membership_pack is not None:
+        # Archive ranges are by digest. Visit each range once with bounded open packs.
+        candidates = sorted(candidates, key=lambda item: item[1][0])
     new_pages = {}
-    for index, (prefix, (digest, raw)) in enumerate(documents.items()):
+    for index, (prefix, (digest, raw)) in enumerate(candidates):
         if index % 32 == 0:
             guard()
         try:
-            _membership_page(directory, prefix, digest)
+            _membership_page(directory, prefix, digest, membership_pack=membership_pack)
         except FileNotFoundError:
             new_pages[digest] = raw
     if new_pages:
         pending_bytes = sum(map(len, new_pages.values()))
-        used_bytes = 0
+        used_bytes = (
+            0 if membership_pack is None else membership_pack.storage_bytes(directory, guard=guard)
+        )
         for index, path in enumerate(iter_entries(directory, reserve=len(new_pages),
                                                   maximum=MAX_MEMBERSHIP_STORE_PAGES)):
             if index % 256 == 0:
@@ -396,11 +402,12 @@ def read_history_checkpoint_as_known(root, watermark, *, max_segments, keys, as_
 class CatalogHistoryWriter:
     """Snapshot history writer scoped to one catalog lease and owner operation."""
 
-    def __init__(self, root, digest, selection, max_segments, guard):
+    def __init__(self, root, digest, selection, max_segments, guard, membership_pack=None):
         self._root = root
         self._digest = digest
         self._selection = selection
         self._max_segments = max_segments
+        self._membership_pack = membership_pack
         self._guard = guard
         self._active = None
         self._closed = False
@@ -485,7 +492,7 @@ class CatalogHistoryWriter:
                 new_checkpoint = True
             else:
                 new_checkpoint = False
-            _publish_membership(self._root, documents, self._check)
+            _publish_membership(self._root, documents, self._check, membership_pack=self._membership_pack)
             _protect_checkpoint_generation(self._root, self._digest, self._check)
             if new_checkpoint:
                 _replace(directory / (watermark + '.json'), raw, self._check)
@@ -496,11 +503,13 @@ class CatalogHistoryWriter:
 
 
 @contextmanager
-def catalog_history_writer(root, *, max_segments, guard):
+def catalog_history_writer(root, *, max_segments, guard, membership_pack=None):
     """Bind history through state and OpenHAB publication by the existing owner."""
     root = _directory(root)
+    if membership_pack is not None and membership_pack.catalog != root:
+        raise ValueError('history membership archive belongs to a different catalog')
     with open_history_catalog(root, max_segments=max_segments, guard=guard, for_write=True) as (digest, value):
-        writer = CatalogHistoryWriter(root, digest, value, max_segments, guard)
+        writer = CatalogHistoryWriter(root, digest, value, max_segments, guard, membership_pack)
         try:
             yield writer
         finally:

@@ -63,3 +63,95 @@ def test_overlap_or_changed_range_cannot_route_to_the_wrong_pack(tmp_path):
     second['first'] = first['first']
     with pytest.raises(ValueError, match='ordered disjoint'):
         open_archive(archive, catalog, manifest)
+
+
+def test_writer_reuses_packed_pages_and_charges_bytes_before_adding_loose_pages(tmp_path, monkeypatch):
+    from household import state_history_catalog as history
+
+    catalog, archive, manifest, pages = create_archive(tmp_path)
+    reader = open_archive(archive, catalog, manifest)
+    directory = catalog / 'membership'
+    member, _, _ = next(iter(pages.values()))
+    old = canonical({'ids': [member]})
+    paid_bytes = reader.storage_bytes(directory, guard=lambda: None)
+    actual = sum(path.stat().st_size for path in archive.rglob('*') if path.is_file())
+    assert paid_bytes == actual
+
+    newer = canonical({'ids': ['ee' * 32]})
+    new_pin = sha256(newer).hexdigest()
+    documents = {member[:2]: (sha256(old).hexdigest(), old), 'ee': (new_pin, newer)}
+    monkeypatch.setattr(history, 'MAX_MEMBERSHIP_STORE_BYTES', paid_bytes + len(newer) - 1)
+    with pytest.raises(ValueError, match='membership budget exhausted'):
+        history._publish_membership(catalog, documents, lambda: None, membership_pack=reader)
+    assert list(directory.iterdir()) == []
+
+    monkeypatch.setattr(history, 'MAX_MEMBERSHIP_STORE_BYTES', paid_bytes + len(newer))
+    history._publish_membership(catalog, documents, lambda: None, membership_pack=reader)
+    (one_page,) = directory.iterdir()
+    assert one_page.name == new_pin + '.json'
+    assert one_page.read_bytes() == newer
+
+
+def test_packed_writer_recovers_if_checkpoint_commit_is_interrupted(tmp_path, monkeypatch):
+    from household import state_history_catalog as history
+    from household.state_history import HistoryStore
+    from household.state_history_retention import capture_history_retention
+    from test_household_state_history import fact
+
+    catalog = tmp_path / 'catalog'
+    catalog.mkdir(mode=0o700)
+    older = HistoryStore(tmp_path / 'older')
+    older.append_fact(fact())
+    active = HistoryStore(tmp_path / 'active')
+    options = dict(max_segments=3, guard=lambda: None)
+    first = history.publish_history_catalog(
+        catalog, active=older.directory, expected=None, previous_history=None, **options,
+    )
+    history.publish_history_catalog(
+        catalog, active=active.directory, expected=first, previous_history=older.references(), **options,
+    )
+    with history.catalog_history_writer(catalog, **options) as writer:
+        writer.append_facts([fact(at='2026-10-31T10:01:00Z')], guard=options['guard'])
+        old_checkpoint = writer.references()['event_watermark']
+    loose = catalog / 'membership'
+    (previous_page,) = loose.iterdir()
+    previous_bytes = previous_page.read_bytes()
+    archive = tmp_path / 'archive'
+    archive.mkdir(mode=0o700)
+    encoded = tmp_path / previous_page.name
+    wrapped = encode_input_blob(previous_bytes)
+    _write_new(encoded, wrapped)
+    result = write_pack([dict(path=str(encoded), bytes_sha256=sha256(wrapped).hexdigest())],
+                        directory=archive / 'pack-000')
+    manifest = dict(schema=SCHEMA, catalog=str(catalog), collection_authorized=False, packs=[
+        dict(directory='pack-000', objects=1, first=previous_page.stem, last=previous_page.stem,
+             manifest_sha256=result['manifest_sha256']),
+    ])
+    reader = open_archive(archive, catalog, manifest)
+    standby = tmp_path / 'standby-membership'
+    loose.rename(standby)
+    loose.mkdir(mode=0o700)
+    options['membership_pack'] = reader
+    actual_replace = history._replace
+
+    def interrupt_checkpoint(path, *args, **kwargs):
+        if path.parent == catalog / 'checkpoints':
+            raise OSError('checkpoint commit interrupted')
+        return actual_replace(path, *args, **kwargs)
+
+    with monkeypatch.context() as injected:
+        injected.setattr(history, '_replace', interrupt_checkpoint)
+        with history.catalog_history_writer(catalog, **options) as writer:
+            writer.append_facts([fact(at='2026-10-31T10:02:00Z')], guard=options['guard'])
+            with pytest.raises(OSError, match='checkpoint commit interrupted'):
+                writer.references()
+    assert {p.stem for p in (catalog / 'checkpoints').glob('*.json')} == {old_checkpoint}
+    (recovered_page,) = loose.iterdir()
+    original_stat = recovered_page.stat()
+    with history.catalog_history_writer(catalog, **options) as writer:
+        new_checkpoint = writer.references()['event_watermark']
+        assert writer.references()['event_watermark'] == new_checkpoint
+    assert recovered_page.stat() == original_stat
+    assert (standby / previous_page.name).read_bytes() == previous_bytes
+    audit = capture_history_retention(catalog, watermarks={old_checkpoint, new_checkpoint}, **options)
+    assert set(audit['checkpoints']) == {old_checkpoint, new_checkpoint}

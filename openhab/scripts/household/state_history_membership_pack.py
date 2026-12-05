@@ -35,7 +35,8 @@ class HistoryMembershipPack:
 
         self.directory = _private_path(directory)
         self.catalog = _private_path(catalog)
-        if self.directory == self.catalog or self.catalog in self.directory.parents:
+        if (self.directory == self.catalog or self.catalog in self.directory.parents
+                or self.directory in self.catalog.parents):
             raise ValueError('membership archive must be outside the source catalog')
         self._manifest = self.directory / MANIFEST
         self._manifest_signature = signature(self._manifest)
@@ -90,6 +91,22 @@ class HistoryMembershipPack:
         if len(self._opened) > MAX_OPEN_PACKS:
             self._opened.popitem(last=False)
         return pack
+
+    def storage_bytes(self, directory, *, guard):
+        """Charge the pinned pack payload and indexes to the writer's byte budget."""
+        if Path(directory) != self.catalog / 'membership':
+            raise ValueError('original history membership namespace required')
+        self._require_manifest()
+        if self.directory.stat().st_dev != self.catalog.stat().st_dev:
+            raise ValueError('membership archive must share the catalog filesystem')
+        total = self._manifest_signature[5]
+        for index in range(len(self._rows)):
+            guard()
+            pack = self._pack(index)
+            pack._with_data(lambda _fd: None)
+            total += pack._manifest_signature[5] + pack._data_signature[5]
+        self._require_manifest()
+        return total
 
     def read(self, directory, digest):
         from .state_history_catalog import MAX_MEMBERSHIP_PAGE_BYTES
