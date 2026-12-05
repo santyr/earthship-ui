@@ -1,0 +1,103 @@
+from hashlib import sha256
+from pathlib import Path
+from shutil import copyfile
+
+import pytest
+
+import household_native_common_capture as common
+import household_native_family as family
+import household_native_handoff as handoff
+from household.codec import canonical
+from household import state_history_catalog as history
+from household.state_history import HistoryStore
+from household.state_history_membership_pack import write_membership_archive
+from household.state_storage import _write_new
+from household_native_source_upgrade import verify_common_writer_revision
+from test_household_state_history import fact
+
+REVISION = 'a' * 40
+
+
+def config(tmp_path, archive):
+    body = {key: str(tmp_path / key) for key in common.PATHS}
+    body.update(schema=common.MEMBERSHIP_SCHEMA if archive else common.HISTORY_SCHEMA,
+                profile_sha256='a'*64, extended_pv=False, maximum_store_bytes=8*1024*1024,
+                history_catalog=dict(path=str(tmp_path/'catalog'), max_segments=3, legacy_ledger=str(tmp_path/'older')))
+    if archive:
+        body['history_membership_archive'] = dict(directory=str(tmp_path/'pack'), sha256='b'*64)
+    raw = canonical(body)
+    path = tmp_path / ('packed-config.json' if archive else 'loose-config.json')
+    _write_new(path, raw)
+    pin = sha256(raw).hexdigest()
+    assert common.read_config(path, pin) == (body, raw)
+    return body, dict(path=str(path), sha256=pin)
+
+
+def test_native_serving_and_observation_definitions_pin_the_same_pack(tmp_path, monkeypatch):
+    body, reference = config(tmp_path, True)
+    history_config = body['history_catalog']
+    options = [
+        '--shared-common-prepare', '--shared-independent-capture', '--shared-state-revision', REVISION,
+        '--shared-weather-config', body['weather_config'], '--shared-state-store', body['shared_state_store'],
+        '--profile', body['profile_path'], '--profile-sha256', body['profile_sha256'],
+        '--shared-history-catalog', history_config['path'], '--shared-history-max-segments', '3',
+    ]
+    switches = [word for flag, values in common.history_membership_arguments(body).items()
+                for word in (flag, *values)]
+    writer = lambda args: dict(ExecStart='argv[]=/usr/bin/python3 ' + ' '.join(args) + ' ;')
+    verify_common_writer_revision(common_capture=reference, code_revision=REVISION, writer_state=writer(options+switches))
+    with pytest.raises(ValueError, match='history selection required'):
+        verify_common_writer_revision(common_capture=reference, code_revision=REVISION, writer_state=writer(options))
+    _, loose = config(tmp_path, False)
+    verify_common_writer_revision(common_capture=loose, code_revision=REVISION, writer_state=writer(options))
+    with pytest.raises(ValueError, match='history selection required'):
+        verify_common_writer_revision(common_capture=loose, code_revision=REVISION, writer_state=writer(options+switches))
+
+    source = tmp_path/'stage/sources/openhab/scripts'
+    source.mkdir(parents=True)
+    modules = ['component_household_worker.py', 'household/state_history_catalog.py',
+               'household/state_history_membership_pack.py']
+    for module in modules:
+        (source/module).parent.mkdir(exist_ok=True)
+        copyfile(Path(__file__).parent/module, source/module)
+    monkeypatch.setattr(family, '_stage_record', lambda _stage, _pin: {'code_revision': REVISION})
+    files = family._observation_schedule_files(
+        dict(stage=str(tmp_path/'stage'), deployment_sha256='c'*64,
+             common_capture=reference, shared_state_store=body['shared_state_store']),
+        baseline_advice=False, openhab_projection=False, history_store=None,
+        history_catalog=history_config['path'], history_max_segments=3,
+    )
+    for role in ('capture', 'delivery'):
+        assert ' '.join(switches).encode() in files[f'household-observation-{role}.service']
+
+
+def test_native_handoff_refuses_retiring_the_pack_until_loose_membership_returns(tmp_path, monkeypatch):
+    root = tmp_path/'catalog'
+    root.mkdir(mode=0o700)
+    older = HistoryStore(tmp_path/'older')
+    older.append_fact(fact())
+    active = HistoryStore(tmp_path/'active')
+    options = dict(max_segments=3, guard=lambda: None)
+    original = history.publish_history_catalog(
+        root, active=older.directory, expected=None, previous_history=None, **options,
+    )
+    history.publish_history_catalog(
+        root, active=active.directory, expected=original, previous_history=older.references(), **options,
+    )
+    with history.catalog_history_writer(root, **options) as writer:
+        writer.append_facts([fact(at='2026-10-31T10:01:00Z')], guard=options['guard'])
+        checkpoint = writer.references()
+    archive = tmp_path/'pack'
+    receipt = write_membership_archive(root, output=archive, guard=options['guard'])
+    loose = dict(path=str(root), max_segments=3, legacy_ledger=str(older.directory))
+    packed = dict(loose, membership_archive=dict(directory=str(archive), sha256=receipt['manifest_sha256']))
+    monkeypatch.setattr(handoff, '_history_settings', lambda settings: settings)
+    state = dict(history=checkpoint, component_status={'history_checkpoint': {'available': True, 'reason': None}})
+    page, = (root/'membership').iterdir()
+    saved = tmp_path/page.name
+    page.rename(saved)
+    assert handoff._require_history_custody(packed, loose, state, guard=options['guard'])
+    with pytest.raises(FileNotFoundError):
+        handoff._require_history_custody(loose, packed, state, guard=options['guard'])
+    saved.rename(page)
+    assert handoff._require_history_custody(loose, packed, state, guard=options['guard'])

@@ -19,20 +19,37 @@ def _history_settings(family):
     if reference is None:return None
     from household_native_common_capture import read_config
     settings,_=read_config(reference['path'],reference['sha256'])
-    return settings.get('history_catalog')
+    history = settings.get('history_catalog')
+    archive = settings.get('history_membership_archive')
+    return history if archive is None else {**history, 'membership_archive': archive}
 
 
 def _require_history_custody(selected,previous,state,*,guard):
     """Changing the numerical source cannot change the selected history owner."""
     history,original=_history_settings(selected),_history_settings(previous)
     checkpoint=state is not None and 'history_checkpoint' in state['component_status']
-    if original is not None and history!=original:
+    if original is not None and (history is None or any(
+            history[key] != original[key] for key in ('path', 'max_segments', 'legacy_ledger'))):
         raise ValueError('native handoff must preserve the exact history catalog selection')
+    previous_archive = None if original is None else original.get('membership_archive')
+    next_archive = None if history is None else history.get('membership_archive')
+    if previous_archive is not None and next_archive not in (None, previous_archive):
+        raise ValueError('membership archive replacement requires a separately verified rollover')
     if history is None:
         if checkpoint:raise ValueError('committed history checkpoint requires a catalog-compatible writer')
         return False
 
-    from household.state_history_catalog import open_history_catalog,read_history_checkpoint
+    from household.state_history_catalog import (
+        _checkpoint, _membership_page, open_history_catalog, read_history_checkpoint,
+    )
+    from household.state_history_membership_pack import HistoryMembershipPack
+    from pathlib import Path
+
+    root = Path(history['path'])
+    archive = None
+    if next_archive is not None:
+        archive = HistoryMembershipPack(next_archive['directory'], catalog=root,
+                                        manifest_sha256=next_archive['sha256'])
     options=dict(max_segments=history['max_segments'],guard=guard)
     with open_history_catalog(history['path'],**options) as (_,layout):
         ancestry=layout['retained']
@@ -42,11 +59,20 @@ def _require_history_custody(selected,previous,state,*,guard):
         if original is None and (ancestry or layout['previous'] is not None or checkpoint):
             raise ValueError('first catalog selection requires the original unsplit ledger')
         if checkpoint:
-            read_history_checkpoint(history['path'],state['history']['event_watermark'],**options)
+            watermark = state['history']['event_watermark']
+            read_history_checkpoint(history['path'],watermark,**options)
+            if archive is not None:
+                for prefix, digest in _checkpoint(root, watermark).get('pages', {}).items():
+                    guard()
+                    _membership_page(root/'membership', prefix, digest, membership_pack=archive)
         elif original is None and state is not None and state['history'].get('event_watermark') is not None:
             from household.state_history import HistoryStore
             if HistoryStore(oldest,read_only=True).references()!=state['history']:
                 raise ValueError('initial catalog ledger must match the incumbent state history')
+        if previous_archive is not None and next_archive is None:
+            archived = HistoryMembershipPack(previous_archive['directory'], catalog=root,
+                                              manifest_sha256=previous_archive['sha256'])
+            archived.require_loose_membership(root/'membership', guard=guard)
         guard()
     return True
 

@@ -97,6 +97,22 @@ class HistoryMembershipPack:
             self._opened.popitem(last=False)
         return pack
 
+    def require_loose_membership(self, directory, *, guard):
+        """Refuse a loose-only return until every packed original is present there."""
+        from .state_history_catalog import MAX_MEMBERSHIP_PAGE_BYTES
+
+        if Path(directory) != self.catalog / 'membership':
+            raise ValueError('original history membership namespace required')
+        self._require_manifest()
+        for index in range(len(self._rows)):
+            guard()
+            for digest in self._pack(index)._manifest['objects']:
+                guard()
+                raw, _ = read_private_file(Path(directory)/(digest+'.json'), MAX_MEMBERSHIP_PAGE_BYTES)
+                if sha256(raw).hexdigest() != digest:
+                    raise ValueError('loose membership return differs from its original identity')
+        self._require_manifest()
+
     def storage_bytes(self, directory, *, guard):
         """Charge the pinned pack payload and indexes to the writer's byte budget."""
         if Path(directory) != self.catalog / 'membership':

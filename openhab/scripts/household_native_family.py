@@ -476,6 +476,13 @@ def _observation_schedule_files(family,*,baseline_advice,openhab_projection,hist
         deploy._bytes(scripts/'household/state_history_catalog.py')
         arguments.extend(['--shared-history-catalog',str(deploy._path(history_catalog)),
                           '--shared-history-max-segments',str(history_max_segments)])
+    from household_native_common_capture import history_membership_arguments
+    for flag, values in history_membership_arguments(common).items():
+        if values:
+            if flag.encode() not in worker_bytes:
+                raise ValueError('staged packed history observation writer required')
+            deploy._bytes(scripts/'household/state_history_membership_pack.py')
+            arguments.extend([flag, *values])
     shared=' '.join(arguments)
     environment=('Environment=PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\n'
         'Environment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n')

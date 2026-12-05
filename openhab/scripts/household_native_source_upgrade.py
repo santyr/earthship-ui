@@ -93,6 +93,8 @@ def verify_common_writer_revision(*,common_capture,code_revision,writer_state,st
                     raise ValueError('paired staged common history writer required')
                 verify_staged_writer_source(worker.parents[3],code_revision=code_revision,
                                             source_manifest=equivalent_writer_sources)
+    from household_native_common_capture import history_membership_arguments
+    expected.update(history_membership_arguments(settings))
     _verify_command_arguments(command,expected,'paired common writer history selection required')
 
 
