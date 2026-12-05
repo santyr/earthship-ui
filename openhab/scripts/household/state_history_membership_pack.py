@@ -16,6 +16,7 @@ from .weather_originals import encode_input_blob
 
 SCHEMA = 'earthship-household-history-membership-pack/v1'
 ROTATION_SCHEMA = 'earthship-household-history-membership-pack/v2'
+RETURN_SCHEMA = 'earthship-household-history-membership-return/v1'
 MANIFEST = 'MEMBERSHIP.json'
 MAX_MANIFEST_BYTES = 32 * 1024
 MAX_OPEN_PACKS = 2
@@ -36,7 +37,7 @@ def _private_path(value):
 class HistoryMembershipPack:
     """Find a digest without scanning packs or consulting mutable loose originals."""
 
-    def __init__(self, directory, *, catalog, manifest_sha256):
+    def __init__(self, directory, *, catalog, manifest_sha256, _allow_return=True):
         from .state_history_catalog import MAX_MEMBERSHIP_STORE_PAGES
 
         self.directory = _private_path(directory)
@@ -51,6 +52,14 @@ class HistoryMembershipPack:
         if sha256(raw).hexdigest() != manifest_sha256:
             raise ValueError('pinned history membership archive manifest required')
         value = loads(raw)
+        self._return_head = None
+        self._return_reader = None
+        if isinstance(value, dict) and value.get('schema') == RETURN_SCHEMA:
+            if not _allow_return or canonical(value) != raw:
+                raise ValueError('standalone canonical membership return required')
+            self._load_return(value)
+            self._require_manifest()
+            return
         rotated = isinstance(value, dict) and value.get('schema') == ROTATION_SCHEMA
         fields = {'schema', 'catalog', 'packs', 'collection_authorized'}
         if rotated:
@@ -102,6 +111,36 @@ class HistoryMembershipPack:
         self._opened = OrderedDict()
         self._require_manifest()
 
+    @property
+    def custody_head(self):
+        """Identify the physical archive lineage charged by this selection."""
+        return self if self._return_head is None else self._return_head
+
+    def _load_return(self, value):
+        if (set(value) != {'schema', 'catalog', 'head', 'reader', 'collection_authorized'}
+                or value['catalog'] != str(self.catalog) or value['collection_authorized'] is not False):
+            raise ValueError('closed membership return manifest required')
+        refs = []
+        for role in ('head', 'reader'):
+            ref = value[role]
+            if (not isinstance(ref, dict) or set(ref) != {'directory', 'sha256'}
+                    or not isinstance(ref['directory'], str) or not _digest(ref['sha256'])):
+                raise ValueError('pinned membership return archive required')
+            path = _private_path(ref['directory'])
+            if path.is_relative_to(self.directory) or self.directory.is_relative_to(path):
+                raise ValueError('separate membership return manifest directory required')
+            refs.append((path, ref['sha256']))
+        head = HistoryMembershipPack(refs[0][0], catalog=self.catalog, manifest_sha256=refs[0][1], _allow_return=False)
+        if not head.retained or refs[1] != head.retained[-1] or any(
+                path.is_relative_to(self.directory) or self.directory.is_relative_to(path) for path, _ in head.retained):
+            raise ValueError('membership return requires the exact immediate predecessor')
+        reader = HistoryMembershipPack(refs[1][0], catalog=self.catalog, manifest_sha256=refs[1][1], _allow_return=False)
+        if reader.retained != head.retained[:-1]:
+            raise ValueError('membership return predecessor ancestry differs')
+        self.retained = head.retained
+        self._return_head = head
+        self._return_reader = reader
+
     def _require_manifest(self):
         if signature(self._manifest) != self._manifest_signature:
             raise ValueError('history membership archive manifest changed')
@@ -128,6 +167,10 @@ class HistoryMembershipPack:
         if Path(directory) != self.catalog / 'membership':
             raise ValueError('original history membership namespace required')
         self._require_manifest()
+        if self._return_reader is not None:
+            self._return_reader.require_loose_membership(directory, guard=guard)
+            self._require_manifest()
+            return
         for index in range(len(self._rows)):
             guard()
             for ordinal, digest in enumerate(self._pack(index)._manifest['objects']):
@@ -140,6 +183,12 @@ class HistoryMembershipPack:
 
     def verify(self, *, guard):
         self._require_manifest()
+        if self._return_reader is not None:
+            self._return_head.require_successor_of(self._return_reader, guard=guard)
+            self._return_head.verify(guard=guard)
+            self._return_reader.verify(guard=guard)
+            self._require_manifest()
+            return
         for index in range(len(self._rows)):
             guard()
             self._pack(index).verify(guard=guard)
@@ -162,10 +211,17 @@ class HistoryMembershipPack:
         """Charge the current and retained pack payloads and indexes exactly once."""
         if Path(directory) != self.catalog / 'membership':
             raise ValueError('original history membership namespace required')
+        if self._return_head is not None:
+            self._require_manifest()
+            if self.directory.stat().st_dev != self.catalog.stat().st_dev:
+                raise ValueError('membership return must share the catalog filesystem')
+            total = self._return_head.storage_bytes(directory, guard=guard, charge_standby=charge_standby)
+            self._require_manifest()
+            return total + self._manifest_signature[5]
         total = self._own_bytes(guard=guard)
         for ordinal, (path, pin) in enumerate(self.retained):
             guard()
-            retained = HistoryMembershipPack(path, catalog=self.catalog, manifest_sha256=pin)
+            retained = HistoryMembershipPack(path, catalog=self.catalog, manifest_sha256=pin, _allow_return=False)
             if retained.retained != self.retained[:ordinal]:
                 raise ValueError('retained membership archive ancestry differs')
             total += retained._own_bytes(guard=guard)
@@ -180,6 +236,10 @@ class HistoryMembershipPack:
         if Path(directory) != self.catalog / 'membership' or not _digest(digest):
             raise ValueError('original history membership namespace and identity required')
         self._require_manifest()
+        if self._return_reader is not None:
+            value = self._return_reader.read(directory, digest)
+            self._require_manifest()
+            return value
         index = bisect_left(self._ranges, digest)
         if index == len(self._ranges) or digest < self._rows[index]['first']:
             raise FileNotFoundError('membership page absent from the pinned archive')
@@ -191,6 +251,10 @@ class HistoryMembershipPack:
 
     def membership_identities(self, *, guard):
         self._require_manifest()
+        if self._return_reader is not None:
+            identities = self._return_reader.membership_identities(guard=guard)
+            self._require_manifest()
+            return identities
         identities = set()
         for index in range(len(self._rows)):
             guard()
@@ -200,11 +264,52 @@ class HistoryMembershipPack:
 
     def require_successor_of(self, previous, *, guard):
         """Prove that a prepared archive covers and retains its exact predecessor."""
-        if (previous.catalog != self.catalog
+        if (self._return_head is not None or previous._return_head is not None or previous.catalog != self.catalog
                 or self.retained != (*previous.retained, (previous.directory, previous.manifest_sha256))):
             raise ValueError('membership rotation must retain the exact predecessor lineage')
         if not previous.membership_identities(guard=guard) <= self.membership_identities(guard=guard):
             raise ValueError('membership rotation omits predecessor pages')
+
+    def require_handoff_from(self, previous, *, guard):
+        """Bind a return to the actual successor, or continue its retained lineage."""
+        if self.catalog != previous.catalog:
+            raise ValueError('membership handoff must preserve the catalog')
+        head = previous.custody_head
+        head_pin = (head.directory, head.manifest_sha256)
+        if self._return_head is not None:
+            if head is not previous or (self._return_head.directory, self._return_head.manifest_sha256) != head_pin:
+                raise ValueError('membership return must start from its exact successor')
+            head.require_successor_of(self._return_reader, guard=guard)
+        elif previous is head or (self.directory, self.manifest_sha256) != head_pin:
+            self.require_successor_of(head, guard=guard)
+
+
+def write_membership_return(successor, *, output, guard):
+    """Seal a predecessor reader while continuing to charge the selected successor."""
+    from .state_history_catalog import MAX_MEMBERSHIP_STORE_BYTES
+    from .state_history_membership_rollover import membership_directory_bytes
+
+    if successor is not successor.custody_head or not successor.retained:
+        raise ValueError('a selected rotated membership archive is required')
+    output = Path(output)
+    if output.parent != _private_path(output.parent) or any(
+            output.is_relative_to(path) or path.is_relative_to(output)
+            for path in (successor.catalog, successor.directory, *(path for path, _ in successor.retained))):
+        raise ValueError('separate membership return destination required')
+    path, pin = successor.retained[-1]
+    previous = HistoryMembershipPack(path, catalog=successor.catalog, manifest_sha256=pin, _allow_return=False)
+    successor.require_successor_of(previous, guard=guard)
+    directory = successor.catalog / 'membership'
+    successor.require_loose_membership(directory, guard=guard)
+    raw = canonical(dict(schema=RETURN_SCHEMA, catalog=str(successor.catalog), collection_authorized=False,
+                         head=dict(directory=str(successor.directory), sha256=successor.manifest_sha256),
+                         reader=dict(directory=str(path), sha256=pin)))
+    charged = successor.storage_bytes(directory, guard=guard) + membership_directory_bytes(directory, guard=guard)
+    if charged + len(raw) > MAX_MEMBERSHIP_STORE_BYTES:
+        raise ValueError('membership return exceeds the retained archive budget')
+    output.mkdir(mode=0o700)
+    _write_new(output / MANIFEST, raw)
+    return dict(manifest_sha256=sha256(raw).hexdigest(), charged_bytes=charged+len(raw))
 
 
 def write_membership_archive(catalog, *, output, guard, previous=None):
@@ -228,6 +333,7 @@ def write_membership_archive(catalog, *, output, guard, previous=None):
     if previous is not None:
         from .state_history_membership_rollover import membership_directory_bytes, standby_bytes
 
+        previous = previous.custody_head
         if previous.catalog != catalog:
             raise ValueError('membership rotation must use the same catalog')
         retained = (*previous.retained, (previous.directory, previous.manifest_sha256))

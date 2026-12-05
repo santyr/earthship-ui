@@ -71,11 +71,11 @@ def _require_history_custody(selected,previous,state,*,guard):
             archived = HistoryMembershipPack(previous_archive['directory'], catalog=root,
                                               manifest_sha256=previous_archive['sha256'])
             if archive is not None:
-                archive.require_successor_of(archived, guard=guard)
+                archive.require_handoff_from(archived, guard=guard)
                 budget = history_membership_capacity(root, membership_pack=archive, **options)['membership']
                 if budget['charged_bytes'] > budget['maximum_bytes']:
                     raise ValueError('membership rotation exceeds the retained archive budget')
-            archived.require_loose_membership(root/'membership', guard=guard)
+            archived.custody_head.require_loose_membership(root/'membership', guard=guard)
         guard()
     return True
 
