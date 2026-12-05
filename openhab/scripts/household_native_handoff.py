@@ -10,6 +10,7 @@ import household_cycle_deploy as deploy
 import household_native_family as family_api
 
 SCHEMA='earthship-native-thermal-handoff/v1'
+MAX_HISTORY_PROOF_BYTES=32000000
 FILES={'forecast':'forecast.conf','score':'score.conf','score_timer':'score-timer.conf',
        'preparer_service':'thermal-native-geometry-prepare.service','preparer_timer':'thermal-native-geometry-prepare.timer'}
 
@@ -123,8 +124,8 @@ def _unit_definition(path):
     return dict(row.split('=',1) for row in raw.splitlines() if '=' in row)
 
 
-def _reference(path,*,private=False):
-    path=deploy._path(path);raw=deploy._bytes(path,private=private)
+def _reference(path,*,private=False,maximum=deploy.MAX_BYTES):
+    path=deploy._path(path);raw=deploy._bytes(path,private=private,maximum=maximum)
     return dict(path=str(path),sha256=sha256(raw).hexdigest()),raw
 
 
@@ -231,7 +232,7 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
                 from household_dispatch_validation import historical_inventory
                 from household_native_history import validate_partition
                 from datetime import datetime,timezone
-                proof_bytes=deploy._bytes(history_proof,private=True,maximum=32000000)
+                proof_bytes=deploy._bytes(history_proof,private=True,maximum=MAX_HISTORY_PROOF_BYTES)
                 proof=json.loads(proof_bytes)
                 validate_partition(proof)
                 if proof['references']!=previous_dispatch['historical']+[required[0]] or required[0] in omitted:
@@ -350,7 +351,7 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
         raise ValueError('handoff stage originals changed')
     if family_api.verify(family,guard=guard)!=selected or any(_reference(row['path'],private=role.endswith('override'))[0]!=row for role,row in originals.items()):
         raise ValueError('handoff unit or family originals changed')
-    if history_proof is not None:record['history_proof']=_reference(history_proof,private=True)[0]
+    if history_proof is not None:record['history_proof']=_reference(history_proof,private=True,maximum=MAX_HISTORY_PROOF_BYTES)[0]
     if observation_schedule is not None or previous_observation_schedule is not None:
         observation=_observation_changes(family,old_family if upgrade else None,base,
             observation_schedule,previous_observation_schedule,guard=guard)
@@ -473,7 +474,7 @@ def verify(output,*,guard,_history_checks=None):
             kwargs[key]=path.parent
     if 'history_proof' in record:
         ref=record['history_proof']
-        if _reference(ref['path'],private=True)[0]!=ref:raise ValueError('history proof changed')
+        if _reference(ref['path'],private=True,maximum=MAX_HISTORY_PROOF_BYTES)[0]!=ref:raise ValueError('history proof changed')
         kwargs['history_proof']=ref['path']
     if _history_checks is not None:kwargs['_history_checks']=_history_checks
     expected=_assemble(record['family'],record['previous_forecast_stage'],record['previous_score_stage'],guard=guard,**kwargs)
@@ -496,12 +497,12 @@ def verify_installation(output,*,guard):
         # A supplied proof is still validated when no dispatch row is omitted.
         from datetime import datetime,timezone
         from household_dispatch_validation import historical_inventory
-        proof_bytes=deploy._bytes(reference['path'],private=True,maximum=32000000)
+        proof_bytes=deploy._bytes(reference['path'],private=True,maximum=MAX_HISTORY_PROOF_BYTES)
         _,check=historical_inventory(json.loads(proof_bytes),proof_bytes=proof_bytes,
             now=datetime.now(timezone.utc),guard=guard,custody=True)
         checks.append(check)
     def history_check():
-        if reference is not None and _reference(reference['path'],private=True)[0]!=reference:
+        if reference is not None and _reference(reference['path'],private=True,maximum=MAX_HISTORY_PROOF_BYTES)[0]!=reference:
             raise ValueError('history proof changed during installation')
         for check in checks:check()
     guard();history_check()
