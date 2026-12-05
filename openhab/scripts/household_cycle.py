@@ -813,7 +813,7 @@ def main(argv=None):
     except BlockingIOError as error:
         from household_forecast_score import serving_failure
         print(json.dumps(dict(status='busy',delivery_verified=False,automatic_actuation=False,**serving_failure(error,phase='cycle_admission'))));return 75
-    except Exception as error:
+    except (Exception, ObservationDeadline) as error:
         from household_forecast_score import serving_failure
         print(json.dumps(dict(status='cycle_refused',delivery_verified=False,automatic_actuation=False,**serving_failure(error,phase='cycle_admission'))),file=sys.stderr);return 1
     print(json.dumps(result,sort_keys=True))
