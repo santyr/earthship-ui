@@ -132,6 +132,38 @@ def test_confirmation_arriving_during_scan_is_deferred_to_next_snapshot(case):
     assert _candidate(store,set(),confirmed,lambda:None,lambda:confirmed)==state['state_id']
 
 
+def test_confirmation_at_scan_boundary_remains_eligible(case, monkeypatch):
+    from contextlib import contextmanager
+    from itertools import chain, repeat
+    from types import SimpleNamespace
+    from household import shared_thermal_schedule as schedule
+
+    _, _, state = published(case)
+    store = case[1].store
+    bucket = store / schedule.BUCKET
+    original_scan = schedule.os.scandir
+    with original_scan(bucket) as stream:
+        entries = tuple(stream)
+    assert len(entries) == 1
+    marker = loads((bucket / entries[0].name).read_bytes())
+    confirmed = clock(marker['confirmed_at'])
+    padding = schedule.MAX_CONFIRMATION_SCAN_ENTRIES - 1
+
+    @contextmanager
+    def scan(path):
+        if Path(path) == bucket:
+            yield chain(repeat(SimpleNamespace(name='ignored'), padding), entries)
+        else:
+            with original_scan(path) as stream:
+                yield stream
+
+    monkeypatch.setattr(schedule.os, 'scandir', scan)
+    assert schedule._candidate(store, set(), confirmed, lambda:None, lambda:confirmed) == state['state_id']
+    padding += 1
+    with pytest.raises(ValueError, match='bounded thermal confirmation inventory'):
+        schedule._candidate(store, set(), confirmed, lambda:None, lambda:confirmed)
+
+
 def test_sampled_hour_skip_needs_both_possible_issue_hours(case, monkeypatch):
     from household import shared_thermal_schedule as schedule
     _, _, state = published(case)

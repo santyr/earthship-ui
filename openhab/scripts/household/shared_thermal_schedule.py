@@ -21,6 +21,7 @@ from household_ac_load_store import _immutable
 INDEX_SCHEMA='earthship-shared-thermal-score-index/v1'
 POLICY='first_confirmed_independent_origin_per_utc_hour/v1'
 INDEX_MAX=1048576
+MAX_CONFIRMATION_SCAN_ENTRIES=32768
 SUFFIX='.shared-thermal-outcome-v1.json.gz'
 
 
@@ -61,7 +62,7 @@ def _candidate(store,seen,now,guard,clock_now):
     with os.scandir(bucket) as entries:
         for n,entry in enumerate(entries):
             guard()
-            if n>=16000:raise ValueError('bounded thermal confirmation inventory required')
+            if n>=MAX_CONFIRMATION_SCAN_ENTRIES:raise ValueError('bounded thermal confirmation inventory required')
             if not entry.name.endswith('.json'):continue
             marker=validate_marker(loads(read_private_file(Path(entry.path),MARKER_MAX)[0]))
             if entry.name!=marker['state_id']+'.json':raise ValueError('original thermal confirmation filename differs')
