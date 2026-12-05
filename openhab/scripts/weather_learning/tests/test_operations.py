@@ -85,6 +85,29 @@ def _monitor_context(tmp_path):
  return a,s,performance
 
 
+@pytest.mark.parametrize(('profile_name', 'reserved_files'), [
+ ('weather-replay-28d-v1', 6144), ('weather-replay-28d-v2', 8192),
+])
+def test_operations_reports_priority_and_optional_usage_from_the_same_census(
+    tmp_path, monkeypatch, profile_name, reserved_files):
+ from weather_learning.operations import monitor_diagnostic
+ from weather_learning.shadow_capacity import CAPACITY_PROFILE, CAPACITY_ROOT
+ a,s,p=_monitor_context(tmp_path)
+ monkeypatch.setenv(CAPACITY_PROFILE, profile_name)
+ monkeypatch.setenv(CAPACITY_ROOT, str(s.root))
+ optional=s.root/'scenario-reports'
+ optional.mkdir(mode=0o700)
+ (optional/'retained.json').write_bytes(b'{}')
+ value=monitor_diagnostic(a,s,p,now=T+timedelta(hours=3),sensor_epoch=EPOCH,guard=lambda:None)
+ sample=value['shadow_archive_capacity']
+ assert sample['priority_reserve']==dict(
+  minimum_reserved_files=reserved_files,minimum_reserved_bytes=1024**3,
+  observed_priority_files=sample['files']-1,observed_priority_bytes=sample['bytes']-2,
+  unused_reserved_files=reserved_files-sample['files']+1,unused_reserved_bytes=1024**3-sample['bytes']+2,
+  observed_optional_files=1,observed_optional_bytes=2,optional_byte_limit=2*1024**3)
+ assert value['evaluation']['source_report_sha256']==p['report_sha256']
+
+
 def test_collection_failure_before_reader_setup_replaces_previous_operational_success(tmp_path,monkeypatch,capsys):
  from weather_learning.operations import persist_ingestion
  import weathernext_ingest
