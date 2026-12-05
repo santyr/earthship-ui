@@ -355,7 +355,7 @@ def _retain_input_blob(frozen,*,store,clock_now,guard,maximum_store_bytes,schema
 
 @contextmanager
 def retained_input_reads():
-    """Reuse validated decoding inside one intake lease, never original reads.
+    """Reuse validated decoding inside one bounded intake operation, never original reads.
 
     Every access still reads and hashes the actual bytes and verifies their
     inode/size/mtime/ctime signature. Only the pure validation of identical

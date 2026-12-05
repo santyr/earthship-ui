@@ -369,6 +369,7 @@ def test_projection_transport_runs_after_intake_lease_is_released(tmp_path,monke
 def test_openhab_projection_precedes_optional_multiday_retention(tmp_path,monkeypatch,outcome):
     from household.forecast_graph import ForecastOpportunity
     import household.state_projection_transport as transport
+    from household.weather_originals import _ORIGINAL_VALIDATIONS
 
     packet_original=packet(tmp_path);later=later_packet(packet_original)
     consumer,args=consume_args(tmp_path,monkeypatch,packet_original)
@@ -376,9 +377,12 @@ def test_openhab_projection_precedes_optional_multiday_retention(tmp_path,monkey
     preparation=consumer.ForecastIntakePreparation(publication_owner=owner,clock_now=args['clock_now'],multiday_candidates=True)
     state={'state_id':'a'*64,'forecast':{'origin':NOW.isoformat()}}
     calls=[]
+    validation_scopes=[]
 
     def commit(*,defer_multiday,**kwargs):
         calls.append('commit')
+        validation_scopes.append(_ORIGINAL_VALIDATIONS.get())
+        assert validation_scopes[0] is not None
         defer_multiday(state)
         return {'shared_state':{'status':'published','state_id':state['state_id']}}
 
@@ -389,6 +393,7 @@ def test_openhab_projection_precedes_optional_multiday_retention(tmp_path,monkey
 
     def optional(original,*,store):
         calls.append('multiday')
+        assert _ORIGINAL_VALIDATIONS.get() is validation_scopes[0]
         assert original==state and store==args['shared_state_store']
         with pytest.raises(BlockingIOError):retain(later,store=args['store'],guard=lambda:None)
         if outcome=='deadline':raise TimeoutError('optional retention deadline')
@@ -400,6 +405,7 @@ def test_openhab_projection_precedes_optional_multiday_retention(tmp_path,monkey
     monkeypatch.setattr(preparation,'retain_multiday',optional)
     args.update(project_openhab=True,preparation=preparation,capture_inputs=lambda item:None)
     result=consumer.consume(**args)['shared_state']
+    assert _ORIGINAL_VALIDATIONS.get() is None
     assert result['status']=='published' and result['state_id']==state['state_id']
     assert result['openhab_projection']['status']=='confirmed'
     assert result['multiday_candidate']['status']==('retained' if outcome=='retained' else 'unavailable')
