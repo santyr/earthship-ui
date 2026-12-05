@@ -387,7 +387,10 @@ def read_history_checkpoint_as_known(root, watermark, *, max_segments, keys, as_
         if count > MAX_HISTORY_PROFILE_OBJECTS:
             raise ValueError('bounded history membership count required')
         identifiers = set()
-        for prefix, digest in value['pages'].items():
+        pages = value['pages'].items()
+        if membership_pack is not None:
+            pages = sorted(pages, key=lambda item: item[1])
+        for prefix, digest in pages:
             guard()
             identifiers.update(_membership_page(directory, prefix, digest, membership_pack=membership_pack))
             if len(identifiers) > count:
