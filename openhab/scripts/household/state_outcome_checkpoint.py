@@ -1,10 +1,13 @@
 """Bounded, immutable references to separately owned forecast score originals."""
+from datetime import UTC
 from hashlib import sha256
+from itertools import groupby
 
 from .codec import canonical, loads
 from .state_fields import DIGEST, clock
 
-CHECKPOINT = 'earthship-household-outcome-checkpoint/v1'
+LEGACY_CHECKPOINT = 'earthship-household-outcome-checkpoint/v1'
+CHECKPOINT = 'earthship-household-outcome-checkpoint/v2'
 PAGE = 'earthship-household-outcome-page/v1'
 STATUS = 'outcome_checkpoint'
 PAGE_SIZE = 24
@@ -24,6 +27,12 @@ def _digest(value):
 
 def _reference_key(row):
     return row['owner'], row['origin_id'], row['horizon_hours'] or 0
+
+
+def _bucket(row):
+    at = clock(row['issued_at']).astimezone(UTC)
+    # Four UTC hours hold up to twenty reports from the current two owners.
+    return at.replace(hour=at.hour // 4 * 4, minute=0, second=0, microsecond=0)
 
 
 def _validate_reference(row):
@@ -54,13 +63,15 @@ def validate_page(value):
 
 def validate_checkpoint(value):
     if (not isinstance(value, dict) or value.keys() != {'schema', 'captured_at', 'count', 'pages'}
-            or value['schema'] != CHECKPOINT or not isinstance(value['pages'], list)
+            or value['schema'] not in (LEGACY_CHECKPOINT, CHECKPOINT) or not isinstance(value['pages'], list)
             or not 1 <= len(value['pages']) <= MAX_PAGES
             or not all(_digest(pin) for pin in value['pages'])
             or len(set(value['pages'])) != len(value['pages'])
             or type(value['count']) is not int
-            or not (len(value['pages']) - 1) * PAGE_SIZE < value['count'] <= len(value['pages']) * PAGE_SIZE):
+            or not len(value['pages']) <= value['count'] <= len(value['pages']) * PAGE_SIZE):
         raise ValueError('bounded outcome checkpoint required')
+    if value['schema'] == LEGACY_CHECKPOINT and value['count'] <= (len(value['pages']) - 1) * PAGE_SIZE:
+        raise ValueError('legacy outcome checkpoint pages must be full before the final page')
     clock(value['captured_at'])
     return value
 
@@ -138,14 +149,16 @@ def encode_checkpoint(reports, *, captured_at):
         _validate_reference(row)
         if clock(row['assessed_at']) > captured:
             raise ValueError('outcome was assessed after checkpoint capture')
-    ordered = sorted(reports, key=_reference_key)
+    ordered = sorted(reports, key=lambda row: (_bucket(row), _reference_key(row)))
     keys = [_reference_key(row) for row in ordered]
     if len(set(keys)) != len(keys) or len({row['score_file_sha256'] for row in ordered}) != len(keys):
         raise ValueError('distinct outcome originals required')
     pages = {}
-    for start in range(0, len(ordered), PAGE_SIZE):
-        raw = canonical(validate_page(dict(schema=PAGE, reports=ordered[start:start + PAGE_SIZE])))
-        pages[sha256(raw).hexdigest()] = raw
+    for _, partition in groupby(ordered, key=_bucket):
+        rows = list(partition)
+        for start in range(0, len(rows), PAGE_SIZE):
+            raw = canonical(validate_page(dict(schema=PAGE, reports=rows[start:start + PAGE_SIZE])))
+            pages[sha256(raw).hexdigest()] = raw
     return canonical(validate_checkpoint(dict(schema=CHECKPOINT, captured_at=captured_at,
                                               count=len(ordered), pages=list(pages)))), pages
 
@@ -170,13 +183,26 @@ def read_checkpoint(store, watermark, *, count, known_at, guard):
     if type(count) is not int or checkpoint['count'] != count or cutoff > clock(known_at):
         raise ValueError('public outcome count or knowledge time differs')
     reports = []
+    order = []
+    previous_bucket = None
+    previous_full = False
+    legacy = checkpoint['schema'] == LEGACY_CHECKPOINT
     for index, pin in enumerate(checkpoint['pages']):
         page = read(pin, validate_page)['reports']
-        if index + 1 < len(checkpoint['pages']) and len(page) != PAGE_SIZE:
-            raise ValueError('only the final outcome page may be partial')
+        if legacy:
+            if index + 1 < len(checkpoint['pages']) and len(page) != PAGE_SIZE:
+                raise ValueError('only the final legacy outcome page may be partial')
+            order.extend(_reference_key(row) for row in page)
+        else:
+            bucket = _bucket(page[0])
+            if (any(_bucket(row) != bucket for row in page)
+                    or (bucket == previous_bucket and not previous_full)):
+                raise ValueError('outcome page must occupy one ordered UTC partition')
+            previous_bucket, previous_full = bucket, len(page) == PAGE_SIZE
+            order.extend((bucket, _reference_key(row)) for row in page)
         reports.extend(page)
     keys = [_reference_key(row) for row in reports]
-    if (len(reports) != count or keys != sorted(set(keys))
+    if (len(reports) != count or order != sorted(order) or len(set(keys)) != count
             or len({row['score_file_sha256'] for row in reports}) != count
             or any(clock(row['assessed_at']) > cutoff for row in reports)):
         raise ValueError('retained outcome references differ from checkpoint')

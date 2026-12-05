@@ -107,3 +107,73 @@ def test_future_duplicate_and_unknown_originals_are_refused():
     ):
         with pytest.raises(ValueError):
             encode_checkpoint(invalid, captured_at=NOW)
+
+
+def test_legacy_checkpoint_reopens_with_the_same_original_bytes(tmp_path):
+    from household.codec import canonical
+    from household.state_outcome_checkpoint import LEGACY_CHECKPOINT, PAGE
+
+    reports = [report(index) for index in range(PAGE_SIZE + 1)]
+    originals = [canonical(dict(schema=PAGE,reports=reports[:PAGE_SIZE])),
+                 canonical(dict(schema=PAGE,reports=reports[PAGE_SIZE:]))]
+    pages = {sha256(raw).hexdigest():raw for raw in originals}
+    checkpoint = canonical(dict(schema=LEGACY_CHECKPOINT,captured_at=NOW,count=len(reports),pages=list(pages)))
+    watermark = write_blobs(tmp_path,checkpoint,pages)
+    original,reopened = read_checkpoint(tmp_path,watermark,count=len(reports),known_at=NOW,guard=lambda:None)
+    assert canonical(original)==checkpoint
+    assert reopened==reports
+
+
+def test_fixed_utc_partition_does_not_rewrite_unaffected_pages(tmp_path):
+    from datetime import timedelta, timezone
+    from household.state_fields import clock
+
+    cutoff = clock(NOW)
+    reports = []
+    for index in range(12):
+        issue = cutoff - timedelta(hours=13-index)
+        zone = timezone(timedelta(hours=-6)) if index % 2 else timezone.utc
+        reports.append(dict(report(index),issued_at=issue.astimezone(zone).isoformat(),
+                            confirmed_at=(issue+timedelta(minutes=1)).isoformat()))
+    _, before = encode_checkpoint(reports, captured_at=NOW)
+    assert len(before) == 4  # 23:00 the prior day, 00:00–12:00 UTC.
+    updated = [*reports[2:], dict(report(13),issued_at='2026-10-31T11:10:00Z',
+                                  confirmed_at='2026-10-31T11:11:00Z')]
+    checkpoint, after = encode_checkpoint(updated, captured_at=NOW)
+    assert len(set(before) & set(after)) == 1
+    pointer = write_blobs(tmp_path,checkpoint,after)
+    _, reopened = read_checkpoint(tmp_path,pointer,count=len(updated),known_at=NOW,guard=lambda:None)
+    assert {identity(row) for row in reopened} == {identity(row) for row in updated}
+
+
+def test_outcome_lifecycle_uses_original_clocks_only_when_ruled():
+    from datetime import timedelta
+    from household.state_archive_lifecycle import snapshot_policy, SCHEMA_V2
+    from household.state_blob_lifecycle import payload_assignment, BLOB_SCHEMA
+    from household.state_fields import clock
+    from household.state_outcome_checkpoint import CHECKPOINT, PAGE
+
+    rows = [dict(report(0), assessed_at='2026-10-31T11:25:00+00:00'), report(1)]
+    raw, pages = encode_checkpoint(rows,captured_at=FUTURE)
+    rules = [dict(bucket='weather-blobs',schema=BLOB_SCHEMA,payload_schema=schema,minimum_retention_seconds=60)
+             for schema in (CHECKPOINT,PAGE)]
+    policy = dict(schema=SCHEMA_V2,created_at=NOW,rules=rules)
+    policy['policy_id'] = identity(policy)
+    assert snapshot_policy(policy,now=FUTURE) == policy
+    catalog_row = dict(id='a'*64,bytes_sha256='b'*64)
+    root = payload_assignment(catalog_row,rules,raw,validate=True)
+    page = payload_assignment(catalog_row,rules,next(iter(pages.values())),validate=True)
+    assert (root['anchor_at'],page['anchor_at']) == (FUTURE,NOW)
+    assert page['retain_until'] == (clock(NOW)+timedelta(seconds=60)).isoformat()
+    assert payload_assignment(catalog_row,[],raw,validate=True) is None
+    from household.state_retention import plan_retention
+
+    nodes = [
+        dict(id='1'*64,bytes=len(raw),dependencies=['2'*64],retain_until=root['retain_until']),
+        dict(id='2'*64,bytes=len(next(iter(pages.values()))),dependencies=[],retain_until=page['retain_until']),
+    ]
+    later=(clock(FUTURE)+timedelta(minutes=2)).isoformat()
+    retained=plan_retention(nodes,roots={'current_state':['1'*64]},now=later)
+    assert retained['collection_candidates']==[]
+    unreferenced=plan_retention(nodes,roots={},now=later)
+    assert unreferenced['collection_candidates']==['1'*64,'2'*64]
