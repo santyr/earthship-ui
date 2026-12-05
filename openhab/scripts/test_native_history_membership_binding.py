@@ -56,7 +56,7 @@ def test_native_serving_and_observation_definitions_pin_the_same_pack(tmp_path, 
     source = tmp_path/'stage/sources/openhab/scripts'
     source.mkdir(parents=True)
     modules = ['component_household_worker.py', 'household/state_history_catalog.py',
-               'household/state_history_membership_pack.py']
+               'household/state_history_membership_pack.py', 'household/state_history_membership_rollover.py']
     for module in modules:
         (source/module).parent.mkdir(exist_ok=True)
         copyfile(Path(__file__).parent/module, source/module)
