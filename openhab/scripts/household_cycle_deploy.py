@@ -455,11 +455,27 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None):
         raise ValueError('exact capped runtime qualification required')
 
 
+def _qualification_resource_preflight():
+    """Apply the quarter-core capture ceiling only to pinned cold verification."""
+    from household_cycle_resources import _leaf, publication_resource_preflight
+    from thermal_model.capture_guard import _small_text, verify_resource_limits
+
+    verify_resource_limits()
+    leaf = _leaf()
+    publication_resource_preflight(leaf=leaf)
+    if (int(_small_text(leaf/'memory.max')) > 268435456
+            or int(_small_text(leaf/'pids.max')) > 24):
+        raise ValueError('bounded cold qualification memory and tasks required')
+    for line in _small_text('/proc/pressure/memory').splitlines():
+        fields = dict(part.split('=', 1) for part in line.split()[1:])
+        if float(fields['avg10']) > .5:
+            raise ValueError('cold qualification memory pressure unavailable')
+
+
 def verify_runtime(stage,*,deployment_sha256=None,qualified_family_sha256=None):
     from datetime import datetime,timedelta,timezone
     if qualified_family_sha256 is not None and deployment_sha256 is not None:
-        from household_cycle_resources import publication_resource_preflight
-        publication_resource_preflight(serial_qualification=True)
+        _qualification_resource_preflight()
     else:
         from thermal_model.serial_publication_caps import _resource_preflight
         _resource_preflight()

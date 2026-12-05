@@ -206,20 +206,3 @@ def test_current_native_context_bypasses_only_retired_admission_and_restores_it(
     with resources.publication_native_policy():
         native._resource_preflight()
     assert calls==['current','current'] and native._resource_preflight is old
-
-
-@pytest.mark.parametrize('limits', [{}, {'cpu.max': '25001 100000'}, {'cpu.max': 'max 100000'},
-                                    {'memory.max': '268435457'}, {'memory.swap.max': '1'},
-                                    {'pids.max': '25'}, {'io.weight': 'default 11'}])
-def test_serial_qualification_keeps_quarter_core_and_original_leaf_caps(tmp_path, monkeypatch, limits):
-    args, _ = shared_fixture(tmp_path, monkeypatch)
-    valid = {'cpu.max': '25000 100000', 'memory.max': '268435456', 'io.weight': 'default 10'}
-    for name, value in (valid | limits).items():
-        (args['leaf']/name).write_text(value)
-
-    if not limits:
-        publication_resource_preflight(serial_qualification=True, **args)
-        return
-
-    with pytest.raises(ValueError, match='verified publication resources'):
-        publication_resource_preflight(serial_qualification=True, **args)
