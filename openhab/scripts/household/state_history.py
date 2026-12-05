@@ -250,7 +250,7 @@ class HistoryStore:
         if not _digest(identifier):raise ValueError('history original identifier required')
         raw=_private_file(self.originals/(identifier+'.json'),MAX_FACT)[0];v,actual,key,kind=_validated(loads(raw))
         if actual!=identifier or canonical(v)!=raw:raise ValueError('retained original history bytes differ')
-        if kind == 'action' and _has_thermal_source(v):
+        if kind == 'action' and _requires_action_source(v):
             self._read_action_source(v)
         return v,key,kind
 
@@ -512,7 +512,7 @@ class HistoryStore:
                 event, _, kind = self._read_original(identifier)
                 if kind != 'action':
                     raise ValueError('history index action type differs from original')
-                if _has_thermal_source(event):
+                if _requires_action_source(event):
                     refs.append(dict(ledger=str(self.directory), event_id=identifier,
                                      source_ref=event['source_ref']))
             return refs
@@ -762,20 +762,33 @@ def _fact_records(facts):
     return records
 
 
-def _has_thermal_source(event):
-    return event['mapping_epoch'] == THERMAL_REPORT_MAPPING or event['owner_id'] == 'thermal_journal'
+def _requires_action_source(event):
+    from .night_load_action_history import OWNER as NIGHT_LOAD_OWNER, MAPPING as NIGHT_LOAD_MAPPING
+
+    return (event['mapping_epoch'] in (THERMAL_REPORT_MAPPING, NIGHT_LOAD_MAPPING)
+            or event['owner_id'] in ('thermal_journal', NIGHT_LOAD_OWNER))
 
 
 def _validate_action_source(event, raw):
     from .action_history import _thermal_journal_event
+    from .night_load_action_history import MAPPING as NIGHT_LOAD_MAPPING, replay_night_load_owner_receipt
+
+    night_load = event['mapping_epoch'] == NIGHT_LOAD_MAPPING
+    label = 'Night Load' if night_load else 'thermal'
     try:
         if not 0 < len(raw) <= MAX_ACTION_ORIGINAL or sha256(raw).hexdigest() != event['source_ref']:
             raise ValueError('source bounds or digest differ')
         source = loads(raw)
-        if canonical(source) != raw or _thermal_journal_event(source, event['supersedes_event_id']) != event:
+        if canonical(source) != raw:
+            raise ValueError('private source must be canonical')
+        if night_load:
+            candidates = replay_night_load_owner_receipt(source)
+        else:
+            candidates = (_thermal_journal_event(source, event['supersedes_event_id']),)
+        if event not in candidates:
             raise ValueError('source replay differs')
     except (KeyError, TypeError, ValueError) as error:
-        raise ValueError('retained thermal action original differs') from error
+        raise ValueError(f'retained {label} action original differs') from error
 
 
 def _action_record(event, source_original):
@@ -783,7 +796,7 @@ def _action_record(event, source_original):
     value, _, _, kind = record
     if kind != 'action':
         raise ValueError('action entry point required')
-    if _has_thermal_source(value):
+    if _requires_action_source(value):
         raw = canonical(source_original)
         _validate_action_source(value, raw)
         return record, raw
