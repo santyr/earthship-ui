@@ -3,7 +3,7 @@ from hashlib import sha256
 
 import pytest
 
-from household.codec import loads
+from household.codec import identity, loads
 from household.state_archive_catalog import _summary
 from household.state_contracts import seal, validate_household_state
 from household.state_outcome_checkpoint import (
@@ -26,7 +26,7 @@ def report(index, *, owner='shared_energy', horizon=None):
 
 def write_blobs(root, checkpoint, pages):
     folder = root / 'weather-blobs'
-    folder.mkdir(mode=0o700)
+    folder.mkdir(mode=0o700, exist_ok=True)
     originals = {**pages, sha256(checkpoint).hexdigest(): checkpoint}
     for pin, raw in originals.items():
         path = folder / f'{pin}.json'
@@ -82,6 +82,8 @@ def test_original_pages_reopen_without_mutable_owner_indexes(tmp_path):
         paths, external, _ = _summary('weather-blobs', loads(encode_input_blob(raw)), pin)
         assert paths == []  # Score owner controls retention of the original forecast parents.
         assert ('shared_energy_outcome_state', 'a'*64) in external
+        for row in loads(raw)['reports']:
+            assert (row['owner']+'_outcome_reference', identity(row)) in external
     with pytest.raises(ValueError, match='count or knowledge time'):
         read_checkpoint(tmp_path, watermark, count=len(reports) - 1, known_at=NOW, guard=lambda: None)
     with pytest.raises(ValueError, match='count or knowledge time'):
