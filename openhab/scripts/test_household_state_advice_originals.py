@@ -324,3 +324,30 @@ def test_storage_aware_baseline_withdrawal_and_reenable_preserve_originals(tmp_p
         previous=current
     assert all((store/p).read_bytes()==raw for p,raw in original.items())
     assert len(archive_inventory(store))==9
+
+
+def test_event_only_runtime_replays_but_other_runtime_changes_are_refused(tmp_path):
+    from household.state_advice_originals import EVENT_ONLY_ADVICE_RUNTIME, replay_advice_original
+    from household.state_contracts import seal
+
+    state,context,_,_=made(tmp_path)
+    legacy=prepare_advice_original(state,policy_context=context,previous_state=None)
+    legacy['runtime_manifest'].update(EVENT_ONLY_ADVICE_RUNTIME)
+    legacy['evidence_id']=identity({k:v for k,v in legacy.items() if k!='evidence_id'})
+    assert replay_advice_original(legacy,state=state)==state['advisories']
+
+    unrelated=deepcopy(legacy)
+    unrelated['runtime_manifest']['advisories.py']='e'*64
+    unrelated['evidence_id']=identity({k:v for k,v in unrelated.items() if k!='evidence_id'})
+    with pytest.raises(ValueError,match='context/runtime differs'):
+        replay_advice_original(unrelated,state=state)
+
+    body={k:v for k,v in state.items() if k!='state_id'}
+    body['component_status']={**body['component_status'],
+        'history_checkpoint':{'available':True,'reason':None},
+        'outcome_checkpoint':{'available':True,'reason':None}}
+    body['history']={'event_count':1,'event_watermark':'a'*64,
+                     'outcome_count':1,'outcome_watermark':'b'*64}
+    new=seal(body,'state_id')
+    with pytest.raises(ValueError,match='context/runtime differs'):
+        replay_advice_original(legacy,state=new)

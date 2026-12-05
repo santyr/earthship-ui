@@ -17,10 +17,29 @@ FIELDS={'schema','state_id','state_bytes_sha256','bundle_id','input_snapshot_id'
         'producer_revision','inputs','runtime_manifest','issued','automatic_actuation','evidence_id'}
 
 
+# The installed event-only release evaluated advice with identical policy,
+# forecast and recommendation modules. These two files gained support for
+# outcome metadata and for recognizing that exact predecessor during replay.
+EVENT_ONLY_ADVICE_RUNTIME = {
+    'state_advice_originals.py': '1e595c00624297685e640b70e0590d9c4f2e15534b4f297780029dd813f6e286',
+    'state_contracts.py': 'a6a7d07d9ac82178dde2afc3351be41b8d543449143488e80182c5fc4ac554a1',
+}
+
+
 def runtime_manifest():
     from household_snapshot import _read
     root=Path(__file__).resolve().parent
     return {name:sha256(_read(root/name,262144)).hexdigest() for name in RUNTIME_FILES}
+
+
+def _same_advice_runtime(original, state):
+    from .state_outcome_checkpoint import STATUS
+
+    current = runtime_manifest()
+    if original == current:
+        return True
+    return (STATUS not in state['component_status']
+            and original == {**current, **EVENT_ONLY_ADVICE_RUNTIME})
 
 
 def prepare_advice_original(state,*,policy_context,previous_state,candidate_scenarios=None,capability_registry=None,baseline_thermal_enabled=True,forecast_snapshot=None):
@@ -46,7 +65,7 @@ def replay_advice_original(value,*,state):
     if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema'] not in ('earthship-household-advice-original/v2','earthship-household-advice-original/v3') or
         value['automatic_actuation'] is not False or value['issued'] is not False or len(canonical(value))>MAX_BYTES or
         identity({k:v for k,v in value.items() if k!='evidence_id'})!=value['evidence_id'] or
-        value['runtime_manifest']!=runtime_manifest()):raise ValueError('original advice context/runtime differs')
+        not _same_advice_runtime(value['runtime_manifest'],state)):raise ValueError('original advice context/runtime differs')
     a=state['advisories'];b=state['forecast']
     if (a is None or b is None or value['state_id']!=state['state_id'] or value['state_bytes_sha256']!=sha256(canonical(state)).hexdigest() or
         value['producer_revision']!=state['producer_revision'] or value['bundle_id']!=b['bundle_id'] or

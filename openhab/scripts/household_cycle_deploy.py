@@ -23,6 +23,8 @@ _ADDITIONAL_HISTORY_SOURCE_FILES = frozenset({
     'openhab/scripts/household/night_load_action_history.py',
     'openhab/scripts/household/state_history_membership_pack.py',
     'openhab/scripts/household/state_history_membership_rollover.py',
+    'openhab/scripts/household/state_outcome_checkpoint.py',
+    'openhab/scripts/household/state_outcome_selection.py',
 })
 
 
