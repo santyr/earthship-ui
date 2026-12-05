@@ -2,12 +2,17 @@
 from bisect import bisect_left
 from collections import OrderedDict
 from hashlib import sha256
+from itertools import islice
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from .codec import canonical, loads
 from .state_fields import DIGEST
-from .state_storage import read_private_file, require_private_directory, signature
-from .weather_blob_pack import MAX_CUSTODY_PACKS, MAX_OBJECTS_PER_PACK, WeatherBlobPack
+from .state_storage import (
+    MAX_OBJECTS, _write_new, iter_entries, read_private_file, require_private_directory, signature,
+)
+from .weather_blob_pack import MANIFEST as PACK_MANIFEST, MAX_CUSTODY_PACKS, MAX_OBJECTS_PER_PACK, WeatherBlobPack, write_pack
+from .weather_originals import encode_input_blob
 
 SCHEMA = 'earthship-household-history-membership-pack/v1'
 MANIFEST = 'MEMBERSHIP.json'
@@ -122,3 +127,92 @@ class HistoryMembershipPack:
             raise ValueError('packed history membership page differs from its identity')
         self._require_manifest()
         return raw
+
+
+def write_membership_archive(catalog, *, output, guard):
+    """Seal a private archive of the pages required by a stable checkpoint inventory."""
+    from .state_history_catalog import (
+        CHECKPOINT_SCHEMA, MAX_CHECKPOINT_BYTES, MAX_MEMBERSHIP_PAGE_BYTES,
+        MAX_MEMBERSHIP_STORE_BYTES, MAX_MEMBERSHIP_STORE_PAGES,
+        _checkpoint, _membership_page, _read_head,
+    )
+
+    catalog = _private_path(catalog)
+    output = Path(output)
+    parent = _private_path(output.parent)
+    if (output.parent != parent or output == catalog
+            or catalog in output.parents or output in catalog.parents):
+        raise ValueError('private archive destination must be outside the source catalog')
+    checkpoints = _private_path(catalog / 'checkpoints')
+    membership = _private_path(catalog / 'membership')
+    selected = _read_head(catalog)
+    checkpoint_signature = signature(checkpoints)
+    output.mkdir(mode=0o700)
+    preserved = output / 'checkpoints'
+    preserved.mkdir(mode=0o700)
+    pages = {}
+    checkpoint_count = 0
+
+    for path in iter_entries(checkpoints, maximum=MAX_OBJECTS):
+        guard()
+        if path.name == 'ledger.lock':
+            continue
+        if path.suffix != '.json' or not _digest(path.stem):
+            raise ValueError('unclassified retained history checkpoint')
+        checkpoint = _checkpoint(catalog, path.stem)
+        raw, _ = read_private_file(path, MAX_CHECKPOINT_BYTES)
+        if sha256(raw).hexdigest() != path.stem or loads(raw) != checkpoint:
+            raise ValueError('retained history checkpoint changed during capture')
+        _write_new(preserved / path.name, raw)
+        checkpoint_count += 1
+        if checkpoint['schema'] == CHECKPOINT_SCHEMA:
+            for prefix, digest in checkpoint['pages'].items():
+                existing = pages.setdefault(digest, prefix)
+                if existing != prefix or len(pages) > MAX_MEMBERSHIP_STORE_PAGES:
+                    raise ValueError('bounded and consistently routed membership pages required')
+    if not pages or signature(checkpoints) != checkpoint_signature or _read_head(catalog) != selected:
+        raise ValueError('stable nonempty history membership capture required')
+
+    manifests = []
+    ordered = iter(sorted(pages))
+    original_bytes = packed_bytes = index_bytes = 0
+    while batch := tuple(islice(ordered, MAX_OBJECTS_PER_PACK)):
+        guard()
+        destination = output / f'pack-{len(manifests):03d}'
+        with TemporaryDirectory(prefix='.encoding-', dir=output) as encoded:
+            originals = []
+            encoded_bytes = 0
+            for digest in batch:
+                guard()
+                loose = membership / (digest + '.json')
+                _membership_page(membership, pages[digest], digest)
+                raw, _ = read_private_file(loose, MAX_MEMBERSHIP_PAGE_BYTES)
+                if sha256(raw).hexdigest() != digest:
+                    raise ValueError('history membership original changed during capture')
+                original_bytes += len(raw)
+                stored = encode_input_blob(raw)
+                encoded_bytes += len(stored)
+                if (original_bytes > MAX_MEMBERSHIP_STORE_BYTES
+                        or packed_bytes + index_bytes + encoded_bytes > MAX_MEMBERSHIP_STORE_BYTES):
+                    raise ValueError('history membership archive byte budget exhausted')
+                path = Path(encoded) / loose.name
+                _write_new(path, stored)
+                originals.append(dict(path=str(path), bytes_sha256=sha256(stored).hexdigest()))
+            packed = write_pack(originals, directory=destination, guard=guard)
+        WeatherBlobPack(destination, manifest_sha256=packed['manifest_sha256']).verify(guard=guard)
+        manifests.append(dict(directory=destination.name, manifest_sha256=packed['manifest_sha256'],
+                              first=batch[0], last=batch[-1], objects=len(batch)))
+        packed_bytes += packed['bytes']
+        index_bytes += signature(destination / PACK_MANIFEST)[5]
+    if _read_head(catalog) != selected:
+        raise ValueError('history catalog rotated during archive preparation')
+    guard()
+    raw = canonical(dict(schema=SCHEMA, catalog=str(catalog), packs=manifests, collection_authorized=False))
+    if len(raw) > MAX_MANIFEST_BYTES:
+        raise ValueError('bounded history membership archive manifest required')
+    if packed_bytes + index_bytes + len(raw) > MAX_MEMBERSHIP_STORE_BYTES:
+        raise ValueError('history membership archive byte budget exhausted')
+    _write_new(output / MANIFEST, raw)
+    return dict(catalog_sha256=selected, manifest_sha256=sha256(raw).hexdigest(),
+                checkpoints=checkpoint_count, pages=len(pages), packs=len(manifests),
+                original_bytes=original_bytes, packed_bytes=packed_bytes, collection_authorized=False)
