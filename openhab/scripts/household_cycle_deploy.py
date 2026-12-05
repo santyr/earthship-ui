@@ -456,16 +456,26 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None):
 
 
 def _qualification_resource_preflight():
-    """Apply the quarter-core capture ceiling only to pinned cold verification."""
-    from household_cycle_resources import _leaf, publication_resource_preflight
-    from thermal_model.capture_guard import _small_text, verify_resource_limits
+    """Use a separate CPU ceiling for the pinned, read-only cold verifier."""
+    from household_cycle_resources import _leaf, _shared_pool_limit, publication_resource_preflight
+    from thermal_model.capture_guard import _small_text
 
-    verify_resource_limits()
     leaf = _leaf()
+    if _shared_pool_limit(leaf) is None:
+        raise ValueError('cold qualification requires an owned worker scope')
     publication_resource_preflight(leaf=leaf)
-    if (int(_small_text(leaf/'memory.max')) > 268435456
+    quota, period = map(int, _small_text(leaf/'cpu.max').split())
+    if (not 0 < quota * 10 <= period * 3
+            or int(_small_text(leaf/'memory.max')) > 268435456
             or int(_small_text(leaf/'pids.max')) > 24):
-        raise ValueError('bounded cold qualification memory and tasks required')
+        raise ValueError('bounded cold qualification CPU, memory and tasks required')
+    try:
+        weight = _small_text(leaf/'io.weight')
+    except FileNotFoundError:
+        pass  # The normal publication preflight already verified idle I/O priority.
+    else:
+        if int(weight.split()[1]) > 10:
+            raise ValueError('bounded cold qualification I/O weight required')
     for line in _small_text('/proc/pressure/memory').splitlines():
         fields = dict(part.split('=', 1) for part in line.split()[1:])
         if float(fields['avg10']) > .5:

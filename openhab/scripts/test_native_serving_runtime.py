@@ -73,19 +73,20 @@ def test_capped_verifier_preserves_transient_and_permanent_exit_classes(tmp_path
         deploy._qualify(args['stage'], deployment_sha256=pin)
 
 
-@pytest.mark.parametrize('limits', [{}, {'memory.max': '268435457'}, {'pids.max': '25'},
+@pytest.mark.parametrize('limits', [{}, {'cpu.max': '30001 100000'}, {'memory.max': '268435457'},
+                                    {'pids.max': '25'}, {'io.weight': 'default 11'},
                                     {'memory': 'some avg10=0.51'}])
 def test_cold_qualification_keeps_strict_memory_tasks_and_pressure(tmp_path, monkeypatch, limits):
     import household_cycle_deploy as deploy
     import household_cycle_resources as resources
     from thermal_model import capture_guard
 
-    values = {'memory.max': '268435456', 'pids.max': '24',
-              'memory': 'some avg10=0.49\nfull avg10=0.00'}
+    values = {'cpu.max': '30000 100000', 'memory.max': '268435456', 'pids.max': '24',
+              'io.weight': 'default 10', 'memory': 'some avg10=0.49\nfull avg10=0.00'}
     values.update(limits)
     calls = []
-    monkeypatch.setattr(capture_guard, 'verify_resource_limits', lambda: calls.append('capture'))
     monkeypatch.setattr(resources, '_leaf', lambda: tmp_path)
+    monkeypatch.setattr(resources, '_shared_pool_limit', lambda leaf: 6 * 1024**3)
     monkeypatch.setattr(resources, 'publication_resource_preflight',
                         lambda *, leaf: calls.append(leaf))
     monkeypatch.setattr(capture_guard, '_small_text', lambda path: values[Path(path).name])
@@ -96,4 +97,4 @@ def test_cold_qualification_keeps_strict_memory_tasks_and_pressure(tmp_path, mon
     else:
         deploy._qualification_resource_preflight()
 
-    assert calls == ['capture', tmp_path]
+    assert calls == [tmp_path]
