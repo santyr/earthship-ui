@@ -12,6 +12,7 @@ SCHEMA='earthship-native-common-capture-config/v1'
 PACKED_SCHEMA='earthship-native-common-capture-config/v2'
 HISTORY_SCHEMA='earthship-native-common-capture-config/v3'
 RECEIPT_SCHEMA='earthship-native-common-capture-config/v4'
+MEMBERSHIP_SCHEMA='earthship-native-common-capture-config/v5'
 CLOCK='*-*-* *:04/5:18 UTC'
 WARM_LEAD_SECONDS = 57
 PATHS=('profile_path','weather_config','conditioning_selection','state','view','observation_path','shared_state_store','source_handoff_store')
@@ -25,11 +26,13 @@ def read_config(path,pin):
     value=loads(raw)
     schema=value.get('schema') if isinstance(value,dict) else None
     fields={'schema',*PATHS,'profile_sha256','maximum_store_bytes','extended_pv'}
-    history_schema=schema in (HISTORY_SCHEMA,RECEIPT_SCHEMA)
+    history_schema=schema in (HISTORY_SCHEMA,RECEIPT_SCHEMA,MEMBERSHIP_SCHEMA)
+    receipt_schema=schema==RECEIPT_SCHEMA or schema==MEMBERSHIP_SCHEMA and 'calibrated_receipt_selection' in value
     if schema==PACKED_SCHEMA or history_schema and 'packed_archive' in value:fields.add('packed_archive')
     if history_schema:fields.add('history_catalog')
-    if schema==RECEIPT_SCHEMA:fields.add('calibrated_receipt_selection')
-    if (schema not in (SCHEMA,PACKED_SCHEMA,HISTORY_SCHEMA,RECEIPT_SCHEMA) or set(value)!=fields or
+    if receipt_schema:fields.add('calibrated_receipt_selection')
+    if schema==MEMBERSHIP_SCHEMA:fields.add('history_membership_archive')
+    if (schema not in (SCHEMA,PACKED_SCHEMA,HISTORY_SCHEMA,RECEIPT_SCHEMA,MEMBERSHIP_SCHEMA) or set(value)!=fields or
             type(value['maximum_store_bytes']) is not int or not 1<=value['maximum_store_bytes']<=MAX_ARCHIVE_BYTES or
             type(value['extended_pv']) is not bool):raise ValueError('closed bounded common capture configuration required')
     _sha(value['profile_sha256'])
@@ -57,7 +60,16 @@ def read_config(path,pin):
         paths.append(Path(value['shared_state_store']))
         if any(a.is_relative_to(b) or b.is_relative_to(a) for i,a in enumerate(paths) for b in paths[:i]):
             raise ValueError('distinct common history and publication stores required')
-    if schema==RECEIPT_SCHEMA:
+    if schema==MEMBERSHIP_SCHEMA:
+        selection=value['history_membership_archive']
+        if (not isinstance(selection,dict) or set(selection)!={'directory','sha256'}
+                or not isinstance(selection['directory'],str) or not Path(selection['directory']).is_absolute()):
+            raise ValueError('explicit pinned history membership archive required')
+        directory=deploy._path(selection['directory'])
+        if any(directory.is_relative_to(path) or path.is_relative_to(directory) for path in paths):
+            raise ValueError('distinct membership archive and live owner directories required')
+        _sha(selection['sha256'])
+    if receipt_schema:
         selection=value['calibrated_receipt_selection']
         if (not value['extended_pv'] or not isinstance(selection,dict) or set(selection)!={'path','sha256'}
                 or not isinstance(selection['path'],str) or not Path(selection['path']).is_absolute()):
@@ -67,6 +79,14 @@ def read_config(path,pin):
             raise ValueError('calibrated receipt selection requires an external manifest')
         _sha(selection['sha256'])
     return value,raw
+
+
+def history_membership_arguments(settings):
+    archive = settings.get('history_membership_archive')
+    return {
+        '--shared-history-membership-pack': [] if archive is None else [archive['directory']],
+        '--shared-history-membership-sha256': [] if archive is None else [archive['sha256']],
+    }
 
 
 def common_history_lease(settings, *, guard):
@@ -101,6 +121,12 @@ def verify_forecast_profiles(stage, *, deployment_sha256, guard, clock, qualifie
     from household.cycle_weather import CycleWeather
     from weather_learning.production_pv_runtime import ComponentOwner
     settings, original = read_config(reference['path'], reference['sha256'])
+    archive = settings.get('history_membership_archive')
+    if archive is not None:
+        from household.state_history_membership_pack import HistoryMembershipPack
+        catalog = Path(settings['history_catalog']['path'])
+        pack = HistoryMembershipPack(archive['directory'], catalog=catalog, manifest_sha256=archive['sha256'])
+        pack.storage_bytes(catalog/'membership', guard=guard)
     selection = settings.get('calibrated_receipt_selection')
     receipts = None
     if selection is not None:

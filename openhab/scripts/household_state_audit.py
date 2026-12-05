@@ -13,6 +13,8 @@ def main(argv=None):
     p.add_argument('--retention-store',type=Path)
     p.add_argument('--retention-history-catalog',type=Path)
     p.add_argument('--retention-history-max-segments',type=int)
+    p.add_argument('--retention-history-membership-pack',type=Path)
+    p.add_argument('--retention-history-membership-sha256')
     p.add_argument('--shared-score-owner',type=Path)
     p.add_argument('--shared-thermal-config',type=Path)
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
@@ -23,6 +25,10 @@ def main(argv=None):
     if history_requested and (a.retention_store is None or a.retention_history_catalog is None
             or a.retention_history_max_segments is None or a.retention_history_max_segments<1):
         p.error('paired history catalog and positive segment bound require a retention store')
+    if (a.retention_history_membership_pack is None)!=(a.retention_history_membership_sha256 is None):
+        p.error('paired history membership archive directory and digest required')
+    if a.retention_history_membership_pack is not None and not history_requested:
+        p.error('packed membership requires the exact retention history catalog')
     if a.retention_store:
         if any([a.producer_revision,a.current_selected,a.plan,a.energy,a.component,a.shadow_store]):p.error('retention inspection and shadow assembly are separate modes')
         if bool(a.analytics_snapshot)!=bool(a.analytics_snapshot_sha256) or a.analytics_row_id is not None and a.analytics_snapshot is None:p.error('explicit snapshot and byte pin required for analytics roots')
@@ -45,7 +51,13 @@ def main(argv=None):
             thermal_proof=capture_thermal(a.shared_thermal_config,catalog=catalog,now=now)
             roots={} if roots is None else {k:list(v) for k,v in roots.items()}
             for kind,values in thermal_proof['roots'].items():roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
-        history_options=dict(history_catalog=a.retention_history_catalog,history_max_segments=a.retention_history_max_segments)
+        membership_pack=None
+        if a.retention_history_membership_pack is not None:
+            from household.state_history_membership_pack import HistoryMembershipPack
+            membership_pack=HistoryMembershipPack(a.retention_history_membership_pack,
+                catalog=a.retention_history_catalog,manifest_sha256=a.retention_history_membership_sha256)
+        history_options=dict(history_catalog=a.retention_history_catalog,history_max_segments=a.retention_history_max_segments,
+                             history_membership_pack=membership_pack)
         plan=protected_plan(catalog,now=now,consumer_roots=roots,**history_options) if binding is None else protected_analytics_plan(catalog,binding,now=now,consumer_roots=roots,**history_options)
         history_proof=plan.get('history_retention')
         if score_proof is not None:
@@ -71,11 +83,13 @@ def main(argv=None):
                     raise ValueError('audit report must be isolated from thermal evidence')
             if history_proof is not None:
                 protected=[Path(history_proof['history_catalog']),*map(Path,history_proof['ledger_directories'])]
+                if membership_pack is not None:
+                    protected.append(membership_pack.directory)
                 if any(report==path or path in report.parents or report in path.parents for path in protected):
                     raise ValueError('audit report must be isolated from retained history')
                 from household.state_history_retention import capture_history_retention
                 if capture_history_retention(a.retention_history_catalog,watermarks=set(history_proof['checkpoints']),
-                        max_segments=a.retention_history_max_segments,guard=lambda:None)!=history_proof:
+                        max_segments=a.retention_history_max_segments,guard=lambda:None,membership_pack=membership_pack)!=history_proof:
                     raise ValueError('history custody changed before report publication')
             report.mkdir(mode=0o700)
             if history_proof is not None:

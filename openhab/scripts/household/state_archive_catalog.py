@@ -352,8 +352,9 @@ def revalidate(catalog,*,guard=lambda:None):
     return True
 
 
-def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None,lifecycle_segments=None,shared_weather_census=None,derived_custody=None,shared_sensitivity_owner=None,partitioned_metadata=False,production_issue_owner=None,history_catalog=None,history_max_segments=None):
-    if ((history_catalog is None)!=(history_max_segments is None) or
+def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,shared_thermal_config=None,guard=lambda:None,owner_exclusion=None,lifecycle_policy=None,partition_rows=None,lifecycle_segments=None,shared_weather_census=None,derived_custody=None,shared_sensitivity_owner=None,partitioned_metadata=False,production_issue_owner=None,history_catalog=None,history_max_segments=None,history_membership_pack=None):
+    if (history_membership_pack is not None and history_catalog is None
+            or (history_catalog is None)!=(history_max_segments is None) or
             history_max_segments is not None and (type(history_max_segments) is not int or history_max_segments<1)):
         raise ValueError('explicit history catalog and positive segment bound required')
     if type(partitioned_metadata) is not bool or partitioned_metadata and partition_rows is None:
@@ -462,7 +463,7 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
     if history_catalog is not None:
         from .state_history_retention import capture_history_retention
         result['history_retention']=capture_history_retention(history_catalog,watermarks=history_watermarks,
-            max_segments=history_max_segments,guard=guard)
+            max_segments=history_max_segments,guard=guard,membership_pack=history_membership_pack)
     if lifecycle is not None:
         result.update(lifecycle_assessment_id=lifecycle['assessment_id'],lifecycle_policy_id=lifecycle['policy_id'],
             lifecycle_policy_operationally_selected=False,lifecycle_qualified=False)

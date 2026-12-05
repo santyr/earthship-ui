@@ -495,12 +495,18 @@ def main(argv=None):
  p.add_argument('--multiday-receipt-selection-sha256')
  p.add_argument('--shared-history-catalog',type=Path,help='explicit leased catalog for the selected history owner')
  p.add_argument('--shared-history-max-segments',type=int,help='maximum number of active and retained history ledgers')
+ p.add_argument('--shared-history-membership-pack',type=Path,help='explicit history membership archive directory')
+ p.add_argument('--shared-history-membership-sha256',help='exact archive manifest SHA-256')
  p.add_argument('--shared-independent-prepare',action='store_true');p.add_argument('--shared-common-capture',action='store_true');p.add_argument('--shared-common-prepare',action='store_true');p.add_argument('--shared-common-request-checkpoint');p.add_argument('--shared-thermal-weather-selection',type=Path);p.add_argument('--shared-observations',action='store_true',help='acquire and publish physical observations through the existing shared owner without forecast inference');p.add_argument('--shared-observation-request',help='resume this exact retained observation request without acquiring new inputs');p.add_argument('--shared-observation-capture',action='store_true',help='retain observation inputs and signal separate existing-worker delivery');a=p.parse_args(argv);os.umask(0o077)
  if (a.multiday_receipt_selection is None)!=(a.multiday_receipt_selection_sha256 is None):
   p.error('paired receipt selection path and digest required')
  receipt_selection=(a.multiday_receipt_selection,a.multiday_receipt_selection_sha256) if a.multiday_receipt_selection is not None else None
  if receipt_selection is not None and (not a.shared_multiday_candidates or not a.publish or a.shared_state_store is None):
   p.error('packed receipts require common multiday publication')
+ if (a.shared_history_membership_pack is None)!=(a.shared_history_membership_sha256 is None):
+  p.error('paired history membership archive directory and digest required')
+ if a.shared_history_membership_pack is not None and a.shared_history_catalog is None:
+  p.error('packed membership requires the explicit history catalog')
  if a.shared_history_catalog is not None or a.shared_history_max_segments is not None:
   if (a.shared_history_catalog is None or a.shared_history_max_segments is None
       or a.shared_history_max_segments<1 or a.shared_history_store is not None
@@ -517,8 +523,13 @@ def main(argv=None):
    history=a.shared_history_store
    if a.shared_history_catalog is not None:
     from household.state_history_catalog import catalog_history_writer
+    membership_pack=None
+    if a.shared_history_membership_pack is not None:
+     from household.state_history_membership_pack import HistoryMembershipPack
+     membership_pack=HistoryMembershipPack(a.shared_history_membership_pack,catalog=a.shared_history_catalog,
+                                          manifest_sha256=a.shared_history_membership_sha256)
     history=leases.enter_context(catalog_history_writer(a.shared_history_catalog,
-     max_segments=a.shared_history_max_segments,guard=lambda:None))
+     max_segments=a.shared_history_max_segments,guard=lambda:None,membership_pack=membership_pack))
    result=run(state=a.state,view=a.view,profile_path=a.profile,profile_sha256=a.profile_sha256,observation_path=a.observation,producer=producer,publish=a.publish,shared_state_store=a.shared_state_store,shared_state_revision=a.shared_state_revision,shared_state_max_bytes=a.shared_state_max_bytes,shared_history_store=history,shared_weather_config=a.shared_weather_config,shared_baseline_advice=a.shared_baseline_advice,shared_openhab_projection=a.shared_openhab_projection,shared_extended_pv=a.shared_extended_pv,shared_multiday_candidates=a.shared_multiday_candidates,multiday_receipt_selection=receipt_selection,source_handoff_store=a.source_handoff_store,shared_independent_capture=a.shared_independent_capture,shared_independent_prepare=a.shared_independent_prepare,shared_common_capture=a.shared_common_capture,shared_common_prepare=a.shared_common_prepare,shared_common_request_checkpoint=a.shared_common_request_checkpoint,shared_thermal_weather_selection=a.shared_thermal_weather_selection,shared_observations=a.shared_observations,shared_observation_request=a.shared_observation_request,shared_observation_capture=a.shared_observation_capture)
    # Add bounded observations to the existing result file, after publication.
    # Monitoring failure cannot erase or relabel a confirmed emission.
