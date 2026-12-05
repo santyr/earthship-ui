@@ -350,24 +350,38 @@ def test_external_owner_start_is_charged_to_existing_shared_admission(monkeypatc
     from household_job_budget import AdmissionDeferred
     from contextlib import contextmanager
     calls=[];available=[10*1024**3]
+    snapshot=dict(pool_limit_bytes=6*1024**3,pool_used_bytes=0,jobs={})
     @contextmanager
     def gate(path):
         calls.append('lock');yield lambda:calls.append('verified');calls.append('unlock')
     monkeypatch.setattr(launch,'admission_gate',gate)
     monkeypatch.setattr(pool,'available_memory',lambda:available[0])
     monkeypatch.setattr(pool,'check_host_pressure',lambda:None)
-    monkeypatch.setattr(pool,'read_pool',lambda p:dict(pool_limit_bytes=6*1024**3,pool_used_bytes=0,jobs={}))
+    monkeypatch.setattr(pool,'read_pool',lambda p:snapshot)
+    monkeypatch.setattr(life,'_verification_pool',lambda:calls.append('reservation-visible'))
     monkeypatch.setattr(pool,'_counter',lambda p:0 if p.name=='memory.swap.max' else 256*1024**2)
     def systemctl(*args):
         if args[0]=='show':return f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/earthship.slice/earthship-work.slice'
         calls.append(args)
     monkeypatch.setattr(deploy,'_systemctl',systemctl)
     life.start_owner('private-owner.service',before_start=lambda:calls.append('dispatch'))
-    assert calls==['lock','verified','dispatch',('start','private-owner.service'),'verified','unlock']
+    assert calls==['lock','verified','dispatch',('start','private-owner.service'),'reservation-visible','verified','unlock']
     calls.clear();available[0]=2*1024**3
     with pytest.raises(AdmissionDeferred):life.start_owner('private-owner.service',before_start=lambda:calls.append('dispatch'))
     assert 'dispatch' not in calls
     assert not any(isinstance(c,tuple) and c[0]=='start' for c in calls)
+    # Precisely one old 256 MiB slot remains. Nothing may dispatch.
+    calls.clear()
+    available[0]=10*1024**3
+    snapshot['pool_used_bytes']=snapshot['pool_limit_bytes']-life.OWNER_MEMORY
+    with pytest.raises(AdmissionDeferred):life.start_owner('private-owner.service',before_start=lambda:calls.append('dispatch'))
+    assert calls==['lock']
+    # An orphaned verifier keeps the reservation unavailable to another owner.
+    snapshot['pool_used_bytes']=0
+    snapshot['jobs'][life.VERIFICATION_SLICE]={'used_bytes':0,'limit_bytes':life.VERIFICATION_MEMORY}
+    with pytest.raises(AdmissionDeferred,match='reservation still in use'):
+        life.start_owner('private-owner.service',before_start=lambda:calls.append('dispatch'))
+    assert calls==['lock','lock']
 
 
 def test_real_child_cleanup_is_not_interrupted_by_parent_signal(tmp_path):
@@ -407,6 +421,7 @@ def test_external_recovery_rejects_changed_imported_source_helper(tmp_path):
 def reservation_constructor_fixture(tmp_path,monkeypatch):
     import household_native_lifecycle as life
     import household_native_training as training
+    from household_native_family import OBSERVATION_FILES
     import household_cycle_deploy as deploy
     state=training.directory(tmp_path/'state');stage=training.directory(tmp_path/'old/final')
     config=tmp_path/'config.json';training.save(config,{'shared_lock':str(tmp_path/'shared.lock')});training.save(stage/'cycle.json',{'forecast_config':str(config)})
@@ -415,7 +430,11 @@ def reservation_constructor_fixture(tmp_path,monkeypatch):
     monkeypatch.setattr(training,'effective_selection',lambda:previous)
     monkeypatch.setattr(deploy,'verify_stage',lambda *a,**kw:{'service_file':str(tmp_path/'units/thermal-provisional-forecast.service')})
     monkeypatch.setattr(life,'source_snapshot',lambda repo:{str(Path(life.__file__)):life.fingerprint(Path(life.__file__))})
-    monkeypatch.setattr(deploy,'_systemctl',lambda *a:'0')
+    def systemctl(action, unit, *properties):
+        if action == 'show' and unit in OBSERVATION_FILES.values():
+            return 'LoadState=not-found\nActiveState=inactive\n'
+        return '0'
+    monkeypatch.setattr(deploy, '_systemctl', systemctl)
     def started(unit,**kwargs):
         if 'before_start' in kwargs:kwargs['before_start']()
         nonce=unit.split('@')[1].removesuffix('.service')
@@ -555,6 +574,54 @@ life.recover(root/'reservation')
     finally:
         for child in (owner,manager):
             if child is not None and child.poll() is None:child.kill();child.wait()
+
+
+def test_release_after_first_handoff_stop_restores_owned_timers(tmp_path, monkeypatch):
+    import household_native_lifecycle as life
+    import household_cycle_deploy as deploy
+    from test_native_activation_manager_fixture import configure
+
+    with subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']) as owner:
+        try:
+            root, _ = manager_fixture(tmp_path, owner)
+            request = root/'reservation/request.json'
+            status = root/'reservation/status.json'
+            # configure() changes module attributes for the subprocess fixtures.
+            with monkeypatch.context() as changes:
+                import household_native_family as family
+                import household_native_install as install
+                for module, names in [(life, ('verify_manager_domain', '_timer', '_verify_family')),
+                                      (deploy, ('_systemctl',)), (family, ('verify',)),
+                                      (install, ('_verify_effective_family',))]:
+                    for name in names:
+                        changes.setattr(module, name, getattr(module, name))
+                configure(root)
+                save = life.save
+
+                def drive(path, data):
+                    save(path, data)
+                    if path != status:
+                        return
+                    requested = life.read(request)
+                    if data['phase'] == 'reserved':
+                        requested.update(phase='handoff', family=str(root/'new/family'))
+                    elif data['phase'] == 'stopping' and len(data['paused']) == 2:
+                        requested['phase'] = 'release'
+                    else:
+                        return
+                    save(request, requested)
+
+                changes.setattr(life, 'save', drive)
+                with pytest.raises(ValueError, match='handoff authorization elapsed before pause'):
+                    life.watch(root/'reservation')
+                partial = life.read(status)
+                assert partial['new_family'] is None and len(partial['paused']) == 2
+                changes.setattr(life, 'save', save)
+                life.recover(root/'reservation')
+                assert life.read(status)['phase'] == 'restored'
+                assert all(row['ActiveState'] == 'active' for row in life.read(root/'timers.json').values())
+        finally:
+            owner.terminate()
 
 
 def test_admitted_launch_callback_precedes_durable_dispatch_marker_and_manager_start(tmp_path, monkeypatch):
