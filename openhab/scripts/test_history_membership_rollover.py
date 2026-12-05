@@ -125,3 +125,34 @@ def test_return_recovery_preserves_new_loose_pages_after_the_exchange(tmp_path):
     assert {path.name: path.read_bytes() for path in (catalog/'membership').iterdir()} == pages
     with history.catalog_history_writer(catalog, **options) as writer:
         assert writer.references() == newest
+
+
+def test_interrupted_prepare_reuses_verified_partial_standby(tmp_path, monkeypatch):
+    catalog, journal, archive, transaction, options, _ = fixture(tmp_path)
+    with history.catalog_history_writer(catalog, **options) as writer:
+        writer.append_facts([fact(at='2026-10-31T10:02:00Z'), fact(at='2026-10-31T10:03:00Z')],
+                            guard=options['guard'])
+        checkpoint = writer.references()
+    active = catalog/'membership'
+    standby = catalog/'standby-membership'
+    before = {path.name: path.read_bytes() for path in active.iterdir()}
+    original_write = rollover._write_new
+
+    def refuse_second(path, raw):
+        if path.parent == standby and any(standby.iterdir()):
+            raise OSError('partial standby copy stopped')
+        return original_write(path, raw)
+
+    with monkeypatch.context() as injected:
+        injected.setattr(rollover, '_write_new', refuse_second)
+        with pytest.raises(OSError, match='partial standby'):
+            rollover.prepare(catalog, journal, archive, **transaction)
+    assert not (journal/'intent.json').exists()
+    (saved,) = standby.iterdir()
+    exact = saved.stat()
+    assert {path.name: path.read_bytes() for path in active.iterdir()} == before
+    intent = rollover.prepare(catalog, journal, archive, **transaction)
+    assert saved.stat() == exact
+    assert rollover.activate(catalog, journal, archive, intent_sha256=intent, **transaction) == 'packed'
+    with history.catalog_history_writer(catalog, membership_pack=archive, **options) as writer:
+        assert writer.references() == checkpoint
