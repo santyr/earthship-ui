@@ -1,1 +1,1 @@
-Number:Dimensionless Mushrooms_Humidity "Mushrooms Humidity [%.0f %unit%]" <humidity> ["Measurement", "Humidity"] { channel="http:url:weatherData:wh31e_223_humidity", unit="%", autoupdate="false", stateDescription="" [readOnly=true] }
+Number:Dimensionless Mushrooms_Humidity "Mushrooms Humidity [%.0f %unit%]" <humidity> ["Measurement", "Humidity"] { channel="http:url:weatherData:wh31e_223_humidity", unit="%", autoupdate="false", expire="75s" [ignoreCommands=true], stateDescription="" [readOnly=true] }
