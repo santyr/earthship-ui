@@ -10,7 +10,7 @@ import household_native_handoff as handoff
 from household.codec import canonical
 from household import state_history_catalog as history
 from household.state_history import HistoryStore
-from household.state_history_membership_pack import write_membership_archive
+from household.state_history_membership_pack import HistoryMembershipPack, write_membership_archive
 from household.state_storage import _write_new
 from household_native_source_upgrade import verify_common_writer_revision
 from test_household_state_history import fact
@@ -71,7 +71,7 @@ def test_native_serving_and_observation_definitions_pin_the_same_pack(tmp_path, 
         assert ' '.join(switches).encode() in files[f'household-observation-{role}.service']
 
 
-def test_native_handoff_refuses_retiring_the_pack_until_loose_membership_returns(tmp_path, monkeypatch):
+def test_native_handoff_requires_loose_membership_before_retiring_or_rotating_pack(tmp_path, monkeypatch):
     root = tmp_path/'catalog'
     root.mkdir(mode=0o700)
     older = HistoryStore(tmp_path/'older')
@@ -89,18 +89,47 @@ def test_native_handoff_refuses_retiring_the_pack_until_loose_membership_returns
         checkpoint = writer.references()
     archive = tmp_path/'pack'
     receipt = write_membership_archive(root, output=archive, guard=options['guard'])
+    first = HistoryMembershipPack(archive, catalog=root, manifest_sha256=receipt['manifest_sha256'])
+    with history.catalog_history_writer(root, **options) as writer:
+        writer.append_facts([fact(at='2026-10-31T10:02:00Z')], guard=options['guard'])
+        current = writer.references()
+    successor = tmp_path/'successor'
+    retained = write_membership_archive(root, output=successor, previous=first, guard=options['guard'])
+    next_pack = HistoryMembershipPack(successor, catalog=root, manifest_sha256=retained['manifest_sha256'])
+    assert first.membership_identities(guard=options['guard']) < next_pack.membership_identities(guard=options['guard'])
+    charges = history.history_membership_capacity(root, membership_pack=next_pack, **options)['membership']
+    pack_bytes = sum(path.stat().st_size for directory in (archive, successor)
+                     for path in directory.rglob('*') if path.is_file()
+                     and path.parent != directory/'checkpoints')
+    assert charges['packed_bytes']==pack_bytes
     loose = dict(path=str(root), max_segments=3, legacy_ledger=str(older.directory))
     packed = dict(loose, membership_archive=dict(directory=str(archive), sha256=receipt['manifest_sha256']))
+    rotated = dict(loose, membership_archive=dict(directory=str(successor), sha256=retained['manifest_sha256']))
     monkeypatch.setattr(handoff, '_history_settings', lambda settings: settings)
     state = dict(history=checkpoint, component_status={'history_checkpoint': {'available': True, 'reason': None}})
-    page, = (root/'membership').iterdir()
+    prior_pages = first.membership_identities(guard=options['guard'])
+    page = root/'membership'/f'{next(iter(prior_pages))}.json'
     saved = tmp_path/page.name
     page.rename(saved)
     assert handoff._require_history_custody(packed, loose, state, guard=options['guard'])
     with pytest.raises(FileNotFoundError):
         handoff._require_history_custody(loose, packed, state, guard=options['guard'])
+    with pytest.raises(FileNotFoundError):
+        handoff._require_history_custody(rotated, packed, dict(state,history=current), guard=options['guard'])
     saved.rename(page)
     assert handoff._require_history_custody(loose, packed, state, guard=options['guard'])
+    assert handoff._require_history_custody(rotated, packed, dict(state,history=current), guard=options['guard'])
+    unrelated = tmp_path/'unrelated'
+    unbound = write_membership_archive(root,output=unrelated,guard=options['guard'])
+    arbitrary = dict(loose, membership_archive=dict(directory=str(unrelated),sha256=unbound['manifest_sha256']))
+    with pytest.raises(ValueError, match='exact predecessor lineage'):
+        handoff._require_history_custody(arbitrary, packed, dict(state,history=current), guard=options['guard'])
+
+    later = tmp_path/'later-budget'
+    monkeypatch.setattr(history,'MAX_MEMBERSHIP_STORE_BYTES',charges['charged_bytes']-1)
+    with pytest.raises(ValueError,match='archive byte budget exhausted'):
+        write_membership_archive(root,output=later,previous=first,guard=options['guard'])
+    assert not (later/'MEMBERSHIP.json').exists()
 
 
 def test_source_budget_only_adds_explicit_history_files():
