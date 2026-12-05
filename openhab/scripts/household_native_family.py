@@ -482,6 +482,7 @@ def _observation_schedule_files(family,*,baseline_advice,openhab_projection,hist
             if flag.encode() not in worker_bytes:
                 raise ValueError('staged packed history observation writer required')
             deploy._bytes(scripts/'household/state_history_membership_pack.py')
+            deploy._bytes(scripts/'household/state_history_membership_rollover.py')
             arguments.extend([flag, *values])
     shared=' '.join(arguments)
     environment=('Environment=PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\n'

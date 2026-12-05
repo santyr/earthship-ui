@@ -46,6 +46,7 @@ class HistoryMembershipPack:
         self._manifest = self.directory / MANIFEST
         self._manifest_signature = signature(self._manifest)
         raw, _ = read_private_file(self._manifest, MAX_MANIFEST_BYTES)
+        self.manifest_sha256 = manifest_sha256
         if sha256(raw).hexdigest() != manifest_sha256:
             raise ValueError('pinned history membership archive manifest required')
         value = loads(raw)
@@ -113,7 +114,14 @@ class HistoryMembershipPack:
                     raise ValueError('loose membership return differs from its original identity')
         self._require_manifest()
 
-    def storage_bytes(self, directory, *, guard):
+    def verify(self, *, guard):
+        self._require_manifest()
+        for index in range(len(self._rows)):
+            guard()
+            self._pack(index).verify(guard=guard)
+        self._require_manifest()
+
+    def storage_bytes(self, directory, *, guard, charge_standby=True):
         """Charge the pinned pack payload and indexes to the writer's byte budget."""
         if Path(directory) != self.catalog / 'membership':
             raise ValueError('original history membership namespace required')
@@ -127,6 +135,9 @@ class HistoryMembershipPack:
             pack._with_data(lambda _fd: None)
             total += pack._manifest_signature[5] + pack._data_signature[5]
         self._require_manifest()
+        if charge_standby:
+            from .state_history_membership_rollover import standby_bytes
+            total += standby_bytes(self.catalog, guard=guard)
         return total
 
     def read(self, directory, digest):
