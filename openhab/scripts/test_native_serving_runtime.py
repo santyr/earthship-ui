@@ -71,3 +71,29 @@ def test_capped_verifier_preserves_transient_and_permanent_exit_classes(tmp_path
     expected = AdmissionDeferred if exit_status == 75 else subprocess.CalledProcessError
     with pytest.raises(expected):
         deploy._qualify(args['stage'], deployment_sha256=pin)
+
+
+@pytest.mark.parametrize('limits', [{}, {'memory.max': '268435457'}, {'pids.max': '25'},
+                                    {'memory': 'some avg10=0.51'}])
+def test_cold_qualification_keeps_strict_memory_tasks_and_pressure(tmp_path, monkeypatch, limits):
+    import household_cycle_deploy as deploy
+    import household_cycle_resources as resources
+    from thermal_model import capture_guard
+
+    values = {'memory.max': '268435456', 'pids.max': '24',
+              'memory': 'some avg10=0.49\nfull avg10=0.00'}
+    values.update(limits)
+    calls = []
+    monkeypatch.setattr(capture_guard, 'verify_resource_limits', lambda: calls.append('capture'))
+    monkeypatch.setattr(resources, '_leaf', lambda: tmp_path)
+    monkeypatch.setattr(resources, 'publication_resource_preflight',
+                        lambda *, leaf: calls.append(leaf))
+    monkeypatch.setattr(capture_guard, '_small_text', lambda path: values[Path(path).name])
+
+    if limits:
+        with pytest.raises(ValueError):
+            deploy._qualification_resource_preflight()
+    else:
+        deploy._qualification_resource_preflight()
+
+    assert calls == ['capture', tmp_path]

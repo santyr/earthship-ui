@@ -92,7 +92,7 @@ def _shared_pool_limit(leaf):
 
 
 def publication_resource_preflight(*,leaf=None,meminfo=Path('/proc/meminfo'),pressure=Path('/proc/pressure/memory'),
-        get_nice=lambda:os.getpriority(os.PRIO_PROCESS,0),get_ioprio=current_ioprio,environ=None,serial_qualification=False):
+        get_nice=lambda:os.getpriority(os.PRIO_PROCESS,0),get_ioprio=current_ioprio,environ=None):
     try:
         leaf=_leaf() if leaf is None else Path(leaf)
         paths=_paths(leaf)
@@ -102,10 +102,7 @@ def publication_resource_preflight(*,leaf=None,meminfo=Path('/proc/meminfo'),pre
         quota=None if quota_text=='max' else int(quota_text)
         memory=int(_resource_text(paths['memory.max']));swap=int(_resource_text(paths['memory.swap.max']))
         tasks=int(_resource_text(paths['pids.max']))
-        if serial_qualification:
-            valid=(shared_limit is not None and quota is not None and 0<period and 0<4*quota<=period
-                   and 0<memory<=268435456 and swap==0 and 0<tasks<=24)
-        elif shared_limit is None:
+        if shared_limit is None:
             valid=quota is not None and 0<quota<=period and 0<period and 0<memory<=268435456 and swap==0 and 0<tasks<=24
         else:
             valid=period>0 and (quota is None or 0<quota<=8*period) and 0<memory<=shared_limit and swap==0 and 0<tasks<=128
@@ -116,8 +113,7 @@ def publication_resource_preflight(*,leaf=None,meminfo=Path('/proc/meminfo'),pre
             if type(priority) is not int or not 0<=priority<=65535 or priority>>13!=3:
                 raise ValueError('verified idle publication IO required')
         else:
-            maximum_weight = 100 if shared_limit is not None and not serial_qualification else 10
-            if len(weight)!=1 or len(weight[0].split())!=2 or weight[0].split()[0]!='default' or not 0<int(weight[0].split()[1])<=maximum_weight:
+            if len(weight)!=1 or len(weight[0].split())!=2 or weight[0].split()[0]!='default' or not 0<int(weight[0].split()[1])<=(100 if shared_limit is not None else 10):
                 raise ValueError('bounded publication IO weight required')
         nice=get_nice()
         if type(nice) is not int or nice<15:raise ValueError('lowered publication scheduling priority required')
@@ -139,7 +135,7 @@ def publication_resource_preflight(*,leaf=None,meminfo=Path('/proc/meminfo'),pre
                 if key in values:raise ValueError('publication PSI metadata unavailable')
                 values[key]=value
             average=float(values['avg10'])
-            threshold=(5. if cells[0]=='some' else 1.) if shared_limit is not None and not serial_qualification else .5
+            threshold=(5. if cells[0]=='some' else 1.) if shared_limit is not None else .5
             if not math.isfinite(average) or not 0<=average<=threshold:raise ValueError('publication memory pressure unavailable')
         if seen!={'some','full'}:raise ValueError('complete publication PSI metadata required')
         environment=os.environ if environ is None else environ

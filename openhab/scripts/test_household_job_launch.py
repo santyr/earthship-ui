@@ -280,21 +280,3 @@ def test_collection_scope_keeps_strict_cpu_memory_tasks_and_io(monkeypatch):
     argv=calls[0]
     for setting in ('CPUQuota=20%','MemoryMax=268435456','MemorySwapMax=0','TasksMax=24','IOWeight=10'):
         assert setting in argv
-
-    stage = Path('/fixture/release/final')
-    command = ['/usr/bin/python3', '-B', str(stage/'sources/openhab/scripts/household_cycle_deploy.py'),
-               '--stage', str(stage), '--verify-runtime', '--qualified-family-sha256', 'a'*64,
-               '--deployment-sha256', 'b'*64]
-    options = dict(unit='earthship-job-test.scope', memory_bytes=256*MiB, production=True,
-                   tasks=24, seconds=45, collection=True)
-    launch.start_scope(command, **options)
-    assert 'CPUQuota=25%' in calls[-1]
-    assert 'CPUQuota=20%' not in calls[-1]
-    for setting in ('MemoryMax=268435456', 'MemorySwapMax=0', 'TasksMax=24', 'IOWeight=10',
-                    'RuntimeMaxSec=45'):
-        assert setting in calls[-1]
-
-    command[5] = '--apply'
-    launch.start_scope(command, **options)
-    assert 'CPUQuota=20%' in calls[-1]
-    assert 'CPUQuota=25%' not in calls[-1]
