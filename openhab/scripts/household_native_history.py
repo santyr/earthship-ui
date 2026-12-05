@@ -40,6 +40,25 @@ REVIEWED_PACKED_PREDECESSORS=frozenset({
     'c1a14c88ac940d7a45e7e700ba6bb63ab7ed399ec77945e329083f831cc30f03',
     '01a1435ed10a4ac59193aee10203c296c22ebfdd980dfdd4ad0219ac82223ba3',
 })
+CURRENT_RETENTION_POLICY='346e5626747e0e84534eaf7376188a3dfd6f1b07f49a52c93bec6cea74861b6a'
+REVIEWED_CURRENT_PREDECESSORS=frozenset({
+    '148c4543a5ef8af12d7474132d39d5d6d5b23f76e221a5a9353b9d314bc77c92',
+    '66e460621c4ad6f9cd1ba4214db7937ff1af8e177bb3817b96f445c644d0015e',
+    'e5a799510f17240b3a4a64f7630af1562144525d83cebb28743489c5f4fa3c93',
+    PACKED_RETENTION_POLICY,
+    # The December 5 comparison replayed these exact archived assessors and
+    # the current inventory at the same cutoffs. Both retained the same
+    # original input bytes and identified the same eligible cohort members.
+    '265bc4f76b11597a90485d8042aee7a77d8ca88f237a09af516b487e77269663',
+    '770776b0f24a442f75db5df9bba4fbda32016039ce7b2455008fb5661dca3919',
+    'abddf2436dae9f14fc1e52926a5087012f35facd0e03699d2d55f00649676fce',
+    'c31a0d922b3943e189b5f65b1cbeacbb62ed324bb141435f3b82fb12d5940728',
+    'd09393ef41f0e7fa8bfa3ef62490f55c53c4a753ded3b9588f89f58934ca5ae6',
+})
+REVIEWED_POLICY_TRANSITIONS={
+    PACKED_RETENTION_POLICY:REVIEWED_PACKED_PREDECESSORS,
+    CURRENT_RETENTION_POLICY:REVIEWED_CURRENT_PREDECESSORS,
+}
 STORES={
     'battery-outcomes':('earthship-household-battery-sample-index/v1','plan','.household-model-plan-v6.json',False),
     'energy-outcomes':('earthship-household-solar-storage-samples/v1','forecast','.household-energy-forecast-v1.json',False),
@@ -158,16 +177,15 @@ class Inventory:
         return sorted(result)
 
 
-def _policy(record):
+def _installed_policy_sources():
     root=Path(__file__).resolve().parents[2]
-    actual={name:sha256((root/name).read_bytes()).hexdigest() for name in POLICIES}
-    original=record['source_manifest']
-    snapshot={name:original.get(name) for name in POLICIES}
-    if snapshot==actual:return True
-    named_policy = identity(actual)
-    original = identity(snapshot)
-    return ((named_policy == PACKED_RETENTION_POLICY and original in REVIEWED_PACKED_PREDECESSORS)
-            or (named_policy == '346e5626747e0e84534eaf7376188a3dfd6f1b07f49a52c93bec6cea74861b6a' and original in ['148c4543a5ef8af12d7474132d39d5d6d5b23f76e221a5a9353b9d314bc77c92', '66e460621c4ad6f9cd1ba4214db7937ff1af8e177bb3817b96f445c644d0015e', 'e5a799510f17240b3a4a64f7630af1562144525d83cebb28743489c5f4fa3c93', '40f7ddbf77386bbbfef5767256eb61926334133400b15d6f4c788d125c116ada']))
+    return {name:sha256((root/name).read_bytes()).hexdigest() for name in POLICIES}
+
+
+def _policy(record):
+    actual=_installed_policy_sources()
+    snapshot={name:record['source_manifest'].get(name) for name in POLICIES}
+    return snapshot==actual or identity(snapshot) in REVIEWED_POLICY_TRANSITIONS.get(identity(actual), ())
 
 
 def assess(references,*,now,guard,state_root=None):

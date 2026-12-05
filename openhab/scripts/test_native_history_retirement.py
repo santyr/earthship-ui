@@ -422,14 +422,35 @@ def test_json_validation_reuse_never_crosses_inventory_boundary(tmp_path,monkeyp
     assert len(calls)==2
 
 
+@pytest.fixture
+def packed_policy_sources(monkeypatch):
+    import household_native_history as history
+
+    # Exact source pins from the reviewed 40f7ddbf7738 archive policy.
+    sources={'openhab/scripts/'+name:pin for name,pin in {
+        'thermal_model/native_operational_io.py': 'fadd6199e27f1eefd7029f93391f6507b5d9628792b09f96a68a8fe78851a4e8',
+        'native_thermal_live.py': '28714d64f977cb9e7fd25eed7295336baa2870f2062a4ce17a86ad7a8f3c6cbc',
+        'household_forecast_score.py': '9aedafbb6ef8fba94985d832ef9b2cacdc53768b139512dd105e8d93ff1b2e20',
+        'household_retained_native_score.py': '86c69611de90d494a7d08be053609eeaa858b4add092e511bf3c615bea5d61bd',
+        'household_battery_score.py': '6a21e0eba16552a2a7f0b3e78bb1ef8572a6def56e91a5e8bcb9d46c5f61455d',
+        'household_solar_score.py': '71d6b27aa67f926802da73ae557465f1cb875b53530cd2e9ba68e5ec2b298a47',
+        'household_profiled_score.py': 'e2ac0bcb0d2146b2f442f3cf34cb636ef2d0b7090ef3c87e4913bc1c13c7bab6',
+        'household_pv_score.py': '16749393faf0157d30459e7a2b7c13992e738539ce7edb959c84961d6e681f08',
+        'household_profiled_state.py': '4069d13144a2767d84b1496c0c17ed3840b67436f98bf9ef53aa996f58420e94',
+        'household_energy_state.py': 'c189e4d16cbb7da4a2f4e07ab2d9daf65fb18f50362318231685ac2654be6133',
+        'household_observation.py': 'ae25be2471747d337031ed6f0ccd68118eb58253ac6b59f22ccf88e03baf11b7',
+    }.items()}
+    monkeypatch.setattr(history,'_installed_policy_sources',lambda: sources)
+    return sources
+
+
 @pytest.mark.parametrize('scorer',[
     '6b52035c222e986513f1f5f74981610bec1adb2d0934498d185bcd97349a0f5e',
     'cec36311ba9faadab0c3e79768fb66651f6bbf86d86876667524d2abc0d79c0b'])
-def test_reviewed_dispatch_policies_can_be_assessed_for_retirement(scorer):
-    from hashlib import sha256
+def test_reviewed_dispatch_policies_can_be_assessed_for_retirement(scorer, packed_policy_sources):
     import household_native_history as history
-    root=Path(__file__).resolve().parents[2]
-    manifest={name:sha256((root/name).read_bytes()).hexdigest() for name in history.POLICIES}
+
+    manifest=dict(packed_policy_sources)
     manifest['openhab/scripts/household_forecast_score.py']=scorer
     manifest['openhab/scripts/household_retained_native_score.py']='9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
     assert history._policy({'source_manifest':manifest}) is True
@@ -464,11 +485,10 @@ def test_reviewed_retirement_pair_is_not_inherited_by_a_future_current_scorer(tm
     assert history._policy({'source_manifest':manifest}) is False
 
 
-def test_compact_reader_assesses_its_exact_predecessor_pair():
-    from hashlib import sha256
+def test_compact_reader_assesses_its_exact_predecessor_pair(packed_policy_sources):
     import household_native_history as history
-    root = Path(__file__).resolve().parents[2]
-    manifest = {name: sha256((root/name).read_bytes()).hexdigest() for name in history.POLICIES}
+
+    manifest = dict(packed_policy_sources)
     manifest['openhab/scripts/household_forecast_score.py'] = '76391f122fa3cd72a70fc7188c6d7b6943e2fc82fb89d2261606d9d22ed7e16c'
     assert history._policy({'source_manifest': manifest})
     manifest['openhab/scripts/household_retained_native_score.py'] = '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'
@@ -511,13 +531,11 @@ def test_full_dispatch_can_assess_incumbent_without_expanding_installed_limit(tm
         history.validate_partition({**proof, 'references': references})
 
 
-def test_packed_policy_recognizes_only_the_full_loose_policy_snapshot(tmp_path, monkeypatch):
-    from hashlib import sha256
+def test_packed_policy_recognizes_only_the_full_loose_policy_snapshot(monkeypatch, packed_policy_sources):
     from household.codec import identity
     import household_native_history as history
 
-    root = Path(__file__).resolve().parents[2]
-    current = {name: sha256((root / name).read_bytes()).hexdigest() for name in history.POLICIES}
+    current = packed_policy_sources
     assert identity(current) == history.PACKED_RETENTION_POLICY
     scorer = 'openhab/scripts/household_forecast_score.py'
     coordinator = 'openhab/scripts/household_retained_native_score.py'
@@ -525,17 +543,27 @@ def test_packed_policy_recognizes_only_the_full_loose_policy_snapshot(tmp_path, 
     assert history._policy({'source_manifest': original})
     assert not history._policy({'source_manifest': {**original, coordinator: 'f' * 64}})
 
-    # A future change shared by the old and current policy must still refuse.
     other = next(name for name in current if name not in (scorer, coordinator))
-    for name in current:
-        target = tmp_path / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes((root / name).read_bytes())
-    target = tmp_path / other
-    target.write_bytes(target.read_bytes() + b'\n# new policy source\n')
-    changed = sha256(target.read_bytes()).hexdigest()
-    monkeypatch.setattr(history, '__file__', str(tmp_path / 'openhab/scripts/household_native_history.py'))
-    assert not history._policy({'source_manifest': {**original, other: changed}})
+    changed = {other: 'e' * 64}
+    monkeypatch.setattr(history, '_installed_policy_sources', lambda: {**current, **changed})
+    assert not history._policy({'source_manifest': {**original, **changed}})
+
+
+def test_current_retirement_assessor_requires_the_reviewed_archive_and_current_pair(monkeypatch):
+    from household.codec import identity
+    import household_native_history as history
+
+    current=history._installed_policy_sources()
+    original={**current,
+        'openhab/scripts/household_forecast_score.py': 'f071154bf3ffadc650779e06267e3c3b5d79bf0d96dc5b58e783b13857a2dba7',
+        'openhab/scripts/household_retained_native_score.py': '86c69611de90d494a7d08be053609eeaa858b4add092e511bf3c615bea5d61bd',
+    }
+    assert identity(original)=='770776b0f24a442f75db5df9bba4fbda32016039ce7b2455008fb5661dca3919'
+    assert history._policy({'source_manifest':original})
+    different='openhab/scripts/household_observation.py'
+    assert not history._policy({'source_manifest':{**original,different:'f'*64}})
+    monkeypatch.setattr(history,'_installed_policy_sources',lambda: {**current,different:'f'*64})
+    assert not history._policy({'source_manifest':original})
 
 
 def test_packed_scorer_opens_both_pinned_retained_helpers():
