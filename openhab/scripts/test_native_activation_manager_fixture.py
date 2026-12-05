@@ -50,7 +50,7 @@ def manager_domain_fixture(tmp_path,monkeypatch):
     template.write_bytes(b'[Service]\nExecStart=python -m household_native_lifecycle\n');template.chmod(0o600)
     state=dict(InvocationID='private-invocation',ControlGroup=group,ExecStart='python -m household_native_lifecycle',
         ExecStopPost='python -m household_native_lifecycle --recover',FragmentPath=str(template),DropInPaths='',
-        MemoryMax='268435456',MemorySwapMax='0',TasksMax='24',KillMode='control-group',CPUQuotaPerSecUSec='200ms')
+        MemoryMax='268435456',MemorySwapMax='0',TasksMax='24',KillMode='control-group',CPUQuotaPerSecUSec='250ms')
     reserved=tmp_path/life.VERIFICATION_SLICE
     reserved.write_bytes(b'[Unit]\nStopWhenUnneeded=yes\n')
     reserved.chmod(0o644)
@@ -84,6 +84,16 @@ def test_actual_template_filename_fingerprint_and_manager_domain(tmp_path,monkey
     with pytest.raises(ValueError,match='resolved deployment path'):deploy._bytes(template)
     template.write_bytes(b'[Service]\nchanged definition\n')
     assert life.verify_manager_domain(data)!=result
+
+
+def test_activation_owner_requires_exact_reviewed_quota(tmp_path, monkeypatch):
+    import pytest
+
+    data, state, _ = manager_domain_fixture(tmp_path, monkeypatch)
+    for quota in ('200ms', '300ms', 'infinity'):
+        state['CPUQuotaPerSecUSec'] = quota
+        with pytest.raises(ValueError, match='pinned capped external recovery topology'):
+            life.verify_manager_domain(data)
 
 
 def test_template_name_exception_does_not_accept_other_at_paths(tmp_path):

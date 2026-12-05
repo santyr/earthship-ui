@@ -626,7 +626,7 @@ def verify_manager_domain(data):
     state=dict(row.split('=',1) for row in _systemctl('show',unit,*['--property='+k for k in keys]).splitlines() if '=' in row)
     if (state.get('InvocationID')!=os.environ.get('INVOCATION_ID') or not state.get('InvocationID') or
         state.get('MemoryMax')!='268435456' or state.get('MemorySwapMax')!='0' or state.get('TasksMax')!='24' or
-        state.get('CPUQuotaPerSecUSec')!='200ms' or state.get('KillMode')!='control-group' or
+        state.get('CPUQuotaPerSecUSec')!='250ms' or state.get('KillMode')!='control-group' or
         'household_native_lifecycle' not in state.get('ExecStart','') or '--recover' not in state.get('ExecStopPost','') or
         VERIFICATION_SLICE not in state.get('Requires','').split() or
         VERIFICATION_SLICE not in state.get('After','').split() or
@@ -727,7 +727,7 @@ def _run_reserved_verification(command, *, seconds, guard):
 
 
 def _verify_family(directory,family,*,effective=False):
-    """Verify on reserved RAM outside the CPU20% pause owner."""
+    """Verify on reserved RAM outside the CPU-capped pause owner."""
     import sys
     from household_job_pool import check_host_pressure
     directory=Path(directory);family=Path(family);request=directory/'request.json'
