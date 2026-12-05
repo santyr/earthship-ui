@@ -34,7 +34,9 @@ def test_confirmed_message_enters_history_only_as_an_operator_report(tmp_path):
     assert store.read_as_known(keys=keys, as_of=EFFECTIVE, known_at=CREATED) == []
     retained, = store.read_as_known(keys=keys, as_of=EFFECTIVE, known_at=CAPTURED)
     assert retained['event_id'] == event
-    assert retained['source_ref'] == identity(row)
+    assert retained['source_ref'] == identity(dict(schema='earthship-thermal-action-original/v1',
+                                                   record=row, record_sha256=identity(row),
+                                                   captured_at=CAPTURED))
     assert retained['source_sequence'] == row['event_id']
     assert retained['event_kind'] == 'operator_reported'
     assert retained['evidence_class'] == 'operator_report'
@@ -124,3 +126,61 @@ def test_catalog_preserves_report_and_correction_across_rollover(tmp_path):
     assert catalog.read_history_checkpoint_as_known(root, checkpoint['event_watermark'], **query) == [parent]
     current = catalog.read_history_checkpoint_as_known(root, updated['event_watermark'], **query)
     assert {event['event_id'] for event in current} == {parent_id, corrected_id}
+
+
+def test_original_bytes_and_capture_clock_survive_with_the_ledger(tmp_path):
+    root = tmp_path / 'catalog'
+    root.mkdir(mode=0o700)
+    store = HistoryStore(tmp_path / 'ledger')
+    options = dict(max_segments=3, guard=lambda: None)
+    catalog.publish_history_catalog(root, active=store.directory, expected=None,
+                                    previous_history=None, **options)
+    source = original()
+    with catalog.catalog_history_writer(root, **options) as writer:
+        event_id = ingest(source, writer)
+
+    from household.codec import loads
+    from household.state_history_retention import capture_history_retention
+    event = loads((store.originals / (event_id + '.json')).read_bytes())
+    path = store.directory / 'action-originals' / (event['source_ref'] + '.json')
+    raw = path.read_bytes()
+    capsule = loads(raw)
+    assert capsule['record'] == source
+    assert capsule['record_sha256'] == identity(source)
+    assert capsule['captured_at'] == CAPTURED
+    assert identity(capsule) == event['source_ref']
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert capture_history_retention(root, watermarks=set(), **options)['action_originals'] == [
+        dict(ledger=str(store.directory), event_id=event_id, source_ref=event['source_ref']),
+    ]
+    assert store.capacity_status(guard=lambda: None)['originals']['bytes'] == (
+        len(raw) + (store.originals / (event_id + '.json')).stat().st_size
+    )
+    path.write_bytes(raw.replace(b'private original text', b'altered original text'))
+    with pytest.raises(ValueError, match='action original'):
+        capture_history_retention(root, watermarks=set(), **options)
+    with pytest.raises(ValueError, match='action original'):
+        ingest(source, store)
+    assert path.read_bytes() != raw
+
+
+def test_source_survives_interruption_before_the_action_link(tmp_path, monkeypatch):
+    store = HistoryStore(tmp_path / 'ledger')
+    retained = store._retain_original
+    source = original()
+
+    def interrupted(path, raw):
+        if path.parent == store.originals:
+            raise TimeoutError('action link interrupted')
+        retained(path, raw)
+
+    monkeypatch.setattr(store, '_retain_original', interrupted)
+    with pytest.raises(TimeoutError, match='action link interrupted'):
+        ingest(source, store)
+    paths = list((store.directory / 'action-originals').glob('*.json'))
+    assert len(paths) == 1 and store.count() == 0
+    before = paths[0].read_bytes(), paths[0].stat().st_ino
+    monkeypatch.setattr(store, '_retain_original', retained)
+    ingest(source, store)
+    assert store.count() == 1
+    assert before == (paths[0].read_bytes(), paths[0].stat().st_ino)

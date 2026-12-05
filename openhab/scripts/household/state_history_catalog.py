@@ -428,15 +428,16 @@ class CatalogHistoryWriter:
         self._retained_verified = True
         return ids
 
-    def append_action_event(self, event, *, guard):
+    def append_action_event(self, event, *, guard, source_original=None):
         self._append_guard = guard
         self._retained_verified = False
         active = self._store()
         retained = self._selection['retained']
         if not retained:
-            return active.append_action_event(event, guard=self._check)
+            return active.append_action_event(event, guard=self._check, source_original=source_original)
         identifier = append_segmented_action_event(event, active=active, retained=retained,
-                                                   max_segments=self._max_segments, guard=self._check)
+                                                   max_segments=self._max_segments, guard=self._check,
+                                                   source_original=source_original)
         self._retained_verified = True
         return identifier
 

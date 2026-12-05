@@ -19,6 +19,7 @@ def capture_history_retention(root, *, watermarks, max_segments, guard):
         raise ValueError('bounded history checkpoint roots required')
     root = _directory(root)
     generations, ledgers, page_counts, fenced = {}, {}, {}, set()
+    action_originals = []
 
     def ledger(directory):
         if directory not in ledgers:
@@ -26,6 +27,10 @@ def capture_history_retention(root, *, watermarks, max_segments, guard):
                 raise ValueError('history retention ledger bound exhausted')
             reader = HistoryStore(directory, read_only=True)
             refs, ids = reader.checkpoint_membership(guard=guard)
+            actions = reader.action_original_references(expected_history=refs, guard=guard)
+            if len(action_originals) + len(actions) > MAX_OBJECTS:
+                raise ValueError('history retention action original bound exhausted')
+            action_originals.extend(actions)
             ledgers[directory] = refs, frozenset(ids)
         return ledgers[directory]
 
@@ -93,4 +98,6 @@ def capture_history_retention(root, *, watermarks, max_segments, guard):
                      membership_pages=sorted({page for _, _, page in page_counts}),
                      ledger_directories=sorted(ledgers), collection_authorized=False,
                      automatic_actuation=False)
+        if action_originals:
+            proof['action_originals'] = sorted(action_originals, key=lambda ref: (ref['ledger'], ref['event_id']))
         return dict(proof, proof_id=identity(proof))
