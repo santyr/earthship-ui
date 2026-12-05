@@ -152,8 +152,14 @@ def encode_original(value,frozen,*,expected_bundle=None,**originals):
 
 
 def read_original(store,bundle):
+    return read_original_with_inputs(store,bundle)[0]
+
+
+def read_original_with_inputs(store,bundle):
+    """Validate the published bundle and return its exact preparation and intake."""
     _validate_retained_bundle(bundle)
-    return _read_preparation_original(store,bundle['selection_id'],expected_bundle=bundle)[0]
+    preparation, frozen, _ = _read_preparation_original(store,bundle['selection_id'],expected_bundle=bundle)
+    return preparation, frozen
 
 
 def _validate_retained_bundle(bundle):
