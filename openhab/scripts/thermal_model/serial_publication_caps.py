@@ -3,14 +3,15 @@ import os
 from pathlib import Path
 
 
-def _resource_preflight():
+def _resource_preflight(*, qualification=False):
     from thermal_model.capture_guard import verify_resource_limits,_small_text
     from pathlib import PurePosixPath
     verify_resource_limits()
     row=_small_text('/proc/self/cgroup');path=PurePosixPath(row[3:])
     leaf=Path('/sys/fs/cgroup').joinpath(*path.parts[1:])
     quota,period=map(int,_small_text(leaf/'cpu.max').split())
-    if (quota*5>period or int(_small_text(leaf/'memory.max'))>268435456 or
+    cpu_ceiling = 25 if qualification else 20
+    if (quota * 100 > cpu_ceiling * period or int(_small_text(leaf/'memory.max'))>268435456 or
             int(_small_text(leaf/'pids.max'))>24 or os.getpriority(os.PRIO_PROCESS,0)<15):
         raise ValueError('strict serial installed publication resource limits required')
     memory={line.split()[0]:line.split()[1] for line in _small_text('/proc/meminfo').splitlines() if line.split()}

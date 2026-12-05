@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import socket
@@ -92,7 +93,24 @@ class ScopedProcess:
     def cancel(self):self.permission.close()
 
 
+def _cold_runtime_qualification(command, *, production, seconds):
+    """Match the bounded read-only verifier without raising the acquisition budget."""
+    if not production or seconds != 45 or len(command) != 10:
+        return False
+    stage = Path(command[4])
+    return (
+        stage.is_absolute()
+        and command[1] == '-B'
+        and Path(command[2]) == stage/'sources/openhab/scripts/household_cycle_deploy.py'
+        and command[3] == '--stage'
+        and tuple(command[5:7]) == ('--verify-runtime', '--qualified-family-sha256')
+        and command[8] == '--deployment-sha256'
+        and all(re.fullmatch(r'[0-9a-f]{64}', command[index]) for index in (7, 9))
+    )
+
+
 def start_scope(command, *, unit, memory_bytes, production, tasks, seconds, collection=False):
+    quota = 25 if collection and _cold_runtime_qualification(command, production=production, seconds=seconds) else 20
     environment = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
     permission = StartupPermission(Path('/run/user')/str(os.getuid()))
     shim = [sys.executable, str(Path(__file__).with_name('household_job_start.py')),
@@ -102,7 +120,7 @@ def start_scope(command, *, unit, memory_bytes, production, tasks, seconds, coll
         '-p', 'MemoryMax='+str(memory_bytes), '-p', 'MemorySwapMax=0',
         '-p', 'CPUWeight='+('100' if production else '25'), '-p', 'TasksMax='+str(tasks),
         '-p', 'RuntimeMaxSec='+str(seconds), '-p', 'IOWeight='+('100' if production and not collection else '10'),
-        *(['-p','CPUQuota=20%'] if collection else []),
+        *(['-p',f'CPUQuota={quota}%'] if collection else []),
         'nice', '-n', '15', 'ionice', '-c', '3', *shim]
     try:
         return ScopedProcess(subprocess.Popen(argv, env=environment), permission)
