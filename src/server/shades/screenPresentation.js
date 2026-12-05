@@ -54,7 +54,7 @@ export function createShadeScreenPresentation({ initialInstallation = null } = {
         const members = slots.filter(slot => slot.room === room.id)
         return { id: room.id, label: room.label, countLabel: `${members.length} shades`, groupLabel: `All ${members.length}`, columns: members.length + 1,
           members: members.map(slot => slot.number), display: group(members),
-          temperatureLabel: room.temperatureRole === 'bedroom_sensor' ? `Bedroom temperature ${bedroom === null ? 'unavailable' : `${bedroom.toFixed(1)} °F`}`
+          temperatureLabel: room.temperatureRole === 'bedroom_sensor' ? `Mushrooms temperature ${bedroom === null ? 'unavailable' : `${bedroom.toFixed(1)} °F`}`
             : room.temperatureRole === 'unavailable' ? 'Zone temperature pending' : 'Hallway temperature reference' }
       }),
       slots: slots.map(slot => {

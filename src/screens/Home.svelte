@@ -133,7 +133,7 @@
 
   const pressureStatus = $derived(pressure.status ?? {color:'#8b93a1',icon:'iconify:mdi:gauge',label:'3h trend unavailable'});
 
-  const zonesList = $derived($zoneStatus.snapshot?.data?.rows ?? [{label:'Hallway',temperatureLabel:'—',deltaLabel:'—'}, {label:'N.Wall',temperatureLabel:'—',deltaLabel:'—'}, {label:'S.Glass',temperatureLabel:'—',deltaLabel:'—'}, {label:'Bedroom',temperatureLabel:'—',deltaLabel:'—'}]);
+  const zonesList = $derived($zoneStatus.snapshot?.data?.rows ?? [{label:'Hallway',temperatureLabel:'—',deltaLabel:'—'}, {label:'N.Wall',temperatureLabel:'—',deltaLabel:'—'}, {label:'S.Glass',temperatureLabel:'—',deltaLabel:'—'}, {label:'Mushrooms',temperatureLabel:'—',deltaLabel:'—'}]);
 
   const forecastDays = $derived($dailyForecast.snapshot?.data?.days ?? []);
 

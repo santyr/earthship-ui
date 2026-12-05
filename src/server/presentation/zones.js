@@ -7,10 +7,10 @@ export function zonePresentation(current, auxiliary, nowMs) {
   const bedroom = officeHallwayTemperature(evidence, nowMs)
   const values = [
     ['Hallway', room], ['N.Wall', num(current.AmbientWeatherWS2902A_WH31E_193_Temperature)],
-    ['S.Glass', num(auxiliary.Shelly_HT1_Indoor_Temperature)], ['Bedroom', bedroom],
+    ['S.Glass', num(auxiliary.Shelly_HT1_Indoor_Temperature)], ['Mushrooms', bedroom, false],
   ]
-  const rows = values.map(([label, temp]) => {
-    const delta = label === 'Bedroom' || temp === null || room === null ? null : Math.round((temp - room) * 10) / 10
+  const rows = values.map(([label, temp, compare = true]) => {
+    const delta = !compare || temp === null || room === null ? null : Math.round((temp - room) * 10) / 10
     return { label, temperatureLabel: temp === null ? '—' : Math.round(temp) + '°', up: delta > 0, down: delta < 0, deltaLabel: delta > 0 ? '▲' : delta < 0 ? '▼' : '—' }
   })
   const record = bedroom === null ? null : JSON.parse(evidence).records.bedroom
