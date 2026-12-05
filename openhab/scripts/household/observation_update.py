@@ -136,7 +136,7 @@ def validate_observation_advance(update, *, previous_state, now):
     return previous
 
 
-def assemble_observation_state(update, *, previous_state, advisories, history, now,captured_previous_state=None,history_checkpoint=False):
+def assemble_observation_state(update, *, previous_state, advisories, history, now,captured_previous_state=None,history_checkpoint=False,outcome_update=None):
     """Prepare a state requiring retained-original custody at publication.
 
     Caller supplies its separately assessed advice/history and source guards.
@@ -158,6 +158,6 @@ def assemble_observation_state(update, *, previous_state, advisories, history, n
     state = assemble_household_state(snapshot=snapshot,
         forecast=None if previous is None else previous['forecast'], advisories=advisories,
         history=history, applicability={}, previous_state=previous, now=now,
-        producer_revision=value['producer_revision'], history_checkpoint=history_checkpoint)
+        producer_revision=value['producer_revision'], history_checkpoint=history_checkpoint,outcome_update=outcome_update)
     state['component_status']['observation_original'] = dict(available=True, reason=None)
     return validate_household_state(seal({k:v for k,v in state.items() if k!='state_id'}, 'state_id'), now=now)

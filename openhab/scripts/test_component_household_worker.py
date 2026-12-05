@@ -599,9 +599,14 @@ def test_observation_receipts_preserve_forecast_and_other_phase(cycle,monkeypatc
   path.chmod(0o600)
  outcome=dict(status=status,production_states_written=phase=='observation-delivery',
      models_executed=False,forecast_reissued=False,automatic_actuation=False)
- monkeypatch.setattr(worker,'run',lambda **kwargs:outcome)
+ thermal_config=state/'score-owner.json' if phase=='observation-delivery' else None
+ def invoked(**kwargs):
+  assert kwargs['shared_outcome_thermal_config']==thermal_config
+  return outcome
+ monkeypatch.setattr(worker,'run',invoked)
  command=['--state',str(state),'--profile',str(args['profile_path']),
      '--profile-sha256',args['profile_sha256'],'--publish','--shared-observations',*options]
+ if thermal_config is not None:command.extend(['--shared-outcome-thermal-config',str(thermal_config)])
  assert worker.main(command)==0
  assert json.loads(capsys.readouterr().out)==outcome
  saved=result_path.read_bytes()
