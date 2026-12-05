@@ -19,10 +19,13 @@ SELECTION_SECONDS = 5
 def select(store, previous, *, energy_owner, thermal_config, clock_now, guard):
     deadline = monotonic() + SELECTION_SECONDS
 
+    def check_deadline():
+        if monotonic() >= deadline:
+            raise TimeoutError('outcome selection exceeded its publisher allowance')
+
     def check():
         guard()
-        if monotonic() >= deadline:
-            raise TimeoutError('outcome selection exceeded its observation allowance')
+        check_deadline()
 
     check()
     now = clock_now()
@@ -56,7 +59,7 @@ def select(store, previous, *, energy_owner, thermal_config, clock_now, guard):
             raise ValueError('original outcome index changed during selection')
         captures.append((path, module.INDEX_MAX, original))
         for row in index['origins'].values():
-            check()
+            check_deadline()
             issued = clock(row['issued_at'])
             if issued < floor:
                 continue
@@ -83,3 +86,51 @@ def select(store, previous, *, energy_owner, thermal_config, clock_now, guard):
         return None
     return OutcomeUpdate(list(reports.values()), captured_at=now.isoformat(),
                          energy_owner=energy_owner, thermal_config=config)
+
+
+OFFER_SCHEMA = 'earthship-household-outcome-offer/v1'
+MAX_OFFER_BYTES = 1024 * 1024
+OFFER_VERIFICATION_SECONDS = 2
+
+
+def retain_offer(path, *, store, previous, energy_owner, thermal_config, clock_now, guard):
+    """Prepare an offer after forecast delivery, under the existing writer."""
+    from household_native_training import save
+    from .codec import identity
+
+    update = select(store, previous, energy_owner=energy_owner, thermal_config=thermal_config,
+                    clock_now=clock_now, guard=guard)
+    if update is None:
+        return False
+    body = dict(schema=OFFER_SCHEMA, shared_store=str(store), captured_at=update.captured_at,
+                base_watermark=previous['history'].get('outcome_watermark'),
+                reports=update.report_references())
+    envelope = {**body, 'offer_id': identity(body)}
+    if len(canonical(envelope)) > MAX_OFFER_BYTES:
+        raise ValueError('outcome offer exceeds the bounded private handoff')
+    guard()
+    save(path, envelope)
+    return True
+
+
+def read_offer(path, *, store, previous, now, energy_owner, thermal_config):
+    """Follow an exact predecessor selection without opening scorer indexes."""
+    from .codec import identity
+
+    try:
+        raw = read_private_file(path, MAX_OFFER_BYTES)[0]
+    except FileNotFoundError:
+        return None
+    envelope = loads(raw)
+    fields = {'schema', 'shared_store', 'captured_at', 'base_watermark', 'reports', 'offer_id'}
+    if (not isinstance(envelope, dict) or envelope.keys() != fields
+            or envelope['schema'] != OFFER_SCHEMA or envelope['shared_store'] != str(store)
+            or envelope['offer_id'] != identity({k: v for k, v in envelope.items() if k != 'offer_id'})):
+        raise ValueError('bound original outcome offer required')
+    base = None if previous is None else previous['history'].get('outcome_watermark')
+    captured = clock(envelope['captured_at'])
+    if envelope['base_watermark'] != base or not clock(now) - WINDOW <= captured <= clock(now):
+        return None
+    return OutcomeUpdate(envelope['reports'], captured_at=envelope['captured_at'],
+                         energy_owner=energy_owner, thermal_config=thermal_config,
+                         verification_seconds=OFFER_VERIFICATION_SECONDS)

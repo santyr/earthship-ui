@@ -93,3 +93,23 @@ def test_changed_owner_during_read_refuses_the_offer(tmp_path,monkeypatch):
     monkeypatch.setattr(selection,'read_owner_reference',changed)
     with pytest.raises(ValueError,match='index changed'):
         selection.select(tmp_path,None,**options)
+
+
+def test_retained_offer_is_bound_to_predecessor_and_cutoff(tmp_path,monkeypatch):
+    options,_,reads=fixture(tmp_path,monkeypatch)
+    cutoff=options['clock_now']()
+    latest=dict(history={'outcome_watermark':None},component_status={},published_at=NOW)
+    path=tmp_path/'last-shared-outcome-offer.json'
+    assert selection.retain_offer(path,store=tmp_path,previous=latest,**options)
+    assert len(reads)==selection.NEW_REPORTS
+    owner_options={k:options[k] for k in ('energy_owner','thermal_config')}
+    assert selection.read_offer(path,store=tmp_path,previous=latest,now=NOW,**owner_options).count==len(reads)
+    advanced=dict(latest,history={'outcome_watermark':'f'*64})
+    assert selection.read_offer(path,store=tmp_path,previous=advanced,now=NOW,**owner_options) is None
+    assert selection.read_offer(path,store=tmp_path,previous=latest,now=(cutoff-timedelta(seconds=1)).isoformat(),**owner_options) is None
+    assert len(reads)==selection.NEW_REPORTS
+    envelope=loads(path.read_bytes())
+    envelope['reports'].clear()
+    path.write_bytes(canonical(envelope))
+    with pytest.raises(ValueError,match='bound original outcome offer'):
+        selection.read_offer(path,store=tmp_path,previous=latest,now=NOW,**owner_options)

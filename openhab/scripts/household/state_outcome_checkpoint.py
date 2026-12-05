@@ -216,13 +216,14 @@ class OutcomeAttachmentUnavailable(ValueError):
 class OutcomeUpdate:
     """An explicit owner attachment for a single state publication."""
 
-    def __init__(self, reports, *, captured_at, energy_owner=None, thermal_config=None):
+    def __init__(self, reports, *, captured_at, energy_owner=None, thermal_config=None, verification_seconds=None):
         raw, pages = encode_checkpoint(reports, captured_at=captured_at)
         self.watermark = sha256(raw).hexdigest()
         self.count = len(reports)
         self._originals = {**pages, self.watermark: raw}
         self.energy_owner = energy_owner
         self.thermal_config = thermal_config
+        self.verification_seconds = verification_seconds
 
     @property
     def captured_at(self):
@@ -231,9 +232,15 @@ class OutcomeUpdate:
     def summary(self):
         return dict(outcome_count=self.count, outcome_watermark=self.watermark)
 
+    def report_references(self):
+        document = validate_checkpoint(loads(self._originals[self.watermark]))
+        return [row for pin in document['pages']
+                for row in validate_page(loads(self._originals[pin]))['reports']]
+
     def prepare(self, store, *, history, known_at, predecessor_reports, lock_stack, guard):
         """Verify originals and hold their existing owner locks to pointer commit."""
         from pathlib import Path
+        from time import monotonic
 
         from openhab_runtime_io import SharedScoreLock
         from .state_storage import read_private_file
@@ -246,8 +253,7 @@ class OutcomeUpdate:
                 or self._originals.keys() != {self.watermark, *document['pages']}
                 or any(sha256(raw).hexdigest() != pin for pin, raw in self._originals.items())):
             raise ValueError('selected outcome checkpoint differs from attachment')
-        reports = [row for pin in document['pages']
-                   for row in validate_page(loads(self._originals[pin]))['reports']]
+        reports = self.report_references()
         # These exact references already passed the transaction on the
         # locked predecessor. Mutable owner indexes cannot change them.
         trusted = {canonical(report) for report in predecessor_reports}
@@ -279,9 +285,18 @@ class OutcomeUpdate:
                 if read_private_file(config, 8192) != original:
                     raise ValueError('selected native thermal outcome owner changed')
 
+        deadline = None if self.verification_seconds is None else monotonic() + self.verification_seconds
+
+        def check_report():
+            guard()
+            if deadline is not None and monotonic() >= deadline:
+                raise TimeoutError('retained outcome offer verification exceeded its allowance')
+
+        check_report()
         leases = [lock_stack.enter_context(SharedScoreLock(path)) for path in sorted(set(locks))]
         for report in reports:
-            read_archived_owner_score(store, folders[report['owner']], report, guard=guard)
+            read_archived_owner_score(store, folders[report['owner']], report, guard=check_report)
+        check_report()
 
         def verify_owner():
             guard()

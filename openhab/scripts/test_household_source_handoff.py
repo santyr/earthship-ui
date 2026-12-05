@@ -471,3 +471,69 @@ def test_acquisition_retention_needs_no_consumer_state_publisher(tmp_path,monkey
         producer=v['producer'],code_revision=REV,runtime_manifest=RUNTIME,store=tmp_path/'handoffs',
         guard=lambda:None,clock_now=lambda:NOW+timedelta(seconds=2))
     assert result['status']=='retained' and read(tmp_path/'handoffs')['document']==v
+
+
+@pytest.mark.parametrize('delivery_status,timeout', [('confirmed',False),('confirmed',True),('superseded',False)])
+def test_outcome_offer_only_after_forecast_delivery(tmp_path,monkeypatch,delivery_status,timeout):
+    from household import state_outcome_selection, state_projection_transport, state_publication
+
+    consumer,args=consume_args(tmp_path,monkeypatch,packet(tmp_path))
+    from household.forecast_graph import ForecastOpportunity
+    preparation=consumer.ForecastIntakePreparation(
+        publication_owner=ForecastOpportunity(clock=args['clock_now'],guard=args['guard']),clock_now=args['clock_now'])
+    current={'state_id':'a'*64}
+    calls=[]
+    def publish(**kwargs):
+        calls.append('forecast_commit')
+        return dict(state_id=current['state_id'],
+            independent_forecast_preparation={'forecast_published':True},
+            shared_state={'publication_retention_status':'CONFIRMED','state_id':current['state_id']})
+    def deliver(*args,**kwargs):
+        calls.append('delivery')
+        return dict(status=delivery_status,state_id=current['state_id'])
+    def offer(path,*,previous,guard,**kwargs):
+        guard()
+        calls.append('score_offer')
+        assert path==tmp_path/'last-shared-outcome-offer.json'
+        assert previous==current
+        if timeout:raise TimeoutError('existing worker budget')
+        return True
+    monkeypatch.setattr(consumer,'_consume_locked',publish)
+    monkeypatch.setattr(state_projection_transport,'publish_committed_projection',deliver)
+    monkeypatch.setattr(state_publication,'read_current',lambda store:current)
+    monkeypatch.setattr(state_outcome_selection,'retain_offer',offer)
+    result=consumer.consume(**dict(args,preparation=preparation,capture_inputs=lambda item:None,
+        publish_forecast=True,project_openhab=True,outcome_sources=(tmp_path,tmp_path/'thermal.json')))
+    assert result['independent_forecast_preparation']['forecast_published'] is True
+    if delivery_status=='confirmed':
+        assert calls==['forecast_commit','delivery','score_offer']
+        assert result['outcome_offer']['status']==('deferred' if timeout else 'prepared')
+    else:
+        assert calls==['forecast_commit','delivery']
+        assert 'outcome_offer' not in result
+
+
+def test_score_offer_refusal_keeps_original_physical_publication(tmp_path,monkeypatch):
+    from household import action_history, state_outcome_selection
+    from household.state_outcome_checkpoint import OutcomeUpdate
+    from household.state_publication import read_current
+    from test_household_state_outcome_checkpoint import report
+
+    original=packet(tmp_path)
+    consumer,args=consume_args(tmp_path,monkeypatch,original)
+    now=args['clock_now']()
+    row=dict(report(1),issued_at=(now-timedelta(hours=2)).isoformat(),
+             confirmed_at=(now-timedelta(hours=1)).isoformat(),assessed_at=now.isoformat())
+    offer=OutcomeUpdate([row],captured_at=now.isoformat(),energy_owner=tmp_path/'missing-score-owner')
+
+    def checkpoint(*args,**kwargs):
+        return dict(references=dict(event_count=3,event_watermark='a'*64,outcome_count=0,outcome_watermark=None),
+                    fact_ids=['a'],history_checkpoint=True)
+
+    monkeypatch.setattr(action_history,'record_snapshot_facts',checkpoint)
+    monkeypatch.setattr(state_outcome_selection,'read_offer',lambda *a,**kw:offer)
+    result=consumer.consume(**dict(args,outcome_sources=(tmp_path,tmp_path/'thermal.json')))
+    state=read_current(args['shared_state_store'])
+    assert result['outcome_checkpoint']=={'status':'deferred','count':0}
+    assert result['status']=='source_state_published' and result['state_id']==state['state_id']
+    assert state['history']['event_count']==3 and state['history']['outcome_count']==0
