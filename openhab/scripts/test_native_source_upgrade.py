@@ -1,6 +1,23 @@
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 import pytest
 from household_native_source_upgrade import verify_same_model
+
+
+def test_protected_handoff_reuses_the_original_admission_with_same_issue_only():
+    from household_native_source_upgrade import _protected_handoff_lead
+
+    issue = datetime(2026, 12, 5, 19, 20, 15, tzinfo=timezone.utc)
+    admitted = issue - timedelta(seconds=205)
+    during_startup = admitted + timedelta(seconds=17)
+    assert _protected_handoff_lead(issue, admitted, now=during_startup) == 150
+    assert _protected_handoff_lead(issue, None, now=during_startup) == 195
+    for requested_issue, origin_clock in (
+        (None, admitted), (issue + timedelta(minutes=5), admitted),
+        (issue, issue - timedelta(seconds=194)), (issue, during_startup + timedelta(seconds=1)),
+    ):
+        with pytest.raises(ValueError, match='original managed serving admission required'):
+            _protected_handoff_lead(requested_issue, origin_clock, now=during_startup)
 
 
 @pytest.mark.parametrize('packed',[False,True])
