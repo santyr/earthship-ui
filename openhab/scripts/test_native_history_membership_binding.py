@@ -10,7 +10,7 @@ import household_native_handoff as handoff
 from household.codec import canonical
 from household import state_history_catalog as history
 from household.state_history import HistoryStore
-from household.state_history_membership_pack import HistoryMembershipPack, write_membership_archive
+from household.state_history_membership_pack import HistoryMembershipPack, write_membership_archive, write_membership_return
 from household.state_storage import _write_new
 from household_native_source_upgrade import verify_common_writer_revision
 from test_household_state_history import fact
@@ -125,8 +125,42 @@ def test_native_handoff_requires_loose_membership_before_retiring_or_rotating_pa
     with pytest.raises(ValueError, match='exact predecessor lineage'):
         handoff._require_history_custody(arbitrary, packed, dict(state,history=current), guard=options['guard'])
 
+    rollback = tmp_path/'return'
+    returned = write_membership_return(next_pack, output=rollback, guard=options['guard'])
+    return_pack = HistoryMembershipPack(rollback, catalog=root, manifest_sha256=returned['manifest_sha256'])
+    rollback_config = dict(loose, membership_archive=dict(directory=str(rollback), sha256=returned['manifest_sha256']))
+    assert returned['charged_bytes'] == charges['charged_bytes']+(rollback/'MEMBERSHIP.json').stat().st_size
+    returned_capacity = history.history_membership_capacity(root, membership_pack=return_pack, **options)['membership']
+    assert returned_capacity['charged_bytes']==returned['charged_bytes']
+    assert return_pack.membership_identities(guard=options['guard'])==prior_pages
+    assert handoff._require_history_custody(rollback_config,rotated,dict(state,history=current),guard=options['guard'])
+    assert handoff._require_history_custody(rotated,rollback_config,dict(state,history=current),guard=options['guard'])
+    return_pack.verify(guard=options['guard'])
+    with pytest.raises(ValueError,match='exact successor'):
+        handoff._require_history_custody(rollback_config,arbitrary,state,guard=options['guard'])
+    with pytest.raises(ValueError,match='selected rotated membership archive'):
+        write_membership_return(return_pack,output=tmp_path/'nested',guard=options['guard'])
+
+    new_digest = next(iter(next_pack.membership_identities(guard=options['guard'])-prior_pages))
+    new_file = root/'membership'/f'{new_digest}.json'
+    assert next_pack.read(root/'membership',new_digest)==new_file.read_bytes()
+    with pytest.raises(FileNotFoundError):
+        return_pack.read(root/'membership',new_digest)
+    saved_new = tmp_path/new_file.name
+    new_file.rename(saved_new)
+    with pytest.raises(FileNotFoundError):
+        handoff._require_history_custody(rollback_config,rotated,state,guard=options['guard'])
+    saved_new.rename(new_file)
+
+    following = tmp_path/'following'
+    following_receipt = write_membership_archive(root,output=following,previous=return_pack,guard=options['guard'])
+    next_after_return = HistoryMembershipPack(following,catalog=root,manifest_sha256=following_receipt['manifest_sha256'])
+    next_after_return.require_successor_of(next_pack,guard=options['guard'])
+
     later = tmp_path/'later-budget'
     monkeypatch.setattr(history,'MAX_MEMBERSHIP_STORE_BYTES',charges['charged_bytes']-1)
+    with pytest.raises(ValueError,match='return exceeds the retained archive budget'):
+        write_membership_return(next_pack,output=tmp_path/'return-over-budget',guard=options['guard'])
     with pytest.raises(ValueError,match='archive byte budget exhausted'):
         write_membership_archive(root,output=later,previous=first,guard=options['guard'])
     assert not (later/'MEMBERSHIP.json').exists()
