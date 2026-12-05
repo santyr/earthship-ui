@@ -1683,6 +1683,17 @@
       "migration": "verified",
       "source": "items/lorawan-health.items",
       "destination": "/etc/openhab/items/lorawan-health.items"
-    }
+    },
+    {"kind": "item", "id": "gTEcho", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md"},
+    {"kind": "item", "id": "gTEcho_1", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md"},
+    {"kind": "item", "id": "TEcho_1_Temperature", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md", "state_writer": "techo_numbered_environment"},
+    {"kind": "item", "id": "TEcho_1_Humidity", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md", "state_writer": "techo_numbered_environment"},
+    {"kind": "item", "id": "TEcho_1_Pressure", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md", "state_writer": "techo_numbered_environment"},
+    {"kind": "item", "id": "TEcho_1_BatteryVoltage", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md", "state_writer": "techo_numbered_environment"},
+    {"kind": "item", "id": "TEcho_1_SampleTime", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md", "state_writer": "techo_numbered_environment"},
+    {"kind": "item", "id": "TEcho_1_LastSeen", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md", "state_writer": "techo_numbered_environment"},
+    {"kind": "item", "id": "TEcho_1_Online", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md", "state_writer": "techo_numbered_environment"},
+    {"kind": "rule", "id": "techo_numbered_environment", "provider": "file", "migration": "verified", "source": "automation/js/techo-numbered.js", "destination": "/etc/openhab/automation/js/techo-numbered.js", "receipt": "docs/operations/techo-numbered.md"},
+    {"kind": "rule", "id": "techo_numbered_startup", "provider": "file", "migration": "verified", "source": "automation/js/techo-numbered.js", "destination": "/etc/openhab/automation/js/techo-numbered.js", "receipt": "docs/operations/techo-numbered.md"}
   ]
 }

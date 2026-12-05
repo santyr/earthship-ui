@@ -1,0 +1,10 @@
+Group gTEcho "T-Echo sensors"
+Group gTEcho_1 "T-Echo 1" (gTEcho)
+
+Number:Temperature TEcho_1_Temperature "T-Echo 1 temperature [%.2f %unit%]" (gTEcho_1) { unit="°C", autoupdate="false", stateDescription="" [readOnly=true] }
+Number:Dimensionless TEcho_1_Humidity "T-Echo 1 relative humidity [%.2f %unit%]" (gTEcho_1) { unit="%", autoupdate="false", stateDescription="" [readOnly=true] }
+Number:Pressure TEcho_1_Pressure "T-Echo 1 station pressure [%.2f %unit%]" (gTEcho_1) { unit="hPa", autoupdate="false", stateDescription="" [readOnly=true] }
+Number:ElectricPotential TEcho_1_BatteryVoltage "T-Echo 1 battery voltage [%.3f %unit%]" (gTEcho_1) { unit="V", autoupdate="false", stateDescription="" [readOnly=true] }
+DateTime TEcho_1_SampleTime "T-Echo 1 sample time [%1$tF %1$tT]" (gTEcho_1) { autoupdate="false", stateDescription="" [readOnly=true] }
+DateTime TEcho_1_LastSeen "T-Echo 1 last accepted at HOME [%1$tF %1$tT]" (gTEcho_1) { autoupdate="false", stateDescription="" [readOnly=true] }
+Switch TEcho_1_Online "T-Echo 1 online" (gTEcho_1) { autoupdate="false", stateDescription="" [readOnly=true] }

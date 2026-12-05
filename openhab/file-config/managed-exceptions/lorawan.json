@@ -103,6 +103,64 @@
                   }
                 ]
               }
+            },
+            {
+              "component": "oh-list-card",
+              "config": {},
+              "slots": {
+                "default": [
+                  {
+                    "component": "oh-list-item",
+                    "config": {
+                      "title": "T-Echo 1",
+                      "footer": "t-echo-1",
+                      "after": "=items.TEcho_1_Online.state === 'ON' ? 'Online' : items.TEcho_1_Online.state === 'OFF' ? 'Offline' : 'Unavailable'"
+                    }
+                  },
+                  {
+                    "component": "oh-list-item",
+                    "config": {
+                      "title": "Temperature",
+                      "after": "=['NULL','UNDEF'].includes(items.TEcho_1_Temperature.state) ? 'Unavailable' : (items.TEcho_1_Temperature.displayState || items.TEcho_1_Temperature.state)"
+                    }
+                  },
+                  {
+                    "component": "oh-list-item",
+                    "config": {
+                      "title": "Relative humidity",
+                      "after": "=['NULL','UNDEF'].includes(items.TEcho_1_Humidity.state) ? 'Unavailable' : (items.TEcho_1_Humidity.displayState || items.TEcho_1_Humidity.state)"
+                    }
+                  },
+                  {
+                    "component": "oh-list-item",
+                    "config": {
+                      "title": "Station pressure",
+                      "after": "=['NULL','UNDEF'].includes(items.TEcho_1_Pressure.state) ? 'Unavailable' : (items.TEcho_1_Pressure.displayState || items.TEcho_1_Pressure.state)"
+                    }
+                  },
+                  {
+                    "component": "oh-list-item",
+                    "config": {
+                      "title": "Battery voltage",
+                      "after": "=['NULL','UNDEF'].includes(items.TEcho_1_BatteryVoltage.state) ? 'Unavailable' : (items.TEcho_1_BatteryVoltage.displayState || items.TEcho_1_BatteryVoltage.state)"
+                    }
+                  },
+                  {
+                    "component": "oh-list-item",
+                    "config": {
+                      "title": "Sample time",
+                      "after": "=['NULL','UNDEF'].includes(items.TEcho_1_SampleTime.state) ? 'Unavailable' : (items.TEcho_1_SampleTime.displayState || items.TEcho_1_SampleTime.state)"
+                    }
+                  },
+                  {
+                    "component": "oh-list-item",
+                    "config": {
+                      "title": "Last accepted at HOME",
+                      "after": "=['NULL','UNDEF'].includes(items.TEcho_1_LastSeen.state) ? 'Unavailable' : (items.TEcho_1_LastSeen.displayState || items.TEcho_1_LastSeen.state)"
+                    }
+                  }
+                ]
+              }
             }
           ]
         }
