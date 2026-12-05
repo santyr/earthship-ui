@@ -6,6 +6,19 @@ import os
 import time
 
 
+# Completed managed handoffs spent up to 36.2 seconds between the source
+# activation receipt and timer readback. Leave 45 seconds for that work
+# before the unchanged common capture window starts.
+_MANAGED_RESTORE_RESERVE_SECONDS = 45
+
+
+def source_install_deadline(issue, *, common_capture):
+    if common_capture is None:
+        return issue - timedelta(seconds=35)
+    from household_native_common_capture import WARM_LEAD_SECONDS
+    return issue - timedelta(seconds=WARM_LEAD_SECONDS + _MANAGED_RESTORE_RESERVE_SECONDS)
+
+
 def _verify_model_identity(previous, selected, old_config_raw, new_config_raw):
     """No new model, runtime, fit evidence, configuration or freshness clocks."""
     keys=('artifact_sha256','runtime_sha256','protected_runtime_sources',
@@ -295,6 +308,7 @@ def activate_source(run):
     from thermal_model.runtime_bundle import _owned_bytes
     import household_native_handoff as handoff
     import household_native_install as install
+    from household_dispatch_validation import installation_dispatch_validation
     run=Path(run);context=read(run/'activation-input.json')
     if (not isinstance(context,dict) or not {'selection','previous'}<=set(context) or
             set(context)-{'selection','previous','intake_transition','observation_schedules'}):
@@ -362,12 +376,13 @@ def activate_source(run):
     if prepared.get('status')!='prepared' or prepared.get('path')!=str(geometry):
         raise ValueError('next issue model-bound geometry required')
     geometry_raw=_owned_bytes(geometry,GEOMETRY_MAX)
+    install_deadline=source_install_deadline(issue,common_capture=common_capture)
     with SharedScoreLock(settings['shared_lock']) as lock:
         def check():
             lock.verify();guard()
             if _owned_bytes(run/'activation-input.json',131072)!=context_raw:
                 raise ValueError('source activation context changed')
-            if datetime.now(timezone.utc)>=issue-timedelta(seconds=35):
+            if datetime.now(timezone.utc)>=install_deadline:
                 raise ValueError('source geometry handoff window elapsed')
             if _owned_bytes(geometry,GEOMETRY_MAX)!=geometry_raw:
                 raise ValueError('source handoff geometry changed')
@@ -386,15 +401,16 @@ def activate_source(run):
             verify_stage(stage,expected_deployment_sha256=selection['deployment_sha256']),
             _owned_bytes(Path(old_cycle['forecast_config']),8192),_owned_bytes(Path(cycle['forecast_config']),8192))
         history_proof=refresh_source_history(run,assessed_at=datetime.now(timezone.utc),guard=check)
-        handoff.prepare(run/'family',previous_forecast_stage=Path(previous['stage']),
-            previous_score_stage=Path(previous['stage']),previous_family=Path(previous['stage']).parent/'family',
-            previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check,
-            history_proof=history_proof,
-            **observation_handoff,
-            **({} if transition is None else dict(intake_transition=transition)))
-        verify_writer()
-        observation_options()
-        result=install._activate_handoff(run/'handoff',guard=check,_reservation=reservation)
+        with installation_dispatch_validation(check):
+            handoff.prepare(run/'family',previous_forecast_stage=Path(previous['stage']),
+                previous_score_stage=Path(previous['stage']),previous_family=Path(previous['stage']).parent/'family',
+                previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check,
+                history_proof=history_proof,
+                **observation_handoff,
+                **({} if transition is None else dict(intake_transition=transition)))
+            verify_writer()
+            observation_options()
+            result=install._activate_handoff(run/'handoff',guard=check,_reservation=reservation)
     save(run/'source-activation-result.json',result)
     return result
 
