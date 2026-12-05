@@ -34,7 +34,6 @@ class TelemetryTransport:
         self.base=base;self.token_reader=token_reader;self.budget=budget
         self.opener=opener or build_opener(ProxyHandler({}),_NoRedirect()).open
         self.total=0;self.checked=set()
-        self.openhab_request_attempts = 0
     def _request(self,path,*,method='GET',state=None,preflight=None):
         token=self.token_reader()
         if not isinstance(token,str) or not 1<=len(token)<=4096 or any(ord(c)<32 for c in token):raise ValueError('bounded original token required')
@@ -47,7 +46,6 @@ class TelemetryTransport:
         if preflight is not None:preflight()
         from .replay_budget import remaining_budget,check_shared_budget
         timeout=remaining_budget(min(timeout,self.budget.remaining()))
-        self.openhab_request_attempts += 1
         with self.opener(request,timeout=timeout) as response:
             if hasattr(response,'geturl') and response.geturl()!=url:raise ValueError('telemetry redirect refused')
             raw=response.read(MAX_RESPONSE_BYTES+1);self.total+=len(raw)
@@ -91,7 +89,6 @@ class LiveBackend:
         if not callable(shared_lock_guard):raise ValueError('held shared publication guard required')
         shared_lock_guard()
         self.settings=deepcopy(settings);self.budget=ReadBudget(85,max_requests=24,guard=shared_lock_guard)
-        self.database_connection_attempts = 0
         if not callable(forecast_reader):raise ValueError('explicit Google forecast reader required')
         if 'forecast_dsn_file' in settings:raise ValueError('retired forecast database configuration refused')
         self.forecast_reader=forecast_reader
@@ -111,7 +108,6 @@ class LiveBackend:
     def _connect(self,dsn):
         import psycopg2
         self.budget.begin()
-        self.database_connection_attempts += 1
         try:connection=psycopg2.connect(dsn)
         except psycopg2.Error:raise ValueError('bounded original database source unavailable') from None
         try:self.budget.remaining();return connection

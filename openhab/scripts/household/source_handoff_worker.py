@@ -1,4 +1,5 @@
 """Original source intake and optional qualified forecast preparation."""
+from contextlib import contextmanager
 from datetime import timedelta
 import time
 from .state_fields import clock
@@ -631,6 +632,40 @@ def _collect_optional_temperature(backend, *, issue, known_at):
             del backend._temperature_grid
 
 
+@contextmanager
+def _observe_thermal_capture_io(backend):
+    """Observe this issue-local collector without changing its pinned transports."""
+    budget = backend.budget
+    original_open = backend.transport.opener
+    original_connect = backend._connect
+    has_connect_override = '_connect' in vars(backend)
+    counts = dict(openhab_request_attempts=0, database_connection_attempts=0)
+
+    def opener(request, *, timeout):
+        counts['openhab_request_attempts'] += 1
+        return original_open(request, timeout=timeout)
+
+    def connect(dsn):
+        before = budget.requests
+        try:
+            return original_connect(dsn)
+        finally:
+            # The original connector charges one budget slot immediately
+            # before calling psycopg2. A refused admission charges none.
+            counts['database_connection_attempts'] += budget.requests - before
+
+    backend.transport.opener = opener
+    backend._connect = connect
+    try:
+        yield counts
+    finally:
+        backend.transport.opener = original_open
+        if has_connect_override:
+            backend._connect = original_connect
+        else:
+            del backend._connect
+
+
 def collect_common_thermal(*,native_backend,issue,known_at,remaining,guard,reuse_temperature_reads=False,allow_missing_current=False):
     """Earlier raw history phase, completed within its original ten-second lease."""
     from .thermal_inputs import SharedThermalCollection
@@ -850,14 +885,11 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
                 left=(history_target-clock_now()).total_seconds()
                 if left>0:time.sleep(min(.1,left))
             phase=time.monotonic();cutoff=clock_now()
-            retained=collect_common_thermal(native_backend=backend,issue=issue,known_at=cutoff,
-                remaining=lambda:10-(time.monotonic()-phase),guard=early,reuse_temperature_reads=True,allow_missing_current=True)
+            with _observe_thermal_capture_io(backend) as thermal_capture_io:
+                retained=collect_common_thermal(native_backend=backend,issue=issue,known_at=cutoff,
+                    remaining=lambda:10-(time.monotonic()-phase),guard=early,reuse_temperature_reads=True,allow_missing_current=True)
             early()
             early_seconds=time.monotonic()-phase
-            # Count only the native thermal collector's transport attempts. Later
-            # physical capture and publication have separate I/O owners.
-            thermal_capture_io=dict(openhab_request_attempts=backend.transport.openhab_request_attempts,
-                database_connection_attempts=backend.database_connection_attempts)
         inputs=retained.inputs(guard=check);conditioning=None
         thermal_available=geometry is not None and 'missing_temperature_role' not in inputs
         # A selected common weather owner supplies thermal's numerical forcing

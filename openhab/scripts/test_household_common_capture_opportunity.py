@@ -21,10 +21,15 @@ def case(tmp_path,monkeypatch,request):
     issue=datetime(2026,11,3,3,30,15,tzinfo=timezone.utc);now=[issue-timedelta(seconds=49)];events=[]
     early=tmp_path/'early';early.mkdir()
     adapter,backend,requests,query=backend_fixture(early,monkeypatch,at=issue-timedelta(seconds=25),missing_role=missing)
+    backend.transport=SimpleNamespace(opener=lambda *a,**kw:pytest.fail('fixture collector called OpenHAB'))
+    def connect(dsn):
+        backend.budget.next_request=None
+        backend.budget.begin()
+    backend._connect=connect
     def collect(**kw):
         assert kw==dict(issue=issue,known_at=now[0]);backend.calls+=1;backend.budget.remaining()
-        backend.transport=SimpleNamespace(openhab_request_attempts=0)
-        backend.database_connection_attempts=2
+        backend._connect('temperature')
+        backend._connect('action journal')
         result=dict(native_source_paths={role:str(query) for role in ('air','mass','outdoor')},
             forecast={'origin':issue.isoformat()})
         if missing is None:
@@ -128,6 +133,41 @@ def test_capture_phase_detaches_original_budget_and_retains_only_inputs(case):
     assert result['thermal_capture_io']=={'openhab_request_attempts':0,'database_connection_attempts':2}
     assert case.events==['owners','lock','unlock','physical','handoff','lease','capture','adopt','checkpoint','unlease']
     assert case.backend.calls==1 and not (case.args['store']/'current.json').exists()
+
+
+def test_io_observation_counts_transport_failures_and_restores_bindings(monkeypatch):
+    import psycopg2
+    from household.source_handoff_worker import _observe_thermal_capture_io
+    from thermal_model.capture_readers import ReadBudget
+    from thermal_model.installed_shade_live_inputs import LiveBackend,TelemetryTransport
+
+    def refused_open(*args, **kwargs):
+        raise OSError('OpenHAB unavailable')
+    def refused_connection(dsn):
+        raise psycopg2.OperationalError('Database unavailable')
+    def refused_preflight():
+        raise ValueError('Source expired')
+
+    monotonic=[0]
+    def sleep(delay):
+        monotonic[0]+=delay
+    backend=object.__new__(LiveBackend)
+    backend.budget=ReadBudget(30,max_requests=3,clock=lambda:monotonic[0],sleeper=sleep)
+    backend.transport=TelemetryTransport(base='http://127.0.0.1:8080/rest',
+        token_reader=lambda:'fixture',budget=backend.budget,opener=refused_open)
+    monkeypatch.setattr(psycopg2,'connect',refused_connection)
+    with _observe_thermal_capture_io(backend) as counts:
+        with pytest.raises(ValueError,match='Source expired'):
+            backend.transport._request('/fixture',preflight=refused_preflight)
+        with pytest.raises(OSError,match='OpenHAB unavailable'):
+            backend.transport._request('/fixture')
+        with pytest.raises(ValueError,match='source unavailable'):
+            backend._connect('fixture')
+        with pytest.raises(ValueError,match='request count exceeded'):
+            backend._connect('fixture')
+    assert counts=={'openhab_request_attempts':1,'database_connection_attempts':1}
+    assert backend.transport.opener is refused_open
+    assert '_connect' not in vars(backend)
 
 
 @pytest.mark.parametrize('offset',[-53,-45])
