@@ -396,7 +396,19 @@ def _inactive_capped(state):
         raise ValueError('effective original limits differ')
 
 
-def _qualify(stage,*,deployment_sha256=None,interpreter=None,source_handoff=False):
+def _qualify(stage,*,deployment_sha256=None,interpreter=None,source_handoff=False,
+             qualification_deadline=None):
+    from time import monotonic
+
+    def time_left(limit):
+        if qualification_deadline is None:
+            return limit
+        remaining = qualification_deadline - monotonic()
+        if remaining <= 0:
+            raise TimeoutError('qualified source handoff opportunity elapsed')
+        return min(limit, remaining)
+
+    time_left(55)
     if deployment_sha256 is None:verify_stage(stage)
     else:verify_stage(stage,expected_deployment_sha256=deployment_sha256)
     command=['systemd-run','--user','--scope','-p','CPUQuota=20%','-p','MemoryMax=256M','-p','MemorySwapMax=0',
@@ -418,13 +430,12 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None,source_handoff=Fals
         # Older sealed verifiers do not accept the family-custody argument.
         if b"parser.add_argument('--qualified-family-sha256')" in _bytes(entry):
             from household_native_family import verify as verify_family
-            import time
             family_dir = stage.parent / 'family'
             family_file = family_dir / 'family.json'
             family_bytes = _bytes(family_file, private=True)
-            deadline = time.monotonic() + 30
+            deadline = monotonic() + time_left(30)
             def guard_family():
-                if time.monotonic() >= deadline:
+                if monotonic() >= deadline:
                     raise TimeoutError('staged family qualification elapsed')
             family = verify_family(family_dir, guard=guard_family)
             if (family != json.loads(family_bytes) or family['stage'] != str(stage)
@@ -442,7 +453,7 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None,source_handoff=Fals
         PYTHONDONTWRITEBYTECODE="1",OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",MKL_NUM_THREADS="1",
         PYTHONPATH=str(stage/"sources/openhab/scripts")+":/home/sat/Solar_PV/analytics/src"))
     try:
-        raw=subprocess.check_output(command,timeout=55,**options)
+        raw=subprocess.check_output(command,timeout=time_left(55),**options)
     except subprocess.CalledProcessError as error:
         if error.returncode!=75:raise
         from household_job_budget import AdmissionDeferred
@@ -457,6 +468,7 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None,source_handoff=Fals
     if (set(result)!={'status','deployment_sha256','automatic_actuation'} or result['status']!='runtime_verified' or
         result['deployment_sha256']!=expected or result['automatic_actuation'] is not False):
         raise ValueError('exact capped runtime qualification required')
+    time_left(55)
 
 
 def _run_cold_source_handoff(stage, *, deployment_sha256, qualified_family_sha256):

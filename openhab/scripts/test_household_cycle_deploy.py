@@ -233,6 +233,31 @@ def test_runtime_probe_is_capped_and_bound_to_exact_package(valid,tmp_path,monke
     assert len(calls)==1
 
 
+def test_runtime_probe_spends_only_the_remaining_protected_qualification_time(tmp_path, monkeypatch):
+    import time
+
+    args, _ = active_fixture(tmp_path)
+    api().stage_deployment(**args)
+    identity = sha256((args['stage'] / 'deployment.json').read_bytes()).hexdigest()
+    current = 100
+    timeouts = []
+
+    def execute(command, *, timeout):
+        nonlocal current
+        timeouts.append(timeout)
+        current += 6
+        return encode({'status': 'runtime_verified', 'deployment_sha256': identity, 'automatic_actuation': False})
+
+    monkeypatch.setattr(time, 'monotonic', lambda: current)
+    monkeypatch.setattr(subprocess, 'check_output', execute)
+    with pytest.raises(TimeoutError, match='qualified source handoff opportunity elapsed'):
+        api()._qualify(args['stage'], qualification_deadline=105)
+    assert timeouts == [5]
+    with pytest.raises(TimeoutError, match='qualified source handoff opportunity elapsed'):
+        api()._qualify(args['stage'], qualification_deadline=105)
+    assert timeouts == [5]
+
+
 def test_source_edit_after_cleanliness_check_cannot_masquerade_as_commit(tmp_path,monkeypatch):
     args,files=active_fixture(tmp_path);original=api()._git
     changed=args['repo_root']/'openhab/scripts/household_cycle.py'
