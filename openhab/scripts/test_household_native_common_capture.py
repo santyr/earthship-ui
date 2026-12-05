@@ -4,6 +4,7 @@ import json
 import pytest
 from test_household_cycle_deploy import write,encode
 from test_household_native_family import shared_fixture
+from household.state_storage import MAX_ARCHIVE_BYTES
 from household_native_common_capture import read_config,SCHEMA,CLOCK
 
 
@@ -14,12 +15,12 @@ def capture_configuration(tmp_path):
     path=tmp_path/'capture.json';write(path,encode(value));return path,sha256(path.read_bytes()).hexdigest(),value
 
 
-@pytest.mark.parametrize('maximum',[2*1024**3,4*1024**3,8*1024**3,48*1024**3,80*1024**3])
+@pytest.mark.parametrize('maximum',[2*1024**3,4*1024**3,8*1024**3,48*1024**3,80*1024**3,MAX_ARCHIVE_BYTES])
 def test_closed_configuration_rejects_mutation_and_unbounded_storage(tmp_path,maximum):
     path,pin,value=capture_configuration(tmp_path)
     value['maximum_store_bytes']=maximum;write(path,encode(value));pin=sha256(path.read_bytes()).hexdigest()
     assert read_config(path,pin)[0]==value
-    value['maximum_store_bytes']=80*1024**3+1;write(path,encode(value))
+    value['maximum_store_bytes']=MAX_ARCHIVE_BYTES+1;write(path,encode(value))
     with pytest.raises(ValueError):read_config(path,sha256(path.read_bytes()).hexdigest())
     with pytest.raises(ValueError):read_config(path,pin)
 
@@ -135,13 +136,15 @@ def test_bound_forecast_qualification_rejects_changed_family(tmp_path,change):
 
 
 @pytest.mark.parametrize('change', [None,'before','during'])
-def test_parent_passes_only_verified_family_and_checks_for_replacement(tmp_path,monkeypatch,change):
+@pytest.mark.parametrize('source_handoff', [False, True])
+def test_parent_passes_only_verified_family_and_checks_for_replacement(tmp_path,monkeypatch,change,source_handoff):
     from hashlib import sha256
     import household_cycle_deploy as deploy
     import household_native_family as family
     stage=tmp_path/'final'
     source=stage/'sources/openhab/scripts/household_cycle_deploy.py'
     write(source,b"parser.add_argument('--qualified-family-sha256')",0o644)
+    write(source.with_name('household_job_run.py'),b"parser.add_argument('--cold-handoff')",0o644)
     write(stage/'deployment.json',b'{}')
     deployment=sha256(b'{}').hexdigest()
     interpreter=dict(path='/test/interpreter')
@@ -154,6 +157,7 @@ def test_parent_passes_only_verified_family_and_checks_for_replacement(tmp_path,
         return body
     def child(command,**options):
         assert command[-4:]==['--qualified-family-sha256',sha256(raw).hexdigest(),'--deployment-sha256',deployment]
+        assert ('--cold-handoff' in command[:command.index('--')]) is source_handoff
         calls.append('started')
         if change=='during':write(path,raw+b' ')
         return encode(dict(status='runtime_verified',deployment_sha256=deployment,automatic_actuation=False))
@@ -163,9 +167,9 @@ def test_parent_passes_only_verified_family_and_checks_for_replacement(tmp_path,
     monkeypatch.setattr(deploy.subprocess,'check_output',child)
     if change:
         with pytest.raises(ValueError,match='staged forecast family changed'):
-            deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter)
+            deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter,source_handoff=source_handoff)
     else:
-        deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter)
+        deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter,source_handoff=source_handoff)
     assert calls==([] if change=='before' else ['started'])
 
 

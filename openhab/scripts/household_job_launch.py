@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -92,7 +93,25 @@ class ScopedProcess:
     def cancel(self):self.permission.close()
 
 
-def start_scope(command, *, unit, memory_bytes, production, tasks, seconds, collection=False):
+def _verify_cold_handoff_command(command, *, collection, production, memory_bytes, tasks, seconds):
+    scripts = Path(__file__).resolve().parent
+    stage = scripts.parents[2]
+    if (not collection or not production or memory_bytes != 256 * 1024**2
+            or tasks != 24 or not 0 < seconds <= 45
+            or scripts.parts[-3:] != ('sources', 'openhab', 'scripts')
+            or len(command) != 10
+            or list(command[1:7]) != ['-B', str(scripts/'household_cycle_deploy.py'),
+                                      '--stage', str(stage), '--verify-runtime', '--qualified-family-sha256']
+            or command[8] != '--deployment-sha256'
+            or any(re.fullmatch('[a-f0-9]{64}', pin) is None for pin in (command[7], command[9]))):
+        raise ValueError('bounded pinned cold handoff verification required')
+
+
+def start_scope(command, *, unit, memory_bytes, production, tasks, seconds,
+                collection=False, cold_handoff=False):
+    if cold_handoff:
+        _verify_cold_handoff_command(command, collection=collection, production=production,
+                                     memory_bytes=memory_bytes, tasks=tasks, seconds=seconds)
     environment = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
     permission = StartupPermission(Path('/run/user')/str(os.getuid()))
     shim = [sys.executable, str(Path(__file__).with_name('household_job_start.py')),
@@ -102,7 +121,7 @@ def start_scope(command, *, unit, memory_bytes, production, tasks, seconds, coll
         '-p', 'MemoryMax='+str(memory_bytes), '-p', 'MemorySwapMax=0',
         '-p', 'CPUWeight='+('100' if production else '25'), '-p', 'TasksMax='+str(tasks),
         '-p', 'RuntimeMaxSec='+str(seconds), '-p', 'IOWeight='+('100' if production and not collection else '10'),
-        *(['-p','CPUQuota=20%'] if collection else []),
+        *(['-p', 'CPUQuota=30%' if cold_handoff else 'CPUQuota=20%'] if collection else []),
         'nice', '-n', '15', 'ionice', '-c', '3', *shim]
     try:
         return ScopedProcess(subprocess.Popen(argv, env=environment), permission)

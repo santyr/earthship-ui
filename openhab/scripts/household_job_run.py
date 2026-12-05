@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run local development/ML work within the shared kernel resource budget."""
 import argparse
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -62,6 +63,8 @@ def main():
     parser.add_argument('--child-minimum-mib',type=int,default=0,help='leave conservative headroom for a later child request; not a lease')
     parser.add_argument('--production',action='store_true')
     parser.add_argument('--collection',action='store_true',help='strict compatible acquisition leaf profile')
+    parser.add_argument('--cold-handoff', action='store_true',
+                        help='use 30% CPU only for pinned source-handoff runtime verification')
     parser.add_argument('--tasks',type=int,default=96)
     parser.add_argument('--seconds',type=int,default=600)
     parser.add_argument('--admission-wait-seconds',type=int,default=0,
@@ -73,7 +76,8 @@ def main():
     def interrupted(signum,frame):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,interrupted)
     try:
-        if not 0 <= args.admission_wait_seconds <= 120 or (args.collection and args.admission_wait_seconds):
+        if (not 0 <= args.admission_wait_seconds <= 120 or (args.collection and args.admission_wait_seconds)
+                or (args.cold_handoff and not args.collection)):
             raise ValueError('bounded non-collection admission wait required')
         relative=subprocess.check_output(['systemctl','--user','show',POOL_NAME,
             '--value','-p','ControlGroup'],text=True,timeout=5).strip()
@@ -82,6 +86,8 @@ def main():
             raise ValueError('active owned work slice required')
         runner = launch_job if not args.admission_wait_seconds else launch_with_admission_wait
         wait = {} if not args.admission_wait_seconds else {'wait_seconds':args.admission_wait_seconds}
+        if args.cold_handoff:
+            wait['spawn'] = partial(start_scope, cold_handoff=True)
         return runner(command,**wait,pool_path=Path('/sys/fs/cgroup')/relative.lstrip('/'),
             lock_path=Path('/run/user')/str(os.getuid())/'earthship-job-admission.lock',
             minimum_bytes=args.minimum_mib*MiB,preferred_bytes=args.preferred_mib*MiB,

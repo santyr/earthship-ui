@@ -396,7 +396,7 @@ def _inactive_capped(state):
         raise ValueError('effective original limits differ')
 
 
-def _qualify(stage,*,deployment_sha256=None,interpreter=None):
+def _qualify(stage,*,deployment_sha256=None,interpreter=None,source_handoff=False):
     if deployment_sha256 is None:verify_stage(stage)
     else:verify_stage(stage,expected_deployment_sha256=deployment_sha256)
     command=['systemd-run','--user','--scope','-p','CPUQuota=20%','-p','MemoryMax=256M','-p','MemorySwapMax=0',
@@ -433,6 +433,9 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None):
                     or _bytes(family_file, private=True) != family_bytes):
                 raise ValueError('staged forecast family changed before runtime qualification')
             command += ['--qualified-family-sha256', sha256(family_bytes).hexdigest()]
+            launcher = entry.with_name('household_job_run.py')
+            if source_handoff and b'--cold-handoff' in _bytes(launcher):
+                command.insert(command.index('--'), '--cold-handoff')
     if deployment_sha256 is not None:command+=['--deployment-sha256',deployment_sha256]
     options={} if interpreter is None else dict(env=dict(os.environ,
         PYTHONDONTWRITEBYTECODE="1",OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",MKL_NUM_THREADS="1",

@@ -280,3 +280,34 @@ def test_collection_scope_keeps_strict_cpu_memory_tasks_and_io(monkeypatch):
     argv=calls[0]
     for setting in ('CPUQuota=20%','MemoryMax=268435456','MemorySwapMax=0','TasksMax=24','IOWeight=10'):
         assert setting in argv
+
+
+def test_cold_source_handoff_scope_only_raises_cpu_for_pinned_runtime(monkeypatch, tmp_path):
+    import pytest
+    import household_job_launch as launch
+
+    stage = tmp_path/'final'
+    scripts = stage/'sources/openhab/scripts'
+    monkeypatch.setattr(launch, '__file__', str(scripts/'household_job_launch.py'))
+    calls = []
+
+    class Permit:
+        path = Path('/fixture/permission')
+        def __init__(self, *_args):
+            pass
+
+    monkeypatch.setattr(launch, 'StartupPermission', Permit)
+    monkeypatch.setattr(launch.subprocess, 'Popen', lambda argv, **_kw: calls.append(argv))
+    command = ['/usr/bin/python3', '-B', str(scripts/'household_cycle_deploy.py'),
+               '--stage', str(stage), '--verify-runtime', '--qualified-family-sha256',
+               'a'*64, '--deployment-sha256', 'b'*64]
+    args = dict(unit='earthship-job-test.scope', memory_bytes=256*MiB, production=True,
+                tasks=24, seconds=45, collection=True, cold_handoff=True)
+    launch.start_scope(command, **args)
+    for setting in ('CPUQuota=30%', 'MemoryMax=268435456', 'MemorySwapMax=0', 'TasksMax=24',
+                    'RuntimeMaxSec=45', 'IOWeight=10'):
+        assert setting in calls[0]
+    command[5] = '--apply'
+    with pytest.raises(ValueError, match='pinned cold handoff'):
+        launch.start_scope(command, **args)
+    assert len(calls) == 1
