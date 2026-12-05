@@ -22,6 +22,7 @@ def runtime_manifest():
         'openhab/scripts/household/forecast_compute.py','openhab/scripts/household/forecast_graph.py',
         'openhab/scripts/household/source_handoff.py','openhab/scripts/household/source_handoff_worker.py',
         'openhab/scripts/household/action_history.py','openhab/scripts/household/state_history.py',
+        'openhab/scripts/household/night_load_action_history.py',
         'openhab/scripts/household/state_history_catalog.py','openhab/scripts/household/state_contracts.py',
         'openhab/scripts/household/state_history_membership_pack.py',
         'openhab/scripts/household/state_history_membership_rollover.py',
