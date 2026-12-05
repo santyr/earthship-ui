@@ -11,7 +11,7 @@ import shutil
 from .codec import canonical, loads
 from .state_history import (
     HISTORY_DISK_RESERVE_BYTES, MAX_HISTORY_PROFILE_OBJECTS, HistoryStore, _digest, _ledger_lock,
-    _sync_directory, append_segmented_facts, read_segmented_as_known,
+    _sync_directory, append_segmented_action_event, append_segmented_facts, read_segmented_as_known,
 )
 from .state_storage import entries, iter_entries, read_private_file, require_private_directory
 
@@ -427,6 +427,18 @@ class CatalogHistoryWriter:
                                      max_segments=self._max_segments, guard=self._check)
         self._retained_verified = True
         return ids
+
+    def append_action_event(self, event, *, guard):
+        self._append_guard = guard
+        self._retained_verified = False
+        active = self._store()
+        retained = self._selection['retained']
+        if not retained:
+            return active.append_action_event(event, guard=self._check)
+        identifier = append_segmented_action_event(event, active=active, retained=retained,
+                                                   max_segments=self._max_segments, guard=self._check)
+        self._retained_verified = True
+        return identifier
 
     def _verify_retained(self):
         with ExitStack() as leases:
