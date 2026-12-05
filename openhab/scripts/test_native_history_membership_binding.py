@@ -136,6 +136,23 @@ def test_native_handoff_requires_loose_membership_before_retiring_or_rotating_pa
     assert handoff._require_history_custody(rollback_config,rotated,dict(state,history=current),guard=options['guard'])
     assert handoff._require_history_custody(rotated,rollback_config,dict(state,history=current),guard=options['guard'])
     return_pack.verify(guard=options['guard'])
+
+    import household_native_source_upgrade as upgrade
+    from test_native_source_upgrade import original as original_model
+
+    model = dict(original_model(),code_revision=REVISION)
+    capture = dict(history_catalog=dict(path=str(root)), profile_path=str(tmp_path/'profile'))
+    current_settings = dict(capture, history_membership_archive=rollback_config['membership_archive'])
+    selected_settings = dict(capture, history_membership_archive=rotated['membership_archive'])
+    monkeypatch.setattr(upgrade,'_capture_settings',lambda settings: settings)
+    options_for_source = dict(previous_capture=current_settings,selected_capture=selected_settings,guard=options['guard'])
+    upgrade.verify_membership_reselection(model,model,b'config',b'config',**options_for_source)
+    with pytest.raises(ValueError,match='preserve exact forecast configuration'):
+        upgrade.verify_membership_reselection(model,model,b'config',b'changed',**options_for_source)
+    with pytest.raises(ValueError,match='change only the archive binding'):
+        upgrade.verify_membership_reselection(model,model,b'config',b'config',
+            **dict(options_for_source,selected_capture=dict(selected_settings,profile_path='other')))
+
     with pytest.raises(ValueError,match='exact successor'):
         handoff._require_history_custody(rollback_config,arbitrary,state,guard=options['guard'])
     with pytest.raises(ValueError,match='selected rotated membership archive'):
