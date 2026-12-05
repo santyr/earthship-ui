@@ -10,6 +10,8 @@ from .state_storage import recover_pending_links, entries, iter_entries, require
 from household_observation import _directory, _private_file
 
 MAX_FACT=32768
+MAX_ACTION_ORIGINAL = 8192
+THERMAL_REPORT_MAPPING = 'thermal_journal_report/v1'
 DEFAULT_HISTORY_BYTES = 16 * 1024**2
 MAX_HISTORY_PROFILE_BYTES = 32 * 1024**2
 MAX_HISTORY_PROFILE_OBJECTS = 32768
@@ -143,6 +145,7 @@ class HistoryStore:
         if not read_only:self.directory.mkdir(mode=0o700,parents=True,exist_ok=True)
         _directory(self.directory)
         self.originals=self.directory/'originals'
+        self.action_sources=self.directory/'action-originals'
         if not read_only:self.originals.mkdir(mode=0o700,exist_ok=True)
         _directory(self.originals)
         self.capacity_raw, capacity = _history_capacity(self.directory)
@@ -247,7 +250,16 @@ class HistoryStore:
         if not _digest(identifier):raise ValueError('history original identifier required')
         raw=_private_file(self.originals/(identifier+'.json'),MAX_FACT)[0];v,actual,key,kind=_validated(loads(raw))
         if actual!=identifier or canonical(v)!=raw:raise ValueError('retained original history bytes differ')
+        if kind == 'action' and _has_thermal_source(v):
+            self._read_action_source(v)
         return v,key,kind
+
+    def _read_action_source(self, event):
+        _directory(self.action_sources)
+        path = self.action_sources / (event['source_ref'] + '.json')
+        raw = _private_file(path, MAX_ACTION_ORIGINAL)[0]
+        _validate_action_source(event, raw)
+        return raw
     def _connect(self):
         require_private_file(self.index, self.max_index_bytes)
         db=(sqlite3.connect(self.index.absolute().as_uri()+'?mode=ro',uri=True,timeout=1)
@@ -299,7 +311,7 @@ class HistoryStore:
             raise
         finally:db.close()
     def _retain_original(self, path, encoded):
-        temporary = self.originals / ('.pending-' + secrets.token_hex(16))
+        temporary = path.parent / ('.pending-' + secrets.token_hex(16))
         try:
             fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
             with os.fdopen(fd, 'wb') as stream:
@@ -309,11 +321,7 @@ class HistoryStore:
             os.link(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
-        fd = os.open(self.originals, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+        _sync_directory(path.parent)
 
     def _original_usage(self, *, reserve=0, guard=lambda: None):
         count = used = 0
@@ -322,9 +330,15 @@ class HistoryStore:
                 guard()
             count += 1
             used += path.stat().st_size
+        if self.action_sources.exists():
+            _directory(self.action_sources)
+            for number, path in enumerate(iter_entries(self.action_sources, maximum=self.max_objects)):
+                if number % 256 == 0:
+                    guard()
+                used += path.lstat().st_size
         return count, used
 
-    def _append_many(self, records, guard, *, inherited_ids=None, inherited_sources=None):
+    def _append_many(self, records, guard, *, inherited_ids=None, inherited_sources=None, action_source=None):
         _directory(self.originals)
         identifiers = []
         usage = None
@@ -356,6 +370,10 @@ class HistoryStore:
                 # Publish the disposable index only after the original links exist.
                 db.execute('BEGIN IMMEDIATE')
                 recover_pending_links(self.originals, maximum=MAX_FACT, maximum_entries=self.max_objects)
+                if self.action_sources.exists():
+                    _directory(self.action_sources)
+                    recover_pending_links(self.action_sources, maximum=MAX_ACTION_ORIGINAL,
+                                          maximum_entries=self.max_objects)
                 self._verify_index(db)
                 for value, identifier, key, kind in records:
                     guard()
@@ -376,6 +394,9 @@ class HistoryStore:
                                 or original['mapping_epoch'] != value['mapping_epoch']
                                 or clock(value['available_at']) < clock(original['available_at'])):
                             raise ValueError('action correction must preserve entity, owner, mapping epoch and knowledge order')
+                        if (action_source is not None
+                                and loads(action_source)['record']['supersedes'] != original['source_sequence']):
+                            raise ValueError('action original correction source differs')
                     source_key = _source_key(value, kind)
                     if source_key is not None:
                         prior = db.execute('SELECT event_id FROM source_keys WHERE source_key=?', (source_key,)).fetchone()
@@ -411,6 +432,8 @@ class HistoryStore:
                     elif path.exists():
                         if _private_file(path, MAX_FACT)[0] != encoded:
                             raise ValueError('immutable history differs')
+                        if action_source is not None:
+                            self._read_action_source(value)
                     else:
                         if usage is None:
                             usage = self._original_usage(reserve=1, guard=guard)
@@ -432,6 +455,24 @@ class HistoryStore:
                     updated = True
                 if updated:
                     binding = self._index_state(db)
+                if pending and action_source is not None:
+                    event = records[0][0]
+                    path = self.action_sources / (event['source_ref'] + '.json')
+                    if path.exists():
+                        self._read_action_source(event)
+                    else:
+                        if usage[1] + len(action_source) > self.max_bytes:
+                            raise ValueError('history budget exhausted; retain originals')
+                        if shutil.disk_usage(self.directory).free < (
+                                pending_bytes + len(action_source) + HISTORY_DISK_RESERVE_BYTES):
+                            raise ValueError('history disk reserve exhausted')
+                        guard()
+                        self.action_sources.mkdir(mode=0o700, exist_ok=True)
+                        _directory(self.action_sources)
+                        entries(self.action_sources, reserve=1, maximum=self.max_objects)
+                        _sync_directory(self.directory)
+                        self._retain_original(path, action_source)
+                        self._read_action_source(event)
                 if pending and shutil.disk_usage(self.directory).free < pending_bytes + HISTORY_DISK_RESERVE_BYTES:
                     raise ValueError('history disk reserve exhausted')
                 for identifier, (_, _, _, encoded) in pending.items():
@@ -452,11 +493,29 @@ class HistoryStore:
     def append_fact(self, fact, *, guard=lambda: None):
         return self.append_facts([fact], guard=guard)[0]
 
-    def append_action_event(self, event, *, guard=lambda: None):
-        value, identifier, key, kind = _validated(event)
-        if kind != 'action':
-            raise ValueError('action entry point required')
-        return self._append_many([(value, identifier, key, kind)], guard)[0]
+    def append_action_event(self, event, *, guard=lambda: None, source_original=None):
+        record, raw = _action_record(event, source_original)
+        return self._append_many([record], guard, action_source=raw)[0]
+
+    def action_original_references(self, *, expected_history, guard):
+        """Reopen action originals under the same ledger as their history records."""
+        with self._lock(exclusive=False), self._connection() as db:
+            db.execute('BEGIN')
+            if self._references(db) != expected_history:
+                raise ValueError('history changed during action original inventory')
+            refs = []
+            for number, (identifier,) in enumerate(db.execute(
+                    "SELECT id FROM facts WHERE kind='action' ORDER BY id LIMIT ?", (self.max_objects + 1,))):
+                guard()
+                if number >= self.max_objects:
+                    raise ValueError('bounded history action originals required')
+                event, _, kind = self._read_original(identifier)
+                if kind != 'action':
+                    raise ValueError('history index action type differs from original')
+                if _has_thermal_source(event):
+                    refs.append(dict(ledger=str(self.directory), event_id=identifier,
+                                     source_ref=event['source_ref']))
+            return refs
 
     def read_as_known(self,*,keys,as_of,known_at,policy=None,expected_history=None,
                       member_ids=None,guard=lambda:None):
@@ -703,7 +762,37 @@ def _fact_records(facts):
     return records
 
 
-def _append_segmented(records, *, active, retained, max_segments, guard):
+def _has_thermal_source(event):
+    return event['mapping_epoch'] == THERMAL_REPORT_MAPPING or event['owner_id'] == 'thermal_journal'
+
+
+def _validate_action_source(event, raw):
+    from .action_history import _thermal_journal_event
+    try:
+        if not 0 < len(raw) <= MAX_ACTION_ORIGINAL or sha256(raw).hexdigest() != event['source_ref']:
+            raise ValueError('source bounds or digest differ')
+        source = loads(raw)
+        if canonical(source) != raw or _thermal_journal_event(source, event['supersedes_event_id']) != event:
+            raise ValueError('source replay differs')
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError('retained thermal action original differs') from error
+
+
+def _action_record(event, source_original):
+    record = _validated(event)
+    value, _, _, kind = record
+    if kind != 'action':
+        raise ValueError('action entry point required')
+    if _has_thermal_source(value):
+        raw = canonical(source_original)
+        _validate_action_source(value, raw)
+        return record, raw
+    if source_original is not None:
+        raise ValueError('unsupported private action original')
+    return record, None
+
+
+def _append_segmented(records, *, active, retained, max_segments, guard, action_source=None):
     event_ids = set()
     source_keys = set()
     for value, identifier, _, kind in records:
@@ -729,7 +818,8 @@ def _append_segmented(records, *, active, retained, max_segments, guard):
                 raise ValueError('history segment differs from its bound references')
             _collect_segment_originals(reader, db, sorted(event_ids), sorted(source_keys), by_id, by_source, guard)
         guard()
-        return active._append_many(records, guard, inherited_ids=by_id, inherited_sources=by_source)
+        return active._append_many(records, guard, inherited_ids=by_id, inherited_sources=by_source,
+                                   action_source=action_source)
 
 
 def append_segmented_facts(facts, *, active, retained, max_segments, guard):
@@ -739,12 +829,10 @@ def append_segmented_facts(facts, *, active, retained, max_segments, guard):
                              guard=guard) if records else []
 
 
-def append_segmented_action_event(event, *, active, retained, max_segments, guard):
-    value, identifier, key, kind = _validated(event)
-    if kind != 'action':
-        raise ValueError('action entry point required')
-    return _append_segmented([(value, identifier, key, kind)], active=active, retained=retained,
-                             max_segments=max_segments, guard=guard)[0]
+def append_segmented_action_event(event, *, active, retained, max_segments, guard, source_original=None):
+    record, raw = _action_record(event, source_original)
+    return _append_segmented([record], active=active, retained=retained,
+                             max_segments=max_segments, guard=guard, action_source=raw)[0]
 
 
 def append_fact(fact,*,store,guard):return store.append_fact(fact,guard=guard)
