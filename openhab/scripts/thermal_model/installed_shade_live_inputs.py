@@ -46,6 +46,7 @@ class TelemetryTransport:
         if preflight is not None:preflight()
         from .replay_budget import remaining_budget,check_shared_budget
         timeout=remaining_budget(min(timeout,self.budget.remaining()))
+        self.budget.openhab_request_attempts+=1
         with self.opener(request,timeout=timeout) as response:
             if hasattr(response,'geturl') and response.geturl()!=url:raise ValueError('telemetry redirect refused')
             raw=response.read(MAX_RESPONSE_BYTES+1);self.total+=len(raw)
@@ -108,6 +109,7 @@ class LiveBackend:
     def _connect(self,dsn):
         import psycopg2
         self.budget.begin()
+        self.budget.database_connection_attempts+=1
         try:connection=psycopg2.connect(dsn)
         except psycopg2.Error:raise ValueError('bounded original database source unavailable') from None
         try:self.budget.remaining();return connection
