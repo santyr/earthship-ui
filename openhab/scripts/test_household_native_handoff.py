@@ -166,6 +166,26 @@ def test_handoff_rescans_new_binding_and_preserves_additive_retained_history(tmp
         assert handoff.verify(kwargs['output'],guard=lambda:None)['history_proof']['path']==str(kwargs['history_proof'])
 
 
+def test_handoff_accepts_and_rechecks_proofs_above_default_unit_file_limit(tmp_path,monkeypatch):
+    from hashlib import sha256
+    handoff,family,kwargs,*_=retirement_upgrade_fixture(tmp_path,monkeypatch)
+    path=kwargs['history_proof']
+    proof=path.read_bytes()
+    proof+=b' '*(handoff.deploy.MAX_BYTES-len(proof)+1)
+    path.write_bytes(proof)
+    handoff.prepare(family,**kwargs)
+    record,check=handoff.verify_installation(kwargs['output'],guard=lambda:None)
+    assert record['history_proof']==dict(path=str(path),sha256=sha256(proof).hexdigest())
+    check()
+    path.write_bytes(proof+b' ')
+    with pytest.raises(ValueError,match='history proof changed during installation'):
+        check()
+    with path.open('wb') as stream:
+        stream.truncate(handoff.MAX_HISTORY_PROOF_BYTES+1)
+    with pytest.raises(ValueError,match='bounded owned deployment original required'):
+        handoff.verify(kwargs['output'],guard=lambda:None)
+
+
 def test_handoff_uses_fresh_omission_result_instead_of_supplied_retired_list(tmp_path,monkeypatch):
     import household_native_history as history
     handoff,family,kwargs,proof,refs,binding,selected=retirement_upgrade_fixture(tmp_path,monkeypatch)
