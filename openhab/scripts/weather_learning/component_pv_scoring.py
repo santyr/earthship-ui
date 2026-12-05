@@ -13,6 +13,16 @@ ENVELOPE='earthship-confirmed-component-daily-forecast/v1'
 POPULATION='constituent_five_minute_power_of_published_daily_totals'
 RECEIPT_FIELDS={'schema','issued','view','provider','native_forecast','geometry_series_sha256s','geometry_positions','system_source','horizon_source','calibration_original','calibration_policy','component_windows','owner_profile_sha256','owner_runtime_manifest','automatic_actuation','receipt_sha256'}
 EMISSION_FIELDS={'schema','receipt_sha256','view_bytes_sha256','published_at','calibration_sha256','issued','score_days','source_population','score_basis','score_from_at','automatic_actuation','emission_sha256'}
+NATIVE_CALENDAR_SCHEMA = 'earthship-selected-native-calendar-input/v1'
+NATIVE_CALENDAR_FIELDS = {
+    'schema', 'source_id', 'requested_at', 'selection', 'cycle_sha256', 'config_path',
+    'config_sha256', 'artifact_sha256', 'runtime_sha256', 'producer_sources',
+    'packets', 'automatic_actuation',
+}
+CALENDAR_PACKET_FIELDS = {
+    'day', 'path', 'requested_at', 'available_at', 'prepared_at', 'geometry_sha256',
+    'geometry_bytes_sha256', 'original_file_sha256', 'preparation_sha256',
+}
 
 
 def _original(value,key,schema):
@@ -21,10 +31,39 @@ def _original(value,key,schema):
     digest(value[key]);return value
 
 
+def _validate_native_calendar(receipt, origin):
+    """Bind the original producer descriptor without opening historical source paths."""
+    calendar = receipt['native_calendar_source']
+    if not isinstance(calendar, dict) or set(calendar) != {'original', 'received_at'}:
+        raise ValueError('original calendar acquisition required')
+    source = _original(calendar['original'], 'source_id', NATIVE_CALENDAR_SCHEMA)
+    if set(source) != NATIVE_CALENDAR_FIELDS or source['automatic_actuation'] is not False:
+        raise ValueError('original read-only calendar source required')
+    requested = instant(source['requested_at'])
+    if not requested <= instant(calendar['received_at']) <= origin:
+        raise ValueError('original calendar acquisition clocks differ')
+
+    packets = source['packets']
+    days = receipt['view']['days']
+    pins = receipt['geometry_series_sha256s']
+    if (not isinstance(packets, list) or not isinstance(days, list) or not isinstance(pins, list)
+            or not 1 <= len(packets) == len(days) == len(pins) <= 10):
+        raise ValueError('bounded original calendar coverage required')
+    for packet, day, pin in zip(packets, days, pins):
+        if (not isinstance(packet, dict) or set(packet) != CALENDAR_PACKET_FIELDS
+                or not isinstance(day, dict) or packet['day'] != day.get('date')
+                or digest(packet['geometry_sha256']) != pin):
+            raise ValueError('original calendar packet does not match published geometry')
+        if not (instant(packet['requested_at']) <= instant(packet['available_at'])
+                <= instant(packet['prepared_at']) <= requested):
+            raise ValueError('original calendar packet clocks differ')
+
+
 def confirmed(receipt,emission,*,before):
     _original(receipt,'receipt_sha256','earthship-daily-pv-potential-receipt/v2')
     _original(emission,'emission_sha256','earthship-confirmed-component-daily-emission/v1')
-    if (set(receipt)!=RECEIPT_FIELDS or set(emission)!=EMISSION_FIELDS or receipt['issued'] is not False or
+    if (set(receipt) not in (RECEIPT_FIELDS, RECEIPT_FIELDS | {'native_calendar_source'}) or
+        set(emission)!=EMISSION_FIELDS or receipt['issued'] is not False or
         emission['issued'] is not True or receipt['automatic_actuation'] is not False or emission['automatic_actuation'] is not False or
         emission['receipt_sha256']!=receipt['receipt_sha256'] or emission['view_bytes_sha256']!=sha256(canonical(receipt['view'])).hexdigest() or
         emission['score_basis']!=POPULATION or emission['score_from_at']!=emission['published_at'] or
@@ -34,6 +73,8 @@ def confirmed(receipt,emission,*,before):
     if (view.get('schema')!='earthship-daily-pv-potential/v4' or view.get('automatic_actuation') is not False or
         view.get('physical_calibration_qualified') is not False or not origin<=published<=origin+timedelta(seconds=85) or published>before):
         raise ValueError('component forecast must be published before scored hour')
+    if 'native_calendar_source' in receipt:
+        _validate_native_calendar(receipt, origin)
     calibration=receipt['calibration_original'];_original(calibration,'calibration_sha256','earthship-production-component-pv-calibration/v1')
     model=calibration['model'];_original(model,'model_sha256','earthship-component-effective-gain/v1')
     policy=receipt['calibration_policy'];c=view['calibration']

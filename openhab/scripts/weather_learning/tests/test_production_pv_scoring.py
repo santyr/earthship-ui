@@ -17,6 +17,53 @@ def issued(daily):
 def rehash(body,key):
  body[key]=identity({k:v for k,v in body.items() if k!=key})
 
+def add_native_calendar(receipt):
+ stamp=receipt['view']['generatedAt']
+ packets=[
+  dict(day=day['date'],geometry_sha256=pin,path='/private/calendar.json',
+       geometry_bytes_sha256='a'*64,original_file_sha256='b'*64,preparation_sha256='c'*64,
+       requested_at=stamp,available_at=stamp,prepared_at=stamp)
+  for day,pin in zip(receipt['view']['days'],receipt['geometry_series_sha256s'],strict=True)
+ ]
+ source=dict(schema='earthship-selected-native-calendar-input/v1',requested_at=stamp,
+             selection=dict(stage='/private/release',deployment_sha256='d'*64),
+             cycle_sha256='e'*64,config_path='/private/config.json',config_sha256='f'*64,
+             artifact_sha256='1'*64,runtime_sha256='2'*64,producer_sources={'site_daylight.py':'3'*64},
+             packets=packets,automatic_actuation=False)
+ rehash(source,'source_id')
+ receipt['native_calendar_source']=dict(original=source,received_at=stamp)
+ return source
+
+
+@pytest.mark.parametrize('damage',[None,'source_id','publication_clock','packet_clock','geometry','packet_day','extra_field'])
+def test_legacy_archive_consumes_only_original_bound_native_calendar(daily,damage):
+ from weather_learning.component_pv_scoring import confirmed
+ envelope=issued(daily)
+ receipt,emission=envelope['receipt'],envelope['emission']
+ source=add_native_calendar(receipt)
+ if damage=='publication_clock':
+  receipt['native_calendar_source']['received_at']=(instant(receipt['view']['generatedAt'])+timedelta(seconds=1)).isoformat()
+ elif damage=='packet_clock':
+  source['packets'][0]['prepared_at']=(instant(source['requested_at'])+timedelta(seconds=1)).isoformat()
+ elif damage=='geometry':
+  source['packets'][0]['geometry_sha256']='0'*64
+ elif damage=='packet_day':
+  source['packets'][0]['day']='2000-01-01'
+ elif damage=='extra_field':
+  receipt['unrecognized']=False
+ rehash(source,'source_id')
+ if damage=='source_id':
+  source['source_id']='9'*64
+ rehash(receipt,'receipt_sha256')
+ emission['receipt_sha256']=receipt['receipt_sha256']
+ rehash(emission,'emission_sha256')
+ if damage is None:
+  assert confirmed(receipt,emission,before=instant(history.source()['start']))==envelope
+ else:
+  with pytest.raises(ValueError):
+   confirmed(receipt,emission,before=instant(history.source()['start']))
+
+
 def test_prepared_component_daily_is_never_selected_until_original_cache_is_confirmed(daily):
  from daily_pv_monitor import choose_forecast
  worker,args,_=daily;worker.run(**args)
