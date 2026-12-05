@@ -196,7 +196,7 @@ def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
                     # The score owner protects its forecast sources. A direct edge
                     # here would recursively pin every prior public outcome checkpoint.
                     external.append((row['owner']+'_outcome_state',row['state_id']))
-                    external.append((row['owner']+'_outcome_report',row['score_file_sha256']))
+                    external.append((row['owner']+'_outcome_reference',identity(row)))
         elif retained.get('schema') in ('earthship-forecast-opportunity/v1','earthship-forecast-opportunity/v2'):
             from .forecast_opportunity import validate,OBSERVATION_SCHEMA
             record=validate(retained);dep('weather-blobs',record['input_retention']['blob_sha256'])
@@ -468,10 +468,25 @@ def protected_plan(catalog,*,now,consumer_roots=None,shared_score_owner=None,sha
         confirmation_custody_pairs=sorted(pairs,key=lambda p:p['state_object_id']))
     retained=set(result['retained'])
     history_watermarks=set()
+    outcome_roles={'shared_energy_outcome_reference':shared_proof,
+                   'shared_thermal_outcome_reference':thermal_proof}
+    outcome_refs={role:set() for role in outcome_roles}
     for row in by_path.values():
-        if row['id'] in retained:
-            history_watermarks.update(ref['id'] for ref in row['external_references']
-                                      if ref['kind']=='history_checkpoint')
+        if row['id'] not in retained:continue
+        guard()
+        for ref in row['external_references']:
+            kind=ref['kind']
+            if kind=='history_checkpoint':history_watermarks.add(ref['id'])
+            elif kind in outcome_refs:outcome_refs[kind].add(ref['id'])
+    for role,refs in outcome_refs.items():
+        if not refs:continue
+        proof=outcome_roles[role]
+        if proof is None:raise ValueError('retained outcome references require their original score owner')
+        verified={record['outcome_reference_id'] for record in proof['files'].values()
+                  if 'outcome_reference_id' in record}
+        if not refs<=verified:raise ValueError('retained outcome reference lacks exact original score custody')
+    if any(outcome_refs.values()):
+        result['outcome_reference_custody_id']=identity({role:sorted(refs) for role,refs in outcome_refs.items()})
     if history_watermarks and history_catalog is None:
         raise ValueError('retained state history checkpoint requires its original catalog')
     if history_catalog is not None:

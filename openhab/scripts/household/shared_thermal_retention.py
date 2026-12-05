@@ -15,12 +15,13 @@ from .state_archive_catalog import signature,revalidate as revalidate_catalog,MA
 from .shared_thermal_schedule import _index,SUFFIX,INDEX_MAX,read_score
 from .shared_thermal_origin import read_shared_thermal_origin,POPULATION,HORIZONS
 from .shared_thermal_outcomes import MAX_BYTES,SCHEMA as SCORE_SCHEMA,_queries
-from openhab_runtime_io import SharedScoreLock
+from .state_archive_exclusion import inventory_owner_lock
+from .state_outcome_checkpoint import reference_from_score
 
 SCHEMA='earthship-shared-thermal-retention-roots/v1'
 
 
-def capture(config_path,*,catalog,now,guard=lambda:None):
+def capture(config_path,*,catalog,now,guard=lambda:None,owner_exclusion=None):
     config=Path(config_path);guard();config_signature=signature(config)
     raw=read_private_file(config,8192)[0];settings=loads(raw)
     if settings.get('schema')!='earthship-weathernext-thermal-live-config/v2':
@@ -30,7 +31,7 @@ def capture(config_path,*,catalog,now,guard=lambda:None):
     revalidate_catalog(catalog,guard=guard)
     by_path={r['path']:r for r in catalog['objects']};files={};queries={};total=0
     roots={'score':set(),'pending_outcome':set()};origins={}
-    with SharedScoreLock(lock_path) as lock:
+    with inventory_owner_lock(lock_path,exclusion=owner_exclusion,shared_store=shared) as lock:
         folder_signature=signature(folder);lock_signature=signature(lock_path)
         def read(path,maximum):
             nonlocal total
@@ -75,6 +76,7 @@ def capture(config_path,*,catalog,now,guard=lambda:None):
                 row.update(cohort_id=source['origin']['cohort_id'],issued_at=source['origin']['issued_at'],
                     horizons={str(h):dict(score_file_sha256=pin,retry_after=None)})
                 if read_score(folder,row,h)!=score:raise ValueError('retained thermal score binding differs')
+                files[entry.name]['outcome_reference_id']=identity(reference_from_score('shared_thermal',score,pin,horizon_hours=h))
                 refs=inputs['query_sources']
                 query_signatures={r['path']:signature(Path(r['path'])) for r in refs}
                 if _queries([r['path'] for r in refs],guard)!=refs:raise ValueError('retained thermal query bytes differ')

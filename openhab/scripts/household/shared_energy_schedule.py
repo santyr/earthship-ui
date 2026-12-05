@@ -76,13 +76,17 @@ def _candidate(shared_store,seen,now,guard,clock_now):
     return None if not candidates else min(candidates)[2]
 
 
-def read_score(store,row):
-    pin=row['score_file_sha256']
+def read_score_file(store,pin):
+    if not isinstance(pin,str) or not DIGEST.fullmatch(pin):raise ValueError('original shared score identity required')
     raw=read_private_file(store/(pin+SUFFIX),MAX_BYTES+65536)[0]
     if sha256(raw).hexdigest()!=pin:raise ValueError('retained shared outcome bytes differ')
     with gzip.GzipFile(fileobj=BytesIO(raw)) as stream:expanded=stream.read(MAX_BYTES+1)
     if len(expanded)>MAX_BYTES:raise ValueError('bounded expanded shared outcome required')
-    score=validate_shared_score(loads(expanded));origin=score['inputs']['forecast_origin']
+    return validate_shared_score(loads(expanded))
+
+
+def read_score(store,row):
+    score=read_score_file(store,row['score_file_sha256']);origin=score['inputs']['forecast_origin']
     if any(origin[k]!=row[k] for k in ('state_id','origin_id')) or origin['origin']['cohort_id']!=row['cohort_id'] or origin['origin']['issued_at']!=row['issued_at']:
         raise ValueError('same fixed shared index and outcome origin required')
     return score

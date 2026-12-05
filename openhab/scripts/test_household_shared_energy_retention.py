@@ -28,14 +28,37 @@ def test_pending_index_resolves_to_actual_custody_nodes_without_writes(energy_ca
 
 def test_old_unindexed_score_revision_keeps_its_original_archive(energy_case,monkeypatch,tmp_path):
     state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)
+    from household.state_outcome_checkpoint import encode_checkpoint, read_archived_owner_score, read_owner_reference
+    from test_household_state_outcome_checkpoint import write_blobs
+
     run(**args);index_path=store/'shared-index.json';index=json.loads(index_path.read_bytes())
+    row=next(iter(index['origins'].values()))
+    report=read_owner_reference(energy_case.c.store,store,'shared_energy',row,guard=lambda:None)
+    checkpoint,pages=encode_checkpoint([report],captured_at=obs['assessed_at'].isoformat())
+    write_blobs(energy_case.c.store,checkpoint,pages)
     index['origins']={};save(index_path,index)
+    score=read_archived_owner_score(energy_case.c.store,store,report,guard=lambda:None)
+    assert score['inputs']['forecast_origin']['origin_id']==report['origin_id']
     catalog=catalog_capture(energy_case.c.store);now=obs['assessed_at']+timedelta(days=8)
     proof=capture(owner,catalog=catalog,now=now.isoformat())
     assert proof['indexed_origins']==0 and proof['retained_score_revisions']==1
     assert len(proof['roots']['score'])==2 and proof['roots']['pending_outcome']==[]
     assert proof['referenced_state_ids']==[state['state_id']]
     assert proof['consumer_inventory_complete'] and not proof['global_consumer_roots_qualified']
+    with pytest.raises(ValueError,match='require their original score owner'):
+        protected_plan(catalog,now=now.isoformat())
+    plan=protected_plan(catalog,now=now.isoformat(),shared_score_owner=owner)
+    assert 'outcome_reference_custody_id' in plan
+    assert set(proof['roots']['score'])<=set(plan['retained'])
+    from household.state_archive_exclusion import archive_owner_exclusion
+    with archive_owner_exclusion(energy_case.c.store,owner_locks=[store/'worker.lock']) as exclusion:
+        locked=protected_plan(catalog,now=now.isoformat(),shared_score_owner=owner,owner_exclusion=exclusion)
+    assert locked['outcome_reference_custody_id']==plan['outcome_reference_custody_id']
+    # A real score digest cannot authorize a different snapshot binding.
+    forged,pages=encode_checkpoint([dict(report,snapshot_id='f'*64)],captured_at=obs['assessed_at'].isoformat())
+    write_blobs(energy_case.c.store,forged,pages)
+    with pytest.raises(ValueError,match='lacks exact original score custody'):
+        protected_plan(catalog_capture(energy_case.c.store),now=now.isoformat(),shared_score_owner=owner)
 
 
 @pytest.mark.parametrize('damage',['missing_score','changed_score','missing_confirmation','index_binding'])

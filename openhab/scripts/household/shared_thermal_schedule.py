@@ -88,8 +88,8 @@ def _candidate(store,seen,now,guard,clock_now):
     return None if not candidates else min(candidates)[2]
 
 
-def read_score(folder,row,horizon):
-    pin=row['horizons'][str(horizon)]['score_file_sha256']
+def read_score_file(folder,pin):
+    if not isinstance(pin,str) or not DIGEST.fullmatch(pin):raise ValueError('original thermal score identity required')
     raw=read_private_file(folder/(pin+SUFFIX),MAX_BYTES+65536)[0]
     if sha256(raw).hexdigest()!=pin:raise ValueError('retained thermal score bytes differ')
     with gzip.GzipFile(fileobj=BytesIO(raw)) as stream:expanded=stream.read(MAX_BYTES+1)
@@ -98,13 +98,18 @@ def read_score(folder,row,horizon):
     if (not isinstance(score,dict) or score.get('schema')!=SCHEMA or
             score.get('receipt_sha256')!=identity({k:v for k,v in score.items() if k!='receipt_sha256'})):
         raise ValueError('original thermal score receipt required')
+    from .shared_thermal_performance import validate_score
+    return validate_score(score)
+
+
+def read_score(folder,row,horizon):
+    score=read_score_file(folder,row['horizons'][str(horizon)]['score_file_sha256'])
     source=score['inputs']['forecast_origin']
     if (any(source[k]!=row[k] for k in ('state_id','origin_id')) or
             source['origin']['cohort_id']!=row['cohort_id'] or source['origin']['issued_at']!=row['issued_at'] or
             score['inputs']['horizon_hours']!=horizon or score['output']['horizon_hours']!=horizon):
         raise ValueError('same thermal index and score origin required')
-    from .shared_thermal_performance import validate_score
-    return validate_score(score)
+    return score
 
 
 def acquire(*,source,horizon,reader,assessed_at,guard):

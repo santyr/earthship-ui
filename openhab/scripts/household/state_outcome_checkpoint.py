@@ -65,6 +65,19 @@ def validate_checkpoint(value):
     return value
 
 
+def reference_from_score(owner, score, pin, *, horizon_hours=None):
+    """Project a typed, validated owner score without consulting an index."""
+    inputs = score['inputs']
+    origin = inputs['forecast_origin']
+    value = dict(owner=owner, state_id=origin['state_id'], snapshot_id=origin['snapshot_id'],
+                 origin_id=origin['origin_id'], horizon_hours=horizon_hours,
+                 issued_at=origin['origin']['issued_at'],
+                 confirmed_at=origin['publication_confirmed_at'],
+                 assessed_at=inputs['assessed_at'], score_file_sha256=pin)
+    _validate_reference(value)
+    return value
+
+
 def read_owner_reference(store, owner_folder, owner, row, *, horizon_hours=None, guard):
     """Bind one indexed immutable report to its original confirmed forecast."""
     guard()
@@ -78,20 +91,42 @@ def read_owner_reference(store, owner_folder, owner, row, *, horizon_hours=None,
         score = read_score(owner_folder, row, horizon_hours)
     else:
         raise ValueError('registered outcome owner and horizon required')
+    _verify_score_parent(store, score, guard=guard)
+    return reference_from_score(owner, score, pin, horizon_hours=horizon_hours)
+
+
+def read_archived_owner_score(store, owner_folder, reference, *, guard):
+    """Verify the exact retained report after its live index entry is gone."""
+    _validate_reference(reference)
+    owner, pin = reference['owner'], reference['score_file_sha256']
+    guard()
+    if owner == 'shared_energy':
+        from .shared_energy_schedule import read_score_file
+        score = read_score_file(owner_folder, pin)
+        horizon = None
+    else:
+        from .shared_thermal_schedule import read_score_file
+        score = read_score_file(owner_folder, pin)
+        horizon = score['inputs']['horizon_hours']
+    if reference_from_score(owner, score, pin, horizon_hours=horizon) != reference:
+        raise ValueError('outcome report differs from its retained reference')
+    _verify_score_parent(store, score, guard=guard)
+    return score
+
+
+def _verify_score_parent(store, score, *, guard):
     from .state_confirmation import read_confirmed_state
 
     origin = score['inputs']['forecast_origin']
-    marker, state = read_confirmed_state(store, row['state_id'], guard=guard)
-    if (state['snapshot']['snapshot_id'] != origin['snapshot_id']
+    marker, state = read_confirmed_state(store, origin['state_id'], guard=guard)
+    bundle = state['forecast']
+    if (bundle is None or state['snapshot']['snapshot_id'] != origin['snapshot_id']
             or marker['bundle_id'] != origin['bundle_id']
-            or marker['confirmed_at'] != origin['publication_confirmed_at']):
+            or marker['confirmation_id'] != origin['publication_confirmation_id']
+            or marker['confirmed_at'] != origin['publication_confirmed_at']
+            or bundle['input_snapshot_id'] != origin['input_snapshot_id']
+            or bundle['origin'] != origin['origin']['issued_at']):
         raise ValueError('outcome report differs from the confirmed forecast parent')
-    value = dict(owner=owner, state_id=row['state_id'], snapshot_id=origin['snapshot_id'],
-                 origin_id=row['origin_id'], horizon_hours=horizon_hours, issued_at=row['issued_at'],
-                 confirmed_at=marker['confirmed_at'], assessed_at=score['inputs']['assessed_at'],
-                 score_file_sha256=pin)
-    _validate_reference(value)
-    return value
 
 
 def encode_checkpoint(reports, *, captured_at):

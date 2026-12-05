@@ -36,7 +36,19 @@ def test_pending_forecast_roots_and_revalidation_without_writes(case,tmp_path,mo
 
 def test_unindexed_old_score_protects_forecast_and_native_queries(case,tmp_path,monkeypatch,originals):
     state,data,owner,args,config,now=prepared(case,tmp_path,monkeypatch,originals,scored=True)
-    path=owner/'shared-thermal-outcomes/index.json';index=loads(path.read_bytes());index['origins']={};save(path,index)
+    from household.state_outcome_checkpoint import encode_checkpoint, read_archived_owner_score, read_owner_reference
+    from test_household_state_outcome_checkpoint import write_blobs
+
+    folder=owner/'shared-thermal-outcomes'
+    path=folder/'index.json';index=loads(path.read_bytes())
+    row=next(iter(index['origins'].values()))
+    horizon=next(int(h) for h,job in row['horizons'].items() if job['score_file_sha256'] is not None)
+    report=read_owner_reference(case[1].store,folder,'shared_thermal',row,horizon_hours=horizon,guard=lambda:None)
+    checkpoint,pages=encode_checkpoint([report],captured_at=now.isoformat())
+    write_blobs(case[1].store,checkpoint,pages)
+    index['origins']={};save(path,index)
+    score=read_archived_owner_score(case[1].store,folder,report,guard=lambda:None)
+    assert score['inputs']['horizon_hours']==horizon
     catalog=catalog_capture(case[1].store)
     proof=capture(config,catalog=catalog,now=(now+timedelta(days=8)).isoformat())
     assert proof['indexed_origins']==0 and proof['retained_score_revisions']==1
@@ -44,6 +56,9 @@ def test_unindexed_old_score_protects_forecast_and_native_queries(case,tmp_path,
     assert set(proof['external_query_files'])==set(data['source_paths'])
     assert proof['consumer_inventory_complete'] and not proof['global_consumer_roots_qualified']
     assert not proof['numerical_replay_performed'] and not proof['external_query_collection_authorized']
+    plan=protected_plan(catalog,now=(now+timedelta(days=8)).isoformat(),shared_thermal_config=config)
+    assert 'outcome_reference_custody_id' in plan
+    assert set(proof['roots']['score'])<=set(plan['retained'])
     from pathlib import Path
     query=Path(data['source_paths'][0]);query.write_bytes(query.read_bytes()+b'changed')
     with pytest.raises(ValueError,match='query original changed'):revalidate(proof,catalog=catalog)
