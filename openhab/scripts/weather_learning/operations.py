@@ -5,7 +5,7 @@ import json,logging,os,stat,tempfile
 from .contracts import canonical,identity,instant,digest
 from .capabilities import enabled_profiles
 from .shadow import _read
-from .shadow_capacity import observe_shadow_capacity, ShadowCapacityRefusal
+from .shadow_capacity import expanded_capacity, observe_shadow_capacity, ShadowCapacityRefusal
 from .monitor_coverage import shared_weather_scoring_progress, temperature_coverage
 from household_job_budget import AdmissionDeferred
 
@@ -175,6 +175,30 @@ def _archive_history(previous, sample, *, now, guard, byte_budget):
     return list(reversed(rows))
 
 
+def _shadow_capacity(root, guard):
+    sample = observe_shadow_capacity(root, guard=guard)
+    if sample['status'] != 'available':
+        return sample
+    profile = expanded_capacity(root)
+    if profile is None:
+        return sample
+    optional = sample['buckets']['scenario-reports']
+    priority_files = sample['files'] - optional['files']
+    priority_bytes = sample['bytes'] - optional['bytes']
+    sample['priority_reserve'] = dict(
+        minimum_reserved_files=profile.priority_files,
+        minimum_reserved_bytes=profile.priority_bytes,
+        observed_priority_files=priority_files,
+        observed_priority_bytes=priority_bytes,
+        unused_reserved_files=max(0, profile.priority_files - priority_files),
+        unused_reserved_bytes=max(0, profile.priority_bytes - priority_bytes),
+        observed_optional_files=optional['files'],
+        observed_optional_bytes=optional['bytes'],
+        optional_byte_limit=profile.optional_bytes,
+    )
+    return sample
+
+
 def monitor_diagnostic(archive,state,performance,*,now,sensor_epoch,guard,accounting=None):
     now=instant(now.isoformat());guard()
     previous=_previous_operations(state,now=now,guard=guard)
@@ -195,7 +219,7 @@ def monitor_diagnostic(archive,state,performance,*,now,sensor_epoch,guard,accoun
         auxiliary[kind]=original
     result=dict(schema=OPS_SCHEMA,generated_at=now.isoformat(),valid_until=(now+timedelta(hours=2)).isoformat(),
         ingestion=ingest,evaluation=evaluation,auxiliary_scores=auxiliary,
-        shadow_archive_capacity=observe_shadow_capacity(state.root,guard=guard),
+        shadow_archive_capacity=_shadow_capacity(state.root, guard),
         selected_models=_selection(state,now=now,sensor_epoch=sensor_epoch,guard=guard),
         selection_basis='validated_configurations_and_original_scoring_cohorts_not_proof_of_effective_serving',
         counts_are_not_pooled_across_scopes=True,release_authorized=False,automatic_actuation=False)
