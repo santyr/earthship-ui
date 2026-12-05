@@ -181,3 +181,80 @@ def read_checkpoint(store, watermark, *, count, known_at, guard):
             or any(clock(row['assessed_at']) > cutoff for row in reports)):
         raise ValueError('retained outcome references differ from checkpoint')
     return checkpoint, reports
+
+
+class OutcomeUpdate:
+    """An explicit owner attachment for a single state publication."""
+
+    def __init__(self, reports, *, captured_at, energy_owner=None, thermal_config=None):
+        raw, pages = encode_checkpoint(reports, captured_at=captured_at)
+        self.watermark = sha256(raw).hexdigest()
+        self.count = len(reports)
+        self._originals = {**pages, self.watermark: raw}
+        self.energy_owner = energy_owner
+        self.thermal_config = thermal_config
+
+    @property
+    def captured_at(self):
+        return loads(self._originals[self.watermark])['captured_at']
+
+    def summary(self):
+        return dict(outcome_count=self.count, outcome_watermark=self.watermark)
+
+    def prepare(self, store, *, history, known_at, lock_stack, guard):
+        """Verify originals and hold their existing owner locks to pointer commit."""
+        from pathlib import Path
+
+        from openhab_runtime_io import SharedScoreLock
+        from .state_storage import read_private_file
+        from .weather_originals import encode_input_blob
+
+        document = validate_checkpoint(loads(self._originals[self.watermark]))
+        if (any(history[key] != value for key, value in self.summary().items())
+                or self.count != document['count']
+                or clock(document['captured_at']) > clock(known_at)
+                or self._originals.keys() != {self.watermark, *document['pages']}
+                or any(sha256(raw).hexdigest() != pin for pin, raw in self._originals.items())):
+            raise ValueError('selected outcome checkpoint differs from attachment')
+        reports = [row for pin in document['pages']
+                   for row in validate_page(loads(self._originals[pin]))['reports']]
+        owners = {report['owner'] for report in reports}
+        folders = {}
+        locks = []
+        def verify_config():
+            pass
+
+        if 'shared_energy' in owners:
+            if self.energy_owner is None:
+                raise ValueError('shared energy outcome owner required')
+            folder = Path(self.energy_owner) / 'outcomes'
+            folders['shared_energy'] = folder
+            locks.append(folder / 'worker.lock')
+        if 'shared_thermal' in owners:
+            if self.thermal_config is None:
+                raise ValueError('native thermal outcome owner required')
+            config = Path(self.thermal_config)
+            original = read_private_file(config, 8192)
+            settings = loads(original[0])
+            if settings.get('schema') != 'earthship-weathernext-thermal-live-config/v2':
+                raise ValueError('selected native thermal outcome owner required')
+            folders['shared_thermal'] = Path(settings['evidence_directory']) / 'shared-thermal-outcomes'
+            locks.append(Path(settings['shared_lock']))
+
+            def verify_config():
+                if read_private_file(config, 8192) != original:
+                    raise ValueError('selected native thermal outcome owner changed')
+
+        leases = [lock_stack.enter_context(SharedScoreLock(path)) for path in sorted(set(locks))]
+        for report in reports:
+            read_archived_owner_score(store, folders[report['owner']], report, guard=guard)
+
+        def verify_owner():
+            guard()
+            for lease in leases:
+                lease.verify()
+            verify_config()
+
+        verify_owner()
+        blobs = {pin: encode_input_blob(raw) for pin, raw in self._originals.items()}
+        return blobs, verify_owner
