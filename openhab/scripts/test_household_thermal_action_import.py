@@ -184,3 +184,32 @@ def test_source_survives_interruption_before_the_action_link(tmp_path, monkeypat
     ingest(source, store)
     assert store.count() == 1
     assert before == (paths[0].read_bytes(), paths[0].stat().st_ino)
+
+
+def test_catalog_original_batch_validates_before_writing_and_replays(tmp_path):
+    root = tmp_path/'catalog'
+    root.mkdir(mode=0o700)
+    active = HistoryStore(tmp_path/'active')
+    options = dict(max_segments=3, guard=lambda: None)
+    catalog.publish_history_catalog(root, active=active.directory, expected=None,
+                                    previous_history=None, **options)
+
+    def pair(row):
+        source = dict(schema='earthship-thermal-action-original/v1', record=row,
+                      record_sha256=identity(row), captured_at=CAPTURED)
+        return action_history._thermal_journal_event(source, None), source
+
+    first = pair(original())
+    second = pair(original(event_id='another', idempotency_key='another-receipt'))
+    with catalog.catalog_history_writer(root, **options) as writer:
+        with pytest.raises(ValueError, match='retained thermal action original'):
+            writer.append_action_originals([first, (second[0], {})], guard=options['guard'])
+        assert active.count() == 0
+        with pytest.raises(ValueError, match='unique action event'):
+            writer.append_action_originals([first, first], guard=options['guard'])
+        assert active.count() == 0
+        expected = (first[0]['event_id'], second[0]['event_id'])
+        assert writer.append_action_originals([first, second], guard=options['guard']) == expected
+        checkpoint = writer.references()
+        assert writer.append_action_originals([first, second], guard=options['guard']) == expected
+        assert writer.references() == checkpoint and active.count() == 2
