@@ -301,16 +301,16 @@ def pad_committed_sources(args,count):
     args['code_revision']=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
 
 
-def test_600_source_package_retains_all_original_checks_at_the_bound(tmp_path):
-    args,_=active_fixture(tmp_path);pad_committed_sources(args,600)
+def test_source_package_retains_all_original_checks_at_the_bound(tmp_path):
+    args,_=active_fixture(tmp_path);pad_committed_sources(args,api().MAX_STAGED_SOURCES)
     api().stage_deployment(**args);record=api().verify_stage(args['stage'])
-    assert len(record['source_manifest'])==600
+    assert len(record['source_manifest'])==api().MAX_STAGED_SOURCES
     path=next((args['stage']/'sources/openhab/scripts').glob('bounded_module_*.py'));path.write_bytes(b'CHANGED=True\n')
     with pytest.raises(ValueError):api().verify_stage(args['stage'])
 
 
-def test_more_than_600_sources_refuses_before_staging(tmp_path):
-    args,_=active_fixture(tmp_path);pad_committed_sources(args,601)
+def test_source_count_over_budget_refuses_before_staging(tmp_path):
+    args,_=active_fixture(tmp_path);pad_committed_sources(args,api().MAX_STAGED_SOURCES + 1)
     with pytest.raises(ValueError,match='bounded complete committed source'):api().stage_deployment(**args)
     assert not args['stage'].exists()
 

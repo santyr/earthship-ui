@@ -18,15 +18,16 @@ SHADE_CONTEXT_SOURCE='openhab/thermal-shade-context.json'
 PV_SOURCES=('openhab/household-pv-system.json','openhab/household-solar-horizon.json')
 MAX_BYTES=2*1024*1024
 MAX_STAGED_SOURCES=644
-_PACKED_HISTORY_SOURCE_FILES = frozenset({
+_ADDITIONAL_HISTORY_SOURCE_FILES = frozenset({
+    'openhab/scripts/household/night_load_action_history.py',
     'openhab/scripts/household/state_history_membership_pack.py',
     'openhab/scripts/household/state_history_membership_rollover.py',
 })
 
 
 def _bounded_source_count(sources):
-    # Allow only the two packed membership modules beyond the original source cap.
-    return 4 <= len(sources) and len(sources.keys() - _PACKED_HISTORY_SOURCE_FILES) <= MAX_STAGED_SOURCES
+    # Allow only named history modules beyond the original source cap.
+    return 4 <= len(sources) and len(sources.keys() - _ADDITIONAL_HISTORY_SOURCE_FILES) <= MAX_STAGED_SOURCES
 
 COMMON_CAPTURE_SOURCE='openhab/scripts/household_native_common_capture.py'
 COMMON_CAPTURE_FILES=('scripts/run-household-job.py','deploy/weathernext-publish.service','deploy/weathernext-publish.timer',
