@@ -18,6 +18,16 @@ SHADE_CONTEXT_SOURCE='openhab/thermal-shade-context.json'
 PV_SOURCES=('openhab/household-pv-system.json','openhab/household-solar-horizon.json')
 MAX_BYTES=2*1024*1024
 MAX_STAGED_SOURCES=644
+_PACKED_HISTORY_SOURCE_FILES = frozenset({
+    'openhab/scripts/household/state_history_membership_pack.py',
+    'openhab/scripts/household/state_history_membership_rollover.py',
+})
+
+
+def _bounded_source_count(sources):
+    # Allow only the two packed membership modules beyond the original source cap.
+    return 4 <= len(sources) and len(sources.keys() - _PACKED_HISTORY_SOURCE_FILES) <= MAX_STAGED_SOURCES
+
 COMMON_CAPTURE_SOURCE='openhab/scripts/household_native_common_capture.py'
 COMMON_CAPTURE_FILES=('scripts/run-household-job.py','deploy/weathernext-publish.service','deploy/weathernext-publish.timer',
     'docs/operations/weathernext3-capabilities/deployment-policy.json',
@@ -216,7 +226,7 @@ def stage_deployment(*,repo_root,stage,forecast_config,parameters,parameters_sha
             if not wanted:continue
             if member.name in sources or not member.isfile() or member.size>MAX_BYTES:raise ValueError('unique committed regular source required')
             sources[member.name]=archive.extractfile(member).read(MAX_BYTES+1)
-    if not set(REGISTRY)<=set(sources) or not 4<=len(sources)<=MAX_STAGED_SOURCES:raise ValueError('bounded complete committed source set required')
+    if not set(REGISTRY)<=set(sources) or not _bounded_source_count(sources):raise ValueError('bounded complete committed source set required')
     if NATIVE_WORKER in sources and JAVA_SOURCE not in sources:
         raise ValueError('native geometry worker requires its original Java source')
     from thermal_model.origin_capture import MAX_RUNTIME_SOURCES
@@ -342,7 +352,7 @@ def _verify_stage(stage,*,expected_deployment_sha256=None,baseline_metadata=Fals
 
 def _verify_staged_source_tree(stage,sources,*,serving):
     root=_directory(stage/'sources')
-    if not isinstance(sources,dict) or not 4<=len(sources)<=MAX_STAGED_SOURCES:raise ValueError('bounded complete staged source set required')
+    if not isinstance(sources,dict) or not _bounded_source_count(sources):raise ValueError('bounded complete staged source set required')
     if COMMON_CAPTURE_SOURCE in sources and not set(COMMON_CAPTURE_FILES)<=set(sources):
         raise ValueError('complete staged common capture policy and launcher closure required')
     if NATIVE_WORKER in sources and JAVA_SOURCE not in sources:
