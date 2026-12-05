@@ -2,13 +2,14 @@
 from datetime import datetime,timedelta,timezone
 import pytest
 
-def call(*,at,pids=lambda:['0']*3,guard=lambda:None,limit=240,minimum_lead=150,qualify=None):
+def call(*,at,pids=lambda:['0']*3,guard=lambda:None,limit=240,minimum_lead=150,qualify=None,protected_issue=None):
  import household_native_training as training
  state={'at':at,'seconds':0.,'sleeps':[]}
  def sleep(seconds):
   state['sleeps'].append(seconds);state['seconds']+=seconds;state['at']+=timedelta(seconds=seconds)
  issue=training.wait_for_handoff_window(guard=guard,read_pids=pids,clock=lambda:state['at'],
-     monotonic=lambda:state['seconds'],sleep=sleep,seconds=limit,minimum_lead=minimum_lead,qualify=qualify)
+     monotonic=lambda:state['seconds'],sleep=sleep,seconds=limit,minimum_lead=minimum_lead,qualify=qualify,
+     protected_issue=protected_issue)
  return issue,state
 
 def test_prepared_model_waits_through_forecast_reservation_then_rechecks_idle_workers():
@@ -28,6 +29,23 @@ def test_idle_safe_window_does_not_wait_or_renew_any_model_clock():
  at=datetime(2026,10,23,1,26,tzinfo=timezone.utc)
  issue,state=call(at=at)
  assert state['seconds']==0 and issue==datetime(2026,10,23,1,30,15,tzinfo=timezone.utc)
+
+
+def test_paused_managed_handoff_keeps_its_protected_issue():
+    protected = datetime(2026, 12, 5, 18, 55, 15, tzinfo=timezone.utc)
+    at = protected - timedelta(seconds=195, milliseconds=25)
+    issue, state = call(at=at, minimum_lead=195, protected_issue=protected)
+    assert issue == protected
+    assert not state['sleeps']
+
+    checks = []
+    with pytest.raises(TimeoutError, match='protected serving window elapsed'):
+        call(at=at, minimum_lead=195, protected_issue=protected,
+             pids=lambda: ['123', '0', '0'], guard=lambda: checks.append(True))
+    assert len(checks) == 2
+
+    with pytest.raises(TimeoutError, match='protected serving window elapsed'):
+        call(at=protected, minimum_lead=195, protected_issue=protected)
 
 def test_busy_workers_and_resource_failure_never_bypass_the_existing_deadline():
  with pytest.raises(TimeoutError):

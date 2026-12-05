@@ -300,7 +300,18 @@ def source_observation_options(context,reservation,*,previous,selection,guard):
         previous_observation_schedule=paths['previous'])
 
 
-def activate_source(run):
+def _protected_handoff_lead(protected_issue, admitted_at, *, now):
+    if admitted_at is None:
+        return 195
+    from thermal_model.native_operational_io import _next_issue
+
+    if (protected_issue is None or admitted_at > now or _next_issue(admitted_at) != protected_issue
+            or protected_issue - admitted_at < timedelta(seconds=195)):
+        raise ValueError('original managed serving admission required')
+    return 150
+
+
+def activate_source(run, *, protected_issue=None, admitted_at=None):
     from household_native_training import read,save,RamGuard,effective_selection,wait_for_handoff_window,selected_family_interpreter
     from household_native_lifecycle import attach
     from household_cycle_deploy import verify_stage,_qualify,_inactive_capped,_service_state
@@ -361,10 +372,18 @@ def activate_source(run):
     units=('thermal-provisional-forecast.service','thermal-provisional-score.service','thermal-native-geometry-prepare.service')
     import subprocess
     deadline=time.monotonic()+240
-    opportunity=wait_for_handoff_window(guard=guard,minimum_lead=195,read_pids=lambda:[
+    minimum_lead=_protected_handoff_lead(protected_issue,admitted_at,now=datetime.now(timezone.utc))
+    opportunity=wait_for_handoff_window(guard=guard,minimum_lead=minimum_lead,protected_issue=protected_issue,read_pids=lambda:[
         subprocess.check_output(['systemctl','--user','show',unit,'-p','MainPID','--value'],text=True,timeout=10).strip() for unit in units])
+    if admitted_at is not None:
+        # The outer 195-second check precedes the reservation. Charge all
+        # elapsed startup and qualification time against the same 150-second
+        # geometry boundary, including the runtime qualification subprocess.
+        remaining=(opportunity-datetime.now(timezone.utc)).total_seconds()-150
+        deadline=min(deadline,time.monotonic()+remaining)
     _qualify(stage, deployment_sha256=selection['deployment_sha256'],
-             interpreter=selected_family_interpreter(selection, guard=guard), source_handoff=True)
+             interpreter=selected_family_interpreter(selection, guard=guard), source_handoff=True,
+             **({'qualification_deadline':deadline} if admitted_at is not None else {}))
     if time.monotonic()>=deadline or opportunity-datetime.now(timezone.utc)<timedelta(seconds=150):
         raise TimeoutError('qualified source handoff opportunity elapsed')
     from household_native_geometry_prepare import run as prepare_geometry
@@ -374,6 +393,8 @@ def activate_source(run):
     prepared=prepare_geometry(run/'final-config.json',run/'geometry-libraries.json',stage=stage,
         deployment_sha256=selection['deployment_sha256'],previous=previous)
     issue=_next_issue(datetime.now(timezone.utc));geometry=geometry_path(settings,issue)
+    if protected_issue is not None and issue != protected_issue:
+        raise TimeoutError('protected serving window elapsed')
     if prepared.get('status')!='prepared' or prepared.get('path')!=str(geometry):
         raise ValueError('next issue model-bound geometry required')
     geometry_raw=_owned_bytes(geometry,GEOMETRY_MAX)
@@ -418,11 +439,15 @@ def activate_source(run):
 
 def main():
     import argparse
+    from household.state_fields import clock
     from household_native_lifecycle import activation_lock,cancellation_boundary
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--activate',required=True,type=Path)
+    parser.add_argument('--protected-issue',type=clock)
+    parser.add_argument('--admitted-at',type=clock)
     args=parser.parse_args()
     try:
-        with activation_lock(args.activate),cancellation_boundary():result=activate_source(args.activate)
+        with activation_lock(args.activate),cancellation_boundary():
+            result=activate_source(args.activate,protected_issue=args.protected_issue,admitted_at=args.admitted_at)
     except Exception as error:
         # Preserve private diagnostic evidence without printing endpoint/config data.
         try:
