@@ -763,26 +763,31 @@ def _fact_records(facts):
 
 
 def _requires_action_source(event):
+    from .feeder_action_history import OWNER as FEEDER_OWNER, MAPPING as FEEDER_MAPPING
     from .night_load_action_history import OWNER as NIGHT_LOAD_OWNER, MAPPING as NIGHT_LOAD_MAPPING
 
-    return (event['mapping_epoch'] in (THERMAL_REPORT_MAPPING, NIGHT_LOAD_MAPPING)
-            or event['owner_id'] in ('thermal_journal', NIGHT_LOAD_OWNER))
+    return (event['mapping_epoch'] in (THERMAL_REPORT_MAPPING, NIGHT_LOAD_MAPPING, FEEDER_MAPPING)
+            or event['owner_id'] in ('thermal_journal', NIGHT_LOAD_OWNER, FEEDER_OWNER))
 
 
 def _validate_action_source(event, raw):
     from .action_history import _thermal_journal_event
     from .night_load_action_history import MAPPING as NIGHT_LOAD_MAPPING, replay_night_load_owner_receipt
 
-    night_load = event['mapping_epoch'] == NIGHT_LOAD_MAPPING
-    label = 'Night Load' if night_load else 'thermal'
+    from .feeder_action_history import MAPPING as FEEDER_MAPPING, replay_feeder_owner_receipt
+
+    mapping = event['mapping_epoch']
+    label = {NIGHT_LOAD_MAPPING: 'Night Load', FEEDER_MAPPING: 'feeder'}.get(mapping, 'thermal')
     try:
         if not 0 < len(raw) <= MAX_ACTION_ORIGINAL or sha256(raw).hexdigest() != event['source_ref']:
             raise ValueError('source bounds or digest differ')
         source = loads(raw)
         if canonical(source) != raw:
             raise ValueError('private source must be canonical')
-        if night_load:
+        if mapping == NIGHT_LOAD_MAPPING:
             candidates = replay_night_load_owner_receipt(source)
+        elif mapping == FEEDER_MAPPING:
+            candidates = (replay_feeder_owner_receipt(source),)
         else:
             candidates = (_thermal_journal_event(source, event['supersedes_event_id']),)
         if event not in candidates:
