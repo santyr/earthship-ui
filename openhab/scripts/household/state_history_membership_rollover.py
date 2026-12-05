@@ -36,12 +36,19 @@ def standby_bytes(catalog, *, guard):
     if not path.exists() and not path.is_symlink():
         return 0
     _directory(path)
-    if signature(path)[0] != signature(catalog)[0]:
+    before = signature(path)
+    if before[0] != signature(catalog)[0]:
         raise ValueError('history standby must share the catalog filesystem')
     total = 0
-    for entry in iter_entries(path, maximum=MAX_MEMBERSHIP_STORE_PAGES):
-        guard()
+    for index, entry in enumerate(iter_entries(path, maximum=MAX_MEMBERSHIP_STORE_PAGES)):
+        # The caller holds the checkpoint lease. Recheck admission between
+        # bounded groups of metadata reads and before returning the charge.
+        if index % 32 == 0:
+            guard()
         total += _entry_size(entry)
+    guard()
+    if signature(path) != before:
+        raise ValueError('history standby changed during byte accounting')
     return total
 
 
@@ -218,7 +225,8 @@ def return_to_loose(catalog, journal, archive, *, intent_sha256, verify_owner, g
         if position == 'loose':
             archive.require_loose_membership(catalog / ACTIVE, guard=guard)
             rows = _inventory(catalog / ACTIVE, guard=guard)
-            if not intent['before'].items() <= rows.items() or (marker is not None and marker['merged'] != rows):
+            if (not intent['before'].items() <= rows.items()
+                    or (marker is not None and not marker['merged'].items() <= rows.items())):
                 raise ValueError('loose membership return has missing or changed originals')
             if marker is not None and _read(journal, 'loose.json', optional=True)[0] is None:
                 _record(journal, 'loose.json', {'intent': intent_sha256})

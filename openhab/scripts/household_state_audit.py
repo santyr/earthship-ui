@@ -20,7 +20,38 @@ def main(argv=None):
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
     p.add_argument('--analytics-row-id',type=int,action='append')
     p.add_argument('--retention-report-dir',type=Path)
+    p.add_argument('--history-membership-catalog',type=Path)
+    p.add_argument('--history-membership-max-segments',type=int)
+    p.add_argument('--history-membership-pack',type=Path)
+    p.add_argument('--history-membership-sha256')
     a=p.parse_args(argv);os.umask(0o077)
+    membership_options={'history_membership_catalog','history_membership_max_segments',
+                        'history_membership_pack','history_membership_sha256'}
+    if any(getattr(a,name) is not None for name in membership_options):
+        if a.history_membership_catalog is None or not a.history_membership_max_segments or a.history_membership_max_segments<1:
+            p.error('membership capacity inspection requires the catalog and its positive segment bound')
+        if (a.history_membership_pack is None)!=(a.history_membership_sha256 is None):
+            p.error('paired membership pack and manifest SHA-256 required')
+        if any(value for name,value in vars(a).items() if name not in membership_options):
+            p.error('membership capacity inspection is separate from other audit modes')
+        from time import monotonic
+        from household.state_history_catalog import history_membership_capacity
+        archive=None
+        if a.history_membership_pack is not None:
+            from household.state_history_membership_pack import HistoryMembershipPack
+            archive=HistoryMembershipPack(a.history_membership_pack,catalog=a.history_membership_catalog,
+                                          manifest_sha256=a.history_membership_sha256)
+        deadline=monotonic()+5
+
+        def guard():
+            if monotonic()>=deadline:
+                raise TimeoutError('history membership capacity inspection deadline')
+
+        report=history_membership_capacity(a.history_membership_catalog,
+            max_segments=a.history_membership_max_segments,guard=guard,membership_pack=archive)
+        report['evaluated_at']=datetime.now(timezone.utc).isoformat()
+        print(canonical(report).decode())
+        return 0
     history_requested=a.retention_history_catalog is not None or a.retention_history_max_segments is not None
     if history_requested and (a.retention_store is None or a.retention_history_catalog is None
             or a.retention_history_max_segments is None or a.retention_history_max_segments<1):
