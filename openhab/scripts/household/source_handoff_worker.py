@@ -147,7 +147,7 @@ def _advice_policy(store,*,now):
     except (OSError,ValueError):return {'approved':False,'reason':'policy_unavailable'},None,lambda:None
 
 
-def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baseline_advice,forecast_snapshot=None,history_checkpoint=False):
+def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baseline_advice,forecast_snapshot=None,history_checkpoint=False,outcome_update=None):
     """Reuse selected trajectories and the preceding report, without inference."""
     from .advisories import coordinate_advice
     from .state_publication import assemble_household_state
@@ -156,7 +156,7 @@ def _advised_state(*,snapshot,forecast,history,previous_state,now,policy,baselin
         previous_report=None if previous_state is None else previous_state.get('advisories'),now=now,
         baseline_thermal_enabled=baseline_advice,forecast_snapshot=forecast_snapshot)
     return assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=advice,
-        history=history,applicability={},previous_state=previous_state,now=now,history_checkpoint=history_checkpoint)
+        history=history,applicability={},previous_state=previous_state,now=now,history_checkpoint=history_checkpoint,outcome_update=outcome_update)
 
 
 def _advice_confirmation_status(store,state):
@@ -1189,7 +1189,7 @@ def capture_forecast_inputs(item,*,native_forecast,weather_owner,component_owner
 
 
 def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_bytes,
-            history_store,project_openhab,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None,publish_forecast=False,delivery_guard=None):
+            history_store,project_openhab,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None,publish_forecast=False,delivery_guard=None,outcome_sources=None):
     if delivery_guard is not None and not callable(delivery_guard):raise ValueError('explicit operational delivery guard required')
     if capture_inputs is not None and not callable(capture_inputs):raise ValueError('explicit pre-issue capture callback required')
     if preparation is not None and (not isinstance(preparation,ForecastIntakePreparation) or capture_inputs is None):raise ValueError('captured intake preparation session required')
@@ -1209,7 +1209,7 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
             result=_consume_locked(item=item,selected=selected,shared_state_store=shared_state_store,
                 producer_revision=producer_revision,maximum_store_bytes=maximum_store_bytes,
                 history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline,capture_inputs=capture_inputs,preparation=preparation,publish_forecast=publish_forecast,
-                defer_multiday=defer_multiday)
+                defer_multiday=defer_multiday,outcome_sources=outcome_sources)
         if result is not None and project_openhab:
             from .state_projection_transport import publish_committed_projection
             try:
@@ -1231,6 +1231,28 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
                 candidate=dict(status='unavailable',reason='original_multiday_candidate_retention_refused',
                     failure=_preparation_failure(error,'multiday_retention'),operationally_selected=False)
             result['shared_state']['multiday_candidate']=candidate
+    if outcome_sources is not None and result is not None:
+        from .state_outcome_selection import retain_offer
+        from .state_publication import read_current
+
+        phase=result.get('independent_forecast_preparation',{})
+        delivery=result['shared_state'].get('openhab_projection',{})
+        if (phase.get('forecast_published') is True
+                and result['shared_state'].get('publication_retention_status')=='CONFIRMED'
+                and (not project_openhab or delivery.get('status')=='confirmed'
+                     and delivery.get('state_id')==result['state_id'])):
+            energy_owner,thermal_config=outcome_sources
+            remaining_guard=delivery_guard if delivery_guard is not None else guard
+            try:
+                current=read_current(shared_state_store)
+                if current is None or current['state_id']!=result['state_id']:
+                    raise ValueError('published state advanced before outcome selection')
+                offered=retain_offer(energy_owner/'last-shared-outcome-offer.json',store=shared_state_store,
+                    previous=current,energy_owner=energy_owner,thermal_config=thermal_config,
+                    clock_now=clock_now,guard=remaining_guard)
+                result['outcome_offer']={'status':'prepared' if offered else 'unchanged'}
+            except (OSError,ValueError,TimeoutError):
+                result['outcome_offer']={'status':'deferred'}
     if result is not None and preparation is not None:
         from .state_monitoring import attach_worker_execution
         result=attach_worker_execution(result,preparation.publication_owner)
@@ -1238,7 +1260,7 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
 
 
 def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum_store_bytes,defer_multiday,
-                    history_store,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None,publish_forecast=False):
+                    history_store,clock_now,guard,replay_deadline=None,capture_inputs=None,preparation=None,publish_forecast=False,outcome_sources=None):
     from .state_publication import read_current,assemble_household_state,publish_household_state
     document=item['document'];now=clock_now().isoformat()
     if document['producer']!=selected:return None  # A prior family cannot replace current inputs.
@@ -1325,6 +1347,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
                 original_snapshot=document['sources']['power_receipt']['snapshot'])
             history=recorded['references'];history_checkpoint=recorded.get('history_checkpoint',False)
         except (OSError,ValueError):history_failed=True
+    outcome_status=None
     if recovering or retaining_current:
         state=previous;forecast=state['forecast'];history=state['history']
         # Recovery may follow a pointer commit whose marker write failed. Only
@@ -1336,25 +1359,50 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
         forecast=None if previous is None else previous['forecast']
         if forecast is not None and clock(forecast['valid_until'])<=clock(now):forecast=None
         advice_context=None;advice_guard=lambda:None;advice_snapshot=None
-        if preparation is None:
-            state=assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=None,
-                history=history,applicability={},previous_state=previous,now=now,history_checkpoint=history_checkpoint)
-        else:
+        policy=None
+        if preparation is not None:
             policy,advice_context,advice_guard=_advice_policy(shared_state_store,now=now)
             if advice_context is not None and forecast is not None and snapshot.snapshot_id!=forecast['input_snapshot_id']:
                 from .forecast_originals import STATUS,read_advice_snapshot
                 if STATUS in forecast['component_status']:
                     advice_snapshot=read_advice_snapshot(shared_state_store,forecast)
-            state=_advised_state(snapshot=snapshot.to_dict(),forecast=forecast,history=history,
-                previous_state=previous,now=now,policy=policy,baseline_advice=preparation.baseline_advice,forecast_snapshot=advice_snapshot,history_checkpoint=history_checkpoint)
-        def physical_guard():check();advice_guard()
-        # Physical facts advance before the independent numerical opportunity.
-        publish_household_state(state,store=shared_state_store,
-            expected_current_id=None if previous is None else previous['state_id'],
-            guard=physical_guard,maximum_store_bytes=maximum_store_bytes,
-            confirm_publication=True,clock_now=clock_now,
-            advice_context=advice_context if state['advisories'] is not None else None,
-            advice_baseline_enabled=False if preparation is None else preparation.baseline_advice,advice_forecast_snapshot=advice_snapshot)
+
+        def physical_guard():
+            check();advice_guard()
+
+        def publish_physical(outcome_update):
+            if policy is None:
+                candidate=assemble_household_state(snapshot=snapshot,forecast=forecast,advisories=None,
+                    history=history,applicability={},previous_state=previous,now=now,
+                    history_checkpoint=history_checkpoint,outcome_update=outcome_update)
+            else:
+                candidate=_advised_state(snapshot=snapshot.to_dict(),forecast=forecast,history=history,
+                    previous_state=previous,now=now,policy=policy,baseline_advice=preparation.baseline_advice,
+                    forecast_snapshot=advice_snapshot,history_checkpoint=history_checkpoint,outcome_update=outcome_update)
+            return publish_household_state(candidate,store=shared_state_store,
+                expected_current_id=None if previous is None else previous['state_id'],
+                guard=physical_guard,maximum_store_bytes=maximum_store_bytes,
+                confirm_publication=True,clock_now=clock_now,
+                advice_context=advice_context if candidate['advisories'] is not None else None,
+                advice_baseline_enabled=False if preparation is None else preparation.baseline_advice,
+                advice_forecast_snapshot=advice_snapshot,outcome_update=outcome_update)
+
+        offered_outcomes=None
+        if outcome_sources is not None and history_checkpoint:
+            from .state_outcome_selection import read_offer
+            energy_owner,thermal_config=outcome_sources
+            try:
+                offered_outcomes=read_offer(energy_owner/'last-shared-outcome-offer.json',store=shared_state_store,
+                    previous=previous,now=now,energy_owner=energy_owner,thermal_config=thermal_config)
+                outcome_status='attached' if offered_outcomes is not None else 'unchanged'
+            except (OSError,ValueError,TimeoutError):
+                physical_guard();outcome_status='deferred'
+        from .state_outcome_checkpoint import OutcomeAttachmentUnavailable
+        try:
+            state=publish_physical(offered_outcomes)
+        except OutcomeAttachmentUnavailable:
+            if offered_outcomes is None:raise
+            physical_guard();outcome_status='deferred';state=publish_physical(None)
     result=dict(status='source_state_retained_for_forecast' if retaining_current else 'source_state_already_published' if recovering else 'source_state_published',state_id=state['state_id'],
         handoff_id=document['handoff_id'],forecast_bundle_id=None if forecast is None else forecast['bundle_id'],
         production_states_written=not (recovering or retaining_current),history_available=not history_failed and bool(history),
@@ -1362,6 +1410,7 @@ def _consume_locked(*,item,selected,shared_state_store,producer_revision,maximum
     result['shared_state']=dict(status='published',state_id=state['state_id'],source_only=True,
         **_advice_confirmation_status(shared_state_store,state),
         **_root_confirmation_status(shared_state_store,state,guard=check))
+    if outcome_status is not None:result['outcome_checkpoint']={'status':outcome_status,'count':state['history'].get('outcome_count',0)}
     if original_replay is not None:result['original_power_replay']=original_replay.evidence()
     if capture_status is not None:result['independent_forecast_inputs']=capture_status
     if preparation is not None:

@@ -146,7 +146,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  if type(shared_observations) is not bool or shared_observations and (not publish or shared_state_store is None):raise ValueError('observation mode requires the explicit published shared-state owner')
  if shared_observation_request is not None and (not shared_observations or not isinstance(shared_observation_request,str) or re.fullmatch('[a-f0-9]{64}',shared_observation_request) is None):raise ValueError('explicit observation request identity and mode required')
  if type(shared_observation_capture) is not bool or shared_observation_capture and (not shared_observations or shared_observation_request is not None):raise ValueError('explicit separate observation capture mode required')
- if shared_outcome_thermal_config is not None and (not shared_observations or shared_observation_capture or shared_history_store is None):raise ValueError('outcome attachment requires observation publication and its history owner')
+ if shared_outcome_thermal_config is not None and (not (shared_observations or shared_common_prepare) or shared_observation_capture or shared_history_store is None):raise ValueError('outcome attachment requires the selected publisher and its history owner')
  if shared_observations and (shared_independent_capture or shared_independent_prepare or shared_common_capture or shared_common_prepare or shared_common_request_checkpoint is not None or shared_thermal_weather_selection is not None or shared_extended_pv or shared_multiday_candidates):raise ValueError('observation mode requires a separate existing-worker invocation')
  state=directory(state);store=directory(state/'forecasts');started=time.monotonic();pressure=PublicationHeadroom()
  def read_retained_receipt(marker_path, marker_sha256, verify):
@@ -289,9 +289,10 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       return capture(item,selected=selected,profile_path=profile_path,profile_sha256=profile_sha256,
           weather_config=shared_weather_config,producer_revision=shared_state_revision,store=shared_state_store,
           maximum_store_bytes=shared_state_max_bytes,clock_now=clock,guard=source_guard,extended_pv=shared_extended_pv)
+    outcome_sources=None if shared_outcome_thermal_config is None else (state,shared_outcome_thermal_config)
     update=consume(store=source_handoff_store,selected=selected,shared_state_store=shared_state_store,
         producer_revision=shared_state_revision,maximum_store_bytes=shared_state_max_bytes,
-        history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard,delivery_guard=delivery_guard,replay_deadline=started+75,
+        history_store=shared_history_store,project_openhab=shared_openhab_projection,clock_now=clock,guard=source_guard,delivery_guard=delivery_guard,replay_deadline=started+75,outcome_sources=outcome_sources,
         **({} if capture_inputs is None else dict(capture_inputs=capture_inputs)),
         **({} if preparation is None else dict(preparation=preparation,publish_forecast=True)))
     if shared_common_prepare:
