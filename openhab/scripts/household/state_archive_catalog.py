@@ -68,6 +68,9 @@ def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
         if 'observation_original' in v['component_status']:dep('observation-originals',v['snapshot']['snapshot_id'])
         if 'history_checkpoint' in v['component_status']:
             external.append(('history_checkpoint',v['history']['event_watermark']))
+        from .state_outcome_checkpoint import STATUS
+        if STATUS in v['component_status']:
+            dep('weather-blobs',v['history']['outcome_watermark'])
         external.append(('producer_revision',v['producer_revision']))
     elif bucket=='observation-originals':
         from .observation_originals import validate_marker
@@ -183,6 +186,17 @@ def _summary(bucket,v,stem,*,store=None,guard=lambda:None):
             if previous is not None:historical.append('objects/'+previous+'.json')
             external.append(('producer_revision',update['producer_revision']))
             external.extend(('observation_decoder_runtime',pin) for pin in update['power_receipt']['runtime_manifest'].values())
+        elif retained.get('schema') in ('earthship-household-outcome-checkpoint/v1','earthship-household-outcome-page/v1'):
+            from .state_outcome_checkpoint import CHECKPOINT, validate_checkpoint, validate_page
+            if retained['schema']==CHECKPOINT:
+                for pin in validate_checkpoint(retained)['pages']:
+                    dep('weather-blobs',pin)
+            else:
+                for row in validate_page(retained)['reports']:
+                    # The score owner protects its forecast sources. A direct edge
+                    # here would recursively pin every prior public outcome checkpoint.
+                    external.append((row['owner']+'_outcome_state',row['state_id']))
+                    external.append((row['owner']+'_outcome_report',row['score_file_sha256']))
         elif retained.get('schema') in ('earthship-forecast-opportunity/v1','earthship-forecast-opportunity/v2'):
             from .forecast_opportunity import validate,OBSERVATION_SCHEMA
             record=validate(retained);dep('weather-blobs',record['input_retention']['blob_sha256'])
