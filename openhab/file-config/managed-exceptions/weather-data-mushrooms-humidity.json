@@ -1,0 +1,16 @@
+{
+  "uid": "http:url:weatherData:wh31e_223_humidity",
+  "id": "wh31e_223_humidity",
+  "channelTypeUID": "http:number",
+  "itemType": "Number",
+  "kind": "STATE",
+  "label": "Mushrooms Humidity",
+  "description": "Last reported relative humidity from WH31E sensor 223",
+  "defaultTags": [],
+  "properties": {},
+  "configuration": {
+    "mode": "READONLY",
+    "stateTransformation": ["JSONPATH:$.AmbientWeatherWS2902A_WH31E_223_RelativeHumidity"],
+    "unit": "%"
+  }
+}

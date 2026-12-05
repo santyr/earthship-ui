@@ -747,6 +747,7 @@
       "destination": "/etc/openhab/items/bedroom-temperature.items",
       "state_writer": "hex_bedroom_temperature"
     },
+    {"kind": "item", "id": "Mushrooms_Humidity", "provider": "file", "migration": "verified", "source": "items/mushrooms-humidity.items", "destination": "/etc/openhab/items/mushrooms-humidity.items", "state_writer": "http:url:weatherData:wh31e_223_humidity"},
     {
       "kind": "rule",
       "id": "hex_bedroom_temperature",
