@@ -218,7 +218,8 @@ def return_to_loose(catalog, journal, archive, *, intent_sha256, verify_owner, g
         if position == 'loose':
             archive.require_loose_membership(catalog / ACTIVE, guard=guard)
             rows = _inventory(catalog / ACTIVE, guard=guard)
-            if not intent['before'].items() <= rows.items() or (marker is not None and marker['merged'] != rows):
+            if (not intent['before'].items() <= rows.items()
+                    or (marker is not None and not marker['merged'].items() <= rows.items())):
                 raise ValueError('loose membership return has missing or changed originals')
             if marker is not None and _read(journal, 'loose.json', optional=True)[0] is None:
                 _record(journal, 'loose.json', {'intent': intent_sha256})

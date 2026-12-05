@@ -89,3 +89,39 @@ def test_refuses_exchange_when_the_live_writer_advanced_after_preparation(tmp_pa
         rollover.activate(catalog, journal, archive, intent_sha256=intent, **transaction)
     assert list((catalog/'membership').iterdir())
     assert not (journal/'packed.json').exists()
+
+
+def test_capacity_audit_matches_packed_writer_and_refuses_unbound_standby(tmp_path):
+    catalog, journal, archive, transaction, options, _ = fixture(tmp_path)
+    initial = history.history_membership_capacity(catalog, **options)['membership']
+    assert initial['pages'] == 1 and initial['packed_bytes'] == initial['standby_bytes'] == 0
+    intent = rollover.prepare(catalog, journal, archive, **transaction)
+    assert rollover.activate(catalog, journal, archive, intent_sha256=intent, **transaction) == 'packed'
+    with pytest.raises(ValueError, match='requires the pinned'):
+        history.history_membership_capacity(catalog, **options)
+    charged = archive.storage_bytes(catalog/'membership', guard=options['guard'])
+    report = history.history_membership_capacity(catalog, **options, membership_pack=archive)['membership']
+    assert report['pages'] == 0
+    assert report['standby_bytes'] == initial['loose_bytes']
+    assert report['charged_bytes'] == charged == report['packed_bytes'] + report['standby_bytes']
+    assert report['remaining_bytes'] + charged == report['maximum_bytes']
+
+
+def test_return_recovery_preserves_new_loose_pages_after_the_exchange(tmp_path):
+    catalog, journal, archive, transaction, options, _ = fixture(tmp_path)
+    intent = rollover.prepare(catalog, journal, archive, **transaction)
+    rollover.activate(catalog, journal, archive, intent_sha256=intent, **transaction)
+
+    def interrupt(_phase):
+        raise OSError('return journal interrupted')
+
+    with pytest.raises(OSError, match='interrupted'):
+        rollover.return_to_loose(catalog, journal, archive, intent_sha256=intent, hook=interrupt, **transaction)
+    with history.catalog_history_writer(catalog, **options) as writer:
+        writer.append_facts([fact(at='2026-10-31T10:03:00Z')], guard=options['guard'])
+        newest = writer.references()
+    pages = {path.name: path.read_bytes() for path in (catalog/'membership').iterdir()}
+    assert rollover.return_to_loose(catalog, journal, archive, intent_sha256=intent, **transaction) == 'loose'
+    assert {path.name: path.read_bytes() for path in (catalog/'membership').iterdir()} == pages
+    with history.catalog_history_writer(catalog, **options) as writer:
+        assert writer.references() == newest
