@@ -458,7 +458,10 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None):
 def verify_runtime(stage,*,deployment_sha256=None,qualified_family_sha256=None):
     from datetime import datetime,timedelta,timezone
     from thermal_model.serial_publication_caps import _resource_preflight
-    _resource_preflight()
+    if qualified_family_sha256 is not None and deployment_sha256 is not None:
+        _resource_preflight(qualification=True)
+    else:
+        _resource_preflight()
     def selected_record():
         return verify_stage(stage) if deployment_sha256 is None else verify_stage(stage,expected_deployment_sha256=deployment_sha256)
     record=selected_record();stage=_directory(stage)
