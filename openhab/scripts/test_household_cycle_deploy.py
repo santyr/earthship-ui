@@ -366,3 +366,49 @@ def test_common_capture_missing_policy_or_launcher_refuses_before_staging(tmp_pa
     args,_=active_fixture(tmp_path);capture_closure(args,missing=missing)
     with pytest.raises(ValueError,match='complete committed common capture'):api().stage_deployment(**args)
     assert not args['stage'].exists()
+
+
+@pytest.mark.parametrize('damage', ['none', 'permissions', 'hardlink', 'symlink', 'bytes'])
+def test_serving_tree_reads_each_source_once_and_keeps_all_source_checks(tmp_path, monkeypatch, damage):
+    from thermal_model import origin_capture
+    from thermal_model.replay_budget import capture_source_reads
+
+    root = tmp_path / 'sources'
+    root.mkdir(mode=0o700)
+    manifest = {}
+    for name in ('a.py', 'b.py', 'c.py', 'd.py'):
+        raw = name.encode()
+        write(root / name, raw)
+        manifest[name] = sha256(raw).hexdigest()
+    source = root / 'a.py'
+    if damage == 'permissions':
+        source.chmod(0o660)
+    elif damage == 'hardlink':
+        (tmp_path / 'other').hardlink_to(source)
+    elif damage == 'symlink':
+        source.rename(tmp_path / 'other')
+        source.symlink_to(tmp_path / 'other')
+    elif damage == 'bytes':
+        source.write_bytes(b'x.py')
+
+    original_reader = api()._bytes
+    reads = []
+
+    def read_once(path, **options):
+        assert options['serving_source'] is True
+        reads.append(path)
+        return original_reader(path, **options)
+
+    def reject_duplicate_read(*args, **kwargs):
+        pytest.fail('serving tree used the runtime reader in addition to the deployment reader')
+
+    monkeypatch.setattr(api(), '_bytes', read_once)
+    monkeypatch.setattr(origin_capture, '_source_bytes', reject_duplicate_read)
+    if damage == 'none':
+        with capture_source_reads() as inventory:
+            api()._verify_staged_source_tree(tmp_path, manifest, serving=True)
+        assert inventory.file_count == len(manifest)
+        assert reads == [root / name for name in manifest]
+    else:
+        with pytest.raises(ValueError):
+            api()._verify_staged_source_tree(tmp_path, manifest, serving=True)
