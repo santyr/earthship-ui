@@ -56,7 +56,7 @@ def _opportunity(request,*,clock_now,already_current=False):
 
 def capture_and_consume(*, selected, store, producer_revision, history_store,
                         baseline_advice, clock_now, guard, maximum_store_bytes,
-                        opportunity_started_at,opportunity_expires_at,capture_only=False):
+                        opportunity_started_at,opportunity_expires_at,capture_only=False,outcome_sources=None):
     from household_cycle_deadline import observation_deadline,MAX_OBSERVATION_SECONDS
     from .state_publication import read_current
     from .energy_configuration import PreparedEnergyConfiguration
@@ -96,7 +96,7 @@ def capture_and_consume(*, selected, store, producer_revision, history_store,
             store=store,clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes)
     pin,request=retain_request(store=store,retention=retention,selected=selected,producer_revision=producer_revision,
         source_binding_sha256=context.binding,started_at=opportunity_started_at,expires_at=opportunity_expires_at,
-        clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes,predecessor_context=predecessor)
+        clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes,predecessor_context=predecessor,outcome_sources=outcome_sources)
     captured=dict(update_id=update.to_dict()['update_id'],retention=retention,
         captured_at=sources['captured_at'],original_snapshot_id=sources['power_receipt']['snapshot']['snapshot_id'],
         request_sha256=pin,request_id=request['request_id'],automatic_actuation=False)
@@ -111,7 +111,7 @@ def capture_and_consume(*, selected, store, producer_revision, history_store,
 
 
 def resume_request(*,selected,store,producer_revision,history_store,baseline_advice,
-                   clock_now,guard,maximum_store_bytes,request_sha256):
+                   clock_now,guard,maximum_store_bytes,request_sha256,outcome_sources=None):
     from household_cycle_deadline import observation_deadline,MAX_OBSERVATION_SECONDS
     from .observation_request import read_request
     from .state_publication import read_current
@@ -131,7 +131,7 @@ def resume_request(*,selected,store,producer_revision,history_store,baseline_adv
     check()
     result=consume(store=store,retention=request['retention'],runtime_manifest=context.collector.runtime,
         producer_revision=producer_revision,history_store=history_store,baseline_advice=baseline_advice,
-        clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes,predecessor_context=request.get('predecessor_context'))
+        clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes,predecessor_context=request.get('predecessor_context'),outcome_sources=outcome_sources)
     result['observation_request']=dict(request_sha256=request_sha256,request_id=request['request_id'],
         update_id=update.to_dict()['update_id'],automatic_actuation=False)
     return result

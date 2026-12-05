@@ -183,6 +183,10 @@ def read_checkpoint(store, watermark, *, count, known_at, guard):
     return checkpoint, reports
 
 
+class OutcomeAttachmentUnavailable(ValueError):
+    """A score-side refusal before the public state pointer is replaced."""
+
+
 class OutcomeUpdate:
     """An explicit owner attachment for a single state publication."""
 
@@ -201,7 +205,7 @@ class OutcomeUpdate:
     def summary(self):
         return dict(outcome_count=self.count, outcome_watermark=self.watermark)
 
-    def prepare(self, store, *, history, known_at, lock_stack, guard):
+    def prepare(self, store, *, history, known_at, predecessor_reports, lock_stack, guard):
         """Verify originals and hold their existing owner locks to pointer commit."""
         from pathlib import Path
 
@@ -218,6 +222,10 @@ class OutcomeUpdate:
             raise ValueError('selected outcome checkpoint differs from attachment')
         reports = [row for pin in document['pages']
                    for row in validate_page(loads(self._originals[pin]))['reports']]
+        # These exact references already passed the transaction on the
+        # locked predecessor. Mutable owner indexes cannot change them.
+        trusted = {canonical(report) for report in predecessor_reports}
+        reports = [report for report in reports if canonical(report) not in trusted]
         owners = {report['owner'] for report in reports}
         folders = {}
         locks = []

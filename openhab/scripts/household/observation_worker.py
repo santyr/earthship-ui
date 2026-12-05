@@ -8,7 +8,7 @@ from .state_fields import clock
 
 def consume(*, store, retention, runtime_manifest, producer_revision,
             history_store, baseline_advice, clock_now, guard,
-            maximum_store_bytes=16*1024**2,predecessor_context=None):
+            maximum_store_bytes=16*1024**2,predecessor_context=None,outcome_sources=None):
     """Publish retained facts and refresh advice without changing the forecast.
 
     runtime_manifest is the caller-qualified original decoder selection, not a
@@ -97,16 +97,45 @@ def consume(*, store, retention, runtime_manifest, producer_revision,
         candidate_scenarios=[],capability_registry={},policy=policy,
         previous_report=None if previous is None else previous['advisories'],now=now,
         baseline_thermal_enabled=baseline_advice,forecast_snapshot=original_snapshot)
-    state=assemble_observation_state(update,previous_state=previous,advisories=advice,history=history,now=now,captured_previous_state=captured_previous,history_checkpoint=history_checkpoint)
     def check():guard();policy_guard()
-    check()
-    publish_household_state(state,store=store,expected_current_id=None if previous is None else previous['state_id'],
-        guard=check,maximum_store_bytes=maximum_store_bytes,observation_retention=retention,
-        advice_context=context if advice is not None else None,advice_baseline_enabled=baseline_advice,
-        advice_forecast_snapshot=original_snapshot,confirm_publication=True,clock_now=clock_now,observation_predecessor=publication_context)
-    return _result(store,state,guard=guard,clock_now=clock_now,maximum_store_bytes=maximum_store_bytes,
+    def publish(attached_outcomes):
+        state=assemble_observation_state(update,previous_state=previous,advisories=advice,history=history,
+            now=now,captured_previous_state=captured_previous,history_checkpoint=history_checkpoint,
+            outcome_update=attached_outcomes)
+        check()
+        return publish_household_state(state,store=store,expected_current_id=None if previous is None else previous['state_id'],
+            guard=check,maximum_store_bytes=maximum_store_bytes,observation_retention=retention,
+            advice_context=context if advice is not None else None,advice_baseline_enabled=baseline_advice,
+            advice_forecast_snapshot=original_snapshot,confirm_publication=True,clock_now=clock_now,
+            observation_predecessor=publication_context,outcome_update=attached_outcomes)
+
+    outcome_update=None;outcome_status=None
+    if outcome_sources is not None:
+        if history_checkpoint:
+            from .state_outcome_selection import select
+            energy_owner,thermal_config=outcome_sources
+            try:
+                # Use the root's already selected publication cutoff so advice
+                # and the observation do not inherit a later score clock.
+                outcome_update=select(store,previous,energy_owner=energy_owner,thermal_config=thermal_config,
+                    clock_now=lambda:clock(now),guard=check)
+                outcome_status='attached' if outcome_update is not None else 'unchanged'
+            except (OSError,ValueError,TimeoutError):
+                check();outcome_status='deferred'
+        else:
+            outcome_status='event_checkpoint_unavailable'
+    from .state_outcome_checkpoint import OutcomeAttachmentUnavailable
+    try:
+        state=publish(outcome_update)
+    except OutcomeAttachmentUnavailable:
+        if outcome_update is None:raise
+        check();outcome_status='deferred';state=publish(None)
+    result=_result(store,state,guard=guard,clock_now=clock_now,maximum_store_bytes=maximum_store_bytes,
         status='observation_published',written=True,history_available=history_available,
         history_recorded=history_recorded,history_ingestion=history_ingestion)
+    if outcome_status is not None:
+        result['outcome_checkpoint']=dict(status=outcome_status,count=state['history'].get('outcome_count',0))
+    return result
 
 
 def _result(store,state,*,guard,clock_now,maximum_store_bytes,status,written,history_available,history_recorded,history_ingestion):

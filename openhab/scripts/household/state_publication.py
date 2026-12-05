@@ -8,7 +8,7 @@ from .codec import canonical,identity,loads
 from .state_contracts import SCHEMA,MAX_STATE_BYTES,seal,validate_household_state
 from .state_fields import clock
 from .state_storage import recover_pending_links,entries
-from .state_outcome_checkpoint import STATUS as OUTCOME_STATUS, OutcomeUpdate, read_checkpoint
+from .state_outcome_checkpoint import STATUS as OUTCOME_STATUS, OutcomeAttachmentUnavailable, OutcomeUpdate, read_checkpoint
 from household_observation import _private_file,_directory,_move_no_replace
 
 # One archive-charged staging slot under the common publication lock.
@@ -235,13 +235,18 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             if not same_outcome and outcome_update is None:
                 raise ValueError('new outcome checkpoint requires qualified score owner retention')
             if outcome_update is not None:
-                outcome_blobs,verify_outcome_owner=outcome_update.prepare(root,history=v['history'],
-                    known_at=v['published_at'],lock_stack=outcome_locks,guard=guard)
-                if prior_outcome and not same_outcome:
-                    prior_checkpoint,_=read_checkpoint(root,previous['history']['outcome_watermark'],
+                predecessor_reports=[]
+                if prior_outcome:
+                    prior_checkpoint,predecessor_reports=read_checkpoint(root,previous['history']['outcome_watermark'],
                         count=previous['history']['outcome_count'],known_at=previous['published_at'],guard=guard)
-                    if clock(outcome_update.captured_at)<=clock(prior_checkpoint['captured_at']):
+                    if not same_outcome and clock(outcome_update.captured_at)<=clock(prior_checkpoint['captured_at']):
                         raise ValueError('new outcome checkpoint must advance its capture clock')
+                try:
+                    outcome_blobs,verify_outcome_owner=outcome_update.prepare(root,history=v['history'],
+                        known_at=v['published_at'],predecessor_reports=predecessor_reports,
+                        lock_stack=outcome_locks,guard=guard)
+                except (OSError,ValueError,TimeoutError) as error:
+                    raise OutcomeAttachmentUnavailable(str(error)) from error
         observation_raw=None;observation_path=None;prior_observation=None
         if observation_bound:
             from .observation_originals import publication_original,BUCKET as OBSERVATION_BUCKET
@@ -266,7 +271,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             except FileNotFoundError:pass
             if prior_confirmation is not None and prior_confirmation!=confirmation_raw:raise ValueError('immutable advice confirmation differs')
         guard()
-        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+sum(map(len,outcome_blobs.values()))+(0 if forecast_blob is None else len(forecast_blob[1]))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+(0 if observation_raw is None else len(observation_raw))+(4096 if confirm_publication else 0)+32*1024**2:raise ValueError('state publication disk reserve exhausted')
+        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+sum(map(len,outcome_blobs.values()))+(0 if forecast_blob is None else len(forecast_blob[1]))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+(0 if observation_raw is None else len(observation_raw))+(4096 if confirm_publication else 0)+32*1024**2:raise (OutcomeAttachmentUnavailable if outcome_blobs else ValueError)('state publication disk reserve exhausted')
         target=objects/(v['state_id']+'.json')
         try:old=_private_file(target,MAX_STATE_BYTES)[0]
         except FileNotFoundError:old=None
@@ -295,7 +300,13 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         needed+=sum(len(raw) for _,raw in pending_blobs)+(len(advice_raw) if advice_raw is not None and prior_advice is None else 0)+(len(confirmation_raw) if confirmation_raw is not None and prior_confirmation is None else 0)
         if observation_raw is not None and prior_observation is None:reserve+=1;needed+=len(observation_raw)
         if confirm_publication:reserve+=1;needed+=4096
-        if archive_size(root,reserve=reserve)+needed>maximum_store_bytes:raise ValueError('state retention budget exhausted; retain replay originals')
+        try:
+            archive_bytes=archive_size(root,reserve=reserve)
+        except (OSError,ValueError,TimeoutError) as error:
+            if outcome_blobs:raise OutcomeAttachmentUnavailable(str(error)) from error
+            raise
+        if archive_bytes+needed>maximum_store_bytes:
+            raise (OutcomeAttachmentUnavailable if outcome_blobs else ValueError)('state retention budget exhausted; retain replay originals')
         for path,raw in pending_blobs:
             guard();retain_under_lock(path,raw)
         if weather_raw is not None:
@@ -331,7 +342,9 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         if outcome_bound:
             read_checkpoint(root,v['history']['outcome_watermark'],count=v['history']['outcome_count'],
                 known_at=v['published_at'],guard=guard)
-        if verify_outcome_owner is not None:verify_outcome_owner()
+        if verify_outcome_owner is not None:
+            try:verify_outcome_owner()
+            except (OSError,ValueError,TimeoutError) as error:raise OutcomeAttachmentUnavailable(str(error)) from error
         guard()
         os.replace(temp,root/'current.json')
         fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
