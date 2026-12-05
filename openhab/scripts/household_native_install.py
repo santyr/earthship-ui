@@ -72,23 +72,34 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard
     record,history_check=handoff_api.verify_installation(output,guard=guard)
     family=deploy._directory(record['family']);selected=family_api.verify(family,guard=guard)
     stage=deploy._directory(selected['stage'])
-    stages=[stage,deploy._directory(record['previous_forecast_stage']),deploy._directory(record['previous_score_stage'])]
-    serving=selected['schema'] in ('earthship-native-thermal-service-family/v2','earthship-native-thermal-service-family/v3')
-    def stage_record(path):
-        if 'previous_family' in record and path==stages[1]:
-            pin=record['previous_deployment_sha256']['forecast']
-            baseline=deploy.verify_handoff_baseline(path,expected_deployment_sha256=pin)
-            cycle=json.loads(deploy._bytes(path/'cycle.json',private=True))
-            settings=json.loads(deploy._bytes(cycle['forecast_config'],private=True,maximum=8192))
-            if settings.get('schema') not in deploy.GOOGLE_SCHEMAS:return baseline
-            return deploy.verify_stage(path,expected_deployment_sha256=pin)
-        if path==stage:return deploy.verify_stage(path,**({'expected_deployment_sha256':selected['deployment_sha256']} if serving else {}))
-        return deploy.verify_handoff_baseline(path)
-    stage_records=[stage_record(path) for path in stages]
-    equivalent_writer_sources=None
-    if (stage_records[0]['code_revision']==stage_records[1]['code_revision']
-            and stage_records[0]['source_manifest']==stage_records[1]['source_manifest']):
-        equivalent_writer_sources=stage_records[0]['source_manifest']
+    previous_forecast = deploy._directory(record['previous_forecast_stage'])
+    previous_score = deploy._directory(record['previous_score_stage'])
+    serving = selected['schema'] in ('earthship-native-thermal-service-family/v2',
+                                     'earthship-native-thermal-service-family/v3')
+    verifiers = {stage: (deploy.verify_stage,
+                         {'expected_deployment_sha256': selected['deployment_sha256']} if serving else {})}
+    if 'previous_family' in record:
+        previous_pin = {'expected_deployment_sha256': record['previous_deployment_sha256']['forecast']}
+        baseline = deploy.verify_handoff_baseline(previous_forecast, **previous_pin)
+        cycle = json.loads(deploy._bytes(previous_forecast/'cycle.json', private=True))
+        settings = json.loads(deploy._bytes(cycle['forecast_config'], private=True, maximum=8192))
+        previous_verify = (deploy.verify_stage if settings.get('schema') in deploy.GOOGLE_SCHEMAS
+                           else deploy.verify_handoff_baseline)
+        verifiers[previous_forecast] = (previous_verify, previous_pin)
+    for previous in (previous_forecast, previous_score):
+        verifiers.setdefault(previous, (deploy.verify_handoff_baseline, {}))
+
+    # Forecast and score can point to the same predecessor. Verify that root once
+    # at each file boundary, with the forecast role's pinned verification mode.
+    stage_records = {path: verify(path, **options) for path, (verify, options) in verifiers.items()}
+    if 'previous_family' in record and stage_records[previous_forecast] != baseline:
+        raise ValueError('installation original stage changed')
+    current_record = stage_records[stage]
+    previous_record = stage_records[previous_forecast]
+    equivalent_writer_sources = None
+    if (current_record['code_revision'] == previous_record['code_revision']
+            and current_record['source_manifest'] == previous_record['source_manifest']):
+        equivalent_writer_sources = current_record['source_manifest']
     root=deploy._path(record['originals']['forecast_service']['path']).parent
     own=deploy._bytes(Path(__file__));changes=[]
     def unchanged():
@@ -100,13 +111,14 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard
         if selected.get('common_capture') is not None:
             from household_native_source_upgrade import verify_common_writer_revision,verify_independent_score_archives
             verify_common_writer_revision(common_capture=selected['common_capture'],
-                code_revision=stage_records[0]['code_revision'],
+                code_revision=current_record['code_revision'],
                 writer_state=deploy._service_state(Path('household-calibrated-energy.service')),stage=stage,
                 equivalent_writer_sources=equivalent_writer_sources)
             verify_independent_score_archives(common_capture=selected['common_capture'],read_unit=deploy._service_state)
         if deploy._bytes(Path(__file__))!=own or family_api.verify(family,guard=guard)!=selected:
             raise ValueError('installation source or family changed')
-        if any(stage_record(path)!=saved for path,saved in zip(stages,stage_records)):
+        if any(verify(path, **options) != stage_records[path]
+               for path, (verify, options) in verifiers.items()):
             raise ValueError('installation original stage changed')
         for role,ref in record['originals'].items():
             if role.endswith('override'):continue # These are intentional owned replacements.

@@ -4,6 +4,7 @@ import json
 import pytest
 from test_household_cycle_deploy import write,encode
 from test_household_native_family import shared_fixture
+from household.state_storage import MAX_ARCHIVE_BYTES
 from household_native_common_capture import read_config,SCHEMA,CLOCK
 
 
@@ -14,12 +15,12 @@ def capture_configuration(tmp_path):
     path=tmp_path/'capture.json';write(path,encode(value));return path,sha256(path.read_bytes()).hexdigest(),value
 
 
-@pytest.mark.parametrize('maximum',[2*1024**3,4*1024**3,8*1024**3,48*1024**3,80*1024**3])
+@pytest.mark.parametrize('maximum',[2*1024**3,4*1024**3,8*1024**3,48*1024**3,80*1024**3,MAX_ARCHIVE_BYTES])
 def test_closed_configuration_rejects_mutation_and_unbounded_storage(tmp_path,maximum):
     path,pin,value=capture_configuration(tmp_path)
     value['maximum_store_bytes']=maximum;write(path,encode(value));pin=sha256(path.read_bytes()).hexdigest()
     assert read_config(path,pin)[0]==value
-    value['maximum_store_bytes']=80*1024**3+1;write(path,encode(value))
+    value['maximum_store_bytes']=MAX_ARCHIVE_BYTES+1;write(path,encode(value))
     with pytest.raises(ValueError):read_config(path,sha256(path.read_bytes()).hexdigest())
     with pytest.raises(ValueError):read_config(path,pin)
 
@@ -135,13 +136,14 @@ def test_bound_forecast_qualification_rejects_changed_family(tmp_path,change):
 
 
 @pytest.mark.parametrize('change', [None,'before','during'])
-def test_parent_passes_only_verified_family_and_checks_for_replacement(tmp_path,monkeypatch,change):
+@pytest.mark.parametrize('source_handoff', [False, True])
+def test_parent_passes_only_verified_family_and_checks_for_replacement(tmp_path,monkeypatch,change,source_handoff):
     from hashlib import sha256
     import household_cycle_deploy as deploy
     import household_native_family as family
     stage=tmp_path/'final'
     source=stage/'sources/openhab/scripts/household_cycle_deploy.py'
-    write(source,b"parser.add_argument('--qualified-family-sha256')",0o644)
+    write(source,b"parser.add_argument('--qualified-family-sha256')\nmodes.add_argument('--run-cold-source-handoff')",0o644)
     write(stage/'deployment.json',b'{}')
     deployment=sha256(b'{}').hexdigest()
     interpreter=dict(path='/test/interpreter')
@@ -154,6 +156,8 @@ def test_parent_passes_only_verified_family_and_checks_for_replacement(tmp_path,
         return body
     def child(command,**options):
         assert command[-4:]==['--qualified-family-sha256',sha256(raw).hexdigest(),'--deployment-sha256',deployment]
+        assert ('--run-cold-source-handoff' in command) is source_handoff
+        assert ('--verify-runtime' in command) is not source_handoff
         calls.append('started')
         if change=='during':write(path,raw+b' ')
         return encode(dict(status='runtime_verified',deployment_sha256=deployment,automatic_actuation=False))
@@ -163,10 +167,68 @@ def test_parent_passes_only_verified_family_and_checks_for_replacement(tmp_path,
     monkeypatch.setattr(deploy.subprocess,'check_output',child)
     if change:
         with pytest.raises(ValueError,match='staged forecast family changed'):
-            deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter)
+            deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter,source_handoff=source_handoff)
     else:
-        deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter)
+        deploy._qualify(stage,deployment_sha256=deployment,interpreter=interpreter,source_handoff=source_handoff)
     assert calls==([] if change=='before' else ['started'])
+
+
+@pytest.mark.parametrize('effective', ['300ms', '200ms'])
+def test_cold_source_handoff_sets_quota_before_releasing_admitted_process(tmp_path, monkeypatch, effective):
+    import os
+    import sys
+    from types import SimpleNamespace
+
+    import household_cycle_deploy as deploy
+    import household_job_launch as launcher
+    import household_native_family as family
+    from household_job_pool import POOL_NAME
+
+    stage = tmp_path/'final'
+    stage.mkdir(mode=0o700)
+    entry = stage/'sources/openhab/scripts/household_cycle_deploy.py'
+    write(entry, b'# staged entry fixture', 0o644)
+    monkeypatch.setattr(deploy, '__file__', str(entry))
+    deployment = 'a'*64
+    raw = encode(dict(stage=str(stage), deployment_sha256=deployment,
+                      interpreter=dict(path=sys.executable)))
+    write(stage.parent/'family/family.json', raw)
+    monkeypatch.setattr(family, '_interpreter_reference', lambda value: value)
+    unit = 'earthship-job-' + 'b'*32 + '.scope'
+    calls = []
+
+    def systemctl(*args):
+        calls.append(args)
+        if args[0:2] == ('show', POOL_NAME):
+            uid = os.getuid()
+            return f'/user.slice/user-{uid}.slice/user@{uid}.service/earthship.slice/{POOL_NAME}'
+        if args[0:2] == ('show', unit):
+            return effective
+
+    monkeypatch.setattr(deploy, '_systemctl', systemctl)
+    permission = SimpleNamespace(authorize=lambda pid: calls.append(('authorized', pid)))
+    monkeypatch.setattr(launcher, 'start_scope', lambda *args, **kw:
+                        SimpleNamespace(process=SimpleNamespace(pid=1), permission=permission))
+
+    def launch(command, *, spawn, **options):
+        assert options['minimum_bytes'] == options['preferred_bytes'] == 256 * 1024**2
+        assert options['collection'] and options['production'] and options['tasks'] == 24
+        assert options['seconds'] == 45
+        assert command[0] == sys.executable and command[5] == '--verify-runtime'
+        spawn(command, unit=unit, memory_bytes=options['minimum_bytes'], production=True,
+              tasks=24, seconds=45, collection=True).authorize()
+        return 0
+
+    monkeypatch.setattr(launcher, 'launch_job', launch)
+    args = dict(deployment_sha256=deployment, qualified_family_sha256=sha256(raw).hexdigest())
+    if effective == '300ms':
+        assert deploy._run_cold_source_handoff(stage, **args) == 0
+        assert calls[-1] == ('authorized', 1)
+    else:
+        with pytest.raises(ValueError, match='CPU quota differs'):
+            deploy._run_cold_source_handoff(stage, **args)
+        assert ('authorized', 1) not in calls
+    assert ('set-property', '--runtime', unit, 'CPUQuota=30%') in calls
 
 
 def test_removed_owned_timer_can_be_rolled_back_and_concurrent_replacement_survives(tmp_path):
