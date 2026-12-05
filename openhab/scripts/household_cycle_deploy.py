@@ -465,7 +465,7 @@ def _qualification_resource_preflight():
         raise ValueError('cold qualification requires an owned worker scope')
     publication_resource_preflight(leaf=leaf)
     quota, period = map(int, _small_text(leaf/'cpu.max').split())
-    if (not 0 < quota * 10 <= period * 3
+    if (not 0 < quota * 5 <= period * 2
             or int(_small_text(leaf/'memory.max')) > 268435456
             or int(_small_text(leaf/'pids.max')) > 24):
         raise ValueError('bounded cold qualification CPU, memory and tasks required')

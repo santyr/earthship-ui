@@ -73,7 +73,7 @@ def test_capped_verifier_preserves_transient_and_permanent_exit_classes(tmp_path
         deploy._qualify(args['stage'], deployment_sha256=pin)
 
 
-@pytest.mark.parametrize('limits', [{}, {'cpu.max': '30001 100000'}, {'memory.max': '268435457'},
+@pytest.mark.parametrize('limits', [{}, {'cpu.max': '40001 100000'}, {'memory.max': '268435457'},
                                     {'pids.max': '25'}, {'io.weight': 'default 11'},
                                     {'memory': 'some avg10=0.51'}])
 def test_cold_qualification_keeps_strict_memory_tasks_and_pressure(tmp_path, monkeypatch, limits):
@@ -81,7 +81,7 @@ def test_cold_qualification_keeps_strict_memory_tasks_and_pressure(tmp_path, mon
     import household_cycle_resources as resources
     from thermal_model import capture_guard
 
-    values = {'cpu.max': '30000 100000', 'memory.max': '268435456', 'pids.max': '24',
+    values = {'cpu.max': '40000 100000', 'memory.max': '268435456', 'pids.max': '24',
               'io.weight': 'default 10', 'memory': 'some avg10=0.49\nfull avg10=0.00'}
     values.update(limits)
     calls = []
