@@ -854,10 +854,10 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
                 remaining=lambda:10-(time.monotonic()-phase),guard=early,reuse_temperature_reads=True,allow_missing_current=True)
             early()
             early_seconds=time.monotonic()-phase
-            # This budget belongs to the native thermal collector. Later
+            # Count only the native thermal collector's transport attempts. Later
             # physical capture and publication have separate I/O owners.
-            thermal_capture_io=dict(openhab_request_attempts=backend.budget.openhab_request_attempts,
-                database_connection_attempts=backend.budget.database_connection_attempts)
+            thermal_capture_io=dict(openhab_request_attempts=backend.transport.openhab_request_attempts,
+                database_connection_attempts=backend.database_connection_attempts)
         inputs=retained.inputs(guard=check);conditioning=None
         thermal_available=geometry is not None and 'missing_temperature_role' not in inputs
         # A selected common weather owner supplies thermal's numerical forcing

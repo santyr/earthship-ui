@@ -23,8 +23,8 @@ def case(tmp_path,monkeypatch,request):
     adapter,backend,requests,query=backend_fixture(early,monkeypatch,at=issue-timedelta(seconds=25),missing_role=missing)
     def collect(**kw):
         assert kw==dict(issue=issue,known_at=now[0]);backend.calls+=1;backend.budget.remaining()
-        backend.budget.openhab_request_attempts=0
-        backend.budget.database_connection_attempts=2
+        backend.transport=SimpleNamespace(openhab_request_attempts=0)
+        backend.database_connection_attempts=2
         result=dict(native_source_paths={role:str(query) for role in ('air','mass','outdoor')},
             forecast={'origin':issue.isoformat()})
         if missing is None:

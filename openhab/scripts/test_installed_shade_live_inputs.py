@@ -37,8 +37,7 @@ def test_telemetry_transport_proves_exact_item_and_jdbc_receipt_and_never_sends_
     assert observed[1].method=='PUT' and observed[1].data.decode()==state
     assert all('/commands' not in request.full_url and '/runnow' not in request.full_url for request in observed)
     with pytest.raises(ValueError):transport.put('SouthOutlet_Outlet1_Switch','ON')
-    assert budget.openhab_request_attempts==3
-    assert budget.database_connection_attempts==0
+    assert transport.openhab_request_attempts==3
 
 
 def test_transport_attempt_is_counted_when_the_opener_fails():
@@ -49,8 +48,7 @@ def test_transport_attempt_is_counted_when_the_opener_fails():
         token_reader=lambda:'fixture',budget=budget,opener=refused)
     with pytest.raises(OSError,match='source unavailable'):
         transport.require_string('Thermal_Model_JSON')
-    assert budget.openhab_request_attempts==1
-    assert budget.database_connection_attempts==0
+    assert transport.openhab_request_attempts==1
 
 
 @pytest.mark.parametrize('bad',['missing','old','different','duplicate','switch'])
@@ -81,11 +79,11 @@ def test_database_transport_failure_is_an_unavailable_source_not_uncaught_worker
     import psycopg2
     m=module();backend=object.__new__(m.LiveBackend)
     backend.budget=ReadBudget(30)
+    backend.database_connection_attempts=0
     def refused(_):raise psycopg2.OperationalError('synthetic unavailable source')
     monkeypatch.setattr(psycopg2,'connect',refused)
     with pytest.raises(ValueError,match='source unavailable'):backend._connect('synthetic')
-    assert backend.budget.database_connection_attempts==1
-    assert backend.budget.openhab_request_attempts==0
+    assert backend.database_connection_attempts==1
 
 
 
@@ -115,7 +113,7 @@ def test_final_send_guard_runs_after_metadata_and_pacing_and_blocks_expired_nati
     assert guarded and guarded[0]>=1.0
     assert observed==['GET']
     assert budget.requests==2
-    assert budget.openhab_request_attempts==1
+    assert transport.openhab_request_attempts==1
 
 
 
