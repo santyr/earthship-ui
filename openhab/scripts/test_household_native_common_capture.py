@@ -333,6 +333,22 @@ def test_native_cli_selects_capture_without_legacy_forecast_and_refuses_mixed_mo
     assert cycle.main(args)==0 and len(calls)==1
     assert cycle.main(args[:-2])==1 and len(calls)==1
     assert cycle.main(args+['--source-points',str(tmp_path/'points')])==1 and len(calls)==1
+    capsys.readouterr()
+
+    def capture_expired(*args, **kwargs):
+        raise cycle.ObservationDeadline('private acquisition detail')
+
+    monkeypatch.setattr(entry, 'run', capture_expired)
+    assert cycle.main(args) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ''
+    diagnostic = json.loads(captured.err)
+    assert diagnostic['status'] == 'cycle_refused'
+    assert diagnostic['reason'] == 'deadline'
+    assert diagnostic['exception_class'] == 'ObservationDeadline'
+    assert diagnostic['failure_phase'] == 'cycle_admission'
+    assert diagnostic['delivery_verified'] is diagnostic['automatic_actuation'] is False
+    assert 'private acquisition detail' not in captured.err
 
 
 def test_capture_wait_uses_actual_issue_window_and_checks_selection():
