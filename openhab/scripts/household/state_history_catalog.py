@@ -312,6 +312,42 @@ def read_history_checkpoint(root, watermark, *, max_segments, guard):
     return _checkpoint_segments(_directory(root), watermark, max_segments, guard)[1]
 
 
+def history_membership_capacity(root, *, max_segments, guard, membership_pack=None):
+    """Report current loose and retained storage charges under the writer's leases."""
+    from .state_history_membership_rollover import _entry_size, standby_bytes
+
+    root = _directory(root)
+    with open_history_catalog(root, max_segments=max_segments, guard=guard) as (generation, _):
+        checkpoints = _directory(root / 'checkpoints')
+        with _ledger_lock(checkpoints, exclusive=False, writable=False):
+            directory = _directory(root / 'membership')
+            count = loose = 0
+            for path in iter_entries(directory, maximum=MAX_MEMBERSHIP_STORE_PAGES):
+                if count % 128 == 0:
+                    guard()
+                count += 1
+                loose += _entry_size(path)
+            standby = standby_bytes(root, guard=guard)
+            if standby and membership_pack is None:
+                raise ValueError('history standby accounting requires the pinned membership archive')
+            packed = 0 if membership_pack is None else membership_pack.storage_bytes(
+                directory, guard=guard, charge_standby=False,
+            )
+            free = shutil.disk_usage(directory).free
+            guard()
+    charged = loose + packed + standby
+    return dict(
+        schema='earthship-household-history-membership-capacity/v2',
+        catalog_sha256=generation,
+        membership=dict(pages=count, maximum_pages=MAX_MEMBERSHIP_STORE_PAGES,
+                        remaining_pages=MAX_MEMBERSHIP_STORE_PAGES-count, loose_bytes=loose,
+                        standby_bytes=standby, packed_bytes=packed, charged_bytes=charged,
+                        maximum_bytes=MAX_MEMBERSHIP_STORE_BYTES,
+                        remaining_bytes=max(0, MAX_MEMBERSHIP_STORE_BYTES-charged)),
+        filesystem=dict(free_bytes=free, reserve_bytes=HISTORY_DISK_RESERVE_BYTES),
+    )
+
+
 def _membership_page(directory, prefix, digest, *, membership_pack=None):
     try:
         page, raw = _read(directory / (digest + '.json'), MAX_MEMBERSHIP_PAGE_BYTES)
