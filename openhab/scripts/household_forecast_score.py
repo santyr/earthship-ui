@@ -572,14 +572,16 @@ def failure_reason(error):
     return reasons.get(message,'validation_refused')
 
 
-def failure_site(error):
+def failure_site(error, *, function=None):
     """Return only the innermost repository source name and line, never locals."""
     import re
     from pathlib import PurePosixPath
     marker='/openhab/scripts/'
     trace=error.__traceback__;selected=None
     while trace is not None:
-        if marker in trace.tb_frame.f_code.co_filename:selected=trace
+        code=trace.tb_frame.f_code
+        if marker in code.co_filename and (function is None or code.co_name==function):
+            selected=trace
         trace=trace.tb_next
     if selected is None:return None
     trace=selected;filename=trace.tb_frame.f_code.co_filename
@@ -589,6 +591,40 @@ def failure_site(error):
             path.is_absolute() or '..' in path.parts or str(path)!=relative or
             not 1<=trace.tb_lineno<=100000):return None
     return dict(source=relative,line=trace.tb_lineno)
+
+
+def _publication_resource_detail(error):
+    # The guard keeps its original failure as suppressed context to preserve
+    # the public refusal contract. Project only fixed categories and an owned
+    # call site from that context. Never serialize the exception or its data.
+    cause=error.__context__
+    if cause is None:return {}
+    site=failure_site(cause,function='publication_resource_preflight')
+    if site is None or site['source']!='household_cycle_resources.py':return {}
+    checks={
+        'unified publication cgroup required':'worker_cgroup',
+        'normalized publication cgroup required':'worker_cgroup',
+        'contained publication cgroup required':'worker_cgroup',
+        'publication cgroup path is no longer a real directory':'worker_cgroup',
+        'owned shared worker ancestry required':'worker_ancestry',
+        'verified shared parent budget required':'work_slice_limits',
+        'publication caps exceed approved limits':'worker_limits',
+        'known publication IO-priority ABI required':'io_priority',
+        'publication kernel IO priority unavailable':'io_priority',
+        'verified idle publication IO required':'io_priority',
+        'bounded publication IO weight required':'io_weight',
+        'lowered publication scheduling priority required':'nice_priority',
+        'publication memory metadata unavailable':'memory_metadata',
+        'publication memory headroom unavailable':'memory_headroom',
+        'publication PSI metadata unavailable':'pressure_metadata',
+        'complete publication PSI metadata required':'pressure_metadata',
+        'publication memory pressure unavailable':'memory_pressure',
+        'one numerical thread required':'thread_limits',
+    }
+    category='resource_metadata'
+    if type(cause) is ValueError:
+        category=checks.get(str(cause),category)
+    return dict(resource_check=category,resource_check_site=site)
 
 
 def serving_failure(error,*,phase):
@@ -615,6 +651,8 @@ def serving_failure(error,*,phase):
     result=dict(reason=reason,exception_class=name,failure_phase=phase)
     site=failure_site(error)
     if site is not None:result['failure_site']=site
+    if reason=='resource_admission' and site and site['source']=='household_cycle_resources.py':
+        result.update(_publication_resource_detail(error))
     if phase=='cycle_admission' and reason=='deadline':
         # The innermost site often points to a shared clock guard. Its caller
         # identifies which preissue acquisition or retention was in progress.

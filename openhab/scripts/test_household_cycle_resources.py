@@ -206,3 +206,40 @@ def test_current_native_context_bypasses_only_retired_admission_and_restores_it(
     with resources.publication_native_policy():
         native._resource_preflight()
     assert calls==['current','current'] and native._resource_preflight is old
+
+
+@pytest.mark.parametrize('check, mutate', [
+    ('worker_limits', lambda args: (args['leaf']/'cpu.max').write_text('0 100000')),
+    ('resource_metadata', lambda args: (args['leaf']/'cpu.max').unlink()),
+    ('memory_headroom', lambda args: args['meminfo'].write_text('MemAvailable: 1 kB\n')),
+    ('memory_pressure', lambda args: args['pressure'].write_text('some avg10=0.51\nfull avg10=0.0\n')),
+    ('thread_limits', lambda args: args['environ'].update(OMP_NUM_THREADS='2')),
+])
+def test_serving_diagnostic_identifies_the_refused_check_without_raw_metadata(tmp_path,check,mutate):
+    from household_forecast_score import serving_failure
+    args,_=fixture(tmp_path)
+    mutate(args)
+    with pytest.raises(ValueError,match='^verified publication resources required$') as refused:
+        publication_resource_preflight(**args)
+    diagnostic=serving_failure(refused.value,phase='cycle_admission')
+    assert diagnostic['reason']=='resource_admission'
+    assert diagnostic['exception_class']=='ValueError'
+    assert diagnostic['resource_check']==check
+    assert diagnostic['resource_check_site']['source']=='household_cycle_resources.py'
+    assert diagnostic['resource_check_site']['line'] < diagnostic['failure_site']['line']
+    assert str(tmp_path) not in repr(diagnostic)
+    assert 'MemAvailable:' not in repr(diagnostic)
+
+
+def test_serving_resource_detail_omits_foreign_exception_context():
+    from household_forecast_score import serving_failure
+    try:
+        try:
+            raise ValueError('private original input')
+        except ValueError:
+            raise ValueError('verified publication resources required') from None
+    except ValueError as refused:
+        diagnostic=serving_failure(refused,phase='cycle_admission')
+    assert diagnostic['reason']=='resource_admission'
+    assert 'resource_check' not in diagnostic
+    assert 'private original input' not in repr(diagnostic)
