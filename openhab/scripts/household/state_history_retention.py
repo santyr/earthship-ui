@@ -3,7 +3,7 @@
 from .codec import identity
 from .state_history import HistoryStore, _digest
 from .state_history_catalog import (
-    CHECKPOINT_SCHEMA, _checkpoint_generation, _checkpoint_segments, _directory,
+    CHECKPOINT_SCHEMA, MAX_MEMBERSHIP_STORE_PAGES, _checkpoint_generation, _checkpoint_segments, _directory,
     _membership_page, _read_selection, open_history_catalog,
 )
 from .state_storage import MAX_OBJECTS
@@ -77,7 +77,7 @@ def capture_history_retention(root, *, watermarks, max_segments, guard):
                 key = active, prefix, page
                 if key not in page_counts:
                     guard()
-                    if len(page_counts) >= MAX_OBJECTS:
+                    if len(page_counts) >= MAX_MEMBERSHIP_STORE_PAGES:
                         raise ValueError('history retention membership page bound exhausted')
                     members = _membership_page(directory, prefix, page)
                     if any(member not in current_members for member in members):

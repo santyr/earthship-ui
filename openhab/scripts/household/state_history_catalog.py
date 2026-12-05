@@ -23,6 +23,7 @@ CHECKPOINT_SCHEMA = 'earthship-household-history-checkpoint/v2'
 MAX_CHECKPOINT_BYTES = 24 * 1024
 MAX_MEMBERSHIP_PAGE_BYTES = MAX_HISTORY_PROFILE_OBJECTS * 67 + 16
 MAX_MEMBERSHIP_STORE_BYTES = 256 * 1024**2
+MAX_MEMBERSHIP_STORE_PAGES = MAX_HISTORY_PROFILE_OBJECTS
 MEMBERSHIP_PREFIXES = frozenset(format(i, '02x') for i in range(256))
 
 
@@ -346,7 +347,8 @@ def _publish_membership(root, documents, guard):
     if new_pages:
         pending_bytes = sum(map(len, new_pages.values()))
         used_bytes = 0
-        for index, path in enumerate(iter_entries(directory, reserve=len(new_pages))):
+        for index, path in enumerate(iter_entries(directory, reserve=len(new_pages),
+                                                  maximum=MAX_MEMBERSHIP_STORE_PAGES)):
             if index % 256 == 0:
                 guard()
             used_bytes += path.stat(follow_symlinks=False).st_size
