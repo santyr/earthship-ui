@@ -66,3 +66,55 @@ def test_standalone_observation_readback_cold_revalidates_before_return(monkeypa
             for _ in range(4):api.historical_stage_record(Path('/original'),'a'*64)
             assert len(calls)==1
     assert len(calls)==2
+
+
+def test_source_preparation_and_installation_share_custody_only_with_the_same_guard(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    import household_native_history as history
+
+    scans=[]
+    cold_checks=[]
+    changed=False
+    now=datetime(2026,12,5,11,57,tzinfo=timezone.utc)
+    def guard():
+        pass
+    def inventory(original, *, now, guard):
+        guard()
+        scans.append(now)
+        return original
+    def custody(original):
+        def check():
+            if changed:
+                raise ValueError('original history dependency changed')
+        return check
+    def cold(stage,pin):
+        cold_checks.append((stage,pin))
+        return {'schema':'original'}
+    monkeypatch.setattr(history,'revalidate',inventory)
+    monkeypatch.setattr(history,'snapshot_guard',custody)
+    monkeypatch.setattr(api,'_cold',cold)
+    proof={'identity':'original'}
+    path=Path('/original')
+    pin='a'*64
+
+    with api.installation_dispatch_validation(guard) as final:
+        api.historical_stage_record(path,pin)
+        _,check=api.historical_inventory(proof,proof_bytes=b'original',now=now,guard=guard)
+        with api.installation_dispatch_validation(guard) as installation_final:
+            assert installation_final is final
+            api.historical_stage_record(path,pin)
+            assert api.historical_inventory(proof,proof_bytes=b'original',
+                now=now+timedelta(seconds=1),guard=guard,custody=True)[1] is check
+            assert len(scans)==1
+            assert len(cold_checks)==1
+            with pytest.raises(ValueError,match='history proof changed'):
+                api.historical_inventory(proof,proof_bytes=b'replaced',now=now,guard=guard)
+            with pytest.raises(ValueError,match='proof clock changed'):
+                api.historical_inventory(proof,proof_bytes=b'original',now=now+timedelta(days=1),guard=guard)
+            installation_final()
+            assert len(cold_checks)==2
+            changed=True
+            with pytest.raises(ValueError,match='dependency changed'):
+                installation_final()
+    api.historical_inventory(proof,proof_bytes=b'original',now=now,guard=guard)
+    assert len(scans)==2

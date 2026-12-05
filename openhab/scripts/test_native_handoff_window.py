@@ -78,3 +78,18 @@ def test_resource_deferral_does_not_extend_wait_or_retry_a_permanent_refusal():
     with pytest.raises(ValueError, match='wrong recorded model'):
         call(at=at, limit=3, minimum_lead=195, qualify=refusal)
     assert attempts.count(False) == 1
+
+
+def test_source_install_leaves_room_for_managed_restoration_before_common_capture():
+    from household_native_common_capture import WARM_LEAD_SECONDS, wait_for_capture_window
+    from household_native_source_upgrade import source_install_deadline
+
+    issue=datetime(2026,12,5,12,0,15,tzinfo=timezone.utc)
+    warm_start=issue-timedelta(seconds=WARM_LEAD_SECONDS)
+    cutoff=source_install_deadline(issue,common_capture={'path':'pinned'})
+    measured_restore=timedelta(seconds=36.187)
+    assert cutoff+measured_restore<warm_start
+    assert source_install_deadline(issue,common_capture=None)==issue-timedelta(seconds=35)
+    with pytest.raises(ValueError,match='bounded common capture warm window'):
+        wait_for_capture_window(guard=lambda:None,clock=lambda:issue-timedelta(seconds=31))
+    wait_for_capture_window(guard=lambda:None,clock=lambda:issue-timedelta(seconds=52))

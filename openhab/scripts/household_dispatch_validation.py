@@ -68,13 +68,21 @@ def historical_inventory(proof, *, proof_bytes, now, guard, custody=False):
 @contextmanager
 def installation_dispatch_validation(guard):
     if not callable(guard):raise ValueError('installation verification guard required')
-    frame={'roots':{},'guard':guard,'history':None};token=_frame.set(frame)
+    active=_frame.get()
+    if active is not None and active['guard'] is guard:
+        # Source preparation and installation share the same reservation and
+        # lock. A different guard must start a fresh inventory.
+        yield active['final_check']
+        return
+    frame={'roots':{},'guard':guard,'history':None}
     def final_check():
         for (path,pin),schema in tuple(frame['roots'].items()):
             guard()
             if _cold(Path(path),pin)['schema']!=schema:raise ValueError('historical dispatch schema changed')
         if frame['history'] is not None:frame['history'][3]()
         guard()
+    frame['final_check']=final_check
+    token=_frame.set(frame)
     try:yield final_check
     finally:
         frame['roots'].clear();frame['history']=None;_frame.reset(token)
