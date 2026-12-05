@@ -72,7 +72,9 @@ def activation_case(tmp_path, monkeypatch):
         timers[unit]='active' if action=='start' else 'inactive'
         return ''
     monkeypatch.setattr(deploy,'_systemctl',systemctl)
-    def prepare(config,libraries,*,stage:Path,deployment_sha256):
+    expected_previous = {key: previous[key] for key in ('stage', 'deployment_sha256')}
+    def prepare(config,libraries,*,stage:Path,deployment_sha256,previous):
+        assert previous == expected_previous
         assert config==run/'final-config.json' and libraries==run/'geometry-libraries.json'
         assert stage==Path(selection['stage']) and deployment_sha256==selection['deployment_sha256']
         assert marker.read_text()=='old' and set(timers.values())=={'active'}
