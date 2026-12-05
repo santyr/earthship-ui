@@ -78,7 +78,10 @@ def capture_history_retention(root, *, watermarks, max_segments, guard, membersh
                 raise ValueError('history checkpoint generation evidence required')
             directory = _directory(root / 'membership')
             count = 0
-            for prefix, page in checkpoint['pages'].items():
+            pages = checkpoint['pages'].items()
+            if membership_pack is not None:
+                pages = sorted(pages, key=lambda item: item[1])
+            for prefix, page in pages:
                 key = active, prefix, page
                 if key not in page_counts:
                     guard()
