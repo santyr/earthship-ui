@@ -12,7 +12,7 @@ from .state_storage import MAX_OBJECTS
 MAX_PROTECTED_LEDGERS = 32
 
 
-def capture_history_retention(root, *, watermarks, max_segments, guard):
+def capture_history_retention(root, *, watermarks, max_segments, guard, membership_pack=None):
     """Bind retained states and the current catalog to their external dependencies."""
     if (not isinstance(watermarks, (set, frozenset))
             or len(watermarks) > MAX_OBJECTS or any(not _digest(pin) for pin in watermarks)):
@@ -84,7 +84,7 @@ def capture_history_retention(root, *, watermarks, max_segments, guard):
                     guard()
                     if len(page_counts) >= MAX_MEMBERSHIP_STORE_PAGES:
                         raise ValueError('history retention membership page bound exhausted')
-                    members = _membership_page(directory, prefix, page)
+                    members = _membership_page(directory, prefix, page, membership_pack=membership_pack)
                     if any(member not in current_members for member in members):
                         raise ValueError('history checkpoint original missing during retention')
                     page_counts[key] = len(members)

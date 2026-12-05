@@ -312,10 +312,18 @@ def read_history_checkpoint(root, watermark, *, max_segments, guard):
     return _checkpoint_segments(_directory(root), watermark, max_segments, guard)[1]
 
 
-def _membership_page(directory, prefix, digest):
-    page, raw = _read(directory / (digest + '.json'), MAX_MEMBERSHIP_PAGE_BYTES)
-    value = page.get('ids')
-    if (sha256(raw).hexdigest() != digest or set(page) != {'ids'} or not isinstance(value, list)
+def _membership_page(directory, prefix, digest, *, membership_pack=None):
+    try:
+        page, raw = _read(directory / (digest + '.json'), MAX_MEMBERSHIP_PAGE_BYTES)
+    except FileNotFoundError:
+        if membership_pack is None:
+            raise
+        raw = membership_pack.read(directory, digest)
+        page = loads(raw)
+        if canonical(page) != raw:
+            raise ValueError('canonical history catalog metadata required')
+    value = page.get('ids') if isinstance(page, dict) else None
+    if (not isinstance(page, dict) or sha256(raw).hexdigest() != digest or set(page) != {'ids'} or not isinstance(value, list)
             or not 1 <= len(value) <= MAX_HISTORY_PROFILE_OBJECTS
             or any(not _digest(identifier) or not identifier.startswith(prefix) for identifier in value)
             or any(left >= right for left, right in zip(value, value[1:]))):
@@ -362,8 +370,8 @@ def _publish_membership(root, documents, guard):
 
 
 def read_history_checkpoint_as_known(root, watermark, *, max_segments, keys, as_of, known_at,
-                                     policy=None, guard):
-    """Replay exactly the checkpointed facts, excluding even backdated future appends."""
+                                     policy=None, guard, membership_pack=None):
+    """Replay exact checkpoint membership, with an explicitly pinned archive if supplied."""
     root = _directory(root)
     value, segments = _checkpoint_segments(root, watermark, max_segments, guard)
     membership = None
@@ -375,7 +383,7 @@ def read_history_checkpoint_as_known(root, watermark, *, max_segments, keys, as_
         identifiers = set()
         for prefix, digest in value['pages'].items():
             guard()
-            identifiers.update(_membership_page(directory, prefix, digest))
+            identifiers.update(_membership_page(directory, prefix, digest, membership_pack=membership_pack))
             if len(identifiers) > count:
                 raise ValueError('history membership differs from its bound count')
         if len(identifiers) != count:
