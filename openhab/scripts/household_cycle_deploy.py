@@ -19,6 +19,7 @@ PV_SOURCES=('openhab/household-pv-system.json','openhab/household-solar-horizon.
 MAX_BYTES=2*1024*1024
 MAX_STAGED_SOURCES=644
 _ADDITIONAL_HISTORY_SOURCE_FILES = frozenset({
+    'openhab/scripts/household/feeder_action_history.py',
     'openhab/scripts/household/night_load_action_history.py',
     'openhab/scripts/household/state_history_membership_pack.py',
     'openhab/scripts/household/state_history_membership_rollover.py',
