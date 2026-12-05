@@ -391,19 +391,19 @@ def test_serving_tree_reads_each_source_once_and_keeps_all_source_checks(tmp_pat
     elif damage == 'bytes':
         source.write_bytes(b'x.py')
 
-    original_reader = origin_capture._source_bytes
+    original_reader = api()._bytes
     reads = []
 
     def read_once(path, **options):
-        assert options['staged_deployment'] is True
+        assert options['serving_source'] is True
         reads.append(path)
         return original_reader(path, **options)
 
     def reject_duplicate_read(*args, **kwargs):
-        pytest.fail('serving tree used the deployment reader in addition to the runtime reader')
+        pytest.fail('serving tree used the runtime reader in addition to the deployment reader')
 
-    monkeypatch.setattr(origin_capture, '_source_bytes', read_once)
-    monkeypatch.setattr(api(), '_bytes', reject_duplicate_read)
+    monkeypatch.setattr(api(), '_bytes', read_once)
+    monkeypatch.setattr(origin_capture, '_source_bytes', reject_duplicate_read)
     if damage == 'none':
         with capture_source_reads() as inventory:
             api()._verify_staged_source_tree(tmp_path, manifest, serving=True)

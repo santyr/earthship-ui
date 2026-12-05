@@ -46,19 +46,44 @@ def _path(value):
     return path
 
 
-def _bytes(path,*,private=False,maximum=MAX_BYTES):
-    path=_path(path)
-    try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
-    except OSError:raise ValueError('owned deployment original unavailable') from None
+def _bytes(path, *, private=False, maximum=MAX_BYTES, serving_source=False):
+    path = _path(path)
     try:
-        info=os.fstat(fd)
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or info.st_size>maximum or
-            private and stat.S_IMODE(info.st_mode)!=0o600):raise ValueError('bounded owned deployment original required')
-        raw=os.read(fd,maximum+1);after=os.fstat(fd)
-        metadata=lambda row:(row.st_dev,row.st_ino,row.st_mode,row.st_size,row.st_mtime_ns,row.st_ctime_ns)
-        if len(raw)>maximum or metadata(info)!=metadata(after):raise ValueError('deployment original changed while reading')
-        return raw
-    finally:os.close(fd)
+        named = path.lstat() if serving_source else None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise ValueError('owned deployment original unavailable') from None
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_nlink != 1 or info.st_size > maximum
+                or private and stat.S_IMODE(info.st_mode) != 0o600):
+            raise ValueError('bounded owned deployment original required')
+
+        if serving_source and (info.st_mode & 0o022 or
+                (named.st_dev, named.st_ino, named.st_mode, named.st_size) !=
+                (info.st_dev, info.st_ino, info.st_mode, info.st_size)):
+            raise ValueError('serving source permissions or identity changed')
+
+        raw = os.read(fd, maximum + 1)
+        after = os.fstat(fd)
+
+        def metadata(entry):
+            return (entry.st_dev, entry.st_ino, entry.st_mode, entry.st_size,
+                    entry.st_mtime_ns, entry.st_ctime_ns)
+
+        if len(raw) > maximum or metadata(info) != metadata(after):
+            raise ValueError('deployment original changed while reading')
+        if serving_source and (len(raw) != info.st_size or
+                (after.st_uid, after.st_nlink) != (info.st_uid, info.st_nlink)):
+            raise ValueError('serving source ownership or size changed')
+    finally:
+        os.close(fd)
+
+    if serving_source:
+        from thermal_model.replay_budget import observe_source_bytes
+        observe_source_bytes(path, raw)
+    return raw
 
 
 def _directory(path):
@@ -360,15 +385,8 @@ def _verify_staged_source_tree(stage,sources,*,serving):
         raise ValueError('native geometry worker source closure is incomplete')
     actual={str(path.relative_to(root)) for path in root.rglob('*') if not path.is_dir()}
     if actual!=set(sources):raise ValueError('closed staged source set differs')
-    if serving:
-        from thermal_model.origin_capture import _source_bytes
     for name, digest in sources.items():
-        path = root / name
-        if serving:
-            raw = _source_bytes(_path(path), maximum=MAX_BYTES, staged_deployment=True)
-        else:
-            raw = _bytes(path)
-        if sha256(raw).hexdigest() != digest:
+        if sha256(_bytes(root / name, serving_source=serving)).hexdigest() != digest:
             raise ValueError('staged source changed')
 
 
