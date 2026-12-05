@@ -65,8 +65,11 @@ def test_reader_compatibility_and_closed_public_summary(tmp_path):
         with pytest.raises(ValueError):
             validate_household_state(with_outcomes(legacy, **config), now=NOW)
     publish_household_state(legacy, store=tmp_path, expected_current_id=None, guard=lambda: None)
+    successor = assemble_household_state(snapshot=legacy['snapshot'], forecast=None, advisories=None,
+        history=legacy['history'], applicability={}, previous_state=legacy, now=NOW)
     with pytest.raises(ValueError, match='qualified score owner retention'):
-        publish_household_state(new, store=tmp_path, expected_current_id=None, guard=lambda: None)
+        publish_household_state(with_outcomes(successor), store=tmp_path,
+                                expected_current_id=legacy['state_id'], guard=lambda: None)
     assert read_current(tmp_path) == legacy
 
 

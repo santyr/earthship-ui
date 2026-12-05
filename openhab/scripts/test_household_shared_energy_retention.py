@@ -109,3 +109,68 @@ def test_shared_owner_audit_requires_explicit_retention_mode(monkeypatch):
     from household_state_audit import main
     with pytest.raises(SystemExit) as error:main(['--shared-score-owner','/tmp/no-owner'])
     assert error.value.code==2
+
+
+def test_outcome_attachment_commits_carries_forward_and_rolls_back(energy_case,monkeypatch,tmp_path):
+    from household.state_contracts import validate_household_state
+    from household.state_outcome_checkpoint import OutcomeUpdate, read_checkpoint, read_owner_reference, STATUS
+    from household.state_publication import assemble_household_state, publish_household_state, read_current
+
+    state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)
+    run(**args)
+    root=energy_case.c.store
+    previous=read_current(root)
+    row=next(iter(json.loads((store/'shared-index.json').read_bytes())['origins'].values()))
+    report=read_owner_reference(root,store,'shared_energy',row,guard=lambda:None)
+    captured=obs['assessed_at']+timedelta(seconds=1)
+    guard=lambda:None
+
+    def assemble(parent,*,update=None,count=1,withdraw=False):
+        history=dict(event_count=count,event_watermark=f'{count:064x}',outcome_count=0,outcome_watermark=None)
+        now=(captured+timedelta(seconds=count)).isoformat()
+        return assemble_household_state(snapshot=parent['snapshot'],forecast=parent['forecast'],advisories=None,
+            history=history,applicability={},previous_state=parent,now=now,history_checkpoint=True,
+            outcome_update=update,withdraw_outcome_checkpoint=withdraw)
+
+    def publish(candidate,parent,**kwargs):
+        return publish_household_state(candidate,store=root,expected_current_id=parent['state_id'],guard=guard,**kwargs)
+
+    forged=OutcomeUpdate([dict(report,snapshot_id='f'*64)],captured_at=captured.isoformat(),energy_owner=owner)
+    with pytest.raises(ValueError,match='differs from its retained reference'):
+        publish(assemble(previous,update=forged),previous,outcome_update=forged)
+    assert read_current(root)==previous
+
+    update=OutcomeUpdate([report],captured_at=captured.isoformat(),energy_owner=owner)
+    candidate=assemble(previous,update=update)
+    with pytest.raises(ValueError,match='retention budget'):
+        publish(candidate,previous,outcome_update=update,maximum_store_bytes=1)
+    assert read_current(root)==previous
+
+    def abort(state):
+        raise OSError('interrupted before pointer')
+    with pytest.raises(OSError,match='interrupted before pointer'):
+        publish(candidate,previous,outcome_update=update,before_pointer=abort)
+    assert read_current(root)==previous
+
+    published=publish(candidate,previous,outcome_update=update)
+    assert read_current(root)==published
+    assert published['forecast']==previous['forecast']
+    document,reopened=read_checkpoint(root,update.watermark,count=1,known_at=published['published_at'],guard=guard)
+    assert document['captured_at']==captured.isoformat() and reopened==[report]
+
+    older=OutcomeUpdate([report],captured_at=report['assessed_at'],energy_owner=owner)
+    with pytest.raises(ValueError,match='advance its capture clock'):
+        publish(assemble(published,update=older,count=2),published,outcome_update=older)
+
+    ordinary=publish(assemble(published,count=2),published)
+    assert ordinary['history']['event_count']==2
+    assert ordinary['history']['outcome_watermark']==update.watermark
+    withdrawn=assemble(ordinary,count=3,withdraw=True)
+    with pytest.raises(ValueError,match='cannot disappear without withdrawal'):
+        publish(withdrawn,ordinary)
+    rolled_back=publish(withdrawn,ordinary,withdraw_outcome_checkpoint=True)
+    assert rolled_back['history']['event_count']==3
+    assert rolled_back['history']['outcome_count']==0
+    assert STATUS not in rolled_back['component_status']
+    assert validate_household_state(published,now=rolled_back['published_at'])==published
+    assert read_checkpoint(root,update.watermark,count=1,known_at=rolled_back['published_at'],guard=guard)[1]==[report]

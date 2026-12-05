@@ -1,24 +1,41 @@
 """Immutable state objects, serialized predecessor check and atomic read pointer."""
 from .state_storage import MAX_ARCHIVE_BYTES, MAX_READER_DRAIN_SECONDS, acquire_publication_lock as _acquire_publication_lock
 from pathlib import Path
+from contextlib import ExitStack
 from hashlib import sha256
 import os,secrets,fcntl,shutil
 from .codec import canonical,identity,loads
 from .state_contracts import SCHEMA,MAX_STATE_BYTES,seal,validate_household_state
 from .state_fields import clock
 from .state_storage import recover_pending_links,entries
+from .state_outcome_checkpoint import STATUS as OUTCOME_STATUS, OutcomeUpdate, read_checkpoint
 from household_observation import _private_file,_directory,_move_no_replace
 
 # One archive-charged staging slot under the common publication lock.
 _ADVICE_PARENT_STAGE='.state-'+sha256(b'earthship advice state parent').hexdigest()[:32]
 
-def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now,producer_revision=None,history_checkpoint=False):
+def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now,producer_revision=None,history_checkpoint=False,outcome_update=None,withdraw_outcome_checkpoint=False):
     if type(history_checkpoint) is not bool:raise ValueError('explicit history checkpoint status required')
     if hasattr(snapshot,'to_dict'):snapshot=snapshot.to_dict()
     if (previous_state is not None and history==previous_state['history']
             and 'history_checkpoint' in previous_state['component_status']):
         history_checkpoint=True
+    if type(withdraw_outcome_checkpoint) is not bool or (withdraw_outcome_checkpoint and outcome_update is not None):
+        raise ValueError('explicit outcome checkpoint update or withdrawal required')
+    if outcome_update is not None and type(outcome_update) is not OutcomeUpdate:
+        raise ValueError('typed outcome update required')
+    prior_outcomes=previous_state is not None and OUTCOME_STATUS in previous_state['component_status']
+    outcome_bound=not withdraw_outcome_checkpoint and (prior_outcomes or outcome_update is not None)
+    if prior_outcomes and not history_checkpoint:
+        history=previous_state['history'];history_checkpoint=True
+    if withdraw_outcome_checkpoint and history_checkpoint:
+        history={**history,'outcome_count':0,'outcome_watermark':None}
+    if outcome_bound:
+        summary=outcome_update.summary() if outcome_update is not None else {
+            key:previous_state['history'][key] for key in ('outcome_count','outcome_watermark')}
+        history={**history,**summary}
     history_status={'history_checkpoint':{'available':True,'reason':None}} if history_checkpoint else {}
+    if outcome_bound:history_status[OUTCOME_STATUS]={'available':True,'reason':None}
     if forecast is not None:
         # A current snapshot is allowed to be newer, but forecast inputs stay frozen.
         product_applicability=dict(applicability.get('products',{}));bank=snapshot['operating_context'].get('bank_configuration',{})
@@ -139,14 +156,16 @@ def _recover_advice_parent(root, objects, *, guard):
     _install_advice_parent(target, encoded)
 
 
-def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None,confirm_publication=False,clock_now=None,observation_retention=None,observation_predecessor=None):
+def publish_household_state(state,*,store,expected_current_id,guard,maximum_store_bytes=16*1024*1024,weather_evidence=None,forecast_evidence=None,advice_context=None,advice_scenarios=None,advice_capabilities=None,advice_baseline_enabled=True,before_pointer=None,advice_forecast_snapshot=None,confirm_publication=False,clock_now=None,observation_retention=None,observation_predecessor=None,outcome_update=None,withdraw_outcome_checkpoint=False):
     if type(confirm_publication) is not bool or confirm_publication and not callable(clock_now):raise ValueError('explicit owner confirmation clock required')
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
-    from .state_outcome_checkpoint import STATUS as OUTCOME_STATUS
-    if OUTCOME_STATUS in v['component_status']:
-        raise ValueError('outcome checkpoint publication requires qualified score owner retention')
+    outcome_bound=OUTCOME_STATUS in v['component_status']
+    if type(withdraw_outcome_checkpoint) is not bool or (withdraw_outcome_checkpoint and outcome_bound):
+        raise ValueError('explicit outcome checkpoint withdrawal requires event-only state')
+    if outcome_update is not None and (type(outcome_update) is not OutcomeUpdate or not outcome_bound):
+        raise ValueError('typed outcome update requires a bound checkpoint')
     observation_bound='observation_original' in v['component_status']
     if (observation_retention is not None or observation_predecessor is not None) and not observation_bound:
         raise ValueError('retained observations require a declared original dependency')
@@ -170,6 +189,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     objects=root/'objects';objects.mkdir(mode=0o700,exist_ok=True);_directory(objects)
     lockfd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     temp=root/('.state-'+secrets.token_hex(16))
+    outcome_locks=ExitStack()
     try:
         _acquire_publication_lock(lockfd,guard=guard)
         recover_pending_links(objects,maximum=MAX_STATE_BYTES)
@@ -204,6 +224,24 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         if (previous and previous['snapshot']['snapshot_id']==v['snapshot']['snapshot_id']
                 and 'observation_original' in previous['component_status'] and not observation_bound):
             raise ValueError('unchanged snapshot cannot drop its observation original dependency')
+        outcome_blobs={}
+        verify_outcome_owner=None
+        prior_outcome=previous is not None and OUTCOME_STATUS in previous['component_status']
+        if prior_outcome and not outcome_bound and not withdraw_outcome_checkpoint:
+            raise ValueError('selected outcome checkpoint cannot disappear without withdrawal')
+        if outcome_bound:
+            same_outcome=prior_outcome and all(v['history'][key]==previous['history'][key]
+                                             for key in ('outcome_count','outcome_watermark'))
+            if not same_outcome and outcome_update is None:
+                raise ValueError('new outcome checkpoint requires qualified score owner retention')
+            if outcome_update is not None:
+                outcome_blobs,verify_outcome_owner=outcome_update.prepare(root,history=v['history'],
+                    known_at=v['published_at'],lock_stack=outcome_locks,guard=guard)
+                if prior_outcome and not same_outcome:
+                    prior_checkpoint,_=read_checkpoint(root,previous['history']['outcome_watermark'],
+                        count=previous['history']['outcome_count'],known_at=previous['published_at'],guard=guard)
+                    if clock(outcome_update.captured_at)<=clock(prior_checkpoint['captured_at']):
+                        raise ValueError('new outcome checkpoint must advance its capture clock')
         observation_raw=None;observation_path=None;prior_observation=None
         if observation_bound:
             from .observation_originals import publication_original,BUCKET as OBSERVATION_BUCKET
@@ -228,7 +266,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             except FileNotFoundError:pass
             if prior_confirmation is not None and prior_confirmation!=confirmation_raw:raise ValueError('immutable advice confirmation differs')
         guard()
-        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+(0 if forecast_blob is None else len(forecast_blob[1]))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+(0 if observation_raw is None else len(observation_raw))+(4096 if confirm_publication else 0)+32*1024**2:raise ValueError('state publication disk reserve exhausted')
+        if shutil.disk_usage(root).free<2*len(encoded)+(0 if weather_raw is None else len(weather_raw))+sum(map(len,weather_blobs.values()))+sum(map(len,outcome_blobs.values()))+(0 if forecast_blob is None else len(forecast_blob[1]))+(0 if advice_raw is None else len(advice_raw)+len(confirmation_raw))+(0 if observation_raw is None else len(observation_raw))+(4096 if confirm_publication else 0)+32*1024**2:raise ValueError('state publication disk reserve exhausted')
         target=objects/(v['state_id']+'.json')
         try:old=_private_file(target,MAX_STATE_BYTES)[0]
         except FileNotFoundError:old=None
@@ -243,8 +281,10 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
                 if read_weather_original(root,weather)!=weather_evidence:raise ValueError('immutable weather custody already differs')
                 weather_raw=prior_weather;weather_blobs={}
         if forecast_blob is not None:weather_blobs[forecast_blob[0]]=forecast_blob[1]
+        for pin,raw in outcome_blobs.items():
+            if pin in weather_blobs and weather_blobs[pin]!=raw:raise ValueError('immutable outcome blob collision')
         pending_blobs=[]
-        for pin,blob_raw in weather_blobs.items():
+        for pin,blob_raw in (weather_blobs | outcome_blobs).items():
             path=root/'weather-blobs'/(pin+'.json')
             try:prior_blob=read_weather_blob_for_retention(root,pin,MAX_ORIGINAL)
             except FileNotFoundError:prior_blob=None
@@ -288,6 +328,10 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             marker,update=read_snapshot_original(root,v['snapshot']['snapshot_id'],guard=guard)
             if canonical(marker)!=observation_raw or update.to_dict()['snapshot']!=v['snapshot']:
                 raise ValueError('observation original changed before pointer exposure')
+        if outcome_bound:
+            read_checkpoint(root,v['history']['outcome_watermark'],count=v['history']['outcome_count'],
+                known_at=v['published_at'],guard=guard)
+        if verify_outcome_owner is not None:verify_outcome_owner()
         guard()
         os.replace(temp,root/'current.json')
         fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
@@ -305,4 +349,5 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
             except (OSError,ValueError,TimeoutError):pass
         return v
     finally:
-        temp.unlink(missing_ok=True);os.close(lockfd)
+        try:outcome_locks.close()
+        finally:temp.unlink(missing_ok=True);os.close(lockfd)
