@@ -45,6 +45,48 @@ def test_output_quota_refusal_preserves_confirmed_physical_pointer(energy_case,m
     assert physical['forecast'] is None
 
 
+def test_multiday_retention_uses_the_intake_validated_with_the_bundle(energy_case, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from household import multiday_receipt, weather_originals
+    from household.independent_multiday import retain_from_independent
+
+    case = energy_case
+    consumer(case.c, case.session, case.capture, monkeypatch, publish_forecast=True)
+    state = read_current(case.c.store)
+    frozen = case.session._capture[0]
+    read_inputs = weather_originals.read_forecast_inputs
+    reads = []
+    receipt = object()
+    marker = object()
+
+    def count_inputs(store, reference):
+        reads.append(reference)
+        return read_inputs(store, reference)
+
+    def prepare(**kwargs):
+        assert kwargs['state'] == state
+        assert kwargs['forecast_snapshot'] == frozen.to_dict()['input_snapshot']
+        return receipt
+
+    def retain(value, **kwargs):
+        assert value is receipt
+        assert kwargs['store'] == tmp_path
+        return marker
+
+    monkeypatch.setattr(weather_originals, 'read_forecast_inputs', count_inputs)
+    monkeypatch.setattr(multiday_receipt, 'prepare', prepare)
+    monkeypatch.setattr(multiday_receipt, 'retain', retain)
+    args = dict(state=state, preparation=case.session.prepared, shared_store=case.c.store,
+                owner_store=tmp_path, clock=case.c.args['clock_now'], reserve=lambda size: None,
+                guard=lambda: None)
+    assert retain_from_independent(frozen=frozen, **args) is marker
+    assert reads == [case.session.prepared['input_retention']]
+
+    monkeypatch.setattr(multiday_receipt, 'prepare', lambda **kwargs: pytest.fail('changed intake reached calculation'))
+    with pytest.raises(ValueError, match='same original common multiday parents required'):
+        retain_from_independent(frozen=SimpleNamespace(content=b'other intake'), **args)
+
+
 def test_interrupted_output_retries_without_recomputing_or_removing_originals(energy_case,monkeypatch):
     import household.state_publication as publication
     c=energy_case;consumer(c.c,c.session,c.capture,monkeypatch);physical=read_current(c.c.store)
