@@ -626,7 +626,7 @@ def verify_manager_domain(data):
     state=dict(row.split('=',1) for row in _systemctl('show',unit,*['--property='+k for k in keys]).splitlines() if '=' in row)
     if (state.get('InvocationID')!=os.environ.get('INVOCATION_ID') or not state.get('InvocationID') or
         state.get('MemoryMax')!='268435456' or state.get('MemorySwapMax')!='0' or state.get('TasksMax')!='24' or
-        state.get('CPUQuotaPerSecUSec')!='250ms' or state.get('KillMode')!='control-group' or
+        state.get('CPUQuotaPerSecUSec')!='300ms' or state.get('KillMode')!='control-group' or
         'household_native_lifecycle' not in state.get('ExecStart','') or '--recover' not in state.get('ExecStopPost','') or
         VERIFICATION_SLICE not in state.get('Requires','').split() or
         VERIFICATION_SLICE not in state.get('After','').split() or

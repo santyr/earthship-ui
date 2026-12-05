@@ -50,7 +50,7 @@ def manager_domain_fixture(tmp_path,monkeypatch):
     template.write_bytes(b'[Service]\nExecStart=python -m household_native_lifecycle\n');template.chmod(0o600)
     state=dict(InvocationID='private-invocation',ControlGroup=group,ExecStart='python -m household_native_lifecycle',
         ExecStopPost='python -m household_native_lifecycle --recover',FragmentPath=str(template),DropInPaths='',
-        MemoryMax='268435456',MemorySwapMax='0',TasksMax='24',KillMode='control-group',CPUQuotaPerSecUSec='250ms')
+        MemoryMax='268435456',MemorySwapMax='0',TasksMax='24',KillMode='control-group',CPUQuotaPerSecUSec='300ms')
     reserved=tmp_path/life.VERIFICATION_SLICE
     reserved.write_bytes(b'[Unit]\nStopWhenUnneeded=yes\n')
     reserved.chmod(0o644)
@@ -90,7 +90,7 @@ def test_activation_owner_requires_exact_reviewed_quota(tmp_path, monkeypatch):
     import pytest
 
     data, state, _ = manager_domain_fixture(tmp_path, monkeypatch)
-    for quota in ('200ms', '300ms', 'infinity'):
+    for quota in ('200ms', '250ms', '350ms', 'infinity'):
         state['CPUQuotaPerSecUSec'] = quota
         with pytest.raises(ValueError, match='pinned capped external recovery topology'):
             life.verify_manager_domain(data)
