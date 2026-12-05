@@ -103,12 +103,12 @@ def test_native_handoff_refuses_retiring_the_pack_until_loose_membership_returns
     assert handoff._require_history_custody(loose, packed, state, guard=options['guard'])
 
 
-def test_source_budget_only_adds_the_two_explicit_membership_files():
-    from household_cycle_deploy import _PACKED_HISTORY_SOURCE_FILES, _bounded_source_count, MAX_STAGED_SOURCES
+def test_source_budget_only_adds_explicit_history_files():
+    from household_cycle_deploy import _ADDITIONAL_HISTORY_SOURCE_FILES, _bounded_source_count, MAX_STAGED_SOURCES
 
     sources = {f'openhab/scripts/module_{number}.py': None for number in range(MAX_STAGED_SOURCES)}
     assert _bounded_source_count(sources)
-    expanded = dict(sources, **dict.fromkeys(_PACKED_HISTORY_SOURCE_FILES))
+    expanded = dict(sources, **dict.fromkeys(_ADDITIONAL_HISTORY_SOURCE_FILES))
     assert _bounded_source_count(expanded)
     expanded['openhab/scripts/unrelated.py'] = None
     assert not _bounded_source_count(expanded)
