@@ -631,8 +631,11 @@ def serving_failure(error,*,phase):
     """Fixed serving diagnostics; never emit exception text or dynamic names."""
     if phase not in ('publication','withdrawal','cycle_admission','geometry_preparation','observation'):
         raise ValueError('fixed serving diagnostic phase required')
+    from household_cycle_deadline import ObservationDeadline
+
     reason=failure_reason(error)
-    if isinstance(error,BlockingIOError):reason='window_or_lock_busy'
+    if isinstance(error,ObservationDeadline):reason='deadline'
+    elif isinstance(error,BlockingIOError):reason='window_or_lock_busy'
     elif isinstance(error,TimeoutError):reason='acquisition_timeout'
     elif isinstance(error,ValueError):
         reason={
@@ -646,7 +649,8 @@ def serving_failure(error,*,phase):
             'original segmented deadline exceeded':'deadline',
             'native preparation lifetime elapsed':'deadline',
         }.get(str(error),reason)
-    classes=(BlockingIOError,TimeoutError,FileNotFoundError,PermissionError,OSError,ValueError,TypeError,KeyError,RuntimeError)
+    classes=(ObservationDeadline,BlockingIOError,TimeoutError,FileNotFoundError,PermissionError,
+             OSError,ValueError,TypeError,KeyError,RuntimeError)
     name=next((kind.__name__ for kind in classes if isinstance(error,kind)),'Exception')
     result=dict(reason=reason,exception_class=name,failure_phase=phase)
     site=failure_site(error)
