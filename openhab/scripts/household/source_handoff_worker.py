@@ -854,6 +854,10 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
                 remaining=lambda:10-(time.monotonic()-phase),guard=early,reuse_temperature_reads=True,allow_missing_current=True)
             early()
             early_seconds=time.monotonic()-phase
+            # This budget belongs to the native thermal collector. Later
+            # physical capture and publication have separate I/O owners.
+            thermal_capture_io=dict(openhab_request_attempts=backend.budget.openhab_request_attempts,
+                database_connection_attempts=backend.budget.database_connection_attempts)
         inputs=retained.inputs(guard=check);conditioning=None
         thermal_available=geometry is not None and 'missing_temperature_role' not in inputs
         # A selected common weather owner supplies thermal's numerical forcing
@@ -900,7 +904,8 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
         check()
         return dict(status='common_forecast_inputs_captured',issue=issue.isoformat(),handoff_id=item['document']['handoff_id'],
             inputs_id=captured[0].to_dict()['inputs_id'],input_retention=captured[1],early_capture_seconds=early_seconds,
-            late_capture_seconds=late_seconds,models_executed=False,production_states_written=False,automatic_actuation=False)
+            late_capture_seconds=late_seconds,thermal_capture_io=thermal_capture_io,
+            models_executed=False,production_states_written=False,automatic_actuation=False)
 
 
 THERMAL_SOURCE_FIELDS={'model','inputs','geometry','inputs_available_by','source_profile','monitoring_report','weather_conditioning'}

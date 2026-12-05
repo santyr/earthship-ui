@@ -23,6 +23,8 @@ def case(tmp_path,monkeypatch,request):
     adapter,backend,requests,query=backend_fixture(early,monkeypatch,at=issue-timedelta(seconds=25),missing_role=missing)
     def collect(**kw):
         assert kw==dict(issue=issue,known_at=now[0]);backend.calls+=1;backend.budget.remaining()
+        backend.budget.openhab_request_attempts=0
+        backend.budget.database_connection_attempts=2
         result=dict(native_source_paths={role:str(query) for role in ('air','mass','outdoor')},
             forecast={'origin':issue.isoformat()})
         if missing is None:
@@ -108,6 +110,7 @@ def test_missing_current_mass_keeps_qualified_weather_and_physical_capture(case)
     result=case.api.capture_common_opportunity(**case.args)
     assert result['status']=='common_forecast_inputs_captured'
     assert result['automatic_actuation'] is False and result['models_executed'] is False
+    assert result['thermal_capture_io']=={'openhab_request_attempts':0,'database_connection_attempts':2}
     assert {'physical','checkpoint'} <= set(case.events)
     [capture]=case.captures
     assert capture['thermal_sources'] is None
@@ -122,6 +125,7 @@ def test_capture_phase_detaches_original_budget_and_retains_only_inputs(case):
     result=case.api.capture_common_opportunity(**case.args)
     assert result['status']=='common_forecast_inputs_captured' and result['models_executed'] is False
     assert result['production_states_written'] is False and result['input_retention']=={'original':'retention'}
+    assert result['thermal_capture_io']=={'openhab_request_attempts':0,'database_connection_attempts':2}
     assert case.events==['owners','lock','unlock','physical','handoff','lease','capture','adopt','checkpoint','unlease']
     assert case.backend.calls==1 and not (case.args['store']/'current.json').exists()
 
@@ -181,6 +185,7 @@ def test_existing_same_issue_never_reacquires_or_replaces_unknown_started_inputs
         return
     result=case.api.capture_common_opportunity(**case.args)
     assert result['status']=='common_forecast_inputs_already_captured'
+    assert 'thermal_capture_io' not in result
     assert result['input_retention']==checkpoint['input_retention']
     assert case.backend.calls==0 and case.events==[]
 

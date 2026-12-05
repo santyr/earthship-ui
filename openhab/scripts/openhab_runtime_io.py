@@ -18,6 +18,8 @@ class ReadBudget:
         if guard is not None and not callable(guard):raise ValueError('callable source guard required')
         self.guard=guard
         self.clock=clock;self.deadline=clock()+seconds;self.max_requests=max_requests;self.requests=0
+        self.openhab_request_attempts=0
+        self.database_connection_attempts=0
         self.interval=min_request_interval;self.sleeper=sleeper;self.next_request=None
     def remaining(self):
         if self.guard is not None:self.guard()
