@@ -155,3 +155,44 @@ def test_packed_writer_recovers_if_checkpoint_commit_is_interrupted(tmp_path, mo
     assert (standby / previous_page.name).read_bytes() == previous_bytes
     audit = capture_history_retention(catalog, watermarks={old_checkpoint, new_checkpoint}, **options)
     assert set(audit['checkpoints']) == {old_checkpoint, new_checkpoint}
+
+
+def test_archive_preparation_preserves_checkpoint_and_never_seals_over_budget(tmp_path, monkeypatch):
+    from household import state_history_catalog as history
+    from household.state_history import HistoryStore
+    from household.state_history_membership_pack import write_membership_archive
+    from test_household_state_history import fact
+
+    catalog = tmp_path / 'catalog'
+    catalog.mkdir(mode=0o700)
+    older = HistoryStore(tmp_path / 'older')
+    older.append_fact(fact())
+    active = HistoryStore(tmp_path / 'active')
+    options = dict(max_segments=3, guard=lambda: None)
+    original = history.publish_history_catalog(
+        catalog, active=older.directory, expected=None, previous_history=None, **options,
+    )
+    history.publish_history_catalog(
+        catalog, active=active.directory, expected=original, previous_history=older.references(), **options,
+    )
+    with history.catalog_history_writer(catalog, **options) as writer:
+        writer.append_facts([fact(at='2026-10-31T10:01:00Z')], guard=options['guard'])
+        mark = writer.references()['event_watermark']
+    page, = (catalog / 'membership').iterdir()
+    raw = page.read_bytes()
+    checkpoint = catalog / 'checkpoints' / (mark + '.json')
+    archive = tmp_path / 'complete'
+    result = write_membership_archive(catalog, output=archive, guard=options['guard'])
+    assert result['pages'] == result['checkpoints'] == result['packs'] == 1
+    assert result['collection_authorized'] is False
+    assert (archive / 'checkpoints' / checkpoint.name).read_bytes() == checkpoint.read_bytes()
+    reader = HistoryMembershipPack(archive, catalog=catalog, manifest_sha256=result['manifest_sha256'])
+    assert reader.read(catalog / 'membership', page.stem) == raw
+    assert page.read_bytes() == raw
+
+    unsealed = tmp_path / 'budget-refusal'
+    monkeypatch.setattr(history, 'MAX_MEMBERSHIP_STORE_BYTES', len(raw)-1)
+    with pytest.raises(ValueError, match='archive byte budget exhausted'):
+        write_membership_archive(catalog, output=unsealed, guard=options['guard'])
+    assert not (unsealed / MANIFEST).exists()
+    assert page.read_bytes() == raw
