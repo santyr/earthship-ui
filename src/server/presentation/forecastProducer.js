@@ -6,9 +6,7 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
   if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
   const weatherScopes = ['forecast-daily', 'forecast-hourly', ...additionalScopes]
   const scopes = [...weatherScopes, ...companions.map(([scope]) => scope)]
-  const expiredFallback = lastWeather
-    ? scope => weatherScopes.includes(scope) ? lastWeather.read(scope) : null
-    : undefined
+  const expiredFallback = lastWeather ? scope => lastWeather.read(scope) : undefined
   let running = false, startup = null, pending = null, poll = null, stopExpiryRefresh = null, latest = null, generations = {}
   const later = (fn, delay) => { const timer = schedule(fn, delay); timer?.unref?.(); return timer }
   function change(name, value, reason) {
@@ -51,15 +49,18 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
     for (const [scope, prepareView] of companions) {
       try {
         const value = prepared(prepareView(latest.state, { nowMs: at, dailySnapshot }))
-        pendingViews.push(change(scope, value, 'source-unavailable'))
+        const retained = value ?? lastWeather?.read(scope) ?? null
+        const reason = Date.parse(retained?.provenance.sourceValidUntil) <= at ? 'source-expired' : 'source-unavailable'
+        pendingViews.push(change(scope, retained, reason))
       } catch {
-        pendingViews.push(change(scope, null, 'invalid-presentation'))
+        pendingViews.push(change(scope, lastWeather?.read(scope) ?? null, 'invalid-presentation'))
       }
     }
     // A clock boundary can pass while preparing or serializing the group.
     // Re-evaluate once from the same acquisition at the current server clock.
     if (snapshots.publishBatch(pendingViews, { retryOnExpiry, expiredFallback }) === null) return project(false)
-    if (hasWeather) lastWeather?.remember(pendingViews.filter(({ value }) => Date.parse(value?.validUntil) > now()))
+    lastWeather?.remember(pendingViews.filter(({ name, value }) => (hasWeather || !weatherScopes.includes(name))
+      && Date.parse(value?.validUntil) > now()))
   }
   function refresh() {
     if (!running) return Promise.resolve()
@@ -88,7 +89,7 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
       if (!lastWeather) return refresh()
       startup = lastWeather.load().then(() => {
         if (!running) return
-        if (lastWeather.read('forecast-daily')) withdraw('source-unavailable')
+        if (scopes.some(scope => lastWeather.read(scope))) withdraw('source-unavailable')
         return refresh()
       }).finally(() => { startup = null })
       return startup

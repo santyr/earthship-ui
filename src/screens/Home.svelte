@@ -439,7 +439,7 @@
           <span class="solar-icon" style="color: {solarColor}"><OhIcon icon="iconify:mdi:solar-power-variant" size="1.25rem" /></span>
           <div class="solar-main">{dailyEnergy?.pvValueLabel ?? '—'}<span class="unit"> kWh</span></div>
         </div>
-        <div class="solar-sub">{$energyForecast.snapshot?.data?.remainingLabel ?? $dailyForecast.snapshot?.data?.homeSolarLabel ?? 'PV forecast unavailable'}</div>
+        <div class="solar-sub" title={$energyForecast.snapshot?.data?.lastForecastTitle}>{$energyForecast.snapshot?.data?.remainingLabel ?? $dailyForecast.snapshot?.data?.homeSolarLabel ?? 'PV forecast unavailable'}</div>
         <div class="solar-current" style="color: {solarColor}">{livePower?.solarLabel ?? '—'} now</div>
         <div class="curtail-lamp" style="color: {curtailColor}" title="Predicted curtailment · next 24 hours · current-load estimate, uncalibrated">
           <span class="lamp-dot" class:active={curtailActive}></span>

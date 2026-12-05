@@ -49,6 +49,9 @@
           <span class="hero-soc" style="color: {socColor}">SoC {live?.socLabel ?? '—'}</span>
           <span class="hero-trough" title={preparedStorage?.lowTitle ?? undefined}>{preparedStorage?.lowLabel ?? 'Predicted low SoC unavailable'}</span>
         </div>
+        {#if preparedStorage?.lastForecastLabel}
+          <p class="cutoff-estimate" role="status" title={preparedStorage.lastForecastTitle}>{preparedStorage.lastForecastLabel}</p>
+        {/if}
         {#if SHARED_STATE_ENABLED}<EnergyOutlook presentation={$thermalPresentation.snapshot?.data?.energyOutlook}/>{/if}
         {#if preparedStorage?.cutoffEstimate}
           {#if preparedStorage.cutoffEstimate.horizons}
@@ -87,7 +90,7 @@
             <span class="pv-unit">kWh today</span>
           </div>
           <div class="pv-sub">{pvPredictionText}</div>
-          <span class="pv-badge" title={preparedEnergy ? 'Uncalibrated array potential; battery charging and household demand can limit captured energy.' : 'Waiting for a current PV potential forecast.'}>{pvAccuracyBadge}</span>
+          <span class="pv-badge" title={preparedEnergy?.lastForecastTitle ?? (preparedEnergy ? 'Uncalibrated array potential; battery charging and household demand can limit captured energy.' : 'Waiting for a current PV potential forecast.')}>{pvAccuracyBadge}</span>
         </div>
         <div class="pv-chart">
           <HistoryChart
@@ -109,7 +112,7 @@
   </div>
 
   <div class="cell curtail-cell">
-    <Tile label="Predicted Curtailment · Next 24 Hours" accent={colors.advisory}>
+    <Tile label={preparedEnergy?.curtailmentTitle ?? 'Predicted Curtailment · Next 24 Hours'} accent={colors.advisory}>
       <div class="curtail-body">
         <div class="curtail-value">{curtailText}</div>
         <div class="curtail-note">{SHARED_STATE_ENABLED ? "Selected scenario · conditional" : "Current-load estimate · uncalibrated"}</div>
@@ -121,7 +124,7 @@
   </div>
 
   <div class="cell outlook-cell">
-    <Tile label={preparedEnergy ? 'PV Potential · Next 24 Hours' : '7-Day PV Outlook'} accent={colors.solar}>
+    <Tile label={preparedEnergy?.outlookTitle ?? (preparedEnergy ? 'PV Potential · Next 24 Hours' : '7-Day PV Outlook')} accent={colors.solar}>
       <div class="outlook-layout">
       <div class="outlook-body" style:grid-template-columns={`repeat(${preparedEnergy ? 8 : 7}, minmax(0, 1fr))`}>
         {#if pvOutlook.length === 0}
