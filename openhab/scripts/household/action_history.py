@@ -1,5 +1,5 @@
 """Action journal entry point; the ledger has no equipment transport."""
-from .state_history import ACTION_KEYS, KINDS
+from .state_history import ACTION_KEYS, KINDS, THERMAL_REPORT_MAPPING
 
 def append_action_event(event,*,store,guard):return store.append_action_event(event,guard=guard)
 
@@ -22,6 +22,69 @@ def import_operator_feedback(record,*,source_ref,store,guard):
       supersedes_event_id=None,mapping_epoch='operator_journal/v1')
     event['event_id']=identity(event)
     return append_action_event(event,store=store,guard=guard)
+
+def import_thermal_journal_action(record, *, source_ref, known_at, store, guard, predecessor=None):
+    """Index a retained human report at its confirmed capture knowledge time."""
+    from .codec import identity
+    from .state_fields import clock
+
+    parent = record.get('supersedes') if isinstance(record, dict) else None
+    parent_id = None
+    if parent is not None:
+        if (not isinstance(predecessor, dict) or predecessor.get('source_sequence') != parent
+                or predecessor.get('event_id') != identity(
+                    {key: value for key, value in predecessor.items() if key != 'event_id'})):
+            raise ValueError('correction requires the original journal action')
+        parent_id = predecessor['event_id']
+    elif predecessor is not None:
+        raise ValueError('original journal action cannot acquire a new parent')
+
+    capsule = dict(schema='earthship-thermal-action-original/v1', record=record,
+                   record_sha256=source_ref, captured_at=clock(known_at).isoformat())
+    event = _thermal_journal_event(capsule, parent_id)
+    return store.append_action_event(event, source_original=capsule, guard=guard)
+
+
+def _thermal_journal_event(capsule, parent_id):
+    from dataclasses import fields
+    from thermal_model.schema import ACTION_KINDS_V2, ActionEvent
+    from .codec import identity
+    from .state_fields import DIGEST, clock
+
+    if (not isinstance(capsule, dict) or set(capsule) != {'schema', 'record', 'record_sha256', 'captured_at'}
+            or capsule['schema'] != 'earthship-thermal-action-original/v1'):
+        raise ValueError('closed thermal action original required')
+    record = capsule['record']
+    receipt_fields = {'receipt_payload_digest', 'receipt_received_at', 'receipt_created_at'}
+    if not isinstance(record, dict) or set(record) != {field.name for field in fields(ActionEvent)} | receipt_fields:
+        raise ValueError('exact thermal action and receipt fields required')
+    if capsule['record_sha256'] != identity(record):
+        raise ValueError('thermal action source identity differs')
+    if record['source'] not in ('manual_dm', 'nostr_confirmed') or record['action'] not in ACTION_KINDS_V2:
+        raise ValueError('original human thermal action report required')
+    if not isinstance(record['receipt_payload_digest'], str) or not DIGEST.fullmatch(record['receipt_payload_digest']):
+        raise ValueError('original thermal message receipt required')
+
+    effective, received, receipt_time, created, known = map(clock, (
+        record['effective_at'], record['received_at'], record['receipt_received_at'],
+        record['receipt_created_at'], capsule['captured_at'],
+    ))
+    if received != receipt_time or not effective <= received <= created <= known:
+        raise ValueError('original thermal journal clocks or capture time differ')
+
+    if (record['supersedes'] is None) != (parent_id is None):
+        raise ValueError('original journal action correction required')
+
+    event = dict(schema='earthship-household-action-event/v1', event_kind='operator_reported',
+                 entity_id='thermal_journal/' + record['action'], episode_id=None,
+                 event_at=effective.isoformat(), received_at=received.isoformat(), available_at=known.isoformat(),
+                 source_ref=identity(capsule), source_sequence=record['event_id'], recommendation_id=None,
+                 request_id=None, owner_id='thermal_journal', scenario_id=None, requested_value=None,
+                 confirmed_value=None, evidence_class='operator_report', reason_code=record['source'],
+                 supersedes_event_id=parent_id, mapping_epoch=THERMAL_REPORT_MAPPING)
+    event['event_id'] = identity(event)
+    return event
+
 
 def reference_shade_observation(event,*,store,guard):
     """Index existing ShadeHistory evidence; that owner retains the native original."""

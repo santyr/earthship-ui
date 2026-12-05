@@ -86,11 +86,10 @@ class History(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = HistoryStore(directory)
             events = [fact(), fact(at='2026-10-31T10:01:00Z')]
-            checks = iter((None, None, TimeoutError('test interruption')))
+            linked = store.originals / (events[0]['fact_id'] + '.json')
             def guard():
-                error = next(checks)
-                if error is not None:
-                    raise error
+                if linked.exists():
+                    raise TimeoutError('test interruption after linking the first original')
             with self.assertRaises(TimeoutError):
                 store.append_facts(events, guard=guard)
             recovered = HistoryStore(directory)
