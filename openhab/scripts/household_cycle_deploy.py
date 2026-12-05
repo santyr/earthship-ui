@@ -396,7 +396,7 @@ def _inactive_capped(state):
         raise ValueError('effective original limits differ')
 
 
-def _qualify(stage,*,deployment_sha256=None,interpreter=None):
+def _qualify(stage,*,deployment_sha256=None,interpreter=None,source_handoff=False):
     if deployment_sha256 is None:verify_stage(stage)
     else:verify_stage(stage,expected_deployment_sha256=deployment_sha256)
     command=['systemd-run','--user','--scope','-p','CPUQuota=20%','-p','MemoryMax=256M','-p','MemorySwapMax=0',
@@ -433,6 +433,10 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None):
                     or _bytes(family_file, private=True) != family_bytes):
                 raise ValueError('staged forecast family changed before runtime qualification')
             command += ['--qualified-family-sha256', sha256(family_bytes).hexdigest()]
+            if source_handoff and b'--run-cold-source-handoff' in _bytes(entry):
+                command = [interpreter['path'], '-B', str(entry), '--stage', str(stage),
+                           '--run-cold-source-handoff', '--qualified-family-sha256',
+                           sha256(family_bytes).hexdigest()]
     if deployment_sha256 is not None:command+=['--deployment-sha256',deployment_sha256]
     options={} if interpreter is None else dict(env=dict(os.environ,
         PYTHONDONTWRITEBYTECODE="1",OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",MKL_NUM_THREADS="1",
@@ -453,6 +457,61 @@ def _qualify(stage,*,deployment_sha256=None,interpreter=None):
     if (set(result)!={'status','deployment_sha256','automatic_actuation'} or result['status']!='runtime_verified' or
         result['deployment_sha256']!=expected or result['automatic_actuation'] is not False):
         raise ValueError('exact capped runtime qualification required')
+
+
+def _run_cold_source_handoff(stage, *, deployment_sha256, qualified_family_sha256):
+    """Raise only the admitted, startup-gated source-handoff verifier to 30%."""
+    import sys
+    from household_job_budget import AdmissionDeferred
+    from household_job_launch import ScopedProcess, launch_job, start_scope
+    from household_job_pool import POOL_NAME
+    from household_native_family import _interpreter_reference
+    from thermal_model.graduation_policy import _sha
+
+    stage = _directory(stage)
+    entry = stage/'sources/openhab/scripts/household_cycle_deploy.py'
+    if Path(__file__).resolve() != entry:
+        raise ValueError('exact staged cold source handoff launcher required')
+    deployment_sha256 = _sha(deployment_sha256)
+    raw = _bytes(stage.parent/'family/family.json', private=True)
+    if sha256(raw).hexdigest() != _sha(qualified_family_sha256):
+        raise ValueError('cold source handoff family pin differs')
+    family = json.loads(raw)
+    interpreter = _interpreter_reference(family.get('interpreter'))
+    if (interpreter is None or interpreter['path'] != sys.executable
+            or family.get('stage') != str(stage) or family.get('deployment_sha256') != deployment_sha256):
+        raise ValueError('pinned cold source handoff runtime required')
+
+    uid = os.getuid()
+    group = _systemctl('show', POOL_NAME, '-pControlGroup', '--value')
+    expected = f'/user.slice/user-{uid}.slice/user@{uid}.service/earthship.slice/{POOL_NAME}'
+    if group != expected:
+        raise ValueError('active owned work slice required')
+    pool = Path('/sys/fs/cgroup')/group.lstrip('/')
+
+    def spawn(command, *, unit, **limits):
+        admitted = start_scope(command, unit=unit, **limits)
+
+        class ColdScope(ScopedProcess):
+            def authorize(self):
+                # launch_job has verified the leaf. The workload is still
+                # blocked on the existing startup permission.
+                _systemctl('set-property', '--runtime', unit, 'CPUQuota=30%')
+                effective = _systemctl('show', unit, '-pCPUQuotaPerSecUSec', '--value')
+                if effective != '300ms':
+                    raise ValueError('cold source handoff CPU quota differs')
+                super().authorize()
+
+        return ColdScope(admitted.process, admitted.permission)
+
+    command = [interpreter['path'], '-B', str(entry), '--stage', str(stage), '--verify-runtime',
+               '--qualified-family-sha256', qualified_family_sha256, '--deployment-sha256', deployment_sha256]
+    try:
+        return launch_job(command, pool_path=pool, lock_path=Path('/run/user')/str(uid)/'earthship-job-admission.lock',
+                          minimum_bytes=256 * 1024**2, preferred_bytes=256 * 1024**2,
+                          production=True, tasks=24, seconds=45, collection=True, spawn=spawn)
+    except AdmissionDeferred:
+        return 75
 
 
 def _qualification_resource_preflight():
@@ -696,6 +755,7 @@ def main(argv=None):
     parser.add_argument('--stage',required=True,type=Path);parser.add_argument('--deployment-sha256')
     parser.add_argument('--qualified-family-sha256')
     modes=parser.add_mutually_exclusive_group();modes.add_argument('--verify-runtime',action='store_true');modes.add_argument('--apply',action='store_true');modes.add_argument('--upgrade-from',type=Path)
+    modes.add_argument('--run-cold-source-handoff',action='store_true')
     parser.add_argument('--repo-root',type=Path);parser.add_argument('--forecast-config',type=Path);parser.add_argument('--parameters',type=Path)
     parser.add_argument('--parameters-sha256');parser.add_argument('--observation-cache',type=Path);parser.add_argument('--service-file',type=Path);parser.add_argument('--code-revision')
     parser.add_argument('--model-receipt-path',type=Path);parser.add_argument('--model-receipt-sha256')
@@ -705,6 +765,9 @@ def main(argv=None):
     parser.add_argument('--source-handoff-maximum-bytes',type=int);parser.add_argument('--source-handoff-encoding',choices=('plain','gzip'))
     args=parser.parse_args(argv)
     try:
+        if args.run_cold_source_handoff:
+            return _run_cold_source_handoff(args.stage, deployment_sha256=args.deployment_sha256,
+                                            qualified_family_sha256=args.qualified_family_sha256)
         if args.verify_runtime:
             selected={} if args.deployment_sha256 is None else dict(deployment_sha256=args.deployment_sha256)
             if args.qualified_family_sha256 is not None:

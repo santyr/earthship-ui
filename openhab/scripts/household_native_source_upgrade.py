@@ -363,7 +363,8 @@ def activate_source(run):
     deadline=time.monotonic()+240
     opportunity=wait_for_handoff_window(guard=guard,minimum_lead=195,read_pids=lambda:[
         subprocess.check_output(['systemctl','--user','show',unit,'-p','MainPID','--value'],text=True,timeout=10).strip() for unit in units])
-    _qualify(stage,deployment_sha256=selection['deployment_sha256'],interpreter=selected_family_interpreter(selection,guard=guard))
+    _qualify(stage, deployment_sha256=selection['deployment_sha256'],
+             interpreter=selected_family_interpreter(selection, guard=guard), source_handoff=True)
     if time.monotonic()>=deadline or opportunity-datetime.now(timezone.utc)<timedelta(seconds=150):
         raise TimeoutError('qualified source handoff opportunity elapsed')
     from household_native_geometry_prepare import run as prepare_geometry
