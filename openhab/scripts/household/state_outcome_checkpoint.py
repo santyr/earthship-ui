@@ -1,0 +1,148 @@
+"""Bounded, immutable references to separately owned forecast score originals."""
+from hashlib import sha256
+
+from .codec import canonical, loads
+from .state_fields import DIGEST, clock
+
+CHECKPOINT = 'earthship-household-outcome-checkpoint/v1'
+PAGE = 'earthship-household-outcome-page/v1'
+STATUS = 'outcome_checkpoint'
+PAGE_SIZE = 24
+MAX_PAGES = 64  # Existing archive row dependency bound.
+MAX_REPORTS = PAGE_SIZE * MAX_PAGES
+MAX_BYTES = 24 * 1024
+HORIZONS = {'shared_energy': {None}, 'shared_thermal': {1, 6, 12, 24}}
+REFERENCE_KEYS = {
+    'owner', 'state_id', 'snapshot_id', 'origin_id', 'horizon_hours',
+    'issued_at', 'confirmed_at', 'assessed_at', 'score_file_sha256',
+}
+
+
+def _digest(value):
+    return isinstance(value, str) and DIGEST.fullmatch(value) is not None
+
+
+def _reference_key(row):
+    return row['owner'], row['origin_id'], row['horizon_hours'] or 0
+
+
+def _validate_reference(row):
+    if not isinstance(row, dict) or row.keys() != REFERENCE_KEYS:
+        raise ValueError('closed outcome reference required')
+    owner, horizon = row['owner'], row['horizon_hours']
+    if (not isinstance(owner, str) or owner not in HORIZONS
+            or (horizon is not None and type(horizon) is not int)
+            or horizon not in HORIZONS[owner]):
+        raise ValueError('registered outcome owner and horizon required')
+    if not all(_digest(row[key]) for key in ('state_id', 'snapshot_id', 'origin_id', 'score_file_sha256')):
+        raise ValueError('original outcome identities required')
+    if not clock(row['issued_at']) <= clock(row['confirmed_at']) <= clock(row['assessed_at']):
+        raise ValueError('original outcome clocks out of order')
+    return _reference_key(row)
+
+
+def validate_page(value):
+    if (not isinstance(value, dict) or value.keys() != {'schema', 'reports'}
+            or value['schema'] != PAGE or not isinstance(value['reports'], list)
+            or not 1 <= len(value['reports']) <= PAGE_SIZE):
+        raise ValueError('bounded outcome report page required')
+    keys = [_validate_reference(row) for row in value['reports']]
+    if keys != sorted(set(keys)):
+        raise ValueError('ordered unique outcome references required')
+    return value
+
+
+def validate_checkpoint(value):
+    if (not isinstance(value, dict) or value.keys() != {'schema', 'captured_at', 'count', 'pages'}
+            or value['schema'] != CHECKPOINT or not isinstance(value['pages'], list)
+            or not 1 <= len(value['pages']) <= MAX_PAGES
+            or not all(_digest(pin) for pin in value['pages'])
+            or len(set(value['pages'])) != len(value['pages'])
+            or type(value['count']) is not int
+            or not (len(value['pages']) - 1) * PAGE_SIZE < value['count'] <= len(value['pages']) * PAGE_SIZE):
+        raise ValueError('bounded outcome checkpoint required')
+    clock(value['captured_at'])
+    return value
+
+
+def read_owner_reference(store, owner_folder, owner, row, *, horizon_hours=None, guard):
+    """Bind one indexed immutable report to its original confirmed forecast."""
+    guard()
+    if owner == 'shared_energy' and horizon_hours is None:
+        from .shared_energy_schedule import read_score
+        pin = row['score_file_sha256']
+        score = read_score(owner_folder, row)
+    elif owner == 'shared_thermal' and type(horizon_hours) is int and horizon_hours in HORIZONS[owner]:
+        from .shared_thermal_schedule import read_score
+        pin = row['horizons'][str(horizon_hours)]['score_file_sha256']
+        score = read_score(owner_folder, row, horizon_hours)
+    else:
+        raise ValueError('registered outcome owner and horizon required')
+    from .state_confirmation import read_confirmed_state
+
+    origin = score['inputs']['forecast_origin']
+    marker, state = read_confirmed_state(store, row['state_id'], guard=guard)
+    if (state['snapshot']['snapshot_id'] != origin['snapshot_id']
+            or marker['bundle_id'] != origin['bundle_id']
+            or marker['confirmed_at'] != origin['publication_confirmed_at']):
+        raise ValueError('outcome report differs from the confirmed forecast parent')
+    value = dict(owner=owner, state_id=row['state_id'], snapshot_id=origin['snapshot_id'],
+                 origin_id=row['origin_id'], horizon_hours=horizon_hours, issued_at=row['issued_at'],
+                 confirmed_at=marker['confirmed_at'], assessed_at=score['inputs']['assessed_at'],
+                 score_file_sha256=pin)
+    _validate_reference(value)
+    return value
+
+
+def encode_checkpoint(reports, *, captured_at):
+    """Return canonical checkpoint bytes and pages for the existing archive."""
+    if not isinstance(reports, list) or not 1 <= len(reports) <= MAX_REPORTS:
+        raise ValueError('bounded nonempty original outcome collection required')
+    captured = clock(captured_at)
+    for row in reports:
+        _validate_reference(row)
+        if clock(row['assessed_at']) > captured:
+            raise ValueError('outcome was assessed after checkpoint capture')
+    ordered = sorted(reports, key=_reference_key)
+    keys = [_reference_key(row) for row in ordered]
+    if len(set(keys)) != len(keys) or len({row['score_file_sha256'] for row in ordered}) != len(keys):
+        raise ValueError('distinct outcome originals required')
+    pages = {}
+    for start in range(0, len(ordered), PAGE_SIZE):
+        raw = canonical(validate_page(dict(schema=PAGE, reports=ordered[start:start + PAGE_SIZE])))
+        pages[sha256(raw).hexdigest()] = raw
+    return canonical(validate_checkpoint(dict(schema=CHECKPOINT, captured_at=captured_at,
+                                              count=len(ordered), pages=list(pages)))), pages
+
+
+def read_checkpoint(store, watermark, *, count, known_at, guard):
+    """Reopen a published checkpoint without following either owner's live index."""
+    from .weather_blob_storage import _original_blob
+    from .weather_originals import read_weather_blob
+
+    def read(pin, validate):
+        if not _digest(pin):
+            raise ValueError('original outcome archive identity required')
+        guard()
+        raw = _original_blob(read_weather_blob(store, pin, MAX_BYTES), pin, maximum=MAX_BYTES)
+        value = validate(loads(raw))
+        if canonical(value) != raw:
+            raise ValueError('canonical outcome original required')
+        return value
+
+    checkpoint = read(watermark, validate_checkpoint)
+    cutoff = clock(checkpoint['captured_at'])
+    if type(count) is not int or checkpoint['count'] != count or cutoff > clock(known_at):
+        raise ValueError('public outcome count or knowledge time differs')
+    reports = []
+    for index, pin in enumerate(checkpoint['pages']):
+        page = read(pin, validate_page)['reports']
+        if index + 1 < len(checkpoint['pages']) and len(page) != PAGE_SIZE:
+            raise ValueError('only the final outcome page may be partial')
+        reports.extend(page)
+    keys = [_reference_key(row) for row in reports]
+    if (len(reports) != count or keys != sorted(set(keys))
+            or len({row['score_file_sha256'] for row in reports}) != count
+            or any(clock(row['assessed_at']) > cutoff for row in reports)):
+        raise ValueError('retained outcome references differ from checkpoint')
+    return checkpoint, reports

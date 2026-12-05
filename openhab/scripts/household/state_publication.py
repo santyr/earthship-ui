@@ -144,6 +144,9 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     if before_pointer is not None and not callable(before_pointer):raise ValueError('explicit owner checkpoint callback required')
     if type(maximum_store_bytes) is not int or not 1<=maximum_store_bytes<=MAX_ARCHIVE_BYTES:raise ValueError('bounded state retention budget required')
     v=validate_household_state(state,now=state['published_at']);encoded=canonical(v)
+    from .state_outcome_checkpoint import STATUS as OUTCOME_STATUS
+    if OUTCOME_STATUS in v['component_status']:
+        raise ValueError('outcome checkpoint publication requires qualified score owner retention')
     observation_bound='observation_original' in v['component_status']
     if (observation_retention is not None or observation_predecessor is not None) and not observation_bound:
         raise ValueError('retained observations require a declared original dependency')

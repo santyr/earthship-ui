@@ -4,6 +4,7 @@ from .state_fields import clock,DIGEST
 import re
 from math import isfinite
 from .state_fields import restore_shared_snapshot
+from .state_outcome_checkpoint import MAX_REPORTS, STATUS as OUTCOME_STATUS
 MAX_STATE_BYTES=512*1024
 SCHEMA='earthship-household-state/v1'
 STATE_KEYS={'schema','state_id','previous_state_id','generation_sequence','published_at','assembled_at','producer_revision',
@@ -72,7 +73,7 @@ def validate_household_state(value,*,now):
     if set(v['history'])-{'event_count','outcome_count','event_watermark','outcome_watermark'}:raise ValueError('bounded public history summary required')
     for key,value in v['history'].items():
         if key.endswith('_count') and (type(value) is not int or value<0):raise ValueError('nonnegative history count required')
-        if key.endswith('_watermark') and value is not None and not DIGEST.fullmatch(value):raise ValueError('history watermark identity required')
+        if key.endswith('_watermark') and value is not None and (not isinstance(value,str) or not DIGEST.fullmatch(value)):raise ValueError('history watermark identity required')
     if set(v['learning_status'])!={'promotion_allowed','reason'} or v['learning_status']['promotion_allowed'] is not False:raise ValueError('read model cannot grant promotion')
     if set(v['applicability'])-{'forecast_input_snapshot_id','current_snapshot_id','same_snapshot','products'}:raise ValueError('closed applicability required')
     for section in v['component_status'].values():
@@ -80,9 +81,16 @@ def validate_household_state(value,*,now):
     if 'history_checkpoint' in v['component_status']:
         if (v['component_status']['history_checkpoint']!=dict(available=True,reason=None)
                 or set(v['history'])!={'event_count','event_watermark','outcome_count','outcome_watermark'}
-                or v['history']['event_watermark'] is None or v['history']['outcome_count']!=0
-                or v['history']['outcome_watermark'] is not None):
+                or v['history']['event_watermark'] is None):
             raise ValueError('explicit retained history checkpoint required')
+    if OUTCOME_STATUS in v['component_status']:
+        if (v['component_status'][OUTCOME_STATUS]!=dict(available=True,reason=None)
+                or 'history_checkpoint' not in v['component_status']
+                or not 1<=v['history']['outcome_count']<=MAX_REPORTS
+                or v['history']['outcome_watermark'] is None):
+            raise ValueError('explicit retained outcome checkpoint required')
+    elif v['history'].get('outcome_count',0)!=0 or v['history'].get('outcome_watermark') is not None:
+        raise ValueError('outcome history requires an explicit checkpoint')
     if ('observation_original' in v['component_status']
             and v['component_status']['observation_original']!=dict(available=True,reason=None)):
         raise ValueError('explicit retained observation original dependency required')

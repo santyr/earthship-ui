@@ -19,13 +19,13 @@ def _pack(raw):
     return base64.b64encode(gzip.compress(raw,mtime=0)).decode()
 
 
-def _unpack(value):
+def _unpack(value, *, maximum=MAX_BYTES):
     try:
         with gzip.GzipFile(fileobj=io.BytesIO(base64.b64decode(value,validate=True))) as stream:
-            raw=stream.read(MAX_BYTES+1)
+            raw=stream.read(maximum+1)
     except (OSError,EOFError,ValueError,TypeError) as error:
         raise ValueError('bounded weather storage payload required') from error
-    if len(raw)>MAX_BYTES:raise ValueError('bounded weather storage payload required')
+    if len(raw)>maximum:raise ValueError('bounded weather storage payload required')
     return raw
 
 
@@ -94,15 +94,15 @@ def _encode(value,*,production_issue,read_existing_blob=None):
     return capsule_raw,blobs
 
 
-def _original_blob(stored,pin):
-    if type(stored) is not bytes or not 0<len(stored)<=MAX_BYTES:
+def _original_blob(stored,pin,*,maximum=MAX_BYTES):
+    if type(stored) is not bytes or not 0<len(stored)<=maximum:
         raise ValueError('bounded weather storage blob required')
     blob=loads(stored)
     if (set(blob)!=set('schema bytes_sha256 uncompressed_bytes gzip_base64'.split()) or
             blob['schema']!='earthship-weather-original-blob/v1' or blob['bytes_sha256']!=pin or
-            type(blob['uncompressed_bytes']) is not int or not 1<=blob['uncompressed_bytes']<=MAX_BYTES):
+            type(blob['uncompressed_bytes']) is not int or not 1<=blob['uncompressed_bytes']<=maximum):
         raise ValueError('weather storage blob differs')
-    original=_unpack(blob['gzip_base64'])
+    original=_unpack(blob['gzip_base64'],maximum=maximum)
     if len(original)!=blob['uncompressed_bytes'] or sha256(original).hexdigest()!=pin:
         raise ValueError('weather storage blob bytes differ')
     return original
