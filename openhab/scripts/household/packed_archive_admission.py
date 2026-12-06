@@ -28,10 +28,16 @@ def packed_archive_files(store,index,*,guard):
     return standby,packed
 
 
+def packed_archive_group_totals(store,index,*,guard):
+    """Count packed carriers and standby originals by group without collecting standby paths."""
+    standby,packed=_checked_packed_files(store,index,guard=guard)
+    return (standby['objects'],standby['bytes']), (len(packed),sum(size for _,size in packed))
+
+
 def packed_archive_totals(store,index,*,guard):
     """Validate the same originals without materializing standby paths."""
-    standby, packed = _checked_packed_files(store,index,guard=guard)
-    return standby['objects']+len(packed), standby['bytes']+sum(size for _,size in packed)
+    standby,packed=packed_archive_group_totals(store,index,guard=guard)
+    return standby[0]+packed[0],standby[1]+packed[1]
 
 
 def admit(store, index, *, maximum_store_bytes, append_bytes, append_objects,

@@ -79,15 +79,50 @@ def _check_packed_archive_limits(root,*,reserve,ordinary_objects,packed_objects)
         raise ValueError('state archive inode reserve unavailable')
 
 
-def _packed_archive_charges(root,*,reserve,ordinary_objects):
+def _packed_archive_charges(root,*,reserve,ordinary_objects,scan_guard=None):
     selected=_PACKED_ARCHIVE_ACCOUNTING.get()
     if selected is None:return ()
     from .packed_archive_admission import packed_archive_files
     scope,index,guard=_checked_packed_archive(root,selected)
-    standby,packed=packed_archive_files(scope,index,guard=guard)
+    def check():
+        if scan_guard is not None:scan_guard()
+        guard()
+    standby,packed=packed_archive_files(scope,index,guard=check)
     _check_packed_archive_limits(scope,reserve=reserve,ordinary_objects=ordinary_objects,
                                  packed_objects=len(standby)+len(packed))
     return (*standby,*packed)
+
+
+def archive_monitoring_scope(root):
+    """Identify the charged namespace while the archive read lock is held."""
+    from .state_reader_lease import PACKED_HANDOFF_LOCK
+    root=Path(root)
+    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
+    if selected is not None:
+        if selected[0]!=root:
+            raise ValueError('packed archive monitoring namespace changed')
+        return 'packed_and_loose'
+    for name in ('standby-weather-blobs',PACKED_HANDOFF_LOCK):
+        try:(root/name).lstat()
+        except FileNotFoundError:continue
+        raise ValueError('packed archive health requires the pinned rollover selection')
+    return 'loose'
+
+
+def archive_monitoring_packed_groups(root,*,ordinary_objects,guard):
+    selected=_PACKED_ARCHIVE_ACCOUNTING.get()
+    if selected is None:
+        return {}
+    from .packed_archive_admission import packed_archive_group_totals
+    root,index,check_owner=_checked_packed_archive(root,selected)
+    def check():
+        guard()
+        check_owner()
+    standby,packed=packed_archive_group_totals(root,index,guard=check)
+    _check_packed_archive_limits(root,reserve=0,ordinary_objects=ordinary_objects,
+                                 packed_objects=standby[0]+packed[0])
+    return {name:dict(objects=objects,bytes=size) for name,(objects,size) in
+            (('standby-weather-blobs',standby),('archive-custody',packed)) if objects}
 
 
 def _private_file(path,*args,**kwargs):
@@ -702,21 +737,22 @@ def read_weather_original(root,weather):
     return validate_weather_original(value,weather)
 
 
-def _archive_entries(root,reserve,*,include_packed=True):
-    """Walk bounded archive metadata without retaining ordinary path lists."""
+def _ordinary_archive_metadata(root,reserve,*,guard=None):
+    """Read bounded ordinary names and sizes without allocating a path per entry."""
     if type(reserve) is not int or not 0<=reserve<=MAX_OBJECTS:
         raise ValueError('bounded state archive object reserve required')
     root=Path(root)
     count=0
     owner=os.getuid()
     for name in OPPORTUNITY_FILES:
+        if guard is not None:guard()
         checkpoint=root/name
         if checkpoint.exists() or checkpoint.is_symlink():
             if count>=MAX_OBJECTS-reserve:
                 raise ValueError('state archive object-count budget exhausted')
             raw,_=_private_file(checkpoint,4096)
             count+=1
-            yield checkpoint,len(raw)
+            yield root,name,len(raw)
     for name in ('objects','weather-originals','weather-emissions','weather-blobs','advice-originals',
                  'state-emissions','observation-originals'):
         directory=root/name
@@ -725,15 +761,25 @@ def _archive_entries(root,reserve,*,include_packed=True):
         _directory(directory)
         with os.scandir(directory) as scan:
             for index,entry in enumerate(scan):
+                if guard is not None:guard()
                 if index>=MAX_DIRECTORY_OBJECTS or count>=MAX_OBJECTS-reserve:
                     raise ValueError('state archive object-count budget exhausted')
                 info=entry.stat(follow_symlinks=False)
                 if not stat.S_ISREG(info.st_mode) or info.st_uid!=owner or info.st_mode&0o077:
                     raise ValueError('private state archive object required')
                 count+=1
-                yield Path(entry.path),info.st_size
+                yield directory,entry.name,info.st_size
+
+
+
+def _archive_entries(root,reserve,*,include_packed=True,guard=None):
+    """Walk bounded charged archive paths for consumers that require the names."""
+    count=0
+    for directory,name,size in _ordinary_archive_metadata(root,reserve,guard=guard):
+        count+=1
+        yield directory/name,size
     if include_packed:
-        yield from _packed_archive_charges(root,reserve=reserve,ordinary_objects=count)
+        yield from _packed_archive_charges(root,reserve=reserve,ordinary_objects=count,scan_guard=guard)
 
 
 def _ordinary_archive_inventory(root,*,reserve):
@@ -747,10 +793,10 @@ def archive_inventory(root,*,reserve=0):
 def archive_size(root,*,reserve=0):
     selected=_PACKED_ARCHIVE_ACCOUNTING.get()
     if selected is None:
-        return sum(size for _,size in _archive_entries(root,reserve))
+        return sum(size for _,_,size in _ordinary_archive_metadata(root,reserve))
     from .packed_archive_admission import packed_archive_totals
     ordinary_objects=ordinary_bytes=0
-    for _,size in _archive_entries(root,reserve,include_packed=False):
+    for _,_,size in _ordinary_archive_metadata(root,reserve):
         ordinary_objects+=1
         ordinary_bytes+=size
     scope,index,guard=_checked_packed_archive(root,selected)
