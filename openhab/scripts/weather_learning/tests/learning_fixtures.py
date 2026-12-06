@@ -32,7 +32,7 @@ def pair(day=0,mean_c=10,actual_c=12,epoch=EPOCH,hour=2):
     return training_pair(target,outcome)
 
 
-def full_snapshot(init=T,hours=80,temperature_k=283.15):
+def full_snapshot(init=T,hours=80,temperature_k=283.15,*,missing_first_hour=False):
     collections=[]
     for collection,bands,values in [
         (COLLECTIONS['station'],['station_head_temperature_2m_mean'],[temperature_k]),
@@ -41,6 +41,6 @@ def full_snapshot(init=T,hours=80,temperature_k=283.15):
         for hour in range(1,hours+1):
             valid=init+timedelta(hours=hour)
             raw['metadata'].append({'system:index':f'fixture{hour}','start_time':init.isoformat(),'end_time':valid.isoformat(),'forecast_hour':hour,'ingestion_time_utc':init.timestamp()+900})
-            raw['region'].append([f'fixture{hour}',-105.75,38.35,valid.timestamp()*1000,*values])
+            raw['region'].append([f'fixture{hour}',-105.75,38.35,valid.timestamp()*1000,*([None]*len(values) if missing_first_hour and hour==1 else values)])
         collections.append(parse_collection_response(raw,collection=collection,bands=bands,site=SITE,initialized_at=init,horizon=hours))
     return make_snapshot(collections,site=SITE,initialized_at=init,first_seen_at=init+timedelta(minutes=20),completed_at=init+timedelta(minutes=21))

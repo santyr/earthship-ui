@@ -149,11 +149,15 @@ class Archive:
             if complete:return value
         return None
 
-    def eligible_snapshot(self,decision_at,target_end,*,required_variables=None,max_age=timedelta(hours=24)):
-        if any(not isinstance(x,datetime) or x.utcoffset() is None for x in (decision_at,target_end)):
+    def eligible_snapshot(self,decision_at,target_end,*,required_variables=None,max_age=timedelta(hours=24),
+            coverage_from=None):
+        """Rank originals known at decision_at and covering the requested forecast window."""
+        coverage_from = decision_at if coverage_from is None else coverage_from
+        if any(not isinstance(x,datetime) or x.utcoffset() is None for x in (decision_at,coverage_from,target_end)):
             raise ValueError('aware serving clocks required')
         decision_at=decision_at.astimezone(timezone.utc);target_end=target_end.astimezone(timezone.utc)
-        if not decision_at<target_end or not timedelta(0)<max_age<=timedelta(hours=24):raise ValueError('bounded freshness/horizon required')
+        coverage_from = coverage_from.astimezone(timezone.utc)
+        if not decision_at<=coverage_from<target_end or not timedelta(0)<max_age<=timedelta(hours=24):raise ValueError('bounded freshness/horizon required')
         if getattr(self,'missing',False):return None
         # Only indexed, completely committed objects may replace a previous issue.
         with self._connect() as db:
@@ -163,6 +167,6 @@ class Archive:
             value=self.read(name);points=value['points']
             variables=required_variables if required_variables is not None else {x['variable'] for x in points}
             if not variables:raise ValueError('nonempty required variable set required')
-            if has_hourly_mean_coverage(points, variables, decision_at=decision_at, target_end=target_end):
+            if has_hourly_mean_coverage(points, variables, decision_at=coverage_from, target_end=target_end):
                 return value
         return None

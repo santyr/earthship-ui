@@ -54,6 +54,23 @@ class SelectedPublicationTests(unittest.TestCase):
         self.assertEqual({row['snapshot_sha256'] for row in publication_sources(provider)},{extended,self.native['snapshot_sha256']})
         self.assertLess(len(json.dumps(detail,separators=(',',':')).encode()),65536)
 
+    def test_extended_coverage_starts_at_origin_after_acquisition_crosses_hour(self):
+        self.known = T + timedelta(hours=2, minutes=30)
+        self.origin = T + timedelta(hours=3)
+        self.native = make_native_forecast(self.source, origin=self.origin,
+            available_by=self.known, horizon_hours=24, site=SITE)
+        older = self.archive.store_snapshot(full_snapshot(hours=360))
+        selected = self.archive.store_snapshot(full_snapshot(
+            T + timedelta(hours=2), hours=360, missing_first_hour=True))
+        self.archive.store_snapshot(full_snapshot(T + timedelta(hours=3), hours=360))
+
+        body = self.load().to_dict()
+        self.assertEqual(body['source']['snapshot_sha256'], selected)
+        self.assertEqual(body['near_term']['source']['snapshot_sha256'],
+            self.native['snapshot_sha256'])
+        independent = load_publication_forecast(self.archive, decision_at=self.known, site=SITE)
+        self.assertEqual(independent.to_dict()['source']['snapshot_sha256'], older)
+
     def test_v2_solar_custody_is_supported_without_changing_numerical_rows(self):
         self.native=make_component_forecast(self.source,origin=self.origin,available_by=self.known,horizon_hours=24,site=SITE)
         before=json.dumps(self.native,sort_keys=True)

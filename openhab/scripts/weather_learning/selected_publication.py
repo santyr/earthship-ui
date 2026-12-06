@@ -21,13 +21,13 @@ class _FrozenArchive:
         self.snapshot=snapshot
         self.known_at=known_at
 
-    def eligible_snapshot(self,decision_at,target_end,*,required_variables):
+    def eligible_snapshot(self,decision_at,target_end,*,required_variables,coverage_from=None):
         # Independent original rederivation, not trust in the native packet's
         # asserted hash. Missing condition fields withhold this profile rather
         # than silently replacing its source with an independently newer run.
         source=prospective_snapshot(self.snapshot,issued_at=self.known_at)
         if not has_hourly_mean_coverage(source['points'], required_variables,
-                decision_at=decision_at, target_end=target_end):
+                decision_at=decision_at if coverage_from is None else coverage_from, target_end=target_end):
             return None
         return source
 
@@ -38,7 +38,8 @@ class _AsKnownArchive:
         self.known_at=known_at
 
     def eligible_snapshot(self,decision_at,target_end,*,required_variables):
-        source=self.archive.eligible_snapshot(self.known_at,target_end,required_variables=required_variables)
+        source=self.archive.eligible_snapshot(self.known_at, target_end,
+            required_variables=required_variables, coverage_from=decision_at)
         if source is not None:
             # A custom archive implementation must obey the same custody clock.
             source=_FrozenArchive(source,self.known_at).eligible_snapshot(decision_at,target_end,required_variables=required_variables)

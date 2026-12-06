@@ -110,8 +110,9 @@ def _rederive_frozen_provider(value):
                 identity({k:v for k,v in source.items() if k!='snapshot_sha256'})!=pin):
             raise ValueError('original frozen source identity differs')
     class FrozenArchive:
-        def eligible_snapshot(self,known,target_end,*,required_variables):
-            if known!=instant(native['available_by']):raise ValueError('original weather selection cutoff required')
+        def eligible_snapshot(self,known,target_end,*,required_variables,coverage_from):
+            if known!=instant(native['available_by']) or coverage_from!=instant(native['origin']):
+                raise ValueError('original weather selection clocks required')
             selected=body['source']
             if selected is not None:return loads(canonical(sources[selected['snapshot_sha256']]))
             reason=body['extended_reason']
