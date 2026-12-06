@@ -5,6 +5,7 @@ No production mutations. Ownership/ACL and external configuration restoration
 are NOT qualified by this no-owner/no-privileges data rehearsal.
 """
 import argparse
+from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -35,6 +36,21 @@ def fingerprint_query(schema, table):
             f'FROM "{schema}"."{table}" t) rows;')
 
 
+def restore_tools(server_version):
+    major = server_version // 10000
+    dump = Path(f'/usr/lib/postgresql/{major}/bin/pg_dump')
+    if not dump.is_file() or not os.access(dump, os.X_OK):
+        raise RuntimeError(f'PostgreSQL {major} pg_dump must be installed')
+    tag = f'postgres:{major}'
+    image = subprocess.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', tag],
+                           capture_output=True, text=True, timeout=10)
+    image_id = image.stdout.strip()
+    if image.returncode or not re.fullmatch(r'sha256:[a-f0-9]{64}', image_id):
+        raise RuntimeError(f'Local PostgreSQL {major} restore image required: {tag}')
+    return dump, image_id
+
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--destination-root', type=Path, required=True)
@@ -44,6 +60,15 @@ def main():
         raise ValueError('only the established private backup root is allowed')
     if shutil.disk_usage(root).free < 80 * 1024**3:
         raise RuntimeError('80 GiB free space required')
+    sys.path.insert(0, '/home/sat/Solar_PV/analytics/src')
+    from earthship_energy.db import parse_openhab_jdbc_config
+    import psycopg2
+    settings = parse_openhab_jdbc_config('/var/lib/openhab/config/org/openhab/jdbc.config')
+    # Check compatibility before allocating an archive or exporting a snapshot.
+    with closing(psycopg2.connect(**settings.connect_kwargs, connect_timeout=5)) as probe:
+        server_version = probe.server_version
+    dump, restore_image = restore_tools(server_version)
+
     os.umask(0o077)
     dest = Path(tempfile.mkdtemp(prefix='full-restore-', dir=root))
     print('private_receipt=' + str(dest), flush=True)
@@ -59,15 +84,13 @@ def main():
     def save(name, value):
         save_private_json(dest, name, value)
 
-    sys.path.insert(0, '/home/sat/Solar_PV/analytics/src')
-    from earthship_energy.db import parse_openhab_jdbc_config
-    import psycopg2
-    settings = parse_openhab_jdbc_config('/var/lib/openhab/config/org/openhab/jdbc.config')
     archive = dest / 'openhab.dump'
     connection = psycopg2.connect(**settings.connect_kwargs, connect_timeout=5)
     original = {}
     started = datetime.now(timezone.utc).isoformat()
     try:
+        if connection.server_version // 10000 != server_version // 10000:
+            raise RuntimeError('Source PostgreSQL major changed after preflight')
         connection.set_session(readonly=True, isolation_level='REPEATABLE READ')
         with connection.cursor() as cursor:
             cursor.execute("SET LOCAL statement_timeout='300s'; SET LOCAL lock_timeout='2s'; SET LOCAL timezone='UTC'; SET LOCAL work_mem='16MB'; SET LOCAL max_parallel_workers_per_gather=0")
@@ -84,7 +107,7 @@ def main():
             save('source-fingerprints.json', original)
             env = {**os.environ, 'PGPASSWORD': settings.password, 'PGCONNECT_TIMEOUT': '5',
                    'PGOPTIONS': '-c default_transaction_read_only=on -c lock_timeout=2000'}
-            run(['nice', '-n', '10', 'pg_dump', '-h', settings.host, '-p', str(settings.port),
+            run(['nice', '-n', '10', str(dump), '-h', settings.host, '-p', str(settings.port),
                  '-U', settings.user, '-d', settings.dbname, '--format=custom',
                  '--snapshot=' + snapshot, '--file=' + str(archive)], env=env)
     finally:
@@ -98,7 +121,7 @@ def main():
         container = run(['docker', 'run', '--detach', '--network', 'none', '--memory', '1g',
                          '--memory-swap', '1g', '--cpus', '1', '--label', 'hex.full.restore=' + marker,
                          '--name', 'hex-full-restore-' + marker, '-e', 'POSTGRES_HOST_AUTH_METHOD=trust',
-                         'postgres:16']).decode().strip()
+                         restore_image]).decode().strip()
         if not re.fullmatch('[0-9a-f]{64}', container):
             raise RuntimeError('invalid container identity')
         save('container.json', {'id': container, 'ownership_marker': marker})
@@ -110,15 +133,18 @@ def main():
             time.sleep(.5)
         else:
             raise RuntimeError('isolated database did not become ready')
-        with archive.open('rb') as stream:
-            run(['docker', 'exec', '-i', container, 'pg_restore', '--exit-on-error',
-                 '--no-owner', '--no-privileges', '-U', 'postgres', '-d', 'postgres'], stdin=stream)
-        print('restore_complete=true', flush=True)
-
         def query(sql):
             return run(['docker', 'exec', '-i', container, 'psql', '-X', '-q', '-At',
                         '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'],
                        data=("SET timezone='UTC'; SET statement_timeout='300s'; SET work_mem='16MB'; " + sql).encode()).decode().strip()
+
+        restore_version = int(query('SHOW server_version_num;'))
+        if restore_version // 10000 != server_version // 10000:
+            raise RuntimeError('Restore PostgreSQL major differs from source')
+        with archive.open('rb') as stream:
+            run(['docker', 'exec', '-i', container, 'pg_restore', '--exit-on-error',
+                 '--no-owner', '--no-privileges', '-U', 'postgres', '-d', 'postgres'], stdin=stream)
+        print('restore_complete=true', flush=True)
 
         actual = query("SELECT schemaname||'.'||tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY 1;").splitlines()
         if actual != sorted(original):
@@ -133,6 +159,8 @@ def main():
             'status': 'restore_verified', 'storage_scope': 'same_host',
             'archive_path': str(archive), 'archive_sha256': digest,
             'snapshot_started_at': started, 'verified_at': datetime.now(timezone.utc).isoformat(),
+            'source_postgresql_version_num': server_version, 'restore_postgresql_version_num': restore_version,
+            'restore_image_id': restore_image,
             'table_count': len(tables), 'fingerprint_algorithm': 'row_sha256_four_signed_limb_sums_v1',
             'fingerprints': original, 'production_mutations': False,
             'ownership_acl_restore_verified': False, 'external_config_restore_verified': False})
@@ -142,7 +170,7 @@ def main():
             label = run(['docker', 'inspect', '--format', '{{index .Config.Labels "hex.full.restore"}}', container]).decode().strip()
             if label != marker:
                 raise RuntimeError('container ownership mismatch; cleanup refused')
-            # postgres:16 declares an anonymous data volume. Remove only the
+            # The restore image can declare an anonymous data volume. Remove only the
             # verified owned container and its attached anonymous volumes.
             run(['docker', 'rm', '--force', '--volumes', container])
             print('owned_restore_container_removed=true', flush=True)
