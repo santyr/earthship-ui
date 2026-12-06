@@ -49,7 +49,10 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
     for (const [scope, prepareView] of companions) {
       try {
         const value = prepared(prepareView(latest.state, { nowMs: at, dailySnapshot }))
-        const retained = value ?? lastWeather?.read(scope) ?? null
+        // A current envelope can describe unavailable thermal products. Preserve
+        // the last trajectory in that case, while withdrawing any live advice.
+        const current = scope === 'thermal-model' && value?.data.card?.state !== 'ready' ? null : value
+        const retained = current ?? lastWeather?.read(scope) ?? value
         const reason = Date.parse(retained?.provenance.sourceValidUntil) <= at ? 'source-expired' : 'source-unavailable'
         pendingViews.push(change(scope, retained, reason))
       } catch {
