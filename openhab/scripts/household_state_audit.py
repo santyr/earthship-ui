@@ -6,6 +6,61 @@ from datetime import datetime,timezone
 from household.codec import canonical,loads,identity
 from household_observation import _private_file
 
+def audit_forecast_compatibility(store, journal, *, intent_sha256, clock, guard):
+    """Validate the current original and the exact bounded legacy Item bytes."""
+    from household.packed_archive_rollover import selected_packed_read
+    from household.state_confirmation import read_confirmed_state
+    from household.state_publication import read_current
+    from household.weather_originals import read_weather_original
+    from weather_learning.contracts import instant
+    from weather_learning.production_forecast import ProductionForecast
+    from weather_learning.production_publish import production_states
+    from weather_learning.provider import ProviderSnapshot
+
+    def check_clock(bundle, weather):
+        deadline = min(instant(bundle['valid_until']), instant(weather['valid_until']))
+        now = clock()
+        if not instant(weather['available_at']) <= now < deadline:
+            raise ValueError('fresh confirmed weather projection required')
+        return deadline
+
+    def restore(cls, body):
+        value = object.__new__(cls)
+        object.__setattr__(value, '_raw', canonical(body))
+        return value
+
+    with selected_packed_read(store, journal, intent_sha256=intent_sha256, guard=guard):
+        current = read_current(store)
+        if current is None or not current.get('forecast') or not current['forecast'].get('weather'):
+            raise ValueError('confirmed weather projection required')
+        _, state = read_confirmed_state(store, current['state_id'], guard=guard)
+        bundle = state['forecast']
+        weather = bundle['weather']
+        deadline = check_clock(bundle, weather)
+        original = read_weather_original(store, weather)
+        provider = restore(ProviderSnapshot, original['provider'])
+        product = restore(ProductionForecast, original['production'])
+        issue = instant(original['production']['decision_at'])
+        states = production_states(provider, now=issue, production=product)
+        guard()
+        latest = read_current(store)
+        if latest is None or not latest.get('forecast') or latest['forecast']['bundle_id'] != bundle['bundle_id']:
+            raise ValueError('shared forecast changed during compatibility preview')
+        check_clock(bundle, weather)
+
+    return {
+        'schema': 'earthship-forecast-compatibility-preview/v1',
+        'state_id': state['state_id'],
+        'bundle_id': bundle['bundle_id'],
+        'weather_id': weather['weather_id'],
+        'production_issue_id': original['production']['issue_sha256'],
+        'issued_at': issue.isoformat(),
+        'valid_until': deadline.isoformat(),
+        'states_sha256': identity(states),
+        'item_bytes': {item: len(raw.encode()) for item, raw in states.items()},
+    }
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--plan',type=Path);p.add_argument('--energy',type=Path);p.add_argument('--component',type=Path)
@@ -24,7 +79,28 @@ def main(argv=None):
     p.add_argument('--history-membership-max-segments',type=int)
     p.add_argument('--history-membership-pack',type=Path)
     p.add_argument('--history-membership-sha256')
+    p.add_argument('--forecast-compatibility-store', type=Path)
+    p.add_argument('--forecast-archive-journal', type=Path)
+    p.add_argument('--forecast-archive-intent-sha256')
     a=p.parse_args(argv);os.umask(0o077)
+    forecast_options = {'forecast_compatibility_store', 'forecast_archive_journal',
+                        'forecast_archive_intent_sha256'}
+    if any(getattr(a, name) is not None for name in forecast_options):
+        if not all(getattr(a, name) for name in forecast_options):
+            p.error('forecast preview requires the store, archive journal and original archive digest')
+        if any(value for name, value in vars(a).items() if name not in forecast_options):
+            p.error('forecast compatibility preview is a separate audit mode')
+        from time import monotonic
+        deadline = monotonic() + 45
+
+        def guard():
+            if monotonic() >= deadline:
+                raise TimeoutError('forecast compatibility preview deadline')
+
+        report = audit_forecast_compatibility(a.forecast_compatibility_store, a.forecast_archive_journal,
+            intent_sha256=a.forecast_archive_intent_sha256, clock=lambda: datetime.now(timezone.utc), guard=guard)
+        print(canonical(report).decode())
+        return 0
     membership_options={'history_membership_catalog','history_membership_max_segments',
                         'history_membership_pack','history_membership_sha256'}
     if any(getattr(a,name) is not None for name in membership_options):
