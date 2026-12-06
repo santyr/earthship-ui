@@ -60,7 +60,15 @@ CPU p95, 310 MiB all-renderer RSS p95, 25.01 ms two-frame round-trip p95 and
 1.11 SSE events per second. Its inclusive background CPU p95 was 1.195% against
 a 1% ceiling. All four exceptions straddled Shades-to-Controls navigation and
 tab hiding. Fully hidden intervals measured 0.396% CPU p95 across 17 samples.
-The inclusive background budget remains open pending the current-release repeat.
+The repeat on manifest `2b61c09e6897` ran 1,802 seconds and passed all
+eight measured budgets. Foreground and background renderer CPU p95 were
+4.98% and 0.80% of one core. All-renderer RSS p95 was 305 MiB, two-frame
+round trip p95 was 19.53 ms, and SSE traffic averaged 1.09 events per second.
+Warm post-GC heap ranged over 296,360 bytes, with identical DOM node and
+listener counts across four same-route checkpoints. All 67 reported request
+failures were cancellations. One instrumentation sample lost its context
+during navigation. Reported host RAM still differed by 16 KiB and two
+controller test runs overlapped the repeat. These figures remain descriptive.
 
 
 ## Release and rollback
@@ -73,7 +81,7 @@ artifact. After a restart, verify the root, asset hashes, prepared views,
 forecast identity and original deadlines. Development module routes should
 return 404.
 
-The active release `2b61c09e6897` retains original weather, energy, storage and
+Release `2b61c09e6897` introduced retention of original weather, energy, storage and
 conditional thermal displays as historical when the source is unavailable.
 A historical thermal response carries its original issue and source validity,
 the prepared trajectory and a stale label. It drops advice, candidate actions
@@ -83,6 +91,12 @@ live SSE check saw 110 available frames, including 24 thermal plots. Controlled
 tests cover falling back to stale and returning to fresh data. The live check
 did not exercise a natural stale transition.
 
-The immediate rollback returns to `23d8836a0fc3`. The recorded selector
+The selected successor `d567701f9b16` preserves the browser assets and changes
+only server SSE admission. Isolated TCP testing verified all five scopes for
+each of 12 clients, HTTP 503 before replay when full, and successful admission
+after a slot cleared. Live readback after selection verified five available
+views from one issue and matching household advice.
+
+The immediate rollback returns to `2b61c09e6897`. The recorded selector
 verifies the owned drop-in before removing it and checks the predecessor
 manifest, launch command and inherited environment after restart.
