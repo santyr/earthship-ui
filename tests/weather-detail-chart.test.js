@@ -28,7 +28,7 @@ describe('weather detail chart', () => {
     expect(option.animation).toBe(false);
   });
 
-  it('uses dedicated bounded axes, measured margins, and a complete tooltip', () => {
+  it('uses bounded axes, measured margins, and omits zero precipitation from the tooltip', () => {
     const compact = buildWeatherDetailOption({ hours, widthPx: 520 });
     const wide = buildWeatherDetailOption({ hours, widthPx: 1100 });
 
@@ -46,9 +46,11 @@ describe('weather detail chart', () => {
       { axisValue: '8 AM', seriesName: 'Wind', value: 5 },
     ]);
     expect(tooltip).toContain('60°F');
-    expect(tooltip).toContain('0%');
+    expect(tooltip).not.toContain('Precipitation');
     expect(tooltip).toContain('0 W/m²');
     expect(tooltip).toContain('5 mph');
+    expect(compact.tooltip.formatter([{ axisValue: '9 AM', seriesName: 'Precipitation', value: 5 }]))
+      .toContain('5%');
   });
 });
 
