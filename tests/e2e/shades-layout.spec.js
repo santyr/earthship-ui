@@ -1,5 +1,9 @@
 import { expect, test } from './fixture-test.js';
 import { createServer } from './fixture-server.js';
+import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { zonePresentation } from '../../src/server/presentation/zones.js';
+import { createShadeScreenPresentation } from '../../src/server/shades/screenPresentation.js';
+import { emptyShadeInstallation } from '../../src/lib/shades/installation.js';
 
 const TARGETS = [
   { name: 'lenovo-m9', width: 1340, height: 800 },
@@ -20,9 +24,8 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => { await server?.close(); });
 
-test('Bedroom uses its relocated sensor prospectively and never supplies Living Room', async ({ page }) => {
+test('Mushrooms temperature stays independent of the Living Room shade zone', async ({ page }) => {
   const now = Date.now();
-  await page.clock.install({ time: new Date(now) });
   const epoch = '831b737c-ab25-48d7-9a90-889746e56410';
   const snapshot = JSON.stringify({ version: 2, streamEpoch: epoch, records: { bedroom: {
     version: 2, streamEpoch: epoch, sensorEpoch: 'edbd6e3b-ed67-4a0f-9a00-405996be0528', model: 'AmbientWeather-WH31E', sensorId: 223,
@@ -31,34 +34,22 @@ test('Bedroom uses its relocated sensor prospectively and never supplies Living 
     validUntil: new Date(now + 120_000).toISOString(),
   } } });
   await page.setViewportSize({ width: 1340, height: 800 });
-  // Reuse the Home fixture's stable read-only SSE transport.
-  await page.addInitScript(() => {
-    class FixtureEventSource {
-      constructor() { setTimeout(() => this.onopen?.({type:'open'}), 0); }
-      close() {}
-    }
-    Object.defineProperty(window, 'EventSource', {configurable:true,writable:true,value:FixtureEventSource});
-  });
-  await page.route('**/config.json', route => route.fulfill({ json: { openhabUrl: '/fixture-openhab', apiToken: 'fixture' } }));
-  await page.route('**/fixture-openhab/rest/items?*', route => route.fulfill({ json: [
-    { name: 'Weather_Temperature_Evidence_JSON', type: 'String', state: snapshot },
-    { name: 'AmbientWeatherWS2902A_IndoorSensor_Temperature', type: 'Number', state: '69' },
-    { name: 'Bedroom_Temperature', type: 'Number:Temperature', state: '71.4 °F' },
-  ] }));
-  await page.route('**/fixture-openhab/rest/things', route => route.fulfill({ json: [] }));
-  await page.route('**/fixture-openhab/rest/events?*', route => route.fulfill({
-    contentType: 'text/event-stream', body: ': fixture\n\n',
-  }));
+  const states = { Weather_Temperature_Evidence_JSON: snapshot };
+  const prepareShades = createShadeScreenPresentation();
+  const shadesAt = nowMs => prepareShades({ installationRaw: emptyShadeInstallation(),
+    states, connected: true }, { nowMs }).data;
+  const zones = zonePresentation({}, states, now);
+  await installPreparedStream(page, { zones: { rows: zones.rows }, shades: shadesAt(now) });
   await page.goto(`${baseURL}#/home`);
-  await expect(page.locator('.zone-row').filter({hasText: /^Bedroom/})).toContainText('71°');
+  await expect(page.locator('.zone-row').filter({hasText: /^Mushrooms/})).toContainText('71°');
   await expect(page.locator('.zone-row').filter({hasText: 'Office Hallway'})).toHaveCount(0);
   await page.goto(`${baseURL}#/shades`);
   await expect(page.locator('[aria-label="Living Room shades"] .sensor-evidence')).toHaveText('Zone temperature pending');
   await page.getByRole('button', { name: 'Bathroom + Bedroom', exact: true }).click();
   const label = page.locator('[aria-label="Bedroom shades"] .sensor-evidence');
-  await expect(label).toHaveText('Bedroom temperature 71.4 °F');
-  await page.clock.fastForward(120_001);
-  await expect(label).toHaveText('Bedroom temperature unavailable');
+  await expect(label).toHaveText('Mushrooms temperature 71.4 °F');
+  await publishPreparedScope(page, 'shades', shadesAt(now + 120001));
+  await expect(label).toHaveText('Mushrooms temperature unavailable');
 });
 
 test('shared preview accepts all 26 slots but rejects the removed 27th shade', async ({ request }) => {
