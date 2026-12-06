@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { getEcharts } from '../charts/loadEcharts.js';
   import { preparedHistoryOption } from '../charts/preparedHistory.js';
-  import { fetchPreparedChart } from '../presentation/chartTransport.js';
+  import { ChartResponseError, fetchPreparedChart } from '../presentation/chartTransport.js';
   import { observeElementSize } from './observeElementSize.js';
 
   let { chartId, initialHours = 24, showPeriods = true, kind = 'inline', onPresentation = () => {} } = $props();
@@ -58,10 +58,10 @@
       }
       if (state === 'empty' || state === 'error') { chart?.dispose(); chart = null; lastDisplayId = null; }
       refresh = setTimeout(load, Math.min(15000, remaining));
-    } catch {
+    } catch (error) {
       if (current !== generation || !mounted) return;
       // Keep a displayed chart only for the remainder of its original server lease.
-      if (receivedPresentation || !chart || lease === null) withdraw();
+      if (receivedPresentation || error instanceof ChartResponseError || !chart || lease === null) withdraw();
       refresh = setTimeout(load, 5000);
     } finally {
       if (current === generation) { clearTimeout(timeout); controller = null; }

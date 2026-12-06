@@ -12,10 +12,11 @@ const mocks = vi.hoisted(() => {
 vi.mock('../../src/lib/charts/loadEcharts.js', () => ({
   getEcharts: async () => ({ init: mocks.init }),
 }));
-vi.mock('../../src/lib/presentation/chartTransport.js', () => ({
-  fetchPreparedChart: mocks.fetch,
+vi.mock('../../src/lib/presentation/chartTransport.js', async importOriginal => ({
+  ...await importOriginal(), fetchPreparedChart: mocks.fetch,
 }));
 
+import { ChartResponseError } from '../../src/lib/presentation/chartTransport.js';
 import HistoryChart from '../../src/lib/ui/HistoryChart.svelte';
 import { prepareHistoryChart } from '../../src/server/presentation/historyChart.js';
 
@@ -109,7 +110,7 @@ describe('HistoryChart', () => {
   });
 
   it('does not retain a displayed chart on a response with an invalid lease', async () => {
-    mocks.fetch.mockResolvedValueOnce(reply()).mockResolvedValue(reply({ leaseMs: 0 }));
+    mocks.fetch.mockResolvedValueOnce(reply()).mockRejectedValue(new ChartResponseError('Invalid chart lease'));
     renderBattery();
     await load();
     await vi.advanceTimersByTimeAsync(15000);
