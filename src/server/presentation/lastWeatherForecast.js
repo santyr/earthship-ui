@@ -20,10 +20,12 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
     const { bundleId, weatherId, issuedAt, detailSha256 } = value.provenance
     return JSON.stringify([bundleId ?? null, weatherId ?? null, issuedAt, detailSha256 ?? null])
   }
+  // A scope can become available after the first projection of an issue.
   function archiveIdentity(daily, embed) {
     return JSON.stringify([
       daily ? issueOf(daily) : null,
       embed ? issueOf(embed) : null,
+      Object.keys(views).sort(),
       [...companionLimits.keys()].map(scope => companions[scope] ? issueOf(companions[scope]) : null),
     ])
   }
