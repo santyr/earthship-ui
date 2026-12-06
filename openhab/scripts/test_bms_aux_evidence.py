@@ -197,6 +197,24 @@ def test_receipt_cannot_backdate_quality_before_durable_persistence():
     assert result['fields'][FIELDS[0]]['quality'] == 'insufficient_data'
 
 
+def test_expired_boundary_carry_preserves_order_without_adding_coverage():
+    start, _ = bounds()
+    oldest = start - TTL - timedelta(milliseconds=1)
+    first_in_day = start + timedelta(seconds=10)
+    rows = [(start - TTL, encoded(oldest, 1)), (first_in_day, encoded(first_in_day, 2))]
+
+    result = qualified(rows)
+    assert result['evidence_rows'] == 2
+    for field in result['fields'].values():
+        assert field['covered_seconds'] == TTL.total_seconds()
+        assert field['gap_count'] == 2
+
+    with pytest.raises(BmsAuxEvidenceRefused, match='sequence gap'):
+        qualified([rows[0], (first_in_day, encoded(first_in_day, 3))])
+    with pytest.raises(BmsAuxEvidenceRefused, match='belongs to another day'):
+        qualified([(start, encoded(oldest, 1)), rows[1]])
+
+
 @pytest.mark.parametrize('mutation', [
     lambda body: {**body, 'basis': 'legacy'},
     lambda body: {**body, 'sequence': True},
