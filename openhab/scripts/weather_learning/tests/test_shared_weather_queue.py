@@ -461,3 +461,30 @@ def test_unqualified_outcome_reports_fixed_failure_stage_without_changing_retry(
         assert db.execute('SELECT id,retry,reason FROM shared_weather_attempts').fetchall() == [
             (key, (now+timedelta(hours=1)).isoformat(), 'original_or_outcome_unqualified')
         ]
+
+
+def test_recent_wind_gets_one_slot_without_displacing_acquisition_deadline(tmp_path):
+    state = ShadowStore(tmp_path/'outcomes')
+    queue = SharedWeatherQueue(state, tmp_path/'shared')
+    now = datetime.fromisoformat('2026-12-06T02:22:29+00:00')
+    recent = now.replace(minute=0, second=0, microsecond=0)
+    mature = [recent - timedelta(hours=offset) for offset in (1, 2, 3)]
+    imminent = now - timedelta(days=7) + timedelta(minutes=5)
+    old = recent - timedelta(days=2)
+    rows = [('imminent', imminent, 'temperature')]
+    rows.extend((f'old-{i:02}', old, 'wind' if i % 2 else 'temperature') for i in range(96))
+    rows.extend((f'wind-{i}', hour, 'wind') for i, hour in enumerate(mature))
+    rows.append(('immature', recent+timedelta(hours=1), 'wind'))
+    with queue.connect() as db:
+        db.executemany('INSERT INTO shared_weather_targets VALUES(?,?,?,?,?,?)',
+            [(key,'issue','row',end.isoformat(),(end-timedelta(hours=1)).isoformat(),kind)
+             for key,end,kind in rows])
+        db.execute("INSERT INTO shared_weather_attempts VALUES ('scope','wind-0',?,'missing_outcome')",
+                   ((now+timedelta(hours=1)).isoformat(),))
+        db.execute("INSERT INTO shared_weather_scores VALUES ('scope','wind-1','{}')")
+    baseline = queue.due_shared('scope', now, 48)
+    assert baseline[0][0] == 'imminent'
+    assert not any(row[0].startswith('wind-') for row in baseline)
+    with_recent = queue.due_shared('scope', now, 48, observation_policy_sha256='a'*64)
+    assert with_recent[0][0] == 'imminent' and with_recent[1][0] == 'wind-2'
+    assert [with_recent[0], *with_recent[2:]] == baseline[:-1]

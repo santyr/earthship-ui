@@ -149,12 +149,38 @@ class SharedWeatherQueue(ProductionQueue):
         ordered=self._due_windows(scope, now, limit, shared=True)
         if len(ordered)<2 or observation_policy_sha256 is None:
             return ordered
-        candidate=self._retained_label_candidate(scope,now,observation_policy_sha256,ordered,guard)
-        if candidate is None:
-            return ordered
-        # Keep the ordinary head first, including any imminent raw acquisition.
-        # Replace one tail row and leave the other eligible work in order.
-        return [ordered[0],candidate,*ordered[1:limit-1]]
+        retained = self._retained_label_candidate(scope, now, observation_policy_sha256, ordered, guard)
+        recent = self._recent_wind_candidate(scope, now, ordered, guard) if len(ordered) >= 3 else None
+        # Keep the ordinary head, including an imminent acquisition deadline.
+        # Give one recent wind window a turn alongside retained-label replay.
+        priority = [row for row in (recent, retained) if row is not None]
+        return [ordered[0], *priority, *ordered[1:limit-len(priority)]]
+
+    def _recent_wind_candidate(self, scope, now, ordered, guard):
+        """Rotate one slot among recent mature wind hours outside the backlog head."""
+        present = {(start, target) for _, _, _, target, start, kind in ordered if kind == 'wind'}
+        floor = now - timedelta(hours=24)
+        mature = now - timedelta(seconds=CONTRACT['maturity_seconds'])
+        guard()
+        with self.connect() as db:
+            db.execute('BEGIN')
+            due = db.execute("""
+                SELECT t.start, t.target, MIN(t.id)
+                FROM shared_weather_targets t
+                LEFT JOIN shared_weather_scores s ON s.scope=? AND s.id=t.id
+                LEFT JOIN shared_weather_attempts a ON a.scope=? AND a.id=t.id
+                WHERE t.kind='wind' AND t.target>=? AND t.target<=?
+                    AND s.id IS NULL AND (a.reason IS NULL OR a.reason!='expired')
+                    AND (a.retry IS NULL OR a.retry<=?)
+                GROUP BY t.start, t.target ORDER BY t.target, t.start LIMIT 24
+            """, (scope, scope, floor.isoformat(), mature.isoformat(), now.isoformat())).fetchall()
+            candidates = [key for start, target, key in due if (start, target) not in present]
+            if not candidates:
+                return None
+            key = candidates[int(now.timestamp() // 1800) % len(candidates)]
+            guard()
+            return db.execute('SELECT id,emission,row,target,start,kind FROM shared_weather_targets WHERE id=?',
+                              (key,)).fetchone()
 
     def _retained_label_candidate(self,scope,now,policy,ordered,guard):
         # Rotate through complete local days. Neither expected errors nor the
