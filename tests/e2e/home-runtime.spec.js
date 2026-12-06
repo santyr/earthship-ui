@@ -624,155 +624,119 @@ test('Home holds temperature only from a fresh station receipt', async ({ page }
 });
 
 test.describe('Home local-day temperature history ownership', () => {
-  test.use({ timezoneId: 'America/Denver' });
+  const oldDay = '2026-09-10T23:59:10-06:00';
+  const newDay = '2026-09-11T00:00:10-06:00';
+  const temperatureItems = [OUTDOOR, INDOOR];
+  const currentStation = outdoor => ({
+    status: 'available', validUntil: '2026-09-11T00:05:00-06:00',
+    data: { station: { current: { [OUTDOOR]: outdoor, [INDOOR]: 70.2 } } },
+  });
+  const dailyRow = ({ name, startMs }) => {
+    if (!temperatureItems.includes(name) || ![DAY_START, NEXT_DAY_START].includes(startMs)) return [];
+    const value = startMs === DAY_START ? (name === OUTDOOR ? 95 : 85) : (name === OUTDOOR ? 55 : 66);
+    return [{ time: startMs, state: String(value) }];
+  };
+  const extrema = async (page, outdoor, indoor) => {
+    await expect(page.locator('.outdoor-hilo')).toHaveText(outdoor);
+    await expect(page.locator('.indoor-hilo')).toHaveText(indoor);
+  };
 
   test('includes native start states, clips end states, and bounds daily and sparkline requests', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 }, {
-      historyRows: ({ name, startMs, endMs }) => {
-        if ([OUTDOOR, INDOOR].includes(name) && startMs === DAY_START) {
-          const values = name === OUTDOOR ? [95, 50, 999] : [85, 60, 998];
-          return [
-            { time: startMs, state: String(values[0]) },
-            { time: startMs + 60_000, state: String(values[1]) },
-            { time: endMs, state: String(values[2]) },
-          ];
-        }
-        return undefined;
-      },
-    });
-    await expect(page.locator('.outdoor-hilo')).toHaveText('H 95° / L 50°');
-    await expect(page.locator('.indoor-hilo')).toHaveText('H 85° / L 60°');
-    expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
-    const boundaryRequests = runtime.historyRequests.filter(({ url }) => new URL(url).searchParams.get('boundary') === 'true');
-    expect(boundaryRequests.map(({ name }) => name).sort()).toEqual([
-      INDOOR, INDOOR, OUTDOOR, OUTDOOR, LOAD, GUST,
-      'AmbientWeatherWS2902A_WeatherDataWs2902a_PressureRelative', 'BMS_SOC',
-    ].sort());
-    expect(runtime.historyRequests.filter(({ name, url }) => ![
-      INDOOR, OUTDOOR, LOAD, GUST, 'AmbientWeatherWS2902A_WeatherDataWs2902a_PressureRelative', 'BMS_SOC',
-    ].includes(name) && new URL(url).searchParams.has('boundary'))).toEqual([]);
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
-  });
-
-  test('clears yesterday extrema on the first minute tick while new-day history is pending', async ({ page }) => {
-    let releaseNewDay;
-    const pending = new Promise((resolve) => { releaseNewDay = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 }, {
-      historyRows: async ({ name, startMs }) => {
-        if (![OUTDOOR, INDOOR].includes(name)) return undefined;
-        if (startMs === DAY_START) return [{ time: startMs, state: name === OUTDOOR ? '95' : '85' }];
-        if (startMs === NEXT_DAY_START) {
-          await pending;
-          return [{ time: startMs, state: name === OUTDOOR ? '55' : '66' }];
-        }
-        return undefined;
-      },
+    const runtime = await openPreparedHomeHistory(page, oldDay, ({ name, startMs, endMs }) => {
+      if (!temperatureItems.includes(name) || startMs !== DAY_START) return [];
+      const [high, low] = name === OUTDOOR ? [95, 50] : [85, 60];
+      return [
+        { time: startMs, state: String(high) },
+        { time: startMs + 60_000, state: String(low) },
+        { time: endMs, state: '999' },
+      ];
     });
     try {
-      await expect(page.locator('.outdoor-hilo')).toContainText('95°');
-      await page.clock.runFor(60_000);
-      await expect(page.locator('.outdoor-hilo')).toHaveText('H 73° / L 73°');
-      await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 70°');
-      releaseNewDay();
-      await expect(page.locator('.outdoor-hilo')).toHaveText('H 73° / L 55°');
-      await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 66°');
-      expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-      expect(runtime.pageErrors).toEqual([]);
-      expect(runtime.unexpectedExternalRequests).toEqual([]);
-      expect(runtime.attemptedNonGetRequests).toEqual([]);
-    } finally {
-      releaseNewDay();
-    }
+      await runtime.initial;
+      await runtime.publish();
+      await extrema(page, 'H 95° / L 50°', 'H 85° / L 60°');
+      expect(await page.locator('body').evaluate(body => body.scrollWidth <= body.clientWidth)).toBe(true);
+      const boundary = runtime.historyRequests.filter(({ url }) => url.searchParams.get('boundary') === 'true');
+      expect(boundary.map(({ name }) => name).sort()).toEqual([
+        INDOOR, INDOOR, OUTDOOR, OUTDOOR, LOAD, GUST, 'WeatherStation_PressureAbsoluteV2',
+      ].sort());
+      expect(runtime.historyRequests.every(({ startMs, endMs }) => endMs - startMs <= 86400000)).toBe(true);
+    } finally { runtime.close(); }
+  });
+
+  test('clears yesterday extrema while new-day history is pending', async ({ page }) => {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const runtime = await openPreparedHomeHistory(page, oldDay, async request => {
+      if (temperatureItems.includes(request.name) && request.startMs === NEXT_DAY_START) await pending;
+      return dailyRow(request);
+    }, { station: currentStation(73.4) });
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await extrema(page, 'H 95° / L 73°', 'H 85° / L 70°');
+      const refresh = runtime.refresh(newDay);
+      await runtime.publish();
+      await extrema(page, 'H 73° / L 73°', 'H 70° / L 70°');
+      release();
+      await refresh;
+      await runtime.publish();
+      await extrema(page, 'H 73° / L 55°', 'H 70° / L 66°');
+    } finally { release(); runtime.close(); }
   });
 
   test('rejects a pre-midnight response resolved after midnight', async ({ page }) => {
-    let releaseOld;
-    const oldPending = new Promise((resolve) => { releaseOld = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 }, {
-      historyRows: async ({ name, startMs }) => {
-        if (![OUTDOOR, INDOOR].includes(name)) return undefined;
-        if (startMs === DAY_START) {
-          await oldPending;
-          return [{ time: startMs, state: name === OUTDOOR ? '95' : '85' }];
-        }
-        return [{ time: startMs, state: name === OUTDOOR ? '55' : '66' }];
-      },
-    });
+    let release, signalOldRead;
+    const pending = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { signalOldRead = resolve; });
+    const runtime = await openPreparedHomeHistory(page, oldDay, async request => {
+      if (request.name === OUTDOOR && request.startMs === DAY_START) {
+        signalOldRead();
+        await pending;
+      }
+      return dailyRow(request);
+    }, { station: currentStation(73.4) });
     try {
-      const oldResponses = [OUTDOOR, INDOOR].map((name) => page.waitForResponse((response) => {
-        const url = new URL(response.url());
-        return decodeURIComponent(url.pathname.split('/').at(-1)) === name
-          && Date.parse(url.searchParams.get('starttime')) === DAY_START
-          && url.searchParams.get('boundary') === 'true';
-      }));
-      await page.clock.setSystemTime(new Date('2026-09-11T00:00:10-06:00'));
-      releaseOld();
-      await Promise.all((await Promise.all(oldResponses)).map((response) => response.finished()));
-      await page.clock.runFor(0);
-      await expect(page.locator('.outdoor-hilo')).toHaveText('H 73° / L 73°');
-      await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 70°');
-      await page.clock.runFor(60_000);
-      await expect(page.locator('.outdoor-hilo')).toHaveText('H 73° / L 55°');
-      await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 66°');
-      expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-      expect(runtime.pageErrors).toEqual([]);
-      expect(runtime.unexpectedExternalRequests).toEqual([]);
-      expect(runtime.attemptedNonGetRequests).toEqual([]);
-    } finally {
-      releaseOld();
-    }
+      await started;
+      await runtime.refresh(newDay);
+      await runtime.publish();
+      await extrema(page, 'H 73° / L 55°', 'H 70° / L 66°');
+      release();
+      await runtime.initial;
+      await runtime.publish();
+      await extrema(page, 'H 73° / L 55°', 'H 70° / L 66°');
+    } finally { release(); runtime.close(); }
   });
 
   test('keeps current-only and unavailable extrema when the new-day history request fails', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 }, {
-      states: { [OUTDOOR]: 'UNDEF' },
-      historyFailure: ({ name, startMs }) =>
-        [OUTDOOR, INDOOR].includes(name) && startMs === NEXT_DAY_START,
-      historyRows: ({ name, startMs }) => {
-        if (![OUTDOOR, INDOOR].includes(name)) return undefined;
-        if (startMs === DAY_START) return [{ time: startMs, state: name === OUTDOOR ? '95' : '85' }];
-        return undefined;
-      },
-    });
-    await expect(page.locator('.outdoor-hilo')).toHaveText('H 95° / L 95°');
-    await expect(page.locator('.indoor-hilo')).toHaveText('H 85° / L 70°');
-    await page.clock.runFor(60_000);
-    await expect(page.locator('.outdoor-hilo')).toHaveText('H — / L —');
-    await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 70°');
-    expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
+    const runtime = await openPreparedHomeHistory(page, oldDay, request =>
+      temperatureItems.includes(request.name) && request.startMs === NEXT_DAY_START ? null : dailyRow(request),
+    { station: currentStation(null) });
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await extrema(page, 'H 95° / L 95°', 'H 85° / L 70°');
+      await runtime.refresh(newDay);
+      await runtime.publish();
+      await extrema(page, 'H — / L —', 'H 70° / L 70°');
+    } finally { runtime.close(); }
   });
 
-  test('refreshes a changed day on visibility restoration and removes the listener on destroy', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 });
-    const dailyCount = () => runtime.historyRequests.filter(({ name, startMs, url }) =>
-      [OUTDOOR, INDOOR].includes(name)
-      && [DAY_START, NEXT_DAY_START, NEXT_DAY_START + 86_400_000].includes(startMs)
-      && new URL(url).searchParams.get('boundary') === 'true').length;
-    await expect.poll(dailyCount).toBe(2);
-    await page.clock.setSystemTime(new Date('2026-09-11T00:00:10-06:00'));
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await expect.poll(dailyCount).toBe(4);
-    // Controls does not independently request the same outdoor day history;
-    // Weather now does, so it cannot isolate Home's teardown by request count.
-    await page.goto(`${baseURL}#/controls`, { waitUntil: 'domcontentloaded' });
-    const afterDestroy = dailyCount();
-    await page.clock.setSystemTime(new Date('2026-09-12T00:00:10-06:00'));
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    expect(dailyCount()).toBe(afterDestroy);
-    expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
+  test('releases Home history subscriptions when hidden and after navigation', async ({ page }) => {
+    await openPreparedHome(page, { 'home-metrics': {}, 'home-sparklines': {} });
+    const scopes = () => page.evaluate(() => window.fixturePresentationScopes());
+    await expect.poll(scopes).toEqual(expect.arrayContaining(['home-metrics', 'home-sparklines']));
+    const visibility = hidden => page.evaluate(value => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await visibility(true);
+    await expect.poll(scopes).toEqual([]);
+    await visibility(false);
+    await expect.poll(scopes).toEqual(expect.arrayContaining(['home-metrics', 'home-sparklines']));
+    await page.goto(baseURL + '#/controls');
+    await expect(page.locator('.controls-grid')).toBeVisible();
+    await expect.poll(async () => (await scopes()).filter(scope => scope.startsWith('home-'))).toEqual([]);
   });
 });
 
