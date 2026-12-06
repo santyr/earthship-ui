@@ -1,160 +1,110 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { writable } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('svelte', async () => import(
-  '../../node_modules/svelte/src/index-client.js'
-));
-
-vi.mock('echarts', () => ({
-  init: vi.fn(() => ({
-    dispose: vi.fn(),
-    resize: vi.fn(),
-    setOption: vi.fn(),
-  })),
+vi.mock('svelte', async () => import('../../node_modules/svelte/src/index-client.js'));
+const scopes = vi.hoisted(() => new Map());
+vi.mock('../../src/lib/presentation/state.js', () => ({
+  presentationScope(name) {
+    if (!scopes.has(name)) scopes.set(name, writable({ snapshot: null }));
+    return scopes.get(name);
+  },
+}));
+vi.mock('../../src/lib/charts/loadEcharts.js', () => ({
+  getEcharts: async () => ({ init: () => ({ dispose() {}, resize() {}, setOption() {} }) }),
 }));
 
-import shadowFixture from '../fixtures/weathernext-shadow-v2.json';
 import Weather from '../../src/screens/Weather.svelte';
-import { items } from '../../src/lib/openhab/store.js';
+import { prepareDailyForecastDays } from '../../src/server/presentation/dailyForecast.js';
+import { prepareHourlyForecast } from '../../src/server/presentation/hourlyForecast.js';
 
-const BASE_ITEMS = {
-  Forecast_AQI: 'REFRESH',
-  Forecast_Hourly_JSON: '[]',
-  Forecast_Daily_JSON: '[]',
-};
+const days = prepareDailyForecastDays(Array.from({ length: 10 }, (_, index) => ({
+  date: '2026-07-' + (18 + index),
+  label: index === 0 ? 'Today' : 'Day ' + (index + 1),
+  summary: { highF: 82.5 + index, lowF: 41 + index, precipPct: index * 5, weatherCode: 1, pvKwh: null },
+  hours: [],
+})));
+const hourly = prepareHourlyForecast(Array.from({ length: 14 }, (_, index) => ({
+  h: String(index + 8), t: 67.2 + index, c: 10, isDay: true, a: index === 0 ? 0.02 : 0, windMph: 9,
+})));
 
-function forecastDetail() {
-  return JSON.stringify({
-    version: 2,
-    generatedAt: '2026-07-18T12:00:00-06:00',
-    timezone: 'America/Denver',
-    temperatureAdjustment: {
-      highCorrectionF: 2.5,
-      lowCorrectionF: -9,
-      hourlyMethod: 'daily-fallback',
-      hourBuckets: Array.from({ length: 24 }, (_, hour) => ({
-        hour,
-        count: 0,
-        weight: 0,
-      })),
-    },
-    days: Array.from({ length: 10 }, (_, index) => {
-      const date = `2026-07-${String(18 + index).padStart(2, '0')}`;
-      return {
-        date,
-        label: index === 0 ? 'Today' : `Day ${index + 1}`,
-        summary: {
-          highF: 82.5 + index,
-          lowF: 41 + index,
-          precipPct: index * 5,
-          weatherCode: 1,
-          pvKwh: 6.4,
-        },
-        hours: [],
-      };
-    }),
-  });
+function publish(scope, data, status = 'ready') {
+  scopes.get(scope).set({ snapshot: data ? { status, data } : null });
+}
+function publishDaily(status = 'ready', extra = {}) {
+  publish('forecast-daily', {
+    status: { status, heading: '10-Day Forecast', ...extra }, days,
+    lastForecastLabel: 'Showing last available forecast',
+    lastForecastTitle: 'Originally issued July 18 at noon',
+  }, status);
 }
 
+beforeEach(() => scopes.clear());
+afterEach(cleanup);
+
 describe('Weather observations and forecasts', () => {
-  beforeEach(() => {
-    items.set({ ...BASE_ITEMS });
-  });
-
-  afterEach(() => {
-    cleanup();
-    items.set({});
-    vi.useRealTimers();
-  });
-
-  it('does not render retired modeled AQI even when old Item states remain', () => {
-    items.set({ ...BASE_ITEMS, Current_US_AQI: '501', Forecast_AQI: 'Hazardous',
-      AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature: '72' });
+  it('shows prepared station and front-of-house temperatures and omits retired AQI', async () => {
     const { container } = render(Weather);
-    expect(screen.queryByText('Modeled US AQI')).toBeNull();
+    publish('station-status', { display: { outdoorTemperature: '72°F', airQuality: 'Hazardous' } });
+    publish('front-house-temperature', { temperatureLabel: '70°F' });
+    await tick();
+    expect(container.querySelector('.cur-temp')?.textContent).toContain('72°F');
+    expect(container.querySelector('.front-temperature')?.textContent).toContain('T-Echo 1');
+    expect(container.querySelector('.front-temperature')?.textContent).toContain('70°F');
     expect(container.querySelector('.aqi-body')).toBeNull();
-    expect(container.querySelector('.cur-temp')?.textContent).toContain('72');
+    expect(screen.queryByText('Hazardous')).toBeNull();
   });
 
-  it('renders all ten additive forecast days with the shared weather layout', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-18T13:00:00-06:00'));
-    items.set({
-      ...BASE_ITEMS,
-      Forecast_10Day_JSON: forecastDetail(),
-    });
-
+  it('renders ten prepared forecast days and retains their corrected temperatures', async () => {
     const { container } = render(Weather);
-
+    publishDaily();
+    await tick();
     expect(container.querySelector('[data-forecast-variant="weather"]')).toBeTruthy();
     expect(container.querySelectorAll('[data-forecast-day]')).toHaveLength(10);
-    expect(screen.getByRole('button', {
-      name: /Today.*high 83 degrees.*low 41 degrees/i,
-    })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Today.*high 83 degrees.*low 41 degrees/i })).toBeTruthy();
   });
 
-  it('uses corrected detail hours for the strip when compact hourly data is absent', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-18T13:19:00-06:00'));
-    const detail = JSON.parse(forecastDetail());
-    for (const index of [0, 1]) {
-      const date = detail.days[index].date;
-      detail.days[index].hours = Array.from({ length: 24 }, (_, hour) => ({
-        at: `${date}T${String(hour).padStart(2, '0')}:00:00-06:00`,
-        isDay: hour >= 7 && hour < 19,
-        tempF: 55 + hour,
-        precipPct: 10,
-        precipIn: 0,
-        radiationWm2: 0,
-        windMph: 3,
-        weatherCode: 1,
-      }));
-    }
-    items.set({ ...BASE_ITEMS, Forecast_Hourly_JSON: '[]',
-      Forecast_10Day_JSON: JSON.stringify(detail) });
+  it('renders the prepared 14 hourly rows with wind and measurable rain', async () => {
     const { container } = render(Weather);
+    publishDaily();
+    publish('forecast-hourly', hourly);
+    await tick();
+    expect(container.querySelectorAll('.hourly-cell .hs-icon-col')).toHaveLength(14);
+    expect(container.querySelectorAll('.hourly-cell .hs-wind')).toHaveLength(14);
+    expect(screen.getByTestId('hour-rain-amount').textContent).toBe('0.02″');
+  });
+
+  it('labels the last available daily and hourly forecasts when both are stale', async () => {
+    const { container } = render(Weather);
+    publishDaily('stale');
+    publish('forecast-hourly', hourly, 'stale');
+    await tick();
+    expect(screen.getByText('Showing last available forecast').title).toBe('Originally issued July 18 at noon');
+    expect(screen.getByText('Last hourly forecast')).toBeTruthy();
+    expect(container.querySelectorAll('[data-forecast-day]')).toHaveLength(10);
     expect(container.querySelectorAll('.hourly-cell .hs-icon-col')).toHaveLength(14);
   });
 
-  it('withholds stale detail and legacy rows from both forecast panels', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-18T17:01:00-06:00'));
-    items.set({ ...BASE_ITEMS, Forecast_10Day_JSON: forecastDetail(),
-      Forecast_Daily_JSON: '[{"d":"Today","hi":80,"lo":50}]',
-      Forecast_Hourly_JSON: '[{"h":"8:00","t":70,"p":0,"r":20,"w":1}]' });
+  it('clears forecast rows when the prepared subscriptions withdraw their snapshots', async () => {
     const { container } = render(Weather);
-    expect(container.querySelectorAll('[data-forecast-day]')).toHaveLength(0);
-    expect(screen.getByText('Forecast stale')).toBeTruthy();
-    expect(screen.getByText('Forecast unavailable')).toBeTruthy();
-  });
-
-  it('expires an unchanged forecast on the wall clock without an Item event', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-18T15:59:00-06:00'));
-    items.set({ ...BASE_ITEMS, Forecast_10Day_JSON: forecastDetail(),
-      Forecast_Daily_JSON: '[{"d":"Today","hi":80,"lo":50}]' });
-    const { container } = render(Weather);
-    expect(container.querySelectorAll('[data-forecast-day]')).toHaveLength(10);
-    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    publishDaily();
+    publish('forecast-hourly', hourly);
     await tick();
-    expect(container.querySelectorAll('[data-forecast-day]')).toHaveLength(0);
-    expect(screen.getByText('Forecast unavailable')).toBeTruthy();
-  });
-  it.each([false,true])('shows the historical shadow comparison only before production replacement (production=%s)', production => {
-    vi.useFakeTimers();vi.setSystemTime(new Date('2026-07-18T13:00:00-06:00'));
-    const detail=JSON.parse(forecastDetail());
-    if(production){
-      detail.version=3;detail.provider='weathernext3';delete detail.temperatureAdjustment;
-      detail.productionModel={issueSha256:'a'.repeat(64),status:'ACTIVE',localCoverageQualified:false,probabilityClaim:false,
-        temperatureStatistic:'model_point_with_declared_raw_fallback',windStatistic:'native_instantaneous_with_separate_local_hour_mean'};
-      for(const day of detail.days)Object.assign(day.summary,{temperatureScope:'full_day',temperatureStatistic:'extrema_of_hourly_point_forecasts'});
-    }
-    const raw=JSON.stringify(shadowFixture);
-    items.set({...BASE_ITEMS,Forecast_10Day_JSON:JSON.stringify(detail),Forecast_Provider_Status_JSON:raw,Forecast_Comparison_JSON:raw,Forecast_Local_Shadow_JSON:raw});
-    render(Weather);
-    expect(Boolean(screen.queryByRole('button',{name:/Local correction/}))).toBe(!production);
+    expect(container.querySelectorAll('[data-forecast-day]')).toHaveLength(10);
+    publish('forecast-daily', null);
+    publish('forecast-hourly', null);
+    await tick();
+    expect(container.querySelectorAll('[data-forecast-day], .hourly-cell .hs-icon-col')).toHaveLength(0);
+    expect(screen.getAllByText('Forecast unavailable')).toHaveLength(2);
   });
 
+  it.each([false, true])('shows provider comparison only when enabled (%s)', async showComparison => {
+    render(Weather);
+    publishDaily('ready', { showComparison });
+    publish('forecast-comparison', { visible: true, entryLabel: 'Local correction · shadow' });
+    await tick();
+    expect(Boolean(screen.queryByRole('button', { name: /Local correction/ }))).toBe(showComparison);
+  });
 });
