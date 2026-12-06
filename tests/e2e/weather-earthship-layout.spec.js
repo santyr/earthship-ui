@@ -5,6 +5,14 @@ import { installPreparedStream, publishPreparedScope } from './prepared-stream-f
 import { modalChartDefinition, prepareModalHistory } from '../../src/server/presentation/modalHistory.js';
 import { stationStatusPresentation } from '../../src/server/presentation/stationStatus.js';
 
+import { prepareForecastWithDetails } from '../../src/server/presentation/forecastDetails.js';
+import { createOutdoorExtremaProducer, OUTDOOR_TEMPERATURE_ITEM } from '../../src/server/presentation/outdoorExtrema.js';
+import { createHistoryReader } from '../../src/server/presentation/historyReader.js';
+import { createPresentationSnapshots } from '../../src/server/presentation/snapshots.js';
+import { prepareHomeLive } from '../../src/server/presentation/homeLive.js';
+import { prepareThermalModel } from '../../src/server/presentation/thermalModel.js';
+import { prepareProfiledEnergy } from '../../src/server/presentation/profiledEnergy.js';
+
 
 const validShadow = JSON.parse(readFileSync(new URL('../fixtures/thermal-shadow-v1-available.json', import.meta.url), 'utf8'));
 
@@ -88,7 +96,6 @@ const ITEMS = [
   { name: 'IndoorTemp_24h_High', state: '71', type: 'Number' },
   { name: 'IndoorTemp_24h_Low', state: '68', type: 'Number' },
   { name: 'Thermal_Advisory', state: 'vent|Open south windows before the afternoon peak', type: 'String' },
-  { name: 'Thermal_Model_JSON', state: JSON.stringify(thermalShadowFixture()), type: 'String' },
   { name: 'Forecast_Tomorrow_High', state: '76', type: 'Number' },
   { name: 'Forecast_Tomorrow_Low', state: '45', type: 'Number' },
   { name: 'SouthOutlet_Outlet2_Switch', state: 'OFF', type: 'Switch' },
@@ -118,29 +125,8 @@ test.afterAll(async () => {
   await server?.close();
 });
 
-async function openFixture(page, route, target, extraItems = []) {
+async function openFixture(page, route, target) {
   await page.setViewportSize({ width: target.width, height: target.height });
-  await page.route('**/config.json', (request) => request.fulfill({
-    json: {
-      openhabUrl: '/fixture-openhab',
-      apiToken: 'fixture-only',
-      staleBannerSeconds: 90,
-    },
-  }));
-  await page.route('**/fixture-openhab/rest/items?*', (request) => {
-    const now = Date.now();
-    const status = `reason=idle,scheduleVersion=1,evaluatedAt=${new Date(now).toISOString()},scheduling=conditional,nextPump=east,nextEligibleAt=${new Date(now + 45 * 60_000).toISOString()}`;
-    return request.fulfill({
-      json: [...ITEMS.map((item) => item.name === 'SouthOutlet_AutoStatus'
-        ? { ...item, state: status } : item), ...extraItems],
-    });
-  });
-  await page.route('**/fixture-openhab/rest/events?*', (request) => request.fulfill({
-    status: 200,
-    contentType: 'text/event-stream',
-    body: '',
-  }));
-
   await page.goto(`${baseURL}#/${route}`, { waitUntil: 'domcontentloaded' });
   await page.locator(`.${route}-grid`).waitFor();
 }
@@ -333,23 +319,43 @@ async function expectRouteBounded(page, route) {
 }
 
 test('Weather current high and low use today, not the rolling 24-hour Items', async ({ page }) => {
-  await page.route('**/fixture-openhab/rest/persistence/items/AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature?*', (request) => {
-    const url = new URL(request.request().url());
-    const start = Date.parse(url.searchParams.get('starttime'));
-    const end = Date.parse(url.searchParams.get('endtime'));
-    expect(url.searchParams.get('boundary')).toBe('true');
-    return request.fulfill({ json: { data: [
-      { time: start - 60_000, state: '41' },
-      { time: start, state: '61.5' },
-      { time: start + Math.floor((end - start) / 2), state: '70.5' },
-    ] } });
-  });
-  await openFixture(page, 'weather', TARGETS[0]);
-  await expect(page.locator('.current-cell .cur-hilo')).toHaveText(/H 71°.*L 62°/);
+  const nowMs=Date.parse('2026-12-06T19:00:00Z');
+  const now=()=>nowMs;
+  const reader=createHistoryReader({upstream:'http://fixture.invalid',items:[OUTDOOR_TEMPERATURE_ITEM],now,
+    fetchImpl:async request=>{
+      const url=new URL(request);
+      expect(url.pathname).toBe('/rest/persistence/items/'+OUTDOOR_TEMPERATURE_ITEM);
+      expect(url.searchParams.get('boundary')).toBe('true');
+      const start=Date.parse(url.searchParams.get('starttime')),end=Date.parse(url.searchParams.get('endtime'));
+      expect(start).toBe(Date.parse('2026-12-06T07:00:00Z'));
+      return Response.json({data:[
+        {time:start-60000,state:'41'},
+        {time:start,state:'61.5'},
+        {time:start+Math.floor((end-start)/2),state:'70.5'},
+      ]});
+    }});
+  const snapshots=createPresentationSnapshots({now});
+  const producer=createOutdoorExtremaProducer({reader,snapshots,now});
+  try {
+    await producer.start();
+    const {data}=JSON.parse(snapshots.read('outdoor-extrema'));
+    await installPreparedStream(page,{'outdoor-extrema':data});
+    await openFixture(page,'weather',TARGETS[0]);
+    await expect(page.locator('.current-cell .cur-hilo')).toHaveText(/H 71°.*L 62°/);
+  } finally {
+    producer.close();
+    reader.close();
+    snapshots.close();
+  }
 });
 
 for (const target of TARGETS) {
   test(`Weather is fully bounded at ${target.name}`, async ({ page }, testInfo) => {
+    const nowMs=Date.now();
+    const states=Object.fromEntries(ITEMS.map(item=>[item.name,item.state]));
+    const forecast=prepareForecastWithDetails({core:{acquiredAt:nowMs,legacyRaw:states.Forecast_Daily_JSON,hourlyRaw:states.Forecast_Hourly_JSON}},
+      {nowMs,sharedStateEnabled:false});
+    await installPreparedStream(page,{'forecast-daily':forecast.data,'forecast-hourly':forecast.hourlyData});
     await openFixture(page, 'weather', target);
     await expect(page.getByText('Modeled US AQI')).toHaveCount(0);
     await expectRouteBounded(page, 'weather');
@@ -398,6 +404,12 @@ for (const target of TARGETS) {
   });
 
   test(`Earthship is bounded and ordered north-to-south at ${target.name}`, async ({ page }, testInfo) => {
+    const nowMs=Date.now();
+    const states=Object.fromEntries(ITEMS.map(item=>[item.name,item.state]));
+    states.SouthOutlet_AutoStatus=`reason=idle,scheduleVersion=1,evaluatedAt=${new Date(nowMs).toISOString()},scheduling=conditional,nextPump=east,nextEligibleAt=${new Date(nowMs+45*60000).toISOString()}`;
+    const {data:{earthship,greywater}}=prepareHomeLive(states,nowMs);
+    const thermal=prepareThermalModel(JSON.stringify(thermalShadowFixture(nowMs)),{sharedStateEnabled:false,nowMs});
+    await installPreparedStream(page,{'earthship-live':{earthship,greywater},'thermal-model':thermal.data});
     await openFixture(page, 'earthship', target);
     await expectRouteBounded(page, 'earthship');
     await expect(page.locator('.greywater-cell .gw-next')).toContainText('Earliest East');
@@ -511,8 +523,9 @@ for(const target of TARGETS){
  test('Earthship component PV and storage use matching production method at '+target.name,async({page},testInfo)=>{
   const {componentEnergy,componentPerformance,CALIBRATED_NOW}=await import('../fixtures/calibrated-energy.js');
   await page.clock.install({time:new Date(CALIBRATED_NOW)});
-  await page.route('**/api/household-calibrated-energy-observation',route=>route.fulfill({json:componentEnergy()}));
-  await page.route('**/api/household-calibrated-energy-performance',route=>route.fulfill({json:componentPerformance()}));
+  const viewData=prepareProfiledEnergy({calibrated:JSON.stringify(componentEnergy()),calibratedReport:JSON.stringify(componentPerformance())},
+    {nowMs:CALIBRATED_NOW});
+  await installPreparedStream(page,{'profiled-energy':viewData.data});
   await openFixture(page,'earthship',target);
   const view=page.locator('.profiled-energy');
   await expect(view).toContainText('14.00 kWh from native solar components');
