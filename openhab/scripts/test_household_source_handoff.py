@@ -391,7 +391,8 @@ def test_openhab_projection_precedes_optional_multiday_retention(tmp_path,monkey
         if outcome=='superseded':retain(later,store=args['store'],guard=lambda:None)
         return {'status':'confirmed','automatic_actuation':False}
 
-    def optional(original,*,store):
+    def optional(original,*,store,delivery_guard):
+        assert delivery_guard is None
         calls.append('multiday')
         assert _ORIGINAL_VALIDATIONS.get() is validation_scopes[0]
         assert original==state and store==args['shared_state_store']
@@ -410,6 +411,48 @@ def test_openhab_projection_precedes_optional_multiday_retention(tmp_path,monkey
     assert result['openhab_projection']['status']=='confirmed'
     assert result['multiday_candidate']['status']==('retained' if outcome=='retained' else 'unavailable')
     assert calls==(['commit','projection'] if outcome=='superseded' else ['commit','projection','multiday'])
+
+
+@pytest.mark.parametrize('stop',['success','worker_budget','forecast_expiry'])
+def test_committed_multiday_uses_remaining_worker_budget(tmp_path,monkeypatch,stop):
+    from household.forecast_graph import ForecastOpportunity
+    from household.source_handoff_worker import ForecastIntakePreparation
+    import household.independent_multiday as multiday
+
+    now=NOW
+    owner=ForecastOpportunity(clock=lambda:now,guard=lambda:None)
+    owner.bind(NOW)
+    now+=timedelta(seconds=86)
+    with pytest.raises(ValueError,match='opportunity expired'):
+        owner.verify()
+    charges=[]
+    preparation=ForecastIntakePreparation(publication_owner=owner,clock_now=lambda:now,
+        multiday_candidates=True,extended_store=tmp_path/'forecasts',
+        extended_reserve=lambda size:pytest.fail('used prepublication reserve'),
+        multiday_reserve=lambda size,*,guard:(guard(),charges.append(size)))
+    preparation._capture=('original inputs',None,None)
+    state={'forecast':{'valid_until':(NOW+timedelta(minutes=15)).isoformat()}}
+    def delivery_guard():
+        if stop=='worker_budget':raise TimeoutError('worker budget elapsed')
+    def retain(**kwargs):
+        nonlocal now
+        kwargs['guard']()
+        assert kwargs['frozen']=='original inputs'
+        if stop=='forecast_expiry':
+            now=NOW+timedelta(minutes=15)
+        kwargs['reserve'](2)
+        return 'retained'
+    monkeypatch.setattr(multiday,'retain_from_independent',retain)
+    if stop=='success':
+        assert preparation.retain_multiday(state,store=tmp_path,delivery_guard=delivery_guard)=='retained'
+        assert charges==[2]
+    else:
+        error,match=(TimeoutError,'worker budget') if stop=='worker_budget' else (ValueError,'forecast expired')
+        with pytest.raises(error,match=match):
+            preparation.retain_multiday(state,store=tmp_path,delivery_guard=delivery_guard)
+        assert not charges
+    with pytest.raises(ValueError,match='one original'):
+        preparation.retain_multiday(state,store=tmp_path,delivery_guard=delivery_guard)
 
 
 @pytest.mark.parametrize('operational_refusal',[False,True])
