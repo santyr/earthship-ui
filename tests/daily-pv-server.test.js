@@ -7,23 +7,50 @@ import { fixture, calibratedFixture, now } from './fixtures/daily-pv-potential.j
 import { householdObservationPlugin } from '../src/lib/household/observationServer.js';
 const cleanup = [];
 afterEach(async () => { for (const task of cleanup.splice(0).reverse()) await task(); });
-it.each([['/api/daily-pv-potential', fixture], ['/api/daily-pv-potential', calibratedFixture]])(
-  'serves fixed curated GET %s without allowing file selection or authority', async (endpoint, fixture) => {
-    const dir = await mkdtemp(join(tmpdir(), 'energy-monitoring-')); await chmod(dir, 0o700); cleanup.push(() => rm(dir, { recursive: true, force: true }));
-    const path = join(dir, 'value.json'); await writeFile(path, JSON.stringify(fixture()), { mode: 0o600 });
-    let handler;
-    householdObservationPlugin({ dailyPvCachePath: path, now: () => now })
-      .configureServer({ middlewares: { use(fn) { handler = fn; } } });
-    const server = createServer((req, res) => handler(req, res, () => res.writeHead(404).end()));
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); cleanup.push(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
-    const url = `http://127.0.0.1:${server.address().port}${endpoint}`;
-    const response = await fetch(url); expect(response.status).toBe(200); expect(await response.json()).toEqual(fixture());
+async function dailyPvServer(options) {
+  let handler;
+  householdObservationPlugin(options).configureServer({ middlewares: { use(fn) { handler = fn; } } });
+  const server = createServer((req, res) => handler(req, res, () => res.writeHead(404).end()));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  cleanup.push(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  return `http://127.0.0.1:${server.address().port}/api/daily-pv-potential`;
+}
+async function legacyCache(report) {
+  const dir = await mkdtemp(join(tmpdir(), 'energy-monitoring-'));
+  await chmod(dir, 0o700);
+  cleanup.push(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'value.json');
+  await writeFile(path, JSON.stringify(report), { mode: 0o600 });
+  return path;
+}
+
+it.each([['uncalibrated', fixture], ['calibrated', calibratedFixture]])(
+  'serves the %s legacy daily PV projection through the fixed GET route', async (_kind, makeReport) => {
+    const path = await legacyCache(makeReport());
+    const url = await dailyPvServer({ dailyPvCachePath: path, sharedStateEnabled: false, now: () => now });
+    const response = await fetch(url); expect(response.status).toBe(200); expect(await response.json()).toEqual(makeReport());
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect((await fetch(url, { method: 'POST' })).status).toBe(405); expect((await fetch(`${url}?path=/etc/passwd`)).status).toBe(400);
-    await writeFile(path, JSON.stringify({ ...fixture(), original_path: '/operator-private' }));
+    await writeFile(path, JSON.stringify({ ...makeReport(), original_path: '/operator-private' }));
     const refused = await fetch(url); expect(refused.status).toBe(503); expect(await refused.json()).toEqual({ status: 'unavailable' });
   },
 );
+
+it('returns unavailable when the selected shared source fails despite a valid legacy cache', async () => {
+  const path = await legacyCache(fixture());
+  let reads = 0;
+  const url = await dailyPvServer({
+    dailyPvCachePath: path,
+    sharedStateEnabled: true,
+    sharedStateReader: { async read() { reads += 1; throw Error('private upstream error'); } },
+    now: () => now,
+  });
+  const response = await fetch(url);
+  expect(response.status).toBe(503);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.json()).toEqual({ status: 'unavailable' });
+  expect(reads).toBe(1);
+});
 
 import {terrainDaylightPlugin} from '../src/lib/weather/terrainDaylightServer.js';
 const terrainReport=()=>({schema:'earthship-terrain-daylight/v1',method:'native-five-minute-terrain-endpoint-mask/v1',day:'2026-10-20',timezone:'America/Denver',calculatedAt:'2026-10-20T18:00:00Z',dayStartAt:'2026-10-20T06:00:00Z',validUntil:'2026-10-21T06:00:00Z',geometryAvailableAt:'2026-10-19T18:00:00Z',geometrySha256:'a'.repeat(64),horizonSha256:'b'.repeat(64),sourceRuntimeSha256:'c'.repeat(64),daySeconds:86400,terrainSunlightSeconds:32400,unobstructedSunlightSeconds:39600,firstSunAt:'2026-10-20T14:00:00Z',lastSunAt:'2026-10-20T23:00:00Z',resolutionSeconds:300,confidence:'unvalidated_map_estimate',physical_calibration_qualified:false,automatic_actuation:false});
