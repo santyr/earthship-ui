@@ -49,13 +49,17 @@ def main(argv=None):
     p.add_argument('--forecast-archive-journal', type=Path)
     p.add_argument('--forecast-archive-intent-sha256')
     p.add_argument('--forecast-compatibility-wire', action='store_true')
+    p.add_argument('--forecast-compatibility-output', type=Path)
     a=p.parse_args(argv);os.umask(0o077)
     forecast_options = {'forecast_compatibility_store', 'forecast_archive_journal',
                         'forecast_archive_intent_sha256'}
-    if a.forecast_compatibility_wire or any(getattr(a, name) is not None for name in forecast_options):
+    if a.forecast_compatibility_wire or a.forecast_compatibility_output or any(getattr(a, name) is not None for name in forecast_options):
         if not all(getattr(a, name) for name in forecast_options):
             p.error('forecast preview requires the store, archive journal and original archive digest')
-        if any(value for name, value in vars(a).items() if name not in forecast_options | {'forecast_compatibility_wire'}):
+        if a.forecast_compatibility_output is not None and not a.forecast_compatibility_wire:
+            p.error('forecast compatibility output requires wire mode')
+        if any(value for name, value in vars(a).items()
+               if name not in forecast_options | {'forecast_compatibility_wire', 'forecast_compatibility_output'}):
             p.error('forecast compatibility preview is a separate audit mode')
         from time import monotonic
         deadline = monotonic() + 45
@@ -67,7 +71,13 @@ def main(argv=None):
         report = audit_forecast_compatibility(a.forecast_compatibility_store, a.forecast_archive_journal,
             intent_sha256=a.forecast_archive_intent_sha256, clock=lambda: datetime.now(timezone.utc),
             guard=guard, wire=a.forecast_compatibility_wire)
-        print((report if a.forecast_compatibility_wire else canonical(report)).decode())
+        if a.forecast_compatibility_output is not None:
+            from hashlib import sha256
+            from household.state_publication import _write
+            _write(a.forecast_compatibility_output, report)
+            print(canonical({'sha256': sha256(report).hexdigest(), 'bytes': len(report)}).decode())
+        else:
+            print((report if a.forecast_compatibility_wire else canonical(report)).decode())
         return 0
     membership_options={'history_membership_catalog','history_membership_max_segments',
                         'history_membership_pack','history_membership_sha256'}
