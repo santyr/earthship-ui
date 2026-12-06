@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 
-import { cleanup, render } from '@testing-library/svelte';
+import { cleanup, render as renderComponent } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('svelte', async () => import(
@@ -11,6 +11,12 @@ vi.mock('svelte', async () => import(
 import { installedPublication, rawInstalledPublication } from '../fixtures/installed-publication.js';
 import { parseThermalModelResult } from '../../src/lib/thermal/modelResult.js';
 import ThermalModelCard from '../../src/lib/ui/ThermalModelCard.svelte';
+import { prepareThermalModelCard } from '../../src/server/presentation/thermalModelCard.js';
+
+function renderThermalModelCard({ result, nowMs }) {
+  return renderComponent(ThermalModelCard, { presentation: prepareThermalModelCard(result, nowMs).data });
+}
+
 
 const NOW = Date.parse('2026-08-13T12:30:00Z');
 
@@ -46,7 +52,7 @@ afterEach(cleanup);
 
 describe('ThermalModelCard shadow-only presentation', () => {
   it('labels modeled values, candidate timing, confidence, and age without promising action', () => {
-    const { container, getByText } = render(ThermalModelCard, {
+    const { container, getByText } = renderThermalModelCard({
       result: readyResult(),
       nowMs: NOW,
     });
@@ -71,7 +77,7 @@ describe('ThermalModelCard shadow-only presentation', () => {
   });
 
   it('separates fresh shadow-output age from old model and training-data ages', () => {
-    const { getByText } = render(ThermalModelCard, {
+    const { getByText } = renderThermalModelCard({
       result: readyResult({
         generatedAtMs: NOW - 5 * 60_000,
         modelCreatedAtMs: NOW - 72 * 60 * 60_000,
@@ -90,7 +96,7 @@ describe('ThermalModelCard shadow-only presentation', () => {
   });
 
   it('renders bounded shadow reasons even when the model output is unavailable', () => {
-    const { getByText } = render(ThermalModelCard, {
+    const { getByText } = renderThermalModelCard({
       result: readyResult({
         state: 'unavailable',
         generatedAtMs: null,
@@ -116,7 +122,7 @@ describe('ThermalModelCard shadow-only presentation', () => {
   });
 
   it('renders stale age explicitly while retaining the shadow badge', () => {
-    const { getByText } = render(ThermalModelCard, {
+    const { getByText } = renderThermalModelCard({
       result: readyResult({ state: 'stale', generatedAtMs: NOW - 4 * 60 * 60_000 }),
       nowMs: NOW,
     });
@@ -126,7 +132,7 @@ describe('ThermalModelCard shadow-only presentation', () => {
   });
 
   it('renders unavailable without exposing forecast or candidate copy as advice', () => {
-    const { container, getByText, queryByText } = render(ThermalModelCard, {
+    const { container, getByText, queryByText } = renderThermalModelCard({
       result: readyResult({
         state: 'unavailable',
         generatedAtMs: null,
@@ -148,12 +154,12 @@ describe('ThermalModelCard shadow-only presentation', () => {
     expect(queryByText('Candidate vent window')).toBeNull();
     expect(queryByText(/modeled/i)).toBeNull();
     expect(container.textContent.toLowerCase()).not.toMatch(/will open|will close/);
-    expect(container.textContent).toContain('Model ventilation advice unavailable');
+    expect(container.textContent).toContain('Awaiting fresh evidence');
     expect(container.querySelector('[data-recommendation-group] h3')).toBeNull();
   });
 
   it('uses a native disclosure for the accessible plot and has no scripted event handlers', () => {
-    const { container, getByText } = render(ThermalModelCard, {
+    const { container, getByText } = renderThermalModelCard({
       result: readyResult(),
       nowMs: NOW,
     });
@@ -172,7 +178,7 @@ describe('ThermalModelCard shadow-only presentation', () => {
 
 describe('ThermalModelCard production modes', () => {
   it('shows forecast mode, immutable revision and withheld action advice', () => {
-    const { getByText, queryByText } = render(ThermalModelCard, {
+    const { getByText, queryByText } = renderThermalModelCard({
       result: readyResult({ mode: 'forecast_active', badge: 'FORECAST', confidence: 'high',
         artifactRevision: 'a'.repeat(64), actionConfidence: 'withheld', ventWindow: null,
         effect: { morningMassDeltaF: 0, hallwayPeakDeltaF: 0 } }), nowMs: NOW,
@@ -187,7 +193,7 @@ describe('ThermalModelCard production modes', () => {
 it.each([['historical', installedPublication], ['raw', rawInstalledPublication]])('renders a %s qualified installed forecast with target uncertainty and advice withheld', (_profile, fixture) => {
   const value = fixture();const nowMs = Date.parse(value.generatedAt);
   const result = parseThermalModelResult(JSON.stringify(value), nowMs);
-  const { container, getByText } = render(ThermalModelCard, { result, nowMs });
+  const { container, getByText } = renderThermalModelCard({ result, nowMs });
   expect(getByText('FORECAST')).toBeTruthy();expect(getByText('High confidence')).toBeTruthy();
   expect(getByText('Action advice withheld')).toBeTruthy();
   expect(getByText('90% nominal hallway intervals at 1, 6, 12, and 24 hours.')).toBeTruthy();

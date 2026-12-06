@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/svelte';
+import { cleanup, render as renderComponent } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('svelte', async () => import(
@@ -7,6 +7,12 @@ vi.mock('svelte', async () => import(
 ));
 
 import ThermalModelPlot from '../../src/lib/ui/ThermalModelPlot.svelte';
+import { prepareThermalModelPlot } from '../../src/server/presentation/thermalModelPlot.js';
+
+function renderThermalModelPlot(input) {
+  return renderComponent(ThermalModelPlot, { presentation: prepareThermalModelPlot(input) });
+}
+
 
 const HOUR = 60 * 60_000;
 const START = Date.parse('2026-08-13T12:00:00Z');
@@ -30,7 +36,7 @@ describe('ThermalModelPlot bounded SVG', () => {
       { atMs: START - 5 * 60_000, hallwayF: 73.8, massF: 71.8 },
       { atMs: START, hallwayF: 74, massF: 72 },
     ];
-    const { container } = render(ThermalModelPlot, { trajectory, observed });
+    const { container } = renderThermalModelPlot({ trajectory, observed });
 
     const svg = container.querySelector('svg');
     expect(svg.getAttribute('role')).toBe('img');
@@ -55,7 +61,7 @@ describe('ThermalModelPlot bounded SVG', () => {
       { atMs: START - 115 * 60_000, hallwayF: 72.2, massF: 71.1 },
       { atMs: START - 5 * 60_000, hallwayF: 73.8, massF: 71.8 },
     ];
-    const { container } = render(ThermalModelPlot, { trajectory, observed });
+    const { container } = renderThermalModelPlot({ trajectory, observed });
 
     expect(container.querySelectorAll('[data-series="forecast-hallway"]')).toHaveLength(2);
     expect(container.querySelectorAll('[data-series="forecast-mass"]')).toHaveLength(2);
@@ -77,7 +83,7 @@ describe('ThermalModelPlot bounded SVG', () => {
       { atMs: START - 5 * 60_000, hallwayF: 73.8, massF: 71.8 },
     ];
 
-    const { container } = render(ThermalModelPlot, { trajectory, observed });
+    const { container } = renderThermalModelPlot({ trajectory, observed });
 
     expect(container.querySelectorAll('[data-series="forecast-hallway"]')).toHaveLength(2);
     expect(container.querySelectorAll('[data-series="forecast-interval"]')).toHaveLength(2);
@@ -91,7 +97,7 @@ describe('ThermalModelPlot bounded SVG', () => {
       lowF: [1,6,12,24].includes(index + 1) ? 73 : null,
       highF: [1,6,12,24].includes(index + 1) ? 75 : null, actions: [],
     }));
-    const { container } = render(ThermalModelPlot, { trajectory, uncertaintyMode: 'calibrated_targets' });
+    const { container } = renderThermalModelPlot({ trajectory, uncertaintyMode: 'calibrated_targets' });
     expect(container.querySelectorAll('[data-series="forecast-target-interval"]')).toHaveLength(4);
     expect(container.querySelector('polygon')).toBeNull();
     expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
@@ -100,14 +106,14 @@ describe('ThermalModelPlot bounded SVG', () => {
 
   it('shows no uncertainty for an uncalibrated original forecast', () => {
     const trajectory = [{ atMs: START, hallwayF: 74, massF: 76, lowF: null, highF: null, actions: [] }];
-    const { container } = render(ThermalModelPlot, { trajectory, uncertaintyMode: 'none' });
+    const { container } = renderThermalModelPlot({ trajectory, uncertaintyMode: 'none' });
     expect(container.querySelector('[data-series="forecast-interval"]')).toBeNull();
     expect(container.querySelector('[data-series="forecast-target-interval"]')).toBeNull();
     expect(container.querySelectorAll('.axis-label')[3].textContent).toBe('73°');
   });
 
   it('renders an accessible empty state without an SVG when no series exists', () => {
-    const { container, getByText } = render(ThermalModelPlot, {
+    const { container, getByText } = renderThermalModelPlot({
       trajectory: [],
       observed: [],
     });
