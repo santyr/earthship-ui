@@ -14,7 +14,8 @@ export const test = base.extend({
     const feedbackAllowed = testInfo.file.endsWith('/decision-support.spec.js');
     const allowedPost = request => request.method() === 'POST' && (
       (previewAllowed && new URL(request.url()).pathname === '/api/shades-preview') ||
-      (feedbackAllowed && new URL(request.url()).pathname === '/api/household-advice-feedback'));
+      (feedbackAllowed && ['/api/household-advice-interactions/prepare',
+        '/api/household-advice-interactions/submit'].includes(new URL(request.url()).pathname)));
     async function guard(target) {
       const watch = page => page.on('pageerror', error => errors.push(error.message));
       target.pages().forEach(watch);
