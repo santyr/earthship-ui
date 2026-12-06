@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
 }));
 
+const scopes = vi.hoisted(() => new Map());
+
 vi.mock('../../src/routes.js', async () => {
   const { writable } = await import('svelte/store');
   return {
@@ -19,57 +21,60 @@ vi.mock('../../src/routes.js', async () => {
   };
 });
 
-vi.mock('../../src/lib/openhab/index.js', async () => {
+vi.mock('../../src/lib/presentation/state.js', async () => {
   const { writable } = await import('svelte/store');
-  return {
-    items: writable({}),
-    itemUpdateEvidence: writable({}),
-    clientReady: writable(false),
-    connection: writable('live'),
-    num: (value) => {
-      const parsed = Number.parseFloat(value);
-      return Number.isFinite(parsed) ? parsed : null;
-    },
-  };
+  function presentationScope(name) {
+    if (!scopes.has(name)) scopes.set(name, writable({ snapshot: null }));
+    return scopes.get(name);
+  }
+  return { presentationScope, presentationScopeWithLegacy: presentationScope };
 });
 
-import { connection, items } from '../../src/lib/openhab/index.js';
 import Header from '../../src/lib/ui/Header.svelte';
 import Clock from '../../src/lib/ui/Clock.svelte';
 import { currentRoute } from '../../src/routes.js';
 import { tick } from 'svelte';
 
-function thermalWarningReceipt(now = Date.now()) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver',
-    year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
-  const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return JSON.stringify({ version: 1,
-    predictionDay: `${date.year}-${date.month}-${date.day}`,
-    issuedAt: new Date(now).toISOString(), pvTodayKwh: 3.3, curtailmentHoursToday: 0,
-    overnightTroughSocPct: 55,
-    thermalAdvisory: 'close_up_tomorrow|Close up for thermal storage' });
+import { prepareClock } from '../../src/server/presentation/clock.js';
+
+const beforeMidnight = Date.parse('2026-10-27T05:59:59Z');
+const offline = { id: 'connection-offline', dedupeKey: 'connection-offline', severity: 'critical',
+  shortText: 'openHAB offline', fullText: 'openHAB offline', route: null, activeSince: 10 };
+const batteryMissing = { id: 'battery-missing', dedupeKey: 'battery-missing', severity: 'warning',
+  shortText: 'Battery missing', fullText: 'The battery-management device is not present.', route: 'energy', activeSince: 11 };
+const criticalSoc = { id: 'soc-critical', dedupeKey: 'soc-critical', severity: 'critical',
+  shortText: 'Battery SoC critical', fullText: 'Battery SoC critical', route: 'energy', activeSince: 12 };
+
+function scope(name, data) {
+  scopes.get(name).set({ snapshot: data ? { data } : null });
+}
+function alerts(...ordered) {
+  const [winner = null] = ordered;
+  const additionalCount = Math.max(0, ordered.length - 1);
+  const state = { winner, ordered, additionalCount, politeText: winner?.shortText ?? 'No active alerts',
+    additionalLabel: 'Show ' + additionalCount + ' additional alert' };
+  scope('telemetry-alerts', { full: state, withoutFreshness: state });
+}
+async function renderHeader() {
+  const view = render(Header);
+  scope('connection-status', { label: 'openHAB connection: live' });
+  scope('clock', prepareClock(beforeMidnight).data);
+  alerts();
+  await tick();
+  return view;
 }
 
 describe('Header alerts UI', () => {
   beforeEach(() => {
     mocks.navigate.mockReset();
     currentRoute.set('home');
-    connection.set('live');
-    items.set({
-      BMS_Comms_Status: 'OK',
-      BMS_DevicePresent: '1',
-      BMS_SOC: '55',
-      Predicted_SoC_Trough_Tomorrow: '55',
-      Current_US_AQI: '42',
-      Forecast_AQI: '501',
-      Thermal_Advisory: 'none',
-    });
+    scopes.clear();
   });
 
   afterEach(cleanup);
 
-  it('is visually blank with an accessible status when no alerts are active', () => {
-    const { container } = render(Header);
+  it('is visually blank with an accessible status when no alerts are active', async () => {
+    const { container } = await renderHeader();
 
     expect(screen.getByText('No active alerts')).toHaveClass('sr-only');
     expect(container.querySelector('[data-header-alert-winner]')).toBeNull();
@@ -77,12 +82,9 @@ describe('Header alerts UI', () => {
   });
 
   it('shows a winner plus count and opens the compact full list for a global alert', async () => {
-    connection.set('offline');
-    items.update((value) => ({
-      ...value,
-      BMS_DevicePresent: '0',
-    }));
-    render(Header);
+    await renderHeader();
+    alerts(offline, batteryMissing);
+    await tick();
 
     const winner = screen.getByRole('button', { name: /openHAB offline/i });
     expect(winner).toHaveAttribute('data-header-alert-winner');
@@ -96,17 +98,9 @@ describe('Header alerts UI', () => {
   });
 
   it('navigates a routed winner and never wraps the fixed-height header', async () => {
-    const now = Date.now();
-    items.update((value) => ({
-      ...value,
-      BMS_SOC: '12',
-      BMS_SOC_Evidence_JSON: JSON.stringify({
-        version: 1, streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
-        recordedAt: now, status: 'valid', reason: 'ok', observedAt: now,
-        scaleObservedAt: now, validUntil: now + 120_000, soc: 12,
-      }),
-    }));
-    const { container } = render(Header);
+    const { container } = await renderHeader();
+    alerts(criticalSoc);
+    await tick();
 
     await fireEvent.click(screen.getByRole('button', { name: /Battery SoC critical/i }));
     expect(mocks.navigate).toHaveBeenCalledWith('energy');
@@ -117,29 +111,26 @@ describe('Header alerts UI', () => {
   });
 
   it('announces only newly entered offline or critical transitions assertively', async () => {
-    const { container } = render(Header);
+    const { container } = await renderHeader();
     const assertive = container.querySelector('[aria-live="assertive"]');
     expect(assertive).toHaveTextContent('');
-
-    items.update((value) => ({ ...value, Forecast_Prediction_Receipt_JSON: thermalWarningReceipt() }));
-    await vi.waitFor(() => {
-      expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('No active alerts');
-    });
+    alerts(batteryMissing);
+    await tick();
     expect(assertive).toHaveTextContent('');
-
-    connection.set('offline');
-    await vi.waitFor(() => {
-      expect(assertive).toHaveTextContent('openHAB offline');
-    });
-
-    items.update((value) => ({ ...value }));
-    await vi.waitFor(() => {
-      expect(assertive).toHaveTextContent('openHAB offline');
-    });
+    alerts(offline);
+    await tick();
+    expect(assertive).toHaveTextContent('openHAB offline');
+    alerts({ ...offline });
+    await tick();
+    expect(assertive).toHaveTextContent('openHAB offline');
+    scope('telemetry-alerts', null);
+    await tick();
+    expect(assertive).toHaveTextContent('');
+    expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('Alerts unavailable');
   });
   it('keeps only the date in Home header and restores compact time on another route', async () => {
-    const { container } = render(Header);
-    const date = new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    const { container } = await renderHeader();
+    const date = prepareClock(beforeMidnight).data.dateText;
     expect(container.querySelector('.clock')).toHaveTextContent(date);
     expect(container.querySelector('.time')).toBeNull();
 
@@ -154,30 +145,25 @@ describe('Header alerts UI', () => {
     expect(container.querySelectorAll('.date')).toHaveLength(1);
   });
 
-  it('ticks conditional Clock content across midnight and clears its interval on teardown', async () => {
+  it('renders the server midnight transition without a browser timer', async () => {
     vi.useFakeTimers();
     try {
-      vi.setSystemTime(new Date('2026-10-26T23:59:59-06:00'));
       const baseline = vi.getTimerCount();
       const view = render(Clock, { showTime: false });
-      expect(view.container.querySelector('.time')).toBeNull();
-      const oldDate = view.container.textContent;
-      await vi.advanceTimersByTimeAsync(1000);
+      scope('clock', prepareClock(beforeMidnight).data);
       await tick();
-      expect(view.container.textContent).not.toBe(oldDate);
+      const oldDate = view.container.querySelector('.date').textContent;
+      expect(view.container.querySelector('.time')).toBeNull();
+      scope('clock', prepareClock(beforeMidnight + 1000).data);
+      await tick();
+      expect(view.container.querySelector('.date').textContent).not.toBe(oldDate);
       await view.rerender({ showTime: true, showDate: false });
       expect(view.container.querySelector('.date')).toBeNull();
       expect(view.container.querySelector('.time')).toHaveTextContent('12:00 AM');
-      await vi.advanceTimersByTimeAsync(60_000);
-      await tick();
-      expect(view.container.querySelector('.time')).toHaveTextContent('12:01 AM');
-      expect(vi.getTimerCount()).toBe(baseline + 1);
-      view.unmount();
       expect(vi.getTimerCount()).toBe(baseline);
+      view.unmount();
     } finally {
-      cleanup();
       vi.useRealTimers();
     }
   });
-
 });
