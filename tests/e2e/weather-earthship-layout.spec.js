@@ -2,6 +2,7 @@ import { expect, test } from './fixture-test.js';
 import { createServer } from './fixture-server.js';
 import { readFileSync } from 'node:fs';
 import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { modalChartDefinition, prepareModalHistory } from '../../src/server/presentation/modalHistory.js';
 import { stationStatusPresentation } from '../../src/server/presentation/stationStatus.js';
 
 
@@ -183,22 +184,31 @@ for (const target of TARGETS) {
         flat: { WeatherStation_PressureAbsoluteV2: 23.89 },
         fields: { WeatherStation_PressureAbsoluteV2: { value: 23.89, receivedAt: new Date(now).toISOString(),
           validUntil: new Date(now + 120000).toISOString(), role: 'indoor', status: 'fresh' } } };
-      const extra = legacy ? [] : [{ name: 'WeatherStation_Quality_JSON', type: 'String',
-        state: mode === 'malformed-v2' ? '{broken' : JSON.stringify(report) }];
+      const raw = legacy ? null : mode === 'malformed-v2' ? '{broken' : JSON.stringify(report);
+      const {data} = stationStatusPresentation(raw, {nowMs:now,reportPresent:!legacy});
+      await installPreparedStream(page, {'station-status':data});
       const historyItems = [];
-      await page.route('**/fixture-openhab/rest/persistence/items/**', request => {
-        const name = decodeURIComponent(new URL(request.request().url()).pathname.split('/').at(-1));
-        historyItems.push(name);
-        return request.fulfill({ json: { name, data: [{ time: now - 60000, state: legacy ? '30.12' : '23.89' }], datapoints: 1 } });
+      await page.route('**/api/charts/v1/modal?*', route => {
+        const params = new URL(route.request().url()).searchParams;
+        const chart = params.get('chart'), hours = Number(params.get('hours')), width = Number(params.get('width'));
+        expect(chart).toBe('pressure');
+        const definition = modalChartDefinition(chart, {pressure:data.pressure,nowMs:now});
+        const state = definition.series[0].name === 'WeatherStation_PressureAbsoluteV2' ? '23.89' : '30.12';
+        historyItems.push(definition.series[0].name);
+        const pointsPerSeries = [[{time:now-120000,state},{time:now-60000,state}]];
+        const presentation = prepareModalHistory({chart,hours,width,nowMs:now,pressure:data.pressure,
+          result:{state:'ready',pointsPerSeries,errors:[]}});
+        return route.fulfill({headers:{'X-Earthship-Chart-Lease-Ms':'30000'},
+          json:{schema:'earthship-modal-history/v1',chart,hours,width,displayId:'a'.repeat(64),data:presentation}});
       });
-      await openFixture(page, 'weather', target, extra);
+      await openFixture(page, 'weather', target);
       for (const route of ['weather', 'home']) {
         if (route === 'home') await page.goto(`${baseURL}#/home`, { waitUntil: 'domcontentloaded' });
         const tile = page.locator(route === 'weather' ? '.pressure-cell' : '.baro-cell');
         if (route === 'weather') await expect(tile.locator('.tile-label')).toHaveText(label);
         else await expect(tile.locator('.tile')).toHaveAttribute('aria-label', label);
         await expect(tile).toHaveAttribute('title', title);
-        if (mode === 'legacy' || mode === 'v2') await expect(tile).toContainText(legacy ? '30.12' : '23.89');
+        if (mode === 'v2') await expect(tile).toContainText('23.89');
         else {
           await expect(tile).toContainText('—');
           await expect(tile).not.toContainText('30.12');
@@ -207,13 +217,8 @@ for (const target of TARGETS) {
         await tile.click();
         const dialog = page.getByRole('dialog', { name: title, exact: true });
         await expect(dialog).toBeVisible();
-        const series = await page.evaluate(async () => {
-          const { chartStore } = await import('/src/lib/ui/chartStore.js');
-          let value; const stop = chartStore.subscribe(state => { value = state; }); stop();
-          return value.series;
-        });
-        expect(series).toMatchObject([{ name: item, label: title }]);
-        await expect.poll(() => historyItems.includes(item)).toBe(true);
+        await expect(dialog).toHaveAccessibleDescription(new RegExp(`Most recent ${title.replace(/[()]/g,'\\$&')}`));
+        expect(historyItems.at(-1)).toBe(item);
         await dialog.getByRole('button', { name: 'Close chart' }).click();
       }
     });
