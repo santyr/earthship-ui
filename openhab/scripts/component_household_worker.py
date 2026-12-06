@@ -546,10 +546,15 @@ def main(argv=None):
    if a.shared_state_store is not None:
     try:
      from household.state_monitoring import audit_state_archive
+     archive_deadline=time.monotonic()+10
+     def archive_guard():
+      if time.monotonic()>=archive_deadline:raise TimeoutError('archive monitoring deadline')
      archive_health = audit_state_archive(
       a.shared_state_store, maximum_store_bytes=a.shared_state_max_bytes,
-      now=datetime.now(timezone.utc).isoformat(), summarize_buckets=True)
+      now=datetime.now(timezone.utc).isoformat(), summarize_buckets=True,guard=archive_guard)
      result={**result,'shared_archive_health':archive_health}
+    except TimeoutError:
+     result={**result,'shared_archive_health':{'status':'inspection_unavailable','reason':'read_deadline','sample_available':False,'automatic_actuation':False}}
     except (OSError,ValueError):
      result={**result,'shared_archive_health':{'status':'inspection_unavailable','sample_available':False,'automatic_actuation':False}}
   try:
