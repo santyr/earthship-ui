@@ -72,6 +72,28 @@ test('weather presentation retains the last original through expiry, failed read
   assert.equal(invalid.read('forecast-daily').status, 'unavailable')
 })
 
+test('persists a newly available hourly view from the same original issue', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'earthship-last-weather-scope-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const path = join(directory, 'shared-v1.json')
+  const at = Date.parse('2026-12-01T16:36:00Z')
+  const provenance = { bundleId: 'original', issuedAt: '2026-12-01T16:35:00Z', sourceValidUntil: '2026-12-01T16:45:00Z' }
+  const daily = { name: 'forecast-daily', value: { provenance, data: { days: [{ date: '2026-12-01' }] } } }
+  const hourly = { name: 'forecast-hourly', value: { provenance, data: { icons: [{ rainLabel: '0.07″', windLabel: '24 mph' }] } } }
+  const writer = createLastWeatherForecast({ path, now: () => at })
+  writer.remember([daily])
+  await writer.settled()
+  writer.remember([daily, hourly])
+  await writer.settled()
+
+  const restarted = createLastWeatherForecast({ path, now: () => at })
+  await restarted.load()
+  const view = restarted.read('forecast-hourly')
+  assert.deepEqual(view?.data.icons, hourly.value.data.icons)
+  assert.deepEqual(view?.provenance, provenance)
+  assert.equal(view?.historical, true)
+})
+
 for (const phase of ['before serialization', 'during serialization']) {
   test(`a forecast crossing both deadlines ${phase} emits the saved weather once`, async t => {
     let at = Date.parse('2026-12-03T15:55:30Z')
