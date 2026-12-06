@@ -101,7 +101,7 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard
             and current_record['source_manifest'] == previous_record['source_manifest']):
         equivalent_writer_sources = current_record['source_manifest']
     root=deploy._path(record['originals']['forecast_service']['path']).parent
-    own=deploy._bytes(Path(__file__));changes=[]
+    own=deploy._bytes(Path(__file__));changes=[];verified=[]
     def unchanged():
         guard();history_check()
         if record['schema']=='earthship-native-thermal-handoff/v5':
@@ -140,14 +140,18 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard
             if row['previous'] is not None:
                 previous=deploy._bytes(target,private=True)
                 if sha256(previous).hexdigest()!=row['previous']['sha256']:raise ValueError('previous owned unit file changed')
-            changes.append((role,target,previous,replacement))
-            if replacement is None:
-                if deploy._bytes(target,private=True)!=previous:raise ValueError('owned capture timer changed before removal')
-                target.unlink()
-            elif previous is None:_create(target,replacement,root)
-            else:deploy._replace_owned(target,previous,replacement)
+            # Replacing an identical timer changes its on-disk identity and
+            # makes systemd mark the paused definition stale before the reload.
+            if previous != replacement:
+                changes.append((role,target,previous,replacement))
+                if replacement is None:
+                    if deploy._bytes(target,private=True)!=previous:raise ValueError('owned capture timer changed before removal')
+                    target.unlink()
+                elif previous is None:_create(target,replacement,root)
+                else:deploy._replace_owned(target,previous,replacement)
+            verified.append((target,replacement))
             unchanged()
-            if any((path.exists() or path.is_symlink()) if raw is None else deploy._bytes(path,private=True)!=raw for _,path,_,raw in changes):
+            if any((path.exists() or path.is_symlink()) if raw is None else deploy._bytes(path,private=True)!=raw for path,raw in verified):
                 raise ValueError('installed unit files changed')
         final_check()
     except BaseException as error:
@@ -155,7 +159,7 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard
         if pending:error.add_note('Concurrent changes or changed parents preserved for roles: '+','.join(pending))
         raise
     if _undo_log is not None:_undo_log.extend(changes)
-    return dict(status='native_unit_files_installed',handoff_sha256=record['handoff_sha256'],file_count=len(changes),
+    return dict(status='native_unit_files_installed',handoff_sha256=record['handoff_sha256'],file_count=len(verified),
         unit_manager_reloaded=False,service_restarted=False,automatic_actuation=False)
 
 
