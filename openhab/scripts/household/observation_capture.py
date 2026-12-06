@@ -96,7 +96,7 @@ def capture_and_consume(*, selected, store, producer_revision, history_store,
             store=store,clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes)
     pin,request=retain_request(store=store,retention=retention,selected=selected,producer_revision=producer_revision,
         source_binding_sha256=context.binding,started_at=opportunity_started_at,expires_at=opportunity_expires_at,
-        clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes,predecessor_context=predecessor,outcome_sources=outcome_sources)
+        clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes,predecessor_context=predecessor)
     captured=dict(update_id=update.to_dict()['update_id'],retention=retention,
         captured_at=sources['captured_at'],original_snapshot_id=sources['power_receipt']['snapshot']['snapshot_id'],
         request_sha256=pin,request_id=request['request_id'],automatic_actuation=False)
@@ -105,7 +105,7 @@ def capture_and_consume(*, selected, store, producer_revision, history_store,
             production_states_written=False,models_executed=False,forecast_reissued=False,automatic_actuation=False)
     result=consume(store=store,retention=retention,runtime_manifest=context.collector.runtime,
         producer_revision=producer_revision,history_store=history_store,baseline_advice=baseline_advice,
-        clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes,predecessor_context=predecessor)
+        clock_now=clock_now,guard=check,maximum_store_bytes=maximum_store_bytes,predecessor_context=predecessor,outcome_sources=outcome_sources)
     result['observation_capture']=captured
     return result
 
