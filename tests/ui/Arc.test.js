@@ -35,7 +35,7 @@ describe('Arc truthful unavailable state', () => {
   });
 
   it('keeps a real numeric zero distinct from unavailable', () => {
-    const { container } = render(Arc, { value: 0 });
+    const { container } = render(Arc, { value: 0, valueLabel: '0%' });
 
     expect(screen.getByText('0%')).toBeInTheDocument();
     expect(container.querySelector('[data-arc-value]')).not.toBeNull();

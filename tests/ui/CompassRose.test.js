@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { cleanup, render } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-const compass = readFileSync(new URL('../../src/lib/ui/CompassRose.svelte', import.meta.url), 'utf8');
+vi.mock('svelte', async () => import('../../node_modules/svelte/src/index-client.js'));
+import CompassRose from '../../src/lib/ui/CompassRose.svelte';
+import { compassPresentation } from '../../src/lib/ui/compassPresentation.js';
+afterEach(cleanup);
+
+const compass = readFileSync('src/lib/ui/CompassRose.svelte', 'utf8');
 
 describe('CompassRose semantic direction', () => {
   it('accepts a caller-provided accent for the needle and hub', () => {
@@ -15,11 +22,17 @@ describe('CompassRose semantic direction', () => {
     expect(compass).toMatch(/\{#if presentation\.hasHeading\}[\s\S]*class="compass-hub"/);
   });
 
-  it('delegates direction, calm and accessibility text to the pure adapter', () => {
-    expect(compass).toContain("import { compassPresentation } from './compassPresentation.js'");
-    expect(compass).toMatch(/const\s+presentation\s*=\s*\$derived\(compassPresentation\(degrees,\s*speed\)\)/);
-    expect(compass).toMatch(/aria-label=\{presentation\.ariaLabel\}/);
-    expect(compass).toContain('{presentation.headingText}');
+  it('renders prepared direction, calm, and accessibility labels', async () => {
+    const direction = compassPresentation(90, 12);
+    const view = render(CompassRose, { presentation: direction });
+    expect(view.container.querySelector('svg[role="img"]').getAttribute('aria-label')).toBe(direction.ariaLabel);
+    expect(view.container.querySelector('.compass-heading').textContent).toContain(direction.headingText);
+    expect(view.container.querySelector('.compass-needle')).not.toBeNull();
+
+    const calm = compassPresentation(null, 0);
+    await view.rerender({ presentation: calm });
+    expect(view.container.querySelector('svg[role="img"]').getAttribute('aria-label')).toBe(calm.ariaLabel);
+    expect(view.container.querySelector('.compass-needle')).toBeNull();
   });
 
   it('renders a stronger but restrained instrument hierarchy', () => {
