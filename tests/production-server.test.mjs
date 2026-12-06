@@ -30,7 +30,7 @@ test('production composition serves built HTML, owner endpoints, guarded Things 
   t.after(() => new Promise(resolve => { upstream.close(resolve); upstream.closeAllConnections() }))
   const origin = `http://127.0.0.1:${upstream.address().port}`
   let closed = 0
-  const runtime = await createProductionServer({ distDirectory: dir, upstream: origin, presentationScopes: ['weather'], plugins: [
+  const runtime = await createProductionServer({ distDirectory: dir, sharedStateEnabled: false, upstream: origin, presentationScopes: ['weather'], plugins: [
     openhabProxyGuard('maintenance', origin, null),
     { configureServer(server) { server.middlewares.use('/api/owner', (req, res) => res.end(req.url)) }, closeBundle() { closed++ } },
   ] })
@@ -83,7 +83,7 @@ test('default middleware owners mount in production without injected replacement
     res.statusCode = 503;res.end()
   }); await listen(upstream)
   t.after(() => new Promise(resolve => { upstream.close(resolve); upstream.closeAllConnections() }))
-  const runtime = await createProductionServer({ distDirectory: dir, upstream: `http://127.0.0.1:${upstream.address().port}` })
+  const runtime = await createProductionServer({ distDirectory: dir, sharedStateEnabled: false, upstream: `http://127.0.0.1:${upstream.address().port}` })
   t.after(() => runtime.close()); await listen(runtime.server)
   const installation = await get(runtime.server, '/api/shades-installation')
   assert.equal(installation.status, 200)
