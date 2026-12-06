@@ -119,9 +119,43 @@ def _require_shared_storage_compatibility(selected,previous,record,previous_reco
     guard()
 
 
+STARTUP_GATE = 'earthship-native-startup-readiness.service'
+STARTUP_DROPIN = '90-native-startup-readiness.conf'
+STARTUP_DROPIN_BYTES = (
+    f'[Unit]\nRequires={STARTUP_GATE}\nAfter={STARTUP_GATE}\n'.encode()
+)
+STARTUP_GATED_NATIVE_TRIGGERS = frozenset({
+    'thermal-provisional-forecast.timer', 'thermal-provisional-score.timer',
+    'thermal-native-geometry-prepare.timer', 'household-observation-capture.timer',
+    'household-observation-delivery.path',
+})
+STARTUP_ROUTE_FIELDS = ('Requires', 'After', 'NeedDaemonReload')
+
+
 def _unit_definition(path):
-    raw=deploy._systemctl('show',path.name,'--property=FragmentPath','--property=DropInPaths')
-    return dict(row.split('=',1) for row in raw.splitlines() if '=' in row)
+    fields = ('FragmentPath', 'DropInPaths', *STARTUP_ROUTE_FIELDS)
+    raw = deploy._systemctl('show', path.name, *[f'--property={name}' for name in fields])
+    return dict(row.split('=', 1) for row in raw.splitlines() if '=' in row)
+
+
+def _family_dropins(state, root, name):
+    """Exclude only the owned independent startup prerequisite from family comparison."""
+    paths = state.get('DropInPaths', '').split()
+    if name not in STARTUP_GATED_NATIVE_TRIGGERS:
+        return paths
+    gate = root / (name + '.d') / STARTUP_DROPIN
+    values = [STARTUP_GATE in state.get(field, '').split() for field in ('Requires', 'After')]
+    if any(Path(path).name == STARTUP_DROPIN and path != str(gate) for path in paths):
+        raise ValueError('Unexpected native startup prerequisite path')
+    if str(gate) not in paths:
+        if any(values) or gate.exists() or gate.is_symlink():
+            raise ValueError('Unexpected native startup prerequisite route')
+        return paths
+    if (paths.count(str(gate)) != 1 or not all(values)
+            or state.get('NeedDaemonReload') != 'no'
+            or deploy._bytes(gate, private=True) != STARTUP_DROPIN_BYTES):
+        raise ValueError('Exact native startup prerequisite drop-in required')
+    return [path for path in paths if path != str(gate)]
 
 
 def _reference(path,*,private=False,maximum=deploy.MAX_BYTES):
@@ -305,7 +339,7 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
             *(((targets['preparer_service'],[],raws['preparer_service_override']),
                (targets['preparer_timer'],[],None)) if upgrade else ())):
         definition=_unit_definition(path)
-        if definition.get('FragmentPath')!=str(path) or definition.get('DropInPaths','').split()!=expected_dropins:
+        if definition.get('FragmentPath')!=str(path) or _family_dropins(definition, base, path.name) != expected_dropins:
             raise ValueError('owned unit fragment or drop-in inventory differs')
         if expected_raw is not None:
             state=deploy._service_state(path)
@@ -382,7 +416,7 @@ def _observation_units_inactive(root):
         if (state.get('LoadState') not in ('loaded','not-found') or
                 state.get('ActiveState')!='inactive' or
                 (state.get('MainPID')!='0' if name.endswith('.service') else state.get('MainPID','0') not in ('','0')) or
-                state.get('DropInPaths','') or
+                _family_dropins(state, root, name) or
                 (state.get('FragmentPath')!=str(root/name) if state.get('LoadState')=='loaded' else state.get('FragmentPath','')!='')):
             raise ValueError('observation actors must be inactive with exact owned definitions')
 

@@ -363,10 +363,23 @@ def _target_fingerprint(path):
 
 def _owned_pause(record,unit,after):
     """Accept only the sealed forecast override transition, never a timer restart."""
+    from household_native_handoff import STARTUP_DROPIN, _family_dropins
     before=record['paused'][unit]
+    after_dropins = after.get('DropInPaths', '').split()
+    before_advertises_gate = any(Path(path).name == STARTUP_DROPIN for path in before.get('DropInPaths', '').split())
+    after_advertises_gate = any(Path(path).name == STARTUP_DROPIN for path in after_dropins)
+    if before_advertises_gate or after_advertises_gate:
+        if before_advertises_gate != after_advertises_gate:
+            return False
+        try:
+            root = Path(record['request']['root'])
+            _family_dropins(before, root, unit)
+            after_dropins = _family_dropins(after, root, unit)
+        except (OSError, ValueError):
+            return False
     if same_pause(before,after):return True
     if unit in OBSERVATION_TRIGGERS and record['request'].get('manage_observations') is True:
-        if not record.get('new_targets') or after.get('ActiveState')!='inactive' or after.get('DropInPaths',''):return False
+        if not record.get('new_targets') or after.get('ActiveState')!='inactive' or after_dropins:return False
         root=Path(record['request']['root']);target=str(root/unit)
         old,new=record['old_targets'],record['new_targets']
         if not (_matches({target:old.get(target)}) or _matches({target:new.get(target)})):return False
@@ -409,8 +422,8 @@ def _owned_pause(record,unit,after):
     for path in set(old)|set(new):
         if not (_matches({path:old.get(path)}) or _matches({path:new.get(path)})):return False
     target=str(Path(record['request']['root'])/'thermal-provisional-forecast.timer.d/zzzz-household-native-forecast-timer.conf')
-    expected_dropins=target if new.get(target) is not None else ''
-    if after.get('DropInPaths','')!=expected_dropins:return False
+    expected_dropins = [target] if new.get(target) is not None else []
+    if after_dropins != expected_dropins:return False
     from household_cycle_deploy import _bytes
     family=Path(record['new_family'])
     if new.get(target) is None:

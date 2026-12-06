@@ -11,7 +11,11 @@ import household_cycle_deploy as deploy
 def configure(root):
     life.verify_manager_domain=lambda data:{'private_process_double':True}
     def timer(unit):return life.read(root/'timers.json')[unit]
-    def systemctl(action,unit=None):
+    def systemctl(action,unit=None,*properties):
+        if action=='show':
+            assert unit in family.OBSERVATION_FILES.values()
+            assert all(prop.startswith('--property=') for prop in properties)
+            return 'LoadState=not-found\nActiveState=inactive\n'
         if action=='daemon-reload':return ''
         assert action in ('stop','start') and unit in life.TIMERS
         rows=life.read(root/'timers.json');row=rows[unit];row['ActiveState']='inactive' if action=='stop' else 'active'
