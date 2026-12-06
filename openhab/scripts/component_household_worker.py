@@ -199,7 +199,11 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
  if shared_observations:
   outcome_sources=None if shared_outcome_thermal_config is None else (state,shared_outcome_thermal_config)
   from household.native_selection_reader import NativeSelectionReader
-  from household.observation_capture import capture_and_consume,resume_request
+  from household.observation_capture import capture_and_consume,resume_request,scheduled_observation_fits
+  scheduled=shared_observation_capture or shared_observation_request is not None
+  deferred=dict(status='observation_deferred_for_forecast',production_states_written=False,
+      models_executed=False,forecast_reissued=False,automatic_actuation=False)
+  if scheduled and not scheduled_observation_fits(clock()):return observed(deferred)
   selected=effective_selection();stage=Path(selected['stage'])
   with NativeSelectionReader(expected=selected) as read_selection:
    def observation_guard():
@@ -207,6 +211,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     if read_selection()!=selected:raise ValueError('selected observation owner changed')
    with collector_lock(state/STATE_OWNER_LOCK):
     observation_guard();verify_stage(stage,expected_deployment_sha256=selected['deployment_sha256'])
+    if scheduled and not scheduled_observation_fits(clock()):return observed(deferred)
     if shared_observation_request is None:
      beginning=clock()-timedelta(seconds=time.monotonic()-started)
      result=capture_and_consume(selected=selected,store=shared_state_store,producer_revision=shared_state_revision,
