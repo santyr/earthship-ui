@@ -12,10 +12,25 @@ export const ESSENTIAL_ITEMS = Object.freeze([
 ]);
 export const TEMPERATURE_ITEMS = Object.freeze(ESSENTIAL_ITEMS.filter(item => item.name !== 'BMS_SOC'));
 
-export function computeStaleEssentials(evidence = {}, nowMs = Date.now(), { values = {}, ready = false } = {}) {
+export function computeStaleEssentials(evidence = {}, nowMs = Date.now(), { values = {}, ready = false, station = null } = {}) {
   if (!ready) return [];
   const stale = [];
   for (const item of ESSENTIAL_ITEMS) {
+    // The server supplies its existing typed station projection. The original
+    // report is not reacquired/decoded here, and these statuses never depend on
+    // a browser clock or on legacy aliases continuing to receive updates.
+    if (station && item.name.startsWith('AmbientWeatherWS2902A_')) {
+      if (item.name.includes('IndoorSensor_Temperature') && station.outdoor.status !== 'fresh'
+          && station.current[item.name] == null) continue;
+      if (item.name.includes('WeatherDataWs2902a_Temperature') && station.outdoor.status !== 'fresh') {
+        stale.push({ name: item.name, label: 'Local weather station', route: 'weather', severity: 'warning', unavailable: true,
+          shortText: station.outdoor.status === 'partial' ? 'Some outdoor readings unavailable' : 'Local weather station unavailable',
+          fullText: station.outdoor.status === 'partial' ? 'Some local station readings are unavailable; other fresh readings remain usable.'
+            : 'Local station readings are unavailable or incomplete. Forecasts have their own source and freshness.' });
+        continue;
+      }
+      if (station.current[item.name] != null) continue;
+    }
     const limit = item.thresholdMs ?? ESSENTIAL_STALE_THRESHOLD_MS;
     let timestamp;
     if (item.name === 'BMS_SOC') {

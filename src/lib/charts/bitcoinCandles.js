@@ -89,10 +89,10 @@ function formatBitcoinCandleTimestamp(value, interval) {
     : LOCAL_SUBDAY_TIME.format(date);
 }
 
-function formatBitcoinCandleTooltip(params, interval) {
+function formatBitcoinCandleTooltip(params, interval, formatTimestamp = formatBitcoinCandleTimestamp) {
   const entry = (Array.isArray(params) ? params[0] : params) || {};
   const [open, close, low, high] = tooltipValues(entry);
-  const timestamp = formatBitcoinCandleTimestamp(
+  const timestamp = formatTimestamp(
     entry.axisValue ?? entry.axisValueLabel ?? '',
     interval,
   );
@@ -109,6 +109,7 @@ export function buildBitcoinCandleOption({
   candles = [],
   compact = false,
   interval = { unit: 'minutes', value: 60 },
+  formatTimestamp = formatBitcoinCandleTimestamp,
 } = {}) {
   const source = Array.isArray(candles) ? candles : [];
   const hiddenAxis = compact ? { show: false } : {};
@@ -122,7 +123,7 @@ export function buildBitcoinCandleOption({
       : {
         trigger: 'axis',
         confine: true,
-        formatter: (params) => formatBitcoinCandleTooltip(params, interval),
+        formatter: (params) => formatBitcoinCandleTooltip(params, interval, formatTimestamp),
       },
     xAxis: {
       type: 'category',
@@ -134,7 +135,7 @@ export function buildBitcoinCandleOption({
         ? echartsTheme.categoryAxis.axisLabel
         : {
           ...echartsTheme.categoryAxis.axisLabel,
-          formatter: (value) => formatBitcoinCandleTimestamp(value, interval),
+          formatter: (value) => formatTimestamp(value, interval),
         },
       splitLine: echartsTheme.categoryAxis.splitLine,
       ...hiddenAxis,
@@ -176,13 +177,15 @@ export function buildBitcoinCandleOption({
 /**
  * Aggregate persisted BTC_USD_Price rows. `localDateParts`, when supplied,
  * receives a timestamp and returns [year, monthIndex, day] (or that shape as
- * an object) for deterministic local-day testing.
+ * an object) for deterministic local-day testing. Server callers supply
+ * `dayBounds(timestamp)` for an explicit timezone, returning startMs/endMs.
  */
 export function aggregateBitcoinCandles(points, {
   interval,
   startMs,
   endMs,
   localDateParts,
+  dayBounds,
 } = {}) {
   if (!Array.isArray(points)
     || !Number.isFinite(startMs)
@@ -213,7 +216,9 @@ export function aggregateBitcoinCandles(points, {
   for (const row of rows) {
     const bucket = interval.unit === 'minutes'
       ? minuteBucket(row.timeMs, interval.value)
-      : dailyBucket(row.timeMs, localDateParts);
+      : typeof dayBounds === 'function' ? dayBounds(row.timeMs) : dailyBucket(row.timeMs, localDateParts);
+    if (!Number.isFinite(bucket?.startMs) || !Number.isFinite(bucket?.endMs)
+        || bucket.startMs > row.timeMs || bucket.endMs <= row.timeMs) throw new RangeError('Invalid candle bucket');
     const existing = candles.get(bucket.startMs);
     if (existing) {
       existing.high = Math.max(existing.high, row.value);

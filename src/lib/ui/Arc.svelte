@@ -1,12 +1,8 @@
 <script>
   // Pure-SVG 270° sweep arc gauge. value is 0..100. No chart library.
-  let { value = null, color = '#22c55e', label = '', sublabel = '' } = $props();
+  let { valueLabel = undefined, value = null, color = '#22c55e', label = '', sublabel = '' } = $props();
 
-  const numericValue = $derived.by(() => {
-    if (value === null || value === undefined || value === '' || value === 'NULL' || value === 'UNDEF') return null;
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  });
+  const numericValue = $derived(typeof value === 'number' && Number.isFinite(value) ? value : null);
   const available = $derived(numericValue !== null);
   const clamped = $derived(available ? Math.max(0, Math.min(100, numericValue)) : 0);
 
@@ -48,7 +44,7 @@
     {/if}
   </svg>
   <div class="arc-center">
-    <div class="arc-value" style="color:{color}">{available ? `${Math.round(clamped)}%` : '—'}</div>
+    <div class="arc-value" style="color:{color}">{valueLabel ?? '—'}</div>
     {#if label}<div class="arc-label">{label}</div>{/if}
     {#if sublabel}<div class="arc-sublabel">{sublabel}</div>{/if}
   </div>

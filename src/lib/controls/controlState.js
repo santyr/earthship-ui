@@ -65,14 +65,28 @@ function unavailable(reason, detail = '') {
   };
 }
 
+function circadianCheckedAt(raw) {
+  const receipt = String(raw ?? '').match(/\bcheckedAt=([^\s]+)/);
+  return receipt ? Date.parse(receipt[1]) : null;
+}
+
+export function circadianHealthEvaluationAt(raw, nowMs) {
+  const checkedAt = circadianCheckedAt(raw);
+  if (!Number.isFinite(checkedAt)) return null;
+  if (checkedAt > nowMs) return checkedAt;
+  const deadline = checkedAt + 10 * 60000 + 1;
+  return deadline > nowMs ? deadline : null;
+}
+
 function circadianHealth(raw, nowMs = Date.now()) {
   if (raw === undefined || raw === null || INVALID_STATES.has(String(raw).trim().toUpperCase())) {
     return { healthLabel: 'Health unavailable', detail: 'No circadian result reported' };
   }
   const detail = String(raw);
-  const receipt = detail.match(/\bcheckedAt=([^\s]+)/);
+  const checkedAt = circadianCheckedAt(detail);
+  const receipt = checkedAt !== null;
   if (receipt) {
-    const age = nowMs - Date.parse(receipt[1]);
+    const age = nowMs - checkedAt;
     if (!Number.isFinite(age) || age < 0 || age > 10 * 60_000) {
       return { healthLabel: 'Health unavailable', detail: `Circadian result is stale. ${detail}` };
     }
@@ -147,11 +161,13 @@ export function deriveControlState(control, context = {}) {
   }
 
   if (control.kind === 'binary-policy') {
-    const health = circadianHealth(items[control.healthItem], context.nowMs);
+    const status = control.healthItem
+      ? circadianHealth(items[control.healthItem], context.nowMs)
+      : { detail: control.stateDetails?.[value] ?? '' };
     if (!isDirectControlAllowed(control, releaseMode)) {
-      return disabledStatus(value, 'Maintenance release — commands unavailable', health);
+      return disabledStatus(value, 'Maintenance release — commands unavailable', status);
     }
-    return enabledState(value, health);
+    return enabledState(value, status);
   }
 
   if (control.kind === 'owned-binary') {

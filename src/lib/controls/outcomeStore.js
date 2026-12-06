@@ -1,30 +1,7 @@
 import { writable } from 'svelte/store';
 
-export const CONTROL_OUTCOME_TTL_MS = 15 * 60_000;
-
-const PHASE_ALIASES = Object.freeze({
-  error: 'failed',
-  unknown: 'outcome-unknown',
-  accepted: 'sent-unconfirmed',
-});
-
-function normalize(record, now) {
-  const controlId = String(record?.controlId ?? '').trim();
-  if (!controlId) throw new TypeError('control outcome requires controlId');
-  const rawPhase = String(record?.phase ?? '').trim().toLowerCase();
-  const phase = PHASE_ALIASES[rawPhase] ?? rawPhase;
-  const transitionAt = Number.isFinite(Number(record?.transitionAt))
-    ? Number(record.transitionAt)
-    : now();
-  return {
-    ...record,
-    controlId,
-    controlLabel: String(record?.controlLabel ?? controlId),
-    phase,
-    reason: String(record?.reason ?? ''),
-    transitionAt,
-  };
-}
+import { CONTROL_OUTCOME_TTL_MS, normalizeControlOutcome as normalize } from './outcomeProtocol.js';
+export { CONTROL_OUTCOME_TTL_MS } from './outcomeProtocol.js';
 
 export function createOutcomeStore({
   now = Date.now,

@@ -63,11 +63,13 @@ export function parseCalibratedPerformance(raw,{nowMs=Date.now()}={}) {
  try {
   if(typeof raw!=='string'||new TextEncoder().encode(raw).length>32768||!Number.isFinite(nowMs))return null;
   uniqueObjectKeys(raw);const v=JSON.parse(raw);
+  const shared=v.schema==='earthship-household-calibrated-energy-performance/v4';
   const component=v.schema==='earthship-household-calibrated-energy-performance/v3';
   const policy=component||v.schema==='earthship-household-calibrated-energy-performance/v2';
-  if(!shape(v,[...performanceFields,...(policy?['calibration_policy_sha256']:[]),...(component?['procedure_sha256','baseline_rule','measurement_cohort_sha256']:[])])||(!policy&&v.schema!=='earthship-household-calibrated-energy-performance/v1')||policy&&!digest(v.calibration_policy_sha256)||['cohort_id','calibration_model_sha256','view_sha256'].some(k=>!digest(v[k]))
+  if(!shape(v,[...performanceFields,...(shared?['forecast_population','sampling_policy']:[]),...(policy?['calibration_policy_sha256']:[]),...(component?['procedure_sha256','baseline_rule','measurement_cohort_sha256']:[])])||(!shared&&!policy&&v.schema!=='earthship-household-calibrated-energy-performance/v1')||policy&&!digest(v.calibration_policy_sha256)||['cohort_id','view_sha256'].some(k=>!digest(v[k]))||(!(shared&&v.calibration_model_sha256===null)&&!digest(v.calibration_model_sha256))
     ||['physical_calibration_qualified','causal_benefit_qualified','graduated','automatic_actuation'].some(k=>v[k]!==false)
     ||!count(v.model_version_count)||!Number.isInteger(v.independent_origin_days)||v.independent_origin_days<0||v.independent_origin_days>8)return null;
+  if(shared&&(v.forecast_population!=='confirmed_shared_independent_energy/v1'||v.sampling_policy!=='first_confirmed_independent_origin_per_utc_hour/v1'))return null;
   if(component&&(!digest(v.procedure_sha256)||!digest(v.measurement_cohort_sha256)||v.baseline_rule!=='native_fdir_ssrd_isotropic_faiman_proxy_pvwatts_dc_v2'))return null;
   const generated=time(v.generated_at),until=time(v.valid_until),first=v.first_issue===null?null:time(v.first_issue),last=v.last_issue===null?null:time(v.last_issue);
   if(generated===null||until===null||generated>nowMs||until-generated!==3600000)return null;
@@ -81,7 +83,8 @@ export function parseCalibratedPerformance(raw,{nowMs=Date.now()}={}) {
    if(Object.values(soc.mae_soc_pct).some(n=>soc.count?!num(n,0,100):n!==null)||
      (load.count?!num(load.mae_kwh.learned_ac,0,20):load.mae_kwh.learned_ac!==null)||
      (load.current_count?!num(load.mae_kwh.current_ac,0,20):load.mae_kwh.current_ac!==null))return null;
-   if((soc.count||load.count)&&(!v.model_version_count||!v.independent_origin_days))return null;
+   if((soc.count||load.count)&&(!v.independent_origin_days||(!shared&&!v.model_version_count)))return null;
+   if(shared&&((load.count&&!v.model_version_count)||(soc.count&&v.calibration_model_sha256===null)))return null;
   }
   return {...v,expired:nowMs>=until};
  } catch {return null;}

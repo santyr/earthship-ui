@@ -1,14 +1,12 @@
 <script>
   import { onMount } from 'svelte';
-  import { compassPresentation } from './compassPresentation.js';
-  // SVG compass rose: needle points at `degrees` (0=N, clockwise), `speed`
-  // shown centered, `gust` labeled on the outer ring.
-  let { degrees = null, speed = null, gust = null, showGust = true, accent = '#22c55e' } = $props();
+  // Heading and value semantics are prepared on the server. SVG geometry and
+  // responsive sizing below are rendering-only calculations.
+  let { accent = '#22c55e', presentation = {hasHeading:false,heading:0,speedText:'—',headingText:'DIR —',ariaLabel:'Wind unavailable'}, gustLabel = null, showGust = true } = $props();
 
   let roseHost;
   let roseSize = $state(0);
 
-  const presentation = $derived(compassPresentation(degrees, speed));
   const ticks = [0, 45, 90, 135, 180, 225, 270, 315];
   const dirLabels = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
 
@@ -84,8 +82,8 @@
     </div>
   </div>
 
-  {#if showGust && gust !== null && gust !== undefined && gust !== '—' && !Number.isNaN(gust)}
-    <div class="compass-gust">gust {gust}</div>
+  {#if showGust && gustLabel}
+    <div class="compass-gust">gust {gustLabel}</div>
   {/if}
 </div>
 

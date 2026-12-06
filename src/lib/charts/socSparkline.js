@@ -1,25 +1,12 @@
 import { atomicSocFreshness } from '../alerts/atomicSoc.js';
-import { normalizeHistory } from './historyPipeline.js';
+import {freshReadingSparkline} from './liveSparkline.js';
 
-// A change-only history may be carried to now only by a fresh atomic receipt.
-// Keep the receipt as a real point so the compact curve ends at its true SoC.
-export function freshSocSparkline(rows, rawReceipt, nowMs, currentSoc) {
-  const unchanged = { data: rows, heldUntil: null };
-  const receipt = atomicSocFreshness(rawReceipt, nowMs);
-  if (!receipt || currentSoc !== receipt.soc) return unchanged;
-  let history;
-  try {
-    history = normalizeHistory(rows, { allowedUnits: ['', '%'] });
-  } catch {
-    return unchanged;
-  }
-  const last = history.at(-1);
-  if (!last || last.time > receipt.recordedAt || last.time >= nowMs) return unchanged;
-  if (last.time === receipt.recordedAt) {
-    return last.value === receipt.soc ? { data: rows, heldUntil: nowMs } : unchanged;
-  }
-  return {
-    data: [...rows, { time: receipt.recordedAt, state: receipt.soc }],
-    heldUntil: nowMs,
-  };
+// Atomic BMS evidence owns freshness; history is change-only. Place only the
+// original receipt and never manufacture a current observation on refresh.
+export function freshSocSparkline(rows,rawReceipt,nowMs,currentSoc){
+ const unchanged={data:rows,heldUntil:null};
+ const receipt=atomicSocFreshness(rawReceipt,nowMs);
+ if(!receipt||currentSoc!==receipt.soc)return unchanged;
+ const result=freshReadingSparkline(rows,{fresh:true,value:receipt.soc,receivedAt:receipt.recordedAt,expiresAt:receipt.validUntil},nowMs,{allowedUnits:['','%']});
+ return result.sourceEndpoint===null?unchanged:result;
 }

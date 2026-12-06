@@ -1,283 +1,130 @@
 <script>
-  import { onMount, onDestroy, tick, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { getEcharts } from '../charts/loadEcharts.js';
-  import { buildHistoryOption } from '../charts/options.js';
-  import { loadHistorySeries } from '../charts/historyRequest.js';
-  import { atomicSocFreshness } from '../alerts/atomicSoc.js';
-  import { HISTORY_PERIOD_PRESETS, snapHistoryPeriod } from '../charts/periods.js';
-  import { getClientOnce, clientReady } from '../openhab/index.js';
-  import { items } from '../openhab/store.js';
+  import { preparedHistoryOption } from '../charts/preparedHistory.js';
+  import { fetchPreparedChart } from '../presentation/chartTransport.js';
   import { observeElementSize } from './observeElementSize.js';
 
-  let { series = [], initialHours, hours = 24, compact = false, refreshMs = 5 * 60 * 1_000, socForecast = null } = $props();
+  let { chartId, initialHours = 24, showPeriods = true, kind = 'inline', onPresentation = () => {} } = $props();
+  const periods = [{ hours: 4, label: '4h' }, { hours: 24, label: '24h' }, { hours: 168, label: '7d' }, { hours: 720, label: '30d' }];
+  let activeHours = $state(untrack(() => initialHours));
+  let el, chart, controller, refresh, lease, timeout, resizeTimer;
+  let generation = 0, mounted = false, width = 320;
+  let state = $state('loading');
+  let description = $state('History chart');
+  let warning = $state('');
+  let lastDisplayId = null;
 
-  const SOC_REDRAW_MS = 5 * 60 * 1_000;
-  // Parents may recreate the array on an unrelated state tick. Only a real
-  // series change should restart a history request.
-  const seriesKey = $derived(JSON.stringify(series));
-  const socForecastKey = $derived(JSON.stringify(socForecast));
-  let el = $state();
-  let chart;
-  let loadState = $state('idle');
-  let errorMessage = $state('');
-  let staleHistory = $state(false);
-  let unavailableCount = $state(0);
-  let timedOutCount = $state(0);
-  let activeHours = $state(untrack(() => snapHistoryPeriod(initialHours ?? hours)));
-  let loadGen = 0;
-  let refreshTimer;
-  let retryTimer;
-  let retryDelayMs = 5000;
-  let socRedrawTimer;
-  let requestController;
-  let stopObserving = () => {};
-  let latestResults = [];
-  let latestSeries = [];
-  let latestWidthPx = 0;
-  let lastEffectHours;
-  let latestDataKey;
-  let lastRenderedSocValue = null;
-
-  function selectPeriod(selectedHours) {
-    if (selectedHours !== activeHours) activeHours = selectedHours;
+  function cancel(preserveLease = false) {
+    generation++;
+    controller?.abort(); controller = null;
+    clearTimeout(refresh); clearTimeout(timeout);
+    if (!preserveLease) clearTimeout(lease);
   }
-
-  function disposeChart() {
-    stopObserving();
-    stopObserving = () => {};
-    chart?.dispose();
-    chart = null;
+  function withdraw(nextState = 'unavailable') {
+    state = nextState; lastDisplayId = null;
+    warning = ''; onPresentation(null);
+    chart?.dispose(); chart = null;
   }
-
-  function cancelPending() {
-    requestController?.abort();
-    requestController = null;
-  }
-
-  function renderLatest(widthPx) {
-    if (!chart || widthPx <= 0) return;
-    const sizeChanged = widthPx !== latestWidthPx;
-    latestWidthPx = widthPx;
+  async function load() {
+    cancel(true);
+    if (!mounted || document.hidden) { cancel(); withdraw('hidden'); return; }
+    const current = generation, request = new AbortController();
+    controller = request;
+    // A pending refresh does not extend the prior server lease.
+    if (!chart) state = 'loading';
+    timeout = setTimeout(() => request.abort(), 10000);
     try {
-      const nowMs = Date.now();
-      const option = buildHistoryOption({
-        series: latestSeries,
-        pointsPerSeries: latestResults,
-        widthPx,
-        nowMs,
-        socForecast,
-        socEvidenceRaw: $items.BMS_SOC_Evidence_JSON,
-        ...(compact ? {grid:{left:40,right:12,top:6,bottom:22}} : {}),
-      });
-      if (compact) { option.legend.show = false; option.yAxis.splitNumber = 3; option.yAxis.axisLabel = { ...option.yAxis.axisLabel, hideOverlap: true }; }
-      chart.setOption(option, { replaceMerge: ['series'] });
-      lastRenderedSocValue = atomicSocFreshness($items.BMS_SOC_Evidence_JSON, nowMs)?.soc ?? null;
-      if (sizeChanged) chart.resize();
-    } catch (error) {
-      errorMessage = error?.message || 'History could not be rendered';
-      loadState = 'error';
-      disposeChart();
+      const result = await fetchPreparedChart({ chart: chartId, hours: activeHours, width, kind, signal: request.signal });
+      if (current !== generation || !mounted || request.signal.aborted) return;
+      const remaining = result.leaseMs;
+      if (!Number.isFinite(remaining) || remaining <= 0 || remaining > 30000) throw Error('Chart lease expired');
+      clearTimeout(lease);
+      lease = setTimeout(() => { cancel(); withdraw(); if (mounted && !document.hidden) refresh = setTimeout(load, 1000); }, remaining);
+      state = result.data.state;
+      description = result.data.description || result.data.candleDescription || result.data.extremaDescription || 'History chart';
+      warning = result.data.errorsLabel || '';
+      onPresentation(result.data);
+      if ((state === 'ready' || state === 'partial-error') && result.displayId !== lastDisplayId) {
+        await tick();
+        const echarts = await getEcharts({ signal: request.signal });
+        if (current !== generation || !mounted || request.signal.aborted) return;
+        if (!chart) chart = echarts.init(el, null, { renderer: 'svg' });
+        chart.setOption(preparedHistoryOption(result.data), true);
+        lastDisplayId = result.displayId;
+      }
+      if (state === 'empty' || state === 'error') { chart?.dispose(); chart = null; lastDisplayId = null; }
+      refresh = setTimeout(load, Math.min(15000, remaining));
+    } catch {
+      if (current !== generation || !mounted) return;
+      clearTimeout(lease);
+      withdraw();
+      refresh = setTimeout(load, 5000);
+    } finally {
+      if (current === generation) { clearTimeout(timeout); controller = null; }
     }
   }
-
-  function clearRetry() {
-    if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = null;
-  }
-
-  function retryTransientErrors(errors) {
-    if (!errors.some(error => !error?.code || error.code === 'history-request-timeout')) return;
-    clearRetry();
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
-      untrack(() => load(series, activeHours, true));
-    }, retryDelayMs);
-    retryDelayMs = Math.min(retryDelayMs * 2, 60_000);
-  }
-
-  async function load(seriesList = series, hoursVal = activeHours, preserve = false) {
-    clearRetry();
-    cancelPending();
-    const controller = new AbortController();
-    requestController = controller;
-    const myGen = ++loadGen;
-    if (!preserve) disposeChart();
-    unavailableCount = 0;
-    timedOutCount = 0;
-    errorMessage = '';
-    if (!preserve) staleHistory = false;
-    if (!chart) loadState = 'loading';
-
-    const client = getClientOnce();
-    if (!client) {
-      if (requestController === controller) requestController = null;
-      if (chart) staleHistory = true;
-      else loadState = 'no-client';
-      return;
-    }
-    if (!seriesList.length) {
-      if (requestController === controller) requestController = null;
-      if (chart) staleHistory = true;
-      else loadState = 'empty';
-      return;
-    }
-
-    const nowMs = Date.now();
-    let result;
-    try {
-      result = await loadHistorySeries({
-        client,
-        series: seriesList,
-        hours: hoursVal,
-        nowMs,
-        signal: controller.signal,
-      });
-    } catch (error) {
-      if (controller.signal.aborted || myGen !== loadGen) return;
-      if (requestController === controller) requestController = null;
-      errorMessage = error?.message || 'History request failed';
-      retryTransientErrors([error]);
-      if (chart) staleHistory = true;
-      else loadState = 'error';
-      return;
-    }
-    if (controller.signal.aborted || myGen !== loadGen) return;
-    if (requestController === controller) requestController = null;
-
-    retryTransientErrors(result.errors.map(({ error }) => error));
-    if (!result.errors.length) retryDelayMs = 5000;
-    unavailableCount = result.errors.length;
-    timedOutCount = result.errors.filter(
-      ({ error }) => error?.code === 'history-request-timeout',
-    ).length;
-    if (preserve && chart && result.errors.length) {
-      staleHistory = true;
-      return;
-    }
-    if (result.state === 'error') {
-      errorMessage = result.errors[0]?.error?.message || 'History request failed';
-      if (chart) staleHistory = true;
-      else loadState = 'error';
-      return;
-    }
-    if (result.state === 'empty' && chart) {
-      staleHistory = true;
-      return;
-    }
-    const nextDataKey = JSON.stringify([seriesList, result.pointsPerSeries]);
-    const currentSocValue = atomicSocFreshness($items.BMS_SOC_Evidence_JSON, Date.now())?.soc ?? null;
-    // Forecast overlays split at "now" (and may project forward from it), so
-    // they must advance on the slower scheduled refresh even if history holds.
-    const hasMovingForecast = seriesList.some(({ dashedFromNow }) => dashedFromNow);
-    const dataUnchanged = Boolean(chart) && latestDataKey === nextDataKey
-      && currentSocValue === lastRenderedSocValue && !hasMovingForecast;
-    latestDataKey = nextDataKey;
-    latestResults = result.pointsPerSeries;
-    latestSeries = seriesList;
-    staleHistory = false;
-    loadState = result.state;
-    if (result.state === 'empty' || dataUnchanged) return;
-
-    await tick();
-    if (controller.signal.aborted || myGen !== loadGen || !el) return;
-    const echarts = await getEcharts();
-    if (controller.signal.aborted || myGen !== loadGen || !el) return;
-    const createdChart = !chart;
-    if (createdChart) chart = echarts.init(el, null, { renderer: 'svg' });
-    const parent = el.parentElement;
-    renderLatest(parent?.clientWidth || el.clientWidth || 320);
-    if (chart && parent && createdChart) {
-      stopObserving = observeElementSize(parent, ({ width }) => {
-        if (width > 0 && Math.abs(width - latestWidthPx) >= 8) renderLatest(width);
-        else chart?.resize();
-      });
-    }
-  }
-
-  $effect(() => {
-    const ready = $clientReady;
-    const hoursSnapshot = activeHours;
-    const key = seriesKey;
-    const seriesSnapshot = untrack(() => series);
-    if (ready) {
-      const preserve = Boolean(chart) && lastEffectHours === hoursSnapshot;
-      lastEffectHours = hoursSnapshot;
-      untrack(() => load(seriesSnapshot, hoursSnapshot, preserve));
-    } else {
-      loadState = 'no-client';
-    }
-  });
-
-  // Redraw changed/expired forecasts without refetching measured history.
-  $effect(() => {
-    const key = socForecastKey;
-    untrack(() => { if (chart) renderLatest(latestWidthPx); });
-  });
-
+  function selectPeriod(hours) { if (hours !== activeHours) { activeHours = hours; withdraw('loading'); void load(); } }
   onMount(() => {
-    refreshTimer = setInterval(() => untrack(() => load(series, activeHours, true)), refreshMs);
-    socRedrawTimer = setInterval(() => {
-      if (!chart || !latestSeries.some(({ name }) => name === 'BMS_SOC')) return;
-      const currentSocValue = atomicSocFreshness($items.BMS_SOC_Evidence_JSON, Date.now())?.soc ?? null;
-      if (currentSocValue !== lastRenderedSocValue) renderLatest(latestWidthPx);
-    }, SOC_REDRAW_MS);
-  });
-
-  onDestroy(() => {
-    loadGen += 1;
-    clearRetry();
-    cancelPending();
-    if (refreshTimer) clearInterval(refreshTimer);
-    if (socRedrawTimer) clearInterval(socRedrawTimer);
-    disposeChart();
+    mounted = true;
+    const parent = el.parentElement;
+    let stopObserving;
+    const sizeChanged = ({ width: measured }) => {
+      const next = Math.max(1, Math.min(2048, Math.round(measured)));
+      chart?.resize();
+      if (measured > 0 && Math.abs(next - width) >= 8) {
+        width = next; clearTimeout(resizeTimer); resizeTimer = setTimeout(load, 150);
+      }
+    };
+    function stopResize() {
+      clearTimeout(resizeTimer);
+      stopObserving?.();
+      stopObserving = null;
+    }
+    function visible() {
+      if (document.hidden) {
+        stopResize();
+        cancel();
+        withdraw('hidden');
+        return;
+      }
+      if (!stopObserving) {
+        width = Math.max(1, Math.min(2048, Math.round(parent?.clientWidth || 320)));
+        stopObserving = observeElementSize(parent, sizeChanged);
+      }
+      void load();
+    }
+    document.addEventListener('visibilitychange', visible);
+    visible();
+    return () => {
+      mounted = false; cancel(); stopResize();
+      document.removeEventListener('visibilitychange', visible); withdraw();
+    };
   });
 </script>
 
 <div class="history-chart">
-  <div class="hc-periods" role="group" aria-label="History period">
-    {#each HISTORY_PERIOD_PRESETS as period (period.hours)}
-      <button
-        type="button"
-        class="hc-period-btn"
-        class:active={activeHours === period.hours}
-        aria-pressed={activeHours === period.hours}
-        onclick={() => selectPeriod(period.hours)}
-      >{period.label}</button>
+  {#if showPeriods}
+  <div class="hc-periods" class:chart-periods={kind === 'modal'} role="group" aria-label="History period">
+    {#each periods as period (period.hours)}
+      <button type="button" class="hc-period-btn" class:chart-period-btn={kind === 'modal'} class:active={activeHours === period.hours}
+        aria-pressed={activeHours === period.hours} onclick={() => selectPeriod(period.hours)}>{period.label}</button>
     {/each}
   </div>
+  {/if}
   <div class="hc-content">
-    {#if loadState === 'loading' || loadState === 'idle'}
-      <div class="hc-message">Loading…</div>
-    {:else if loadState === 'no-client' || loadState === 'error'}
-      <div class="hc-message hc-error">
-        <span>History unavailable</span>
-        {#if errorMessage}<small>{errorMessage}</small>{/if}
+    {#if state !== 'ready' && state !== 'partial-error'}
+      <div class="hc-message" class:hc-error={state === 'unavailable' || state === 'error'} role="status">
+        {state === 'loading' ? 'Loading…' : state === 'empty' ? 'No data' : state === 'hidden' ? 'Chart paused' : 'History unavailable'}
       </div>
-    {:else if loadState === 'empty'}
-      <div class="hc-message">No data</div>
-    {:else}
-      {#if loadState === 'partial-error'}
-        <div class="hc-warning" role="status">
-          {#if timedOutCount > 0}
-            <span>{timedOutCount} series timed out</span>
-          {/if}
-          {#if timedOutCount > 0 && unavailableCount > timedOutCount}
-            <span aria-hidden="true"> · </span>
-          {/if}
-          {#if unavailableCount > timedOutCount}
-            <span>{unavailableCount - timedOutCount} series unavailable</span>
-          {/if}
-        </div>
-      {/if}
-      {#if staleHistory}
-        <div class="hc-warning" role="status">Update delayed · showing last successful history</div>
-      {/if}
-      <div bind:this={el} class="hc-canvas" role="img" aria-label="History chart"></div>
     {/if}
+    {#if state === 'partial-error' && warning}<div class="hc-warning" role="status">{warning}</div>{/if}
+    <div bind:this={el} class="hc-canvas" class:chart-canvas={kind === 'modal'} hidden={state !== 'ready' && state !== 'partial-error'} role="img" aria-label={description}></div>
   </div>
 </div>
 
 <style>
+  .hc-warning { color: #f59e0b; font-size: 0.8rem; padding: 0.2rem; }
   .history-chart {
     width: 100%;
     height: 100%;
@@ -327,13 +174,6 @@
     flex: 1;
     min-height: 0;
   }
-  .hc-warning {
-    flex: 0 0 auto;
-    padding: 0.15rem 0.4rem;
-    color: #f59e0b;
-    font-size: 0.72rem;
-    text-align: center;
-  }
   .hc-message {
     display: flex;
     flex-direction: column;
@@ -346,5 +186,4 @@
     font-size: 0.85rem;
   }
   .hc-error { color: #fca5a5; }
-  .hc-error small { color: #8b93a1; }
 </style>

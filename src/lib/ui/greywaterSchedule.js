@@ -15,7 +15,7 @@ const instant = value => typeof value === 'string' &&
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
   ? Date.parse(value) : NaN;
 
-export function greywaterSchedule({ south, east, status, now = Date.now() }) {
+export function greywaterSchedule({ south, east, status, now = Date.now() }, timing = null) {
   const active = [south === 'ON' ? 'South' : null, east === 'ON' ? 'East' : null].filter(Boolean);
   const known = [south, east].every(value => value === 'ON' || value === 'OFF');
   const result = {
@@ -32,6 +32,7 @@ export function greywaterSchedule({ south, east, status, now = Date.now() }) {
   }
   const evaluated = instant(fields.evaluatedAt);
   if (fields.scheduleVersion !== '1' || !Number.isFinite(evaluated) || now - evaluated > 120_000 || evaluated > now + 5000) return result;
+  if (timing) timing.nextEvaluationAt = evaluated + 120_001;
   if (fields.scheduling === 'blocked') {
     result.next = blocks[fields.reason] || 'Waiting for controller';
     result.detail = 'No start time promised while controller conditions block a run';
@@ -42,10 +43,18 @@ export function greywaterSchedule({ south, east, status, now = Date.now() }) {
     const candidate = instant(fields.nextEligibleAt);
     if (!Object.hasOwn(names, fields.nextPump) || !Number.isFinite(candidate) ||
         candidate < evaluated || candidate - evaluated > 86400_000) return result;
+    if (timing && candidate > now) timing.nextEvaluationAt = Math.min(timing.nextEvaluationAt, candidate);
     const time = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver',
       hour: 'numeric', minute: '2-digit' }).format(candidate);
     result.next = candidate <= now ? `${names[fields.nextPump]} eligible now` : `Earliest ${names[fields.nextPump]} · ${time}`;
     result.detail = 'Daylight and safety conditions must still permit a start. The pump is selected by local hour and can change if delayed.';
   }
   return result;
+}
+
+// Additive server timing contract; the original schedule result stays unchanged.
+export function evaluateGreywaterSchedule(input) {
+  const timing = { nextEvaluationAt: Infinity };
+  const schedule = greywaterSchedule(input, timing);
+  return { schedule, ...timing };
 }

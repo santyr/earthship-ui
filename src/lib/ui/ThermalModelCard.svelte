@@ -3,72 +3,41 @@
   import Tile from './Tile.svelte';
   import ThermalModelPlot from './ThermalModelPlot.svelte';
 
-  let { result, nowMs = Date.now() } = $props();
-
-  function temperature(value) {
-    return Number.isFinite(value) ? `${Number(value.toFixed(1))}°F` : '—';
-  }
-
-  function modeledDelta(value) {
-    if (!Number.isFinite(value)) return null;
-    const rounded = Number(Math.abs(value).toFixed(1));
-    const sign = value < 0 ? '−' : value > 0 ? '+' : '';
-    return `${sign}${rounded}°F modeled`;
-  }
-
-  function ageText(generatedAtMs, currentMs) {
-    if (!Number.isFinite(generatedAtMs) || !Number.isFinite(currentMs) || currentMs < generatedAtMs) {
-      return null;
-    }
-    const minutes = Math.floor((currentMs - generatedAtMs) / 60_000);
-    if (minutes < 60) return `${minutes}m old`;
-    const hours = Math.floor(minutes / 60);
-    return `${hours}h old`;
-  }
-
-  const unavailable = $derived(!result || result.state === 'unavailable');
-  const outputAge = $derived(unavailable ? null : ageText(result.generatedAtMs, nowMs));
-  const modelAge = $derived(unavailable ? null : ageText(result.modelCreatedAtMs, nowMs));
-  const trainingAge = $derived(unavailable ? null : ageText(result.trainedThroughMs, nowMs));
-  const freshness = $derived(unavailable
-    ? 'Output unavailable'
-    : `Output ${result.state === 'stale' ? 'stale' : 'current'}${outputAge ? ` · ${outputAge}` : ''}`);
-  const confidence = $derived(unavailable
-    ? 'Confidence unavailable'
-    : `${result.confidence.slice(0, 1).toUpperCase()}${result.confidence.slice(1)} confidence`);
+  let { presentation: result = null } = $props();
+  const unavailable = $derived(result?.unavailable ?? true);
 </script>
 
-<div class="thermal-model-card" data-state={result?.state || 'unavailable'}>
+<div class="thermal-model-card" data-state={result?.state || 'unavailable'} data-bundle-id={result?.bundleId}>
   <Tile label="Thermal Model" accent="#a78bfa" fill clip padding="0.65rem 0.75rem">
     <div class="card-body">
       <RecommendationPreview group="ventilation" />
       <div class="status-row">
         <span class="shadow-badge">{result?.badge || 'SHADOW'}</span>
-        <span class:stale={result?.state === 'stale'} class="freshness">{freshness}</span>
-        <span class="confidence">{confidence}</span>
+        <span class:stale={result?.state === 'stale'} class="freshness">{result?.freshnessLabel ?? 'Output unavailable'}</span>
+        <span class="confidence">{result?.confidenceLabel ?? 'Confidence unavailable'}</span>
       </div>
 
       {#if unavailable}
         <div class="unavailable">Thermal model unavailable</div>
       {:else}
         <div class="model-ages" aria-label="Thermal model evidence ages">
-          <span>Model created · {modelAge ?? 'age unavailable'}</span>
-          <span>Training data through · {trainingAge ?? 'age unavailable'}</span>
-          {#if result.artifactRevision}<span>Revision · {result.artifactRevision.slice(0, 12)}</span>{/if}
-          {#if result.actionConfidence === 'withheld'}<span>Action advice withheld</span>{/if}
+          <span>Model created · {result.modelAgeLabel ?? 'age unavailable'}</span>
+          <span>Training data through · {result.trainingAgeLabel ?? 'age unavailable'}</span>
+          {#if result.revisionLabel}<span>Revision · {result.revisionLabel}</span>{/if}
+          {#if result.actionWithheld}<span>Action advice withheld</span>{/if}
         </div>
         <div class="metrics">
           <div class="metric">
             <span>Next hallway high</span>
-            <strong>{temperature(result.hallwayHigh)}</strong>
+            <strong>{result.hallwayHighLabel}</strong>
           </div>
           <div class="metric">
             <span>Next hallway low</span>
-            <strong>{temperature(result.hallwayLow)}</strong>
+            <strong>{result.hallwayLowLabel}</strong>
           </div>
           <div class="metric">
             <span>Morning mass</span>
-            <strong>{temperature(result.morningMass)}</strong>
+            <strong>{result.morningMassLabel}</strong>
           </div>
         </div>
 
@@ -85,13 +54,13 @@
               <strong>{result.ventWindow}</strong>
             </div>
           {/if}
-          {#if result.actionConfidence !== 'withheld'}
+          {#if !result.actionWithheld}
           <div class="effects">
-            {#if modeledDelta(result.effect?.hallwayPeakDeltaF) !== null}
-              <span>Peak delta <strong>{modeledDelta(result.effect.hallwayPeakDeltaF)}</strong></span>
+            {#if result.peakDeltaLabel !== null}
+              <span>Peak delta <strong>{result.peakDeltaLabel}</strong></span>
             {/if}
-            {#if modeledDelta(result.effect?.morningMassDeltaF) !== null}
-              <span>Mass delta <strong>{modeledDelta(result.effect.morningMassDeltaF)}</strong></span>
+            {#if result.massDeltaLabel !== null}
+              <span>Mass delta <strong>{result.massDeltaLabel}</strong></span>
             {/if}
           </div>
           {/if}
@@ -101,22 +70,34 @@
       {#if Array.isArray(result?.reasons) && result.reasons.length > 0}
         <ul class="reasons" aria-label="Thermal model status details">
           {#each result.reasons as reason}
-            <li class:warning={/cadence|stale|unavailable|recovered/i.test(reason)}>{reason}</li>
+            <li class:warning={reason.warning}>{reason.text}</li>
           {/each}
         </ul>
       {/if}
 
       <details>
         <summary>Model details</summary>
-        {#if !unavailable && result.uncertaintyMode === 'calibrated_targets'}
+        {#if result?.calibratedNoteVisible}
           <p class="uncertainty-note">90% nominal hallway intervals at 1, 6, 12, and 24 hours.</p>
         {/if}
-        <ThermalModelPlot
-          trajectory={unavailable ? [] : result.trajectory}
-          observed={unavailable ? [] : result.observed}
-          uncertaintyMode={result?.uncertaintyMode || 'continuous'}
-        />
+        <ThermalModelPlot presentation={result?.plot ?? null} />
       </details>
+      {#if result && 'performance' in result}
+        <details>
+          <summary>Forecast performance</summary>
+          <div style="overflow:auto">
+            {#if result.performance}
+              <p>{result.performance.summary} · scored model {result.performance.revisionLabel}</p>
+              <p>Report generated {result.performance.generatedAt}</p>
+              {#each result.performance.rows as row}
+                <p><strong>{row.label}</strong><br />{row.comparisons.join(' / ')}</p>
+              {/each}
+            {:else}
+              <p>Performance report unavailable</p>
+            {/if}
+          </div>
+        </details>
+      {/if}
     </div>
   </Tile>
 </div>
