@@ -2,31 +2,31 @@
 import {render,cleanup,waitFor} from '@testing-library/svelte';
 import {afterEach,expect,it,vi} from 'vitest';
 vi.mock('svelte',async()=>import('../../node_modules/svelte/src/index-client.js'));
-vi.mock('../../src/lib/household/adviceState.js',async()=>{
- const actual=await vi.importActual('../../src/lib/household/adviceState.js');const {writable}=await import('svelte/store');
- return {...actual,adviceState:writable({raw:null,events:[],targets:[],declarations:[],refreshStatus:'current'}),refreshAdvice:vi.fn()};
+vi.mock('../../src/lib/household/legacyAdviceTransport.js', async () => {
+  const { writable } = await import('svelte/store');
+  return { legacyAdvicePresentation: writable({ snapshot: null }) };
 });
-vi.mock('../../src/lib/household/recommendationState.js',async()=>{const {writable}=await import('svelte/store');return {recommendationClock:writable(0)};});
-import DecisionRecommendations from '../../src/lib/ui/DecisionRecommendations.svelte';
-import {adviceState} from '../../src/lib/household/adviceState.js';
-import {recommendationClock} from '../../src/lib/household/recommendationState.js';
+import DecisionRecommendations from '../../src/lib/ui/LegacyDecisionRecommendations.svelte';
+import { legacyAdvicePresentation } from '../../src/lib/household/legacyAdviceTransport.js';
+import { prepareLegacyAdvice } from '../../src/server/presentation/legacyAdvice.js';
 import fixture from '../fixtures/household-advice-v1.json';
 import provisional from '../fixtures/household-provisional-advice-v1.json';
 afterEach(cleanup);
 function setup(report=fixture,delta=0,status='current'){
- recommendationClock.set(Date.parse(report.evaluated_at)+delta);
- adviceState.set({raw:JSON.stringify(report),events:[],targets:[],declarations:[],refreshStatus:status});
+ const nowMs = Date.parse(report.evaluated_at) + delta;
+ const snapshot = prepareLegacyAdvice({ raw: JSON.stringify(report), refreshFailed: status === 'failed' }, { nowMs });
+ legacyAdvicePresentation.set({ snapshot });
 }
-it('shows only current action text and suppresses expired actions without a transport update',async()=>{
+it('shows only current action text and suppresses expired actions on a prepared refresh',async()=>{
  setup();const r=render(DecisionRecommendations,{header:true});
  expect(r.container.querySelector('.header-summary').textContent).toBe('Open living shades to 100% open');
  expect(r.container.querySelector('.header-summary').getAttribute('aria-label')).toBe('Open living shades to 100% open');
- recommendationClock.set(Date.parse(fixture.evaluated_at)+180000);
+ setup(fixture, 180_000);
  await waitFor(()=>expect(r.container.querySelector('.header-summary').textContent).toBe('Awaiting fresh evidence'));
  expect(r.container.querySelector('.header-summary').textContent).not.toContain('Open living shades');
  expect(r.container.textContent).toContain('Last advice expired');expect(r.container.querySelector('.cards .action')).toBeNull();
 });
-it('retains failed-read history while suppressing actionable controls and original clocks',()=>{
+it('retains failed-read evidence and its issue time while suppressing controls',()=>{
  setup(fixture,60000,'failed');const r=render(DecisionRecommendations,{header:true});
  expect(r.container.querySelector('.header-summary').textContent).toBe('Awaiting fresh evidence');
  expect(r.container.textContent).toContain('Update failed');expect(r.container.textContent).toContain('updates every 5 minutes');
