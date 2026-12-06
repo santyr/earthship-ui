@@ -87,18 +87,19 @@ class ScopedProcess:
     def __init__(self, process, permission):
         self.process, self.permission = process, permission
     def poll(self):return self.process.poll()
-    def wait(self):return self.process.wait(timeout=20)
+    def wait(self, timeout=20):return self.process.wait(timeout=timeout)
     def authorize(self):self.permission.authorize(self.process.pid)
     def cancel(self):self.permission.close()
 
 
-def start_scope(command, *, unit, memory_bytes, production, tasks, seconds, collection=False):
+def start_scope(command, *, unit, memory_bytes, production, tasks, seconds, collection=False,
+                slice_name=POOL_NAME):
     environment = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
     permission = StartupPermission(Path('/run/user')/str(os.getuid()))
     shim = [sys.executable, str(Path(__file__).with_name('household_job_start.py')),
         '--socket', str(permission.path), '--', *command]
     argv = ['systemd-run', '--user', '--scope', '--quiet', '--collect',
-        '--slice='+POOL_NAME, '--unit='+unit, '--description=Earthship managed job',
+        '--slice='+slice_name, '--unit='+unit, '--description=Earthship managed job',
         '-p', 'MemoryMax='+str(memory_bytes), '-p', 'MemorySwapMax=0',
         '-p', 'CPUWeight='+('100' if production else '25'), '-p', 'TasksMax='+str(tasks),
         '-p', 'RuntimeMaxSec='+str(seconds), '-p', 'IOWeight='+('100' if production and not collection else '10'),
@@ -114,6 +115,29 @@ def start_scope(command, *, unit, memory_bytes, production, tasks, seconds, coll
 def stop_scope(unit):
     subprocess.run(['systemctl', '--user', 'stop', unit], check=True, timeout=15,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def confirm_scope(process, leaf, *, memory_bytes, verify, check=lambda: None):
+    """Authorize execution only after systemd exposes the expected memory cap."""
+    deadline = time.monotonic() + 15
+    while True:
+        check()
+        status = process.poll()
+        if status is not None:
+            process.cancel()
+            return status
+        if leaf.exists():
+            if leaf.resolve() != leaf.absolute():
+                raise ValueError('real admitted scope required')
+            if (_counter(leaf/'memory.max') != memory_bytes or
+                    _counter(leaf/'memory.swap.max') != 0):
+                raise ValueError('started scope differs from admitted budget')
+            verify()
+            process.authorize()
+            return None
+        if time.monotonic() >= deadline:
+            raise TimeoutError('scope admission was not confirmed')
+        time.sleep(.05)
 
 
 def launch_job(command, *, pool_path, lock_path, minimum_bytes, preferred_bytes,
@@ -155,24 +179,9 @@ def launch_job(command, *, pool_path, lock_path, minimum_bytes, preferred_bytes,
             verify()
             process = spawn(command, unit=unit, memory_bytes=memory,
                 production=production, tasks=tasks, seconds=seconds, **({'collection':True} if collection else {}))
-            deadline = time.monotonic() + 15
-            while True:
-                status = process.poll()
-                if status is not None:
-                    process.cancel()
-                    return status
-                leaf = Path(pool_path)/unit
-                if leaf.exists():
-                    if leaf.resolve()!=leaf.absolute():raise ValueError('real admitted scope required')
-                    if (_counter(leaf/'memory.max') != memory or
-                            _counter(leaf/'memory.swap.max') != 0):
-                        raise ValueError('started scope differs from admitted budget')
-                    verify()
-                    process.authorize()
-                    break
-                if time.monotonic() >= deadline:
-                    raise TimeoutError('scope admission was not confirmed')
-                time.sleep(.05)
+            status = confirm_scope(process, Path(pool_path)/unit, memory_bytes=memory, verify=verify)
+            if status is not None:
+                return status
         except BaseException:
             if process is not None:
                 # Revoke permission before cancellation, still under the lock.
