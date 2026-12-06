@@ -1,6 +1,8 @@
 import { expect, test } from './fixture-test.js';
 import { createServer } from './fixture-server.js';
 import { readFileSync } from 'node:fs';
+import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { stationStatusPresentation } from '../../src/server/presentation/stationStatus.js';
 
 
 const validShadow = JSON.parse(readFileSync(new URL('../fixtures/thermal-shadow-v1-available.json', import.meta.url), 'utf8'));
@@ -144,13 +146,14 @@ async function openFixture(page, route, target, extraItems = []) {
 
 test('station v2 pressure shows absolute identity and withholds a cold steady trend', async ({page}) => {
   const now=Date.now(), name='WeatherStation_PressureAbsoluteV2';
-  await page.clock.install({time:new Date(now)});
   const report={schema:'earthship-station-ingestion/v2',generatedAt:new Date(now).toISOString(),
     flat:{[name]:23.89,WeatherStation_PressureTrendV2:'steady'},
     fields:{[name]:{value:23.89,receivedAt:new Date(now).toISOString(),validUntil:new Date(now+120000).toISOString(),role:'indoor',status:'fresh'}},
     pressure:{identity:'station_absolute',method:'three_hour_boundary_bracket_change_0.01inHg/v1',supportSeconds:720},
     rain:{schema:'earthship-station-rain-products/v2',status:'fresh',products:{}}};
-  await openFixture(page,'weather',TARGETS[0],[{name:'WeatherStation_Quality_JSON',type:'String',state:JSON.stringify(report)}]);
+  const { data } = stationStatusPresentation(JSON.stringify(report), { nowMs: now });
+  await installPreparedStream(page, { 'station-status': data });
+  await openFixture(page, 'weather', TARGETS[0]);
   await expect(page.locator('.pressure-cell')).toContainText('23.89');
   await expect(page.locator('.pressure-cell')).toContainText('Station pressure');
   await expect(page.locator('.pressure-cell')).toContainText('3h trend unavailable');
@@ -160,7 +163,8 @@ test('station v2 pressure shows absolute identity and withholds a cold steady tr
   await page.goto(`${baseURL}#/home`,{waitUntil:'domcontentloaded'});
   await expect(page.locator('.baro-cell')).toContainText('23.89');
   await expect(page.locator('.baro-cell')).toContainText('3h trend unavailable');
-  await page.clock.runFor(95000);
+  const expired = stationStatusPresentation(JSON.stringify(report), { nowMs: now + 120001 });
+  await publishPreparedScope(page, 'station-status', expired.data);
   await expect(page.locator('.baro-cell')).not.toContainText('23.89');
   await expect(page.locator('.baro-cell')).not.toContainText('30.12');
 });
