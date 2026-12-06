@@ -7,6 +7,7 @@ here; callers retain these original inputs with their common cycle evidence.
 """
 from datetime import timedelta
 
+from .archive import has_hourly_mean_coverage
 from .config import Site
 from .contracts import identity,instant
 from .evidence import utc
@@ -25,16 +26,9 @@ class _FrozenArchive:
         # asserted hash. Missing condition fields withhold this profile rather
         # than silently replacing its source with an independently newer run.
         source=prospective_snapshot(self.snapshot,issued_at=self.known_at)
-        first=decision_at.replace(minute=0,second=0,microsecond=0)+timedelta(hours=1)
-        last=target_end.replace(minute=0,second=0,microsecond=0)
-        if last<target_end:last+=timedelta(hours=1)
-        for variable in required_variables:
-            available={instant(p['valid_at']) for p in source['points']
-                if p['variable']==variable and p['statistic']=='mean' and p['value'] is not None}
-            at=first
-            while at<=last:
-                if at not in available:return None
-                at+=timedelta(hours=1)
+        if not has_hourly_mean_coverage(source['points'], required_variables,
+                decision_at=decision_at, target_end=target_end):
+            return None
         return source
 
 

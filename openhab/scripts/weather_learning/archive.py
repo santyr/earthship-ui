@@ -5,6 +5,27 @@ import json,os,pathlib,sqlite3,tempfile,stat
 from contextlib import contextmanager
 from .contracts import canonical,identity,instant,validate_snapshot
 
+def has_hourly_mean_coverage(points, required_variables, *, decision_at, target_end):
+    """Check every required hourly endpoint after the decision, through the target."""
+    first = decision_at.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    last = target_end.replace(minute=0, second=0, microsecond=0)
+    if last < target_end:
+        last += timedelta(hours=1)
+    for variable in required_variables:
+        available = {
+            instant(point['valid_at'])
+            for point in points
+            if point['variable'] == variable and point['statistic'] == 'mean'
+            and point['value'] is not None
+        }
+        at = first
+        while at <= last:
+            if at not in available:
+                return False
+            at += timedelta(hours=1)
+    return True
+
+
 class Archive:
     def __init__(self,root):
         self.root=pathlib.Path(root)
@@ -142,18 +163,6 @@ class Archive:
             value=self.read(name);points=value['points']
             variables=required_variables if required_variables is not None else {x['variable'] for x in points}
             if not variables:raise ValueError('nonempty required variable set required')
-            ok=True
-            for variable in variables:
-                available={instant(p['valid_at']) for p in points if p['variable']==variable and p['statistic']=='mean' and p['value'] is not None}
-                # Require each hourly target through the requested horizon, with no gap bridging.
-                first=(decision_at.replace(minute=0,second=0,microsecond=0)+timedelta(hours=1))
-                needed_end=target_end.replace(minute=0,second=0,microsecond=0)
-                if needed_end<target_end:needed_end+=timedelta(hours=1)
-                at=first
-                while at<=needed_end:
-                    if at not in available:ok=False;break
-                    at+=timedelta(hours=1)
-                if not available or target_end>max(available):ok=False
-                if not ok:break
-            if ok:return value
+            if has_hourly_mean_coverage(points, variables, decision_at=decision_at, target_end=target_end):
+                return value
         return None
