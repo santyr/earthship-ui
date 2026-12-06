@@ -39,7 +39,7 @@ MAX_CAPTURE_CACHE_ENTRIES=64
 MAX_CAPTURE_DEPENDENCIES=4096
 _capture_frame=ContextVar('household_report_capture_validation',default=None)
 SEGMENTED_CODEC_SHA256='86106647f7f826f70a19d5fcb7ff51979f4c8e99b913be61ad7acff821ff9215'
-CAPTURE_WEATHER_RUNTIME={
+INLINE_WEATHER_RUNTIME={
     'production_thermal_source.py':'556163c8de6e6dd7f5378cd2d972ca676c1417fccd1aa375a2b570a3f84e3d91',
     'household/production_weather_conditioning.py':'12d34105ad6d113bb082f1df12eb2dba6563c35d68ebe55abef39aca44c15a5a',
     'thermal_weather_source.py':'34de6ea1385f65d97139c8d134ddf6cc710d65fb36dd7403b8be4a8349ac0478',
@@ -50,8 +50,17 @@ CAPTURE_WEATHER_RUNTIME={
     'weather_learning/production_forecast.py':'8073e91b582e3c57467a7665c4376013cc31fa9cefdd27ff8b435aacbf9f7177',
     'weather_learning/production_scoring.py':'c6c7f56e3dd4112d22a5bc9bfe7dd611e1ca72328bf0a84e7c49e9e3350f8559',
     'weather_learning/contracts.py':'da661a56a4d0d3d012d643d007538c54ccb2ce0511ff5f6a29ec32392eb71543',
-    'weather_learning/provider.py':'7775f285fff7f86ff0d697ec048e9dcbd6349daf51bb4a02f9ff8c248554a40f',
+    'weather_learning/provider.py':'a324aad5fd8b8993981ec3dd2cde929528c7b73a9e111be3940c14896d9ac475',
     'weather_source_files.py':'e49f3785d3304df77cb8df8bee78a1372151de299d27d388b9cda473c7eac0af',
+}
+CAPTURE_WEATHER_RUNTIME={**INLINE_WEATHER_RUNTIME,
+    'production_thermal_source.py':'26748afedf12289e8d1a1ab404e788ac3eef2139b68836dddb4fd04d6b3b109f',
+    'household/production_weather_conditioning.py':'817bce6669cc75ed1e91a8c81dacfe0c0abe400539d4f71180f428c53c5bcbc6',
+    'thermal_weather_source.py':'841ddf9ba80d3fba3462b8257f70a4108584f4c1265bf4392b65047c1a5e841a',
+    'weather_learning/production_emissions.py':'75d0205e1664ace728bf6ee4e93b6f7bff565490f07b665db03dacd11f206c87',
+    'household/weather_blob_storage.py':'daecb692a9828b56d003070add1ffc5d2ddcc1ca43424baae2188ed060f2254c',
+    'household/state_fields.py':'ebd3773432496f79d5a8ac68c4b49a3aff4c36a627182d4a7eea20355c2b0f48',
+    'household_observation.py':'ae25be2471747d337031ed6f0ccd68118eb58253ac6b59f22ccf88e03baf11b7',
 }
 
 
@@ -180,15 +189,22 @@ def _capture_reads(guard):
         if not weather_roots_match():
             yield;return
         try:
-            supported_weather=(
-                sha256(_source_bytes(weather_path,maximum=262144)).hexdigest()==CAPTURE_WEATHER_RUNTIME['thermal_weather_source.py'] and
-                sha256(_source_bytes(production_path,maximum=262144)).hexdigest()==CAPTURE_WEATHER_RUNTIME['production_thermal_source.py'])
-        except (OSError,ValueError):supported_weather=False
-        if not supported_weather:
+            weather_digest=sha256(_source_bytes(weather_path,maximum=262144)).hexdigest()
+            production_digest=sha256(_source_bytes(production_path,maximum=262144)).hexdigest()
+            prior_inline={**INLINE_WEATHER_RUNTIME,
+                'weather_learning/provider.py':'7775f285fff7f86ff0d697ec048e9dcbd6349daf51bb4a02f9ff8c248554a40f'}
+            supported_weather_runtimes=tuple(manifest for manifest in
+                (CAPTURE_WEATHER_RUNTIME,INLINE_WEATHER_RUNTIME,prior_inline)
+                if manifest['thermal_weather_source.py']==weather_digest
+                and manifest['production_thermal_source.py']==production_digest)
+        except (OSError,ValueError):supported_weather_runtimes=()
+        if not supported_weather_runtimes:
             yield;return
+        production_functions=('verify','_points')
+        if CAPTURE_WEATHER_RUNTIME in supported_weather_runtimes:production_functions+=('_curve',)
         weather_functions=[]
         for module,selected,names in ((weather,weather_path,('verify_bindings','production_conditioning_runtime')),
-                (production_weather,production_path,('verify','_points'))):
+                (production_weather,production_path,production_functions)):
             for name in names:
                 function=getattr(module,name,None)
                 if type(function) is not FunctionType or function.__globals__ is not module.__dict__:
@@ -221,7 +237,9 @@ def _capture_reads(guard):
             context=value.get('weather_conditioning')
             if context is None:return []
             if (type(context) is not dict or context.get('schema')!='earthship-thermal-weather-context/v2' or
-                    context.get('runtime_manifest')!=CAPTURE_WEATHER_RUNTIME or 'originals' not in context):return None
+                    context.get('runtime_manifest') not in supported_weather_runtimes or 'originals' not in context or
+                    not isinstance(context.get('selection'),dict) or
+                    context['selection'].get('schema')!='earthship-thermal-weather-selection/v2'):return None
             return context['originals']
         def identity_of(selected):
             info=selected.lstat()
@@ -241,7 +259,9 @@ def _capture_reads(guard):
                 selected=Path(ref['path']);check();remember(selected);body=_owned_bytes(selected,ref['maximum']);remember(selected)
                 if sha256(body).hexdigest()!=ref['sha256']:raise ValueError('captured weather original changed')
             if context is not None:
-                for name,pin in CAPTURE_WEATHER_RUNTIME.items():
+                expected = next((m for m in supported_weather_runtimes if m == context['runtime_manifest']), None)
+                if expected is None:raise ValueError('captured weather runtime changed')
+                for name,pin in expected.items():
                     selected=path.parent/name;check();remember(selected);body=_source_bytes(selected,maximum=262144);remember(selected)
                     if sha256(body).hexdigest()!=pin:raise ValueError('captured weather runtime changed')
         def observe_dependencies(value,refs,check):

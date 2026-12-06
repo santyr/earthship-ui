@@ -8,6 +8,7 @@ from household.control_contracts import instant
 from household_observation import _private_file
 from component_household_receipt import validate,SUFFIX,MAX_BYTES
 from component_household_worker import EMISSION_SUFFIX,curated
+from component_household_capacity import FORECAST_READER_MAX_ENTRIES
 
 def read_emission(path):
  path=Path(path);raw=_private_file(path,32768)[0];emission=loads(raw)
@@ -33,21 +34,24 @@ def _emission_paths(store,guard):
  rows=[]
  with os.scandir(store) as entries:
   for i,entry in enumerate(entries):
-   if i>=10000:raise ValueError('bounded original component emission inventory required')
+   if i>=FORECAST_READER_MAX_ENTRIES:raise ValueError('bounded original component emission inventory required')
    if i%100==0:guard()
    if not entry.name.endswith(EMISSION_SUFFIX):continue
    if not entry.is_file(follow_symlinks=False):raise ValueError('regular original component emission required')
    rows.append((entry.stat(follow_symlinks=False).st_mtime_ns,Path(entry.path)))
  return [path for _,path in sorted(rows,reverse=True)]
 
-def confirmed_inventory(store,*,now,guard):
- result=[];seen=set()
+def iter_confirmed_inventory(store,*,now,guard):
+ """Validate one original at a time; callers need not retain every receipt."""
+ seen=set()
  for path in _emission_paths(store,guard)[:512]:
   guard();receipt_path,receipt,emission=read_emission(path);origin=instant(receipt['output']['issued_at'])
   if not now-timedelta(hours=36)<=origin<=instant(emission['published_at'])<=now:continue
   if receipt['receipt_sha256'] in seen:raise ValueError('one confirmed component household origin required')
-  seen.add(receipt['receipt_sha256']);result.append((origin,receipt_path,receipt))
- return result
+  seen.add(receipt['receipt_sha256']);yield origin,receipt_path,receipt
+
+def confirmed_inventory(store,*,now,guard):
+ return list(iter_confirmed_inventory(store,now=now,guard=guard))
 
 def read_confirmed_forecast(path,*,guard=lambda:None):
  path=Path(path)

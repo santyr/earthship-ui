@@ -57,9 +57,29 @@ def retained_parts(rows, cutoff):
 # exceptions can contain private command arguments, payloads or unbounded text.
 FAILURE_REASONS=frozenset(('external activation owner acknowledgment missing',
     'external cleanup acknowledgment missing','activation reservation expired',
-    'native activation child failed','activation child deadline exceeded','native_refresh_failed'))
+    'native activation child failed','activation child deadline exceeded','native_refresh_failed',
+    'another job is being admitted','insufficient shared RAM headroom','resource_admission_deferred',
+    'sustained host memory pressure','emergency host RAM reserve reached',
+    # Exact literal validation messages only: never include file names, command
+    # arguments, dynamically formatted exceptions, or traceback contents here.
+    'exact previous preparer timer enablement required',
+    'existing preparer enablement changed',
+    'installation source or family changed',
+    'installation original stage changed',
+    'installation base unit or timer changed',
+    'installed unit files changed',
+    'effective role CPU budget differs',
+    'effective native service definition differs',
+    'effective native timer definition differs',
+    'native family changed during effective verification',
+    'prepared geometry handoff window elapsed',
+    'prepared handoff geometry changed',
+    'active model changed while daily training was running',
+    'daily training coverage must advance',
+    'qualified handoff opportunity elapsed',
+    'next-issue model-bound geometry required before handoff'))
 FAILURE_TYPES=frozenset(('ValueError','RuntimeError','TimeoutError','CalledProcessError',
-    'OSError','FileNotFoundError','PermissionError','BlockingIOError','KeyboardInterrupt','Exception'))
+    'OSError','FileNotFoundError','PermissionError','BlockingIOError','KeyboardInterrupt','Exception','AdmissionDeferred'))
 
 
 def failure_details(error):
@@ -162,8 +182,11 @@ def main(argv=None):
                 result = run_daily(backend, now=datetime.now(timezone.utc),
                                    timezone_name=config['timezone'],cadence=config.get('training_cadence','daily'))
     except Exception as error:
-        status = 1
-        result = dict(status='daily_native_refresh_failed', **failure_details(error), automatic_actuation=False)
+        from household_job_budget import AdmissionDeferred
+        deferred=isinstance(error,AdmissionDeferred) and not args.activate
+        status = 75 if deferred else 1
+        result = (dict(status='daily_native_refresh_deferred',error='AdmissionDeferred',reason='resource_admission_deferred',automatic_actuation=False)
+                  if deferred else dict(status='daily_native_refresh_failed', **failure_details(error), automatic_actuation=False))
         if hasattr(error,'native_cleanup_failure'):result['cleanup_failure']=error.native_cleanup_failure
         if hasattr(error,'native_failure_domain'):result['failure_domain']=error.native_failure_domain
     if status and failure_path is not None:

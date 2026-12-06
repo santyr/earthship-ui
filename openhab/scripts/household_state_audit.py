@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Read-only retention inspection or isolated shadow rehearsal. No live writes."""
+import argparse,json,os
+from pathlib import Path
+from datetime import datetime,timezone
+from household.codec import canonical,loads,identity
+from household_observation import _private_file
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--plan',type=Path);p.add_argument('--energy',type=Path);p.add_argument('--component',type=Path)
+    p.add_argument('--producer-revision');p.add_argument('--current-selected',action='store_true');p.add_argument('--shadow-store',type=Path)
+    p.add_argument('--retention-store',type=Path)
+    p.add_argument('--retention-history-catalog',type=Path)
+    p.add_argument('--retention-history-max-segments',type=int)
+    p.add_argument('--retention-history-membership-pack',type=Path)
+    p.add_argument('--retention-history-membership-sha256')
+    p.add_argument('--shared-score-owner',type=Path)
+    p.add_argument('--shared-thermal-config',type=Path)
+    p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
+    p.add_argument('--analytics-row-id',type=int,action='append')
+    p.add_argument('--retention-report-dir',type=Path)
+    p.add_argument('--history-membership-catalog',type=Path)
+    p.add_argument('--history-membership-max-segments',type=int)
+    p.add_argument('--history-membership-pack',type=Path)
+    p.add_argument('--history-membership-sha256')
+    a=p.parse_args(argv);os.umask(0o077)
+    membership_options={'history_membership_catalog','history_membership_max_segments',
+                        'history_membership_pack','history_membership_sha256'}
+    if any(getattr(a,name) is not None for name in membership_options):
+        if a.history_membership_catalog is None or not a.history_membership_max_segments or a.history_membership_max_segments<1:
+            p.error('membership capacity inspection requires the catalog and its positive segment bound')
+        if (a.history_membership_pack is None)!=(a.history_membership_sha256 is None):
+            p.error('paired membership pack and manifest SHA-256 required')
+        if any(value for name,value in vars(a).items() if name not in membership_options):
+            p.error('membership capacity inspection is separate from other audit modes')
+        from time import monotonic
+        from household.state_history_catalog import history_membership_capacity
+        archive=None
+        if a.history_membership_pack is not None:
+            from household.state_history_membership_pack import HistoryMembershipPack
+            archive=HistoryMembershipPack(a.history_membership_pack,catalog=a.history_membership_catalog,
+                                          manifest_sha256=a.history_membership_sha256)
+        deadline=monotonic()+5
+
+        def guard():
+            if monotonic()>=deadline:
+                raise TimeoutError('history membership capacity inspection deadline')
+
+        report=history_membership_capacity(a.history_membership_catalog,
+            max_segments=a.history_membership_max_segments,guard=guard,membership_pack=archive)
+        report['evaluated_at']=datetime.now(timezone.utc).isoformat()
+        print(canonical(report).decode())
+        return 0
+    history_requested=a.retention_history_catalog is not None or a.retention_history_max_segments is not None
+    if history_requested and (a.retention_store is None or a.retention_history_catalog is None
+            or a.retention_history_max_segments is None or a.retention_history_max_segments<1):
+        p.error('paired history catalog and positive segment bound require a retention store')
+    if (a.retention_history_membership_pack is None)!=(a.retention_history_membership_sha256 is None):
+        p.error('paired history membership archive directory and digest required')
+    if a.retention_history_membership_pack is not None and not history_requested:
+        p.error('packed membership requires the exact retention history catalog')
+    if a.retention_store:
+        if any([a.producer_revision,a.current_selected,a.plan,a.energy,a.component,a.shadow_store]):p.error('retention inspection and shadow assembly are separate modes')
+        if bool(a.analytics_snapshot)!=bool(a.analytics_snapshot_sha256) or a.analytics_row_id is not None and a.analytics_snapshot is None:p.error('explicit snapshot and byte pin required for analytics roots')
+        if a.analytics_snapshot_sha256 is not None and (len(a.analytics_snapshot_sha256)!=64 or any(c not in '0123456789abcdef' for c in a.analytics_snapshot_sha256)):
+            p.error('analytics snapshot byte pin must be a lowercase SHA-256 digest')
+        from household.state_archive_catalog import capture,protected_plan
+        from household.state_archive_analytics import bind_analytics_consumers,protected_analytics_plan
+        catalog=capture(a.retention_store);binding=None
+        if a.analytics_snapshot is not None:
+            binding=bind_analytics_consumers(catalog,snapshot_path=a.analytics_snapshot,snapshot_sha256=a.analytics_snapshot_sha256,row_ids=a.analytics_row_id)
+        now=datetime.now(timezone.utc).isoformat()
+        score_proof=None;roots=None
+        if a.shared_score_owner is not None:
+            from household.shared_energy_retention import capture as capture_scores,revalidate as revalidate_scores
+            score_proof=capture_scores(a.shared_score_owner,catalog=catalog,now=now)
+            roots=score_proof['roots']
+        thermal_proof=None
+        if a.shared_thermal_config is not None:
+            from household.shared_thermal_retention import capture as capture_thermal,revalidate as revalidate_thermal
+            thermal_proof=capture_thermal(a.shared_thermal_config,catalog=catalog,now=now)
+            roots={} if roots is None else {k:list(v) for k,v in roots.items()}
+            for kind,values in thermal_proof['roots'].items():roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
+        membership_pack=None
+        if a.retention_history_membership_pack is not None:
+            from household.state_history_membership_pack import HistoryMembershipPack
+            membership_pack=HistoryMembershipPack(a.retention_history_membership_pack,
+                catalog=a.retention_history_catalog,manifest_sha256=a.retention_history_membership_sha256)
+        history_options=dict(history_catalog=a.retention_history_catalog,history_max_segments=a.retention_history_max_segments,
+                             history_membership_pack=membership_pack)
+        plan=protected_plan(catalog,now=now,consumer_roots=roots,**history_options) if binding is None else protected_analytics_plan(catalog,binding,now=now,consumer_roots=roots,**history_options)
+        history_proof=plan.get('history_retention')
+        if score_proof is not None:
+            revalidate_scores(score_proof,catalog=catalog)
+            plan['shared_score_consumer_proof_id']=score_proof['proof_id']
+            plan.pop('plan_id');plan['plan_id']=identity(plan)
+        if thermal_proof is not None:
+            revalidate_thermal(thermal_proof,catalog=catalog)
+            plan['shared_thermal_consumer_proof_id']=thermal_proof['proof_id']
+            plan.pop('plan_id');plan['plan_id']=identity(plan)
+        if a.retention_report_dir:
+            report=a.retention_report_dir.absolute();store=a.retention_store.absolute();live=Path.home()/'.local/state/household-intel'
+            if (report.resolve()!=report or report==store or store in report.parents or report in store.parents
+                    or report==live or live in report.parents):raise ValueError('isolated new audit report namespace required')
+            if a.shared_score_owner is not None:
+                owner=a.shared_score_owner.absolute()
+                if report==owner or owner in report.parents or report in owner.parents:raise ValueError('audit reports must be isolated from the scorer owner')
+            if thermal_proof is not None:
+                owner=Path(thermal_proof['owner_store'])
+                protected=[owner,Path(thermal_proof['config_path']).parent,Path(thermal_proof['shared_lock']).parent]
+                protected.extend(Path(name).parent for name in thermal_proof['external_query_files'])
+                if any(report==path or path in report.parents or report in path.parents for path in protected):
+                    raise ValueError('audit report must be isolated from thermal evidence')
+            if history_proof is not None:
+                protected=[Path(history_proof['history_catalog']),*map(Path,history_proof['ledger_directories'])]
+                if membership_pack is not None:
+                    protected.append(membership_pack.directory)
+                if any(report==path or path in report.parents or report in path.parents for path in protected):
+                    raise ValueError('audit report must be isolated from retained history')
+                from household.state_history_retention import capture_history_retention
+                if capture_history_retention(a.retention_history_catalog,watermarks=set(history_proof['checkpoints']),
+                        max_segments=a.retention_history_max_segments,guard=lambda:None,membership_pack=membership_pack)!=history_proof:
+                    raise ValueError('history custody changed before report publication')
+            report.mkdir(mode=0o700)
+            if history_proof is not None:
+                with (report/'HISTORY_RETENTION.json').open('xb') as stream:stream.write(canonical(history_proof))
+            for name,value in [('CATALOG.json',catalog),('PLAN.json',plan),*([('ANALYTICS_BINDING.json',binding)] if binding is not None else []),*([('SHARED_SCORE_ROOTS.json',score_proof)] if score_proof is not None else []),*([('SHARED_THERMAL_ROOTS.json',thermal_proof)] if thermal_proof is not None else [])]:
+                with (report/name).open('xb') as stream:stream.write(canonical(value))
+        print(json.dumps(dict(schema='earthship-state-retention-audit/v3' if thermal_proof is not None else 'earthship-state-retention-audit/v1' if score_proof is None else 'earthship-state-retention-audit/v2',assessed_at=now,catalog_id=catalog['catalog_id'],objects=len(catalog['objects']),bytes=catalog['total_bytes'],
+            plan_id=plan['plan_id'],analytics_binding_id=None if binding is None else binding['binding_id'],analytics_snapshot_at=None if binding is None else binding['snapshot_at'],
+            analytics_rows=0 if binding is None else len(binding['selected_rows']),analytics_snapshot_claims_complete=False if binding is None else binding['snapshot_claims_complete'],
+            **({} if score_proof is None else dict(shared_score_proof_id=score_proof['proof_id'],shared_score_indexed_origins=score_proof['indexed_origins'],shared_score_retained_revisions=score_proof['retained_score_revisions'],global_consumer_inventory_qualified=False)),
+            **({} if thermal_proof is None else dict(shared_thermal_proof_id=thermal_proof['proof_id'],shared_thermal_indexed_origins=thermal_proof['indexed_origins'],shared_thermal_retained_revisions=thermal_proof['retained_score_revisions'],shared_thermal_query_files=len(thermal_proof['external_query_files']),global_thermal_consumer_inventory_qualified=False)),
+            **({} if history_proof is None else dict(history_retention_proof_id=history_proof['proof_id'],history_retained_checkpoints=len(history_proof['checkpoints']))),
+            collection_candidates=len(plan['collection_candidates']),execution_authorized=False,live_database_inventory_qualified=False,production_changed=False,automatic_actuation=False)))
+        return 0
+    if any([a.analytics_snapshot,a.analytics_snapshot_sha256,a.analytics_row_id,a.retention_report_dir,a.shared_score_owner,a.shared_thermal_config]):p.error('retention options require an explicit retention store')
+    if not a.producer_revision or not a.shadow_store:p.error('shadow rehearsal requires producer revision and isolated shadow store')
+    from household.state_cycle import assemble_cycle_state
+    from household.state_publication import publish_household_state,read_current
+    target=a.shadow_store.absolute()
+    # Shadow rehearsal cannot overwrite the operational household-intel namespace.
+    live=Path.home()/'.local/state/household-intel'
+    if target==live or live in target.parents:raise ValueError('isolated shadow namespace required')
+    originals=[]
+    def read(path,limit):
+        original=_private_file(path,limit);originals.append((path,original));return loads(original[0])
+    def guard():
+        for path,original in originals:
+            if _private_file(path,len(original[0])+1)!=original:raise ValueError('retained audit source changed')
+    if a.current_selected:
+        if a.plan or a.energy:raise ValueError('one source selection mode required')
+        from household_native_training import effective_selection
+        from component_household_files import read_current_originals,unchanged_current
+        before=effective_selection();current=read_current_originals(before['stage'],live/'observation.json',guard=guard)
+        if current is None:raise ValueError('current completed cycle unavailable')
+        plan=current['plan'];energy=current['energy']
+        originals.extend([(current['originals'][0],current['originals'][1]),(current['originals'][2],current['originals'][3])])
+        def selected_guard():
+            guard();unchanged_current(current)
+            if effective_selection()!=before:raise ValueError('selected owner changed')
+    else:
+        if not a.plan or not a.energy:raise ValueError('explicit immutable plan and energy originals required')
+        plan=read(a.plan,2097152);energy=read(a.energy,262144);selected_guard=guard
+    component=None if a.component is None else read(a.component,2097152)
+    previous=read_current(target)
+    state=assemble_cycle_state(record=plan,energy=energy,component=component,previous_state=previous,producer_revision=a.producer_revision,now=datetime.now(timezone.utc).isoformat())
+    publish_household_state(state,store=target,expected_current_id=None if previous is None else previous['state_id'],guard=selected_guard)
+    print(json.dumps({'status':'shadow_assembled','state_id':state['state_id'],'bundle_id':state['forecast']['bundle_id'],
+      'origin':state['forecast']['origin'],'product_count':len(state['forecast']['products']),
+      'custody_checked':True,'numerical_replay_performed':False,'production_changed':False,'automatic_actuation':False}))
+    return 0
+if __name__=='__main__':raise SystemExit(main())

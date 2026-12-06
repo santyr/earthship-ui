@@ -9,15 +9,14 @@ from household.control_contracts import instant
 from household.evidence import utc
 from household.planning import _runtime_manifest
 from household.model_snapshot import restore_snapshot
-from household.power_flows import project_power_flows
 from household.energy_persistence import _reading
 from household.energy_configuration import project_energy_configuration
 from household_outcomes import original_plan_runtime,outcome_runtime_manifest
 from household_snapshot import _read
-from household_pv_model import project_pv,simulate_storage
+from household_pv_model import simulate_storage
 
 MAX_BYTES=262144
-REQUIRED={'openhab/scripts/'+name for name in ('household_energy_forecast.py','household_pv_model.py','household_solar_horizon.py','household_outcomes.py')}
+REQUIRED={'openhab/scripts/'+name for name in ('household_energy_forecast.py','household_pv_model.py','household_solar_horizon.py','household_outcomes.py','household/forecast_compute.py','household/forecast_graph.py')}
 FIELDS={'schema','inputs','runtime_manifest','output','receipt_sha256'}
 INPUT_FIELDS={'plan_receipt_sha256','plan_document_sha256','system_source','topology_source','horizon_source','assessed_at'}
 
@@ -34,6 +33,9 @@ def _storage(snapshot,pv,flows,topology_source,now):
     out=dict(status='unavailable',reason=None,trajectory=[],origin=pv['origin'],assessed_at=now.isoformat(),
         confidence='conditional_uncalibrated',household_load_rule='hold_original_current_AC_load_constant',
         physical_calibration_qualified=False,action_effects_qualified=False,balance_closed=False,automatic_actuation=False)
+    if 'charger_phase' in doc['domains']['energy']:
+        from household.power_snapshot import charge_regime_context
+        out['charge_context']=charge_regime_context(doc['domains']['energy'],as_of=at,now=now)
     if pv['status']!='projected_provisional_array_potential':reason='array_potential_unavailable'
     elif flows['household_load_w'] is None:reason='household_AC_load_unavailable'
     soc=doc['domains']['energy']['battery_soc'];load=doc['domains']['energy']['estimated_load_w']
@@ -58,7 +60,7 @@ def _storage(snapshot,pv,flows,topology_source,now):
     return out
 
 
-def seal_energy_forecast(*,plan_receipt,system_source,topology_source,now,runtime_manifest,horizon_source=None):
+def seal_energy_forecast(*,plan_receipt,system_source,topology_source,now,runtime_manifest,horizon_source=None,guard=lambda:None):
     plan=loads(canonical(plan_receipt));runtime=_runtime_manifest(runtime_manifest);now=utc(now)
     if (plan.get('schema') not in ('earthship-household-model-plan-receipt/v4','earthship-household-model-plan-receipt/v5','earthship-household-model-plan-receipt/v6','earthship-household-model-plan-receipt/v7') or
         identity({k:v for k,v in plan.items() if k!='receipt_sha256'})!=plan.get('receipt_sha256') or not REQUIRED<=set(runtime)):
@@ -69,10 +71,15 @@ def seal_energy_forecast(*,plan_receipt,system_source,topology_source,now,runtim
     system_source=None if system_source is None else loads(canonical(system_source))
     topology_source=None if topology_source is None else loads(canonical(topology_source))
     horizon_source=None if horizon_source is None else loads(canonical(horizon_source))
-    pv=project_pv(weather=snapshot.weather,system_source=system_source,horizon_source=horizon_source,now=now)
-    flows=project_power_flows(snapshot=snapshot,topology_source=topology_source,now=now,metric_source=plan['inputs'].get('energy_persistence_source'))
-    output=dict(schema='earthship-household-energy-forecast/v1',array_pv=pv,current_flows=flows,
-        nominal_storage=_storage(snapshot,pv,flows,topology_source,now),automatic_actuation=False,physical_calibration_qualified=False)
+    from household.forecast_compute import evaluate_cycle_baseline
+    products=evaluate_cycle_baseline(snapshot=snapshot,system_source=system_source,
+        horizon_source=horizon_source,topology_source=topology_source,
+        metric_source=plan['inputs'].get('energy_persistence_source'),now=now,cache={},guard=guard)
+    if any(row['status']!='available' for row in products.values()):
+        raise ValueError('native energy numerical graph unavailable')
+    output=dict(schema='earthship-household-energy-forecast/v1',array_pv=products['array_pv']['value'],
+        current_flows=products['power_flows']['value'],nominal_storage=products['nominal_storage']['value'],
+        automatic_actuation=False,physical_calibration_qualified=False)
     value=dict(schema='earthship-household-energy-forecast-receipt/v1',inputs=dict(plan_receipt_sha256=plan['receipt_sha256'],
         plan_document_sha256=sha256(canonical(plan)).hexdigest(),system_source=system_source,topology_source=topology_source,horizon_source=horizon_source,
         assessed_at=now.isoformat()),runtime_manifest=runtime,output=output)

@@ -69,13 +69,25 @@ def _inventory(store,*,now,guard):
             if not entry.name.endswith(FORECAST_SUFFIX):continue
             if not entry.is_file(follow_symlinks=False):raise ValueError('regular original forecast required')
             entries.append((entry.stat(follow_symlinks=False).st_mtime_ns,Path(entry.path)))
+    def descriptor(value):
+        return dict(schema=value.get('schema'),sample_key=sample_key(value),document_sha256=identity(value))
     values=[]
     for _,path in sorted(entries,reverse=True)[:512]:
         guard();value=_forecast(path);issue=instant(value['output']['issued_at'])
-        if now-timedelta(hours=36)<=issue<=now:values.append((issue,path,value))
-    from component_household_confirmation import confirmed_inventory
-    values.extend(confirmed_inventory(store,now=now,guard=guard))
+        if now-timedelta(hours=36)<=issue<=now:values.append((issue,path,descriptor(value)))
+        del value
+    from component_household_confirmation import iter_confirmed_inventory
+    for issue,path,value in iter_confirmed_inventory(store,now=now,guard=guard):
+        values.append((issue,path,descriptor(value)))
+        del value
     return sorted(values,key=lambda r:(r[0],r[2].get('schema')=='earthship-household-calibrated-energy-receipt/v2',str(r[1])))
+
+
+def _inventory_forecast(entry):
+    value=_forecast(entry[1])
+    if identity(value)!=entry[2]['document_sha256']:
+        raise ValueError('inventoried original calibrated forecast changed')
+    return value
 
 
 def _read_score(store,ref):
@@ -95,9 +107,13 @@ def _read_sample(store,ref):
     return value
 
 
-def run(*,state,view,clock=lambda:datetime.now(timezone.utc)):
+def run(*,state,view,multiday_candidates=False,shared_state_store=None,clock=lambda:datetime.now(timezone.utc)):
+    if shared_state_store is not None:
+        return _run_shared(state=state,view=view,shared_store=shared_state_store,multiday_candidates=multiday_candidates,clock=clock)
     from household_cycle_pressure import PublicationHeadroom
     from household_forecast_score import read_score_dispatch
+    if type(multiday_candidates) is not bool:raise ValueError('explicit candidate outcome mode required')
+    source_reads=0
     state=directory(state);store=directory(state/'outcomes');deadline=time.monotonic()+75;pressure=PublicationHeadroom()
     def guard():
         pressure.check()
@@ -107,18 +123,20 @@ def run(*,state,view,clock=lambda:datetime.now(timezone.utc)):
         stages=[Path(selection['stage']),*[Path(r['stage']) for r in dispatch['historical']]]
         inventory=_inventory(state/'forecasts',now=now,guard=guard)
         if not inventory:return dict(status='awaiting_calibrated_forecast',automatic_actuation=False)
-        roots=producer_roots();latest=inventory[-1];energy,plan,profile,_=resolve_originals(latest[2],stages=stages)
-        origin=model_operation(producer_root=select_source_root(latest[2],roots),mode='origin',inputs=dict(forecast=latest[2],energy=energy,plan=plan,profiled=profile),state=store,deadline=deadline,guard=guard);guard()
+        roots=producer_roots();latest=inventory[-1];latest_forecast=_inventory_forecast(latest)
+        energy,plan,profile,_=resolve_originals(latest_forecast,stages=stages)
+        origin=model_operation(producer_root=select_source_root(latest_forecast,roots),mode='origin',inputs=dict(forecast=latest_forecast,energy=energy,plan=plan,profiled=profile),state=store,deadline=deadline,guard=guard);guard()
         index_path=store/'index.json'
         try:index=loads(_private_file(index_path,1048576)[0])
         except FileNotFoundError:index=dict(schema='earthship-calibrated-outcome-index/v1',origins={})
         if set(index)!={'schema','origins'} or index['schema']!='earthship-calibrated-outcome-index/v1' or not isinstance(index['origins'],dict) or len(index['origins'])>512:raise ValueError('bounded owned calibrated origin index required')
         refs={k:r for k,r in index['origins'].items() if now-timedelta(days=7)<=instant(r['issued_at'])<=now}
         seen={(instant(r['issued_at']).replace(minute=0,second=0,microsecond=0),r['calibration_model_sha256'],r.get('calibration_policy_sha256'),r.get('procedure_sha256')) for r in refs.values()}
-        for issue,path,forecast in inventory:
-            key=sample_key(forecast);calibration=key[1]
+        for issue,path,descriptor in inventory:
+            key=descriptor['sample_key'];calibration=key[1]
             if key in seen:continue
-            guard();energy,plan,profile,context=resolve_originals(forecast,stages=stages);metadata=_predictions(forecast,plan,profile);pin=identity(forecast)
+            guard();forecast=_inventory_forecast((issue,path,descriptor))
+            energy,plan,profile,context=resolve_originals(forecast,stages=stages);metadata=_predictions(forecast,plan,profile);pin=identity(forecast)
             refs[pin]=dict(forecast_path=str(path),stage=str(Path(context['energy_path']).parents[1]),issued_at=issue.isoformat(),cohort_id=metadata['cohort_id'],
                 calibration_model_sha256=calibration,calibration_policy_sha256=key[2],procedure_sha256=key[3],score_file_sha256=None,sample_sha256=None,retry_after=(issue+timedelta(hours=1,minutes=5)).isoformat())
             seen.add(key)
@@ -144,15 +162,16 @@ def run(*,state,view,clock=lambda:datetime.now(timezone.utc)):
                 need_hour=key not in hours and p['load_mean_ac_w'] is not None;need_endpoint=key not in endpoints and p['soc_predictions'] is not None
                 if not (need_hour or need_endpoint):continue
                 if need_hour:
+                    source_reads+=1
                     try:hours[key]=capture_hour(connect=connect,start=target-timedelta(hours=1),end=target,clock=clock,remaining=remaining)
                     except Exception as error:deferred.append(type(error).__name__)
                 if need_endpoint:
+                    source_reads+=1
                     try:endpoints[key]=fetch_endpoint(lambda:connect(remaining=remaining),target_at=target,remaining=remaining,clock=clock)
                     except Exception as error:deferred.append(type(error).__name__)
                 break
             guard();score=model_operation(producer_root=select_source_root(forecast,roots),mode='score',inputs=dict(forecast=forecast,energy=energy,plan=plan,profiled=profile,hour_sources=hours,endpoint_sources=endpoints,assessed_at=clock()),state=store,deadline=deadline,guard=guard);guard()
-            raw=canonical(score);compressed=gzip.compress(raw,compresslevel=3,mtime=0);file_pin=sha256(compressed).hexdigest();_immutable(store/(file_pin+SCORE_SUFFIX),compressed)
-            sample=summarize_score(score,verified_at=clock(),score_file_sha256=file_pin);sample_raw=canonical(sample);sample_pin=sha256(sample_raw).hexdigest();_immutable(store/(sample_pin+SAMPLE_SUFFIX),sample_raw)
+            file_pin,sample_pin=_retain_score_pair(state=state,store=store,score=score,clock=clock,guard=guard)
             pending=[]
             for h in HORIZONS:
                 key=str(h);p=metadata['by_horizon'][key];target=instant(ref['issued_at'])+timedelta(hours=h,minutes=5)
@@ -167,14 +186,104 @@ def run(*,state,view,clock=lambda:datetime.now(timezone.utc)):
         try:old=loads(_private_file(view,32768)[0])
         except FileNotFoundError:old=None
         if old is not None and old.get('schema') not in ('earthship-household-calibrated-energy-performance/v1','earthship-household-calibrated-energy-performance/v2','earthship-household-calibrated-energy-performance/v3'):raise ValueError('calibrated report belongs to another producer')
-        guard();save(index_path,dict(schema=index['schema'],origins=refs));save(view,report)
-        return dict(status='calibrated_outcomes_published',sampled_origins=len(refs),scored_origin=scored,deferred_source_reasons=deferred,cohort_id=origin['cohort_id'],by_horizon=report['by_horizon'],automatic_actuation=False)
+        _publish_reporting(state=state,index_path=index_path,index=dict(schema=index['schema'],origins=refs),view=view,report=report,guard=guard)
+        result=dict(status='calibrated_outcomes_published',sampled_origins=len(refs),scored_origin=scored,deferred_source_reasons=deferred,cohort_id=origin['cohort_id'],by_horizon=report['by_horizon'],automatic_actuation=False)
+        if multiday_candidates:result['multiday_candidates']=_candidate_work(state=state,clock=clock,guard=guard,deadline=deadline,source_reads=source_reads)
+        return result
+
+
+
+
+def _retain_score_pair(*,state,store,score,clock,guard):
+    """Admit immutable originals; keep verification after physical score retention."""
+    from component_household_worker import capacity
+    raw=canonical(score)
+    if len(raw)>MAX_BYTES:raise ValueError('bounded retained calibrated score required')
+    score=loads(raw);compressed=gzip.compress(raw,compresslevel=3,mtime=0);file_pin=sha256(compressed).hexdigest()
+    guard();capacity(state,len(compressed)+32768+16384,guard=guard);guard()
+    path=store/(file_pin+SCORE_SUFFIX);_immutable(path,compressed)
+    if _private_file(path,MAX_BYTES+65536)[0]!=compressed:raise ValueError('retained score readback differs')
+    sample=summarize_score(score,verified_at=clock(),score_file_sha256=file_pin);sample_raw=canonical(sample);sample_pin=sha256(sample_raw).hexdigest()
+    if len(sample_raw)>32768:raise ValueError('bounded retained calibrated sample required')
+    guard();capacity(state,len(sample_raw)+16384,guard=guard);guard()
+    path=store/(sample_pin+SAMPLE_SUFFIX);_immutable(path,sample_raw)
+    if _private_file(path,32768)[0]!=sample_raw:raise ValueError('retained sample readback differs')
+    return file_pin,sample_pin
+
+
+def _publish_reporting(*,state,index_path,index,view,report,guard):
+    """Admit existing mutable checkpoints without extending their original clocks."""
+    from component_household_worker import capacity
+    index_raw=canonical(index);report_raw=canonical(report)
+    if len(index_raw)>1048576 or len(report_raw)>32768:raise ValueError('bounded calibrated reporting checkpoints required')
+    # Detach before callbacks: changing caller metadata cannot change admitted bytes.
+    index=loads(index_raw);report=loads(report_raw)
+    guard();capacity(state,2*(len(index_raw)+len(report_raw))+16384,guard=guard);guard()
+    save(index_path,index);save(view,report)
+    if _private_file(index_path,1048576)[0]!=index_raw or _private_file(view,32768)[0]!=report_raw:raise ValueError('calibrated reporting readback differs')
+
+
+def _candidate_work(*,state,clock,guard,deadline,source_reads):
+    if source_reads:return {'status':'deferred_existing_source_window','source_queries':0,'automatic_actuation':False}
+    elif deadline-time.monotonic()<25:return {'status':'deferred_existing_deadline','source_queries':0,'automatic_actuation':False}
+    else:
+        try:
+            import sys
+            from household.multiday_schedule import run as schedule_candidates
+            from household_capture import _connection
+            from household_battery_source import fetch_endpoint
+            from household_ac_load_window import capture_hour
+            from household.energy_configuration_capture import collect_configuration
+            from component_household_worker import capacity
+            def candidate_remaining():
+                guard();left=min(12.,deadline-time.monotonic()-10.)
+                if left<1:raise TimeoutError('candidate source opportunity elapsed')
+                return left
+            scratch=directory(Path.home()/'.cache/earthship-multiday-outcomes')
+            connect=_connection(str(Path.home()/'.config/hex/energy-power-reader.jdbc'),'energy_power_reader')
+            return schedule_candidates(owner_store=state,scratch=scratch,interpreter=sys.executable,clock_now=clock,guard=guard,remaining=candidate_remaining,
+                reserve=lambda size:capacity(state,size,guard=guard),connect=connect,capture_hour=capture_hour,fetch_endpoint=fetch_endpoint,collect_configuration=collect_configuration)
+        except Exception as error:return {'status':'deferred_candidate_outcome','reason':type(error).__name__,'automatic_actuation':False}
+
+def _run_shared(*,state,view,shared_store,multiday_candidates,clock):
+    from household.shared_energy_schedule import run as shared_schedule
+    from household_cycle_pressure import PublicationHeadroom
+    from component_household_worker import capacity
+    from household_capture import _connection
+    from household_battery_source import fetch_endpoint
+    from household_ac_load_window import capture_hour
+    if type(multiday_candidates) is not bool:raise ValueError('explicit candidate outcome mode required')
+    deadline=time.monotonic()+75;pressure=PublicationHeadroom()
+    def guard():
+        pressure.check()
+        if time.monotonic()>deadline:raise TimeoutError('shared outcome deadline elapsed')
+    def remaining():
+        guard();left=min(12.,deadline-time.monotonic()-10.)
+        if left<1:raise TimeoutError('shared outcome source opportunity elapsed')
+        return left
+    connect=None
+    def connection(**kwargs):
+        nonlocal connect
+        if connect is None:connect=_connection(str(Path.home()/'.config/hex/energy-power-reader.jdbc'),'energy_power_reader')
+        return connect(**kwargs)
+    result=shared_schedule(owner_store=state,view=view,shared_store=shared_store,clock_now=clock,guard=guard,
+        reserve=lambda size:capacity(state,size,guard=guard,write_buckets=('outcomes',)),
+        hour_reader=lambda **kw:capture_hour(connect=connection,clock=clock,remaining=remaining,**kw),
+        endpoint_reader=lambda **kw:fetch_endpoint(lambda:connection(remaining=remaining),remaining=remaining,clock=clock,**kw))
+    if multiday_candidates:result['multiday_candidates']=_candidate_work(state=state,clock=clock,guard=guard,deadline=deadline,source_reads=result['source_queries'])
+    return result
 
 
 def main(argv=None):
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy');p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-performance.json');a=p.parse_args(argv);os.umask(0o077)
+    from household.packed_archive_rollover import add_publication_selection_arguments, selected_packed_read
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy');p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-performance.json');p.add_argument('--multiday-candidates',action='store_true');p.add_argument('--shared-state-store',type=Path)
+    add_publication_selection_arguments(p)
+    a=p.parse_args(argv);os.umask(0o077)
     try:
-        result=run(state=a.state,view=a.view);save(a.state/'last-score-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()));print(json.dumps(result),flush=True);return 0
+        with selected_packed_read(a.shared_state_store,a.shared_archive_journal,intent_sha256=a.shared_archive_intent_sha256):
+            result=run(state=a.state,view=a.view,multiday_candidates=a.multiday_candidates,shared_state_store=a.shared_state_store)
+        save(a.state/'last-score-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()))
+        print(json.dumps(result),flush=True);return 0
     except Exception as error:
         directory(a.state);save(a.state/'last-score-error.json',dict(at=datetime.now(timezone.utc).isoformat(),reason=type(error).__name__,traceback=traceback.format_exc()[-8192:]));print(json.dumps(dict(status='calibrated_outcomes_unavailable',reason=type(error).__name__,automatic_actuation=False)),flush=True);return 1
 

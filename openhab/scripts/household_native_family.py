@@ -4,7 +4,7 @@ from hashlib import sha256
 import json,os,stat
 
 
-def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=None):
+def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=None,shared_state_store=None,common_capture=None):
     import household_cycle_deploy as deploy
     from household_native_geometry_prepare import _library_paths
     from astro_geometry_worker import runtime_identity
@@ -26,20 +26,34 @@ def prepare(stage,libraries,output,*,guard,deployment_sha256=None,interpreter=No
     if serving:
         from household_forecast_score import read_score_dispatch
         read_score_dispatch(stage,deployment_sha256=deployment_sha256,guard=guard)
-    files=_render(stage,config,libraries,deployment_sha256=deployment_sha256 if serving else None,interpreter=interpreter)
+    files=_render(stage,config,libraries,deployment_sha256=deployment_sha256 if serving else None,interpreter=interpreter,shared_state_store=shared_state_store,common_capture=common_capture,
+        candidate_sources=record['source_manifest'])
     guard()
     if deploy._bytes(libraries,private=True)!=original or _stage_record(stage,deployment_sha256)!=record:
         raise ValueError('native family original configuration changed')
     if output.exists() or output.is_symlink():raise ValueError('distinct private native family output required')
     deploy._directory(output.parent);output.mkdir(mode=0o700)
     for name,raw in files.items():deploy._write(output/name,raw)
-    family=_metadata(stage,libraries,original,actual,record,files,interpreter=interpreter)
+    family=_metadata(stage,libraries,original,actual,record,files,interpreter=interpreter,shared_state_store=shared_state_store,common_capture=common_capture)
     deploy._write(output/'family.json',deploy._encode(family));guard()
     if (_interpreter_reference(interpreter)!=interpreter or deploy._bytes(libraries,private=True)!=original or _stage_record(stage,deployment_sha256)!=record or
         any(deploy._bytes(output/name,private=True)!=raw for name,raw in files.items())):
         raise ValueError('native family draft readback differs')
     return dict(status='native_family_staged',artifact_sha256=family['artifact_sha256'],runtime_sha256=family['runtime_sha256'],
         live_units_changed=False,automatic_actuation=False)
+
+
+def _verify_weather_sources(weather_path, candidate_sources):
+    """Check the selected weather reader against the *candidate* stage before drafting units."""
+    import household_cycle_deploy as deploy
+    raw = deploy._bytes(weather_path, private=True, maximum=65536)
+    weather = json.loads(raw)
+    manifest = weather.get('runtime_manifest') if isinstance(weather, dict) else None
+    if not isinstance(manifest, dict) or not manifest:
+        raise ValueError('selected weather runtime manifest required')
+    for name, digest in manifest.items():
+        if name not in candidate_sources or candidate_sources[name] != digest:
+            raise ValueError('selected weather source differs from candidate stage: ' + name)
 
 
 def _extended_score_window(stage):
@@ -130,10 +144,84 @@ def _model_interpreter(settings,interpreter,*,serving):
         raise ValueError('retained interpreter differs from admitted model')
 
 
-def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None):
+def _shared_score_store(stage,value,pin):
+    if value is None:return None
+    import household_cycle_deploy as deploy
+    if pin is None:raise ValueError('owned serving deployment required for shared scoring')
+    path=deploy._path(value);scripts=stage/'sources/openhab/scripts'
+    raw=b'\n'+deploy._bytes(scripts/'household_forecast_score.py')
+    if b'\nSHARED_THERMAL_SCORE = True\n' not in raw:
+        raise ValueError('staged shared thermal scoring capability required')
+    for name in ('shared_thermal_origin','shared_thermal_outcomes','shared_thermal_schedule','shared_thermal_performance','shared_thermal_retention'):
+        deploy._bytes(scripts/'household'/(name+'.py'))
+    return str(path)
+
+
+def _common_capture_reference(stage,value,pin):
+    if value is None:return None
+    import household_cycle_deploy as deploy
+    from household_native_common_capture import read_config
+    if pin is None or not isinstance(value,dict) or set(value)!={'path','sha256'}:
+        raise ValueError('pinned serving common capture selection required')
+    scripts=stage/'sources/openhab/scripts'
+    if b"'--shared-common-capture-config'" not in deploy._bytes(scripts/'household_cycle.py'):
+        raise ValueError('staged common capture entry required')
+    deploy._bytes(scripts/'household_native_common_capture.py')
+    settings,_=read_config(value['path'],value['sha256'])
+    if 'history_catalog' in settings:
+        worker=deploy._bytes(scripts/'component_household_worker.py')
+        if not all(flag in worker for flag in (b'--shared-history-catalog',b'--shared-history-max-segments')):
+            raise ValueError('staged common history catalog writer required')
+        deploy._bytes(scripts/'household/state_history_catalog.py')
+        if 'calibrated_receipt_selection' in settings:
+            if not all(flag in worker for flag in (b'--multiday-receipt-selection',b'--multiday-receipt-selection-sha256')):
+                raise ValueError('staged calibrated receipt retry reader required')
+            deploy._bytes(scripts/'household/calibrated_receipt_selection.py')
+    return dict(path=str(deploy._path(value['path'])),sha256=value['sha256'])
+
+
+def selected_common_capture(stage,*,deployment_sha256,guard):
+    import household_cycle_deploy as deploy
+    stage=deploy._path(stage);root=stage.parent/'family'
+    if not (root/'family.json').exists():return None
+    family=verify(root,guard=guard)
+    if family['stage']!=str(stage) or family['deployment_sha256']!=deployment_sha256:
+        raise ValueError('selected common capture family stage differs')
+    return family.get('common_capture')
+
+
+def selected_shared_state_store(stage,*,deployment_sha256,guard):
+    """Carry the verified owner's explicit scoring selection into retraining."""
+    import household_cycle_deploy as deploy
+    stage=deploy._path(stage);root=stage.parent/'family'
+    if not (root/'family.json').exists():return None
+    family=verify(root,guard=guard)
+    if family['stage']!=str(stage) or family['deployment_sha256']!=deployment_sha256:
+        raise ValueError('selected shared scoring family stage differs')
+    return family.get('shared_state_store')
+
+
+def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,shared_state_store=None,common_capture=None,candidate_sources=None):
     import household_cycle_deploy as deploy
     interpreter=_interpreter_reference(interpreter)
     scripts=stage/'sources/openhab/scripts'
+    shared_state_store=_shared_score_store(stage,shared_state_store,deployment_sha256)
+    common_capture=_common_capture_reference(stage,common_capture,deployment_sha256)
+    packed_arguments=''
+    if common_capture is not None:
+        from household_native_common_capture import read_config
+        capture_settings,_=read_config(common_capture['path'],common_capture['sha256'])
+        if candidate_sources is not None:
+            _verify_weather_sources(capture_settings['weather_config'], candidate_sources)
+        if shared_state_store!=capture_settings['shared_state_store']:raise ValueError('same shared capture and scoring store required')
+        packed=capture_settings.get('packed_archive')
+        if packed is not None:
+            if (b'--shared-archive-journal' not in deploy._bytes(scripts/'household/packed_archive_rollover.py') or
+                    b'selected_packed_read' not in deploy._bytes(scripts/'household_forecast_score.py')):
+                raise ValueError('staged packed scoring reader required')
+            if b'from .weather_originals import read_weather_blob' not in deploy._bytes(scripts/'household/forecast_originals.py'):
+                raise ValueError('staged retained forecast reader must select packed custody')
+            packed_arguments=' --shared-archive-journal '+packed['journal']+' --shared-archive-intent-sha256 '+packed['intent_sha256']
     pin='' if deployment_sha256 is None else ' --deployment-sha256 '+deployment_sha256
     environment='Environment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n'
     caps='\n'.join(key+'='+value for key,value in deploy.LIMITS.items())+'\n'
@@ -146,7 +234,7 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None):
         'OnCalendar=*-*-* *:03/5:05 UTC\nAccuracySec=1s\nRandomizedDelaySec=0\nPersistent=false\n'
         'Unit=thermal-native-geometry-prepare.service\n\n[Install]\nWantedBy=timers.target\n')
     score=('[Service]\n'+environment+'ExecStart=\nExecStart=/usr/bin/python3 '+str(scripts/'household_forecast_score.py')+
-        ' --config '+str(config)+' --stage '+str(stage)+pin+'\n')
+        ' --config '+str(config)+' --stage '+str(stage)+pin+('' if shared_state_store is None else ' --shared-state-store '+shared_state_store)+packed_arguments+'\n')
     score_timer=('[Timer]\nOnCalendar=\nOnCalendar=*-*-* *:01/5:00 UTC\nOnCalendar=*-*-* *:02/5:00 UTC\n')
     forecast=deploy._bytes(stage/'service.conf',private=True)
     if deployment_sha256 is not None:
@@ -170,6 +258,14 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None):
     files={'forecast.conf':forecast,
         'score.conf':score.encode(),'score-timer.conf':score_timer.encode(),
         'thermal-native-geometry-prepare.service':service.encode(),'thermal-native-geometry-prepare.timer':timer.encode()}
+    if common_capture is not None:
+        from household_native_common_capture import CLOCK
+        rows=files['forecast.conf'].decode().splitlines()
+        commands=[i for i,line in enumerate(rows) if line.startswith('ExecStart=') and line!='ExecStart=']
+        if len(commands)!=1:raise ValueError('one common capture entry required')
+        rows[commands[0]]+=' --shared-common-capture-config '+common_capture['path']+' --shared-common-capture-sha256 '+common_capture['sha256']
+        files['forecast.conf']=('\n'.join(rows)+'\n').encode()
+        files['forecast-timer.conf']=('[Timer]\nOnCalendar=\nOnCalendar='+CLOCK+'\n').encode()
     if interpreter is not None:
         for name in ('forecast.conf','score.conf','thermal-native-geometry-prepare.service'):
             rows=files[name].decode().splitlines()
@@ -185,7 +281,7 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None):
     return files
 
 
-def _metadata(stage,libraries,original,actual,record,files,*,interpreter=None):
+def _metadata(stage,libraries,original,actual,record,files,*,interpreter=None,shared_state_store=None,common_capture=None):
     import household_cycle_deploy as deploy
     result=dict(schema='earthship-native-thermal-service-family/v1',stage=str(stage),
         deployment_sha256=sha256(deploy._bytes(stage/'deployment.json',private=True)).hexdigest(),
@@ -217,6 +313,14 @@ def _metadata(stage,libraries,original,actual,record,files,*,interpreter=None):
     if interpreter is not None:
         if record['schema']!='earthship-household-cycle-deployment/v3':raise ValueError('receipt-serving retained interpreter family required')
         result.update(schema='earthship-native-thermal-service-family/v3',interpreter=_interpreter_reference(interpreter))
+    if shared_state_store is not None:
+        if record['schema']!='earthship-household-cycle-deployment/v3':raise ValueError('owned serving shared scoring family required')
+        result['shared_state_store']=str(deploy._path(shared_state_store))
+    if common_capture is not None:
+        from household_native_common_capture import CLOCK
+        result['common_capture']=_common_capture_reference(stage,common_capture,result['deployment_sha256'])
+        result['forecast_capture_clock']=CLOCK
+        result['schedule']['forecast_warm_offset_seconds']=258
     return result
 
 
@@ -298,8 +402,8 @@ def _verify(output,*,guard,baseline_deployment_sha256=None,retained_serving=Fals
         from household_forecast_score import read_score_dispatch
         read_score_dispatch(stage,deployment_sha256=pin,guard=guard)
     _model_interpreter(settings,interpreter,serving=record['schema']=='earthship-household-cycle-deployment/v3')
-    files=_render(stage,config,libraries,deployment_sha256=pin,interpreter=interpreter)
-    expected=_metadata(stage,libraries,original,library_runtime,record,files,interpreter=interpreter)
+    files=_render(stage,config,libraries,deployment_sha256=pin,interpreter=interpreter,shared_state_store=family.get('shared_state_store'),common_capture=family.get('common_capture'))
+    expected=_metadata(stage,libraries,original,library_runtime,record,files,interpreter=interpreter,shared_state_store=family.get('shared_state_store'),common_capture=family.get('common_capture'))
     if family!=expected or {path.name for path in output.iterdir()}!=set(files)|{'family.json'}:
         raise ValueError('native family metadata or membership differs')
     if any(deploy._bytes(output/name,private=True)!=content for name,content in files.items()):
@@ -312,15 +416,171 @@ def _verify(output,*,guard,baseline_deployment_sha256=None,retained_serving=Fals
     return family
 
 
+OBSERVATION_SCHEDULE_SCHEMA='earthship-native-observation-schedule/v1'
+CATALOG_OBSERVATION_SCHEDULE_SCHEMA='earthship-native-observation-schedule/v2'
+OBSERVATION_FILES={
+    'observation_capture_service':'household-observation-capture.service',
+    'observation_capture_timer':'household-observation-capture.timer',
+    'observation_delivery_service':'household-observation-delivery.service',
+    'observation_delivery_path':'household-observation-delivery.path',
+}
+
+
+def _observation_schedule_files(family,*,baseline_advice,openhab_projection,history_store,
+                                history_catalog=None,history_max_segments=None):
+    """Render separate wakeups of the existing owner; never a second publisher."""
+    import household_cycle_deploy as deploy
+    from household_native_common_capture import read_config
+    if type(baseline_advice) is not bool or type(openhab_projection) is not bool:
+        raise ValueError('explicit observation presentation flags required')
+    reference=family.get('common_capture')
+    if reference is None or family.get('shared_state_store') is None:
+        raise ValueError('existing common capture and shared publication owner required')
+    common,_=read_config(reference['path'],reference['sha256'])
+    if common['shared_state_store']!=family['shared_state_store']:
+        raise ValueError('same observation and forecast publication store required')
+    history=common.get('history_catalog')
+    if history is not None and (history_store is not None or history_catalog!=history['path']
+                                 or history_max_segments!=history['max_segments']):
+        raise ValueError('same observation and forecast history catalog required')
+    stage=deploy._path(family['stage']);scripts=stage/'sources/openhab/scripts'
+    worker=scripts/'component_household_worker.py'
+    worker_bytes=deploy._bytes(worker)
+    if not all(flag in worker_bytes for flag in
+            (b'--shared-observations',b'--shared-observation-capture',b'--shared-dispatch-observations')):
+        raise ValueError('complete staged existing-owner observation entry required')
+    interpreter=family.get('interpreter',{}).get('path','/usr/bin/python3')
+    # verify() owns stage/interpreter custody; this helper cannot install files.
+    record=_stage_record(stage,family['deployment_sha256'])
+    revision=record['code_revision']
+    arguments=['--publish','--shared-observations','--state',common['state'],
+        '--view',common['view'],'--observation',common['observation_path'],
+        '--profile',common['profile_path'],'--profile-sha256',common['profile_sha256'],
+        '--shared-state-store',common['shared_state_store'],'--shared-state-revision',revision,
+        '--shared-state-max-bytes',str(common['maximum_store_bytes'])]
+    packed=common.get('packed_archive')
+    if packed is not None:
+        if b'--shared-archive-journal' not in deploy._bytes(scripts/'household/packed_archive_rollover.py'):
+            raise ValueError('staged packed observation worker required')
+        arguments.extend(['--shared-archive-journal',packed['journal'],
+                          '--shared-archive-intent-sha256',packed['intent_sha256']])
+    if baseline_advice:arguments.append('--shared-baseline-advice')
+    if openhab_projection:arguments.append('--shared-openhab-projection')
+    if history_store is not None:arguments.extend(['--shared-history-store',str(deploy._path(history_store))])
+    if history_catalog is not None or history_max_segments is not None:
+        if (history_store is not None or history_catalog is None or type(history_max_segments) is not int
+                or history_max_segments<1):
+            raise ValueError('one explicit bounded observation history catalog required')
+        if not all(flag in worker_bytes for flag in (b'--shared-history-catalog',b'--shared-history-max-segments')):
+            raise ValueError('staged observation catalog writer required')
+        deploy._bytes(scripts/'household/state_history_catalog.py')
+        arguments.extend(['--shared-history-catalog',str(deploy._path(history_catalog)),
+                          '--shared-history-max-segments',str(history_max_segments)])
+    from household_native_common_capture import history_membership_arguments
+    for flag, values in history_membership_arguments(common).items():
+        if values:
+            if flag.encode() not in worker_bytes:
+                raise ValueError('staged packed history observation writer required')
+            deploy._bytes(scripts/'household/state_history_membership_pack.py')
+            deploy._bytes(scripts/'household/state_history_membership_rollover.py')
+            arguments.extend([flag, *values])
+    shared=' '.join(arguments)
+    environment=('Environment=PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\n'
+        'Environment="PYTHONPATH='+str(scripts)+':/home/sat/Solar_PV/analytics/src"\n')
+    def service(description,command):
+        return ('[Unit]\nDescription='+description+'\n\n[Service]\nType=oneshot\n'
+            'WorkingDirectory='+str(stage/'sources')+'\n'+environment+'ExecStart='+command+'\n'
+            'TimeoutStartSec=105\nTimeoutStopSec=15\nRestart=no\nUMask=0077\n'
+            'MemoryMax=256M\nMemorySwapMax=0\nTasksMax=24\nCPUQuota=20%\nNice=15\nIOSchedulingClass=idle\nIOWeight=10\n').encode()
+    capture=('/usr/bin/python3 '+str(scripts/'household_job_run.py')+
+        ' --production --minimum-mib 256 --preferred-mib 768 --tasks 24 --seconds 90 -- '+
+        interpreter+' '+str(worker)+' '+shared+' --shared-observation-capture')
+    # The lightweight existing-worker entry claims readiness BEFORE launching
+    # the unchanged bounded admission attempt. It never nests admission scopes.
+    delivery=interpreter+' '+str(worker)+' '+shared+' --shared-dispatch-observations'
+    return {
+        'household-observation-capture.service':service('Capture original household observations through the existing owner',capture),
+        'household-observation-capture.timer':('[Unit]\nDescription=Capture household observations between forecast issues\n\n[Timer]\n'
+            'OnCalendar=*-*-* *:*:00,30 UTC\nAccuracySec=1s\nRandomizedDelaySec=0\nPersistent=false\n'
+            'Unit=household-observation-capture.service\n\n[Install]\nWantedBy=timers.target\n').encode(),
+        'household-observation-delivery.service':service('Deliver retained observations through the existing owner',delivery),
+        'household-observation-delivery.path':('[Unit]\nDescription=Deliver ready original household observations\n\n[Path]\n'
+            'PathExists='+common['shared_state_store']+'/observation-capture-ready.json\n'
+            'Unit=household-observation-delivery.service\n\n[Install]\nWantedBy=default.target\n').encode(),
+    }
+
+
+def prepare_observation_schedule(family,output,*,guard,baseline_advice=False,openhab_projection=False,
+                                 history_store=None,history_catalog=None,history_max_segments=None):
+    """Stage optional scheduling separately from approved native-family selection."""
+    import household_cycle_deploy as deploy
+    family=deploy._directory(family);output=deploy._path(output);guard()
+    original=deploy._bytes(family/'family.json',private=True);selected=verify(family,guard=guard)
+    options=dict(baseline_advice=baseline_advice,openhab_projection=openhab_projection,
+        history_store=None if history_store is None else str(deploy._path(history_store)))
+    schema=OBSERVATION_SCHEDULE_SCHEMA
+    if history_catalog is not None or history_max_segments is not None:
+        options.update(history_catalog=None if history_catalog is None else str(deploy._path(history_catalog)),
+                       history_max_segments=history_max_segments)
+        schema=CATALOG_OBSERVATION_SCHEDULE_SCHEMA
+    files=_observation_schedule_files(selected,**options)
+    metadata=dict(schema=schema,family_path=str(family),
+        family_sha256=sha256(original).hexdigest(),options=options,
+        file_sha256={name:sha256(raw).hexdigest() for name,raw in files.items()},
+        install_authorized=False,live_units_changed=False,automatic_actuation=False)
+    guard()
+    if deploy._bytes(family/'family.json',private=True)!=original or verify(family,guard=guard)!=selected:
+        raise ValueError('observation family changed during preparation')
+    if output.exists() or output.is_symlink():raise ValueError('distinct private observation schedule output required')
+    deploy._directory(output.parent);output.mkdir(mode=0o700)
+    for name,raw in files.items():deploy._write(output/name,raw)
+    deploy._write(output/'observation-schedule.json',deploy._encode(metadata))
+    return verify_observation_schedule(output,guard=guard)
+
+
+def verify_observation_schedule(output,*,guard):
+    """Reconstruct every unit from the original verified family and options."""
+    import household_cycle_deploy as deploy
+    output=deploy._directory(output);guard()
+    raw=deploy._bytes(output/'observation-schedule.json',private=True);metadata=json.loads(raw)
+    fields={'schema','family_path','family_sha256','options','file_sha256',
+        'install_authorized','live_units_changed','automatic_actuation'}
+    options=metadata.get('options')
+    option_fields={'baseline_advice','openhab_projection','history_store'}
+    schema=metadata.get('schema')
+    if schema==CATALOG_OBSERVATION_SCHEDULE_SCHEMA:
+        option_fields.update(('history_catalog','history_max_segments'))
+    if (set(metadata)!=fields or schema not in (OBSERVATION_SCHEDULE_SCHEMA,CATALOG_OBSERVATION_SCHEDULE_SCHEMA) or
+            any(metadata[k] is not False for k in ('install_authorized','live_units_changed','automatic_actuation')) or
+            not isinstance(options,dict) or set(options)!=option_fields or
+            (schema==CATALOG_OBSERVATION_SCHEDULE_SCHEMA and options['history_catalog'] is None)):
+        raise ValueError('closed unselected observation schedule required')
+    family=deploy._directory(metadata['family_path']);original=deploy._bytes(family/'family.json',private=True)
+    if sha256(original).hexdigest()!=metadata['family_sha256']:raise ValueError('original observation family differs')
+    selected=verify(family,guard=guard);files=_observation_schedule_files(selected,**metadata['options'])
+    if (metadata['file_sha256']!={name:sha256(content).hexdigest() for name,content in files.items()} or
+            {p.name for p in output.iterdir()}!=set(files)|{'observation-schedule.json'} or
+            any(deploy._bytes(output/name,private=True)!=content for name,content in files.items())):
+        raise ValueError('observation schedule membership or service bytes differ')
+    guard()
+    if (deploy._bytes(output/'observation-schedule.json',private=True)!=raw or
+            deploy._bytes(family/'family.json',private=True)!=original or verify(family,guard=guard)!=selected or
+            _observation_schedule_files(selected,**metadata['options'])!=files or
+            any(deploy._bytes(output/name,private=True)!=content for name,content in files.items())):
+        raise ValueError('observation schedule originals changed during verification')
+    return metadata
+
+
 def prepare_score_dispatch(*,historical_selections,output,guard):
     """Bind only Google serving history, without a legacy scorer or self pin."""
     import household_cycle_deploy as deploy
+    from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
     from household.codec import loads
     from thermal_model.graduation_policy import _sha
     from copy import deepcopy
     output=deploy._path(output);deploy._directory(output.parent)
     if output.exists() or output.is_symlink():raise ValueError('distinct owned score dispatch output required')
-    if type(historical_selections) is not tuple or len(historical_selections)>63:
+    if type(historical_selections) is not tuple or len(historical_selections)>MAX_HISTORICAL_SCORE_SELECTIONS:
         raise ValueError('bounded explicit historical score selection tuple required')
     references=[];historical=[];seen=set()
     def retained(stage,pin):

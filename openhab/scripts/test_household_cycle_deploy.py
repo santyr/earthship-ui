@@ -82,6 +82,43 @@ def test_stage_preserves_core_and_registry_layout_with_private_configuration(tmp
     assert '/sources/openhab/scripts/household_cycle.py' in dropin
     assert '--code-revision '+args['code_revision'] in dropin
 
+def test_stage_binds_optional_source_intake_without_changing_model_configuration(tmp_path):
+    from household_cycle_sources import load_cycle_settings
+    args,_=active_fixture(tmp_path);original=args['forecast_config'].read_bytes()
+    store=args['observation_cache'].parent/'source-handoff'
+    api().stage_deployment(**args,source_handoff_store=store)
+    api().verify_stage(args['stage'])
+    value=load_cycle_settings(args['stage']/'cycle.json')
+    assert value['schema']=='earthship-household-cycle-config/v2'
+    assert value['source_handoff_store']==str(store)
+    assert args['forecast_config'].read_bytes()==original
+    assert not store.exists()  # Staging grants no collection/publication authority.
+
+def test_stage_binds_source_capacity_without_changing_model_or_creating_store(tmp_path):
+    from household_cycle_sources import load_cycle_settings
+    args,_=active_fixture(tmp_path);original=args['forecast_config'].read_bytes();store=args['observation_cache'].parent/'source-handoff'
+    policy=dict(encoding='gzip',maximum_store_bytes=1024**3)
+    api().stage_deployment(**args,source_handoff_store=store,source_handoff_storage=policy)
+    value=load_cycle_settings(args['stage']/'cycle.json');api().verify_stage(args['stage'])
+    assert value['schema']=='earthship-household-cycle-config/v3' and value['source_handoff_storage']==policy
+    assert not store.exists() and args['forecast_config'].read_bytes()==original
+
+def test_stage_retains_production_support_but_does_not_archive_test_support(tmp_path):
+    args,_=active_fixture(tmp_path);repo=args['repo_root']
+    names=('native_cycle_test_support.py','local_measurement_test_support.py','production_support.py')
+    originals={name:b'# synthetic staging source fixture\n' for name in names}
+    for name,raw in originals.items():write(repo/'openhab/scripts'/name,raw,0o644)
+    subprocess.run(['git','-C',str(repo),'add','.'],check=True,capture_output=True)
+    subprocess.run(['git','-C',str(repo),'-c','user.name=Test','-c','user.email=test@example.invalid',
+        'commit','-qm','source membership fixture'],check=True,capture_output=True)
+    args['code_revision']=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
+    api().stage_deployment(**args);record=api().verify_stage(args['stage'])
+    assert 'openhab/scripts/production_support.py' in record['source_manifest']
+    for name in names[:2]:
+        assert 'openhab/scripts/'+name not in record['source_manifest']
+        assert not (args['stage']/'sources/openhab/scripts'/name).exists()
+    assert all((repo/'openhab/scripts'/name).read_bytes()==raw for name,raw in originals.items())
+
 
 def test_new_candidate_config_preserves_original_service_and_binds_both_configs(tmp_path):
     args,_=active_fixture(tmp_path);baseline=args['service_forecast_config'];old=json.loads(args['forecast_config'].read_bytes())
@@ -196,6 +233,31 @@ def test_runtime_probe_is_capped_and_bound_to_exact_package(valid,tmp_path,monke
     assert len(calls)==1
 
 
+def test_runtime_probe_spends_only_the_remaining_protected_qualification_time(tmp_path, monkeypatch):
+    import time
+
+    args, _ = active_fixture(tmp_path)
+    api().stage_deployment(**args)
+    identity = sha256((args['stage'] / 'deployment.json').read_bytes()).hexdigest()
+    current = 100
+    timeouts = []
+
+    def execute(command, *, timeout):
+        nonlocal current
+        timeouts.append(timeout)
+        current += 6
+        return encode({'status': 'runtime_verified', 'deployment_sha256': identity, 'automatic_actuation': False})
+
+    monkeypatch.setattr(time, 'monotonic', lambda: current)
+    monkeypatch.setattr(subprocess, 'check_output', execute)
+    with pytest.raises(TimeoutError, match='qualified source handoff opportunity elapsed'):
+        api()._qualify(args['stage'], qualification_deadline=105)
+    assert timeouts == [5]
+    with pytest.raises(TimeoutError, match='qualified source handoff opportunity elapsed'):
+        api()._qualify(args['stage'], qualification_deadline=105)
+    assert timeouts == [5]
+
+
 def test_source_edit_after_cleanliness_check_cannot_masquerade_as_commit(tmp_path,monkeypatch):
     args,files=active_fixture(tmp_path);original=api()._git
     changed=args['repo_root']/'openhab/scripts/household_cycle.py'
@@ -264,15 +326,89 @@ def pad_committed_sources(args,count):
     args['code_revision']=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
 
 
-def test_current_450_source_package_retains_all_original_checks_and_fits_a_modest_bound(tmp_path):
-    args,_=active_fixture(tmp_path);pad_committed_sources(args,450)
+def test_source_package_retains_all_original_checks_at_the_bound(tmp_path):
+    args,_=active_fixture(tmp_path);pad_committed_sources(args,api().MAX_STAGED_SOURCES)
     api().stage_deployment(**args);record=api().verify_stage(args['stage'])
-    assert len(record['source_manifest'])==450
+    assert len(record['source_manifest'])==api().MAX_STAGED_SOURCES
     path=next((args['stage']/'sources/openhab/scripts').glob('bounded_module_*.py'));path.write_bytes(b'CHANGED=True\n')
     with pytest.raises(ValueError):api().verify_stage(args['stage'])
 
 
-def test_more_than_480_sources_refuses_before_staging(tmp_path):
-    args,_=active_fixture(tmp_path);pad_committed_sources(args,481)
+def test_source_count_over_budget_refuses_before_staging(tmp_path):
+    args,_=active_fixture(tmp_path);pad_committed_sources(args,api().MAX_STAGED_SOURCES + 1)
     with pytest.raises(ValueError,match='bounded complete committed source'):api().stage_deployment(**args)
     assert not args['stage'].exists()
+
+
+def capture_closure(args,*,missing=None):
+    m=api();repo=args['repo_root']
+    write(repo/m.COMMON_CAPTURE_SOURCE,b'# common capture entry\n',0o644)
+    for name in m.COMMON_CAPTURE_FILES:
+        if name!=missing:write(repo/name,b'{}\n' if name.endswith('.json') else b'# original selected source\n',0o644)
+    subprocess.run(['git','-C',str(repo),'add','.'],check=True,capture_output=True)
+    subprocess.run(['git','-C',str(repo),'-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','common capture closure'],check=True,capture_output=True)
+    args['code_revision']=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
+
+
+def test_common_capture_stage_retains_non_python_authority_and_detects_changes(tmp_path):
+    args,_=active_fixture(tmp_path);capture_closure(args)
+    api().stage_deployment(**args);record=api().verify_stage(args['stage'])
+    for name in api().COMMON_CAPTURE_FILES:
+        path=args['stage']/'sources'/name
+        assert path.read_bytes()==(args['repo_root']/name).read_bytes()
+        assert record['source_manifest'][name]==sha256(path.read_bytes()).hexdigest()
+    path=args['stage']/'sources'/api().COMMON_CAPTURE_FILES[0];path.write_bytes(b'changed')
+    with pytest.raises(ValueError):api().verify_stage(args['stage'])
+
+
+@pytest.mark.parametrize('missing',['scripts/run-household-job.py','docs/operations/weathernext3-capabilities/production-pv-policy.json'])
+def test_common_capture_missing_policy_or_launcher_refuses_before_staging(tmp_path,missing):
+    args,_=active_fixture(tmp_path);capture_closure(args,missing=missing)
+    with pytest.raises(ValueError,match='complete committed common capture'):api().stage_deployment(**args)
+    assert not args['stage'].exists()
+
+
+@pytest.mark.parametrize('damage', ['none', 'permissions', 'hardlink', 'symlink', 'bytes'])
+def test_serving_tree_reads_each_source_once_and_keeps_all_source_checks(tmp_path, monkeypatch, damage):
+    from thermal_model import origin_capture
+    from thermal_model.replay_budget import capture_source_reads
+
+    root = tmp_path / 'sources'
+    root.mkdir(mode=0o700)
+    manifest = {}
+    for name in ('a.py', 'b.py', 'c.py', 'd.py'):
+        raw = name.encode()
+        write(root / name, raw)
+        manifest[name] = sha256(raw).hexdigest()
+    source = root / 'a.py'
+    if damage == 'permissions':
+        source.chmod(0o660)
+    elif damage == 'hardlink':
+        (tmp_path / 'other').hardlink_to(source)
+    elif damage == 'symlink':
+        source.rename(tmp_path / 'other')
+        source.symlink_to(tmp_path / 'other')
+    elif damage == 'bytes':
+        source.write_bytes(b'x.py')
+
+    original_reader = api()._bytes
+    reads = []
+
+    def read_once(path, **options):
+        assert options['serving_source'] is True
+        reads.append(path)
+        return original_reader(path, **options)
+
+    def reject_duplicate_read(*args, **kwargs):
+        pytest.fail('serving tree used the runtime reader in addition to the deployment reader')
+
+    monkeypatch.setattr(api(), '_bytes', read_once)
+    monkeypatch.setattr(origin_capture, '_source_bytes', reject_duplicate_read)
+    if damage == 'none':
+        with capture_source_reads() as inventory:
+            api()._verify_staged_source_tree(tmp_path, manifest, serving=True)
+        assert inventory.file_count == len(manifest)
+        assert reads == [root / name for name in manifest]
+    else:
+        with pytest.raises(ValueError):
+            api()._verify_staged_source_tree(tmp_path, manifest, serving=True)

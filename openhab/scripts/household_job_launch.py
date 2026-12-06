@@ -1,6 +1,7 @@
 """Serialize RAM admission until systemd exposes the new scope's commitment."""
 from contextlib import contextmanager
 import fcntl
+import json
 import os
 from pathlib import Path
 import stat
@@ -117,14 +118,15 @@ def stop_scope(unit):
 
 def launch_job(command, *, pool_path, lock_path, minimum_bytes, preferred_bytes,
                reserve_bytes=HOST_RESERVE, production=False, tasks=96, seconds=600, collection=False,
-               available=available_memory, spawn=start_scope, stop=stop_scope, health=check_host_pressure):
+               available=available_memory, spawn=start_scope, stop=stop_scope, health=check_host_pressure,
+               child_minimum_bytes=0):
     if (not isinstance(command, (list, tuple)) or not 1 <= len(command) <= 256
             or any(not isinstance(arg, str) or '\0' in arg for arg in command)
             or not Path(command[0]).is_absolute() or sum(map(len, command)) > 32768):
         raise ValueError('bounded absolute command required')
     if type(tasks) is not int or not 1 <= tasks <= 128 or type(seconds) is not int or not 1 <= seconds <= 3600:
         raise ValueError('bounded task count and runtime required')
-    if collection and (minimum_bytes != 256*1024**2 or preferred_bytes != 256*1024**2 or tasks != 24 or seconds > 90):
+    if collection and (minimum_bytes != 256*1024**2 or preferred_bytes != 256*1024**2 or tasks != 24 or seconds > 90 or child_minimum_bytes):
         raise ValueError('fixed compatible collection budget required')
     unit = 'earthship-job-'+uuid4().hex+'.scope'
     process = None
@@ -132,8 +134,24 @@ def launch_job(command, *, pool_path, lock_path, minimum_bytes, preferred_bytes,
         try:
             health()
             snapshot = read_pool(pool_path)
-            memory = admit_memory(available_bytes=available(), **snapshot,
-                minimum_bytes=minimum_bytes, preferred_bytes=preferred_bytes, reserve_bytes=reserve_bytes)
+            available_bytes = available()
+            try:
+                memory = admit_memory(available_bytes=available_bytes, **snapshot,
+                    minimum_bytes=minimum_bytes, preferred_bytes=preferred_bytes, reserve_bytes=reserve_bytes,
+                    child_minimum_bytes=child_minimum_bytes)
+            except AdmissionDeferred:
+                # Preserve the exact admission inputs, not a later memory sample.
+                # Only bounded counters and unit identities cross this boundary.
+                report = dict(event='household_job_admission_deferred',
+                    available_bytes=available_bytes, **snapshot,
+                    minimum_bytes=minimum_bytes, preferred_bytes=preferred_bytes,
+                    reserve_bytes=reserve_bytes)
+                if child_minimum_bytes:report['child_minimum_bytes']=child_minimum_bytes
+                try:
+                    print(json.dumps(report, sort_keys=True), file=sys.stderr, flush=True)
+                except OSError:
+                    pass  # Diagnostic delivery must not replace the refusal.
+                raise
             verify()
             process = spawn(command, unit=unit, memory_bytes=memory,
                 production=production, tasks=tasks, seconds=seconds, **({'collection':True} if collection else {}))
@@ -168,8 +186,10 @@ def launch_job(command, *, pool_path, lock_path, minimum_bytes, preferred_bytes,
             health()
             time.sleep(1)
         return process.wait()
-    except BaseException:
+    except BaseException as error:
         process.cancel()
         stop(unit)
         process.wait()
+        if isinstance(error, AdmissionDeferred):
+            error.authorized_scope = unit
         raise

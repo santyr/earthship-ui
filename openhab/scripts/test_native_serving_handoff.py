@@ -6,8 +6,8 @@ from test_native_serving_selection import stage
 from test_household_cycle_deploy import write
 
 
-def fixture(tmp_path,monkeypatch):
-    deploy,args,settings,helper,libraries,pin=stage(tmp_path,monkeypatch)
+def fixture(tmp_path,monkeypatch,*,cycle_options=None):
+    deploy,args,settings,helper,libraries,pin=stage(tmp_path,monkeypatch,cycle_options=cycle_options)
     import household_native_family as family,household_native_handoff as handoff
     output=tmp_path/'family';family.prepare(args['stage'],libraries,output,guard=lambda:None,deployment_sha256=pin)
     previous=tmp_path/'legacy';config=args['service_forecast_config']
@@ -50,6 +50,66 @@ def test_receipt_file_installation_keeps_all_five_owned_changes_and_no_reload(tm
     assert result['file_count']==5 and result['unit_manager_reloaded'] is False and result['service_restarted'] is False
     actual=args['service_file'].parent/'thermal-provisional-forecast.service.d/zzzz-household-cycle.conf'
     assert actual.read_bytes()==(family/'forecast.conf').read_bytes()
+
+
+def test_final_historical_verification_failure_restores_all_unit_bytes(tmp_path,monkeypatch):
+    from contextlib import contextmanager
+    import household_dispatch_validation as validation
+    import household_native_install as install
+    deploy,handoff,args,previous,family,output,pin,_,_=fixture(tmp_path,monkeypatch)
+    handoff.prepare(family,previous_forecast_stage=previous,previous_score_stage=previous,output=output,guard=lambda:None)
+    root=args['service_file'].parent
+    before={str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    @contextmanager
+    def scope(guard):
+        def final():
+            assert {str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}!=before
+            raise ValueError('final original verification refused')
+        yield final
+    monkeypatch.setattr(validation,'installation_dispatch_validation',scope)
+    with pytest.raises(ValueError,match='final original verification'):
+        install._install_files(output,guard=lambda:None)
+    assert {str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}==before
+
+
+@pytest.mark.parametrize('drift_after_first_write',[False,True])
+def test_installer_refuses_unpaired_common_writer_and_undoes_partial_files(tmp_path,monkeypatch,drift_after_first_write):
+    deploy,handoff,args,previous,family,output,pin,old_forecast,old_score=fixture(tmp_path,monkeypatch)
+    handoff.prepare(family,previous_forecast_stage=previous,previous_score_stage=previous,output=output,guard=lambda:None)
+    import household_native_install as install
+    record=handoff.verify(output,guard=lambda:None)
+    selected=install.family_api.verify(family,guard=lambda:None)
+    from hashlib import sha256
+    from household_native_common_capture import PATHS, SCHEMA
+    capture = dict(schema=SCHEMA, profile_sha256='c'*64, maximum_store_bytes=1024, extended_pv=False)
+    capture.update({key:str(tmp_path/key) for key in PATHS})
+    capture_path = tmp_path/'capture.json'
+    raw = json.dumps(capture).encode()
+    write(capture_path, raw, 0o600)
+    selected=dict(selected,common_capture={'path':str(capture_path),'sha256':sha256(raw).hexdigest()})
+    monkeypatch.setattr(install.handoff_api,'verify',lambda *a,**kw:record)
+    monkeypatch.setattr(install.family_api,'verify',lambda *a,**kw:selected)
+    revision=deploy.verify_stage(args['stage'],expected_deployment_sha256=pin)['code_revision']
+    paired=[drift_after_first_write]
+    original_state=deploy._service_state
+    def state(path):
+        if path.name!='household-calibrated-energy.service':return original_state(path)
+        command = ('{ path=/python ; argv[]=/python worker --shared-common-prepare --shared-independent-capture '
+                   '--shared-weather-config '+capture['weather_config']+' --shared-state-revision '
+                   +(revision if paired[0] else '0'*40)+' ; }')
+        return {'ExecStart':command}
+    monkeypatch.setattr(deploy,'_service_state',state)
+    replace=deploy._replace_owned
+    writes=[]
+    def change(*a,**kw):
+        value=replace(*a,**kw);writes.append(a[0]);paired[0]=False;return value
+    monkeypatch.setattr(deploy,'_replace_owned',change)
+    root=args['service_file'].parent
+    before={str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    with pytest.raises(ValueError,match='paired common writer revision'):
+        install._install_files(output,guard=lambda:None)
+    assert {str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}==before
+    assert bool(writes)==drift_after_first_write
 
 
 def test_receipt_partial_file_install_restores_original_owned_overrides(tmp_path,monkeypatch):

@@ -109,9 +109,10 @@ def build_deployment_candidate(*, originals, runtime, previous, created_at, guar
 def retained_model_admission(candidate, *, selections, guard):
     """Reuse the earliest externally pinned admission of this exact model."""
     from household_cycle_deploy import verify_stage
+    from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
     from native_model_serving_receipt import load_serving_selection, read_serving_model
-    # A complete retained dispatch has up to63 stages, plus the current one.
-    if not isinstance(selections,(list,tuple)) or not 1<=len(selections)<=64:
+    # Admission may compare the installed stage as well as its full dispatch.
+    if not isinstance(selections,(list,tuple)) or not 1<=len(selections)<=MAX_HISTORICAL_SCORE_SELECTIONS+1:
         raise ValueError('bounded retained admission selections required')
     best=None;seen=set()
     for reference in selections:
@@ -139,6 +140,22 @@ def retained_model_admission(candidate, *, selections, guard):
 def selected_family_interpreter(selection,*,guard):
     from household_native_family import selected_interpreter
     return selected_interpreter(Path(selection['stage']),deployment_sha256=selection['deployment_sha256'],guard=guard)
+
+
+def prepare_successor_family(stage,libraries,output,*,previous,deployment_sha256,guard,previous_observation_schedule=None):
+    """Preserve verified operational choices when packaging a newly fitted stage."""
+    from household_native_family import prepare,selected_shared_state_store,selected_common_capture
+    interpreter=selected_family_interpreter(previous,guard=guard)
+    shared_store=selected_shared_state_store(Path(previous['stage']),deployment_sha256=previous['deployment_sha256'],guard=guard)
+    capture=selected_common_capture(Path(previous['stage']),deployment_sha256=previous['deployment_sha256'],guard=guard)
+    result=prepare(stage,libraries,output,guard=guard,deployment_sha256=deployment_sha256,
+        interpreter=interpreter,shared_state_store=shared_store,common_capture=capture)
+    if previous_observation_schedule is not None:
+        from household_native_observation_training import prepare_successor
+        reference=prepare_successor(previous_observation_schedule,output,previous=previous,
+            selection=dict(stage=str(stage),deployment_sha256=deployment_sha256),guard=guard)
+        result=dict(result,observation_schedule=reference)
+    return result
 
 
 def retained_retry_revision(repo,record,original_revision,*,guard):
@@ -227,6 +244,9 @@ class NativeTraining:
             '--tasks','24','--seconds',str(seconds),'--',*command]
         status, output = run_training_worker(scoped, check=self.guard, seconds=seconds, env=env)
         if status:
+            if status==75:
+                from household_job_budget import AdmissionDeferred
+                raise AdmissionDeferred('measurement worker resource admission deferred')
             # The public CLI intentionally omits credential values from errors.
             raise RuntimeError('daily measurement worker failed: ' + output.decode(errors='replace')[-800:])
 
@@ -397,7 +417,7 @@ class NativeTraining:
         retry=read(path)
         if (not isinstance(retry,dict) or set(retry)!={'selection','previous','cutoff','code_revision','attempts','files'} or
             type(retry['attempts']) is not int or retry['attempts']<1 or
-            not isinstance(retry['files'],dict) or set(retry['files'])!=set(RETRY_FILES) or
+            not isinstance(retry['files'],dict) or set(retry['files']) not in (set(RETRY_FILES),set(RETRY_FILES)|{'observation-transition.json'}) or
             any(not isinstance(pin,str) or re.fullmatch('[0-9a-f]{64}',pin) is None for pin in retry['files'].values())):
             raise ValueError('complete original retained retry checkpoint required')
         if retry['cutoff']!=cutoff.isoformat():return None
@@ -416,6 +436,10 @@ class NativeTraining:
             raise ValueError('retained package family or source changed')
         for name,pin in retry['files'].items():
             if sha256(_owned_bytes(run/name,32000000)).hexdigest()!=pin:raise ValueError('retained package original changed')
+        from household_native_observation_training import read_transition
+        observation_transition=read_transition(run,previous=previous,selection=retry['selection'],guard=self.guard)
+        if (observation_transition is not None)!=('observation-transition.json' in retry['files']):
+            raise ValueError('retained observation transition scope differs')
         if (read(run/'activation-input.json')!=dict(selection=retry['selection'],previous=previous) or
             read(run/'final-selection.json')!=retry['selection']):raise ValueError('retained package selection differs')
         from household_native_history import validate_partition
@@ -439,31 +463,45 @@ class NativeTraining:
         originals={key:Path(ref['path']) for key,ref in candidate['originals'].items()}
         if read(originals['fit_evidence'])['code_revision']!=retry['code_revision']:
             raise ValueError('retained fit original source revision differs')
-        retained=dict(selection=retry['selection'],candidate=candidate,proof=proof)
-        # Spend the sole remaining attempt before any reservation or assembly.
-        # Keep every original descriptor field/pin; the derived run is separate.
+        retained=dict(selection=retry['selection'],candidate=candidate,proof=proof,observation_transition=observation_transition)
+        # Keep the attempt available until admission can actually start an
+        # activation owner. Ambiguous starts still spend the sole retry.
         attempted=dict(retry,attempts=retry['attempts']+1)
-        if read(path)!=retry:raise ValueError('retained activation checkpoint changed')
-        save(path,attempted)
+        def spend_attempt():
+            if read(path)!=retry:raise ValueError('retained activation checkpoint changed')
+            save(path,attempted)
         output=self.state/(run.name+'-retry-'+uuid4().hex);output.mkdir(mode=0o700)
-        selection=self.package(output,originals,candidate['runtime'],previous,read(run/'geometry-libraries.json',8192),commit,retained=retained)
+        selection=self.package(output,originals,candidate['runtime'],previous,read(run/'geometry-libraries.json',8192),
+                               commit,retained=retained,before_reservation_launch=spend_attempt)
         self.reservation.check()
         if read(path)!=attempted or (run/'handoff').exists() or (run/'handoff').is_symlink():
             raise ValueError('retained activation ownership changed during assembly')
         for name,pin in retry['files'].items():
             if sha256(_owned_bytes(run/name,32000000)).hexdigest()!=pin:raise ValueError('retained package original changed')
+        if read_transition(run,previous=previous,selection=retry['selection'],guard=self.guard)!=observation_transition:
+            raise ValueError('retained observation originals changed during assembly')
         save(output/'retained-fit.json',dict(schema='earthship-native-retained-fit-activation/v1',
             original_retry=retry,activation_code_revision=commit,selection=selection,fit_executed=False,automatic_actuation=False))
         return selection
 
-    def package(self, run, originals, runtime, previous, libraries, commit,*,retained=None):
+    def package(self, run, originals, runtime, previous, libraries, commit,*,retained=None,
+                before_reservation_launch=lambda:None):
         from native_thermal_artifact import write_native_candidate
         from native_model_serving_receipt import admit_model
         import household_cycle_deploy as deploy
-        from household_native_family import prepare_score_dispatch, prepare
+        from household_native_family import prepare_score_dispatch
         from household_forecast_score import read_score_dispatch
         from household_native_lifecycle import Reservation
-        self.reservation=Reservation(self.state,run,previous,guard=self.guard)
+        from household_native_observation_training import capture_installed_schedule
+        observation=capture_installed_schedule(previous,run/'previous-observation-schedule',guard=self.guard)
+        if retained is not None:
+            from household_native_lifecycle import _observation_reference
+            expected=retained.get('observation_transition')
+            if ((observation is None)!=(expected is None) or observation is not None and
+                    _observation_reference(observation)['sha256']!=expected['previous']['sha256']):
+                raise ValueError('retained original observation selection changed')
+        lifecycle={} if observation is None else dict(manage_observations=True,previous_observation_schedule=observation)
+        self.reservation=Reservation(self.state,run,previous,guard=self.guard,before_launch=before_reservation_launch,**lifecycle)
         checked=self.reservation.check
         cycle = read(Path(previous['stage']) / 'cycle.json')
         settings = read(cycle['forecast_config'], 8192)
@@ -509,22 +547,26 @@ class NativeTraining:
         dispatch = prepare_score_dispatch(historical_selections=historical,
             output=run / 'score-dispatch.json', guard=checked)
         stage = run / 'final'
+        source_options={} if 'source_handoff_store' not in cycle else dict(source_handoff_store=Path(cycle['source_handoff_store']))
+        if 'source_handoff_storage' in cycle:source_options['source_handoff_storage']=cycle['source_handoff_storage']
         deploy.stage_deployment(repo_root=self.repo, stage=stage, forecast_config=config,
             parameters=Path(self.inputs['parameters']), parameters_sha256=self.inputs['parameters_sha256'],
             observation_cache=Path(self.inputs['observation_cache']), service_file=Path(self.inputs['service_file']),
             code_revision=commit, service_forecast_config=Path(self.inputs['service_base_config']),
             model_receipt_path=receipt, model_receipt_sha256=receipt_pin,
-            score_dispatch_path=Path(dispatch['path']), score_dispatch_sha256=dispatch['sha256'])
+            score_dispatch_path=Path(dispatch['path']), score_dispatch_sha256=dispatch['sha256'],**source_options)
         pin = sha256((stage / 'deployment.json').read_bytes()).hexdigest()
-        interpreter=selected_family_interpreter(previous,guard=checked)
-        prepare(stage, run / 'geometry-libraries.json', run / 'family', guard=checked, deployment_sha256=pin,interpreter=interpreter)
+        prepare_successor_family(stage, run / 'geometry-libraries.json', run / 'family',
+            previous=previous,guard=checked,deployment_sha256=pin,
+            **({} if observation is None else dict(previous_observation_schedule=observation)))
         selection = dict(stage=str(stage), deployment_sha256=pin, artifact_sha256=candidate['artifact_sha256'],
                          trained_through=candidate['fit']['training_end'])
         save(run / 'final-selection.json', selection)
         save(run / 'activation-input.json', dict(selection=selection, previous=previous))
         if retained is None:
             save(self.state/'activation-retry.json',dict(selection=selection,previous=previous,cutoff=selection['trained_through'],code_revision=commit,attempts=1,
-                files={name:sha256(_owned_bytes(run/name,32000000)).hexdigest() for name in RETRY_FILES}))
+                files={name:sha256(_owned_bytes(run/name,32000000)).hexdigest() for name in
+                    (*RETRY_FILES,*(() if observation is None else ('observation-transition.json',)))}))
         return selection
 
     def activate(self, selection, previous):
@@ -561,25 +603,43 @@ class NativeTraining:
 
 
 def wait_for_handoff_window(*,guard,read_pids,clock=lambda:datetime.now(timezone.utc),
-                            monotonic=time.monotonic,sleep=time.sleep,seconds=240,minimum_lead=150):
+                            monotonic=time.monotonic,sleep=time.sleep,seconds=240,minimum_lead=150,qualify=None,
+                            protected_issue=None):
     """Wait before private preparation; never retry a begun handoff.
 
     The preparer reserves the last120s before the next original issue. Allow
     150s for its75s budget, the protected35s boundary and transaction overhead.
     Keep checking worker idleness and resource pressure through the wait.
+    A deferred read-only qualifier may try again within the same wait budget.
+    A managed handoff that has paused triggers must keep its admitted issue.
     """
+    from household_job_budget import AdmissionDeferred
     from thermal_model.native_operational_io import _next_issue
     if type(seconds) not in (int,float) or not 0<seconds<=240:
         raise ValueError('bounded native handoff wait required')
     if minimum_lead not in (150,195):raise ValueError('original or qualification handoff lead required')
     deadline=monotonic()+seconds
+    deferred=None
     while True:
         guard()
-        if monotonic()>=deadline:raise TimeoutError('owned serving preparation window did not become idle')
+        if monotonic()>=deadline:
+            if deferred is not None:raise deferred
+            raise TimeoutError('owned serving preparation window did not become idle')
         pids=read_pids();now=clock();issue=_next_issue(now)
         if not isinstance(pids,list) or len(pids)!=3 or any(not isinstance(p,str) or not p.isdecimal() for p in pids):
             raise ValueError('three original serving worker identities required')
-        if pids==['0','0','0'] and issue-now>=timedelta(seconds=minimum_lead):return issue
+        if protected_issue is not None and (issue != protected_issue or
+                issue - now < timedelta(seconds=minimum_lead)):
+            if deferred is not None:raise deferred
+            raise TimeoutError('protected serving window elapsed')
+        if pids==['0','0','0'] and issue-now>=timedelta(seconds=minimum_lead):
+            if qualify is None:return issue
+            try:
+                qualify()
+            except AdmissionDeferred as error:
+                deferred=error
+            else:
+                return issue
         sleep(1)
 
 
@@ -603,16 +663,19 @@ def activate(run):
     units = ('thermal-provisional-forecast.service', 'thermal-provisional-score.service',
              'thermal-native-geometry-prepare.service')
     opportunity_deadline=time.monotonic()+240
-    opportunity=wait_for_handoff_window(guard=guard,minimum_lead=195,read_pids=lambda:[
-        subprocess.check_output(['systemctl','--user','show',u,'-p','MainPID','--value'],
-                                text=True,timeout=10).strip() for u in units])
     expected = {k: previous[k] for k in ('stage', 'deployment_sha256')}
     settings = read(run / 'final-config.json', 8192)
-    from household_cycle_deploy import verify_stage
+    from household_cycle_deploy import _qualify,verify_stage
     record = verify_stage(stage, expected_deployment_sha256=selection['deployment_sha256'])
     unit_root = Path(record['service_file']).parent
-    from household_cycle_deploy import _qualify
-    _qualify(stage,deployment_sha256=selection['deployment_sha256'],interpreter=selected_family_interpreter(selection,guard=guard))
+    def qualify():
+        _qualify(stage,deployment_sha256=selection['deployment_sha256'],
+                 interpreter=selected_family_interpreter(selection,guard=guard))
+    remaining=opportunity_deadline-time.monotonic()
+    if remaining<=0:raise TimeoutError('qualified handoff opportunity elapsed')
+    opportunity=wait_for_handoff_window(guard=guard,minimum_lead=195,seconds=remaining,qualify=qualify,read_pids=lambda:[
+        subprocess.check_output(['systemctl','--user','show',u,'-p','MainPID','--value'],
+                                text=True,timeout=10).strip() for u in units])
     if time.monotonic()>=opportunity_deadline or opportunity-datetime.now(timezone.utc)<timedelta(seconds=150):
         raise TimeoutError('qualified handoff opportunity elapsed')
     guard()
@@ -622,7 +685,7 @@ def activate(run):
     from native_thermal_live import geometry_path, read_geometry, GEOMETRY_MAX
     from thermal_model.native_operational_io import _next_issue
     prepared = prepare_geometry(run / 'final-config.json', run / 'geometry-libraries.json',
-        stage=stage, deployment_sha256=selection['deployment_sha256'])
+        stage=stage, deployment_sha256=selection['deployment_sha256'], previous=expected)
     issue = _next_issue(datetime.now(timezone.utc))
     geometry = geometry_path(settings, issue)
     if prepared.get('status') != 'prepared' or prepared.get('path') != str(geometry):
@@ -639,7 +702,9 @@ def activate(run):
             if _owned_bytes(geometry, GEOMETRY_MAX) != geometry_original:
                 raise ValueError('prepared handoff geometry changed')
         read_geometry(settings, issue=issue, guard=check)
-        reservation.quiesce(run/'family')
+        from household_native_observation_training import activation_options
+        observation_quiesce,observation_handoff=activation_options(run,reservation,previous=previous,selection=selection,guard=check)
+        reservation.quiesce(run/'family',**observation_quiesce)
         install._services_inactive(unit_root)
         from household_cycle_deploy import _inactive_capped,_service_state
         _inactive_capped(_service_state(unit_root/'thermal-native-geometry-prepare.service'))
@@ -656,7 +721,7 @@ def activate(run):
                     raise ValueError('daily training coverage must advance')
                 handoff.prepare(run / 'family', previous_forecast_stage=Path(previous['stage']),
                     previous_score_stage=Path(previous['stage']), previous_family=Path(previous['stage']).parent / 'family',
-                    previous_deployment_sha256=previous['deployment_sha256'], output=run / 'handoff', guard=check,history_proof=run/'score-history-window.json')
+                    previous_deployment_sha256=previous['deployment_sha256'], output=run / 'handoff', guard=check,history_proof=run/'score-history-window.json',**observation_handoff)
                 result = install._activate_handoff(run / 'handoff', guard=check,_reservation=reservation)
             except BaseException as error:
                 if isinstance(error, install.PreparerReconciliationRequired) or any(

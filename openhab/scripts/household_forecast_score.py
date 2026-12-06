@@ -8,6 +8,7 @@ from pathlib import Path
 import time
 from contextlib import contextmanager
 
+SHARED_THERMAL_SCORE = True
 SCORE_LIFETIME_SECONDS = 120
 SCORE_CPU_QUOTA = '100%'
 SCORE_CURRENT_PERIOD_MINUTES = 10
@@ -19,9 +20,43 @@ PUBLICATION_POLICY_SHA256 = 'e7a330a82886605ef80f418f818bf2da90a2e419aa3264d7d98
 _production_policy = None
 PUBLICATION_MONITOR_SHA256 = '43cef34e31bc9b82a9d416f97bf9e15f255ebe95b873409089478e41e40fd9f9'
 _production_monitor = None
-REPORT_REPLAY_HELPER_SHA256 = '2e29a4ed33e3088aa6ac256c0349e223b2f7a6e6bd105c722da14d50b4e42cb2'
+REPORT_REPLAY_HELPER_SHA256 = '3d76a55c3e9fa48e05997ce6eaae8e631cb950fb147dc28933466072f19579a6'
 _production_report_reuse = None
 
+SCORE_CONDITIONING_SOURCES = (
+    'thermal_model/installed_shade_origin.py','thermal_weather_source.py',
+    'household/thermal_weather_conditioning.py','household/codec.py','household/control_contracts.py',
+    'weather_learning/site_calibration.py','weather_learning/irradiance_learning.py',
+    'weather_learning/historical_serving.py','weather_learning/contracts.py','weather_learning/weights.py',
+    'household_solar_horizon.py','production_thermal_source.py','household/production_weather_conditioning.py',
+    'weather_learning/production_emissions.py','weather_learning/production_forecast.py',
+    'weather_learning/production_scoring.py','weather_learning/provider.py','weather_source_files.py',
+    'household/weather_blob_storage.py','household/state_fields.py','household_observation.py',
+)
+
+
+def compatible_score_sources(current, archived):
+    """Share execution only when fitted and conditioning sources both match.
+
+    Stage verification owns these manifests. Missing historical source coverage
+    requires its original worker; equal fitted numerics alone cannot validate a
+    weather context captured by another provider implementation.
+    """
+    if (current['runtime_sha256'] != archived['runtime_sha256'] or
+            current['model_verification']['helper']['sha256'] != archived['model_verification']['helper']['sha256']):
+        return False
+    selected=current.get('source_manifest',{});original=archived.get('source_manifest',{})
+    return all(isinstance(selected.get('openhab/scripts/'+name),str) and
+        selected['openhab/scripts/'+name] == original.get('openhab/scripts/'+name)
+        for name in SCORE_CONDITIONING_SOURCES)
+
+
+
+class ScorePressureRefused(ValueError):
+    """Fixed diagnostic category retained without original exception data."""
+    def __init__(self,category):
+        super().__init__('score pressure previously refused')
+        self.category=category
 
 
 class SampledScorePressure:
@@ -33,11 +68,11 @@ class SampledScorePressure:
     """
     def __init__(self, pressure, *, monotonic=time.monotonic):
         self.pressure=pressure;self.monotonic=monotonic
-        self.last_sample=None;self.last_call=None;self.refused=False
+        self.last_sample=None;self.last_call=None;self.refused=False;self.refusal_category=None
 
     def check(self, *, force=False):
         import math
-        if self.refused:raise ValueError('score pressure previously refused')
+        if self.refused:raise ScorePressureRefused(self.refusal_category)
         try:
             now=self.monotonic()
             if not math.isfinite(now) or (self.last_call is not None and now<self.last_call):
@@ -46,8 +81,9 @@ class SampledScorePressure:
             if force or self.last_sample is None or now-self.last_sample>=1.:
                 self.pressure.check()
                 self.last_sample=now
-        except (OSError, UnicodeError, ValueError, OverflowError):
+        except (OSError, UnicodeError, ValueError, OverflowError) as error:
             self.refused=True
+            self.refusal_category=failure_reason(error)
             raise
 
 
@@ -210,7 +246,7 @@ def production_report_replay(scores):
     return _production_report_reuse.wrap_report(scores)
 
 
-RETAINED_COORDINATOR_SHA256 = '8391c0b5159277a087cc68231254a1837b1f5279d9817cdda12eba2f9308458d'
+RETAINED_COORDINATOR_SHA256 = '2b781d223b1a7d0743e734c37f4a0ca35c03a77cd36ac0128746718a75238081'
 
 
 def production_retained_runner():
@@ -291,7 +327,38 @@ def score_with_report(settings,*,guard,clock=lambda:datetime.now(timezone.utc),q
     raise ValueError('Google-only native score configuration required')
 
 
-def run(config,*,stage=None,deployment_sha256=None,retained_native=False,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def score_shared_thermal(settings,*,shared_store,guard,clock):
+    """Current native owner slot; no legacy delivery conversion or model run."""
+    from household.shared_thermal_schedule import run as schedule,acquire
+    from household_native_score_queries import RecentCycleWindowReader
+    from thermal_model.installed_shade_score_inputs import COMPRESSED_SOURCE_SCHEMA
+    from thermal_model.native_operational_io import _phase_directory
+    from thermal_model.forcing_capture import _private_directory
+    from thermal_model.replay_budget import shared_replay_budget
+    from component_household_worker import capacity
+    root=_private_directory(Path(settings['evidence_directory']))
+    reader=None
+    def outcome(**kwargs):
+        nonlocal reader
+        guard()
+        folder=_phase_directory(root,'scores',clock())
+        config={key:settings[key] for key in ('token_file','native_db_config','native_policy','openhab_base')}
+        config.update(schema=COMPRESSED_SOURCE_SCHEMA,output_directory=str(folder))
+        reader=RecentCycleWindowReader(config,shared_lock_guard=guard)
+        return acquire(reader=reader,**kwargs)
+    with shared_replay_budget(guard):
+        result=schedule(owner_store=root,shared_store=shared_store,clock_now=clock,guard=guard,
+            view=root/'shared-thermal-outcomes/performance.json',
+            reserve=lambda size:capacity(root/'shared-thermal-outcomes',size,guard=guard),acquire_outcome=outcome)
+        if reader is not None:reader.verify_unchanged()
+        guard()
+    return dict(status='scored' if result['scored'] is not None else 'waiting',scored=int(result['scored'] is not None),
+        shared_thermal=result,automatic_actuation=False)
+
+
+def run(config,*,stage=None,deployment_sha256=None,retained_native=False,shared_state_store=None,
+        shared_archive_journal=None,shared_archive_intent_sha256=None,
+        clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
     started=monotonic()
     import os
     _resource_preflight=production_resource_preflight
@@ -320,6 +387,10 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,clock=l
     if _private_file(config,8192)!=original:
         raise ValueError('score source or configuration changed')
     receipt_profile=settings.get('schema') in SERVING_SCHEMAS
+    if shared_state_store is not None and (not receipt_profile or retained_native):
+        raise ValueError('shared thermal scoring requires current owned serving profile')
+    from household.packed_archive_rollover import packed_selection_requested, selected_packed_read
+    packed_selection_requested(shared_state_store,shared_archive_journal,shared_archive_intent_sha256)
     if retained_native and not receipt_profile:raise ValueError('retained native execution requires explicit serving profile')
     if receipt_profile and (stage is None or deployment_sha256 is None):raise ValueError('external serving score stage pin required')
     own=Path(__file__).read_bytes();now=clock();issue=_next_issue(now)
@@ -355,8 +426,7 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,clock=l
             selection_guard()
             archived=verify_stage(Path(target['stage']),expected_deployment_sha256=target['deployment_sha256'])
             selection_guard()
-            compatible=(archived['runtime_sha256']==binding['runtime_sha256'] and
-                archived['model_verification']['helper']['sha256']==binding['model_verification']['helper']['sha256'])
+            compatible=compatible_score_sources(binding,archived)
             if not compatible or target not in dispatch['historical'][-31:]:
                 if verifier(stage)!=binding:raise ValueError('staged historical score selection changed before dispatch')
                 return execute_retained_native_score(target,deadline=deadline)
@@ -372,7 +442,13 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,clock=l
             if monotonic()>=deadline or clock()>=issue-timedelta(seconds=135):raise ValueError('score lifetime elapsed')
             if selection_read()!=original or settings!=original_settings or Path(__file__).read_bytes()!=own:
                 raise ValueError('score source or configuration changed')
-        if receipt_profile:
+            return min(deadline-monotonic(),(issue-timedelta(seconds=135)-clock()).total_seconds())
+        if shared_state_store is not None and role=='current':
+            pressure.check(force=True)
+            with selected_packed_read(shared_state_store,shared_archive_journal,
+                    intent_sha256=shared_archive_intent_sha256,guard=guard), production_score_policy(temperature_guard=guard):
+                result=score_shared_thermal(settings,shared_store=shared_state_store,guard=guard,clock=clock)
+        elif receipt_profile:
             from native_model_serving_receipt import load_serving_selection,read_serving_model
             selected=load_serving_selection(stage,expected_deployment_sha256=deployment_sha256,assessed_at=clock(),guard=guard)
             model=read_serving_model(selected,assessed_at=clock(),guard=guard)
@@ -383,8 +459,7 @@ def run(config,*,stage=None,deployment_sha256=None,retained_native=False,clock=l
                 guard()
                 archived=verify_stage(Path(ref['stage']),expected_deployment_sha256=ref['deployment_sha256'])
                 # Different source revisions execute only in their sealed worker.
-                if (archived['runtime_sha256']!=binding['runtime_sha256'] or
-                    archived['model_verification']['helper']['sha256']!=binding['model_verification']['helper']['sha256']):continue
+                if not compatible_score_sources(binding,archived):continue
                 historical.append(load_serving_selection(Path(ref['stage']),expected_deployment_sha256=ref['deployment_sha256'],
                     assessed_at=clock(),guard=guard))
             historical=tuple(historical)
@@ -471,6 +546,7 @@ def run_battery_slot(config,*,original,settings,stage,binding,dispatch,verifier,
 
 def failure_reason(error):
     """Only fixed categories reach logs; exception messages may contain secrets."""
+    if type(error) is ScorePressureRefused:return error.category
     if isinstance(error,TimeoutError):return 'deadline'
     if isinstance(error,OSError):return 'io_unavailable'
     if not isinstance(error,ValueError):return 'unexpected_failure'
@@ -496,14 +572,16 @@ def failure_reason(error):
     return reasons.get(message,'validation_refused')
 
 
-def failure_site(error):
+def failure_site(error, *, function=None):
     """Return only the innermost repository source name and line, never locals."""
     import re
     from pathlib import PurePosixPath
     marker='/openhab/scripts/'
     trace=error.__traceback__;selected=None
     while trace is not None:
-        if marker in trace.tb_frame.f_code.co_filename:selected=trace
+        code=trace.tb_frame.f_code
+        if marker in code.co_filename and (function is None or code.co_name==function):
+            selected=trace
         trace=trace.tb_next
     if selected is None:return None
     trace=selected;filename=trace.tb_frame.f_code.co_filename
@@ -515,12 +593,49 @@ def failure_site(error):
     return dict(source=relative,line=trace.tb_lineno)
 
 
+def _publication_resource_detail(error):
+    # The guard keeps its original failure as suppressed context to preserve
+    # the public refusal contract. Project only fixed categories and an owned
+    # call site from that context. Never serialize the exception or its data.
+    cause=error.__context__
+    if cause is None:return {}
+    site=failure_site(cause,function='publication_resource_preflight')
+    if site is None or site['source']!='household_cycle_resources.py':return {}
+    checks={
+        'unified publication cgroup required':'worker_cgroup',
+        'normalized publication cgroup required':'worker_cgroup',
+        'contained publication cgroup required':'worker_cgroup',
+        'publication cgroup path is no longer a real directory':'worker_cgroup',
+        'owned shared worker ancestry required':'worker_ancestry',
+        'verified shared parent budget required':'work_slice_limits',
+        'publication caps exceed approved limits':'worker_limits',
+        'known publication IO-priority ABI required':'io_priority',
+        'publication kernel IO priority unavailable':'io_priority',
+        'verified idle publication IO required':'io_priority',
+        'bounded publication IO weight required':'io_weight',
+        'lowered publication scheduling priority required':'nice_priority',
+        'publication memory metadata unavailable':'memory_metadata',
+        'publication memory headroom unavailable':'memory_headroom',
+        'publication PSI metadata unavailable':'pressure_metadata',
+        'complete publication PSI metadata required':'pressure_metadata',
+        'publication memory pressure unavailable':'memory_pressure',
+        'one numerical thread required':'thread_limits',
+    }
+    category='resource_metadata'
+    if type(cause) is ValueError:
+        category=checks.get(str(cause),category)
+    return dict(resource_check=category,resource_check_site=site)
+
+
 def serving_failure(error,*,phase):
     """Fixed serving diagnostics; never emit exception text or dynamic names."""
     if phase not in ('publication','withdrawal','cycle_admission','geometry_preparation','observation'):
         raise ValueError('fixed serving diagnostic phase required')
+    from household_cycle_deadline import ObservationDeadline
+
     reason=failure_reason(error)
-    if isinstance(error,BlockingIOError):reason='window_or_lock_busy'
+    if isinstance(error,ObservationDeadline):reason='deadline'
+    elif isinstance(error,BlockingIOError):reason='window_or_lock_busy'
     elif isinstance(error,TimeoutError):reason='acquisition_timeout'
     elif isinstance(error,ValueError):
         reason={
@@ -530,13 +645,29 @@ def serving_failure(error,*,phase):
             'native withdrawal delivery unverified':'delivery_refused',
             'native publication deadline exceeded':'deadline',
             'native geometry preparation deadline elapsed':'deadline',
+            'original common capture completed after issue':'deadline',
+            'original segmented deadline exceeded':'deadline',
             'native preparation lifetime elapsed':'deadline',
         }.get(str(error),reason)
-    classes=(BlockingIOError,TimeoutError,FileNotFoundError,PermissionError,OSError,ValueError,TypeError,KeyError,RuntimeError)
+    classes=(ObservationDeadline,BlockingIOError,TimeoutError,FileNotFoundError,PermissionError,
+             OSError,ValueError,TypeError,KeyError,RuntimeError)
     name=next((kind.__name__ for kind in classes if isinstance(error,kind)),'Exception')
     result=dict(reason=reason,exception_class=name,failure_phase=phase)
     site=failure_site(error)
     if site is not None:result['failure_site']=site
+    if reason=='resource_admission' and site and site['source']=='household_cycle_resources.py':
+        result.update(_publication_resource_detail(error))
+    if phase=='cycle_admission' and reason=='deadline':
+        # The innermost site often points to a shared clock guard. Its caller
+        # identifies which preissue acquisition or retention was in progress.
+        trace=error.__traceback__
+        while trace is not None:
+            code=trace.tb_frame.f_code
+            if (code.co_name=='capture_common_opportunity' and
+                    code.co_filename.endswith('/openhab/scripts/household/source_handoff_worker.py')
+                    and 1<=trace.tb_lineno<=100000):
+                result['capture_site']=dict(source='household/source_handoff_worker.py',line=trace.tb_lineno)
+            trace=trace.tb_next
     return result
 
 
@@ -610,14 +741,26 @@ def main(argv=None):
     parser.add_argument('--config',required=True,type=Path);parser.add_argument('--stage',type=Path);parser.add_argument('--deployment-sha256');parser.add_argument('--retained-native',action='store_true')
     parser.add_argument('--worker-script',type=Path);parser.add_argument('--worker-deployment-sha256')
     parser.add_argument('--worker-deadline-monotonic',type=float)
+    parser.add_argument('--shared-state-store',type=Path)
+    # Retained workers run with their archived import path, which may predate
+    # packed custody. Parse their arguments without importing current storage.
+    parser.add_argument('--shared-archive-journal',type=Path)
+    parser.add_argument('--shared-archive-intent-sha256')
     args=parser.parse_args(argv)
     try:
-        selected={} if args.deployment_sha256 is None else dict(deployment_sha256=args.deployment_sha256)
-        if args.retained_native:selected['retained_native']=True
+        archive_selected=any(value is not None for value in (
+            args.shared_state_store,args.shared_archive_journal,args.shared_archive_intent_sha256))
         if args.worker_script is not None:
+            if archive_selected:raise ValueError('shared thermal selection cannot enter retained worker')
             result=run_retained_worker(args.worker_script,args.config,stage=args.stage,
                 deployment_sha256=args.worker_deployment_sha256,retained_native=args.retained_native,deadline=args.worker_deadline_monotonic)
         else:
+            selected={} if args.deployment_sha256 is None else dict(deployment_sha256=args.deployment_sha256)
+            if args.retained_native:selected['retained_native']=True
+            if archive_selected:
+                selected.update(shared_state_store=args.shared_state_store,
+                                shared_archive_journal=args.shared_archive_journal,
+                                shared_archive_intent_sha256=args.shared_archive_intent_sha256)
             result=run(args.config,stage=args.stage,**selected)
     except BlockingIOError:print(json.dumps(dict(status='busy',fit_executed=False,automatic_actuation=False)));return 75
     except Exception as error:
@@ -641,6 +784,7 @@ def score_role(at):
 
 def read_score_dispatch(stage,*,deployment_sha256,guard):
     import household_cycle_deploy as deploy
+    from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS, historical_stage_record
     from hashlib import sha256
     from household.codec import loads
     from thermal_model.graduation_policy import _sha
@@ -657,13 +801,14 @@ def read_score_dispatch(stage,*,deployment_sha256,guard):
     def pinned_stage(selected,identity):
         manifest=deploy._bytes(selected/'deployment.json',private=True,maximum=131072)
         if sha256(manifest).hexdigest()!=_sha(identity):raise ValueError('retained score deployment changed')
-        result=deploy.verify_stage(selected,expected_deployment_sha256=identity)
+        result=historical_stage_record(selected,identity)
         if deploy._bytes(selected/'deployment.json',private=True,maximum=131072)!=manifest:
             raise ValueError('retained score deployment changed during readback')
         return result
     historical_originals=[]
     historical=value['historical']
-    if not isinstance(historical,list) or len(historical)>63:raise ValueError('bounded explicit historical score selections required')
+    if not isinstance(historical,list) or len(historical)>MAX_HISTORICAL_SCORE_SELECTIONS:
+        raise ValueError('bounded explicit historical score selections required')
     seen={str(stage)}
     for selection in historical:
         guard()

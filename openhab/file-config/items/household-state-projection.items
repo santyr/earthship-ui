@@ -1,0 +1,2 @@
+// Observational JSON view of one committed household state. No channel or command binding.
+String Household_State_Projection_JSON "Household State Projection" ["household-state"] { autoupdate="false" }

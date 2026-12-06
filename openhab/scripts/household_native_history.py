@@ -13,14 +13,52 @@ import time
 from household.codec import canonical, loads, identity
 from household.control_contracts import instant
 from household.evidence import digest
+from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
 
 SCHEMA='earthship-native-history-retirement/v1'
+CACHE_READ_MIN_BYTES=64*1024
+HISTORY_INVENTORY_SECONDS = 45
+# Assess the current serving stage together with the full historical dispatch.
+MAX_HISTORY_PARTITION=MAX_HISTORICAL_SCORE_SELECTIONS+1
 POLICIES=tuple('openhab/scripts/'+p for p in (
     'thermal_model/native_operational_io.py','native_thermal_live.py',
     'household_forecast_score.py','household_retained_native_score.py',
     'household_battery_score.py','household_solar_score.py','household_profiled_score.py',
     'household_pv_score.py','household_profiled_state.py','household_energy_state.py',
     'household_observation.py'))
+# The exact eleven-source snapshots below preserve the original retention
+# windows and consumers. Packed reads do not change native archive-selection
+# suffixes, UTC folders, or original auxiliary-index dependencies.
+PACKED_RETENTION_POLICY='40f7ddbf77386bbbfef5767256eb61926334133400b15d6f4c788d125c116ada'
+REVIEWED_PACKED_PREDECESSORS=frozenset({
+    'e5a799510f17240b3a4a64f7630af1562144525d83cebb28743489c5f4fa3c93',
+    # Frozen November 1 and November 3 policies. The retained reader pin
+    # differs; the retained archive walk and original dependency windows match.
+    '148c4543a5ef8af12d7474132d39d5d6d5b23f76e221a5a9353b9d314bc77c92',
+    '66e460621c4ad6f9cd1ba4214db7937ff1af8e177bb3817b96f445c644d0015e',
+    '42eaf32a34c1073d5c46ab845cd45f8a581ffcd60a559c34e3ae41f0bad870aa',
+    'c1a14c88ac940d7a45e7e700ba6bb63ab7ed399ec77945e329083f831cc30f03',
+    '01a1435ed10a4ac59193aee10203c296c22ebfdd980dfdd4ad0219ac82223ba3',
+})
+CURRENT_RETENTION_POLICY='346e5626747e0e84534eaf7376188a3dfd6f1b07f49a52c93bec6cea74861b6a'
+REVIEWED_CURRENT_PREDECESSORS=frozenset({
+    '148c4543a5ef8af12d7474132d39d5d6d5b23f76e221a5a9353b9d314bc77c92',
+    '66e460621c4ad6f9cd1ba4214db7937ff1af8e177bb3817b96f445c644d0015e',
+    'e5a799510f17240b3a4a64f7630af1562144525d83cebb28743489c5f4fa3c93',
+    PACKED_RETENTION_POLICY,
+    # The December 5 comparison replayed these exact archived assessors and
+    # the current inventory at the same cutoffs. Both retained the same
+    # original input bytes and identified the same eligible cohort members.
+    '265bc4f76b11597a90485d8042aee7a77d8ca88f237a09af516b487e77269663',
+    '770776b0f24a442f75db5df9bba4fbda32016039ce7b2455008fb5661dca3919',
+    'abddf2436dae9f14fc1e52926a5087012f35facd0e03699d2d55f00649676fce',
+    'c31a0d922b3943e189b5f65b1cbeacbb62ed324bb141435f3b82fb12d5940728',
+    'd09393ef41f0e7fa8bfa3ef62490f55c53c4a753ded3b9588f89f58934ca5ae6',
+})
+REVIEWED_POLICY_TRANSITIONS={
+    PACKED_RETENTION_POLICY:REVIEWED_PACKED_PREDECESSORS,
+    CURRENT_RETENTION_POLICY:REVIEWED_CURRENT_PREDECESSORS,
+}
 STORES={
     'battery-outcomes':('earthship-household-battery-sample-index/v1','plan','.household-model-plan-v6.json',False),
     'energy-outcomes':('earthship-household-solar-storage-samples/v1','forecast','.household-energy-forecast-v1.json',False),
@@ -59,11 +97,47 @@ def index_dependencies(index,*,store,now):
     return needed
 
 
+
+def _release_read_cache(path,original):
+    """Hint away completed large immutable audit reads; preserve all custody.
+
+    This affects clean kernel cache only, never file contents. Hot indexes and
+    small metadata keep their normal cache. Unsupported advisory I/O falls back
+    to the same guarded reader and unchanged hard memory ceiling.
+    """
+    import re
+    advise=getattr(os,'posix_fadvise',None);drop=getattr(os,'POSIX_FADV_DONTNEED',None)
+    if (original.st_size<CACHE_READ_MIN_BYTES or re.fullmatch(r'[0-9a-f]{64}\..+',path.name) is None
+            or advise is None or drop is None):return
+    identity=lambda info:(info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_nlink,
+        info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+    expected=identity(original)
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+    try:
+        if identity(os.fstat(fd))!=expected or identity(path.lstat())!=expected:
+            raise ValueError('history original changed before cache advice')
+        try:advise(fd,0,0,drop)
+        except OSError:pass  # Cache advice never substitutes for source validation.
+        if identity(os.fstat(fd))!=expected or identity(path.lstat())!=expected:
+            raise ValueError('history original changed during cache advice')
+    finally:os.close(fd)
+
 class Inventory:
-    def __init__(self,guard):self.guard=guard;self.files={};self.directories={};self.absent=[];self.memberships={};self.deadline=time.monotonic()+30
+    def __init__(self, guard):
+        self.guard = guard
+        self.files = {}
+        self.directories = {}
+        self.absent = []
+        self.memberships = {}
+        self.validated_json = set()
+        self.deadline = time.monotonic() + HISTORY_INVENTORY_SECONDS
+
     def check(self):
         self.guard()
-        if time.monotonic()>=self.deadline or len(self.files)>100000:raise ValueError('bounded history proof inventory exceeded')
+        if time.monotonic() >= self.deadline:
+            raise TimeoutError('history proof inventory deadline exceeded')
+        if len(self.files) > 100000:
+            raise ValueError('bounded history proof inventory exceeded')
     def directory(self,path,*,optional=False):
         self.check();path=Path(path)
         if not path.exists() and not path.is_symlink():
@@ -74,13 +148,23 @@ class Inventory:
             raise ValueError('owned history directory required')
         self.directories[str(path)]=[info.st_dev,info.st_ino,info.st_mode,info.st_uid]
         return path
-    def read(self,path,maximum=262144,*,optional=False,decode=True):
+    def read(self,path,maximum=262144,*,optional=False,decode=True,validate_only=False):
         from thermal_model.runtime_bundle import _owned_bytes
-        self.check();path=Path(path);self.directory(path.parent)
+        path = Path(path)
+        self.directory(path.parent)
         if not path.exists() and not path.is_symlink() and optional:self.absent.append(str(path));return None
         raw=_owned_bytes(path,maximum);info=path.lstat()
         self.files[str(path)]=dict(sha256=sha256(raw).hexdigest(),identity=[info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_nlink,info.st_size,info.st_mtime_ns,info.st_ctime_ns])
-        return loads(raw) if decode else raw
+        _release_read_cache(path,info)
+        if not decode:
+            if validate_only:raise ValueError('JSON validation requires decoding')
+            return raw
+        pin=self.files[str(path)]['sha256']
+        # Every call still rereads stable owned bytes and records their identity.
+        # Only repeated JSON parsing is omitted, within this bounded invocation.
+        if validate_only and pin in self.validated_json:return None
+        value=loads(raw);self.validated_json.add(pin)
+        return None if validate_only else value
     def entries(self,path,maximum):
         directory=self.directory(path)
         result=[]
@@ -93,15 +177,21 @@ class Inventory:
         return sorted(result)
 
 
-def _policy(record):
+def _installed_policy_sources():
     root=Path(__file__).resolve().parents[2]
-    return all(record['source_manifest'].get(name)==sha256((root/name).read_bytes()).hexdigest() for name in POLICIES)
+    return {name:sha256((root/name).read_bytes()).hexdigest() for name in POLICIES}
+
+
+def _policy(record):
+    actual=_installed_policy_sources()
+    snapshot={name:record['source_manifest'].get(name) for name in POLICIES}
+    return snapshot==actual or identity(snapshot) in REVIEWED_POLICY_TRANSITIONS.get(identity(actual), ())
 
 
 def assess(references,*,now,guard,state_root=None):
     import household_cycle_deploy as deploy
     now=instant(now.isoformat());refs=list(references)
-    if len(refs)>64 or len({r['stage'] for r in refs})!=len(refs):raise ValueError('bounded unique history selections required')
+    if len(refs)>MAX_HISTORY_PARTITION or len({r['stage'] for r in refs})!=len(refs):raise ValueError('bounded unique history selections required')
     inv=Inventory(guard);needed=set();roots=set();policies={};settings_by_stage={}
     for ref in refs:
         stage=Path(ref['stage']);digest(ref['deployment_sha256'])
@@ -127,10 +217,13 @@ def assess(references,*,now,guard,state_root=None):
                 if energy['receipt_sha256']!=value['inputs']['original_energy_receipt_sha256']:raise ValueError('profile original energy differs')
                 issue=instant(energy['output']['array_pv']['origin'])
             stamp=datetime.fromtimestamp(path.stat().st_mtime,timezone.utc)
-            if issue>now or stamp>now:raise ValueError('future original auxiliary candidate')
+            # This is a retirement proof, not forecast admission. A preissued
+            # candidate or a concurrent write after the assessment clock cannot
+            # establish expiry; retain its stage without moving that clock.
+            # Continue checking every original dependency below.
             if suffix!='.household-model-plan-v6.json':
                 energy=value if suffix=='.household-energy-forecast-v1.json' else energy
-                pin=digest(energy['inputs']['plan_document_sha256']);plan_path=path.parent/(pin+'.household-model-plan-v6.json');inv.read(plan_path,2097152)
+                pin=digest(energy['inputs']['plan_document_sha256']);plan_path=path.parent/(pin+'.household-model-plan-v6.json');inv.read(plan_path,2097152,validate_only=True)
                 if inv.files[str(plan_path)]['sha256']!=pin:raise ValueError('original auxiliary plan differs')
             if max(issue,stamp)>=now-timedelta(days=7):needed.add(str(stage))
     if not roots:
@@ -193,7 +286,7 @@ def assess(references,*,now,guard,state_root=None):
                 energy_path=path.parent/(pin+'.household-energy-forecast-v1.json');energy=inv.read(energy_path)
                 if inv.files[str(energy_path)]['sha256']!=pin or energy['receipt_sha256']!=value['inputs']['original_energy_receipt_sha256']:raise ValueError('indexed profiled energy dependency differs')
             if name!='battery-outcomes':
-                pin=digest(energy['inputs']['plan_document_sha256']);plan_path=path.parent/(pin+'.household-model-plan-v6.json');inv.read(plan_path,2097152)
+                pin=digest(energy['inputs']['plan_document_sha256']);plan_path=path.parent/(pin+'.household-model-plan-v6.json');inv.read(plan_path,2097152,validate_only=True)
                 if inv.files[str(plan_path)]['sha256']!=pin:raise ValueError('indexed original plan dependency differs')
             if 'score_path' in ref and ref['score_path'] is not None:inv.read(ref['score_path'],2097152)
             if ref.get('sample_sha256') is not None:
@@ -239,7 +332,7 @@ def validate_partition(proof):
     if set(proof.get('retained_files',{}))&(set(proof['files'])|indexes):
         raise ValueError('separate immutable retained history files required')
     def keys(rows):
-        if not isinstance(rows,list) or len(rows)>64:raise ValueError('bounded history partition required')
+        if not isinstance(rows,list) or len(rows)>MAX_HISTORY_PARTITION:raise ValueError('bounded history partition required')
         result=set();stages=set()
         for row in rows:
             if not isinstance(row,dict) or set(row)!={'stage','deployment_sha256'} or not isinstance(row['stage'],str):
@@ -326,6 +419,19 @@ def snapshot_guard(proof):
     """
     directories={path:(Path(path).stat().st_mtime_ns,Path(path).stat().st_ctime_ns) for path in proof['directories']}
     files={**proof['files'],**proof.get('retained_files',{})}
+    for path, names in proof.get('memberships', {}).items():
+        # A publication between the inventory and the timestamp snapshot must
+        # not associate the old members with the newer directory identity.
+        expected = set(names)
+        with os.scandir(path) as members:
+            count = 0
+            for member in members:
+                if member.name not in expected:
+                    raise ValueError('final history directory membership changed')
+                count += 1
+            if count != len(expected):
+                raise ValueError('final history directory membership changed')
+
     def check():
         for path,expected in files.items():
             path=Path(path);info=path.lstat()

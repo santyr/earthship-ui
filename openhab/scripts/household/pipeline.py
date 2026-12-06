@@ -6,7 +6,7 @@ from .evidence import utc
 from .snapshot import HouseholdSnapshot
 from .capabilities import CapabilityRegistry
 from .energy_model import PreparedEnergyInputs,project_energy,bind_energy_inputs
-from .thermal_model import PreparedProjection,project as project_thermal
+from .thermal_model import PreparedProjection
 from .intents import build_intent,EFFECT_UNITS
 from .control_contracts import instant,ContractRefused
 from .planning import seal_plan,_runtime_manifest,MIN_RESERVE_SOC
@@ -40,8 +40,8 @@ def _restore(document,kind,key):
     return value
 
 
-def _projections(snapshot,energy_inputs,thermal_inputs,thermal_runtime,now,horizon):
-    snap=snapshot.to_dict();energy=None;thermal=None
+def _projections(snapshot,energy_inputs,thermal_inputs,thermal_runtime,now,horizon,*,runtime_id,guard):
+    snap=snapshot.to_dict();energy=None;thermal=None;weather=None
     from .trajectory_energy import PreparedTrajectoryInputs,project as project_trajectory
     if isinstance(energy_inputs,PreparedTrajectoryInputs):
         energy=project_trajectory(energy_inputs,snapshot=snapshot,now=now)
@@ -79,9 +79,21 @@ def _projections(snapshot,energy_inputs,thermal_inputs,thermal_runtime,now,horiz
         for domain,role in (('thermal','air_temperature'),('thermal','mass_temperature'),('weather','outdoor_temperature')):
             if canonical(snap['domains'][domain][role])!=canonical(original['domains'][domain][role]):
                 raise ValueError('thermal measurement differs from shared snapshot')
-        thermal=project_thermal(thermal_inputs)
+        from .forecast_compute import evaluate_thermal_weather
+        from .weather_snapshot import WeatherSnapshot
+        weather_context=snapshot.weather if isinstance(snapshot,WeatherSnapshot) else None
+        products=evaluate_thermal_weather(prepared=thermal_inputs,weather_context=weather_context,
+            runtime_id=runtime_id,cache={},guard=guard,include_rollout_trace=True)
+        if any(row['status']!='available' for row in products.values()):
+            raise ValueError('thermal/weather numerical graph unavailable')
+        thermal=products['thermal']['value']
+        if 'weather' in products:weather=products['weather']['value']
+        thermal_trace=products['thermal_trace']['value']
     elif thermal_runtime is not None:raise ValueError('unexpected thermal runtime context')
-    return dict(energy=energy,thermal=thermal)
+    result=dict(energy=energy,thermal=thermal)
+    if thermal_inputs is not None:result['thermal_trace']=thermal_trace
+    if weather is not None:result['weather']=weather
+    return result
 
 
 def _intent(snapshot,now,kind,parameters,refs,reason):
@@ -110,7 +122,7 @@ def _comfort(thermal,config,now):
         samples=len(values),unit='hourly_samples',counterfactual_effects_qualified=False)
 
 
-def seal_pipeline(*,snapshot,registry,energy_inputs,thermal_inputs,thermal_runtime,coordination,config,now,runtime_manifest,energy_persistence_source=_NO_PERSISTENCE):
+def seal_pipeline(*,snapshot,registry,energy_inputs,thermal_inputs,thermal_runtime,coordination,config,now,runtime_manifest,energy_persistence_source=_NO_PERSISTENCE,guard=lambda:None):
     if not isinstance(snapshot,HouseholdSnapshot) or not isinstance(registry,CapabilityRegistry):raise ValueError('immutable shared context required')
     now=utc(now);config=_config(config);runtime=_runtime_manifest(runtime_manifest)
     from .trajectory_energy import PreparedTrajectoryInputs,RUNTIME_ROOTS
@@ -125,15 +137,14 @@ def seal_pipeline(*,snapshot,registry,energy_inputs,thermal_inputs,thermal_runti
         verify_source_runtime(snapshot,runtime)
         verify_model_binding(snapshot,thermal_inputs)
     coordination=loads(canonical(coordination))
-    projections=_projections(snapshot,energy_inputs,thermal_inputs,thermal_runtime,now,config['horizon_hours'])
+    projections=_projections(snapshot,energy_inputs,thermal_inputs,thermal_runtime,now,config['horizon_hours'],runtime_id=identity({'planner':runtime,'thermal':thermal_runtime}),guard=guard)
     energy_bound=snap.get('schema') in ('earthship-household-snapshot/v5','earthship-household-snapshot/v6')
     weather_bound=snap.get('schema') in ('earthship-household-snapshot/v4','earthship-household-snapshot/v5','earthship-household-snapshot/v6')
     measured_bound=snap.get('schema')=='earthship-household-snapshot/v6'
     if weather_bound:
         from .weather_snapshot import WeatherSnapshot
-        from .weather_context import project_weather
         if not isinstance(snapshot,WeatherSnapshot) or thermal_inputs is None or canonical(snapshot.weather.prepared.to_dict())!=canonical(thermal_inputs.to_dict()):raise ValueError('original weather model binding differs')
-        projections['weather']=project_weather(snapshot.weather)
+        if 'weather' not in projections:raise ValueError('original weather projection unavailable')
     if energy_bound:
         from .energy_source_snapshot import EnergySourceSnapshot
         from .energy_configuration import project_energy_configuration

@@ -52,8 +52,12 @@ def _storage_inputs(snapshot,*,topology_source,origin):
     load_reason=_reading(load,'Inverter_AC_Evidence_JSON:inverter.ac_output_w','W',origin,origin,ages.get('estimated_load_w'))
     if reason is None and load_reason is None:
         if abs(instant(soc['evidence']['observed_at'])-instant(load['evidence']['observed_at']))>timedelta(seconds=doc['temporal_policy']['max_skew_seconds']):load_reason='source_skew'
-    return dict(reason=reason,initial_soc_pct=soc['value'],nominal_bank_kwh=bank.get('nominal_usable_kwh'),current_load_reason=load_reason,
+    result=dict(reason=reason,initial_soc_pct=soc['value'],nominal_bank_kwh=bank.get('nominal_usable_kwh'),current_load_reason=load_reason,
         current_load_w=load['value'] if load_reason is None else None,battery_soc_evidence_sha256=None if soc.get('evidence') is None else soc['evidence']['digest'],household_dc_scope=scope)
+    if 'charger_phase' in rows:
+        from household.power_snapshot import charge_regime_context
+        result['charge_context']=charge_regime_context(rows,as_of=origin,now=origin)
+    return result
 
 def prepare_owned_inputs(*,energy,plan,retained_producer=None,guard=lambda:None):
     """Derive new predictions from original inputs, never borrow old outputs."""
