@@ -58,7 +58,11 @@ SOURCE_FILES=tuple(sorted(set(SOURCE_FILES)|set(NUMERICAL_FILES)|{
     'openhab/scripts/household/codec.py','openhab/scripts/household/state_fields.py','openhab/scripts/household_observation.py',
     'openhab/scripts/production_model_train.py','docs/operations/weathernext3-capabilities/deployment-policy.json',
     'docs/operations/weathernext3-capabilities/marginal-calibration-protocol.json'}))
-SOURCE_FILES=tuple(sorted(set(SOURCE_FILES)|{'openhab/scripts/weather_learning/compatibility_wire.py'}))
+SOURCE_FILES=tuple(sorted(set(SOURCE_FILES)|{
+    'openhab/scripts/weather_learning/compatibility_wire.py',
+    'openhab/scripts/weather_learning/compatibility_reader.py',
+    'openhab/scripts/thermal_model/training_pressure_guard.py',
+}))
 ROOT=Path(__file__).resolve().parents[3]
 
 
@@ -260,11 +264,17 @@ def _packed_resource_poll(check, *, clock=monotonic):
 def run_worker(config_path,*,publish=False,guard=None,unit_reader=incumbent_units,
         transport=None,clock=lambda:datetime.now(timezone.utc),near_term_config_path=None,temperature_reader=None,
         shared_archive_journal=None,shared_archive_intent_sha256=None,
-        shared_compatibility_offer=None,shared_compatibility_offer_sha256=None):
+        shared_compatibility_offer=None,shared_compatibility_offer_sha256=None,
+        shared_compatibility_reader_archive=None,shared_compatibility_reader_sha256=None):
     if type(publish) is not bool:raise ValueError('explicit publication mode required')
     if ((shared_compatibility_offer is None)!=(shared_compatibility_offer_sha256 is None)
             or shared_compatibility_offer is not None and (not publish or near_term_config_path is not None)):
         raise ValueError('explicit compatibility publication and pinned offer required')
+    if ((shared_compatibility_reader_archive is None)!=(shared_compatibility_reader_sha256 is None)
+            or shared_compatibility_reader_archive is not None and (
+                not publish or shared_compatibility_offer is not None or near_term_config_path is not None
+                or shared_archive_journal is None or shared_archive_intent_sha256 is None)):
+        raise ValueError('explicit compatibility publication and pinned reader/archive selection required')
     archive_guard=guard
     if guard is None:
         from household_cycle_resources import publication_resource_preflight
@@ -298,14 +308,21 @@ def run_worker(config_path,*,publish=False,guard=None,unit_reader=incumbent_unit
         regional=_json(transport._request('/services/org.openhab.i18n/config',before_request=admission.verify))
         site=Site.from_openhab_config(regional)
         if site.__dict__!=admission.release['site']:raise ValueError('reviewed site differs from authoritative OpenHAB configuration')
-        if shared_compatibility_offer is not None:
+        if shared_compatibility_offer is not None or shared_compatibility_reader_archive is not None:
             if selection is None or selection.issue_store is None or selection.issue_budget is None:
                 raise ValueError('reviewed shared production issue store required')
             from .production_runtime import deliver_compatibility_offer
-            return deliver_compatibility_offer(offer_path=shared_compatibility_offer,
-                offer_pin=shared_compatibility_offer_sha256,store=selection.issue_store,site=site,
-                evidence_directory=settings['evidence_directory'],transport=transport,authorize=admission.verify,
-                guard=guard,clock=clock,admission_sha256=admission.admission_sha256)
+            if shared_compatibility_reader_archive is not None:
+                from .compatibility_reader import prepared_reader_offer  # Keep legacy startup independent.
+                offer=prepared_reader_offer(shared_compatibility_reader_archive,
+                    archive_pin=shared_compatibility_reader_sha256,store=selection.issue_store,
+                    journal=shared_archive_journal,intent_sha256=shared_archive_intent_sha256,guard=archive_guard)
+            else:
+                offer=nullcontext((shared_compatibility_offer,shared_compatibility_offer_sha256))
+            with offer as (path,pin):
+                return deliver_compatibility_offer(offer_path=path,offer_pin=pin,store=selection.issue_store,site=site,
+                    evidence_directory=settings['evidence_directory'],transport=transport,authorize=admission.verify,
+                    guard=guard,clock=clock,admission_sha256=admission.admission_sha256)
         if not publish:
             with archive_access():
                 ownership=transport.preflight(before_request=admission.verify)
