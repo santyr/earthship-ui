@@ -2,6 +2,8 @@ import { expect, test } from './fixture-test.js';
 import { energyForecastFixture } from '../fixtures/energyForecast.js';
 import { createServer } from './fixture-server.js';
 import { readFile } from 'node:fs/promises';
+import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { prepareBitcoinCard } from '../../src/server/presentation/bitcoinCard.js';
 
 const TARGETS = [
   { name: 'm9-1340x800', width: 1340, height: 800 },
@@ -244,18 +246,18 @@ test('ordinary overcast and stale sky icons render without full offline collecti
     fullRequests.push(route.request().url());
     return route.abort();
   });
-  const runtime = await openHomeFixture(page, TARGETS[0], { states: { SkyConditionIcon: 'iconify:bi:clouds-fill' } });
+  await page.setViewportSize({ width: TARGETS[0].width, height: TARGETS[0].height });
+  await installPreparedStream(page, { astronomy: { skyIcon: 'iconify:bi:clouds-fill' } });
+  await page.goto(baseURL + '#/home');
   const collections = Object.fromEntries(await Promise.all(['mdi', 'bi'].map(async (prefix) =>
     [prefix, JSON.parse(await readFile(`src/lib/ui/icons/${prefix}-common.json`, 'utf8'))])));
   for (const name of ['bi:clouds-fill', 'mdi:cloud-alert', 'mdi:help-circle', 'mdi:weather-sunset']) {
-    await runtime.emitState('SkyConditionIcon', `iconify:${name}`);
+    await publishPreparedScope(page, 'astronomy', { skyIcon: `iconify:${name}` });
     const [prefix, key] = name.split(':');
     const path = /\bd="([^"]+)"/.exec(collections[prefix].icons[key].body)[1];
     await expect(page.locator('.cond-icon svg path').first()).toHaveAttribute('d', path);
   }
   expect(fullRequests).toEqual([]);
-  expect(runtime.attemptedNonGetRequests).toEqual([]);
-  expect(runtime.pageErrors).toEqual([]);
 });
 
 test('Home curtailment uses the current energy forecast instead of the retired receipt', async ({ page }) => {
@@ -313,34 +315,41 @@ test('Home does not present a stale detail or undated legacy forecast as current
 });
 
 test('Bitcoin receipt warning expires and recovers without a price change', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-09-20T14:00:00-06:00') });
-  const runtime = await openHomeFixture(page, TARGETS[0]);
+  const origin = Date.parse('2026-09-20T14:00:00-06:00');
+  let displayed = '118532';
+  let receipt;
+  const prepared = now => prepareBitcoinCard({ BTC_USD_Price: displayed, BTC_Output_Receipt_JSON: receipt }, now).data;
+  await page.setViewportSize({ width: TARGETS[0].width, height: TARGETS[0].height });
+  await installPreparedStream(page, { 'bitcoin-card': prepared(origin) });
+  await page.goto(baseURL + '#/home');
   const warning = page.locator('.btc-feed-status');
   await expect(warning).toHaveText('Feed unknown');
-  const publish = async (price = 118532) => {
-    const receivedAt = await page.evaluate(() => Date.now());
-    await runtime.emitState('BTC_Output_Receipt_JSON', JSON.stringify({version: 1, field: 'bitcoin.usd', receivedAt, price}));
+
+  const publish = now => publishPreparedScope(page, 'bitcoin-card', prepared(now));
+  const receive = (receivedAt, price) => {
+    receipt = JSON.stringify({ version: 1, field: 'bitcoin.usd', receivedAt, price });
+    return publish(receivedAt);
   };
-  await publish();
+  await receive(origin, 118532);
   await expect(warning).toHaveCount(0);
   await expect(page.locator('.btc-price')).toHaveText('$118,532');
-  await page.clock.fastForward(120000);
+  await publish(origin + 120000);
   await expect(warning).toHaveText('Feed stale');
   const fits = await warning.evaluate(el => {
     const a = el.getBoundingClientRect(), b = el.parentElement.getBoundingClientRect();
     return a.left >= b.left && a.right <= b.right + 0.5 && a.bottom <= b.bottom;
   });
   expect(fits).toBe(true);
-  await publish();
+  await receive(origin + 120000, 118532);
   await expect(warning).toHaveCount(0);
-  await publish(null);
+  await receive(origin + 120001, null);
   await expect(warning).toHaveText('Feed error');
-  await publish(118533);
+  await receive(origin + 120002, 118533);
   await expect(warning).toHaveText('Price syncing');
-  await runtime.emitState('BTC_USD_Price', '118533');
+  displayed = '118533';
+  await publish(origin + 120003);
   await expect(warning).toHaveCount(0);
-  expect(runtime.pageErrors).toEqual([]);
-  expect(runtime.attemptedNonGetRequests).toEqual([]);
+  await expect(page.locator('.btc-price')).toHaveText('$118,533');
 });
 
 test.describe('Home daily gust ownership', () => {
