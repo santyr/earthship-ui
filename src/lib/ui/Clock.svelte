@@ -1,20 +1,9 @@
 <script>
-  import { onMount } from 'svelte';
-
+  import { presentationScope } from '../presentation/state.js';
   let { large = false, showTime = true, showDate = true } = $props();
-  let now = $state(new Date());
-
-  onMount(() => {
-    const timer = setInterval(() => {
-      now = new Date();
-    }, 1000);
-    return () => clearInterval(timer);
-  });
-
-  const timeText = $derived(
-    now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-  );
-  const dateText = $derived(now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }));
+  const clock = presentationScope('clock');
+  const timeText = $derived($clock.snapshot?.data?.timeText ?? '—');
+  const dateText = $derived($clock.snapshot?.data?.dateText ?? 'Date unavailable');
 </script>
 
 <div class="clock" class:large class:dateOnly={showDate && !showTime}>

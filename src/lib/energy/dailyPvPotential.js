@@ -1,3 +1,4 @@
+import {validSelectedDailyPv} from './selectedDailyPv.js';
 import { uniqueObjectKeys } from '../household/observation.js';
 import { HOUSEHOLD_TIMEZONE } from '../site.js';
 const shape=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -11,6 +12,7 @@ export function parseDailyPvPotential(raw,{nowMs=Date.now()}={}){
   if(typeof raw!=='string'||raw.length>32768)return null;
   uniqueObjectKeys(raw);
   const v=JSON.parse(raw);
+  if(v?.schema==='earthship-daily-pv-potential/v5')return validSelectedDailyPv(v,{nowMs})?v:null;
   if(v?.schema==='earthship-daily-pv-potential/v4')return parseComponentDaily(v,nowMs);
   const extended=v?.schema==='earthship-daily-pv-potential/v3';
   const calibrated=extended||v?.schema==='earthship-daily-pv-potential/v2';

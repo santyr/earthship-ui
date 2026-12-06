@@ -119,6 +119,7 @@ export function createShadeExecutionRuntime({profilePath,upstream,authorization,
 export function shadeExecutionPlugin(options={}) {
   let runtime=options.runtime,serving=null;
   if(!runtime)try{runtime=createShadeExecutionRuntime(options);}catch{runtime={enabled:false,owner:null,installation:()=>publicShadeInstallation()};}
+  options.onRuntime?.(runtime);
   return {name:'shade-authenticated-execution-owner',configResolved(config){
     // File permissions do not stop this same-UID HTTP process reading secrets.
     // Refuse startup independently of runtime readiness, even for invalid profiles.

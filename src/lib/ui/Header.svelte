@@ -3,15 +3,15 @@
   // connection lamp. The alert region never changes the header height.
   import { currentRoute } from '../../routes.js';
   import Clock from './Clock.svelte';
-  import { connection } from '../openhab/index.js';
+  import { presentationScope } from '../presentation/state.js';
+  const connection = presentationScope('connection-status');
   import HeaderAlerts from './HeaderAlerts.svelte';
   import DecisionRecommendations from './DecisionRecommendations.svelte';
 
-  const badge = $derived.by(() => {
-    const c = $connection;
-    if (c === 'live') return { color: '#22c55e', text: 'live' };
-    if (c === 'offline') return { color: '#ef4444', text: 'offline' };
-    return { color: '#eab308', text: c || 'connecting' }; // stale / connecting
+  const badge = $derived($connection.snapshot?.data ?? {
+    color: $connection.connection === 'connecting' ? '#eab308' : '#8b93a1',
+    text: $connection.connection === 'connecting' ? 'connecting' : 'unavailable',
+    label: $connection.connection === 'connecting' ? 'openHAB connection: connecting' : 'openHAB connection: unavailable',
   });
 </script>
 
@@ -22,8 +22,8 @@
     <Clock />
   {/if}
   <div class="suggestion-slot"><DecisionRecommendations header /></div>
-  <HeaderAlerts />
-  <div class="badge" role="img" aria-label="openHAB connection: {badge.text}" title="openHAB connection: {badge.text}">
+  <HeaderAlerts hideFreshness={$currentRoute === 'home'} />
+  <div class="badge" role="img" aria-label={badge.label} title={badge.label}>
     <span class="dot" style="background: {badge.color}"></span>
   </div>
 </header>

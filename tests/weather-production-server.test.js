@@ -4,7 +4,7 @@ import emission from './fixtures/weather-production-view-receipt.json';
 import {mkdtemp,writeFile,chmod,symlink,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createServer} from 'node:http';
+import {createServer,request} from 'node:http';
 import {readFileSync} from 'node:fs';
 const originalRaw=readFileSync(new URL('./fixtures/weather-production.json',import.meta.url),'utf8');
 import {householdObservationPlugin} from '../src/lib/household/observationServer.js';
@@ -16,12 +16,26 @@ async function endpoint(change=async()=>{}){
  const server=createServer((req,res)=>handler(req,res,()=>res.writeHead(404).end()));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  disposals.push(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections()}));return 'http://127.0.0.1:'+server.address().port;
 }
+function requestFixture(url, options) {
+ return new Promise((resolve, reject) => {
+  const req = request(url, options, response => {
+   const chunks = [];
+   response.on('data', chunk => chunks.push(chunk));
+   response.on('error', reject);
+   response.on('end', () => resolve(new Response(Buffer.concat(chunks), {
+    status: response.statusCode, headers: response.headers,
+   })));
+  });
+  req.on('error', reject);
+  req.end();
+ });
+}
 it('serves a fixed GET-only production view without browser-selected paths',async()=>{
- const base=await endpoint(),response=await fetch(base+'/api/weather-production');expect(response.status).toBe(200);expect(await response.json()).toEqual(original);
+ const base=await endpoint(),response=await requestFixture(base+'/api/weather-production');expect(response.status).toBe(200);expect(await response.json()).toEqual(original);
  expect(response.headers.get('cache-control')).toBe('no-store');
- expect((await fetch(base+'/api/weather-production?file=/etc/passwd')).status).toBe(400);
- expect((await fetch(base+'/api/weather-production',{method:'POST'})).status).toBe(405);
- expect((await fetch(base+'/api/weather-production/other')).status).toBe(404);
+ expect((await requestFixture(base+'/api/weather-production?file=/etc/passwd')).status).toBe(400);
+ expect((await requestFixture(base+'/api/weather-production',{method:'POST'})).status).toBe(405);
+ expect((await requestFixture(base+'/api/weather-production/other')).status).toBe(404);
 });
 it.each(['missing','symlink','permissions','private','stale','oversize','duplicate','unconfirmed','wrong-emission','changed-values','bom'])('withholds %s optional state without disclosing private contents',async damage=>{
  const base=await endpoint(async(file,root)=>{
@@ -37,5 +51,5 @@ it.each(['missing','symlink','permissions','private','stale','oversize','duplica
    let raw=JSON.stringify(p);if(damage==='duplicate')raw=raw.replace('{','{"rows":[],');await writeFile(file,raw);
   }
  });
- const response=await fetch(base+'/api/weather-production');expect(response.status).toBe(503);expect(await response.json()).toEqual({status:'unavailable'});
+ const response=await requestFixture(base+'/api/weather-production');expect(response.status).toBe(503);expect(await response.json()).toEqual({status:'unavailable'});
 });

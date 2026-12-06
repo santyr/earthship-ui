@@ -48,7 +48,7 @@ export function batteryPowerFlowPresentation(raw) {
   };
 }
 
-export function relativeAgeText(raw, nowMs = Date.now()) {
+export function relativeAgeText(raw, nowMs = Date.now(), {mainUi = false} = {}) {
   if (!raw || raw === 'NULL' || raw === 'UNDEF') return '—';
   const eventMs = new Date(raw).getTime();
   const clockMs = Number(nowMs);
@@ -56,6 +56,12 @@ export function relativeAgeText(raw, nowMs = Date.now()) {
   const diffMs = clockMs - eventMs;
   if (diffMs < 0) return '—';
   const minutes = diffMs / 60_000;
+  if (mainUi) {
+    const wholeMinutes = Math.floor(minutes);
+    if (wholeMinutes < 60) return `${wholeMinutes} min ago`;
+    if (wholeMinutes < 2880) return `${Math.round(wholeMinutes / 60)} h ago`;
+    return `${Math.round(wholeMinutes / 1440)} d ago`;
+  }
   if (minutes < 60) return `${Math.round(minutes)} m ago`;
   const hours = minutes / 60;
   if (hours < 24) return `${Math.round(hours)} h ago`;
@@ -99,22 +105,22 @@ export function localDayHistoryRange(now = new Date()) {
 }
 
 export function maxHistoryValue(points) {
-  if (!Array.isArray(points)) return null;
-  const values = points
-    .map((point) => finiteNumber(point?.state))
-    .filter((value) => value !== null);
-  return values.length ? Math.max(...values) : null;
+  return historyExtrema(points).high;
 }
 
 export function historyExtrema(points, currentValue = null) {
-  const values = Array.isArray(points)
-    ? points.map((point) => finiteNumber(point?.state)).filter((value) => value !== null)
-    : [];
-  const current = finiteNumber(currentValue);
-  if (current !== null) values.push(current);
-  return values.length
-    ? { high: Math.max(...values), low: Math.min(...values) }
-    : { high: null, low: null };
+  // Histories may legitimately contain hundreds of thousands of rows. Avoid
+  // spreading that array into Math.max/min and exceeding the call stack.
+  let high = null, low = null;
+  const accept = (raw) => {
+    const value = finiteNumber(raw);
+    if (value === null) return;
+    high = high === null ? value : Math.max(high, value);
+    low = low === null ? value : Math.min(low, value);
+  };
+  if (Array.isArray(points)) for (const point of points) accept(point?.state);
+  accept(currentValue);
+  return { high, low };
 }
 
 export function historyExtremaForDay(points, historyDayStart, nowMs, currentValue = null) {
@@ -230,18 +236,11 @@ export function harvestedGallons(value) {
   return Math.round(inches * RAIN_HARVEST_GALLONS_PER_INCH);
 }
 
-export function batteryDirectionState(chargingStatus, current) {
-  const status = chargingStatus == null ? '' : String(chargingStatus).trim().toUpperCase();
-  const amps = finiteNumber(current);
-  if (status === 'ON' || (amps !== null && amps > 0)) {
-    return { text: 'charging', glyph: '▲', color: HOME_STATE_COLORS.positive };
-  }
-  if (amps !== null && amps < 0) {
-    return { text: 'discharging', glyph: '▼', color: '#f59e0b' };
-  }
-  if (status === 'OFF' || amps === 0) {
-    return { text: 'idle', glyph: '●', color: HOME_STATE_COLORS.neutral };
-  }
+export function batteryDirectionState(signedMeasurement) {
+  const value = finiteNumber(signedMeasurement);
+  if (value > 0) return { text: 'charging', glyph: '▲', color: HOME_STATE_COLORS.positive };
+  if (value < 0) return { text: 'discharging', glyph: '▼', color: '#f59e0b' };
+  if (value === 0) return { text: 'idle', glyph: '●', color: HOME_STATE_COLORS.neutral };
   return { text: 'unavailable', glyph: '—', color: HOME_STATE_COLORS.neutral };
 }
 

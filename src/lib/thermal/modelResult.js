@@ -513,6 +513,10 @@ export function parseThermalModelResult(raw, nowMs = Date.now()) {
       ...(parsed.mode ? { mode: parsed.mode, artifactRevision: parsed.artifactRevision, actionConfidence: parsed.actionConfidence } : {}),
       ...(parsed.uncertaintyMode ? { uncertaintyMode:parsed.uncertaintyMode } : {}),
       generatedAtMs: parsed.generatedAtMs,
+      // First integer millisecond at which this ready presentation must be
+      // reevaluated, preserving strict age and microsecond expiry comparisons.
+      freshUntilMs: Math.min(Number((parsed.generatedAtMicros + FRESH_US) / MICROSECONDS_PER_MILLISECOND) + 1,
+        parsed.validUntilMicros === undefined ? Infinity : Number((parsed.validUntilMicros + 999n) / MICROSECONDS_PER_MILLISECOND)),
       modelCreatedAtMs: parsed.modelCreatedAtMs,
       trainedThroughMs: parsed.trainedThroughMs,
       modelAgeHours: parsed.modelAgeHours,

@@ -1,24 +1,33 @@
 <script>
-  import { consoleAlerts } from '../alerts/alertStore.js';
+  import { controlPresentation } from '../controls/interactionState.js';
+  import { presentationScope } from '../presentation/state.js';
   import { navigate } from '../../routes.js';
 
-  let { alertStore = consoleAlerts } = $props();
+  let { alertStore = controlPresentation, hideFreshness = false } = $props();
+  const telemetryAlerts = presentationScope('telemetry-alerts');
   let listOpen = $state(false);
   let assertiveText = $state('');
   let seenTransitions = new Map();
   let initialized = false;
 
-  const alertState = $derived($alertStore);
+  // Source freshness, ranking, counts and labels are prepared by the server.
+  // A lost transport must never leave an old successful alert view visible.
+  const unavailable = { id: 'alert-transport-unavailable', dedupeKey: 'alert-transport-unavailable',
+    severity: 'warning', shortText: 'Alerts unavailable',
+    fullText: 'The alert presentation connection is unavailable.', route: null };
+  const fallback = { winner: unavailable, ordered: [unavailable], additionalCount: 0,
+    politeText: 'Alerts unavailable', additionalLabel: '' };
+  const variant = $derived(hideFreshness ? 'withoutFreshness' : 'full');
+  const alertState = $derived(($alertStore.connection === 'idle'
+    ? $telemetryAlerts.snapshot?.data?.[variant]
+    : $alertStore.snapshot?.data?.header?.[variant]) ?? fallback);
   const winner = $derived(alertState.winner ?? null);
   const additionalCount = $derived(alertState.additionalCount ?? 0);
   const ordered = $derived(alertState.ordered ?? []);
-  const politeText = $derived(
-    winner
-      ? `${winner.shortText}${additionalCount ? ` +${additionalCount}` : ''}`
-      : 'No active alerts'
-  );
+  const politeText = $derived(alertState.politeText);
 
   $effect(() => {
+    if (!ordered.some(alert => alert.shortText === assertiveText)) assertiveText = '';
     const next = new Map(ordered.map((alert) => [alert.dedupeKey, alert.activeSince]));
     if (initialized) {
       const entered = ordered.find((alert) => (
@@ -66,7 +75,7 @@
       <button
         type="button"
         class="count"
-        aria-label={`Show ${additionalCount} additional alert${additionalCount === 1 ? '' : 's'}`}
+        aria-label={alertState.additionalLabel}
         aria-expanded={listOpen}
         onclick={() => (listOpen = true)}
       >+{additionalCount}</button>

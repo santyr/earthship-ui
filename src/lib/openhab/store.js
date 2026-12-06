@@ -1,8 +1,8 @@
+import { advanceSourceEvidence } from './sourceEvidence.js';
 import { get, writable } from 'svelte/store';
 import { createClient } from './client.js';
 import { createSSE } from './sse.js';
 import { withReadTimeout, READ_TIMEOUT_MS } from './readRequest.js';
-import { parseSourceTimestamp } from './timestamp.js';
 import { TEMPERATURE_ITEMS } from '../alerts/staleness.js';
 import { ASTRO_EVIDENCE_ITEMS } from '../weather/astroPresentation.js';
 const EVIDENCE_ITEMS = [...TEMPERATURE_ITEMS.map(item => item.name), ...ASTRO_EVIDENCE_ITEMS];
@@ -34,26 +34,11 @@ export const itemUpdateEvidence = writable({});
 
 export function applyUpdateEvidence(name, rawTimestamp, state, { updateState = true } = {}) {
   if (!EVIDENCE_ITEMS.includes(name)) return;
-  const timestamp = parseSourceTimestamp(rawTimestamp);
   const prior = get(itemUpdateEvidence)[name];
-  if (timestamp !== null && prior?.lastKnown != null && timestamp < prior.lastKnown) return false;
-  // A source clock identifies a value, not an independently renewable label.
-  // Equal-clock contradictions cannot be ordered: retain the accepted pair but
-  // withhold freshness until an unambiguous newer pair is observed.
-  if (timestamp !== null && timestamp === prior?.lastKnown && prior?.conflicted) return false;
-  if (timestamp !== null && timestamp === prior?.lastKnown
-      && typeof state === 'string' && typeof prior.state === 'string' && state !== prior.state) {
-    itemUpdateEvidence.update(current => ({ ...current, [name]: { ...prior, available: false, conflicted: true } }));
-    return false;
-  }
-  const validPair = timestamp !== null && typeof state === 'string';
-  itemUpdateEvidence.update(current => ({
-    ...current,
-    [name]: { lastKnown: validPair ? timestamp : prior?.lastKnown ?? null, available: validPair,
-      state: validPair ? state : prior?.state,
-      ...(!validPair && prior?.conflicted ? { conflicted: true } : {}) },
-  }));
-  if (updateState && validPair && get(items)[name] !== state) applyState(name, state);
+  const next = advanceSourceEvidence(prior, rawTimestamp, state);
+  if (next.evidence !== prior) itemUpdateEvidence.update(current => ({ ...current, [name]: next.evidence }));
+  if (!next.accepted) return false;
+  if (updateState && next.evidence.available && get(items)[name] !== state) applyState(name, state);
   return true;
 }
 

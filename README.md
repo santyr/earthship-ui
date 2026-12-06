@@ -95,14 +95,15 @@ tapping a forecast day opens an hourly breakdown.
 ## Service operations
 
 The household runtime is the user-level `earthship-ui.service`, which serves
-the Vite application on port 5190 from an installed release directory. Inspect
-the selected package before changing it:
+the built UI and same-origin OpenHAB REST and SSE on port 5190 from an
+installed release directory. Inspect the selected package before changing it.
 
 ```bash
 systemctl --user show earthship-ui.service -p WorkingDirectory -p ExecStart
 ```
 
-Reload the installed unit definition and restart the service:
+Reload the installed unit definition and restart the service after selecting a
+verified package.
 
 ```bash
 systemctl --user daemon-reload
@@ -110,25 +111,33 @@ systemctl --user restart earthship-ui.service
 systemctl --user status earthship-ui.service --no-pager -l
 ```
 
-Inspect recent logs:
+Inspect recent logs.
 
 ```bash
 journalctl --user -u earthship-ui.service -n 100 --no-pager
 ```
 
-Verify that Vite is transforming Svelte modules:
+Verify that the built UI is served and that the Vite development client and
+source-module routes return HTTP 404.
 
 ```bash
 curl --fail --silent --show-error --output /dev/null \
-  http://127.0.0.1:5190/src/App.svelte
+  http://127.0.0.1:5190/
+for route in /@vite/client /src/App.svelte; do
+  test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+    "http://127.0.0.1:5190$route")" = 404 || exit 1
+done
 ```
 
 Treat branch switches, fast-forwards, or other tree-wide checkout changes as
 source maintenance; they do not deploy the service's selected release.
 Prepare and verify a new release, preserve private runtime configuration and
 overlays, then update the service’s release path and restart only the UI.
-Restarting the existing unit reloads its selected package. Vite hot reload is
-not a deployment substitute; an OpenHAB or broker restart is not required.
+Restarting the existing unit reloads its selected package. The base service
+template expects a production build whose release mode and shared-state flag
+match the service environment. A development checkout can build the base
+safe-compat mode with `RELEASE_MODE=safe-compat npm run build`. For the live
+shared-state runtime, use the guarded release selector and its paired rollback.
 
 ### Historical thermal shadow operations
 
