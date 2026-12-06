@@ -8,7 +8,7 @@
   let { chartId, initialHours = 24, showPeriods = true, kind = 'inline', onPresentation = () => {} } = $props();
   const periods = [{ hours: 4, label: '4h' }, { hours: 24, label: '24h' }, { hours: 168, label: '7d' }, { hours: 720, label: '30d' }];
   let activeHours = $state(untrack(() => initialHours));
-  let el, chart, controller, refresh, lease, timeout, resizeTimer;
+  let el, chart, controller, refresh, lease = null, timeout, resizeTimer;
   let generation = 0, mounted = false, width = 320;
   let state = $state('loading');
   let description = $state('History chart');
@@ -19,9 +19,10 @@
     generation++;
     controller?.abort(); controller = null;
     clearTimeout(refresh); clearTimeout(timeout);
-    if (!preserveLease) clearTimeout(lease);
+    if (!preserveLease) { clearTimeout(lease); lease = null; }
   }
   function withdraw(nextState = 'unavailable') {
+    clearTimeout(lease); lease = null;
     state = nextState; lastDisplayId = null;
     warning = ''; onPresentation(null);
     chart?.dispose(); chart = null;
@@ -34,9 +35,11 @@
     // A pending refresh does not extend the prior server lease.
     if (!chart) state = 'loading';
     timeout = setTimeout(() => request.abort(), 10000);
+    let receivedPresentation = false;
     try {
       const result = await fetchPreparedChart({ chart: chartId, hours: activeHours, width, kind, signal: request.signal });
       if (current !== generation || !mounted || request.signal.aborted) return;
+      receivedPresentation = true;
       const remaining = result.leaseMs;
       if (!Number.isFinite(remaining) || remaining <= 0 || remaining > 30000) throw Error('Chart lease expired');
       clearTimeout(lease);
@@ -57,8 +60,8 @@
       refresh = setTimeout(load, Math.min(15000, remaining));
     } catch {
       if (current !== generation || !mounted) return;
-      clearTimeout(lease);
-      withdraw();
+      // Keep a displayed chart only for the remainder of its original server lease.
+      if (receivedPresentation || !chart || lease === null) withdraw();
       refresh = setTimeout(load, 5000);
     } finally {
       if (current === generation) { clearTimeout(timeout); controller = null; }
