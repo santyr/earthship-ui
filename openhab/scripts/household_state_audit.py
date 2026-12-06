@@ -24,7 +24,48 @@ def main(argv=None):
     p.add_argument('--history-membership-max-segments',type=int)
     p.add_argument('--history-membership-pack',type=Path)
     p.add_argument('--history-membership-sha256')
+    from household.packed_archive_rollover import add_publication_selection_arguments
+    add_publication_selection_arguments(p)
+    p.add_argument('--state-health-store',type=Path)
+    continuity=p.add_mutually_exclusive_group()
+    continuity.add_argument('--inspect-weather-continuity',type=Path,metavar='CONFIRMED_STATE_IDS',
+                   help='inspect gaps among up to 512 explicitly supplied confirmed roots in a private JSON manifest')
+    continuity.add_argument('--inspect-weather-continuity-window',nargs=2,metavar=('START','END'),
+                            help='select confirmed candidates from an offset timestamp checkpoint window')
     a=p.parse_args(argv);os.umask(0o077)
+    packed_options={'shared_archive_journal','shared_archive_intent_sha256'}
+    if a.inspect_weather_continuity or a.inspect_weather_continuity_window:
+        allowed={'state_health_store','inspect_weather_continuity','inspect_weather_continuity_window',*packed_options}
+        if not a.state_health_store or any(value for name,value in vars(a).items() if name not in allowed):
+            p.error('weather continuity requires a state store and is separate from other audit modes')
+        from time import monotonic
+        from household.packed_archive_rollover import selected_packed_read
+        from household.weather_confirmation_continuity import (
+            audit_confirmed_weather_continuity, select_opportunity_confirmations)
+        deadline=monotonic()+10
+        def guard():
+            if monotonic()>=deadline:
+                raise TimeoutError('weather continuity inspection deadline')
+        with selected_packed_read(a.state_health_store,a.shared_archive_journal,
+                                  intent_sha256=a.shared_archive_intent_sha256,guard=guard):
+            selection=None
+            if a.inspect_weather_continuity_window:
+                start,end=a.inspect_weather_continuity_window
+                selection=select_opportunity_confirmations(a.state_health_store,start=start,end=end,guard=guard)
+                state_ids=selection.pop('state_ids')
+            else:
+                manifest=loads(_private_file(a.inspect_weather_continuity,48*1024)[0])
+                if set(manifest)!={'state_ids'}:
+                    raise ValueError('weather continuity manifest requires only state_ids')
+                state_ids=manifest['state_ids']
+            report=audit_confirmed_weather_continuity(a.state_health_store,state_ids,guard=guard)
+            if selection is not None:
+                report['coverage_scope']='confirmed_opportunity_candidates_only'
+                report['checkpoint_selection']=selection
+        print(canonical({'weather_confirmation_continuity':report}).decode())
+        return 0
+    if a.state_health_store or any(getattr(a, name) is not None for name in packed_options):
+        p.error('state store and archive selection require a weather continuity mode')
     membership_options={'history_membership_catalog','history_membership_max_segments',
                         'history_membership_pack','history_membership_sha256'}
     if any(getattr(a,name) is not None for name in membership_options):
