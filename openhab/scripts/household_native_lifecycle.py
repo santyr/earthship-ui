@@ -369,11 +369,23 @@ def _owned_pause(record,unit,after):
     before_advertises_gate = any(Path(path).name == STARTUP_DROPIN for path in before.get('DropInPaths', '').split())
     after_advertises_gate = any(Path(path).name == STARTUP_DROPIN for path in after_dropins)
     if before_advertises_gate or after_advertises_gate:
+        historical_absence = False
         if before_advertises_gate != after_advertises_gate:
-            return False
+            if unit not in OBSERVATION_TRIGGERS or record['request'].get('manage_observations') is not True:
+                return False
+            target = str(Path(record['request']['root']) / unit)
+            old, new = record.get('old_targets', {}), record.get('new_targets', {})
+            if before_advertises_gate:
+                if after.get('LoadState') != 'not-found' or old.get(target) is None or target not in new or new[target] is not None:
+                    return False
+            else:
+                if (before.get('LoadState') != 'not-found' or old.get(target) is not None
+                        or new.get(target) is None or not _matches({target: new[target]})):
+                    return False
+                historical_absence = True
         try:
             root = Path(record['request']['root'])
-            _family_dropins(before, root, unit)
+            _family_dropins(before, root, unit, historical_absence=historical_absence)
             after_dropins = _family_dropins(after, root, unit)
         except (OSError, ValueError):
             return False
