@@ -2,7 +2,6 @@
 import '@testing-library/jest-dom/vitest';
 import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('svelte', async () => import(
@@ -60,7 +59,7 @@ afterEach(() => {
 describe('GoatFeedingsCard', () => {
   it('renders a truthful read-only feeding summary with the normal feed icon', () => {
     const { container } = render(GoatFeedingsCard, {
-      props: { feedings: '2', motorState: 'OFF' },
+      props: { presentation: { feedingText: '2 feedings today', accessibleLabel: 'Goat feedings: 2 feedings today' } },
     });
 
     expect(screen.getByRole('group', {
@@ -75,26 +74,26 @@ describe('GoatFeedingsCard', () => {
 
   it('renders an honest unavailable count', () => {
     render(GoatFeedingsCard, {
-      props: { feedings: 'UNDEF', motorState: 'OFF' },
+      props: { presentation: null },
     });
 
     expect(screen.getByText('Feedings unavailable')).toBeInTheDocument();
   });
 
-  it('ignores initial ON and shows the goat only for a later OFF to ON', async () => {
-    vi.useFakeTimers();
+  it('ignores a cue on initial display and replays only a newly published cue', async () => {
     const view = render(GoatFeedingsCard, {
-      props: { feedings: '1', motorState: 'ON', feedbackMs: 1800 },
+      presentation: { feedingText: '1 feeding today', activationCue: 'cue-1' },
     });
 
     expect(view.container.querySelector('.goat-activation-icon')).toBeNull();
-    await view.rerender({ feedings: '1', motorState: 'OFF', feedbackMs: 1800 });
+    await view.rerender({ presentation: { feedingText: '1 feeding today', activationCue: null } });
     expect(view.container.querySelector('.goat-activation-icon')).toBeNull();
-    await view.rerender({ feedings: '2', motorState: 'ON', feedbackMs: 1800 });
+    await view.rerender({ presentation: { feedingText: '2 feedings today', activationCue: 'cue-2' } });
     expect(view.container.querySelector('.goat-activation-icon')).toHaveTextContent('🐐');
 
-    vi.advanceTimersByTime(1800);
-    await tick();
+    await view.rerender({ presentation: null });
+    expect(view.container.querySelector('.goat-activation-icon')).toBeNull();
+    await view.rerender({ presentation: { feedingText: '2 feedings today', activationCue: 'cue-2' } });
     expect(view.container.querySelector('.goat-activation-icon')).toBeNull();
     expect(view.container.querySelector('.goat-feed-icon')).toHaveTextContent('🐐');
   });
@@ -102,10 +101,10 @@ describe('GoatFeedingsCard', () => {
   it('does not attempt audio before a browser interaction', async () => {
     const { context } = installFakeAudioContext();
     const view = render(GoatFeedingsCard, {
-      props: { feedings: '0', motorState: 'OFF' },
+      props: { presentation: { feedingText: '0 feedings today', activationCue: null } },
     });
 
-    await view.rerender({ feedings: '1', motorState: 'ON' });
+    await view.rerender({ presentation: { feedingText: '1 feeding today', activationCue: 'cue-1' } });
 
     expect(context.createOscillator).not.toHaveBeenCalled();
   });
@@ -113,17 +112,19 @@ describe('GoatFeedingsCard', () => {
   it('plays one quiet short chime after the first browser interaction', async () => {
     const { context, gain, oscillator } = installFakeAudioContext();
     const view = render(GoatFeedingsCard, {
-      props: { feedings: '0', motorState: 'OFF' },
+      props: { presentation: { feedingText: '0 feedings today', activationCue: null } },
     });
 
     await fireEvent.pointerDown(window);
-    await view.rerender({ feedings: '1', motorState: 'ON' });
+    await view.rerender({ presentation: { feedingText: '1 feeding today', activationCue: 'cue-1' } });
 
     expect(context.resume).toHaveBeenCalledTimes(1);
     expect(context.createOscillator).toHaveBeenCalledTimes(1);
     expect(gain.gain.setValueAtTime).toHaveBeenCalledWith(0.025, 1);
     expect(oscillator.start).toHaveBeenCalledWith(1);
     expect(oscillator.stop).toHaveBeenCalledWith(1.25);
+    await view.rerender({ presentation: { feedingText: '2 feedings today', activationCue: 'cue-1' } });
+    expect(context.createOscillator).toHaveBeenCalledTimes(1);
   });
 
   it('keeps visual feedback when audio setup fails and disables motion on request', async () => {
@@ -136,11 +137,11 @@ describe('GoatFeedingsCard', () => {
       },
     });
     const view = render(GoatFeedingsCard, {
-      props: { feedings: '0', motorState: 'OFF' },
+      props: { presentation: { feedingText: '0 feedings today', activationCue: null } },
     });
 
     await fireEvent.keyDown(window, { key: 'Enter' });
-    await view.rerender({ feedings: '1', motorState: 'ON' });
+    await view.rerender({ presentation: { feedingText: '1 feeding today', activationCue: 'cue-1' } });
 
     expect(view.container.querySelector('.goat-activation-icon')).toHaveTextContent('🐐');
     expect(source).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
@@ -151,12 +152,12 @@ describe('GoatFeedingsCard', () => {
     vi.useFakeTimers();
     const { context } = installFakeAudioContext();
     const view = render(GoatFeedingsCard, {
-      props: { feedings: '0', motorState: 'OFF' },
+      props: { presentation: { feedingText: '0 feedings today', activationCue: null } },
     });
 
     await fireEvent.pointerDown(window);
-    await view.rerender({ feedings: '1', motorState: 'ON' });
-    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    await view.rerender({ presentation: { feedingText: '1 feeding today', activationCue: 'cue-1' } });
+    expect(vi.getTimerCount()).toBe(0);
     view.unmount();
 
     expect(context.close).toHaveBeenCalledTimes(1);
