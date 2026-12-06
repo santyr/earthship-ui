@@ -1,3 +1,4 @@
+import { stationStatusPresentation } from '../../src/server/presentation/stationStatus.js';
 import { createTelemetryAlertPresentation } from '../../src/server/presentation/telemetryAlerts.js';
 import { prepareBatteryCard } from '../../src/server/presentation/batteryCard.js';
 import { prepareHistoryChart } from '../../src/server/presentation/historyChart.js';
@@ -1578,40 +1579,44 @@ test('Energy charts recover from a transient history failure without a reload', 
 
 for (const target of TARGETS) {
   test(`Home retains a coherent temperature pair through reconnect and recovery at ${target.name}`, async ({ page }) => {
-    await page.route('**/fixture-openhab/rest/things*', route => route.fulfill({ json: [] }));
-    const runtime = await openHomeFixture(page, target);
-    await expect(page.locator('.outdoor-main .big-temp')).toHaveText('73°');
-    let restTemperature = '70';
-    await page.route('**/fixture-openhab/rest/items/' + OUTDOOR, route => route.fulfill({
-      json: { name: OUTDOOR, state: restTemperature, lastStateUpdate: Date.now() },
-    }));
-    await page.evaluate(() => {
-      window.__acceptedTemperatureAt = Date.now() - 1000;
-      window.__fixtureEventSources.at(-1).onmessage({ data: JSON.stringify({
-        topic: 'openhab/items/AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature/stateupdated',
-        payload: JSON.stringify({ value: '70', lastStateUpdate: window.__acceptedTemperatureAt }),
-      }) });
-    });
-    await expect(page.locator('.outdoor-main .big-temp')).toHaveText('70°');
-    await page.route('**/fixture-openhab/rest/items?*', route => route.fulfill({
-      json: itemSnapshot({ [OUTDOOR]: '40' }).map(row => row.name === OUTDOOR
-        ? { ...row, lastStateUpdate: Date.now() - 3600000 } : row),
-    }));
-    const collection = page.waitForResponse(response => response.url().includes('/fixture-openhab/rest/items?'));
-    await page.evaluate(() => window.__fixtureEventSources.at(-1).onopen());
-    await collection;
-    await expect(page.getByRole('img', { name: 'openHAB connection: live' })).toBeVisible();
-    await expect(page.locator('.outdoor-main .big-temp')).toHaveText('70°');
-    await runtime.emitState(OUTDOOR, '71');
-    await expect(page.locator('[data-header-alert-winner]')).toContainText('Outdoor temperature freshness unavailable');
-    restTemperature = '71';
-    await page.evaluate(() => window.__fixtureEventSources.at(-1).onmessage({ data: JSON.stringify({
-      topic: 'openhab/items/AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature/stateupdated',
-      payload: JSON.stringify({ value: '71', lastStateUpdate: Date.now() }),
-    }) }));
-    await expect(page.locator('.outdoor-main .big-temp')).toHaveText('71°');
-    await expect(page.locator('[data-header-alert-winner]')).toHaveCount(0);
-    expect(runtime.pageErrors).toEqual([]); expect(runtime.attemptedNonGetRequests).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
+    const origin = Date.parse('2026-12-06T14:00:00Z');
+    function station(outdoor, nowMs, recordedAt = nowMs) {
+      const recorded = new Date(recordedAt).toISOString();
+      const validUntil = new Date(recordedAt + 90_000).toISOString();
+      const fields = {
+        [OUTDOOR]: { role: 'outdoor', status: 'fresh', value: outdoor, receivedAt: recorded, validUntil },
+        [INDOOR]: { role: 'indoor', status: 'fresh', value: 70.2, receivedAt: recorded, validUntil },
+      };
+      return stationStatusPresentation(JSON.stringify({
+        schema: 'earthship-station-ingestion/v2', generatedAt: recorded,
+        sensors: { outdoor: { status: 'fresh' }, indoor: { status: 'fresh' } }, fields,
+        flat: { [OUTDOOR]: outdoor, [INDOOR]: 70.2 },
+      }), { nowMs }).data;
+    }
+    await openPreparedHome(page, { 'station-status': station(73.4, origin) }, target);
+    const outside = page.locator('.outdoor-main .big-temp');
+    const inside = page.locator('.indoor-temp');
+    await expect(outside).toHaveText('73°');
+    await expect(inside).toHaveText('70°');
+    await publishPreparedScope(page, 'station-status', station(70, origin + 1000));
+    await expect(outside).toHaveText('70°');
+
+    const setHidden = hidden => page.evaluate(value => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await setHidden(true);
+    await setHidden(false);
+    await expect(outside).toHaveText('70°');
+    await page.evaluate(data => window.replayFixturePresentation('station-status', data, 1),
+      station(40, origin + 1000));
+    await expect(outside).toHaveText('70°');
+    await expect(inside).toHaveText('70°');
+
+    await publishPreparedScope(page, 'station-status', station(71, origin + 91_000, origin));
+    await expect(outside).toHaveText('—');
+    await publishPreparedScope(page, 'station-status', station(71, origin + 92_000));
+    await expect(outside).toHaveText('71°');
+    await expect(inside).toHaveText('70°');
   });
 }
