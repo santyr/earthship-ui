@@ -4,8 +4,10 @@ The caller holds its worker exclusion and selected-source/resource guards. This
 helper creates no lease, acquisition, readiness signal, inference or authority.
 """
 from .state_fields import clock
+from .weather_originals import retained_input_reads
 
 
+@retained_input_reads()
 def consume(*, store, retention, runtime_manifest, producer_revision,
             history_store, baseline_advice, clock_now, guard,
             maximum_store_bytes=16*1024**2,predecessor_context=None,outcome_sources=None):
