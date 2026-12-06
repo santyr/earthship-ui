@@ -136,14 +136,23 @@ describe('household Vite OpenHAB proxy policy', () => {
     expect(response.end.mock.calls[0][0]).not.toContain('ECONNREFUSED');
   });
 
-  it('allows POST only to the four implemented direct controls', () => {
+  it('allows unticketed direct commands for the Skylights and circadian control', () => {
     for (const item of [
-      'living_room_1_Switch',
-      'living_room_2_Switch',
-      'LED_living_room_1_Switch',
+      'LivingRoom_Skylights_Switch',
       'LivingRoomCircadian_Enable',
     ]) {
       expect(isAllowedProxyRequest('POST', `/rest/items/${item}`, 'safe-compat')).toBe(true);
+    }
+  });
+
+  it('denies retired lights and requires a ticket for the feeder override', () => {
+    for (const mode of ['safe-compat', 'full']) {
+      for (const item of ['living_room_1_Switch', 'living_room_2_Switch', 'LED_living_room_1_Switch']) {
+        expect(isAllowedProxyRequest('POST', '/rest/items/' + item, mode, { ticketed: true })).toBe(false);
+      }
+      const feederPath = '/rest/items/FeederOverride';
+      expect(isAllowedProxyRequest('POST', feederPath, mode)).toBe(false);
+      expect(isAllowedProxyRequest('POST', feederPath, mode, { ticketed: true })).toBe(true);
     }
   });
 
