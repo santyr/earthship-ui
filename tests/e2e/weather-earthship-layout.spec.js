@@ -11,6 +11,7 @@ import { createHistoryReader } from '../../src/server/presentation/historyReader
 import { createPresentationSnapshots } from '../../src/server/presentation/snapshots.js';
 import { prepareHomeLive } from '../../src/server/presentation/homeLive.js';
 import { prepareThermalModel } from '../../src/server/presentation/thermalModel.js';
+import { createLastWeatherForecast } from '../../src/server/presentation/lastWeatherForecast.js';
 import { prepareProfiledEnergy } from '../../src/server/presentation/profiledEnergy.js';
 
 
@@ -538,3 +539,32 @@ for(const target of TARGETS){
   await view.screenshot({path:testInfo.outputPath('component-storage.png')});
  });
 }
+
+
+test('Earthship retains a historical thermal trajectory and withdraws live advice', async ({ page }) => {
+  const nowMs = Date.parse('2026-12-06T21:41:00Z');
+  const {data} = prepareThermalModel(JSON.stringify(thermalShadowFixture(nowMs)), {sharedStateEnabled:false,nowMs});
+  const bundleId = 'synthetic-thermal-bundle';
+  const ready = {...data, card:{...data.card,bundleId,actionWithheld:true,ventWindow:null}};
+  expect(ready.card.state).toBe('ready');
+  const history = createLastWeatherForecast({now:()=>nowMs});
+  const provenance = {stateId:'synthetic-state',bundleId,issuedAt:new Date(nowMs-60000).toISOString(),
+    sourceValidUntil:new Date(nowMs+60000).toISOString()};
+  history.remember([{name:'thermal-model',value:{data:ready,provenance}}]);
+  const saved = history.read('thermal-model');
+  await installPreparedStream(page,{'thermal-model':ready});
+  await openFixture(page,'earthship',TARGETS[0]);
+  const card = page.locator('.thermal-model-card');
+  await expect(card).toHaveAttribute('data-state','ready');
+  await card.locator('summary').click();
+  await expect(card.locator('.thermal-model-plot')).toBeVisible();
+  await publishPreparedScope(page,'thermal-model',saved.data,'stale');
+  await expect(card).toHaveAttribute('data-state','stale');
+  await expect(card.getByText(/^Last forecast · issued/)).toBeVisible();
+  await expect(card.getByText('Action advice withheld')).toBeVisible();
+  await expect(card.getByText('Candidate vent window')).toHaveCount(0);
+  await expect(card.locator('.thermal-model-plot')).toBeVisible();
+  await publishPreparedScope(page,'thermal-model',ready);
+  await expect(card).toHaveAttribute('data-state','ready');
+  await expect(card.getByText(/^Last forecast · issued/)).toHaveCount(0);
+});

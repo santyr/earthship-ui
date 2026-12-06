@@ -4,9 +4,8 @@ export async function installPreparedStream(page, initial) {
     const active = new Set();
     const published = new Map(Object.entries(initialScopes).map(([scope, data]) => [scope, { data, revision: 1 }]));
     function snapshot(scope) {
-      const { data, revision } = published.get(scope) ?? { data: null, revision: 1 };
-      return { schema: 'earthship-presentation/v1', scope, epoch: 'fixture-server', revision,
-        status: data === null ? 'unavailable' : 'available', data };
+      const { data, revision, status = data === null ? 'unavailable' : 'available' } = published.get(scope) ?? { data: null, revision: 1 };
+      return { schema: 'earthship-presentation/v1', scope, epoch: 'fixture-server', revision, status, data };
     }
     function send(source, type, data) {
       source.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }));
@@ -44,8 +43,8 @@ export async function installPreparedStream(page, initial) {
       return active.size;
     };
 
-    window.publishFixturePresentation = (scope, data) => {
-      published.set(scope, { data, revision: (published.get(scope)?.revision ?? 1) + 1 });
+    window.publishFixturePresentation = (scope, data, status) => {
+      published.set(scope, { data, status, revision: (published.get(scope)?.revision ?? 1) + 1 });
       for (const source of active) {
         if (source.scopes.includes(scope)) send(source, 'presentation', snapshot(scope));
       }
@@ -53,6 +52,6 @@ export async function installPreparedStream(page, initial) {
   }, initial);
 }
 
-export async function publishPreparedScope(page, scope, data) {
-  await page.evaluate(({ scope, data }) => window.publishFixturePresentation(scope, data), { scope, data });
+export async function publishPreparedScope(page, scope, data, status) {
+  await page.evaluate(({ scope, data, status }) => window.publishFixturePresentation(scope, data, status), { scope, data, status });
 }
