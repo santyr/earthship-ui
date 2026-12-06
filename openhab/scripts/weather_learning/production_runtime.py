@@ -115,6 +115,112 @@ def _capacity(root,check):
         raise ValueError('insufficient bounded publication evidence capacity')
 
 
+def deliver_compatibility_offer(*,offer_path,offer_pin,store,site,evidence_directory,transport,
+        authorize,guard,clock,admission_sha256):
+    """Install a pinned shared offer under the existing publisher's writer lock."""
+    from hashlib import sha256
+    from .compatibility_wire import MAX_BYTES, read_offer
+    from .production_publish import publish_prepared_states
+    from .contracts import digest
+    from household_job_budget import AdmissionDeferred
+
+    started=utc(clock())
+    path=pathlib.Path(offer_path)
+    if not path.is_absolute() or not pathlib.Path(store).is_absolute():
+        raise ValueError('absolute compatibility inputs required')
+    raw=_read(path,MAX_BYTES+1)
+    if sha256(raw).hexdigest()!=digest(offer_pin):raise ValueError('compatibility offer bytes differ from selection')
+    offer=read_offer(raw.removesuffix(b'\n'),now=started)
+    if offer['site']!=site.__dict__:raise ValueError('compatibility offer site differs from writer site')
+    source=offer['source']
+    detail=json.loads(offer['states'][DETAIL])
+    provider_pin=digest(detail['providerSnapshotSha256'])
+    provider_status=detail.get('providerStatus')
+    if provider_status not in ('AVAILABLE','UNAVAILABLE'):
+        raise ValueError('original compatibility provider status required')
+    root=_directory(pathlib.Path(store))
+    state_path=_directory(root/'objects')/(source['state_id']+'.json')
+    marker_path=_directory(root/'state-emissions')/(source['state_id']+'.json')
+
+    def bound_state(raw_state):
+        state=json.loads(raw_state)
+        if (not isinstance(state,dict) or state.get('schema')!='earthship-household-state/v1'
+                or state.get('automatic_actuation') is not False or canonical(state)!=raw_state
+                or state.get('state_id')!=identity({k:v for k,v in state.items() if k!='state_id'})):
+            raise ValueError('exact shared state required for compatibility delivery')
+        bundle=state.get('forecast')
+        weather=bundle.get('weather') if isinstance(bundle,dict) else None
+        if (not isinstance(weather,dict) or bundle.get('bundle_id')!=source['bundle_id']
+                or weather.get('weather_id')!=source['weather_id']
+                or weather.get('production',{}).get('issue_id')!=source['production_issue_id']
+                or weather.get('production',{}).get('provider_id')!=provider_pin
+                or weather.get('origin')!=source['issued_at']
+                or weather.get('available_at')!=source['available_at']
+                or min(map(instant,(bundle['valid_until'],weather['valid_until'])))!=instant(source['valid_until'])):
+            raise ValueError('confirmed shared forecast differs from compatibility offer')
+        return state
+
+    state_bytes=_read(state_path,512*1024)
+    state=bound_state(state_bytes)
+    marker_raw=_read(marker_path,4096)
+    marker=json.loads(marker_raw)
+    if (not isinstance(marker,dict) or marker.get('schema')!='earthship-confirmed-shared-state/v1'
+            or marker.get('confirmation_id')!=identity({k:v for k,v in marker.items() if k!='confirmation_id'})
+            or marker.get('issued') is not True or marker.get('root_readback_verified') is not True
+            or marker.get('automatic_actuation') is not False or marker.get('state_id')!=source['state_id']
+            or state['state_id']!=source['state_id'] or marker.get('bundle_id')!=source['bundle_id']
+            or marker.get('root_published_at')!=state['published_at']
+            or instant(marker['confirmed_at'])<instant(state['published_at'])
+            or marker.get('state_bytes_sha256')!=sha256(state_bytes).hexdigest()):
+        raise ValueError('original shared publication confirmation required')
+
+    current_bytes=None
+
+    def check_clock():
+        now=utc(clock())
+        if (not started<=now<=started+timedelta(seconds=85)
+                or not instant(marker['confirmed_at'])<=now<instant(source['valid_until'])):
+            raise ValueError('compatibility delivery lease elapsed')
+
+    def check():
+        nonlocal current_bytes
+        guard()
+        check_clock()
+        if _read(path,MAX_BYTES+1)!=raw or _read(marker_path,4096)!=marker_raw:
+            raise ValueError('compatibility delivery originals changed')
+        latest=_read(root/'current.json',512*1024)
+        if latest!=current_bytes:
+            bound_state(latest)
+            current_bytes=latest
+        transport.budget.remaining()
+        if authorize() is not True:raise ValueError('qualified writer admission refused')
+        check_clock()
+
+    check()
+    parent=_directory(pathlib.Path(evidence_directory))
+    receipts=parent/'shared-compatibility'
+    receipts.mkdir(mode=0o700,exist_ok=True)
+    _directory(receipts)
+    _capacity(receipts,check)
+    ownership=transport.preflight(before_request=check)
+    _,attempt=_persist(receipts,dict(schema='earthship-shared-forecast-delivery-attempt/v1',
+        source=source,offer_sha256=offer['offer_sha256'],started_at=started.isoformat(),
+        admission_sha256=admission_sha256,ownership_sha256=ownership,automatic_actuation=False),'attempt')
+    publication=publish_prepared_states(offer['states'],provider_snapshot_sha256=provider_pin,
+        provider_available=provider_status=='AVAILABLE',production_issue_sha256=source['production_issue_id'],
+        put_state=lambda item,raw:transport.put(item,raw,before_request=check),
+        read_state=lambda item:transport.read_state(item,before_request=check))
+    status=publication['status']
+    if status=='PUBLISHED':
+        try:check()
+        except (OSError,ValueError,AdmissionDeferred):status='UNCONFIRMED'
+    _,result=_persist(receipts,dict(schema='earthship-shared-forecast-delivery/v1',
+        attempt_sha256=attempt['attempt_sha256'],source=source,completed_at=utc(clock()).isoformat(),
+        status=status,publication=publication,automatic_actuation=False),'result')
+    return dict(status=status,delivery_sha256=result['result_sha256'],compatibility_delivery=True,
+        automatic_actuation=False)
+
+
 def run_publication(*,archive,site,evidence_directory,shared_lock,code_revision,transport,
         authorize=None,guard,clock=lambda:datetime.now(timezone.utc),
         required_horizon=timedelta(hours=336),astro_source=None,admission_sha256=None,

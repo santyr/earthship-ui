@@ -80,11 +80,20 @@ def publish_cycle(provider,*,now,put_state,read_state,authorize=None,production=
     """
     states=production_states(provider,now=now,production=production)
     if not callable(authorize) or authorize(provider) is not True:raise ValueError('qualified cutover writer authorization required')
+    value=provider.to_dict()
+    return publish_prepared_states(states,provider_snapshot_sha256=value['provider_snapshot_sha256'],
+        provider_available=value['status']=='AVAILABLE',put_state=put_state,read_state=read_state,
+        production_issue_sha256=None if production is None else production.to_dict()['issue_sha256'])
+
+
+def publish_prepared_states(states,*,provider_snapshot_sha256,provider_available,put_state,read_state,
+                            production_issue_sha256=None):
+    """Install previously admitted states using the normal commit-last protocol."""
     if not callable(put_state) or not callable(read_state):raise ValueError('bounded state writer and readback required')
-    value=provider.to_dict();result=dict(schema='earthship-weathernext-publication-result/v1',status='FAILED',
-        provider_snapshot_sha256=value['provider_snapshot_sha256'],states_sha256=identity(states),verified_items=[],
+    result=dict(schema='earthship-weathernext-publication-result/v1',status='FAILED',
+        provider_snapshot_sha256=provider_snapshot_sha256,states_sha256=identity(states),verified_items=[],
         failed_item=None,withdrawal_attempts=[],unconfirmed_withdrawals=[],release_authorized=False,automatic_actuation=False)
-    if production is not None:result['production_issue_sha256']=production.to_dict()['issue_sha256']
+    if production_issue_sha256 is not None:result['production_issue_sha256']=production_issue_sha256
     active=DETAIL
     def write(item,raw):
         if put_state(item,raw) is False:raise ValueError('state write refused')
@@ -96,7 +105,7 @@ def publish_cycle(provider,*,now,put_state,read_state,authorize=None,production=
             if item==DETAIL:continue
             active=item;write(item,raw);result['verified_items'].append(item)
         active=DETAIL;write(DETAIL,states[DETAIL]);result['verified_items'].append(DETAIL)
-        result['status']='PUBLISHED' if value['status']=='AVAILABLE' else 'WITHDRAWN'
+        result['status']='PUBLISHED' if provider_available else 'WITHDRAWN'
     except Exception:
         result['failed_item']=active
         withdrawal=_withdrawal(states,'PUBLICATION_FAILED')
