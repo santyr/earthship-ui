@@ -9,12 +9,16 @@ vi.mock('svelte', async () => import(
 
 vi.mock('../../src/lib/charts/loadEcharts.js', () => ({ getEcharts: async () => ({ init: () => ({ setOption() {}, resize() {}, dispose() {} }) }) }));
 vi.mock('../../src/lib/ui/observeElementSize.js', () => ({ observeElementSize: () => () => {} }));
-vi.mock('../../src/lib/energy/forecastState.js', async () => {
-  const { readable } = await import('svelte/store');
-  return { energyForecastRaw: readable(null), energyForecastClock: readable(Date.now()) };
+vi.mock('../../src/lib/presentation/state.js', async () => {
+  const { writable, readable } = await import('svelte/store');
+  const home = writable({ snapshot: null });
+  function presentationScope(name) {
+    return name === 'home-metrics' ? home : readable({ snapshot: null });
+  }
+  return { presentationScope, presentationScopeWithLegacy: presentationScope };
 });
 import Home from '../../src/screens/Home.svelte';
-import { clientReady, items } from '../../src/lib/openhab/store.js';
+import { presentationScope } from '../../src/lib/presentation/state.js';
 import { tick } from 'svelte';
 import StatTile from '../../src/lib/ui/StatTile.svelte';
 import Tile from '../../src/lib/ui/Tile.svelte';
@@ -86,9 +90,9 @@ describe('Home tile primitive APIs', () => {
 
 describe('Home energy content fitting', () => {
   let records, frames, nextFrame;
+  const home = presentationScope('home-metrics');
   beforeEach(() => {
     vi.useFakeTimers();
-    clientReady.set(false);
     records = []; frames = new Map(); nextFrame = 0;
     vi.stubGlobal('ResizeObserver', class {
       constructor(callback) { this.callback = callback; this.nodes = []; this.disconnect = vi.fn(); records.push(this); }
@@ -97,7 +101,7 @@ describe('Home energy content fitting', () => {
     vi.stubGlobal('requestAnimationFrame', vi.fn(callback => { frames.set(++nextFrame, callback); return nextFrame; }));
     vi.stubGlobal('cancelAnimationFrame', vi.fn(id => frames.delete(id)));
   });
-  afterEach(() => { cleanup(); clientReady.set(false); items.set({}); vi.unstubAllGlobals(); vi.useRealTimers(); });
+  afterEach(() => { cleanup(); home.set({ snapshot: null }); vi.unstubAllGlobals(); vi.useRealTimers(); });
   const flushFrames = () => { const pending = [...frames.values()]; frames.clear(); pending.forEach(fn => fn(0)); };
   function measuredHome() {
     const view = render(Home);
@@ -123,7 +127,7 @@ describe('Home energy content fitting', () => {
     flushFrames();
     expect(view.measure.mock.calls.length).toBeLessThanOrEqual(3);
     view.natural(240);
-    items.set({ MPPT60_PV_Power: '3' });
+    home.set({ snapshot: { data: { power: { accessibleLabel: 'Solar 3 W' } } } });
     await tick();
     flushFrames();
     expect(parseFloat(view.line.style.fontSize)).toBe(12);
