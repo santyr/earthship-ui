@@ -1,4 +1,7 @@
 import { expect, test } from './fixture-test.js';
+import { installPreparedStream } from './prepared-stream-fixture.js';
+import { COMPARISON_ITEMS, prepareForecastComparison } from '../../src/server/presentation/forecastComparison.js';
+import { prepareForecastWithDetails } from '../../src/server/presentation/forecastDetails.js';
 import { readFileSync } from 'node:fs';
 
 const fixture=JSON.parse(readFileSync(new URL('../fixtures/weathernext-shadow-v2.json',import.meta.url),'utf8'));
@@ -13,19 +16,11 @@ test.afterAll(async()=>{await server?.close();});
 for(const target of targets){
   test(`comparison stays inside the forecast tile and is clickable on ${target.name}`,async({page})=>{
     await page.setViewportSize({width:target.width,height:target.height});
-    await page.addInitScript(()=>{
-      const NativeDate=Date,frozen=Date.parse('2026-01-01T00:31:00Z');
-      class FixtureDate extends NativeDate{constructor(...args){super(...(args.length?args:[frozen]));}static now(){return frozen;}}
-      window.Date=FixtureDate;
-      window.EventSource=class{constructor(){setTimeout(()=>this.onopen?.({type:'open'}),0);}close(){}};
-    });
-    await page.route('**/config.json',route=>route.fulfill({json:{openhabUrl:'/fixture-openhab',apiToken:'',staleBannerSeconds:90}}));
-    await page.route('**/fixture-openhab/rest/**',route=>{
-      const path=new URL(route.request().url()).pathname;
-      const raw=JSON.stringify(fixture);
-      const items=['Forecast_Provider_Status_JSON','Forecast_Comparison_JSON','Forecast_Local_Shadow_JSON'].map(name=>({name,state:raw,type:'String'}));
-      return route.fulfill({json:path.endsWith('/items')?items:[]});
-    });
+    const nowMs = Date.parse('2026-01-01T00:31:00Z');
+    const raws = Object.fromEntries(COMPARISON_ITEMS.map(name => [name, JSON.stringify(fixture)]));
+    const comparison = prepareForecastComparison(raws, {nowMs});
+    const forecast = prepareForecastWithDetails({core:{acquiredAt:nowMs}}, {nowMs,sharedStateEnabled:false});
+    await installPreparedStream(page, {'forecast-daily':forecast.data,'forecast-comparison':comparison.data});
     await page.goto(baseURL+'#/weather',{waitUntil:'domcontentloaded'});
     const button=page.getByRole('button',{name:'Local correction · shadow',exact:true});
     await expect(button).toBeVisible();
