@@ -38,7 +38,7 @@ def prepare_forecast_compatibility(store, journal, *, intent_sha256, clock, guar
         issue = instant(original['production']['decision_at'])
         source = dict(state_id=state['state_id'], bundle_id=bundle['bundle_id'],
             weather_id=weather['weather_id'], production_issue_id=original['production']['issue_sha256'],
-            issued_at=issue.isoformat(), valid_until=deadline.isoformat())
+            issued_at=issue.isoformat(), available_at=weather['available_at'], valid_until=deadline.isoformat())
 
     def verify():
         guard()

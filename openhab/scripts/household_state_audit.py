@@ -6,16 +6,19 @@ from datetime import datetime,timezone
 from household.codec import canonical,loads,identity
 from household_observation import _private_file
 
-def audit_forecast_compatibility(store, journal, *, intent_sha256, clock, guard):
+def audit_forecast_compatibility(store, journal, *, intent_sha256, clock, guard, wire=False):
     """Validate the current original and the exact bounded legacy Item bytes."""
     from household.forecast_compatibility import prepare_forecast_compatibility
     from weather_learning.contracts import instant
     from weather_learning.production_publish import production_states
 
-    source, _, provider, product, verify = prepare_forecast_compatibility(
+    source, site, provider, product, verify = prepare_forecast_compatibility(
         store, journal, intent_sha256=intent_sha256, clock=clock, guard=guard)
     states = production_states(provider, now=instant(source['issued_at']), production=product)
     verify()
+    if wire:
+        from weather_learning.compatibility_wire import make_offer
+        return make_offer(source, site, states, now=clock())
     return {
         'schema': 'earthship-forecast-compatibility-preview/v1',
         **source,
@@ -45,13 +48,14 @@ def main(argv=None):
     p.add_argument('--forecast-compatibility-store', type=Path)
     p.add_argument('--forecast-archive-journal', type=Path)
     p.add_argument('--forecast-archive-intent-sha256')
+    p.add_argument('--forecast-compatibility-wire', action='store_true')
     a=p.parse_args(argv);os.umask(0o077)
     forecast_options = {'forecast_compatibility_store', 'forecast_archive_journal',
                         'forecast_archive_intent_sha256'}
-    if any(getattr(a, name) is not None for name in forecast_options):
+    if a.forecast_compatibility_wire or any(getattr(a, name) is not None for name in forecast_options):
         if not all(getattr(a, name) for name in forecast_options):
             p.error('forecast preview requires the store, archive journal and original archive digest')
-        if any(value for name, value in vars(a).items() if name not in forecast_options):
+        if any(value for name, value in vars(a).items() if name not in forecast_options | {'forecast_compatibility_wire'}):
             p.error('forecast compatibility preview is a separate audit mode')
         from time import monotonic
         deadline = monotonic() + 45
@@ -61,8 +65,9 @@ def main(argv=None):
                 raise TimeoutError('forecast compatibility preview deadline')
 
         report = audit_forecast_compatibility(a.forecast_compatibility_store, a.forecast_archive_journal,
-            intent_sha256=a.forecast_archive_intent_sha256, clock=lambda: datetime.now(timezone.utc), guard=guard)
-        print(canonical(report).decode())
+            intent_sha256=a.forecast_archive_intent_sha256, clock=lambda: datetime.now(timezone.utc),
+            guard=guard, wire=a.forecast_compatibility_wire)
+        print((report if a.forecast_compatibility_wire else canonical(report)).decode())
         return 0
     membership_options={'history_membership_catalog','history_membership_max_segments',
                         'history_membership_pack','history_membership_sha256'}
