@@ -22,7 +22,9 @@ CUSTODY_SCHEMA = 'earthship-private-packed-blob-custody/v1'
 MAX_CUSTODY_PACKS = 64
 CUSTODY_INDEX_SCHEMA = 'earthship-private-packed-blob-index/v1'
 MAX_CUSTODY_PARTITIONS = 128
-MAX_ROUTED_BLOBS = 196608
+# Keep the index cap independent of the immutable weather wrapper/proof limit.
+MAX_ROUTED_BLOBS = 245760
+MAX_CUSTODY_INDEX_BYTES = 18 * 1024**2
 MAX_OPEN_PARTITIONS = 2
 
 
@@ -355,7 +357,7 @@ def write_custody_index(partitions, *, original_store, output, guard=lambda: Non
     body['index_id'] = identity(body)
     raw = canonical(body)
     guard()
-    if len(raw) > MAX_FILE:
+    if len(raw) > MAX_CUSTODY_INDEX_BYTES:
         raise ValueError('bounded packed weather routing table bytes required')
     if any(signature(path) != before for path, before in bindings.items()):
         raise ValueError('custody partition changed during routing table seal')
@@ -378,7 +380,7 @@ class PackedWeatherBlobIndex:
         self._path = _literal(path)
         require_private_directory(self._path.parent)
         self._signature = signature(self._path)
-        raw, descriptor = read_private_file(self._path, MAX_FILE)
+        raw, descriptor = read_private_file(self._path, MAX_CUSTODY_INDEX_BYTES)
         if (_digest(raw) != index_sha256 or
                 _descriptor_signature(self._signature) != tuple(descriptor)):
             raise ValueError('same pinned private weather routing table required')
