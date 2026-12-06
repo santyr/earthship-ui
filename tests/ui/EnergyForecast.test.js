@@ -4,10 +4,22 @@ import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('svelte', async () => import('../../node_modules/svelte/src/index-client.js'));
 import EnergyForecast from '../../src/lib/ui/EnergyForecast.svelte';
 import { energyObservation, energyPerformance, ENERGY_NOW } from '../fixtures/household-energy.js';
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-function serve(energy = energyObservation(), performance = energyPerformance(), at = ENERGY_NOW) {
-  vi.spyOn(Date, 'now').mockReturnValue(at);
-  vi.stubGlobal('fetch', async url => new Response(JSON.stringify(url === '/api/household-energy-observation' ? energy : performance)));
+import { presentationScope } from '../../src/lib/presentation/state.js';
+import { prepareEnergyMonitoring } from '../../src/server/presentation/energyMonitoring.js';
+
+vi.mock('../../src/lib/presentation/state.js', async () => {
+  const { writable } = await import('svelte/store');
+  const scope = writable({ snapshot: null });
+  return { presentationScope: () => scope };
+});
+const scope = presentationScope('energy-monitoring');
+afterEach(() => { cleanup(); scope.set({ snapshot: null }); });
+
+function serve(energy = energyObservation(), performance = energyPerformance(), nowMs = ENERGY_NOW) {
+  const snapshot = prepareEnergyMonitoring({
+    energy: JSON.stringify(energy), performance: JSON.stringify(performance),
+  }, { nowMs });
+  scope.set({ snapshot });
 }
 it('shows distinct potential/capture, hourly inspection and matched three-model errors', async () => {
   serve(); const { container, getByLabelText } = render(EnergyForecast);
