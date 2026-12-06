@@ -7,7 +7,7 @@ import { maxEmbeddedWeatherBytes } from './sharedEmbeddings.js'
 const schema = 'earthship-last-weather/v1'
 const maxViewBytes = 130000
 const maxEmbeddedEntryBytes = maxEmbeddedWeatherBytes + 4096
-const companionLimits = new Map([['energy-forecast', 12288], ['storage-forecast', 20480]])
+const companionLimits = new Map([['energy-forecast', 12288], ['storage-forecast', 20480], ['thermal-model', 65536]])
 const maxArchiveBytes = 12 * maxViewBytes + 1024
 const storedScope = scope => scope === 'shared-weather' || /^forecast-(daily|hourly|detail-[0-9])$/.test(scope)
 const timeLabel = new Intl.DateTimeFormat('en-US', {
@@ -60,6 +60,10 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
     if (scope === 'energy-forecast') {
       return Array.isArray(data.periods) && data.periods.length <= 24
         && typeof data.predictionLabel === 'string' && typeof data.outlookNote === 'string'
+    }
+    if (scope === 'thermal-model') {
+      return data.card?.state === 'ready' && data.card.bundleId === provenance.bundleId
+        && data.card.actionWithheld === true && data.card.plot != null
     }
     return Array.isArray(data.forecast?.points) && data.forecast.points.length > 0
       && data.forecast.points.length <= 73 && typeof data.lowLabel === 'string'
@@ -116,7 +120,9 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
         if (prior && (issueOf(prior) === issueOf(value)
           || Date.parse(prior.provenance.issuedAt) > Date.parse(value.provenance.issuedAt))) continue
         const { data, provenance } = value
-        companions[name] = { data, provenance }
+        companions[name] = { data: name === 'thermal-model' ? { card: {
+          ...data.card, performance: null, ventWindow: null, peakDeltaLabel: null, massDeltaLabel: null,
+        } } : data, provenance }
       }
       const signature = archiveIdentity(views['forecast-daily'], views['shared-weather'])
       if (!path || savedIssue === signature || (!views['forecast-daily'] && !Object.keys(companions).length)) return
@@ -156,6 +162,13 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
           ...data, cutoffEstimate: null, lastForecastLabel, lastForecastTitle,
           lowLabel: data.lowLabel.replace('Predicted low SoC', 'Last forecast low SoC').replace(' · dashed', ''),
           lowTitle: lastForecastTitle,
+        }, provenance, historical: true,
+      }
+      if (scope === 'thermal-model') return {
+        data: {
+          card: { ...data.card, state: 'stale', freshnessLabel: lastForecastLabel },
+          advisoryActive: false, advisoryLabel: 'Thermal forecast stale', tomorrowLabel: 'Outdoor forecast unavailable',
+          lastForecastLabel, lastForecastTitle,
         }, provenance, historical: true,
       }
       return { data: {

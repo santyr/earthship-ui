@@ -226,3 +226,55 @@ test('Energy and Storage retain prepared values independently of weather through
   assert.equal(damaged.read('energy-forecast').status, 'unavailable')
   assert.equal(damaged.read('storage-forecast').status, 'stale')
 })
+
+test('thermal display retains the last conditional trajectory without advice through source loss and restart', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'earthship-last-thermal-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const path = join(directory, 'last.json')
+  const issue = Date.parse('2026-12-06T21:30:15Z')
+  let at = issue + 1000, available = true
+  const now = () => at
+  const provenance = { stateId: 'current-state', bundleId: 'thermal-bundle',
+    issuedAt: new Date(issue).toISOString(), sourceValidUntil: new Date(issue + 300000).toISOString() }
+  const plot = { series: [{ data: [60, 61] }] }
+  function runtime() {
+    const snapshots = createPresentationSnapshots({ now }), lastWeather = createLastWeatherForecast({ path, now })
+    const producer = createForecastProducer({
+      reader: { async read() { return {} } }, snapshots, lastWeather, now,
+      projectPresentation: () => null,
+      companionViews: { 'thermal-model': () => ({
+        data: available ? { card: { state: 'ready', plot, bundleId: provenance.bundleId, actionWithheld: true,
+          performance: { badge: 'Current performance' }, ventWindow: 'Do not retain this' },
+        advisoryActive: true, sharedAdvice: { shade: 'live only' }, climateAdvice: { ventilation: 'live only' } }
+          : { card: { state: 'unavailable' } },
+        provenance, validUntil: new Date(at + 30000).toISOString(),
+      }) },
+    })
+    t.after(() => { producer.close(); snapshots.close() })
+    return { producer, lastWeather, read: () => JSON.parse(snapshots.read('thermal-model')) }
+  }
+  const first = runtime()
+  await first.producer.start()
+  assert.equal(first.read().status, 'available')
+  await first.lastWeather.settled()
+  available = false
+  at = issue + 300001
+  await first.producer.refresh()
+  for (const value of [first.read(), await (async () => {
+    const restarted = runtime()
+    await restarted.producer.start()
+    return restarted.read()
+  })()]) {
+    assert.equal(value.status, 'stale')
+    assert.equal(value.validUntil, null)
+    assert.deepEqual(value.provenance, provenance)
+    assert.deepEqual(value.data.card.plot, plot)
+    assert.equal(value.data.card.state, 'stale')
+    assert.equal(value.data.card.actionWithheld, true)
+    assert.equal(value.data.card.performance, null)
+    assert.equal(value.data.card.ventWindow, null)
+    assert.equal(value.data.advisoryActive, false)
+    assert.equal(value.data.sharedAdvice, undefined)
+    assert.equal(value.data.climateAdvice, undefined)
+  }
+})
