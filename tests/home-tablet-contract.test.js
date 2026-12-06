@@ -8,6 +8,7 @@ const header = read('src/lib/ui/Header.svelte');
 const headerAlerts = read('src/lib/ui/HeaderAlerts.svelte');
 const compass = read('src/lib/ui/CompassRose.svelte');
 const goatFeedingsCard = read('src/lib/ui/GoatFeedingsCard.svelte');
+const bitcoinCandles = read('src/lib/ui/BitcoinCandles.svelte');
 const seasonCountdown = read('src/lib/ui/SeasonCountdown.svelte');
 const sparkline = read('src/lib/ui/Sparkline.svelte');
 const statTile = read('src/lib/ui/StatTile.svelte');
@@ -16,7 +17,8 @@ const tile = read('src/lib/ui/Tile.svelte');
 describe('Home tablet presentation contract', () => {
   it('uses the shared additive ten-day forecast controls', () => {
     expect(home).toContain("import DailyForecast from '../lib/ui/DailyForecast.svelte'");
-    expect(home).toContain('Forecast_10Day_JSON');
+    expect(home).toContain("presentationScope('forecast-daily')");
+    expect(home).not.toContain('Forecast_10Day_JSON');
     expect(home).toContain('<DailyForecast');
     expect(home).toContain('variant="home"');
     expect(home).not.toMatch(/forecastDaily\.slice\(0,\s*7\)/);
@@ -24,10 +26,10 @@ describe('Home tablet presentation contract', () => {
 
   it('uses the header ticker slot for a bounded accessible alert summary', () => {
     expect(header).not.toMatch(/BtcTicker|BTC_USD|Bitcoin/i);
-    expect(header).toMatch(/<HeaderAlerts\s*\/>/);
+    expect(header).toMatch(/<HeaderAlerts\b[^>]*\/>/);
     expect(headerAlerts).toContain('data-header-alerts');
     expect(headerAlerts).toMatch(/role="status"/);
-    expect(headerAlerts).toContain('No active alerts');
+    expect(headerAlerts).toContain("presentationScope('telemetry-alerts')");
     expect(headerAlerts).toMatch(/white-space:\s*nowrap/);
     expect(headerAlerts).toMatch(/text-overflow:\s*ellipsis/);
   });
@@ -36,16 +38,17 @@ describe('Home tablet presentation contract', () => {
     expect(home).toContain('btcPriceText');
     expect(home).toContain('btcPctText');
     expect(home).toContain("import BitcoinCandles from '../lib/ui/BitcoinCandles.svelte'");
-    expect(home).toMatch(/fetchHistoryRange\(\s*'BTC_USD_Price'/);
-    expect(home).toContain('<BitcoinCandles points={btcHistory}');
-    expect(home).toMatch(/openBitcoinChart[\s\S]*presentation:\s*'candlestick'/);
+    expect(home).toContain("presentationScope('bitcoin-card')");
+    expect(home).toContain('<BitcoinCandles />');
+    expect(bitcoinCandles).toContain('chartId="home-bitcoin"');
+    expect(home).toContain("openChart({ chart: 'bitcoin' })");
     expect(home).toMatch(/class="cell bitcoin-cell clickable"/);
   });
 
   it('places a read-only Goat summary between Power Flow and Greywater', () => {
     expect(home).toContain('class="cell goat-cell"');
-    expect(home).toContain('feedings={$items.GoatFeedingsToday}');
-    expect(home).toContain('motorState={$items.Goat_Plugs_Outlet2_Switch}');
+    expect(home).toContain("presentationScope('goat-feedings')");
+    expect(home).toContain('presentation={$goatFeedings.snapshot?.data ?? null}');
     expect(home).toContain("'topbar topbar topbar topbar goat greywater'");
     expect(goatFeedingsCard).not.toMatch(/sendCommand|getClientOnce|onclick|role="button"/);
   });
@@ -53,42 +56,34 @@ describe('Home tablet presentation contract', () => {
   it('keeps the seasonal countdown live across local midnight', () => {
     expect(home).toMatch(/<SeasonCountdown\s*\/>/);
     expect(home).not.toContain('nextSeasonEvent(new Date())');
-    expect(seasonCountdown).toContain('setInterval');
-    expect(seasonCountdown).toContain('clearInterval');
+    expect(seasonCountdown).toContain("presentationScope('astronomy')");
+    expect(seasonCountdown).not.toMatch(/setInterval|clearInterval/);
     expect(seasonCountdown).toContain('class="sm-row sm-season"');
   });
 
-  it('keeps time-based Home status live and scoped to the current local day', () => {
-    expect(home).toContain('relativeAgeText($items.SouthOutlet_LastAutoRun, wallClock)');
-    expect(home).toMatch(/wallClockTimer\s*=\s*setInterval/);
-    expect(home).toMatch(/clearInterval\(wallClockTimer\)/);
-    expect(home).toContain("fetchHistoryRange('AmbientWeatherWS2902A_WindGust'");
-    expect(home).toContain('localDayHistoryRange(new Date())');
-    expect(home).toContain('refreshWindGustMaxToday();');
-    expect(home).not.toMatch(/fetchHistorySafe\('AmbientWeatherWS2902A_WindGust',\s*24\)/);
+  it('renders prepared local-day wind and greywater summaries', () => {
+    expect(home).toContain("presentationScopeWithLegacy('home-metrics', 'home-live')");
+    expect(home).toContain('liveHome?.greywater');
+    expect(home).toContain('history?.gustColor');
+    expect(home).not.toMatch(/localDayHistoryRange|SouthOutlet_LastAutoRun|setInterval/);
   });
 
-  it('uses local-day temperature extrema and renders an Indoor sparkline', () => {
-    expect(home).toContain("fetchHistoryRange('AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature'");
-    expect(home).toContain("fetchHistoryRange('AmbientWeatherWS2902A_IndoorSensor_Temperature'");
-    expect(home).toMatch(/fetchHistorySafe\(\s*'AmbientWeatherWS2902A_IndoorSensor_Temperature', 6, signal\)/);
-    expect(home).toContain('<Sparkline data={indoorSpark}');
-    expect(home).not.toContain('OutdoorTemp_24h_High');
-    expect(home).not.toContain('IndoorTemp_24h_High');
+  it('renders prepared local-day extrema and Indoor sparklines', () => {
+    expect(home).toContain("presentationScopeWithLegacy('home-sparklines', 'home-live')");
+    expect(home).toContain('<PreparedSparkline presentation={sparklines?.indoorSpark}');
+    expect(home).not.toMatch(/(Outdoor|Indoor)Temp_24h_High|fetchHistoryRange|fetchHistorySafe/);
   });
 
-  it('cancels stale weather and Bitcoin refreshes and tears them down on destroy', () => {
-    expect(home).toContain("import { createLatestRefreshCoordinator } from '../lib/ui/latestRefresh.js'");
-    expect(home).toContain('temperatureRefresh.run(');
-    expect(home).toContain('bitcoinRefresh.run(');
-    expect(home).toContain('temperatureRefresh.destroy()');
-    expect(home).toContain('bitcoinRefresh.destroy()');
+  it('uses shared presentation subscriptions for weather and Bitcoin', () => {
+    expect(home).toContain("presentationScope('station-status')");
+    expect(home).toContain("presentationScope('bitcoin-card')");
+    expect(home).not.toMatch(/createLatestRefreshCoordinator|fetchHistoryRange|BTC_USD_Price/);
   });
 
-  it('renders zero battery flow as a neutral stationary value', () => {
-    expect(home).toContain('batteryPowerFlowPresentation(battWatts)');
+  it('renders the prepared battery flow text and glyph', () => {
+    expect(home).toContain('livePower?.battery');
     expect(home).toContain('{battFlow.text} {battFlow.glyph}');
-    expect(home).not.toContain("battWatts >= 0 ? '▲' : '▼'");
+    expect(home).not.toContain('batteryPowerFlowPresentation(');
   });
 
   it('pins the requested distance-readable Home typography', () => {
@@ -104,8 +99,9 @@ describe('Home tablet presentation contract', () => {
     expect(statTile).toContain('--stat-value-size');
     expect(statTile).toContain('--stat-footer-size');
     expect(home).not.toMatch(/\.rain-cell\s+:global/);
-    expect(home).toContain('harvestedGallons(rainDayInches)');
-    expect(home).toContain('harvestedGallons(rainWeekInches)');
+    expect(home).toContain('data?.rainDisplay?.homeValue');
+    expect(home).toContain('data?.rainDisplay?.homeFooter');
+    expect(home).not.toContain('harvestedGallons(');
     expect(home).toContain('value={rainValue}');
     expect(home).toContain('footer={rainFooter}');
     expect(home).toMatch(/\.sm-row\s*\{[^}]*font-size:\s*0\.(?:8[2-9]|9)\d*rem/is);
