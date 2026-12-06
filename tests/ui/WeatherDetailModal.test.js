@@ -22,21 +22,56 @@ const mocks = vi.hoisted(() => {
 vi.mock('../../src/lib/charts/loadEcharts.js', () => ({
   getEcharts: async () => ({ init: mocks.init }),
 }));
-vi.mock('../../src/lib/weather/capabilityState.js', async () => {
+vi.mock('../../src/lib/presentation/state.js', async () => {
   const { writable } = await import('svelte/store');
-  return { weatherCapabilityRaw: writable(null), weatherCapabilityClock: writable(Date.now()) };
+  const scopes = new Map();
+  return {
+    presentationScope(scope) {
+      if (!scopes.has(scope)) scopes.set(scope, writable({ snapshot: null }));
+      return scopes.get(scope);
+    },
+  };
 });
 
 import WeatherDetailModal from '../../src/lib/ui/WeatherDetailModal.svelte';
-import { applyState, items } from '../../src/lib/openhab/store.js';
-import {
-  closeWeatherDetail,
-  openWeatherDetail,
-} from '../../src/lib/weather/detailStore.js';
+import { presentationScope } from '../../src/lib/presentation/state.js';
+import { parseForecast10Day } from '../../src/lib/weather/forecastDetail.js';
+import { parseWeatherCapabilities } from '../../src/lib/weather/capabilityForecast.js';
+import { prepareWeatherDetail } from '../../src/server/presentation/weatherDetail.js';
+import { closeWeatherDetail, openWeatherDetail } from '../../src/lib/weather/detailStore.js';
 import { currentRoute } from '../../src/routes.js';
-import { weatherCapabilityRaw, weatherCapabilityClock } from '../../src/lib/weather/capabilityState.js';
 import atmosphericOriginals from '../fixtures/weather-atmosphere.json';
 import { capabilityFixture, CAPABILITY_NOW } from '../fixtures/weather-capabilities.js';
+
+const tomorrow = '2026-07-19';
+const defaultClock = Date.parse('2026-07-18T12:00:00-06:00');
+const detailScope = 'forecast-detail-0';
+let forecastRaw, capabilityRaw, selection;
+const now = () => vi.isFakeTimers() ? Date.now() : defaultClock;
+
+function publishDetail(nowMs = now()) {
+  if (!selection?.date) return;
+  const forecast = parseForecast10Day(forecastRaw, { nowMs });
+  const capabilities = parseWeatherCapabilities(capabilityRaw, { nowMs });
+  const { data } = prepareWeatherDetail({ forecast, ...selection, capabilities, nowMs });
+  presentationScope(detailScope).set({ snapshot: data.date ? { data } : null });
+}
+
+function setForecast(raw) {
+  forecastRaw = raw;
+  publishDetail();
+}
+
+function setCapabilities(raw) {
+  capabilityRaw = raw;
+  publishDetail();
+}
+
+function selectDetail(date, label) {
+  selection = { date, label };
+  publishDetail();
+  openWeatherDetail({ date, label, detailScope });
+}
 
 function payload({ count = 12, stale = false, precipSumIn, hourPrecipIn, version = 1, firstTempF = 60 } = {}) {
   return JSON.stringify({
@@ -53,7 +88,7 @@ function payload({ count = 12, stale = false, precipSumIn, hourPrecipIn, version
         })),
       },
     } : {}),
-    generatedAt: new Date(Date.now() - (stale ? 5 * 60 * 60 * 1_000 : 0)).toISOString(),
+    generatedAt: new Date(now() - (stale ? 5 * 60 * 60 * 1_000 : 0)).toISOString(),
     timezone: 'America/Denver',
     days: [{
       date: '2026-07-19',
@@ -88,7 +123,7 @@ function addOpener(label = 'Open forecast') {
 }
 
 async function openTomorrow() {
-  openWeatherDetail({ date: '2026-07-19', label: 'Tomorrow' });
+  selectDetail(tomorrow, 'Tomorrow');
   return screen.findByRole('dialog', { name: /Tomorrow forecast/i });
 }
 
@@ -99,9 +134,10 @@ describe('WeatherDetailModal', () => {
       disconnect() {}
     };
     currentRoute.set('home');
-    weatherCapabilityRaw.set(null);
-    weatherCapabilityClock.set(CAPABILITY_NOW);
-    items.set({ Forecast_10Day_JSON: payload() });
+    selection = null;
+    capabilityRaw = null;
+    forecastRaw = payload();
+    presentationScope(detailScope).set({ snapshot: null });
     mocks.init.mockClear();
     mocks.chart.setOption.mockClear();
     mocks.chart.resize.mockClear();
@@ -113,7 +149,7 @@ describe('WeatherDetailModal', () => {
     vi.useRealTimers();
     closeWeatherDetail();
     currentRoute.set('home');
-    items.set({});
+    presentationScope(detailScope).set({ snapshot: null });
     cleanup();
     document.body.innerHTML = '';
     document.body.style.overflow = '';
@@ -124,9 +160,9 @@ describe('WeatherDetailModal', () => {
     vi.setSystemTime(new Date('2026-07-19T06:30:00-06:00'));
     const issue = JSON.parse(payload({ count: 13 }));
     issue.days[0].hours.splice(3, 1); // 10 AM is absent; 7 PM cannot replace it.
-    items.set({ Forecast_10Day_JSON: JSON.stringify(issue) });
+    setForecast(JSON.stringify(issue));
     render(WeatherDetailModal);
-    openWeatherDetail({ date: '2026-07-19', label: 'Today' });
+    selectDetail(tomorrow, 'Today');
     await screen.findByRole('dialog');
     await vi.advanceTimersByTimeAsync(0);
 
@@ -151,7 +187,7 @@ describe('WeatherDetailModal', () => {
         probabilityClaim: false, temperatureStatistic: 'model_point_with_declared_raw_fallback',
         windStatistic: 'native_instantaneous_with_separate_local_hour_mean' } });
     Object.assign(issue.days[0].summary, { temperatureScope: 'full_day', temperatureStatistic: 'extrema_of_hourly_point_forecasts' });
-    items.set({ Forecast_10Day_JSON: JSON.stringify(issue) });
+    setForecast(JSON.stringify(issue));
     render(WeatherDetailModal);
     await openTomorrow();
     await vi.advanceTimersByTimeAsync(0);
@@ -163,7 +199,7 @@ describe('WeatherDetailModal', () => {
     issue.generatedAt = new Date().toISOString();
     issue.productionModel.issueSha256 = 'b'.repeat(64);
     issue.days[0].hours[0].tempF = 66;
-    applyState('Forecast_10Day_JSON', JSON.stringify(issue));
+    setForecast(JSON.stringify(issue));
     flushSync();
     await vi.advanceTimersByTimeAsync(0);
 
@@ -174,35 +210,37 @@ describe('WeatherDetailModal', () => {
     expect(mocks.chart.setOption.mock.calls.at(-1)[0].series.find(series => series.name === 'Temperature').data[0]).toBe(66);
   });
 
-  it('ages the forecast stale without an item update', async () => {
+  it('renders the server-published stale warning without a new forecast issue', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-18T12:00:00-06:00'));
-    items.set({ Forecast_10Day_JSON: payload() });
+    setForecast(payload());
     render(WeatherDetailModal);
     await openTomorrow();
     expect(screen.queryByText('Forecast data may be stale')).toBeNull();
 
     vi.setSystemTime(new Date('2026-07-18T16:00:01-06:00'));
+    publishDetail();
     await vi.advanceTimersByTimeAsync(1000);
     flushSync();
 
     expect(screen.getByText('Forecast data may be stale')).toBeTruthy();
   });
 
-  it('advances the rolling hours and remaining temperature range without an item update', async () => {
+  it('renders a refreshed rolling window for the original forecast issue', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-19T06:30:00-06:00'));
     const issue = JSON.parse(payload());
     issue.days[0].summary.highF = null;
     issue.days[0].summary.lowF = null;
-    items.set({ Forecast_10Day_JSON: JSON.stringify(issue) });
+    setForecast(JSON.stringify(issue));
     render(WeatherDetailModal);
-    openWeatherDetail({ date: '2026-07-19', label: 'Today' });
+    selectDetail(tomorrow, 'Today');
     await screen.findByRole('dialog');
     expect(screen.getAllByTestId('weather-detail-hour')[0].querySelector('.hour-time').textContent).toBe('7 AM');
     expect(screen.getByText('71° / 60° · remaining hours')).toBeTruthy();
 
     vi.setSystemTime(new Date('2026-07-19T07:30:00-06:00'));
+    publishDetail();
     await vi.advanceTimersByTimeAsync(1000);
     flushSync();
 
@@ -216,13 +254,14 @@ describe('WeatherDetailModal', () => {
     vi.setSystemTime(new Date('2026-07-18T12:00:00-06:00'));
     const issue = JSON.parse(payload());
     issue.generatedAt = '2026-07-18T12:01:00-06:00';
-    items.set({ Forecast_10Day_JSON: JSON.stringify(issue) });
+    setForecast(JSON.stringify(issue));
     render(WeatherDetailModal);
     await openTomorrow();
     expect(screen.getByText('Hourly detail unavailable')).toBeTruthy();
     expect(screen.queryAllByTestId('weather-detail-hour')).toHaveLength(0);
 
     vi.setSystemTime(new Date('2026-07-18T12:01:00-06:00'));
+    publishDetail();
     await vi.advanceTimersByTimeAsync(1000);
     flushSync();
 
@@ -240,7 +279,7 @@ describe('WeatherDetailModal', () => {
         windStatistic: 'native_instantaneous_with_separate_local_hour_mean' } });
     Object.assign(raw.days[0].summary, { temperatureScope: 'full_day', temperatureStatistic: 'extrema_of_hourly_point_forecasts' });
     raw.days[0].hours[0].windMeanMph = 2;
-    items.set({ Forecast_10Day_JSON: JSON.stringify(raw) });
+    setForecast(JSON.stringify(raw));
     addOpener();render(WeatherDetailModal);await openTomorrow();
     expect(screen.queryByText('Production temperature model · experimental')).toBeNull();
     expect(screen.queryByText('Shaded band and dashed raw mean use original WeatherNext statistics. The orange displayed forecast is separate.')).toBeNull();
@@ -257,7 +296,7 @@ describe('WeatherDetailModal', () => {
     // catches up to the fixture. shouldAdvanceTime keeps waitFor polling.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2026-07-18T12:00:00-06:00'));
-    items.set({ Forecast_10Day_JSON: payload() });
+    setForecast(payload());
     addOpener();
     render(WeatherDetailModal);
     await openTomorrow();
@@ -278,11 +317,11 @@ describe('WeatherDetailModal', () => {
   it('shows original raw ranges separately from displayed temperature and withdraws expired ranges', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(CAPABILITY_NOW);
-    items.set({ Forecast_10Day_JSON: payload().replaceAll('2026-07-19', '2026-10-21') });
-    weatherCapabilityRaw.set(JSON.stringify(capabilityFixture()));
+    setForecast(payload().replaceAll(tomorrow, '2026-10-21'));
+    setCapabilities(JSON.stringify(capabilityFixture()));
     addOpener();
     render(WeatherDetailModal);
-    openWeatherDetail({ date: '2026-10-21', label: 'Today' });
+    selectDetail('2026-10-21', 'Today');
     await screen.findByRole('dialog', { name: /Today forecast/i });
     expect(screen.queryByText('WeatherNext p10–p90; local coverage not yet verified')).toBeNull();
     expect(screen.getAllByText('32°–50°').length).toBeGreaterThan(0);
@@ -292,7 +331,7 @@ describe('WeatherDetailModal', () => {
     const option = mocks.chart.setOption.mock.calls.at(-1)[0];
     expect(option.series.find(s => s.name === 'Temperature').data.some(v => v > 50)).toBe(true);
     expect(option.series.find(s => s.name === 'WeatherNext raw mean').data.filter(v => v !== null).every(v => v === 68)).toBe(true);
-    weatherCapabilityClock.set(CAPABILITY_NOW + 3600000);
+    publishDetail(CAPABILITY_NOW + 3600000);
     await waitFor(() => expect(screen.queryAllByText('32°–50°')).toHaveLength(0));
     await waitFor(() => expect(mocks.chart.setOption.mock.calls.at(-1)[0].series.some(s => s.name === 'WeatherNext p10–p90')).toBe(false));
     expect(screen.getAllByTestId('weather-detail-hour').length).toBeGreaterThan(0);
@@ -301,11 +340,7 @@ describe('WeatherDetailModal', () => {
   it('renders producer-corrected v2 temperatures without applying correction items again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2026-07-18T12:00:00-06:00'));
-    items.set({
-      Forecast_10Day_JSON: payload({ version: 2, firstTempF: 66.8 }),
-      Forecast_HighCorrection_F: -12,
-      Forecast_LowCorrection_F: -12,
-    });
+    setForecast(payload({ version: 2, firstTempF: 66.8 }));
     addOpener();
     render(WeatherDetailModal);
     await openTomorrow();
@@ -319,7 +354,7 @@ describe('WeatherDetailModal', () => {
   it('announces stale and partial forecast coverage', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2026-07-18T12:00:00-06:00'));
-    items.set({ Forecast_10Day_JSON: payload({ count: 7, stale: true }) });
+    setForecast(payload({ count: 7, stale: true }));
     addOpener();
     render(WeatherDetailModal);
     await openTomorrow();
@@ -330,13 +365,10 @@ describe('WeatherDetailModal', () => {
   });
 
   it('renders a clear unavailable state for a legacy-only selection', async () => {
-    items.set({
-      Forecast_10Day_JSON: 'UNDEF',
-      Forecast_Daily_JSON: '[{"d":"Today","hi":80,"lo":50}]',
-    });
+    setForecast(null);
     addOpener();
     render(WeatherDetailModal);
-    openWeatherDetail({ date: null, label: 'Today' });
+    selectDetail(null, 'Today');
 
     expect(await screen.findByRole('dialog', { name: /Today forecast/i })).toBeTruthy();
     expect(screen.getByText('Hourly detail unavailable')).toBeTruthy();
@@ -409,12 +441,10 @@ describe('WeatherDetailModal', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-18T12:00:00-06:00'));
     try {
-      items.set({
-        Forecast_10Day_JSON: payload({
-          precipSumIn: 0.24,
-          hourPrecipIn: (index) => (index === 0 ? 0.05 : 0),
-        }),
-      });
+      setForecast(payload({
+        precipSumIn: 0.24,
+        hourPrecipIn: index => index === 0 ? 0.05 : 0,
+      }));
       addOpener();
       const { container } = render(WeatherDetailModal);
       await openTomorrow();
@@ -435,7 +465,7 @@ describe('WeatherDetailModal', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-18T12:00:00-06:00'));
     try {
-      items.set({ Forecast_10Day_JSON: payload() });
+      setForecast(payload());
       addOpener();
       const { container } = render(WeatherDetailModal);
       await openTomorrow();
@@ -451,9 +481,9 @@ describe('WeatherDetailModal', () => {
 
 it('shows source-labeled atmospheric diagnostics without claiming model use or condensation safety', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });vi.setSystemTime(CAPABILITY_NOW);
-  items.set({ Forecast_10Day_JSON: payload().replaceAll('2026-07-19','2026-10-21') });
-  weatherCapabilityRaw.set(JSON.stringify(atmosphericOriginals.outdoor));weatherCapabilityClock.set(CAPABILITY_NOW);
-  render(WeatherDetailModal);openWeatherDetail({date:'2026-10-21',label:'Today'});
+  setForecast(payload().replaceAll(tomorrow, '2026-10-21'));
+  setCapabilities(JSON.stringify(atmosphericOriginals.outdoor));publishDetail(CAPABILITY_NOW);
+  render(WeatherDetailModal);selectDetail('2026-10-21', 'Today');
   await screen.findByRole('dialog');
   expect(screen.getByText('Forecast atmosphere · raw diagnostic')).toBeTruthy();
   expect(screen.getByText('Dew point: 41.0°F')).toBeTruthy();
@@ -466,18 +496,18 @@ it('shows source-labeled atmospheric diagnostics without claiming model use or c
   expect(screen.getByText(/Surface condensation not assessed/)).toBeTruthy();
   expect(screen.getByText(/Qualified indoor temperature and humidity required/)).toBeTruthy();
   expect(screen.getAllByText(/initialized 1h ago; available 0m ago/).length).toBeGreaterThan(0);
-  weatherCapabilityRaw.set(null);flushSync();expect(screen.queryByText('Forecast atmosphere · raw diagnostic')).toBeNull();
+  setCapabilities(null);flushSync();expect(screen.queryByText('Forecast atmosphere · raw diagnostic')).toBeNull();
   expect(screen.getAllByTestId('weather-detail-hour').length).toBeGreaterThan(0);
 });
 
 it('withdraws only the indoor comparison when its original evidence expires', async () => {
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(CAPABILITY_NOW);
-  items.set({Forecast_10Day_JSON:payload().replaceAll('2026-07-19','2026-10-21')});
-  weatherCapabilityRaw.set(JSON.stringify(atmosphericOriginals.qualified));weatherCapabilityClock.set(CAPABILITY_NOW);
-  render(WeatherDetailModal);openWeatherDetail({date:'2026-10-21',label:'Today'});await screen.findByRole('dialog');
+  setForecast(payload().replaceAll(tomorrow, '2026-10-21'));
+  setCapabilities(JSON.stringify(atmosphericOriginals.qualified));publishDetail(CAPABILITY_NOW);
+  render(WeatherDetailModal);selectDetail('2026-10-21', 'Today');await screen.findByRole('dialog');
   expect(screen.getByText(/Forecast outdoor air is drier than current qualified indoor air/)).toBeTruthy();
   const deadline=Date.parse(atmosphericOriginals.qualified.groups.atmosphere.moisture.valid_until);
-  weatherCapabilityClock.set(deadline);flushSync();
+  publishDetail(deadline);flushSync();
   expect(screen.queryByText(/Forecast outdoor air is drier than current qualified indoor air/)).toBeNull();
   expect(screen.getByText(/Indoor evidence expired/)).toBeTruthy();expect(screen.getByText('Dew point: 41.0°F')).toBeTruthy();
 });
