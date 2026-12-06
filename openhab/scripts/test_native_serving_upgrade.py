@@ -220,3 +220,18 @@ def test_upgrade_preserves_one_core_score_policy(tmp_path,monkeypatch):
     assert b'CPUQuota=100%\n' in targets['score'].read_bytes()
     handoff.prepare(family,**kwargs)
     assert handoff.verify(kwargs['output'],guard=lambda:None)['schema']=='earthship-native-thermal-handoff/v3'
+
+
+def test_same_model_upgrade_does_not_replace_byte_identical_timer(tmp_path, monkeypatch):
+    _, handoff, family, options, targets, _ = fixture(tmp_path, monkeypatch)
+    timer = targets['score_timer']
+    before = timer.stat()
+    assert timer.read_bytes() == (family/'score-timer.conf').read_bytes()
+    handoff.prepare(family, **options)
+
+    import household_native_install as install
+
+    assert install._install_files(options['output'], guard=lambda: None)['file_count'] == 5
+    after = timer.stat()
+    assert (after.st_ino, after.st_mtime_ns, after.st_ctime_ns) == (
+        before.st_ino, before.st_mtime_ns, before.st_ctime_ns)
