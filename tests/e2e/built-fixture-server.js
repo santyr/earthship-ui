@@ -1,13 +1,14 @@
 import { createServer as createHttpServer } from 'node:http';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
+import { shadePreviewFixture } from './shade-preview-fixture.js';
 import { shadePreviewPlugin } from '../../src/lib/shades/previewServer.js';
 
 const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.woff2':'font/woff2', '.ico':'image/x-icon' };
 
 // Full production bundle, disposable in-memory preview only. No production
 // server plugins, credentials, model readers, OpenHAB or device transports.
-export async function createBuiltFixtureServer(directory, origins) {
+export async function createBuiltFixtureServer(directory, origins, {shadePreviewPresentation = false} = {}) {
   const root = await realpath(directory);
   const sockets = new Set();
   const middleware = [];
@@ -22,7 +23,7 @@ export async function createBuiltFixtureServer(directory, origins) {
     if (path === '/config.json') {
       response.setHeader('Content-Type','application/json');
       response.end(JSON.stringify({openhabUrl:'',apiToken:'',staleBannerSeconds:90}));
-    } else if (/^\/api\/shades-preview(?:\/events)?$/.test(path)) next();
+    } else if (/^\/api\/shades-preview(?:\/events)?$/.test(path) || shadePreviewPresentation && path.startsWith('/api/presentation/v1/')) next();
     else if (/^\/(?:fixture-openhab\/)?rest(?:\/|$)/.test(path) || path.startsWith('/api/')) {
       response.writeHead(503,{'Content-Type':'application/json'}).end('{"status":"unavailable"}');
     } else next();
@@ -40,7 +41,8 @@ export async function createBuiltFixtureServer(directory, origins) {
     };
     next();
   });
-  shadePreviewPlugin().configureServer(server);
+  if (shadePreviewPresentation) shadePreviewFixture(server);
+  else shadePreviewPlugin().configureServer(server);
   async function serve(request,response) {
     if (!['GET','HEAD'].includes(request.method)) { response.writeHead(405).end(); return; }
     const path = decodeURIComponent(new URL(request.url,'http://fixture.invalid').pathname);

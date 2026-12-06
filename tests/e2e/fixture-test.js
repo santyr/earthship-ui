@@ -38,6 +38,7 @@ export const test = base.extend({
           return route.abort('blockedbyclient');
         }
         if (previewAllowed && /^\/api\/shades-preview(?:\/events)?$/.test(url.pathname)) return route.continue();
+        if (previewAllowed && request.method() === 'GET' && url.pathname.startsWith('/api/presentation/v1/')) return route.continue();
         // Retained runtime advice overlays receive explicit unavailable documents;
         // these are read-only fixtures, never private cache or household data.
         if (['/api/household-advice','/api/household-advice-feedback','/api/household-advice-state','/api/household-advice-context','/api/household-shade-observations'].includes(url.pathname)) {
