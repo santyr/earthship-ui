@@ -1,5 +1,7 @@
 import {test,expect} from './fixture-test.js';
 import {createServer} from './fixture-server.js';
+import {installPreparedStream,publishPreparedScope} from './prepared-stream-fixture.js';
+import {prepareForecastWithDetails} from '../../src/server/presentation/forecastDetails.js';
 import {readFileSync} from 'node:fs';
 const atmosphericOriginals=JSON.parse(readFileSync(new URL('../fixtures/weather-atmosphere.json',import.meta.url),'utf8'));
 import {capabilityFixture,CAPABILITY_NOW} from '../fixtures/weather-capabilities.js';
@@ -15,21 +17,23 @@ test.afterAll(async()=>{await server?.close();});
 async function open(page,width,height,mode='ready'){
  await page.setViewportSize({width,height});
  await page.clock.install({time:new Date(CAPABILITY_NOW)});
- await page.addInitScript(()=>{window.EventSource=class {constructor(){setTimeout(()=>this.onopen?.({type:'open'}),0)}close(){}};});
  const detail={version:1,generatedAt:new Date(CAPABILITY_NOW).toISOString(),timezone:'America/Denver',days:[{
   date:'2026-10-21',label:'Today',summary:{highF:79,lowF:70,precipPct:0,weatherCode:1,pvKwh:4},
   hours:Array.from({length:10},(_,i)=>({at:`2026-10-21T${i+13}:00:00-06:00`,tempF:70+i,precipPct:0,radiationWm2:200,windMph:0,weatherCode:1})),
  }]};
- await page.route('**/config.json',route=>route.fulfill({json:{openhabUrl:'/fixture-openhab',apiToken:'fixture-only',staleBannerSeconds:90}}));
- await page.route('**/fixture-openhab/rest/items?*',route=>route.fulfill({json:[{name:'Forecast_10Day_JSON',state:JSON.stringify(detail),type:'String'}]}));
- await page.route('**/fixture-openhab/rest/things',route=>route.fulfill({json:[]}));
- await page.route('**/fixture-openhab/rest/persistence/items/**',route=>route.fulfill({json:{data:[],datapoints:0}}));
  const value=mode.startsWith('atmosphere')?structuredClone(atmosphericOriginals[mode==='atmosphere-qualified'?'qualified':'outdoor']):capabilityFixture();
  if(mode==='mean-only')for(const hour of value.groups.temperature.hours){hour.p10_c=null;hour.p90_c=null;hour.range_status='missing_quantiles';}
  if(mode==='zero')for(const hour of value.groups.temperature.hours){hour.p10_c=0;hour.p90_c=0;}
  if(mode==='stale')value.valid_until=value.generated_at;
  if(mode==='crossing')value.groups.temperature.hours[0].p10_c=50;
- await page.route('**/api/weather-capabilities',route=>route.fulfill(mode==='missing'?{status:503,json:{status:'unavailable'}}:{json:value}));
+ const project=nowMs=>prepareForecastWithDetails({core:{detailRaw:JSON.stringify(detail),acquiredAt:nowMs},
+  supplements:{capabilities:mode==='missing'?null:JSON.stringify(value)}},{sharedStateEnabled:false,nowMs});
+ const forecast=project(CAPABILITY_NOW);
+ await installPreparedStream(page,{...forecast.scopes,'forecast-daily':forecast.data,'forecast-hourly':forecast.hourlyData});
+ const reproject=async nowMs=>{
+  const updated=project(nowMs);
+  await publishPreparedScope(page,'forecast-detail-0',updated.scopes['forecast-detail-0']);
+ };
  const errors=[];
  page.on('console',message=>{
   if(message.type()!=='error'&&message.type()!=='warning')return;
@@ -41,7 +45,7 @@ async function open(page,width,height,mode='ready'){
  const opener=page.locator('[data-forecast-day]').first();await expect(opener).toBeVisible();await opener.tap();
  const dialog=page.getByRole('dialog',{name:/Today forecast/i});await expect(dialog).toBeVisible();
  await expect(dialog.locator('.weather-detail-chart svg')).toBeVisible();
- return {dialog,opener,errors};
+ return {dialog,opener,errors,reproject};
 }
 
 async function bounded(dialog,width,height){
@@ -53,7 +57,7 @@ async function bounded(dialog,width,height){
 
 for(const [width,height] of [[1340,800],[1280,720]]){
  test(`raw uncertainty remains distinct, accessible and expiring at ${width}x${height}`,async({page},testInfo)=>{
-  const {dialog,opener,errors}=await open(page,width,height);
+  const {dialog,opener,errors,reproject}=await open(page,width,height);
   await expect(dialog.getByText('WeatherNext p10–p90; local coverage not yet verified',{exact:true})).toHaveCount(0);
   await expect(dialog.getByText('Shaded band and dashed raw mean use original WeatherNext statistics. The orange displayed forecast is separate.',{exact:true})).toHaveCount(0);
   await expect(dialog.getByText(/Source initialized 6h ago/)).toHaveCount(0);
@@ -66,7 +70,7 @@ for(const [width,height] of [[1340,800],[1280,720]]){
   await page.setViewportSize({width:width-40,height});await bounded(dialog,width-40,height);
   await page.keyboard.press('Escape');await expect(dialog).toBeHidden();await expect(opener).toBeFocused();
   await page.keyboard.press('Enter');await expect(dialog).toBeVisible();
-  await page.clock.fastForward(3600001);
+  await reproject(CAPABILITY_NOW+3600001);
   await expect(dialog.getByText('32°–50°',{exact:true})).toHaveCount(0);
   await expect(dialog.locator('.weather-detail-chart svg [fill="#a78bfa"]')).toHaveCount(0);
   // The core rolling window advances while the independent range expires.
@@ -116,12 +120,12 @@ for(const [width,height] of [[1340,800],[1280,720]]){
   expect(errors).toEqual([]);
  });
  test(`qualified indoor comparison expires independently at ${width}x${height}`,async({page},testInfo)=>{
-  const {dialog,errors}=await open(page,width,height,'atmosphere-qualified');
+  const {dialog,errors,reproject}=await open(page,width,height,'atmosphere-qualified');
   await dialog.locator('.atmosphere-context summary').tap();
   await expect(dialog.getByText(/Forecast outdoor air is drier than current qualified indoor air/)).toBeVisible();
   await expect.poll(()=>dialog.locator('.weather-detail-chart').evaluate(el=>{const svg=el.querySelector('svg').getBoundingClientRect(),box=el.getBoundingClientRect();return svg.height<=box.height+1&&svg.bottom<=box.bottom+1;})).toBe(true);
   await dialog.screenshot({path:testInfo.outputPath('qualified-moisture.png')});
-  await page.clock.fastForward(120001);
+  await reproject(CAPABILITY_NOW+120001);
   await expect(dialog.getByText(/Forecast outdoor air is drier than current qualified indoor air/)).toHaveCount(0);
   await expect(dialog.getByText(/Indoor evidence expired/)).toBeVisible();
   await expect(dialog.getByText('Dew point: 41.0°F',{exact:true})).toBeVisible();
