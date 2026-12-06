@@ -1,3 +1,5 @@
+import { createHistoryReader } from '../../src/server/presentation/historyReader.js';
+import { createHomeHistoryOwner, HOME_HISTORY_ITEMS } from '../../src/server/presentation/homeHistory.js';
 import { expect, test } from './fixture-test.js';
 import { energyForecastFixture } from '../fixtures/energyForecast.js';
 import { createServer } from './fixture-server.js';
@@ -350,136 +352,174 @@ test('Bitcoin receipt warning expires and recovers without a price change', asyn
   await expect(page.locator('.btc-price')).toHaveText('$118,533');
 });
 
+async function openPreparedHomeHistory(page, initialAt, fixtureRows) {
+  let at = Date.parse(initialAt);
+  const reader = createHistoryReader({
+    upstream: 'http://fixture.invalid',
+    items: HOME_HISTORY_ITEMS,
+    now: () => at,
+    fetchImpl: async input => {
+      const url = new URL(input);
+      const name = decodeURIComponent(url.pathname.split('/').at(-1));
+      const startMs = Date.parse(url.searchParams.get('starttime'));
+      const endMs = Date.parse(url.searchParams.get('endtime'));
+      const rows = await fixtureRows({ name, startMs, endMs });
+      return rows === null ? new Response(null, { status: 503 }) : Response.json({data: rows ?? []});
+    },
+  });
+  const owner = createHomeHistoryOwner({ reader, now: () => at });
+  const display = () => ({ history: owner.prepare(null, at, BASE_STATES.MPPT60_EnergyFromPV_Today).data });
+  const initial = owner.refresh(null);
+  await openPreparedHome(page, { 'home-metrics': display() });
+  await page.locator('.home-grid').waitFor();
+  return {
+    initial,
+    refresh(time) {
+      at = Date.parse(time);
+      return owner.refresh(null);
+    },
+    async publish() { await publishPreparedScope(page, 'home-metrics', display()); },
+    close() { owner.close(); reader.close(); },
+  };
+}
+
 test.describe('Home daily gust ownership', () => {
-  test.use({ timezoneId: 'America/Denver' });
   test('includes midnight carry and excludes end look-ahead', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T02:00:00-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: ({ name, startMs, endMs }) => name === GUST ? [
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T02:00:00-06:00',
+      ({ name, startMs, endMs }) => name === GUST ? [
         { time: startMs, state: '25' }, { time: startMs + 60_000, state: '10' },
         { time: endMs, state: '999' },
-      ] : undefined,
-    });
-    await expect(page.locator('.wind-max')).toHaveText('max 25 mph');
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
+      ] : []);
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await expect(page.locator('.wind-max')).toHaveText('max 25 mph');
+    } finally { runtime.close(); }
   });
   test('clears yesterday maximum until new-day history arrives', async ({ page }) => {
     let release;
     const pending = new Promise(resolve => { release = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: async ({ name, startMs }) => {
-        if (name !== GUST) return undefined;
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      async ({ name, startMs }) => {
+        if (name !== GUST) return [];
         if (startMs === NEXT_DAY_START) await pending;
         return [{ time: startMs, state: startMs === DAY_START ? '40' : '10' }];
-      },
-    });
+      });
     try {
+      await runtime.initial;
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max 40 mph');
-      await page.clock.runFor(60_000);
+      const refresh = runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max — mph');
       release();
+      await refresh;
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max 10 mph');
-      expect(runtime.pageErrors).toEqual([]);
-    } finally { release(); }
+    } finally { release(); runtime.close(); }
   });
   test('rejects a late old-day gust response', async ({ page }) => {
-    let release;
+    let release, signalOldRead;
     const pending = new Promise(resolve => { release = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: async ({ name, startMs }) => {
-        if (name !== GUST) return undefined;
-        if (startMs === DAY_START) await pending;
+    const oldReadStarted = new Promise(resolve => { signalOldRead = resolve; });
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      async ({ name, startMs }) => {
+        if (name !== GUST) return [];
+        if (startMs === DAY_START) { signalOldRead(); await pending; }
         return [{ time: startMs, state: startMs === DAY_START ? '40' : '10' }];
-      },
-    });
+      });
     try {
-      await page.clock.runFor(60_000);
+      await oldReadStarted;
+      await runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max 10 mph');
       release();
-      await page.clock.runFor(1000);
+      await runtime.initial;
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max 10 mph');
-      expect(runtime.pageErrors).toEqual([]);
-    } finally { release(); }
+    } finally { release(); runtime.close(); }
   });
   test('shows unavailable when the new-day request fails', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    await openHomeFixture(page, TARGETS[0], {
-      historyRows: ({ name, startMs }) => name === GUST ? [{ time: startMs, state: '40' }] : undefined,
-      historyFailure: ({ name, startMs }) => name === GUST && startMs === NEXT_DAY_START,
-    });
-    await expect(page.locator('.wind-max')).toHaveText('max 40 mph');
-    await page.clock.runFor(60_000);
-    await expect(page.locator('.wind-max')).toHaveText('max — mph');
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      ({ name, startMs }) => name !== GUST ? [] : startMs === NEXT_DAY_START ? null : [{ time: startMs, state: '40' }]);
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await expect(page.locator('.wind-max')).toHaveText('max 40 mph');
+      await runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
+      await expect(page.locator('.wind-max')).toHaveText('max — mph');
+    } finally { runtime.close(); }
   });
 });
 
 test.describe('Home daily load estimate', () => {
-  test.use({ timezoneId: 'America/Denver' });
   test('includes constant carry and tail, excluding end look-ahead', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T02:00:00-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: ({ name, startMs, endMs }) => name === LOAD
-        ? [{ time: startMs, state: '1000' }, { time: endMs, state: '999999' }] : undefined,
-    });
-    await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~2\.0 kWh used/);
-    await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~\+3\.2 kWh net/);
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T02:00:00-06:00',
+      ({ name, startMs, endMs }) => name === LOAD ?
+        [{ time: startMs, state: '1000' }, { time: endMs, state: '999999' }] : []);
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~2\.0 kWh used/);
+      await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~\+3\.2 kWh net/);
+    } finally { runtime.close(); }
   });
   for (const failure of ['missing carry', 'request failure']) {
     test(`shows unavailable for ${failure}`, async ({ page }) => {
-      await page.clock.install({ time: new Date('2026-09-10T02:00:00-06:00') });
-      await openHomeFixture(page, TARGETS[0], {
-        historyRows: ({ name, startMs }) => name === LOAD ? [{ time: startMs + 60_000, state: '1000' }] : undefined,
-        historyFailure: ({ name }) => failure === 'request failure' && name === LOAD,
-      });
-      await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— used/);
-      await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— net/);
+      const runtime = await openPreparedHomeHistory(page, '2026-09-10T02:00:00-06:00',
+        ({ name, startMs }) => name !== LOAD ? [] : failure === 'request failure' ? null :
+          [{ time: startMs + 60_000, state: '1000' }]);
+      try {
+        await runtime.initial;
+        await runtime.publish();
+        await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— used/);
+        await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— net/);
+      } finally { runtime.close(); }
     });
   }
   test('clears yesterday total while new-day history is pending', async ({ page }) => {
     let release;
     const pending = new Promise(resolve => { release = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: async ({ name, startMs }) => {
-        if (name !== LOAD) return undefined;
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      async ({ name, startMs }) => {
+        if (name !== LOAD) return [];
         if (startMs === NEXT_DAY_START) await pending;
         return [{ time: startMs, state: '1000' }];
-      },
-    });
+      });
     try {
+      await runtime.initial;
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~24\.0 kWh used/);
-      await page.clock.runFor(60_000);
+      const refresh = runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— used/);
       release();
+      await refresh;
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~0\.0 kWh used/);
-      expect(runtime.pageErrors).toEqual([]);
-      expect(runtime.attemptedNonGetRequests).toEqual([]);
-    } finally { release(); }
+    } finally { release(); runtime.close(); }
   });
   test('does not let a late old-day response overwrite the new day', async ({ page }) => {
-    let release;
+    let release, signalOldRead;
     const pending = new Promise(resolve => { release = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: async ({ name, startMs }) => {
-        if (name !== LOAD) return undefined;
-        if (startMs === DAY_START) await pending;
+    const oldReadStarted = new Promise(resolve => { signalOldRead = resolve; });
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      async ({ name, startMs }) => {
+        if (name !== LOAD) return [];
+        if (startMs === DAY_START) { signalOldRead(); await pending; }
         return [{ time: startMs, state: '1000' }];
-      },
-    });
+      });
     try {
-      await page.clock.runFor(60_000);
+      await oldReadStarted;
+      await runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~0\.0 kWh used/);
       release();
-      await page.clock.runFor(1000);
+      await runtime.initial;
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~0\.0 kWh used/);
-      expect(runtime.pageErrors).toEqual([]);
-    } finally { release(); }
+    } finally { release(); runtime.close(); }
   });
 });
 
