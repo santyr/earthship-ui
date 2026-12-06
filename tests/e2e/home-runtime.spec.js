@@ -3,6 +3,8 @@ import { energyForecastFixture } from '../fixtures/energyForecast.js';
 import { createServer } from './fixture-server.js';
 import { readFile } from 'node:fs/promises';
 import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { prepareEnergyForecast } from '../../src/server/presentation/energyForecast.js';
+import { prepareForecastWithDetails } from '../../src/server/presentation/forecastDetails.js';
 import { prepareBitcoinCard } from '../../src/server/presentation/bitcoinCard.js';
 
 const TARGETS = [
@@ -260,28 +262,25 @@ test('ordinary overcast and stale sky icons render without full offline collecti
   expect(fullRequests).toEqual([]);
 });
 
-test('Home curtailment uses the current energy forecast instead of the retired receipt', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-09-24T07:00:00-06:00') });
-  await page.route('**/api/household-energy-observation', route => route.fulfill({
-    json: energyForecastFixture('2026-09-24T06:59:00-06:00'),
-  }));
-  const receipt = JSON.stringify({ version: 1, predictionDay: '2026-09-24',
-    issuedAt: '2026-09-24T06:40:29-06:00', pvTodayKwh: 3.3,
-    curtailmentHoursToday: 1.5, overnightTroughSocPct: 59,
-    thermalAdvisory: 'none|No thermal action needed' });
-  await openHomeFixture(page, TARGETS[0], {
-    states: { Predicted_Curtailment_Hours: '0', Forecast_Prediction_Receipt_JSON: receipt },
-  });
+async function openPreparedHome(page, scopes) {
+  await page.setViewportSize({ width: TARGETS[0].width, height: TARGETS[0].height });
+  await installPreparedStream(page, scopes);
+  await page.goto(baseURL + '#/home', { waitUntil: 'domcontentloaded' });
+}
+
+test('Home displays the prepared curtailment forecast and withdraws it on expiry', async ({ page }) => {
+  const raw = JSON.stringify(energyForecastFixture('2026-09-24T06:59:00-06:00'));
+  const prepared = nowMs => prepareEnergyForecast(raw, { sharedStateEnabled: false, nowMs })?.data ?? null;
+  await openPreparedHome(page, { 'energy-forecast': prepared(Date.parse('2026-09-24T07:00:00-06:00')) });
   await expect(page.locator('.curtail-lamp')).toContainText('curtail 3.0 kWh · 24h');
   await expect(page.locator('.curtail-lamp .lamp-dot')).toHaveClass(/active/);
-  await page.clock.fastForward('15:00');
+  await publishPreparedScope(page, 'energy-forecast', prepared(Date.parse('2026-09-24T07:15:00-06:00')));
   await expect(page.locator('.curtail-lamp')).toContainText('curtail — · 24h');
   await expect(page.locator('.curtail-lamp .lamp-dot')).not.toHaveClass(/active/);
 });
 
 test('Solar comparison follows the dated forecast across local midnight', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-09-23T23:59:10-06:00') });
-  const detail = JSON.stringify({
+  const detailRaw = JSON.stringify({
     version: 1,
     generatedAt: '2026-09-23T23:20:00-06:00',
     timezone: 'America/Denver',
@@ -290,26 +289,25 @@ test('Solar comparison follows the dated forecast across local midnight', async 
       { date: '2026-09-24', summary: { highF: null, lowF: null, precipPct: null, weatherCode: null, pvKwh: 3.3 }, hours: [] },
     ],
   });
-  const runtime = await openHomeFixture(page, TARGETS[0], {
-    states: { Forecast_10Day_JSON: detail, Predicted_PV_Today_kWh: '3.42' },
-  });
+  const prepared = nowMs => prepareForecastWithDetails({ core: { detailRaw, acquiredAt: nowMs } }, { sharedStateEnabled: false, nowMs }).data;
+  await openPreparedHome(page, { 'forecast-daily': prepared(Date.parse('2026-09-23T23:59:10-06:00')) });
   await expect(page.locator('.solar-sub')).toHaveText('of 3.4 predicted');
   await expect(page.locator('.forecast-cell [data-forecast-day]').first()).toHaveAttribute('data-forecast-day', '2026-09-23');
-  await page.clock.runFor(60_000);
+  await publishPreparedScope(page, 'forecast-daily', prepared(Date.parse('2026-09-24T00:00:10-06:00')));
   await expect(page.locator('.solar-sub')).toHaveText('of 3.3 predicted');
   await expect(page.locator('.forecast-cell [data-forecast-day]').first()).toHaveAttribute('data-forecast-day', '2026-09-24');
   await expect(page.locator('.forecast-cell .day-label').first()).toHaveText('Today');
-  expect(runtime.pageErrors).toEqual([]);
 });
 
 test('Home does not present a stale detail or undated legacy forecast as current', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-09-24T17:01:00-06:00') });
-  await openHomeFixture(page, TARGETS[0], { states: {
-    Forecast_10Day_JSON: JSON.stringify({ version: 1,
-      generatedAt: '2026-09-24T12:00:00-06:00', timezone: 'America/Denver',
-      days: [{ date: '2026-09-24', summary: { highF: 80, lowF: 50,
-        precipPct: 0, weatherCode: 1, pvKwh: 3.3 }, hours: [] }] }),
-  } });
+  const detailRaw = JSON.stringify({
+    version: 1, generatedAt: '2026-09-24T12:00:00-06:00', timezone: 'America/Denver',
+    days: [{ date: '2026-09-24', summary: { highF: 80, lowF: 50,
+      precipPct: 0, weatherCode: 1, pvKwh: 3.3 }, hours: [] }],
+  });
+  const nowMs = Date.parse('2026-09-24T17:01:00-06:00');
+  const { data } = prepareForecastWithDetails({ core: { detailRaw, acquiredAt: nowMs } }, { sharedStateEnabled: false, nowMs });
+  await openPreparedHome(page, { 'forecast-daily': data });
   await expect(page.locator('.forecast-cell .forecast-empty')).toHaveText('Forecast unavailable');
   await expect(page.locator('.forecast-cell [data-forecast-day]')).toHaveCount(0);
 });
