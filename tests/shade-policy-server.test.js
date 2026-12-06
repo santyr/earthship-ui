@@ -31,7 +31,7 @@ function fixture({ truncateQueryTimes = false } = {}) {
       values[name] = options.body;
       if (!failPersistence) publish();
       else history[name] = { state: options.body, time: 1 };
-      return { ok: true };
+      return new Response(null, { status: 202 });
     }
     if (url.pathname.startsWith('/rest/persistence/items/')) {
       expect(url.searchParams.get('pagelength')).toBe('1000');
@@ -43,9 +43,11 @@ function fixture({ truncateQueryTimes = false } = {}) {
       if (truncateQueryTimes) { start = Math.floor(start / 1000) * 1000; end = Math.floor(end / 1000) * 1000; }
       expect(Number.isFinite(start) && Number.isFinite(end) && end > start).toBe(true);
       const rows = Array.isArray(history[name]) ? history[name] : history[name] ? [history[name]] : [];
-      return { ok: true, json: async () => ({ data: rows.filter((row) => row.time >= start && row.time <= end).sort((a, b) => a.time - b.time) }) };
+      return Response.json({ data: rows.filter((row) => row.time >= start && row.time <= end).sort((a, b) => a.time - b.time) });
     }
-    return { ok: name in values, json: async () => ({ name, state: values[name], type: [SHADE_POLICY_REVISION_ITEM, SHADE_POLICY_SESSION_ITEM].includes(name) ? 'String' : 'Switch' }) };
+    if (!(name in values)) return new Response(null, { status: 404 });
+    const type = [SHADE_POLICY_REVISION_ITEM, SHADE_POLICY_SESSION_ITEM].includes(name) ? 'String' : 'Switch';
+    return Response.json({ name, state: values[name], type });
   };
   let sessions = 0;
   const owner = createShadePolicyOwner({ upstream: 'http://openhab', authorization: 'Bearer test', fetchImpl,
