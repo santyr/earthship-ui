@@ -45,7 +45,7 @@ DESCRIPTOR_FIELDS = {'ordinal', 'row_offset', 'row_count', 'first_stored_at',
                      'last_stored_at', 'raw_bytes', 'decoded_bytes', 'stored_bytes',
                      'decoded_sha256', 'stored_sha256', 'name'}
 _INVALID_SNAPSHOT = (ValueError, TypeError, KeyError, OverflowError, RecursionError)
-_STRING_END = re.compile(rb'(?<!\\)(?:\\\\)*"')
+_STRING_END = re.compile(rb'[^"\\]*+(?:\\.[^"\\]*+)*+"', re.DOTALL)
 
 
 @dataclass(frozen=True, slots=True)
@@ -366,9 +366,9 @@ def _scalar_string(raw, position, end, maximum, guard):
     if raw[position:position + 1] != b'"':
         raise ValueError('flat original string scalar required')
     # At most six ASCII wire bytes per original UTF-8 byte (e.g. \u0000),
-    # plus quotes. Find the first quote after an even run of backslashes in C;
-    # nested objects and unbounded strings never reach a generic JSON parser.
-    match = _STRING_END.search(raw, position + 1, min(end, position + 6 * maximum + 2))
+    # plus quotes. Consume runs of ordinary bytes and escaped pairs without
+    # backtracking. The original scalar decoder still checks canonical form.
+    match = _STRING_END.match(raw, position + 1, min(end, position + 6 * maximum + 2))
     if match is None:
         raise ValueError('bounded original string scalar required')
     token = raw[position:match.end()]
