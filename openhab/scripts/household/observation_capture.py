@@ -1,9 +1,27 @@
 """Fresh physical intake and exact recovery inside the existing writer exclusion."""
+from datetime import timedelta
 from pathlib import Path
 from hashlib import sha256
 import time
 from .state_fields import clock
 from .codec import canonical,identity
+
+
+OBSERVATION_START_SECONDS = 105
+OBSERVATION_STOP_SECONDS = 15
+
+
+def scheduled_observation_fits(now):
+    """Leave the existing forecast warm-up and publication windows to their owner."""
+    from household_native_common_capture import WARM_LEAD_SECONDS
+    from thermal_model.native_operational_io import _next_issue
+
+    next_issue = _next_issue(now)
+    warm_at = next_issue - timedelta(seconds=WARM_LEAD_SECONDS)
+    previous_issue = next_issue - timedelta(minutes=5)
+    publication_deadline = previous_issue + timedelta(seconds=85)
+    service_bound = timedelta(seconds=OBSERVATION_START_SECONDS + OBSERVATION_STOP_SECONDS)
+    return publication_deadline < now and now + service_bound < warm_at
 
 
 class _SourceContext:
