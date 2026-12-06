@@ -15,6 +15,7 @@ from .multiday_energy import evaluate_multiday_energy
 SCHEMA='earthship-multiday-energy-receipt/v1'
 SCHEMA_V2='earthship-multiday-energy-receipt/v2'
 MAX_BYTES=2*1024**2
+MAX_RUNTIME_SOURCE_FILES=176
 # Owner-reported inverter load cutoff for forecast comparisons.
 INVERTER_LOAD_CUTOFF_SOC_PCT=10.
 
@@ -26,11 +27,11 @@ def runtime_manifest():
     roots=['household/multiday_receipt.py','household_snapshot.py','household_ac_load_model.py','household_ac_load_extension.py',
            'household_profiled_storage.py','household_pv_model.py','advisory_windows.py',
            'household_observation.py','household_ac_load_store.py','household_native_training.py']
-    paths={'openhab/scripts/'+str(p.relative_to(root)):p for p in _household_source_paths(roots,scripts=root)}
+    paths={'openhab/scripts/'+str(p.relative_to(root)):p for p in _household_source_paths(roots,scripts=root,max_sources=MAX_RUNTIME_SOURCE_FILES)}
     companion=Path(earthship_energy.__file__).resolve().parent
     paths.update({'companion/earthship_energy/'+name:companion/name for name in
         ('__init__.py','bms_evidence.py','ac_evidence.py','power_evidence.py','power_intervals.py','trough_assessment.py')})
-    if len(paths)>128:raise ValueError('bounded multiday source closure required')
+    if len(paths)>MAX_RUNTIME_SOURCE_FILES:raise ValueError('bounded multiday source closure required')
     result={name:sha256(_read(path,262144)).hexdigest() for name,path in paths.items()}
     result['runtime/python-executable']=sha256(_read(Path(sys.executable).resolve(),64*1024**2)).hexdigest()
     result['runtime/America-Denver-zoneinfo']=sha256(_read(Path('/usr/share/zoneinfo/America/Denver'),262144)).hexdigest()
@@ -188,7 +189,7 @@ def validate_retention(marker,*,receipt,package,store):
             raise ValueError('original multiday forecast snapshot differs')
     if (not isinstance(package,dict) or set(package)!={'schema','runtime_manifest','sources'} or package['schema']!='earthship-multiday-runtime-source/v1'
             or len(canonical(package))>16*1024**2 or package['runtime_manifest']!=receipt['runtime_manifest']
-            or not isinstance(package['sources'],dict) or len(package['sources'])>128):raise ValueError('original multiday source package differs')
+            or not isinstance(package['sources'],dict) or len(package['sources'])>MAX_RUNTIME_SOURCE_FILES):raise ValueError('original multiday source package differs')
     manifest=receipt['runtime_manifest']
     if (candidate.get('runtime_id')!=identity(manifest) or candidate.get('state_id')!=receipt['inputs']['state']['state_id']
             or candidate.get('bundle_id')!=receipt['inputs']['state']['forecast']['bundle_id']):raise ValueError('retained multiday runtime/state binding differs')

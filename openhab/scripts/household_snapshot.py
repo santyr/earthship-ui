@@ -35,12 +35,14 @@ def _read(path,maximum,*,private=False):
     finally:os.close(fd)
 
 
-def _household_source_paths(roots,*,scripts):
+def _household_source_paths(roots,*,scripts,max_sources=128):
     """Literal package-import closure, without executing any inspected source.
 
     Entry points and external/native sources retain their explicit validators.
     Unrelated archive/scenario modules are not dependencies of a base snapshot.
     """
+    if type(max_sources) is not int or not 1<=max_sources<=176:
+        raise ValueError('bounded household source limit required')
     scripts=Path(scripts);pending=[scripts/name for name in roots];found=set()
     def module_path(name):
         base=scripts.joinpath(*name.split('.'))
@@ -61,7 +63,7 @@ def _household_source_paths(roots,*,scripts):
     while pending:
         path=pending.pop()
         if path in found:continue
-        if len(found)>=128:raise ValueError('bounded snapshot source closure exhausted')
+        if len(found)>=max_sources:raise ValueError('bounded snapshot source closure exhausted')
         if not path.is_relative_to(scripts):raise ValueError('fixed source namespace required')
         tree=ast.parse(_read(path,262144),filename=str(path));found.add(path)
         package=list(path.relative_to(scripts).with_suffix('').parts[:-1])
