@@ -2,6 +2,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,render} from '@testing-library/svelte';
 vi.mock('svelte',async()=>import('../../node_modules/svelte/src/index-client.js'));
+vi.mock('../../src/lib/household/stateModeFlag.js', () => ({ SHARED_STATE_ENABLED: true }));
 import RecommendationPreview from '../../src/lib/ui/RecommendationPreview.svelte';
 import {recommendationObservation} from '../fixtures/household-recommendations.js';
 import {AT} from '../fixtures/household-observation.js';
@@ -16,6 +17,7 @@ it.each(['loads','night-policy','greywater','devices','feeding'])('retires %s pr
 });
 it('keeps current thermal advice explicitly unavailable when no qualified model candidate exists',()=>{
  const {container}=render(RecommendationPreview,{group:'shades'});
- expect(container.textContent).toContain('Model shade advice unavailable');
- expect(container.textContent).toContain('Automatic actuation disabled');
+ expect(container.textContent).toContain('Current shared advice is unavailable');
+ expect(container.querySelector('form, input, select')).toBeNull();
+ expect([...container.querySelectorAll('button')].every(button => button.hasAttribute('popovertarget'))).toBe(true);
 });
