@@ -48,6 +48,13 @@ SOURCE_FILES=tuple(sorted(set(SOURCE_FILES)|set(NUMERICAL_FILES)|{
         'probabilistic_evaluation','marginal_outcomes','probabilistic_issue','wind_history','correction_monitor','solar_shadow')}|{
     'openhab/scripts/production_model_train.py','docs/operations/weathernext3-capabilities/deployment-policy.json',
     'docs/operations/weathernext3-capabilities/marginal-calibration-protocol.json'}))
+SOURCE_FILES=tuple(sorted(set(SOURCE_FILES)|{
+    'openhab/scripts/household/forecast_compatibility.py',
+    'openhab/scripts/household/state_confirmation.py',
+    'openhab/scripts/household/state_publication.py',
+    'openhab/scripts/household/weather_originals.py',
+    'openhab/scripts/household/packed_archive_rollover.py',
+}))
 ROOT=Path(__file__).resolve().parents[3]
 
 
@@ -232,8 +239,14 @@ class Admission:
 
 
 def run_worker(config_path,*,publish=False,guard=None,unit_reader=incumbent_units,
-        transport=None,clock=lambda:datetime.now(timezone.utc),near_term_config_path=None,temperature_reader=None):
+        transport=None,clock=lambda:datetime.now(timezone.utc),near_term_config_path=None,temperature_reader=None,
+        shared_compatibility_store=None,shared_compatibility_journal=None,shared_compatibility_intent_sha256=None):
     if type(publish) is not bool:raise ValueError('explicit publication mode required')
+    compatibility=(shared_compatibility_store,shared_compatibility_journal,shared_compatibility_intent_sha256)
+    if any(value is not None for value in compatibility) and (
+            not all(compatibility) or not publish or near_term_config_path is not None):
+        raise ValueError('explicit shared compatibility publication and complete archive selection required')
+
     if guard is None:
         from household_cycle_resources import publication_resource_preflight
         guard=publication_resource_preflight
@@ -256,6 +269,13 @@ def run_worker(config_path,*,publish=False,guard=None,unit_reader=incumbent_unit
         regional=_json(transport._request('/services/org.openhab.i18n/config',before_request=admission.verify))
         site=Site.from_openhab_config(regional)
         if site.__dict__!=admission.release['site']:raise ValueError('reviewed site differs from authoritative OpenHAB configuration')
+        if shared_compatibility_store is not None:
+            if selection is None:raise ValueError('reviewed selected production owner required')
+            from .production_runtime import deliver_shared_compatibility
+            return deliver_shared_compatibility(store=shared_compatibility_store,
+                journal=shared_compatibility_journal,intent_sha256=shared_compatibility_intent_sha256,
+                site=site,evidence_directory=settings['evidence_directory'],transport=transport,
+                authorize=admission.verify,guard=guard,clock=clock,admission_sha256=admission.admission_sha256)
         if not publish:
             ownership=transport.preflight(before_request=admission.verify)
             result=dict(status='PREFLIGHT_PASSED',admission_sha256=admission.admission_sha256,

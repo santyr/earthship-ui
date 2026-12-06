@@ -115,6 +115,52 @@ def _capacity(root,check):
         raise ValueError('insufficient bounded publication evidence capacity')
 
 
+def deliver_shared_compatibility(*,store,journal,intent_sha256,site,evidence_directory,
+        transport,authorize,guard,clock,admission_sha256):
+    """Deliver a confirmed shared issue under the caller's existing writer lock."""
+    from household.forecast_compatibility import prepare_forecast_compatibility
+    from household_job_budget import AdmissionDeferred
+
+    started=utc(clock())
+    source,original_site,provider,product,verify=prepare_forecast_compatibility(
+        store,journal,intent_sha256=intent_sha256,clock=clock,guard=guard)
+    if original_site!=site.__dict__:raise ValueError('shared forecast site differs from reviewed writer site')
+
+    def check():
+        verify()
+        if not started<=utc(clock())<=started+timedelta(seconds=85):
+            raise ValueError('compatibility delivery lifetime elapsed')
+        transport.budget.remaining()
+        if authorize(provider) is not True:raise ValueError('qualified writer admission refused')
+
+    check()
+    # These receipts are outside the original publication/scoring inventory.
+    parent=_directory(pathlib.Path(evidence_directory))
+    root=parent/'shared-compatibility'
+    root.mkdir(mode=0o700,exist_ok=True)
+    _directory(root)
+    _capacity(root,check)
+    ownership=transport.preflight(before_request=check)
+    _,attempt=_persist(root,dict(schema='earthship-shared-forecast-delivery-attempt/v1',
+        source=source,started_at=started.isoformat(),admission_sha256=admission_sha256,
+        ownership_sha256=ownership,automatic_actuation=False),'attempt')
+    publication=publish_cycle(provider,now=instant(source['issued_at']),production=product,
+        put_state=lambda item,raw:transport.put(item,raw,before_request=check),
+        read_state=lambda item:transport.read_state(item,before_request=check),
+        authorize=lambda _:check() is None)
+    status=publication['status']
+    if status=='PUBLISHED':
+        try:
+            check()
+        except (OSError,ValueError,AdmissionDeferred):
+            status='UNCONFIRMED'
+    _,receipt=_persist(root,dict(schema='earthship-shared-forecast-delivery/v1',
+        attempt_sha256=attempt['attempt_sha256'],source=source,completed_at=utc(clock()).isoformat(),
+        status=status,publication=publication,automatic_actuation=False),'result')
+    return dict(status=receipt['status'],delivery_sha256=receipt['result_sha256'],
+        compatibility_delivery=True,automatic_actuation=False)
+
+
 def run_publication(*,archive,site,evidence_directory,shared_lock,code_revision,transport,
         authorize=None,guard,clock=lambda:datetime.now(timezone.utc),
         required_horizon=timedelta(hours=336),astro_source=None,admission_sha256=None,

@@ -75,3 +75,32 @@ def test_cli_nonzero_after_success_preserves_the_published_result_and_emission(c
  assert status==1 and output['status']=='PUBLISHED' and output['production_retention_status']=='FAILED_AFTER_PUBLICATION'
  assert json.loads(case.server.states['Forecast_10Day_JSON'])['providerStatus']=='AVAILABLE'
  assert len(list((state.root/'production-emissions').glob('*.json')))==1
+
+
+def test_explicit_shared_mode_delivers_legacy_items_without_independent_scoring(cutover, serving, monkeypatch):
+ from datetime import timedelta
+ from pathlib import Path
+ from household import forecast_compatibility
+ from learning_fixtures import SITE
+ from test_production_forecast import prepare
+ from weather_learning.provider import load_publication_forecast
+
+ case,_,_,state=cutover
+ provider=load_publication_forecast(case.archive,decision_at=NOW,site=SITE)
+ product=prepare(serving,provider=provider,read_source=case.archive.read)
+ source={'bundle_id':'bundle','issued_at':NOW.isoformat(),
+         'valid_until':(NOW+timedelta(minutes=15)).isoformat()}
+ case.now=NOW+timedelta(minutes=5)
+ monkeypatch.setattr(forecast_compatibility,'prepare_forecast_compatibility',
+     lambda *args,**kwargs:(source,SITE.__dict__,provider,product,lambda:None))
+
+ result=case.run_worker(publish=True,shared_compatibility_store='/store',
+     shared_compatibility_journal='/journal',shared_compatibility_intent_sha256='a'*64,
+     temperature_reader=lambda *args:pytest.fail('compatibility delivery reacquired an observation'))
+ assert result['status']=='PUBLISHED' and result['compatibility_delivery']
+ detail=json.loads(case.server.states['Forecast_10Day_JSON'])
+ assert detail['productionModel']['issueSha256']==product.to_dict()['issue_sha256']
+ assert not (state.root/'production-emissions').exists()
+ assert not (state.root/'production-scores.sqlite3').exists()
+ receipt,=(Path(case.config['evidence_directory'])/'shared-compatibility').glob('*.publication-result-v1.json')
+ assert json.loads(receipt.read_bytes())['source']['issued_at']==NOW.isoformat()

@@ -25,6 +25,7 @@ def audit(monkeypatch):
     monkeypatch.setattr(state_confirmation, 'read_confirmed_state', lambda *a, **k: ({}, state))
     monkeypatch.setattr(weather_originals, 'read_weather_original', lambda *a: {
         'provider': {'provider_snapshot_sha256': 'provider'},
+        'native_forecast': {'site': {'timezone': 'America/Denver'}},
         'production': {'decision_at': ISSUE.isoformat(), 'issue_sha256': 'issue'},
     })
     states = {'Forecast_Radiation': '80 W/m²'}

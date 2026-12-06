@@ -9,9 +9,15 @@ def main(argv=None):
     parser.add_argument('--config',required=True)
     parser.add_argument('--publish',action='store_true',help='requires reviewed release, source pins and exclusive ownership')
     parser.add_argument('--near-term-profile',help='explicit private optional near24 profile; core raw forecasts stay independent')
+    parser.add_argument('--shared-compatibility-store')
+    parser.add_argument('--shared-compatibility-journal')
+    parser.add_argument('--shared-compatibility-intent-sha256')
     args=parser.parse_args(argv)
     try:
-        result=run_worker(args.config,publish=args.publish,near_term_config_path=args.near_term_profile)
+        result=run_worker(args.config,publish=args.publish,near_term_config_path=args.near_term_profile,
+            shared_compatibility_store=args.shared_compatibility_store,
+            shared_compatibility_journal=args.shared_compatibility_journal,
+            shared_compatibility_intent_sha256=args.shared_compatibility_intent_sha256)
         print(json.dumps(result,allow_nan=False));return 0 if result['status'] in ('PREFLIGHT_PASSED','PUBLISHED','WITHDRAWN') and result.get('production_retention_status')!='FAILED_AFTER_PUBLICATION' else 1
     except Exception as error:
         # Exception text can include private paths, configuration or tokens.
