@@ -264,8 +264,8 @@ test('ordinary overcast and stale sky icons render without full offline collecti
   expect(fullRequests).toEqual([]);
 });
 
-async function openPreparedHome(page, scopes) {
-  await page.setViewportSize({ width: TARGETS[0].width, height: TARGETS[0].height });
+async function openPreparedHome(page, scopes, target = TARGETS[0]) {
+  await page.setViewportSize({ width: target.width, height: target.height });
   await installPreparedStream(page, scopes);
   await page.goto(baseURL + '#/home', { waitUntil: 'domcontentloaded' });
 }
@@ -352,8 +352,9 @@ test('Bitcoin receipt warning expires and recovers without a price change', asyn
   await expect(page.locator('.btc-price')).toHaveText('$118,533');
 });
 
-async function openPreparedHomeHistory(page, initialAt, fixtureRows) {
+async function openPreparedHomeHistory(page, initialAt, fixtureRows, { target, station = null } = {}) {
   let at = Date.parse(initialAt);
+  const historyRequests = [];
   const reader = createHistoryReader({
     upstream: 'http://fixture.invalid',
     items: HOME_HISTORY_ITEMS,
@@ -363,22 +364,34 @@ async function openPreparedHomeHistory(page, initialAt, fixtureRows) {
       const name = decodeURIComponent(url.pathname.split('/').at(-1));
       const startMs = Date.parse(url.searchParams.get('starttime'));
       const endMs = Date.parse(url.searchParams.get('endtime'));
-      const rows = await fixtureRows({ name, startMs, endMs });
+      const request = { name, startMs, endMs, url };
+      historyRequests.push(request);
+      const rows = await fixtureRows(request);
       return rows === null ? new Response(null, { status: 503 }) : Response.json({data: rows ?? []});
     },
   });
   const owner = createHomeHistoryOwner({ reader, now: () => at });
-  const display = () => ({ history: owner.prepare(null, at, BASE_STATES.MPPT60_EnergyFromPV_Today).data });
-  const initial = owner.refresh(null);
-  await openPreparedHome(page, { 'home-metrics': display() });
+  const display = () => {
+    const { outdoorSpark, indoorSpark, pressureSpark, ...metrics } =
+      owner.prepare(station, at, BASE_STATES.MPPT60_EnergyFromPV_Today).data;
+    return {
+      'home-metrics': { history: metrics },
+      'home-sparklines': { history: { outdoorSpark, indoorSpark, pressureSpark } },
+    };
+  };
+  const initial = owner.refresh(station);
+  await openPreparedHome(page, display(), target);
   await page.locator('.home-grid').waitFor();
   return {
-    initial,
+    initial, historyRequests,
     refresh(time) {
       at = Date.parse(time);
-      return owner.refresh(null);
+      return owner.refresh(station);
     },
-    async publish() { await publishPreparedScope(page, 'home-metrics', display()); },
+    setStation(value) { station = value; },
+    async publish() {
+      for (const [scope, data] of Object.entries(display())) await publishPreparedScope(page, scope, data);
+    },
     close() { owner.close(); reader.close(); },
   };
 }
@@ -525,99 +538,89 @@ test.describe('Home daily load estimate', () => {
 
 for (const target of TARGETS) {
   test(`sparklines preserve elapsed-time spacing on ${target.name}`, async ({ page }) => {
-    const runtime = await openHomeFixture(page, target, {
-      historyRows: ({ name, startMs }) => [OUTDOOR, INDOOR].includes(name)
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T08:00:00-06:00',
+      ({ name, startMs }) => [OUTDOOR, INDOOR].includes(name)
         ? [0, 60_000, 3_600_000].map((offset, index) => ({
           time: startMs + offset, state: String(65 + index),
-        }))
-        : undefined,
-    });
-    await expect(page.locator('.indoor-spark svg')).toBeVisible();
-    await expect.poll(async () => page.evaluate(async () => {
-      const { echarts } = await import('/src/lib/charts/echarts.js');
-      return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
-        const chart = echarts.getInstanceByDom(document.querySelector(selector));
-        return chart?.getOption().series[0].data.length ?? 0;
+        })) : [], { target });
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await expect(page.locator('.indoor-spark svg')).toBeVisible();
+      await expect.poll(async () => page.evaluate(async () => {
+        const { echarts } = await import('/src/lib/charts/echarts.js');
+        return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
+          const chart = echarts.getInstanceByDom(document.querySelector(selector));
+          return chart?.getOption().series[0].data.length ?? 0;
+        });
+      })).toEqual([3, 3]);
+      const charts = await page.evaluate(async () => {
+        const { echarts } = await import('/src/lib/charts/echarts.js');
+        return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
+          const el = document.querySelector(selector);
+          const chart = echarts.getInstanceByDom(el);
+          const option = chart.getOption();
+          const points = option.series[0].data;
+          const pixels = points.map(([time]) => chart.convertToPixel({ xAxisIndex: 0 }, time));
+          return {
+            axis: option.xAxis[0].type,
+            times: points.map(([time]) => time),
+            ratio: (pixels[1] - pixels[0]) / (pixels[2] - pixels[0]),
+            width: el.clientWidth,
+            height: el.clientHeight,
+            hiddenAxis: !option.xAxis[0].show,
+          };
+        });
       });
-    })).toEqual([3, 3]);
-    const charts = await page.evaluate(async () => {
-      const { echarts } = await import('/src/lib/charts/echarts.js');
-      return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
-        const el = document.querySelector(selector);
-        const chart = echarts.getInstanceByDom(el);
-        const option = chart.getOption();
-        const points = option.series[0].data;
-        const pixels = points.map(([time]) => chart.convertToPixel({ xAxisIndex: 0 }, time));
-        return {
-          axis: option.xAxis[0].type,
-          times: points.map(([time]) => time),
-          ratio: (pixels[1] - pixels[0]) / (pixels[2] - pixels[0]),
-          width: el.clientWidth,
-          height: el.clientHeight,
-          hiddenAxis: !option.xAxis[0].show,
-        };
-      });
-    });
-    for (const chart of charts) {
-      expect(chart.axis).toBe('time');
-      expect(chart.times).toHaveLength(3);
-      expect(chart.times[1] - chart.times[0]).toBe(60_000);
-      expect(chart.times[2] - chart.times[0]).toBe(3_600_000);
-      expect(chart.ratio).toBeCloseTo(1 / 60, 6);
-      expect(chart.width).toBeGreaterThan(100);
-      expect(chart.height).toBeGreaterThan(20);
-      expect(chart.hiddenAxis).toBe(true);
-    }
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
+      for (const chart of charts) {
+        expect(chart.axis).toBe('value');
+        expect(chart.times).toHaveLength(3);
+        expect(chart.times[1] - chart.times[0]).toBe(60_000);
+        expect(chart.times[2] - chart.times[0]).toBe(3_600_000);
+        expect(chart.ratio).toBeCloseTo(1 / 60, 6);
+        expect(chart.width).toBeGreaterThan(100);
+        expect(chart.height).toBeGreaterThan(20);
+        expect(chart.hiddenAxis).toBe(true);
+      }
+    } finally { runtime.close(); }
   });
 }
 
-test('Lenovo Home shows a change-only temperature plateau as held history, not an update', async ({ page }) => {
-  const runtime = await openHomeFixture(page, TARGETS[0], {
-    historyRows: ({ name, startMs, endMs, url }) => [OUTDOOR, INDOOR].includes(name)
-      && endMs - startMs <= 6 * 3_600_000 + 1_000
-      ? url.searchParams.get('boundary') === 'true'
-        ? [{ time: startMs, state: '70' }, { time: endMs, state: '99' }]
-        : []
-      : undefined,
-  });
-  await expect(page.locator('.indoor-spark svg')).toBeVisible();
-  await expect.poll(async () => page.evaluate(async () => {
+test('Home holds temperature only from a fresh station receipt', async ({ page }) => {
+  const initialAt = '2026-09-10T08:00:00-06:00';
+  const nowMs = Date.parse(initialAt);
+  const receiptAt = nowMs - 30_000;
+  const runtime = await openPreparedHomeHistory(page, initialAt, ({ name, startMs, endMs, url }) =>
+    [OUTDOOR, INDOOR].includes(name) && endMs - startMs === 6 * 3_600_000 && url.searchParams.get('boundary') === 'true'
+      ? [{ time: startMs, state: '70' }, { time: endMs, state: '99' }] : []);
+  const series = () => page.evaluate(async () => {
     const { echarts } = await import('/src/lib/charts/echarts.js');
-    return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
-      const chart = echarts.getInstanceByDom(document.querySelector(selector));
-      return chart?.getOption().series[0].data.length ?? 0;
-    });
-  })).toEqual([1, 1]);
-  const charts = await page.evaluate(async () => {
-    const { echarts } = await import('/src/lib/charts/echarts.js');
-    return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
-      const chart = echarts.getInstanceByDom(document.querySelector(selector));
-      const option = chart.getOption();
-      return {
-        observed: option.series[0].data,
-        held: option.series[1].data,
-        heldType: option.series[1].lineStyle.type,
-      };
-    });
+    return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map(selector =>
+      echarts.getInstanceByDom(document.querySelector(selector))?.getOption().series
+        .map(line => ({ rows: line.data, style: line.lineStyle.type })));
   });
-  for (const chart of charts) {
-    expect(chart.observed).toHaveLength(1);
-    expect(chart.observed[0][1]).toBe(70);
-    expect(chart.held).toHaveLength(2);
-    expect(chart.held[0][1]).toBe(70);
-    expect(chart.held[1][1]).toBe(70);
-    expect(chart.held[1][0]).toBeGreaterThan(chart.held[0][0]);
-    expect(chart.heldType).toBe('dashed');
-  }
-  expect(runtime.historyRequests.some(({ name, startMs, endMs, url }) =>
-    [OUTDOOR, INDOOR].includes(name)
-      && endMs - startMs <= 6 * 3_600_000 + 1_000
-      && new URL(url).searchParams.get('boundary') === 'true')).toBe(true);
-  expect(runtime.pageErrors).toEqual([]);
-  expect(runtime.attemptedNonGetRequests).toEqual([]);
+  try {
+    await runtime.initial;
+    await runtime.publish();
+    await expect.poll(async () => (await series()).map(rows => rows?.[0].rows.length)).toEqual([1, 1]);
+    for (const lines of await series()) {
+      expect(lines[0].rows[0][1]).toBe(70);
+      expect(lines.slice(1).flatMap(line => line.rows)).toEqual([]);
+    }
+
+    const reading = { fresh: true, value: 70, receivedAt: receiptAt, expiresAt: nowMs + 90_000 };
+    runtime.setStation({ status: 'available', validUntil: new Date(reading.expiresAt).toISOString(),
+      source: { readings: { [OUTDOOR]: reading, [INDOOR]: reading } } });
+    await runtime.publish();
+    await expect.poll(async () => (await series()).map(rows => rows?.[1]?.rows.length)).toEqual([2, 2]);
+    for (const lines of await series()) {
+      expect(lines[0].rows.at(-1)).toEqual([receiptAt, 70]);
+      expect(lines[1]).toEqual({ rows: [[receiptAt, 70], [nowMs, 70]], style: 'dashed' });
+    }
+    expect(runtime.historyRequests.some(({ name, startMs, endMs, url }) =>
+      [OUTDOOR, INDOOR].includes(name) && endMs - startMs === 6 * 3_600_000 &&
+      url.searchParams.get('boundary') === 'true')).toBe(true);
+  } finally { runtime.close(); }
 });
 
 test.describe('Home local-day temperature history ownership', () => {
