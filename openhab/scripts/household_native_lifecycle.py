@@ -492,6 +492,65 @@ def _request_pin(data):
     return sha256(json.dumps(data,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 
 
+MANAGED_STARTUP_HOLD = 'managed-source-handoff.hold'
+
+
+def managed_startup_hold(state):
+    from thermal_model.forcing_capture import _private_directory
+
+    return _private_directory(state) / MANAGED_STARTUP_HOLD
+
+
+def _managed_hold_record(intent, binding):
+    import re
+
+    intent = Path(intent)
+    if (not intent.is_absolute() or intent.resolve(strict=True) != intent
+            or intent.name != 'intent.json' or not re.fullmatch('[0-9a-f]{64}', binding)):
+        raise ValueError('Exact managed pause intent required')
+    original = read(intent)
+    if original.get('binding') != binding:
+        raise ValueError('Managed pause intent binding differs')
+    return dict(schema='earthship-managed-native-startup-hold/v1', binding=binding,
+                intent=str(intent), intent_sha256=_request_pin(original),
+                boot=process_identity(os.getpid())[2])
+
+
+def arm_managed_startup_hold(state, intent, binding):
+    """Durably block startup before the outer coordinator pauses any triggers."""
+    from household.state_storage import _write_new
+    from thermal_model.runtime_bundle import _sync_directory
+
+    hold = managed_startup_hold(state)
+    record = _managed_hold_record(intent, binding)
+    _write_new(hold, json.dumps(record, sort_keys=True, separators=(',', ':')).encode())
+    _sync_directory(hold.parent)
+    if read(hold) != record:
+        raise ValueError('Managed startup hold readback differs')
+
+
+def release_managed_startup_hold(state, intent, binding, *, verify_restored):
+    """Clear only a same-boot hold with a verified terminal manager receipt."""
+    import re
+    from thermal_model.runtime_bundle import _sync_directory
+
+    hold = managed_startup_hold(state)
+    expected = _managed_hold_record(intent, binding)
+    finished = Path(intent).with_name('finished.json')
+    terminal = read(finished)
+    if (read(hold) != expected or terminal.get('binding') != binding
+            or terminal.get('side') not in ('before', 'after')
+            or not re.fullmatch('[0-9a-f]{64}', terminal.get('deployment', ''))
+            or not isinstance(terminal.get('restored'), list) or not terminal['restored']
+            or terminal.get('automatic_actuation') is not False):
+        raise ValueError('Verified same-boot managed restoration required')
+    verify_restored()
+    if read(hold) != expected or read(finished) != terminal or _managed_hold_record(intent, binding) != expected:
+        raise ValueError('Managed restoration evidence changed before startup release')
+    hold.unlink()
+    _sync_directory(hold.parent)
+
+
 def _finished_attempt(path):
     """Only durable completed recovery or proven never-dispatched starts clear."""
     status=path/'status.json'
@@ -651,7 +710,7 @@ def verify_manager_domain(data):
     state=dict(row.split('=',1) for row in _systemctl('show',unit,*['--property='+k for k in keys]).splitlines() if '=' in row)
     if (state.get('InvocationID')!=os.environ.get('INVOCATION_ID') or not state.get('InvocationID') or
         state.get('MemoryMax')!='268435456' or state.get('MemorySwapMax')!='0' or state.get('TasksMax')!='24' or
-        state.get('CPUQuotaPerSecUSec')!='200ms' or state.get('KillMode')!='control-group' or
+        state.get('CPUQuotaPerSecUSec')!='300ms' or state.get('KillMode')!='control-group' or
         'household_native_lifecycle' not in state.get('ExecStart','') or '--recover' not in state.get('ExecStopPost','') or
         VERIFICATION_SLICE not in state.get('Requires','').split() or
         VERIFICATION_SLICE not in state.get('After','').split() or
@@ -752,7 +811,7 @@ def _run_reserved_verification(command, *, seconds, guard):
 
 
 def _verify_family(directory,family,*,effective=False):
-    """Verify on reserved RAM outside the CPU20% pause owner."""
+    """Verify on reserved RAM outside the CPU-capped pause owner."""
     import sys
     from household_job_pool import check_host_pressure
     directory=Path(directory);family=Path(family);request=directory/'request.json'
