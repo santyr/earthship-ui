@@ -19,12 +19,7 @@ test('refuses unexpected consumer, layout and unqualified URL shape',()=>{
  const extra=fixture();extra.slots.default[0].slots.default[2].slots.default.push({component:'oh-toggle',config:{item:'Protected'}});assert.throws(()=>buildSharedSolarView(extra,{summaryUrl:url}));
 });
 
-test('wrapper preserves the reached host and forwards no supplied destination or credentials',async()=>{
- const {readFileSync}=await import('node:fs');const vm=await import('node:vm');
- const html=readFileSync(new URL('../openhab/file-config/html/household-shared-forecast.html',import.meta.url),'utf8');
- const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
- for(const href of ['http://host.example:8080/static/household-shared-forecast.html?target=https://other.example/#bad','http://203.0.113.10:8080/static/household-shared-forecast.html','https://user:secret@host.example/static/household-shared-forecast.html']){
-  let destination;vm.runInNewContext(script,{URL,window:{location:{href,replace:value=>{destination=value}}}},{timeout:50});
-  const target=new URL(destination),source=new URL(href);assert.equal(target.hostname,source.hostname);assert.equal(target.protocol,source.protocol);assert.equal(target.port,'5190');assert.equal(target.pathname,'/');assert.equal(target.hash,'#/shared-summary');assert.equal(target.search,'');assert.equal(target.username,'');assert.equal(target.password,'');
- }
+test('keeps the retired shared forecast wrapper out of the openHAB package', async () => {
+ const { access } = await import('node:fs/promises');
+ await assert.rejects(access(new URL('../openhab/file-config/html/household-shared-forecast.html', import.meta.url)), { code: 'ENOENT' });
 });
