@@ -23,17 +23,15 @@ Browser geometry, focus, chart rendering and user event handling remain local.
 ## Evidence
 
 The guarded unit suite at `19883be443a2` passed 3,458 tests across 238 files.
-The separate Node suite passed 137 cases at `f6ad38d62999`. The safe-compat
-shared-state build at `19883be443a2` classified 89 application modules in four
-JavaScript chunks, with zero forbidden modules. All ten produced assets
-matched the installed chart release. The installed server's legacy registry
-limit differs from the review source. Both initialize in shared mode. Only
-the reviewed source initialized in legacy mode in a no-network probe.
+All 140 standalone Node cases passed at `fe5d04e`. The full isolated browser
+fixture project passed 176 cases at `ad3cacb`, including forecast disclosure
+lifecycle, historical thermal display and chart recovery. The separate
+sensor integration project requires its disposable OpenHAB and LoRaWAN stack.
 
-Five focused Chromium cases passed on the audited build, covering Controls
-at the tablet and laptop viewport sizes, chart refresh leases, and a station
-outage. The full browser fixture run and matched-affinity 30-minute repeat
-remain pending after host memory pressure deferrals.
+The safe-compat shared-state compiler audit classified 89 local application
+modules across four JavaScript chunks, with zero forbidden entries. The
+selected release `2b61c09e6897` served six checked files with matching hashes.
+Vite client and raw source paths returned HTTP 404.
 
 A completed 30-minute installed-release soak had 375 contained samples, six
 route cycles, and no process or memory-limit events. Its eight in-run budgets
@@ -55,6 +53,16 @@ RSS and JavaScript heap are distinct measures. The comparison does not
 establish a memory leak or isolate a cause for the CPU difference. Operator
 laptop and YouTube verification are outside these host measurements.
 
+A separate 1,802-second recording matched the development baseline's browser,
+workload and CPU affinity. The reported host RAM differed by 16 KiB and live
+inputs varied. The selected predecessor measured 6.57% foreground renderer
+CPU p95, 310 MiB all-renderer RSS p95, 25.01 ms two-frame round-trip p95 and
+1.11 SSE events per second. Its inclusive background CPU p95 was 1.195% against
+a 1% ceiling. All four exceptions straddled Shades-to-Controls navigation and
+tab hiding. Fully hidden intervals measured 0.396% CPU p95 across 17 samples.
+The inclusive background budget remains open pending the current-release repeat.
+
+
 ## Release and rollback
 
 Follow the production recovery procedure in the [README](../../README.md).
@@ -65,7 +73,16 @@ artifact. After a restart, verify the root, asset hashes, prepared views,
 forecast identity and original deadlines. Development module routes should
 return 404.
 
-The chart release's exact return artifact passed its 230-file manifest check
-and started in a disposable loopback smoke test in its original shared mode.
-The loopback test used isolated sources. A live switch and the external
-middleware behavior on that switch remain unverified.
+The active release `2b61c09e6897` retains original weather, energy, storage and
+conditional thermal displays as historical when the source is unavailable.
+A historical thermal response carries its original issue and source validity,
+the prepared trajectory and a stale label. It drops advice, candidate actions
+and performance claims. The guarded selection verified all five forecast
+views and household advice with the existing policy gates. A five-minute
+live SSE check saw 110 available frames, including 24 thermal plots. Controlled
+tests cover falling back to stale and returning to fresh data. The live check
+did not exercise a natural stale transition.
+
+The immediate rollback returns to `23d8836a0fc3`. The recorded selector
+verifies the owned drop-in before removing it and checks the predecessor
+manifest, launch command and inherited environment after restart.
