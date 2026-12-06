@@ -168,6 +168,9 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     }
     if (streams.size >= maxStreams) { res.statusCode = 503; res.setHeader('Retry-After', '5'); res.end(); return }
     const subscriptions = []
+    // Hold at most one existing wire reference per scope until all
+    // subscriptions succeed. A refused admission must send no SSE frames.
+    let pendingReplay = new Map()
     let initial = batch ? [] : null, initialBytes = 2
     let ended = false
     const stream = {
@@ -180,7 +183,7 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
     }
     function cleanup() {
       if (ended) return
-      ended = true; initial = null; for (const unsubscribe of subscriptions) unsubscribe(); subscriptions.length = 0; streams.delete(stream)
+      ended = true; pendingReplay = null; initial = null; for (const unsubscribe of subscriptions) unsubscribe(); subscriptions.length = 0; streams.delete(stream)
       res.off('close', cleanup); res.off('error', cleanup); maintainHeartbeat()
     }
     function flushInitial(complete) {
@@ -197,7 +200,7 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
       for (const scope of selected) {
         if (ended) break
         let sent = null
-        const unsubscribe = sourceFor(scope).subscribe(scope, wire => {
+        const deliver = wire => {
           if (!res.headersSent) {
             res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
             res.setHeader('Cache-Control', 'no-store')
@@ -232,14 +235,27 @@ export function createPresentationHttp({ snapshots, scopes, sources = new Map(),
             if (!initial) stream.send(`id: ${id}\nevent: presentation\ndata: ${output}\n\n`)
           }
           if (useCompact) sent = { epoch: envelope.epoch, revision: envelope.revision }
+        }
+        const unsubscribe = sourceFor(scope).subscribe(scope, wire => {
+          if (pendingReplay) pendingReplay.set(scope, { wire, deliver })
+          else deliver(wire)
         })
         if (ended) unsubscribe(); else subscriptions.push(unsubscribe)
+      }
+      if (ended) return
+      const replay = pendingReplay
+      pendingReplay = null
+      for (const { wire, deliver } of replay.values()) {
+        if (ended) break
+        deliver(wire)
       }
       if (initial) flushInitial(true)
       maintainHeartbeat()
     } catch {
       cleanup()
-      if (!res.headersSent) { res.statusCode = 503; res.end() } else res.destroy()
+      if (!res.headersSent) {
+        res.statusCode = 503; res.setHeader('Retry-After', '5'); res.end()
+      } else res.destroy()
     }
   }
   return { middleware, close() { closed = true; for (const stream of [...streams]) stream.close(); maintainHeartbeat() }, get statistics() { return { streams: streams.size, heartbeatActive: heartbeat !== null } } }
