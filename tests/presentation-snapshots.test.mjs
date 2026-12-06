@@ -179,3 +179,23 @@ test('a decision deadline reached during batch serialization is never published 
   assert.deepEqual(JSON.parse(owner.read('energy')).data, nextEnergy.data)
   stop(); owner.close()
 })
+
+test('a due forecast can retain its last display when expiry reprojection fails', () => {
+  let clock = 1000
+  const { owner } = fixture({ now: () => clock })
+  owner.publish('weather', value)
+  owner.publish('thermal-model', value)
+  const provenance = { issuedAt: new Date(500).toISOString(), sourceValidUntil: new Date(2000).toISOString() }
+  const retained = { historical: true, provenance, data: { label: 'Last forecast' } }
+  owner.refreshOnExpiry(['weather', 'thermal-model'], () => { throw Error('Projection failed') }, {
+    expiredFallback: name => name === 'weather' ? retained : null,
+  })
+  clock = 2000
+  const weather = JSON.parse(owner.read('weather'))
+  assert.equal(weather.status, 'stale')
+  assert.equal(weather.validUntil, null)
+  assert.deepEqual(weather.data, retained.data)
+  assert.deepEqual(weather.provenance, provenance)
+  assert.equal(JSON.parse(owner.read('thermal-model')).status, 'unavailable')
+  owner.close()
+})

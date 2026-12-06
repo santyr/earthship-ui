@@ -62,7 +62,10 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
     }
     for (const [name, state] of scopes) if (state.deadline !== null && now() >= state.deadline) {
       state.deadline = null
-      replace(name, state, withdrawn(state, 'source-expired'))
+      const owner = expiryRefresh
+      const fallback = owner?.names.includes(name) ? owner.expiredFallback : undefined
+      const update = prepareExpired(name, state, fallback)
+      if (update) { commit(state, update); notify(state, update.wire) }
     }
     arm()
   }
@@ -95,15 +98,16 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
       return prepare(name, state, withdrawn(state, 'invalid-presentation'))
     }
   }
+  function prepareExpired(name, state, expiredFallback) {
+    // Use the last validated display after a missed or failed reprojection.
+    // Its historical envelope never carries a new source lease.
+    let value
+    try { value = expiredFallback?.(name) } catch { /* Withdraw if fallback is unavailable. */ }
+    return value?.historical === true
+      ? prepareHistorical(name, state, value, 'source-expired')
+      : prepare(name, state, withdrawn(state, 'source-expired'))
+  }
   function publishBatch(changes, { retryOnExpiry = false, expiredFallback } = {}) {
-    const prepareExpired = (name, state) => {
-      // Use the owner's retained display in the same commit that withdraws
-      // fresh data. The clock may pass the deadline during both projections.
-      const value = expiredFallback?.(name)
-      return value?.historical === true
-        ? prepareHistorical(name, state, value, 'source-expired')
-        : prepare(name, state, withdrawn(state, 'source-expired'))
-    }
     if (!Array.isArray(changes) || !changes.length || changes.length > maxScopes
       || new Set(changes.map(change => change.name)).size !== changes.length) throw Error('Invalid presentation batch')
     const at = now()
@@ -119,7 +123,7 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
       if (value?.historical === true) {
         update = prepareHistorical(name, state, value, reason)
       } else if (expiry <= at) {
-        update = prepareExpired(name, state)
+        update = prepareExpired(name, state, expiredFallback)
       } else if (value != null && expiry > at && value.data !== undefined && value.provenance != null) {
         try {
           update = prepare(name, state, { status: 'available', reason: null, data: value.data, provenance: value.provenance, validUntil: value.validUntil })
@@ -139,7 +143,7 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
     if (expired.length && retryOnExpiry) return null
     for (const item of expired) {
       item.deadline = null
-      item.update = prepareExpired(item.name, item.state)
+      item.update = prepareExpired(item.name, item.state, expiredFallback)
     }
     // Install the entire group before any listener can read another scope.
     for (const { state, deadline, update } of updates) {
@@ -152,12 +156,12 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
   }
   return {
     publishBatch,
-    refreshOnExpiry(names, refresh) {
+    refreshOnExpiry(names, refresh, { expiredFallback } = {}) {
       if (closed || expiryRefresh || !Array.isArray(names) || !names.length || names.length > maxScopes
-        || !names.every(nameValid) || new Set(names).size !== names.length || typeof refresh !== 'function') {
+        || !names.every(nameValid) || new Set(names).size !== names.length || typeof refresh !== 'function' || expiredFallback !== undefined && typeof expiredFallback !== 'function') {
         throw Error('Invalid presentation expiry owner')
       }
-      const owner = { names: [...names], refresh }
+      const owner = { names: [...names], refresh, expiredFallback }
       expiryRefresh = owner
       return () => { if (expiryRefresh === owner) expiryRefresh = null }
     },

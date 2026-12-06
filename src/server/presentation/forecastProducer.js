@@ -84,7 +84,7 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
   return {
     start() {
       if (running) return startup ?? pending ?? Promise.resolve()
-      stopExpiryRefresh = snapshots.refreshOnExpiry(scopes, project)
+      stopExpiryRefresh = snapshots.refreshOnExpiry(scopes, project, { expiredFallback })
       running = true
       if (!lastWeather) return refresh()
       startup = lastWeather.load().then(() => {
