@@ -6,6 +6,7 @@ unit reload, timer activation, model fitting, publication or physical action.
 from hashlib import sha256
 import json
 from pathlib import Path
+import os
 import household_cycle_deploy as deploy
 import household_native_family as family_api
 
@@ -138,7 +139,7 @@ def _unit_definition(path):
     return dict(row.split('=', 1) for row in raw.splitlines() if '=' in row)
 
 
-def _family_dropins(state, root, name):
+def _family_dropins(state, root, name, *, historical_absence=False):
     """Exclude only the owned independent startup prerequisite from family comparison."""
     paths = state.get('DropInPaths', '').split()
     if name not in STARTUP_GATED_NATIVE_TRIGGERS:
@@ -148,6 +149,18 @@ def _family_dropins(state, root, name):
     if any(Path(path).name == STARTUP_DROPIN and path != str(gate) for path in paths):
         raise ValueError('Unexpected native startup prerequisite path')
     if str(gate) not in paths:
+        observation_trigger = name in (
+            family_api.OBSERVATION_FILES['observation_capture_timer'],
+            family_api.OBSERVATION_FILES['observation_delivery_path'],
+        )
+        if (observation_trigger and state.get('LoadState') == 'not-found'
+                and state.get('ActiveState') == 'inactive'
+                and state.get('FragmentPath') == '' and not paths and not any(values)
+                and (historical_absence or not os.path.lexists(root / name))
+                and state.get('NeedDaemonReload') == 'no'
+                and (gate.exists() or gate.is_symlink())
+                and deploy._bytes(gate, private=True) == STARTUP_DROPIN_BYTES):
+            return []
         if any(values) or gate.exists() or gate.is_symlink():
             raise ValueError('Unexpected native startup prerequisite route')
         return paths
