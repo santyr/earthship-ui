@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render as renderComponent, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('svelte', async () => import(
@@ -7,6 +7,12 @@ vi.mock('svelte', async () => import(
 ));
 
 import DailyForecast from '../../src/lib/ui/DailyForecast.svelte';
+
+import { prepareDailyForecastDays } from '../../src/server/presentation/dailyForecast.js';
+
+function renderForecast(days, props = {}) {
+  return renderComponent(DailyForecast, { props: { ...props, days: prepareDailyForecastDays(days) } });
+}
 
 const days = Array.from({ length: 10 }, (_, index) => ({
   date: `2026-07-${String(18 + index).padStart(2, '0')}`,
@@ -26,34 +32,31 @@ afterEach(cleanup);
 describe('DailyForecast', () => {
   it('renders ten native day buttons and emits the selected day', async () => {
     const onselect = vi.fn();
-    const { container } = render(DailyForecast, {
-      props: { days, variant: 'home', onselect },
-    });
+    const { container } = renderForecast(days, { variant: 'home', onselect });
 
     expect(screen.getAllByRole('button')).toHaveLength(10);
     expect(container.querySelector('[data-forecast-variant="home"]')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: /Day 2/i }));
-    expect(onselect).toHaveBeenCalledWith(days[1]);
+    expect(onselect).toHaveBeenCalledWith({ date: days[1].date, label: days[1].label, detailScope: null });
   });
 
   it('renders the weather two-column variant and keeps legacy rows activatable', async () => {
     const onselect = vi.fn();
     const legacy = [{ ...days[0], date: null, label: 'Today' }];
-    const { container } = render(DailyForecast, {
-      props: { days: legacy, variant: 'weather', onselect },
-    });
+    const { container } = renderForecast(legacy, { variant: 'weather', onselect });
 
     expect(container.querySelector('[data-forecast-variant="weather"]')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: /Today/i }));
-    expect(onselect).toHaveBeenCalledWith(legacy[0]);
+    expect(onselect).toHaveBeenCalledWith({ date: null, label: 'Today', detailScope: null });
   });
 
-  it('names each button with date, condition, temperatures, and precipitation', () => {
-    render(DailyForecast, { props: { days: [days[0]], variant: 'home' } });
+  it('names each button with day, condition, and temperatures while omitting zero rain', () => {
+    renderForecast([days[0]], { variant: 'home' });
 
     expect(screen.getByRole('button', {
-      name: /Today.*sunny.*high 80 degrees.*low 50 degrees.*precipitation 0 percent/i,
+      name: /Today.*sunny.*high 80 degrees.*low 50 degrees/i,
     })).toBeTruthy();
+    expect(screen.getByRole('button').getAttribute('aria-label')).not.toMatch(/precipitation/i);
   });
 
   it('renders producer-corrected daily temperatures without applying another correction', () => {
@@ -61,9 +64,7 @@ describe('DailyForecast', () => {
       ...days[0],
       summary: { ...days[0].summary, highF: 82.5, lowF: 41 },
     }];
-    const { container } = render(DailyForecast, {
-      props: { days: corrected, variant: 'home' },
-    });
+    const { container } = renderForecast(corrected, { variant: 'home' });
 
     expect(screen.getByRole('button', {
       name: /Today.*high 83 degrees.*low 41 degrees/i,
@@ -75,7 +76,7 @@ describe('DailyForecast', () => {
 
   it('renders the rain amount when precipSumIn is positive, in the rain color', () => {
     const wet = [{ ...days[0], summary: { ...days[0].summary, precipSumIn: 0.24 } }];
-    const { container } = render(DailyForecast, { props: { days: wet, variant: 'home' } });
+    const { container } = renderForecast(wet, { variant: 'home' });
 
     const amount = screen.getByTestId('day-rain-amount');
     expect(amount.textContent).toBe('0.24″');
@@ -89,7 +90,7 @@ describe('DailyForecast', () => {
       { ...days[1], summary: { ...days[1].summary, precipSumIn: null } },
       { ...days[2] },
     ];
-    const { container } = render(DailyForecast, { props: { days: dry, variant: 'home' } });
+    const { container } = renderForecast(dry, { variant: 'home' });
 
     expect(container.querySelectorAll('[data-testid="day-rain-amount"]')).toHaveLength(0);
     expect(container.textContent).not.toContain('″');
@@ -99,15 +100,15 @@ describe('DailyForecast', () => {
 
 it('shows cloud-derived Google conditions and rainfall without empty probability/PV placeholders',()=>{
  const google=[{...days[0],summary:{highF:65,lowF:46,precipPct:null,precipSumIn:0.0008,pvKwh:null,weatherCode:null,cloudPct:40,temperatureScope:'remaining',precipitationScope:'remaining'}}];
- const {container}=render(DailyForecast,{days:google});
+ const {container}=renderForecast(google);
  expect(container.querySelector('[data-condition-basis="cloud-cover"]')).not.toBeNull();
- expect(container.textContent).toContain('<0.01″');expect(container.textContent).not.toContain('remaining');
+ expect(container.querySelector('[data-testid="day-rain-amount"]')).toBeNull();expect(container.textContent).not.toContain('remaining');
  expect(container.textContent).not.toContain('PV —');expect(container.textContent).not.toContain('—');
 });
 
 it.each(['home', 'weather'])('shows predominant daylight conditions with unchanged rain amounts in %s', (variant) => {
  const forecast = [{ ...days[0], summary: { highF: 65, lowF: 46, precipPct: null, precipSumIn: 0.12, pvKwh: null, weatherCode: null, cloudPct: 90 }, hours: Array.from({ length: 24 }, (_, h) => ({ at: `2026-07-18T${String(h).padStart(2, '0')}:00:00-06:00`, isDay: h>=8&&h<18, cloudPct: h>=8&&h<18?45:100, precipIn: h===2?0.1:h===12?0.02:0 })) }];
- const {container}=render(DailyForecast,{days:forecast,variant});
+ const {container}=renderForecast(forecast, { variant });
  expect(container.querySelector('.day-icon').getAttribute('title')).toMatch(/^Partly cloudy/);
  expect(container.querySelector('.day-icon svg')).not.toBeNull();
  expect(screen.getByTestId('day-rain-amount').textContent).toBe('0.12″');
