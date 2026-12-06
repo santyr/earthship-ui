@@ -167,7 +167,8 @@ TIMERS=('thermal-provisional-forecast.timer','thermal-provisional-score.timer')
 
 def _effective_state(unit):
     keys=('LoadState','ActiveState','MainPID','ExecStart','TimeoutStartUSec','TimeoutStopUSec','Restart','FragmentPath','DropInPaths','Paths',
-        'TimersCalendar','AccuracyUSec','RandomizedDelayUSec','Persistent','Unit','UnitFileState',*deploy.EFFECTIVE_LIMITS)
+        'TimersCalendar','AccuracyUSec','RandomizedDelayUSec','Persistent','Unit','UnitFileState',
+        *handoff_api.STARTUP_ROUTE_FIELDS,*deploy.EFFECTIVE_LIMITS)
     raw=deploy._systemctl('show',unit,*['--property='+key for key in keys])
     result={};calendars=[]
     for row in raw.splitlines():
@@ -214,7 +215,7 @@ def _verify_effective_observation_schedule(reference,family,root,*,guard):
 def _verify_observation_definition(state,name,root,raw):
     """Pure definition checks shared by active capture and inactive readback."""
     if name not in family_api.OBSERVATION_FILES.values():raise ValueError("fixed observation unit required")
-    if state.get('LoadState')!='loaded' or state.get('FragmentPath')!=str(root/name) or state.get('DropInPaths',''):
+    if state.get('LoadState')!='loaded' or state.get('FragmentPath')!=str(root/name) or handoff_api._family_dropins(state, root, name):
         raise ValueError('effective observation fragment differs')
     if name.endswith('.service'):
         expected={**deploy.EFFECTIVE_LIMITS,'TimeoutStartUSec':'1min 45s','TimeoutStopUSec':'15s','Restart':'no'}
@@ -323,7 +324,7 @@ def _verify_effective_family(family,*,guard):
         guard();state=_effective_state(name)
         expected_paths=[str(root/(name+'.d')/file) for file in dropins]
         if (state.get('LoadState')!='loaded' or state.get('ActiveState')!='inactive' or
-            state.get('FragmentPath')!=str(root/name) or state.get('DropInPaths','').split()!=expected_paths or
+            state.get('FragmentPath')!=str(root/name) or handoff_api._family_dropins(state, root, name) != expected_paths or
             sorted(state.get('TimersCalendar',[]))!=sorted(calendars) or state.get('Unit')!=name.removesuffix('.timer')+'.service' or
             state.get('AccuracyUSec')!='1s' or state.get('RandomizedDelayUSec')!='0' or state.get('Persistent')!='no'):
             raise ValueError('effective native timer definition differs')
@@ -437,7 +438,7 @@ PREPARER_TIMER='thermal-native-geometry-prepare.timer'
 
 def _preparer_definition(root,state,*,active,enabled):
     if (state.get('LoadState')!='loaded' or state.get('ActiveState')!=active or
-        state.get('FragmentPath')!=str(root/PREPARER_TIMER) or state.get('DropInPaths','') or
+        state.get('FragmentPath')!=str(root/PREPARER_TIMER) or handoff_api._family_dropins(state, root, PREPARER_TIMER) or
         state.get('TimersCalendar')!=['*-*-* *:03/5:05 UTC'] or state.get('AccuracyUSec')!='1s' or
         state.get('RandomizedDelayUSec')!='0' or state.get('Persistent')!='no' or
         state.get('Unit')!='thermal-native-geometry-prepare.service' or state.get('UnitFileState')!=enabled):

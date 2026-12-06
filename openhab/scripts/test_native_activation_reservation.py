@@ -357,7 +357,8 @@ def test_external_owner_start_is_charged_to_existing_shared_admission(monkeypatc
     monkeypatch.setattr(pool,'available_memory',lambda:available[0])
     monkeypatch.setattr(pool,'check_host_pressure',lambda:None)
     monkeypatch.setattr(pool,'read_pool',lambda p:dict(pool_limit_bytes=6*1024**3,pool_used_bytes=0,jobs={}))
-    monkeypatch.setattr(pool,'_counter',lambda p:0 if p.name=='memory.swap.max' else 256*1024**2)
+    counters = {'memory.swap.max': 0, 'memory.max': life.VERIFICATION_MEMORY, 'pids.max': life.VERIFICATION_TASKS}
+    monkeypatch.setattr(pool, '_counter', lambda path: counters[path.name])
     def systemctl(*args):
         if args[0]=='show':return f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/earthship.slice/earthship-work.slice'
         calls.append(args)
@@ -415,7 +416,11 @@ def reservation_constructor_fixture(tmp_path,monkeypatch):
     monkeypatch.setattr(training,'effective_selection',lambda:previous)
     monkeypatch.setattr(deploy,'verify_stage',lambda *a,**kw:{'service_file':str(tmp_path/'units/thermal-provisional-forecast.service')})
     monkeypatch.setattr(life,'source_snapshot',lambda repo:{str(Path(life.__file__)):life.fingerprint(Path(life.__file__))})
-    monkeypatch.setattr(deploy,'_systemctl',lambda *a:'0')
+    def systemctl(*args):
+        if args[0] == 'show' and args[1] in (*life.OBSERVATION_SERVICES, *life.OBSERVATION_TRIGGERS):
+            return 'LoadState=not-found\nActiveState=inactive\n'
+        return '0'
+    monkeypatch.setattr(deploy, '_systemctl', systemctl)
     def started(unit,**kwargs):
         if 'before_start' in kwargs:kwargs['before_start']()
         nonce=unit.split('@')[1].removesuffix('.service')
