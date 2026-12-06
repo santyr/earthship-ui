@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
+import { MODAL_CHART_IDS, modalChartDefinition } from '../src/server/presentation/modalHistory.js';
 
 describe('Energy chart containment', () => {
   it('lets both inline charts fill bounded flex parents instead of forcing pixel heights', async () => {
@@ -20,51 +21,25 @@ describe('Energy chart containment', () => {
   });
 });
 
-describe('Home extrema marker call sites', () => {
-  it('marks measured Outdoor and Battery SoC without marking Forecast', async () => {
+describe('Home modal chart selection', () => {
+  it('passes only registered chart IDs to the modal store', async () => {
     const source = await readFile('src/screens/Home.svelte', 'utf8');
-    const outdoor = source.slice(
-      source.indexOf('function openOutdoorChart()'),
-      source.indexOf('function openIndoorChart()'),
-    );
-    const battery = source.slice(
-      source.indexOf('function openBatteryChart()'),
-      source.indexOf('function openWindChart()'),
-    );
-
-    expect(outdoor.match(/markers:\s*\['min', 'max'\]/g)).toHaveLength(1);
-    expect(outdoor).toContain("markerUnit: '°'");
-    expect(battery).toContain("markers: ['min', 'max']");
-    expect(battery).toContain("markerUnit: '%'");
+    const calls = Array.from(source.matchAll(/openChart\(([^\n]+)\)/g), match => match[1]);
+    expect(calls).toEqual(['outdoor', 'indoor', 'battery', 'wind', 'rain', 'solar', 'pressure', 'bitcoin']
+      .map(chart => "{ chart: '" + chart + "' }"));
   });
-});
 
-describe('Home chart presentation call sites', () => {
-  it('pins only Bitcoin to candlesticks while existing charts remain implicit lines', async () => {
-    const source = await readFile('src/screens/Home.svelte', 'utf8');
-    const handlers = [
-      ['openOutdoorChart', 'openIndoorChart'],
-      ['openIndoorChart', 'openBatteryChart'],
-      ['openBatteryChart', 'openWindChart'],
-      ['openWindChart', 'openRainChart'],
-      ['openRainChart', 'openSolarChart'],
-      ['openSolarChart', 'openBaroChart'],
-      ['openBaroChart', 'openBitcoinChart'],
-    ];
+  it('registers extrema for measured Outdoor and Battery SoC with their display units', () => {
+    expect(modalChartDefinition('outdoor').series).toEqual([expect.objectContaining({
+      label: 'Outdoor', markers: ['min', 'max'], markerUnit: '°',
+    })]);
+    expect(modalChartDefinition('battery').series).toEqual([expect.objectContaining({
+      label: 'SoC', markers: ['min', 'max'], markerUnit: '%',
+    })]);
+  });
 
-    for (const [start, end] of handlers) {
-      const chartCall = source.slice(
-        source.indexOf(`function ${start}()`),
-        source.indexOf(`function ${end}()`),
-      );
-      expect(chartCall).not.toContain('presentation:');
-    }
-
-    const bitcoin = source.slice(
-      source.indexOf('function openBitcoinChart()'),
-      source.indexOf('</script>'),
-    );
-    expect(bitcoin).toContain("presentation: 'candlestick'");
-    expect(source.match(/presentation:\s*'candlestick'/g)).toHaveLength(1);
+  it('registers Bitcoin as the only candlestick modal', () => {
+    expect(MODAL_CHART_IDS.filter(chart => modalChartDefinition(chart).presentation === 'candlestick'))
+      .toEqual(['bitcoin']);
   });
 });
