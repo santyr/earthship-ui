@@ -3,6 +3,7 @@
 import argparse
 import ast
 from datetime import datetime, timezone
+from functools import lru_cache
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -35,6 +36,22 @@ def _read(path,maximum,*,private=False):
     finally:os.close(fd)
 
 
+@lru_cache(maxsize=64)
+def _literal_imports(raw, filename, package):
+    # Cache the parse of exact bytes only. The caller still reads every source
+    # and resolves every dependency against the current filesystem.
+    imports = []
+    for node in ast.walk(ast.parse(raw, filename=filename)):
+        if isinstance(node, ast.Import):
+            imports.extend((alias.name, True) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            prefix = package[:len(package)-node.level+1] if node.level else ()
+            name = '.'.join(prefix + ((node.module,) if node.module else ()))
+            imports.append((name, True))
+            imports.extend((name+'.'+alias.name, False) for alias in node.names)
+    return tuple(imports)
+
+
 def _household_source_paths(roots,*,scripts,max_sources=128):
     """Literal package-import closure, without executing any inspected source.
 
@@ -65,16 +82,10 @@ def _household_source_paths(roots,*,scripts,max_sources=128):
         if path in found:continue
         if len(found)>=max_sources:raise ValueError('bounded snapshot source closure exhausted')
         if not path.is_relative_to(scripts):raise ValueError('fixed source namespace required')
-        tree=ast.parse(_read(path,262144),filename=str(path));found.add(path)
-        package=list(path.relative_to(scripts).with_suffix('').parts[:-1])
-        for node in ast.walk(tree):
-            if isinstance(node,ast.Import):
-                for alias in node.names:add(alias.name,required=True)
-            elif isinstance(node,ast.ImportFrom):
-                prefix=package[:len(package)-node.level+1] if node.level else []
-                name='.'.join(prefix+([node.module] if node.module else []))
-                add(name,required=True)
-                for alias in node.names:add(name+'.'+alias.name)
+        imports=_literal_imports(_read(path,262144),str(path),path.relative_to(scripts).with_suffix('').parts[:-1])
+        found.add(path)
+        for name,required in imports:
+            add(name,required=required)
     return sorted(found)
 
 
