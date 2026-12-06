@@ -7,7 +7,7 @@ vi.mock('svelte', async () => import(
 ));
 
 import EnergyAnalyticsDetail from '../../src/lib/ui/EnergyAnalyticsDetail.svelte';
-import { parseEnergyAnalyticsResult } from '../../src/lib/energy/analyticsResult.js';
+import { prepareEnergyAnalytics } from '../../src/server/presentation/energyAnalytics.js';
 import {
   GENERATED_AT_MS,
   energyAnalyticsFixture,
@@ -17,8 +17,9 @@ import {
 } from '../fixtures/energyAnalytics.js';
 
 
-function result(payload = energyAnalyticsFixture()) {
-  return parseEnergyAnalyticsResult(JSON.stringify(payload), GENERATED_AT_MS + 60_000);
+function prepared(payload = energyAnalyticsFixture(), nowMs = GENERATED_AT_MS + 60_000) {
+  const raw = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  return prepareEnergyAnalytics({ raw }, { nowMs }).data;
 }
 
 afterEach(() => {
@@ -32,8 +33,8 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
     const payload = energyAnalyticsCurrentV3Fixture();
     payload.health.analytics = 'degraded';
     payload.health.reasons = ['daily_source_quality_not_ok'];
-    const parsed = parseEnergyAnalyticsResult(JSON.stringify(payload), Date.parse(payload.generatedAt) + 60_000);
-    const { container } = render(EnergyAnalyticsDetail, { result: parsed });
+    const presentation = prepared(payload, Date.parse(payload.generatedAt) + 60_000);
+    const { container } = render(EnergyAnalyticsDetail, { presentation });
     await fireEvent.click(screen.getByRole('button', { name: 'Open energy analytics details' }));
     expect(container.textContent).toContain('At least one daily source did not meet its quality policy.');
     expect(container.textContent).toContain('Latest battery coverage');
@@ -42,8 +43,8 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
 
   it('separates current observed EFC from a dated earlier estimate and explains pending fields', async () => {
     const payload = energyAnalyticsCurrentV3Fixture();
-    const parsed = parseEnergyAnalyticsResult(JSON.stringify(payload), Date.parse(payload.generatedAt) + 60_000);
-    const { container } = render(EnergyAnalyticsDetail, { result: parsed });
+    const presentation = prepared(payload, Date.parse(payload.generatedAt) + 60_000);
+    const { container } = render(EnergyAnalyticsDetail, { presentation });
     expect(screen.getByText('0.43 observed EFC')).toBeTruthy();
     expect(screen.getByText('since Sep 20 · through Sep 22')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Open energy analytics details' }));
@@ -58,7 +59,7 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
     expect(screen.queryByText('State of health')).toBeNull();
   });
   it('shows observed AC load with coverage and keeps DC/AC balance withheld', async () => {
-    const { container } = render(EnergyAnalyticsDetail, { result: result(energyAnalyticsV4Fixture()) });
+    const { container } = render(EnergyAnalyticsDetail, { presentation: prepared(energyAnalyticsV4Fixture()) });
     await fireEvent.click(screen.getByRole('button', { name: 'Open energy analytics details' }));
     expect(screen.getByText('Observed AC load')).toBeTruthy();
     expect(screen.getByText('12.5 kWh')).toBeTruthy();
@@ -75,7 +76,7 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
     Object.assign(payload.lifecycle, { periodEfc: null, chargeKwh: null, dischargeKwh: null });
     Object.assign(payload.accounting, { daysPresent: 0, missingDays: 2, latestRevision: null,
       latestBatteryCoverage: null, latestPvCoverage: null });
-    render(EnergyAnalyticsDetail, { result: result(payload) });
+    render(EnergyAnalyticsDetail, { presentation: prepared(payload) });
     expect(screen.getByText('12.5 kWh AC')).toBeTruthy();
     expect(screen.getByText('AC through Aug 19')).toBeTruthy();
     expect(screen.queryByText('No daily data')).toBeNull();
@@ -87,7 +88,7 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
     Object.assign(payload.lifecycle,{periodEfc:null,chargeKwh:null,dischargeKwh:null});
     Object.assign(payload.accounting,{daysPresent:0,missingDays:2,latestRevision:null,
       latestBatteryCoverage:null,latestPvCoverage:null});
-    render(EnergyAnalyticsDetail,{result:result(payload)});
+    render(EnergyAnalyticsDetail,{presentation:prepared(payload)});
     expect(screen.getByText('No daily data')).toBeTruthy();
     expect(screen.getByText('WAITING')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button',{name:'Open energy analytics details'}));
@@ -95,7 +96,7 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
     expect(screen.queryByText('0.00 observed EFC')).toBeNull();
   });
   it('labels qualified window EFC, coverage and missing days without lifetime claims', async () => {
-    const { container } = render(EnergyAnalyticsDetail, { result: result(energyAnalyticsV3Fixture()) });
+    const { container } = render(EnergyAnalyticsDetail, { presentation: prepared(energyAnalyticsV3Fixture()) });
     expect(screen.getByText('0.33 observed EFC')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Open energy analytics details' }));
     expect(screen.getByText('Window observed EFC')).toBeTruthy();
@@ -112,7 +113,7 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
     payload.lifecycle.highSocHoursAbove90 = 49.6;
     payload.lifecycle.highSocHoursAbove95 = 32.5;
     const { container } = render(EnergyAnalyticsDetail, {
-      result: parseEnergyAnalyticsResult(JSON.stringify(payload), Date.parse(payload.generatedAt) + 60_000),
+      presentation: prepared(payload, Date.parse(payload.generatedAt) + 60_000),
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Open energy analytics details' }));
     expect(screen.getByText('Observed above 90% SoC')).toBeTruthy();
@@ -122,7 +123,7 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
     expect(container.textContent).toContain('not a lifetime total');
   });
   it('shows compact evidence and opens all six labeled detail sections', async () => {
-    const { container } = render(EnergyAnalyticsDetail, { result: result() });
+    const { container } = render(EnergyAnalyticsDetail, { presentation: prepared() });
 
     expect(screen.getByText('Analytics')).toBeTruthy();
     expect(screen.getByText('4.36 EFC')).toBeTruthy();
@@ -143,7 +144,7 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
 
   it('focuses close, closes on Escape, restores opener and body overflow', async () => {
     document.body.style.overflow = 'clip';
-    render(EnergyAnalyticsDetail, { result: result() });
+    render(EnergyAnalyticsDetail, { presentation: prepared() });
     const open = screen.getByRole('button', { name: 'Open energy analytics details' });
     open.focus();
     await fireEvent.click(open);
@@ -159,7 +160,7 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
 
   it('renders an unavailable compact state without opening fabricated details', () => {
     render(EnergyAnalyticsDetail, {
-      result: parseEnergyAnalyticsResult('UNDEF', GENERATED_AT_MS),
+      presentation: prepared('UNDEF', GENERATED_AT_MS),
     });
     expect(screen.getByText('Analytics unavailable')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
@@ -168,8 +169,8 @@ describe('EnergyAnalyticsDetail observational presentation', () => {
 
 it('labels separate v5 potentials and suppresses expired legacy values', async () => {
   const { analyticsV5Fixture } = await import('../fixtures/analyticsV5.js');
-  const parsed = parseEnergyAnalyticsResult(JSON.stringify(analyticsV5Fixture()), GENERATED_AT_MS);
-  const { container, unmount } = render(EnergyAnalyticsDetail, { result: parsed });
+  const presentation = prepared(analyticsV5Fixture(), GENERATED_AT_MS);
+  const { container, unmount } = render(EnergyAnalyticsDetail, { presentation });
   await fireEvent.click(screen.getByRole('button', { name: 'Open energy analytics details' }));
   expect(container.textContent).toContain('PV potential remaining today');
   expect(container.textContent).toContain('PV potential tomorrow (full day)');
@@ -181,7 +182,7 @@ it('labels separate v5 potentials and suppresses expired legacy values', async (
   expect(container.textContent).not.toContain('Next morning SoC');
   unmount();
   const stale = energyAnalyticsFixture(); Object.assign(stale.forecast, { status:'stale', pv24hKwh:777, nextMorningSocPct:99, fullToday:true });
-  const view = render(EnergyAnalyticsDetail, { result: result(stale) });
+  const view = render(EnergyAnalyticsDetail, { presentation: prepared(stale) });
   await fireEvent.click(screen.getByRole('button', { name: 'Open energy analytics details' }));
   expect(view.container.textContent).not.toContain('777');
   expect(view.container.textContent).not.toContain('Next morning SoC');
@@ -191,8 +192,8 @@ it('labels separate v5 potentials and suppresses expired legacy values', async (
 it('withholds old relative PV day numbers when the retained Item crosses midnight', async () => {
   const { analyticsV5MidnightFixture } = await import('../fixtures/analyticsV5.js');
   const payload=analyticsV5MidnightFixture('2026-10-25T05:46:00Z','2026-10-25T06:00:00Z','2026-10-26T06:00:00Z');
-  const parsed=parseEnergyAnalyticsResult(JSON.stringify(payload),Date.parse('2026-10-25T06:01:00Z'));
-  render(EnergyAnalyticsDetail,{result:parsed});
+  const presentation=prepared(payload, Date.parse('2026-10-25T06:01:00Z'));
+  render(EnergyAnalyticsDetail,{presentation});
   await fireEvent.click(screen.getByRole('button',{name:'Open energy analytics details'}));
   for (const label of ['PV potential remaining today','PV potential tomorrow (full day)']) {
     expect(screen.getByText(label).parentElement.querySelector('dd').textContent).toBe('Unavailable');
