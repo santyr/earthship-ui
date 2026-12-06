@@ -31,6 +31,11 @@ export async function installPreparedStream(page, initial) {
     };
 
     window.fixturePresentationScopes = () => [...active].flatMap(source => source.scopes);
+    window.replayFixturePresentation = (scope, data, revision) => {
+      for (const source of active) {
+        if (source.scopes.includes(scope)) send(source, 'presentation', { ...snapshot(scope), data, revision });
+      }
+    };
 
     window.invalidateFixturePresentation = scope => {
       for (const source of [...active]) {
