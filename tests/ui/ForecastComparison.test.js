@@ -4,11 +4,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('svelte', async () => import('../../node_modules/svelte/src/index-client.js'));
 import ForecastComparison from '../../src/lib/ui/ForecastComparison.svelte';
 import fixture from '../fixtures/weathernext-shadow-v2.json';
+import { COMPARISON_ITEMS, prepareForecastComparison } from '../../src/server/presentation/forecastComparison.js';
 afterEach(cleanup);
 const raw = JSON.stringify(fixture);
-const props = { statusRaw: raw, comparisonRaw: raw, localRaw: raw, nowMs: Date.parse('2026-01-01T00:31:00Z') };
+const now = Date.parse('2026-01-01T00:31:00Z');
+const states = Object.fromEntries(COMPARISON_ITEMS.map(item => [item, raw]));
+const props = nowMs => ({ presentation: prepareForecastComparison(states, { nowMs }).data });
 it('opens an accessible read-only comparison with distinct sources and evidence', async () => {
-  render(ForecastComparison, props);
+  render(ForecastComparison, props(now));
   await fireEvent.click(screen.getByRole('button', { name: /Local correction/ }));
   const dialog = screen.getByRole('dialog');
   expect(dialog.textContent).toContain('Shadow — not controlling equipment');
@@ -22,7 +25,7 @@ it('opens an accessible read-only comparison with distinct sources and evidence'
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 it('shows stale status without presenting old temperatures as current', async () => {
-  render(ForecastComparison, { ...props, nowMs: props.nowMs + 3 * 3600000 });
+  render(ForecastComparison, props(now + 3 * 3600000));
   await fireEvent.click(screen.getByRole('button', { name: /Local correction/ }));
   expect(screen.getByRole('dialog').textContent).toContain('WeatherNext forecast stale');
   expect(screen.queryByRole('table')).toBeNull();
