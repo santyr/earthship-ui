@@ -689,3 +689,32 @@ test('shared weather projects only daily labels and one requested hourly day wit
     snapshots.close()
   }
 })
+
+test('default subscriber capacity releases every partial forecast subscription and allows reconnect', () => {
+  const scopes = ['forecast-daily', 'forecast-hourly', 'energy-forecast', 'storage-forecast', 'thermal-model']
+  const snapshots = createPresentationSnapshots({ maxScopes: 48 })
+  const http = createPresentationHttp({ snapshots, scopes })
+  const open = () => {
+    const response = new Response()
+    http.middleware({ method: 'GET', url: '/api/presentation/v1/events?scopes=' + scopes.join(',') }, response)
+    return response
+  }
+  try {
+    for (const scope of scopes) snapshots.publish(scope, value)
+    const clients = Array.from({ length: 12 }, open)
+    assert(clients.every(client => !client.destroyed && client.chunks.length === 5))
+    const refused = open()
+    assert.equal(refused.destroyed, true)
+    assert.equal(http.statistics.streams, 12)
+    assert.equal(snapshots.statistics.subscribers, 60)
+    clients[0].destroy()
+    const replacement = open()
+    assert.equal(replacement.destroyed, false)
+    assert.deepEqual(replacement.chunks, clients[1].chunks)
+    assert.equal(snapshots.statistics.subscribers, 60)
+    for (const client of [...clients.slice(1), replacement]) client.destroy()
+    assert.equal(snapshots.statistics.subscribers, 0)
+    assert.equal(http.statistics.streams, 0)
+    assert.equal(http.statistics.heartbeatActive, false)
+  } finally { http.close(); snapshots.close() }
+})
