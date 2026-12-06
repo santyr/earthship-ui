@@ -3,7 +3,18 @@ from math import isfinite
 from household.state_fields import clock
 
 def reconcile_charge_episode(*,ordered_power_intervals,charge_milestones,coverage_policy):
+    if coverage_policy == {}:
+        return _observed_episode(ordered_power_intervals, charge_milestones)
+    return reconcile_charge_window(ordered_power_intervals=ordered_power_intervals,
+                                   charge_milestones=charge_milestones,
+                                   coverage_policy=coverage_policy)
+
+
+def _observed_episode(ordered_power_intervals, charge_milestones):
     if not isinstance(ordered_power_intervals,list) or len(ordered_power_intervals)>4096:raise ValueError('bounded original intervals required')
+    if not ordered_power_intervals:
+        return dict(terminal_charge_kwh=None,terminal_discharge_kwh=None,recoverable_storage_kwh=None,
+                    coverage='no_observed_intervals',gaps=[],milestones=charge_milestones,capacity_qualified=False)
     charge=discharge=0.;previous=None;gaps=[]
     for row in ordered_power_intervals:
         a,b=clock(row['start']),clock(row['end']);p=row['power_w']
@@ -55,13 +66,13 @@ def reconcile_charge_window(*,ordered_power_intervals,charge_milestones,coverage
         if a>cursor:gaps.append([cursor.isoformat(),a.isoformat()])
         cursor=b;valid.append(dict(start=a.isoformat(),end=b.isoformat(),power_w=power));sources.append(row['source_ref'])
     if cursor<end:gaps.append([cursor.isoformat(),end.isoformat()])
-    totals=reconcile_charge_episode(ordered_power_intervals=valid,charge_milestones=[],coverage_policy={})
+    totals=_observed_episode(valid, [])
     # Milestones are retained as original references only, never evidence of
     # charge completion, action effects or recoverable battery capacity.
     if any(not isinstance(ref,str) or not DIGEST.fullmatch(ref) for ref in charge_milestones):
         raise ValueError('original milestone identities required')
     return dict(schema='earthship-terminal-charge-window/v1',start=p['start'],end=p['end'],known_at=p['known_at'],
-                terminal_charge_kwh=totals['terminal_charge_kwh'] if valid else None,terminal_discharge_kwh=totals['terminal_discharge_kwh'] if valid else None,
+                terminal_charge_kwh=totals['terminal_charge_kwh'],terminal_discharge_kwh=totals['terminal_discharge_kwh'],
                 energy_scope='qualified_intervals_only_not_full_window_when_censored',
                 coverage='complete_qualified_intervals' if not gaps else 'censored',gaps=gaps,excluded=excluded,
                 supported_intervals=len(valid),source_refs=sources,milestone_refs=list(charge_milestones),

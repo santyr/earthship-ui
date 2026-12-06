@@ -3,6 +3,22 @@ from household_charge_context import derive_charge_context
 from household_charge_accounting import reconcile_charge_episode
 def e(value):return dict(value=value,qualified=True,hardware_epoch='bank1',observed_at='2026-10-31T11:59:00Z',available_at='2026-10-31T11:59:00Z',valid_until='2026-10-31T12:05:00Z',source_ref='a'*64)
 class Charge(unittest.TestCase):
+    def test_empty_episode_is_unknown_but_observed_zero_is_measured(self):
+        milestones = ['a' * 64]
+        for intervals, expected, coverage in (
+            ([], None, 'no_observed_intervals'),
+            ([dict(start='2026-10-31T10:00:00Z', end='2026-10-31T11:00:00Z',
+                   power_w=0)], 0., 'observed_intervals_only'),
+        ):
+            with self.subTest(coverage=coverage):
+                episode = reconcile_charge_episode(ordered_power_intervals=intervals,
+                    charge_milestones=milestones, coverage_policy={})
+                self.assertEqual(episode['terminal_charge_kwh'], expected)
+                self.assertEqual(episode['terminal_discharge_kwh'], expected)
+                self.assertEqual(episode['coverage'], coverage)
+                self.assertEqual(episode['milestones'], milestones)
+                self.assertIsNone(episode['recoverable_storage_kwh'])
+
     def test_100_absorption_not_complete(self):
         c=derive_charge_context(phase_evidence=e('absorption'),soc_evidence=e(100),battery_power_evidence=e(500),now='2026-10-31T12:00:00Z')
         self.assertEqual(c['direction'],'charging');self.assertEqual(c['completion'],'unknown');self.assertIsNone(c['completion_eta_minutes'])
