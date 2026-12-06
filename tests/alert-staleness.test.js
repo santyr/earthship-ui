@@ -75,7 +75,10 @@ it('subscribes to curated update topics without duplicating temperature values',
     'openhab/items/*/statechanged', 'openhab/things/*/status', `openhab/items/${OUT}/stateupdated`, `openhab/items/${IN}/stateupdated`,
     'openhab/items/Sun_TimeLeft/stateupdated', 'openhab/items/Sun_NextSeason/stateupdated',
     'openhab/items/Sun_Daylight_Duration/stateupdated', 'openhab/items/Sun_Rise_Start/stateupdated',
-    'openhab/items/Sun_Set_End/stateupdated', 'openhab/items/Moon_MoonPhaseName/stateupdated']);
+    'openhab/items/Sun_Set_End/stateupdated', 'openhab/items/Moon_MoonPhaseName/stateupdated',
+    'openhab/items/Sun_SunPhaseName/stateupdated', 'openhab/items/Sun_Position_Elevation/stateupdated',
+    'openhab/items/Sun_Azimuth/stateupdated', 'openhab/items/Moon_MoonIllumination/stateupdated',
+    'openhab/items/Moon_FullMoon/stateupdated']);
   const seen = vi.fn(); const unsubscribe = items.subscribe(seen); seen.mockClear();
   emit(OUT, 'statechanged', { value: '71' }); emit(OUT, 'stateupdated', { value: '71', lastStateUpdate: '2026-09-05T11:59:59.123456789-06:00[America/Denver]' });
   emit('Other', 'stateupdated', { value: '2', lastStateUpdate: NOW });

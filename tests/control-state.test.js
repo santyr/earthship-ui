@@ -86,12 +86,12 @@ describe('deriveControlState', () => {
   });
 
   it('requires explicit provider health for a physical binary control', () => {
-    const item = CONTROL_CATALOG.living1.stateItem;
-    const unknownHealth = deriveControlState(CONTROL_CATALOG.living1, {
+    const item = CONTROL_CATALOG.skylights.stateItem;
+    const unknownHealth = deriveControlState(CONTROL_CATALOG.skylights, {
       ...live,
       items: { [item]: 'OFF' },
     });
-    const online = deriveControlState(CONTROL_CATALOG.living1, {
+    const online = deriveControlState(CONTROL_CATALOG.skylights, {
       ...live,
       items: { [item]: 'OFF' },
       providerOnline: { [item]: { status: 'ONLINE' } },
@@ -110,15 +110,15 @@ describe('deriveControlState', () => {
   });
 
   it('accepts only a structured ONLINE Thing status for a physical binary', () => {
-    const item = CONTROL_CATALOG.living1.stateItem;
-    const online = deriveControlState(CONTROL_CATALOG.living1, {
+    const item = CONTROL_CATALOG.skylights.stateItem;
+    const online = deriveControlState(CONTROL_CATALOG.skylights, {
       ...live,
       items: { [item]: 'OFF' },
       providerOnline: {
         [item]: { status: 'ONLINE', statusDetail: 'NONE' },
       },
     });
-    const offline = deriveControlState(CONTROL_CATALOG.living1, {
+    const offline = deriveControlState(CONTROL_CATALOG.skylights, {
       ...live,
       items: { [item]: 'OFF' },
       providerOnline: {
