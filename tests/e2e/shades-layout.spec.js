@@ -17,7 +17,7 @@ let server;
 let baseURL;
 
 test.beforeAll(async () => {
-  server = await createServer({ root: process.cwd(), logLevel: 'error', server: { port: 0, strictPort: false } });
+  server = await createServer({ shadePreviewPresentation:true, root: process.cwd(), logLevel: 'error', server: { port: 0, strictPort: false } });
   await server.listen();
   baseURL = server.resolvedUrls.local[0];
 });
@@ -394,8 +394,11 @@ test('Lenovo touch input moves a preview shade without sending a command', async
   const context = await browser.newContext({ viewport: { width: 1340, height: 800 }, hasTouch: true });
   const page = await context.newPage();
   const writes = [];
+  const previews = [];
   page.on('request', (request) => {
-    if (request.method() !== 'GET' && !request.url().includes('/api/shades-preview')) writes.push(request.url());
+    if (request.method() !== 'POST') return;
+    if (request.url().endsWith('/api/shades-preview')) previews.push(request.postDataJSON());
+    else writes.push(request.url());
   });
   await page.route('**/config.json', (route) => route.fulfill({ json: { openhabUrl: '/fixture-openhab', apiToken: 'fixture', staleBannerSeconds: 90 } }));
   await page.route('**/fixture-openhab/rest/items?*', (route) => route.fulfill({ json: [] }));
@@ -404,6 +407,7 @@ test('Lenovo touch input moves a preview shade without sending a command', async
 
   const kitchen = page.getByRole('article', { name: 'Kitchen Shade 01: Local preview' });
   const slider = kitchen.getByRole('slider', { name: 'Kitchen Shade 01 local preview percent open' });
+  await expect(slider).toBeEnabled();
   const box = await slider.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(180);
   await page.touchscreen.tap(box.x + 2, box.y + box.height * 0.15);
@@ -427,7 +431,8 @@ test('Lenovo touch input moves a preview shade without sending a command', async
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: dragX, y: dragY + offset, id: 1 }] });
     await page.evaluate(() => new Promise(requestAnimationFrame));
     dragValues.push(Number(await slider.inputValue()));
-    await expect(kitchen.locator('.position-value')).toHaveText(`${dragValues.at(-1)}%`);
+    await expect(kitchen.locator('.position-value')).toHaveText(`${low}%`);
+    expect(previews).toHaveLength(2);
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -444,7 +449,8 @@ test('Lenovo touch input moves a preview shade without sending a command', async
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: rightX, y: rightStartY + offset, id: 2 }] });
     await page.evaluate(() => new Promise(requestAnimationFrame));
     rightDragValues.push(Number(await slider.inputValue()));
-    await expect(kitchen.locator('.position-value')).toHaveText(`${rightDragValues.at(-1)}%`);
+    await expect(kitchen.locator('.position-value')).toHaveText(`${dragValues.at(-1)}%`);
+    expect(previews).toHaveLength(3);
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -452,6 +458,8 @@ test('Lenovo touch input moves a preview shade without sending a command', async
   expect(rightDragValues.at(-1)).toBeLessThan(35);
   expect(rightDragValues.every((value, index) => index === 0 || value <= rightDragValues[index - 1])).toBe(true);
   expect(await page.locator('.shades-page').evaluate((element) => element.scrollTop)).toBe(initialScroll);
+  await expect(kitchen.locator('.position-value')).toHaveText(`${rightDragValues.at(-1)}%`);
+  expect(previews).toHaveLength(4);
   expect(writes).toEqual([]);
   await context.close();
 });

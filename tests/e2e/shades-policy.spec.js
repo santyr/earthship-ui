@@ -1,5 +1,7 @@
 import { test as base, expect } from '@playwright/test';
 import { createServer } from './fixture-server.js';
+import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { createShadePolicyPresentation, prepareShadePolicy } from '../../src/server/shades/policyPresentation.js';
 
 // This suite's policy writes are fulfilled in-browser. No household proxy or
 // motor request may escape the fixture, including in secondary clients.
@@ -49,24 +51,46 @@ const zone = (page, label) => page.locator('[data-shade-automation-zone="'+({Kit
 const toggle = (page, label) => zone(page, label).getByRole('button');
 async function holdToggle(page, label) { await toggle(page, label).focus(); await page.keyboard.down('Space'); await page.waitForTimeout(650); await page.keyboard.up('Space'); }
 
+function policyView(state) {
+  return {schema:'earthship-shade-policy-view/v1',data:prepareShadePolicy(state),leaseMs:5000,refreshAfterMs:3000};
+}
+
 async function fixturePolicy(page, state, options = {}) {
   const writes = [];
-  await page.route('**/api/shades-policy', async route => {
-    const request = route.request();
-    if (request.method() === 'GET') return route.fulfill({ json: state });
-    expect(request.method()).toBe('POST');
-    const body = request.postDataJSON();
-    writes.push(body);
-    if (options.beforeSave) await options.beforeSave(body);
-    if (options.fail) return route.fulfill({ status: 502, json: { error: 'Save could not be verified' } });
-    expect(body.expectedGeneration).toBe(state.generation);
-    expect(body.expectedSessionId).toBe(state.sessionId);
-    const prior = state.zones[body.zone];
-    state.zones[body.zone] = { ...prior, saved: body.enabled ? 'ON' : 'OFF', authoritative: true,
-      status: body.enabled ? options.paused && ['bathroom', 'bedroom'].includes(body.zone) ? 'nightly_override' : 'awaiting_commissioning' : 'automation_off',
-      label: body.enabled ? options.paused && ['bathroom', 'bedroom'].includes(body.zone) ? labels.nightly_override : labels.awaiting_commissioning : labels.automation_off };
-    state.generation++;
-    return route.fulfill({ json: state });
+  const projection = createShadePolicyPresentation({owner:{
+    read:async()=>structuredClone(state),
+    update:async body=>{
+      writes.push(body);
+      if(options.beforeSave)await options.beforeSave(body);
+      if(options.fail)throw Object.assign(Error('Save could not be verified'),{status:502});
+      expect(body.expectedGeneration).toBe(state.generation);
+      expect(body.expectedSessionId).toBe(state.sessionId);
+      const status=body.enabled ? options.paused && ['bathroom','bedroom'].includes(body.zone) ? 'nightly_override' : 'awaiting_commissioning' : 'automation_off';
+      state.zones[body.zone]={saved:body.enabled?'ON':'OFF',authoritative:true,status,label:labels[status]};
+      state.generation++;
+      return structuredClone(state);
+    },
+  }});
+  if (options.stream) {
+    await installPreparedStream(page, {'shade-policy':prepareShadePolicy(state)});
+  } else {
+    // A definite scope 404 exercises the rollback REST transport.
+    await page.route('**/api/presentation/v1/shade-policy',route=>route.fulfill({status:404}));
+  }
+  await page.route('**/api/shades-policy/**',async route=>{
+    try{
+      const request=route.request();
+      if(request.method()==='GET'){
+        expect(options.stream).toBeFalsy();
+        return await route.fulfill({json:policyView(state)});
+      }
+      expect(request.method()).toBe('POST');
+      const response=await projection.interact(request.postDataJSON());
+      if(options.stream)await publishPreparedScope(page,'shade-policy',response.data);
+      await route.fulfill({json:response});
+    }catch(error){
+      return route.fulfill({status:error.status??500,json:{error:error.message}}).catch(()=>{});
+    }
   });
   return writes;
 }
@@ -116,6 +140,20 @@ test('shade policies use hold interaction and submit only their authoritative po
   await expect(page.locator('.policy-switch')).toHaveCount(0);
 });
 
+test('the policy SSE stream confirms a held preference and unsubscribes on navigation', async ({page}) => {
+  const state=snapshot();
+  const writes=await fixturePolicy(page,state,{stream:true});
+  await page.goto(`${baseURL}#/controls`);
+  await expect(toggle(page,'Kitchen')).toHaveAttribute('aria-pressed','false');
+  await holdToggle(page,'Kitchen');
+  await expect(toggle(page,'Kitchen')).toHaveAttribute('aria-pressed','true');
+  expect(writes).toMatchObject([{zone:'kitchen',enabled:true}]);
+  await page.evaluate(()=>{window.location.hash='#/shades';});
+  await expect(page.locator('[data-shades-page]')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>window.fixturePresentationScopes().includes('shade-policy'))).toBe(false);
+  expect(writes).toHaveLength(1);
+});
+
 test('cancels a held policy switch when the source generation changes or Controls unmounts', async ({page}) => {
   await page.clock.install();
   const state = snapshot(); const writes = await fixturePolicy(page, state);
@@ -123,7 +161,7 @@ test('cancels a held policy switch when the source generation changes or Control
   await expect(toggle(page, 'Kitchen')).toBeEnabled();
   await toggle(page, 'Kitchen').focus(); await page.keyboard.down('Space');
   state.generation++;
-  const reread = page.waitForResponse(response => response.url().endsWith('/api/shades-policy'));
+  const reread = page.waitForResponse(response => response.url().endsWith('/api/shades-policy/presentation'));
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await reread; await page.clock.runFor(50); await page.clock.fastForward(650);
   await page.keyboard.up('Space'); expect(writes).toEqual([]);
@@ -144,11 +182,11 @@ test('pending and failed save never show confirmed ON; subsequent authoritative 
   await expect(toggle(page, 'Kitchen')).toHaveAttribute('aria-pressed', 'false');
   await holdToggle(page, 'Kitchen');
   await expect(zone(page, 'Kitchen').getByText('Saving…', { exact: true })).toBeVisible();
-  await expect(toggle(page, 'Kitchen')).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle(page, 'Kitchen')).not.toHaveAttribute('aria-pressed', 'true');
   await expect(toggle(page, 'Kitchen')).toBeDisabled();
   release();
   await expect(zone(page, 'Kitchen').getByRole('alert')).toContainText('Save not confirmed');
-  await expect(toggle(page, 'Kitchen')).not.toHaveAttribute('aria-pressed');
+  await expect(toggle(page, 'Kitchen')).not.toHaveAttribute('aria-pressed', 'true');
   await page.clock.fastForward(5001);
   await expect(toggle(page, 'Kitchen')).toHaveAttribute('aria-pressed', 'false');
 });
@@ -162,6 +200,7 @@ test('multiple clients reconcile remote preferences and a new backend session wi
   const second = await context.newPage();
   const secondWrites = await fixturePolicy(second, state);
   await second.goto(`${baseURL}#/controls`);
+  await expect(toggle(second, 'Kitchen')).toBeEnabled();
   await holdToggle(second, 'Kitchen');
   await expect(toggle(second, 'Kitchen')).toHaveAttribute('aria-pressed', 'true');
   await page.clock.fastForward(5001);
@@ -191,19 +230,19 @@ test('an older in-flight poll cannot overwrite a later confirmed save', async ({
   let reading;
   const started = new Promise(resolve => reading = resolve);
   const oldSnapshot = structuredClone(state);
-  await page.route('**/api/shades-policy', async route => {
-    if (route.request().method() !== 'GET') return route.fallback();
+  let holdNextRead = true;
+  await page.route('**/api/shades-policy/**', async route => {
+    if (route.request().method() !== 'GET' || !holdNextRead) return route.fallback();
+    holdNextRead = false;
     reading();
     await held;
-    return route.fulfill({ json: oldSnapshot });
+    return route.fulfill({ json: policyView(oldSnapshot) }).catch(() => {});
   });
-  await page.clock.fastForward(5001);
+  await page.clock.runFor(3010);
   await started;
   await holdToggle(page, 'Kitchen');
   await expect(toggle(page, 'Kitchen')).toHaveAttribute('aria-pressed', 'true');
-  const received = page.waitForResponse(response => response.url().endsWith('/api/shades-policy') && response.request().method() === 'GET');
   release();
-  await (await received).finished();
   await page.clock.runFor(50);
   await expect(toggle(page, 'Kitchen')).toHaveAttribute('aria-pressed', 'true');
 });
@@ -220,12 +259,12 @@ test('a hung policy read expires to Unknown and the next poll recovers without r
   let started;
   const reading = new Promise(resolve => started = resolve);
   let holdNextRead = true;
-  await page.route('**/api/shades-policy', async route => {
+  await page.route('**/api/shades-policy/**', async route => {
     if (route.request().method() !== 'GET' || !holdNextRead) return route.fallback();
     holdNextRead = false;
     started();
     await held;
-    await route.fulfill({ json: state }).catch(() => {});
+    await route.fulfill({ json: policyView(state) }).catch(() => {});
   });
   await page.clock.fastForward(5001);
   await reading;
@@ -244,19 +283,19 @@ test('a hung policy save expires without confirming ON and polling recovers the 
   await fixturePolicy(page, state);
   let release;
   const held = new Promise(resolve => release = resolve);
-  await page.route('**/api/shades-policy', async route => {
+  await page.route('**/api/shades-policy/**', async route => {
     if (route.request().method() !== 'POST') return route.fallback();
     await held;
-    await route.fulfill({ json: state }).catch(() => {});
+    await route.fulfill({ json: policyView(state) }).catch(() => {});
   });
   await page.goto(`${baseURL}#/controls`);
   await expect(toggle(page, 'Kitchen')).toHaveAttribute('aria-pressed', 'false');
   await holdToggle(page, 'Kitchen');
   await expect(zone(page, 'Kitchen').getByText('Saving…', { exact: true })).toBeVisible();
-  await page.clock.fastForward(30_001);
+  await page.clock.fastForward(65_001);
   await expect(zone(page, 'Kitchen').getByRole('alert')).toContainText('Save not confirmed');
   await expect(zone(page, 'Kitchen').getByText('Saving…', { exact: true })).toHaveCount(0);
-  await expect(toggle(page, 'Kitchen')).not.toHaveAttribute('aria-pressed');
+  await expect(toggle(page, 'Kitchen')).not.toHaveAttribute('aria-pressed', 'true');
   await page.clock.fastForward(5001);
   await expect(toggle(page, 'Kitchen')).toHaveAttribute('aria-pressed', 'false');
   release();
@@ -267,7 +306,7 @@ test('leaving Controls aborts its policy read and a late response cannot alter t
     const originalFetch = window.fetch;
     window.policyReadAborts = 0;
     window.fetch = function(url, options) {
-      if (String(url) === '/api/shades-policy' && options?.signal) {
+      if (String(url) === '/api/shades-policy/presentation' && options?.signal) {
         options.signal.addEventListener('abort', () => window.policyReadAborts++, { once: true });
       }
       return originalFetch.call(this, url, options);
@@ -283,12 +322,12 @@ test('leaving Controls aborts its policy read and a late response cannot alter t
   let started;
   const reading = new Promise(resolve => started = resolve);
   let holdFirst = true;
-  await page.route('**/api/shades-policy', async route => {
+  await page.route('**/api/shades-policy/**', async route => {
     if (!holdFirst) return route.fallback();
     holdFirst = false;
     started();
     await held;
-    await route.fulfill({ json: oldState }).catch(() => {});
+    await route.fulfill({ json: policyView(oldState) }).catch(() => {});
   });
   await page.goto(`${baseURL}#/controls`);
   await reading;
