@@ -54,3 +54,16 @@ def test_real_expanded_pipeline_closure_fits_original_receipt_bound():
     assert 'openhab/scripts/household/state_archive_catalog.py' not in manifest
     assert 'openhab/scripts/household/multiday_energy.py' not in manifest
     assert (ROOT/'openhab/scripts/household/multiday_energy.py').exists()
+
+
+def test_reused_import_parse_still_reads_changed_sources_and_resolves_new_modules(tmp_path):
+    entry = put(tmp_path, 'entry.py', 'from household import added\n')
+    package = put(tmp_path, 'household/__init__.py', '')
+    assert set(_household_source_paths(['entry.py'], scripts=tmp_path)) == {entry, package}
+
+    added = put(tmp_path, 'household/added.py', '')
+    assert set(_household_source_paths(['entry.py'], scripts=tmp_path)) == {entry, package, added}
+
+    entry.write_text('import household.other\n')
+    with pytest.raises(ValueError, match='dependency missing'):
+        _household_source_paths(['entry.py'], scripts=tmp_path)
