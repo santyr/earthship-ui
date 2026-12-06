@@ -11,6 +11,55 @@ class Publication(unittest.TestCase):
             b=self.state(a);publish_household_state(b,store=d,expected_current_id=a['state_id'],guard=lambda:None)
             with self.assertRaises(ValueError):publish_household_state(a,store=d,expected_current_id=a['state_id'],guard=lambda:None)
             self.assertEqual(read_current(d)['state_id'],b['state_id'])
+    def test_waiting_forecast_writer_cannot_overwrite_observation(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from pathlib import Path
+        from threading import Event
+        from unittest.mock import patch
+        from household.codec import loads
+        import household.state_publication as publication
+
+        first = loads(Path('tests/fixtures/shared-state-forecast.json').read_bytes())
+        assembly = dict(snapshot=first['snapshot'], forecast=first['forecast'],
+                        advisories=None, applicability={}, previous_state=first,
+                        now=first['published_at'])
+        observation = assemble_household_state(**assembly, history={'event_count': 1})
+        stale_forecast = assemble_household_state(**assembly, history={})
+        waiting_for_pointer, lock_contended, release = Event(), Event(), Event()
+        real_flock = publication.fcntl.flock
+
+        def hold_observation(_state):
+            waiting_for_pointer.set()
+            if not release.wait(5):
+                raise TimeoutError('competing writer did not reach the lock')
+
+        def witness_contention(fd, operation):
+            try:
+                return real_flock(fd, operation)
+            except BlockingIOError:
+                lock_contended.set()
+                raise
+
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(2) as pool:
+            publish_household_state(first, store=directory, expected_current_id=None, guard=lambda: None)
+            options = dict(store=directory, expected_current_id=first['state_id'], guard=lambda: None)
+            with patch.object(publication.fcntl, 'flock', side_effect=witness_contention):
+                pending_observation = pool.submit(
+                    publish_household_state, observation, **options, before_pointer=hold_observation)
+                try:
+                    self.assertTrue(waiting_for_pointer.wait(5))
+                    pending_forecast = pool.submit(publish_household_state, stale_forecast, **options)
+                    self.assertTrue(lock_contended.wait(5))
+                    self.assertEqual(read_current(directory), first)
+                finally:
+                    release.set()
+                self.assertEqual(pending_observation.result(timeout=5), observation)
+                with self.assertRaisesRegex(ValueError, 'predecessor changed'):
+                    pending_forecast.result(timeout=5)
+            self.assertEqual(read_current(directory), observation)
+            self.assertEqual(observation['forecast']['valid_until'], first['forecast']['valid_until'])
+            self.assertFalse((Path(directory)/'objects'/(stale_forecast['state_id'] + '.json')).exists())
+
     def test_corrupt_root_refused(self):
         a=self.state();a['generation_sequence']=20
         with self.assertRaises(ValueError):validate_household_state(a,now=NOW)
