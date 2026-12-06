@@ -1,3 +1,5 @@
+import { prepareHomeHistory } from '../src/server/presentation/homeHistory.js';
+import { prepareBatteryCard } from '../src/server/presentation/batteryCard.js';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -344,24 +346,22 @@ describe('Home signed card state colors', () => {
   });
 
   it.each([
-    ['ON', -4, 'charging', '▲', '#22c55e'],
-    ['OFF', 4, 'charging', '▲', '#22c55e'],
-    ['OFF', -4, 'discharging', '▼', '#f59e0b'],
-    ['OFF', 0, 'idle', '●', HOME_STATE_COLORS.neutral],
-    ['OFF', null, 'idle', '●', HOME_STATE_COLORS.neutral],
-    [null, null, 'unavailable', '—', HOME_STATE_COLORS.neutral],
-  ])('maps Battery status %s and current %s to %s', (status, current, text, glyph, color) => {
-    expect(batteryDirectionState(status, current)).toEqual({ text, glyph, color });
+    [4, 'charging', '▲', '#22c55e'],
+    [-4, 'discharging', '▼', '#f59e0b'],
+    [0, 'idle', '●', HOME_STATE_COLORS.neutral],
+    [null, 'unavailable', '—', HOME_STATE_COLORS.neutral],
+  ])('maps signed battery measurement %s to %s', (current, text, glyph, color) => {
+    expect(batteryDirectionState(current)).toEqual({ text, glyph, color });
   });
 
   it('reads unit-suffixed QuantityType battery current honestly', () => {
-    expect(batteryDirectionState('OFF', '-4.2 A')).toEqual({
+    expect(batteryDirectionState('-4.2 A')).toEqual({
       text: 'discharging', glyph: '▼', color: '#f59e0b',
     });
-    expect(batteryDirectionState('OFF', '4.2 A')).toEqual({
+    expect(batteryDirectionState('4.2 A')).toEqual({
       text: 'charging', glyph: '▲', color: HOME_STATE_COLORS.positive,
     });
-    expect(batteryDirectionState('OFF', '0 A')).toEqual({
+    expect(batteryDirectionState('0 A')).toEqual({
       text: 'idle', glyph: '●', color: HOME_STATE_COLORS.neutral,
     });
   });
@@ -437,13 +437,13 @@ describe('Home signed card state colors', () => {
   });
 
   it('uses independent Wind colors plus current UV and Indoor icon UI', () => {
-    expect(home).toContain('AmbientWeatherWS2902A_UVIndex');
+    expect(home).toContain('$stationStatus.snapshot?.data?.display?.uv');
     expect(home).toContain('class="outdoor-chips"');
-    expect(home).toMatch(/class="wind-gust"\s+style="color: \{windGustColor\}"/);
+    expect(home).toContain('class="wind-gust" style="color: {windPresentation?.gustColor');
     expect(home).toMatch(/class="wind-max"\s+style="color: \{windMaxColor\}"/);
     expect(home).toContain('icon="iconify:mdi:home-thermometer"');
     expect(home).toMatch(/class="indoor-icon"\s+style="color: \{indoorIconColor\}"/);
-    expect(home).toContain('selectOutdoorConditionIcon($items.SkyConditionIcon, {');
+    expect(home).toContain('$astronomy.snapshot?.data?.skyIcon');
     expect(home).toMatch(/<OhIcon icon=\{outdoorConditionIcon\} size="2rem" color=\{outdoorIconColor\}/);
   });
 
@@ -462,19 +462,17 @@ describe('Home signed card state colors', () => {
   it('removes the visible SoC label while retaining truthful battery accessibility', () => {
     expect(home).toMatch(/<Arc[^>]*label=""/);
     expect(home).not.toMatch(/<Arc[^>]*label="SoC"/);
-    expect(home).toMatch(/<Arc\s+value=\{soc\}/);
-    expect(home).not.toContain('value={soc ?? 0}');
+    expect(home).toContain('value={batteryCard?.value ?? null}');
     expect(home).toContain('current SoC unavailable');
-    expect(home).toMatch(/current SoC \$\{Math\.round\(soc\)\}%/);
+    expect(prepareBatteryCard({}, Date.parse('2026-12-06T18:00:00Z')).data.chartLabel)
+      .toBe('Open Battery chart; current SoC unavailable');
   });
 
   it('wires Battery direction separately from SoC and shows both truthful estimates', () => {
-    expect(home).toContain('selectBatteryIcon($items.BatteryIcon)');
-    expect(home).toMatch(/class="batt-indicator"\s+style="color: \{battIndicator\.color\}"/);
-    expect(home).toContain('BMS_TimeToDischarge_Smoothed');
-    expect(home).toContain('BMS_TimeToFull_Smoothed');
-    expect(home).toContain('<strong>Empty</strong> {battRuntimeEmpty}');
-    expect(home).toContain('<strong>Full</strong> {battRuntimeFull}');
+    expect(home).toContain('icon={batteryCard?.icon');
+    expect(home).toMatch(/class="batt-indicator"[^>]*style="color: \{battIndicator\.color\}"/);
+    expect(home).toContain('<strong>Empty</strong> {batteryCard?.emptyLabel');
+    expect(home).toContain('<strong>Full</strong> {batteryCard?.fullLabel');
     expect(home).not.toContain('BMS_Runtime_Basis');
     expect(home).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
   });
@@ -482,7 +480,7 @@ describe('Home signed card state colors', () => {
   it('wires the remaining Overview state icons without implying unavailable states', () => {
     expect(home).toContain('accessibleLabel={gwAccessibleLabel}');
     expect(home).toContain('icon="iconify:mdi:fountain"');
-    expect(home).toContain('accent={windAccent}');
+    expect(home).toContain('accent={windPresentation?.accent');
     expect(home).toContain('icon={pressureStatus.icon}');
     expect(home).toContain('style="color: {pressureStatus.color}"');
     expect(home).toContain('iconName="iconify:mdi:weather-rainy"');
@@ -500,12 +498,13 @@ describe('Home signed card state colors', () => {
 
 
 
-  it('uses stronger smoothing only for the compact Baro sparkline', () => {
-    expect(home).toMatch(
-      /<Sparkline\s+data=\{baroSpark\}\s+color=\{colors\.label\}\s+lineWidth=\{2\}\s+smoothingAlpha=\{0\.12\}\s+heldUntil=\{wallClock\}/
-    );
-    expect(home).toMatch(/<Sparkline\s+data=\{outdoorSpark\}\s+color=\{outdoorIconColor\}\s+lineWidth=\{2\}\s+heldUntil=\{wallClock\}\s*\/>/);
-    expect(home).toMatch(/<Sparkline\s+data=\{shownBattSpark\.data\}\s+color=\{socColor\}\s+lineWidth=\{2\}\s+curveSmooth=\{0\.25\}\s+preserveSamples=\{true\}\s+heldUntil=\{shownBattSpark\.heldUntil\}\s+heldLineType="solid"\s*\/>/);
-    expect(home).toContain('includeStartState: true });');
+  it('uses stronger server-side smoothing for the compact Baro sparkline', () => {
+    const selection = prepareHomeHistory(null, null, Date.parse('2026-12-06T18:00:00Z'), null,
+      (key, _entry, _reading, _gaps, alpha) => ({ key, alpha })).data;
+    expect(selection.outdoorSpark).toEqual({ key: 'outdoor', alpha: 0.25 });
+    expect(selection.indoorSpark).toEqual({ key: 'indoor', alpha: 0.25 });
+    expect(selection.pressureSpark).toEqual({ key: 'pressure', alpha: 0.12 });
+    expect(home).toContain('<PreparedSparkline presentation={sparklines?.pressureSpark}');
+    expect(home).toContain('<PreparedSparkline presentation={batteryCard?.spark}');
   });
 });
