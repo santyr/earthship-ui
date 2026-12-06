@@ -179,7 +179,7 @@ def _root_confirmation_status(store,state,*,guard):
 
 class ForecastIntakePreparation:
     """One existing writer opportunity over pre-issue selections and originals."""
-    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False,numerical_scope=None,publication_guard=None,read_retained_receipt=None):
+    def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False,numerical_scope=None,publication_guard=None,read_retained_receipt=None,multiday_reserve=None):
         from .forecast_graph import ForecastOpportunity
         if not isinstance(publication_owner,ForecastOpportunity):raise ValueError('common forecast opportunity required')
         if type(require_captured) is not bool:raise ValueError('explicit retained capture requirement required')
@@ -191,6 +191,9 @@ class ForecastIntakePreparation:
         self._publication_guard=publication_guard
         self._numerical_failure=None
         self.multiday_candidates=multiday_candidates;self._multiday_attempted=False
+        if multiday_reserve is not None and not callable(multiday_reserve):
+            raise ValueError('explicit post-publication retention capacity owner required')
+        self._multiday_reserve=multiday_reserve
         self._read_retained_receipt=read_retained_receipt
         if (extended_store is None)!=(extended_reserve is None) or extended_reserve is not None and not callable(extended_reserve):
             raise ValueError('existing extended PV store and capacity owner required')
@@ -336,15 +339,28 @@ class ForecastIntakePreparation:
         reference=extension['inputs']['backbone']
         self._extension_binding=_UnchangedSources([reference['path']],lambda:read_record(reference))
 
-    def retain_multiday(self,state,*,store):
+    def retain_multiday(self,state,*,store,delivery_guard=None):
         if not self.multiday_candidates:raise ValueError('explicit multiday candidate selection required')
         if self._multiday_attempted:raise ValueError('one original multiday candidate attempt required')
         self._multiday_attempted=True
         if self._extended_store is None:raise ValueError('existing candidate capacity owner required')
         from pathlib import Path
         from .independent_multiday import retain_from_independent
+
+        guard=self.publication_owner.verify
+        reserve=self._extended_reserve
+        if delivery_guard is not None and self._multiday_reserve is not None:
+            # The original forecast is committed. Keep the worker's deadline
+            # and verify the original validity clock without requalifying intake.
+            def guard():
+                delivery_guard()
+                if not clock(self.clock().isoformat())<clock(state['forecast']['valid_until']):
+                    raise ValueError('original multiday candidate forecast expired')
+            def reserve(size):
+                guard()
+                self._multiday_reserve(size,guard=guard)
         return retain_from_independent(state=state,preparation=self.prepared,frozen=self._capture[0],shared_store=store,
-            owner_store=Path(self._extended_store).parent,clock=self.clock,reserve=self._extended_reserve,guard=self.publication_owner.verify,
+            owner_store=Path(self._extended_store).parent,clock=self.clock,reserve=reserve,guard=guard,
             read_retained_receipt=self._read_retained_receipt)
 
     def prepare(self,qualified):
@@ -1223,7 +1239,7 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
             # competes for the remainder of the same run.
             try:
                 with lease(item):
-                    marker=preparation.retain_multiday(pending_multiday,store=shared_state_store)
+                    marker=preparation.retain_multiday(pending_multiday,store=shared_state_store,delivery_guard=delivery_guard)
                 candidate=dict(status='retained',origin=pending_multiday['forecast']['origin'],
                     **{k:marker[k] for k in ('candidate_id','receipt_id','retention_id','available_at',
                                             'available_while_fresh','operationally_selected')})

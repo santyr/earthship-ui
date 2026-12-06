@@ -569,15 +569,18 @@ def test_optional_multiday_retention_follows_committed_state_without_selection(c
  def prepare(**kw):
   kw['guard']();assert read_current(target)['state_id']==kw['state']['state_id'];calls.append(kw)
   if failure:raise ValueError('synthetic candidate unavailable')
-  return {'fixture':True}
+  return {'fixture':True,'candidate':{'origin':at}}
  def retain(value,**kw):
-  assert value=={'fixture':True};kw['guard']();kw['reserve'](1024)
-  return dict(candidate_id='c'*64,retention_id='d'*64,available_at=at,available_while_fresh=True)
+  assert value=={'fixture':True,'candidate':{'origin':at}};kw['guard']();kw['reserve'](1024)
+  return dict(candidate_id='c'*64,receipt_id='e'*64,retention_id='d'*64,available_at=at,available_while_fresh=True)
  monkeypatch.setattr(multiday,'prepare_from_cycle',prepare);monkeypatch.setattr(multiday,'retain',retain)
  result=worker.run(**args,publish=True,shared_state_store=target,shared_state_revision='a'*40,shared_extended_pv=True,shared_multiday_candidates=True)
  assert result['production_retention_status']=='CONFIRMED' and result['shared_state']['status']=='published'
  assert result['shared_state']['multiday_candidate']['status']==('unavailable' if failure else 'retained')
  assert result['shared_state']['multiday_candidate']['operationally_selected'] is False
+ if not failure:
+  assert result['shared_state']['multiday_candidate']['receipt_id']=='e'*64
+  assert result['shared_state']['multiday_candidate']['origin']==at
  assert len(calls)==1 and read_current(target)['state_id']==result['shared_state']['state_id']
 
 

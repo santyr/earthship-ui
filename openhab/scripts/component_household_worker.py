@@ -282,6 +282,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock,require_captured=shared_common_prepare,baseline_advice=shared_baseline_advice,
          extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,guard=source_guard),multiday_candidates=shared_multiday_candidates,
          read_retained_receipt=retry_reader,
+         multiday_reserve=lambda size,*,guard:capacity(state,size+16384,guard=guard),
          numerical_scope=None if not shared_common_prepare else lambda:owner_exclusion.numerical(guard=source_guard),
          publication_guard=None if not shared_common_prepare else owner_exclusion.require_held)
      def capture_inputs(item):
