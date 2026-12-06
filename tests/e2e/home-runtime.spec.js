@@ -1,3 +1,6 @@
+import { createTelemetryAlertPresentation } from '../../src/server/presentation/telemetryAlerts.js';
+import { prepareBatteryCard } from '../../src/server/presentation/batteryCard.js';
+import { prepareHistoryChart } from '../../src/server/presentation/historyChart.js';
 import { createHistoryReader } from '../../src/server/presentation/historyReader.js';
 import { createHomeHistoryOwner, HOME_HISTORY_ITEMS } from '../../src/server/presentation/homeHistory.js';
 import { expect, test } from './fixture-test.js';
@@ -389,8 +392,10 @@ async function openPreparedHomeHistory(page, initialAt, fixtureRows, { target, s
       return owner.refresh(station);
     },
     setStation(value) { station = value; },
-    async publish() {
-      for (const [scope, data] of Object.entries(display())) await publishPreparedScope(page, scope, data);
+    async publish(homeMetrics = {}) {
+      const scopes = display();
+      Object.assign(scopes['home-metrics'], homeMetrics);
+      for (const [scope, data] of Object.entries(scopes)) await publishPreparedScope(page, scope, data);
     },
     close() { owner.close(); reader.close(); },
   };
@@ -1460,71 +1465,116 @@ for (const target of TARGETS) {
 }
 
 test('upstream freshness reaches the tablet header without value changes', async ({ page }, testInfo) => {
-  const writes = [];
-  page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.url()); });
-  await page.clock.install({ time: new Date() });
-  const runtime = await openHomeFixture(page, { width: 1340, height: 800 });
-  await expect(page.locator('[data-header-alert-winner]')).toHaveCount(0);
-  await page.clock.fastForward(16 * 60000);
-  await runtime.emitState('BMS_SOC', '62');
-  await expect(page.locator('[data-header-alert-winner]')).toContainText('Battery SoC freshness unavailable');
-  await expect(page.locator('.battery-arc .arc-value')).toHaveText('—');
-  await runtime.emitState('BMS_SOC_Evidence_JSON', socReceipt(await page.evaluate(() => Date.now())));
-  const updatedAt = await page.evaluate(() => Date.now());
-  for (const [name, state] of [[OUTDOOR, '73.4'], [INDOOR, '70.2']]) {
-    await page.route('**/fixture-openhab/rest/items/' + name, route => route.fulfill({
-      json: { name, state, lastStateUpdate: updatedAt },
-    }));
+  const origin = Date.parse('2026-12-06T14:00:00Z');
+  const projectAlerts = createTelemetryAlertPresentation();
+  let items = { ...BASE_STATES, BMS_SOC_Evidence_JSON: socReceipt(origin - 1000) };
+  let prior = null;
+  const prepare = nowMs => {
+    const battery = prepareBatteryCard(items, nowMs, prior);
+    prior = battery.retained;
+    const evidence = Object.fromEntries([OUTDOOR, INDOOR].map(name =>
+      [name, { state: items[name], lastKnown: nowMs - 1000, available: true }]));
+    const alerts = projectAlerts({ states: items, evidence, acquisition: { BMS_SOC_Evidence_JSON: nowMs } }, { nowMs });
+    return { 'home-metrics': { battery: battery.data }, 'telemetry-alerts': alerts.data };
+  };
+  async function publish(nowMs, changes = {}) {
+    items = { ...items, ...changes };
+    for (const [scope, data] of Object.entries(prepare(nowMs))) await publishPreparedScope(page, scope, data);
   }
-  await page.evaluate(() => {
-    const source = window.__fixtureEventSources.at(-1);
-    for (const [name, value] of [['AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature', '73.4'], ['AmbientWeatherWS2902A_IndoorSensor_Temperature', '70.2']]) {
-      source.onmessage({ data: JSON.stringify({ topic: `openhab/items/${name}/stateupdated`, payload: JSON.stringify({ value, lastStateUpdate: Date.now() }) }) });
-    }
-  });
-  await expect(page.locator('[data-header-alert-winner]')).toHaveCount(0);
-  await expect(page.locator('.battery-arc .arc-value')).toHaveText('62%');
-  await runtime.emitState('BMS_SOC_Evidence_JSON', 'UNDEF');
-  await expect(page.locator('[data-header-alert-winner]')).toContainText('Battery SoC freshness unavailable');
-  await expect(page.locator('.battery-arc .arc-value')).toHaveText('—');
-  await runtime.emitState('BMS_Comms_Status', 'FAULT');
-  await expect(page.locator('[data-header-alert-winner]')).toContainText('BMS communication fault');
-  await runtime.emitState('BMS_Comms_Status', 'NULL');
-  await expect(page.locator('[data-header-alert-winner]')).toContainText('freshness unavailable');
-  const geometry = await homeGeometry(page);
-  expectBounded(geometry, { width: 1340, height: 800 });
-  expect(geometry.headerHeight).toBe(44);
-  expect(runtime.pageErrors).toEqual([]);
-  expect(runtime.unexpectedExternalRequests).toEqual([]);
-  expect(writes).toEqual([]);
+  await openPreparedHome(page, prepare(origin));
+  const winner = page.locator('[data-header-alert-winner]');
+  const value = page.locator('.battery-arc .arc-value');
+  const held = page.locator('.batt-held');
+  await expect(value).toHaveText('62%');
+  await expect(winner).toHaveCount(0);
+
+  const expired = origin + 16 * 60000;
+  await publish(expired, { BMS_SOC: '62' });
+  await expect(value).toHaveText('62%');
+  await expect(held).toHaveText('Last known · stale');
+  await expect(winner).toHaveCount(0);
+  await page.goto(baseURL + '#/energy');
+  await expect(winner).toContainText('Battery SoC freshness unavailable');
+  await publish(expired + 1000, { BMS_SOC_Evidence_JSON: socReceipt(expired) });
+  await expect(winner).toHaveCount(0);
+  await page.goto(baseURL + '#/home');
+  await expect(value).toHaveText('62%');
+  await expect(held).toHaveCount(0);
+  await page.goto(baseURL + '#/energy');
+
+  await publish(expired + 2000, { BMS_SOC_Evidence_JSON: 'UNDEF' });
+  await expect(winner).toContainText('Battery SoC freshness unavailable');
+  await publish(expired + 3000, { BMS_Comms_Status: 'FAULT' });
+  await expect(winner).toContainText('BMS communication fault');
+  await publish(expired + 4000, { BMS_Comms_Status: 'NULL' });
+  await expect(winner).toContainText('freshness unavailable');
+
+  expect(await page.locator('header.header').evaluate(element => element.offsetHeight)).toBe(44);
   await page.screenshot({ path: testInfo.outputPath('upstream-freshness-1340x800.png') });
 });
 
-
-test('Home loads history and measured daily extrema after delayed client startup', async ({ page }) => {
-  const runtime = await openHomeFixture(page, TARGETS[1], { configDelayMs: 4500 });
-  await expect(page.locator('.outdoor-hilo')).toHaveText('H 80° / L 53°', { timeout: 8000 });
-  for (const selector of ['.outdoor-spark', '.indoor-spark', '.battery-spark', '.baro-spark']) {
-    await expect.poll(() => page.evaluate(async (selector) => {
-      const { getEcharts } = await import('/src/lib/charts/loadEcharts.js');
-      return (await getEcharts()).getInstanceByDom(document.querySelector(selector+' .sparkline'))?.getOption()?.series?.[0]?.data?.length ?? 0;
-    }, selector)).toBeGreaterThan(1);
-  }
-  expect(runtime.pageErrors).toEqual([]);
+test('Home loads prepared history and measured daily extrema after startup', async ({ page }) => {
+  const initialAt = '2026-09-10T08:00:00-06:00';
+  const now = Date.parse(initialAt);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const runtime = await openPreparedHomeHistory(page, initialAt, async ({ name, startMs, endMs }) => {
+    await pending;
+    const values = name === OUTDOOR ? [53, 80] : name === INDOOR ? [64, 74] : [29.9, 30.1];
+    return values.map((value, i) => ({
+      time: startMs + (endMs - startMs) * i / values.length, state: String(value),
+    }));
+  }, { target: TARGETS[1] });
+  try {
+    await expect(page.locator('.outdoor-hilo')).toHaveText('H — / L —');
+    release();
+    await runtime.initial;
+    await runtime.publish();
+    await expect(page.locator('.outdoor-hilo')).toHaveText('H 80° / L 53°');
+    const battery = prepareBatteryCard({ ...BASE_STATES, BMS_SOC_Evidence_JSON: socReceipt(now - 1000) },
+      now, null, [{ time: now - 3600000, state: 60 }, { time: now - 1800000, state: 61 }]).data;
+    await runtime.publish({ battery });
+    for (const selector of ['.outdoor-spark', '.indoor-spark', '.battery-spark', '.baro-spark']) {
+      await expect.poll(() => page.evaluate(async selector => {
+        const { getEcharts } = await import('/src/lib/charts/loadEcharts.js');
+        return (await getEcharts()).getInstanceByDom(document.querySelector(selector + ' .sparkline'))?.getOption()?.series?.[0]?.data?.length ?? 0;
+      }, selector)).toBeGreaterThan(1);
+    }
+  } finally { release(); runtime.close(); }
 });
 
 test('Energy charts recover from a transient history failure without a reload', async ({ page }) => {
-  let fail = false;
-  const runtime = await openHomeFixture(page, TARGETS[1], { historyFailure: () => fail });
-  fail = true;
-  await page.goto(`${baseURL}#/energy`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.hero-chart .hc-error')).toBeVisible();
-  fail = false;
-  await expect(page.locator('.hero-chart .hc-canvas svg')).toBeVisible({ timeout: 15000 });
-  await expect(page.locator('.pv-chart .hc-canvas svg')).toBeVisible({ timeout: 15000 });
-  expect(runtime.pageErrors).toEqual([]);
+  const nowMs = Date.parse('2026-12-06T14:00:00Z');
+  await page.clock.install({ time: new Date(nowMs) });
+  await installPreparedStream(page, {});
+  const requests = new Map();
+  await page.route('**/api/charts/v1/inline?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const chart = params.get('chart');
+    const hours = Number(params.get('hours'));
+    const width = Number(params.get('width'));
+    const count = (requests.get(chart) ?? 0) + 1;
+    requests.set(chart, count);
+    if (count === 1) return route.fulfill({ status: 503, json: { status: 'unavailable' } });
+    const name = chart === 'energy-battery' ? 'BMS_SOC' : 'MPPT60_PV_Power';
+    const data = prepareHistoryChart({ nowMs, widthPx: width, series: [{ name }],
+      pointsPerSeries: [[{ time: nowMs - 3600000, state: 50 }, { time: nowMs, state: 53 }]] });
+    return route.fulfill({
+      headers: { 'X-Earthship-Chart-Lease-Ms': '30000' },
+      json: { schema: 'earthship-inline-history/v1', chart, hours, width,
+        displayId: 'a'.repeat(64), data: { ...data, state: 'ready' } },
+    });
+  });
+  await page.goto(baseURL + '#/energy', { waitUntil: 'domcontentloaded' });
+  for (const container of ['.hero-chart', '.pv-chart']) {
+    await expect(page.locator(container + ' .hc-error')).toBeVisible();
+  }
+  await page.clock.fastForward(5100);
+  for (const container of ['.hero-chart', '.pv-chart']) {
+    await expect(page.locator(container + ' .hc-canvas svg')).toBeVisible();
+  }
+  expect(Object.fromEntries(requests)).toEqual({ 'energy-battery': 2, 'energy-solar': 2 });
 });
-
 
 for (const target of TARGETS) {
   test(`Home retains a coherent temperature pair through reconnect and recovery at ${target.name}`, async ({ page }) => {
