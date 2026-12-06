@@ -30,6 +30,13 @@ export async function installPreparedStream(page, initial) {
       close() { active.delete(this); }
     };
 
+    window.invalidateFixturePresentation = scope => {
+      for (const source of [...active]) {
+        if (source.scopes.includes(scope)) send(source, 'presentation', { scope });
+      }
+      return active.size;
+    };
+
     window.publishFixturePresentation = (scope, data) => {
       published.set(scope, { data, revision: (published.get(scope)?.revision ?? 1) + 1 });
       for (const source of active) {
