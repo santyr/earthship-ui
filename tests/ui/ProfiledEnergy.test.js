@@ -4,10 +4,22 @@ import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('svelte', async () => import('../../node_modules/svelte/src/index-client.js'));
 import ProfiledEnergy from '../../src/lib/ui/ProfiledEnergy.svelte';
 import { profiledObservation, profiledPerformance, PROFILE_NOW } from '../fixtures/household-profiled-energy.js';
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-function serve(view = profiledObservation(), report = profiledPerformance(), at = PROFILE_NOW) {
-  vi.spyOn(Date, 'now').mockReturnValue(at);
-  vi.stubGlobal('fetch', async url => new Response(JSON.stringify(url === '/api/household-profiled-energy-observation' ? view : report)));
+vi.mock('../../src/lib/presentation/state.js', async () => {
+  const { writable } = await import('svelte/store');
+  const scope = writable({ snapshot: null });
+  return { presentationScope: () => scope };
+});
+
+import { presentationScope } from '../../src/lib/presentation/state.js';
+import { prepareProfiledEnergy } from '../../src/server/presentation/profiledEnergy.js';
+
+const scope = presentationScope('profiled-energy');
+afterEach(() => { cleanup(); scope.set({ snapshot: null }); });
+
+function serve(forecast = profiledObservation(), report = profiledPerformance(), nowMs = PROFILE_NOW, extra = {}) {
+  const input = Object.fromEntries(Object.entries({ forecast, report, ...extra })
+    .map(([key, value]) => [key, JSON.stringify(value)]));
+  scope.set({ snapshot: prepareProfiledEnergy(input, { nowMs }) });
 }
 it('shows learned load alongside the original constant assumption and matched errors', async () => {
   serve(); const { container, getByLabelText } = render(ProfiledEnergy);
@@ -31,8 +43,7 @@ it('withholds a different algorithm cohort rather than mixing its errors', async
 });
 it('displays calibrated PV and learned-load storage without reusing original accuracy scores', async () => {
  const { calibratedEnergy } = await import('../fixtures/calibrated-energy.js');
- const v=calibratedEnergy();vi.spyOn(Date,'now').mockReturnValue(PROFILE_NOW);
- vi.stubGlobal('fetch', async url=>new Response(JSON.stringify(url==='/api/household-calibrated-energy-observation'?v:url==='/api/household-profiled-energy-observation'?profiledObservation():profiledPerformance())));
+ serve(undefined, undefined, PROFILE_NOW, { calibrated: calibratedEnergy() });
  const { container }=render(ProfiledEnergy);
  await waitFor(()=>expect(container.textContent).toContain('14.00 kWh'));
  expect(container.textContent).toContain('20.00 kWh');expect(container.textContent).toContain('6.40 kWh');expect(container.textContent).toContain('9.60 kWh');
@@ -44,8 +55,7 @@ it.each([true,false])('shows accuracy only for the same numerical model and poli
  const {calibratedEnergy,calibratedPerformance,CALIBRATED_NOW}=await import('../fixtures/calibrated-energy.js');
  const v=calibratedEnergy(),r=calibratedPerformance();v.schema='earthship-household-calibrated-energy-observation/v3';v.calibration_policy_sha256='b'.repeat(64);
  r.schema='earthship-household-calibrated-energy-performance/v2';r.calibration_policy_sha256=(matching?'b':'c').repeat(64);
- vi.spyOn(Date,'now').mockReturnValue(CALIBRATED_NOW);
- vi.stubGlobal('fetch',async url=>new Response(JSON.stringify(url==='/api/household-calibrated-energy-observation'?v:url==='/api/household-calibrated-energy-performance'?r:url==='/api/household-profiled-energy-observation'?profiledObservation():profiledPerformance())));
+ serve(undefined, undefined, CALIBRATED_NOW, { calibrated: v, calibratedReport: r });
  const {container}=render(ProfiledEnergy);await waitFor(()=>expect(container.textContent).toContain('14.00 kWh'));
  if(matching)expect(container.querySelector('table')).not.toBeNull();
  else expect(container.textContent).toContain('Calibrated scenario accuracy is collecting');
@@ -54,8 +64,7 @@ it.each([true,false])('shows accuracy only for the same numerical model and poli
 it.each([true,false])('shows the component model and matches its procedure (matching=%s)',async matching=>{
  const {componentEnergy,componentPerformance,CALIBRATED_NOW}=await import('../fixtures/calibrated-energy.js');
  const v=componentEnergy(),r=componentPerformance();if(!matching)r.procedure_sha256='c'.repeat(64);
- vi.spyOn(Date,'now').mockReturnValue(CALIBRATED_NOW);
- vi.stubGlobal('fetch',async url=>new Response(JSON.stringify(url==='/api/household-calibrated-energy-observation'?v:url==='/api/household-calibrated-energy-performance'?r:url==='/api/household-profiled-energy-observation'?profiledObservation():profiledPerformance())));
+ serve(undefined, undefined, CALIBRATED_NOW, { calibrated: v, calibratedReport: r });
  const {container}=render(ProfiledEnergy);await waitFor(()=>expect(container.textContent).toContain('14.00 kWh'));
  expect(container.textContent).toContain('native solar components');expect(container.textContent).toContain('13 raw fallback source intervals');
  expect(container.textContent).toContain('Conditional nominal storage');

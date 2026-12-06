@@ -32,12 +32,22 @@ vi.mock('../../src/lib/charts/loadEcharts.js', () => ({
   getEcharts: async () => ({ init: mocks.init }),
 }));
 
+vi.mock('../../src/lib/presentation/state.js', async () => {
+  const { writable } = await import('svelte/store');
+  const scope = writable({ snapshot: null });
+  return { presentationScope: () => scope };
+});
+
 import DailyForecast from '../../src/lib/ui/DailyForecast.svelte';
 import HourlyStrip from '../../src/lib/ui/HourlyStrip.svelte';
 import WeatherDetailModal from '../../src/lib/ui/WeatherDetailModal.svelte';
 import { iconCollectionsReady } from '../../src/lib/ui/OhIcon.svelte';
 import { CONDITION_COLORS } from '../../src/lib/ui/wmo.js';
-import { items } from '../../src/lib/openhab/store.js';
+import { presentationScope } from '../../src/lib/presentation/state.js';
+import { parseForecast10Day } from '../../src/lib/weather/forecastDetail.js';
+import { prepareDailyForecastDays } from '../../src/server/presentation/dailyForecast.js';
+import { prepareHourlyForecast } from '../../src/server/presentation/hourlyForecast.js';
+import { prepareWeatherDetail } from '../../src/server/presentation/weatherDetail.js';
 import {
   closeWeatherDetail,
   openWeatherDetail,
@@ -75,27 +85,28 @@ afterEach(cleanup);
 
 describe('condition icon colors', () => {
   it('HourlyStrip renders a neutral moon phase for clear nighttime forecasts', () => {
-    const { container } = render(HourlyStrip, { hours: [{ h: '11p', t: 50, p: 0, r: 0, w: 0,
-      at: '2026-09-20T23:00:00-06:00', isDay: false }] });
+    const presentation = prepareHourlyForecast([{ h: '11p', t: 50, p: 0, r: 0, w: 0,
+      at: '2026-09-20T23:00:00-06:00', isDay: false }]);
+    const { container } = render(HourlyStrip, { presentation });
     const svg = container.querySelector('svg');
     expect(svg?.style.color).toBe(hexToRgb(CONDITION_COLORS.clearNight));
     expect(svg?.querySelector('path')).not.toBeNull();
   });
   it('DailyForecast colors day icons by condition', () => {
-    const { container } = render(DailyForecast, { days: [day], variant: 'home' });
+    const { container } = render(DailyForecast, { days: prepareDailyForecastDays([day]), variant: 'home' });
     const svg = container.querySelector('.day-icon svg');
     expect(svg?.style.color).toBe(POURING_RGB);
   });
 
   it('DailyForecast falls back to currentColor for an unmapped code', () => {
-    const { container } = render(DailyForecast, { days: [unmappedDay], variant: 'home' });
+    const { container } = render(DailyForecast, { days: prepareDailyForecastDays([unmappedDay]), variant: 'home' });
     const svg = container.querySelector('.day-icon svg');
     expect(svg?.style.color).toBe('currentcolor');
   });
 
   it('HourlyStrip colors hour icons by condition', () => {
     const { container } = render(HourlyStrip, {
-      hours: [{ h: '2p', t: 70, p: 10, r: 100, w: 61 }],
+      presentation: prepareHourlyForecast([{ h: '2p', t: 70, p: 10, r: 100, w: 61 }]),
     });
     const svg = container.querySelector('.hs-icon-col svg');
     expect(svg?.style.color).toBe(POURING_RGB);
@@ -103,10 +114,23 @@ describe('condition icon colors', () => {
 
   it('HourlyStrip falls back to currentColor for an unmapped code', () => {
     const { container } = render(HourlyStrip, {
-      hours: [{ h: '2p', t: 70, p: 10, r: 100, w: 44 }],
+      presentation: prepareHourlyForecast([{ h: '2p', t: 70, p: 10, r: 100, w: 44 }]),
     });
     const svg = container.querySelector('.hs-icon-col svg');
     expect(svg?.style.color).toBe('currentcolor');
+  });
+
+  it('renders near-clear daytime cloud cover and the prepared wind icon together', () => {
+    const presentation = prepareHourlyForecast([{ h: '2p', t: 64, p: 0, a: 0.004, r: 300, c: 1,
+      w: 44, isDay: true, windMph: 20 }]);
+    const current = presentation.icons[0];
+    expect(current.condition.icon).toBe('mdi:weather-sunny');
+    expect(current.condition.wind.icon).toBe('mdi:weather-windy');
+    expect(current.rainLabel).toBeNull();
+    const { container } = render(HourlyStrip, { presentation });
+    expect(container.querySelector('.hs-icon-col').title).toBe('Mostly clear · 1% cloud cover · Windy forecast');
+    expect(container.querySelector('.hs-icon-col svg')).not.toBeNull();
+    expect(container.querySelector('.hs-icon-col [data-forecast-wind="windy"] svg')).not.toBeNull();
   });
 
   describe('WeatherDetailModal', () => {
@@ -148,8 +172,13 @@ describe('condition icon colors', () => {
       return opener;
     }
 
-    async function openTomorrow() {
-      openWeatherDetail({ date: SELECTED_DATE, label: 'Tomorrow' });
+    async function openTomorrow(weatherCode) {
+      const nowMs = Date.now();
+      const forecast = parseForecast10Day(payload({ weatherCode }), { nowMs });
+      const selection = { date: SELECTED_DATE, label: 'Tomorrow', detailScope: 'forecast-detail-0' };
+      const snapshot = prepareWeatherDetail({ forecast, ...selection, nowMs });
+      presentationScope(selection.detailScope).set({ snapshot });
+      openWeatherDetail(selection);
       return screen.findByRole('dialog', { name: /Tomorrow forecast/i });
     }
 
@@ -168,17 +197,16 @@ describe('condition icon colors', () => {
     afterEach(() => {
       closeWeatherDetail();
       currentRoute.set('home');
-      items.set({});
+      presentationScope('forecast-detail-0').set({ snapshot: null });
       document.body.innerHTML = '';
       document.body.style.overflow = '';
       vi.useRealTimers();
     });
 
     it('colors the selected-day summary icon and an hourly icon by condition', async () => {
-      items.set({ Forecast_10Day_JSON: payload({ weatherCode: 61 }) });
       addOpener();
       const { container } = render(WeatherDetailModal);
-      await openTomorrow();
+      await openTomorrow(61);
 
       const summarySvg = container.querySelector('.weather-detail-summary svg');
       expect(summarySvg?.style.color).toBe(POURING_RGB);
@@ -188,10 +216,9 @@ describe('condition icon colors', () => {
     });
 
     it('falls back to currentColor for an unmapped weather code', async () => {
-      items.set({ Forecast_10Day_JSON: payload({ weatherCode: 44 }) });
       addOpener();
       const { container } = render(WeatherDetailModal);
-      await openTomorrow();
+      await openTomorrow(44);
 
       const summarySvg = container.querySelector('.weather-detail-summary svg');
       expect(summarySvg?.style.color).toBe('currentcolor');
