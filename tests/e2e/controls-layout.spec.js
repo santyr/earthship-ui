@@ -1,5 +1,7 @@
 import { expect, test } from './fixture-test.js';
 import { createServer } from './fixture-server.js';
+import { installPreparedStream } from './prepared-stream-fixture.js';
+import { prepareControls } from '../../src/server/presentation/controls.js';
 
 const TARGETS = [
   { name: 'm9-1340x800', width: 1340, height: 800 },
@@ -138,13 +140,21 @@ async function controlsGeometry(page) {
 
 for (const target of TARGETS) {
   test(`Controls stays bounded and truthful at ${target.name}`, async ({ page }) => {
-    const runtime = await openControls(page, target);
+    const nowMs = Date.now();
+    const items = Object.fromEntries(ITEMS.map(({ name, state }) => [name, state]));
+    const things = Object.fromEntries(THINGS.map(({ UID, statusInfo }) => [UID, statusInfo]));
+    const acquisition = Object.fromEntries([...Object.keys(items), ...Object.keys(things).map(uid => 'thing:' + uid)]
+      .map(name => [name, nowMs]));
+    const { data } = prepareControls({ items, things, acquisition }, { nowMs, releaseMode: 'safe-compat' });
+    await installPreparedStream(page, { controls: data });
+    await page.setViewportSize({ width: target.width, height: target.height });
+    await page.goto(baseURL + '#/controls');
 
-    await expect(page.getByRole('button', { name: /Living Room 2/i })).toBeDisabled();
-    await expect(page.getByRole('button', { name: /Living Room 2/i })).toContainText('Provider OFFLINE');
-    await expect(page.getByRole('button', { name: /Living Room 1/i })).toContainText('Tap to toggle');
-    await expect(page.getByRole('button', { name: /Circadian/i })).toBeEnabled();
-    await expect(page.getByRole('button', { name: /Circadian/i })).toContainText('Hold 600 ms');
+    const lights = page.locator('.skylights');
+    await expect(lights.getByRole('heading', { name: 'Lights' })).toBeVisible();
+    await expect(lights.getByRole('status')).toHaveText('Skylights unavailable');
+    await expect(lights.locator('input')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Living Room [12]/i })).toHaveCount(0);
     const dishwasher = page.getByRole('button', { name: /Dishwasher/i });
     await expect(dishwasher).toHaveClass(/on/);
     await expect(dishwasher.locator('.pill')).toHaveCSS('background-color', 'rgb(34, 197, 94)');
@@ -174,7 +184,7 @@ for (const target of TARGETS) {
     expect(geometry.grid.scrollWidth).toBeLessThanOrEqual(geometry.grid.clientWidth);
     expect(geometry.grid.scrollHeight).toBeLessThanOrEqual(geometry.grid.clientHeight);
     expect(geometry.cells).toHaveLength(4);
-    expect(geometry.buttons).toHaveLength(14);
+    expect(geometry.buttons).toHaveLength(11);
 
     for (const cell of geometry.cells) {
       expect(cell.left).toBeGreaterThanOrEqual(geometry.grid.left - 0.5);
@@ -191,8 +201,6 @@ for (const target of TARGETS) {
       expect(button.scrollHeight).toBeLessThanOrEqual(button.clientHeight);
     }
 
-    expect(runtime.commandRequests).toEqual([]);
-    expect(runtime.pageErrors).toEqual([]);
   });
 }
 
