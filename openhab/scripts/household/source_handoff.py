@@ -19,6 +19,7 @@ FORECAST_INTAKE_SCHEMA='earthship-frozen-forecast-intake/v1'
 FORECAST_INTAKE_SCHEMA_V2='earthship-frozen-forecast-intake/v2'
 FORECAST_INTAKE_SCHEMA_V3='earthship-frozen-forecast-intake/v3'
 FORECAST_INTAKE_MAX_BYTES=16*1024**2
+SOURCE_HANDOFF_MAX_ENTRIES=16384
 _GEOMETRY_READS=ContextVar('household_original_geometry_reads',default=None)
 
 
@@ -306,7 +307,7 @@ def _inventory(root,originals,guard):
         for path in directory.iterdir():
             if path==originals:continue
             if len(result)%64==0:guard()
-            if len(result)>=9999:raise ValueError('source handoff entry budget exhausted')
+            if len(result)>=SOURCE_HANDOFF_MAX_ENTRIES-1:raise ValueError('source handoff entry budget exhausted')
             info=path.lstat()
             if (not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)!=0o600
                     or info.st_nlink!=1 or not 0<=info.st_size<=MAX_STORED_BYTES):
@@ -365,7 +366,7 @@ def retain(document,*,store,guard,maximum_store_bytes=MAX_STORE_BYTES,encoding='
         if existing is not None:
             if _decoded(existing,encoding)!=raw:raise ValueError('immutable source handoff differs')
             encoded=existing  # Preserve an existing lossless encoding byte-for-byte.
-        if entries+int(existing is None)+1>10000:raise ValueError('source handoff entry budget exhausted')
+        if entries+int(existing is None)+1>SOURCE_HANDOFF_MAX_ENTRIES:raise ValueError('source handoff entry budget exhausted')
         pointer=canonical(dict(schema='earthship-source-handoff-pointer/v1',handoff_id=v['handoff_id']))
         if encoding=='gzip':pointer=canonical(dict(schema='earthship-source-handoff-pointer/v2',handoff_id=v['handoff_id'],encoding='gzip'))
         if used+(len(encoded) if existing is None else 0)+2*len(pointer)+4096>maximum_store_bytes:
