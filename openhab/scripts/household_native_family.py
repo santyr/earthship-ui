@@ -112,13 +112,14 @@ def _shared_job_pool(stage):
     return True
 
 
-def _shared_command(raw, scripts, seconds):
+def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512):
     rows=raw.decode().splitlines()
     commands=[i for i,line in enumerate(rows) if line.startswith('ExecStart=') and line!='ExecStart=']
     if len(commands)!=1:raise ValueError('one shared worker command required')
     i=commands[0]
     rows[i]='ExecStart=/usr/bin/python3 '+str(scripts/'household_job_run.py')+(
-        ' --production --minimum-mib 256 --preferred-mib 512 --tasks 24 --seconds '+str(seconds)+' -- ')+rows[i][10:]
+        f' --production --minimum-mib {minimum_mib} --preferred-mib {preferred_mib}'
+        f' --tasks 24 --seconds {seconds} -- ')+rows[i][10:]
     return ('\n'.join(rows)+'\n').encode()
 
 
@@ -277,7 +278,14 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
     if deployment_sha256 is not None and _shared_job_pool(stage):
         for name,seconds in (('forecast.conf',90),('score.conf',120 if _extended_score_window(stage) else 60),
                 ('thermal-native-geometry-prepare.service',90)):
-            files[name]=_shared_command(files[name],scripts,seconds)
+            memory = {}
+            if name == 'forecast.conf' and common_capture is not None:
+                # Reproduce historical family bytes when verifying a rollback.
+                import household_cycle_deploy as deploy
+                policy = scripts/'household/source_handoff.py'
+                if policy.exists() and b'\nCAPTURE_MEMORY_MIB = (640, 768)\n' in b'\n'+deploy._bytes(policy):
+                    memory = {'minimum_mib': 640, 'preferred_mib': 768}
+            files[name]=_shared_command(files[name],scripts,seconds,**memory)
     return files
 
 

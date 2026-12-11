@@ -373,3 +373,21 @@ def test_capture_wait_rejects_outside_owned_warm_window(second):
     with pytest.raises(ValueError,match='bounded common capture warm window'):
         wait_for_capture_window(guard=lambda:None,clock=lambda:datetime(2026,11,3,17,4,second,tzinfo=timezone.utc),
             sleep=lambda _:pytest.fail('wait outside window'))
+
+
+@pytest.mark.parametrize('upgraded', [True, False])
+def test_collector_memory_is_stage_specific(tmp_path, monkeypatch, upgraded):
+    import household_native_family as family
+    monkeypatch.setattr(family, '_shared_job_pool', lambda stage: True)
+    original_fixture = shared_fixture
+    def staged(*args):
+        result = original_fixture(*args)
+        if upgraded:
+            write(result[1]['stage']/'sources/openhab/scripts/household/source_handoff.py',
+                  b'CAPTURE_MEMORY_MIB = (640, 768)\n', 0o644)
+        return result
+    monkeypatch.setitem(configured_family.__globals__, 'shared_fixture', staged)
+    _, _, _, out, _, _ = configured_family(tmp_path, monkeypatch)
+    for name in ('forecast.conf', 'score.conf', 'thermal-native-geometry-prepare.service'):
+        limits = '640 --preferred-mib 768' if upgraded and name == 'forecast.conf' else '256 --preferred-mib 512'
+        assert '--minimum-mib ' + limits in (out / name).read_text()
