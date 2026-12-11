@@ -318,6 +318,113 @@ def _inventory(root,originals,guard):
     guard();return result,used
 
 
+# The live quota covers the interchange directory. Historical custody uses a
+# sibling on the same filesystem, indexed directly by immutable content ID.
+HOT_ORIGINALS = 512
+ROLLOVER_BATCH = 4
+CAPTURE_MEMORY_MIB = (640, 768)
+
+
+def _archive_paths(root, identifier):
+    archive = root.with_name(root.name + '.archive')
+    return archive, archive / identifier[:3]
+
+
+def _verified_original(path, identifier, encoding):
+    original = _private_file(path, MAX_STORED_BYTES)
+    raw = _decoded(original[0], encoding)
+    document = validate(loads(raw))
+    if document['handoff_id'] != identifier or canonical(document) != raw:
+        raise ValueError('original handoff identity differs')
+    return document, original
+
+
+def historical_original(store, identifier, encoding='gzip'):
+    """Read an exact retained document across a concurrent hot-to-cold move."""
+    if not isinstance(identifier, str) or not DIGEST.fullmatch(identifier) or encoding not in ('plain', 'gzip'):
+        raise ValueError('identified source original required')
+    root = _store(store)
+    _directory(root)
+    _directory(root / 'originals')
+    name = identifier + ('.json.gz' if encoding == 'gzip' else '.json')
+    try:
+        return _verified_original(root / 'originals' / name, identifier, encoding)[0]
+    except FileNotFoundError:
+        archive, shard = _archive_paths(root, identifier)
+        _directory(archive)
+        _directory(shard)
+        return _verified_original(shard / name, identifier, encoding)[0]
+
+
+def _sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _archive_move(path, target):
+    # Linux RENAME_NOREPLACE avoids both overwrite and a crash window with
+    # two links (which would violate private-file admission on restart).
+    import ctypes
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    if rename(-100, os.fsencode(path), -100, os.fsencode(target), 1):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(target))
+    _sync_directory(target.parent)
+    _sync_directory(path.parent)
+
+
+def _rollover(root, inventory, used, protected, guard):
+    """Drain faster than intake. Never move the pointer target or pending retry."""
+    if len(inventory) <= HOT_ORIGINALS:
+        return used
+    candidates = []
+    for name, meta in inventory.items():
+        if not name.startswith('originals/'):
+            continue
+        filename = name[len('originals/'):]
+        identifier = filename[:64]
+        if DIGEST.fullmatch(identifier) and filename[64:] in ('.json.gz', '.json'):
+            candidates.append((meta[5], name))
+    remaining = min(ROLLOVER_BATCH, len(candidates) - HOT_ORIGINALS)
+    for _, name in sorted(candidates)[:2 * ROLLOVER_BATCH]:
+        if remaining <= 0:
+            break
+        path = root / name
+        if path in protected:
+            continue
+        guard()
+        identifier = path.name[:64]
+        encoding = 'gzip' if name.endswith('.gz') else 'plain'
+        try:
+            _, original = _verified_original(path, identifier, encoding)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            # An unreadable historical packet stays charged and in place. It
+            # must never take the live feed down or be certified for replay.
+            import logging
+            logging.getLogger(__name__).warning('Unverified source original retained in place: %s', identifier)
+            continue
+        meta = inventory[name]
+        if original[1] != meta[:3] + meta[4:] or path.stat().st_nlink != 1:
+            raise ValueError('source inventory changed before archive move')
+        archive, shard = _archive_paths(root, identifier)
+        for directory in (archive, shard):
+            if not directory.exists():
+                directory.mkdir(mode=0o700)
+                _sync_directory(directory.parent)
+            _directory(directory)
+        target = shard / path.name
+        _archive_move(path, target)
+        stored, signature = _private_file(target, MAX_STORED_BYTES)
+        if stored != original[0] or signature[:-1] != original[1][:-1]:
+            raise ValueError('source archive readback differs')
+        used -= inventory.pop(name)[4]
+        remaining -= 1
+    return used
+
+
 def retain_collection(collection,*,producer,code_revision,runtime_manifest,store,guard,clock_now,storage=None):
     policy=storage_policy(storage)
     if collection.get('status')!='collected':raise ValueError('original source collection unavailable')
@@ -359,8 +466,11 @@ def retain(document,*,store,guard,maximum_store_bytes=MAX_STORE_BYTES,encoding='
             if (clock(old['document']['sources']['power_receipt']['snapshot']['as_of'])>=clock(v['sources']['power_receipt']['snapshot']['as_of'])
                     or clock(old['document']['published_at'])>clock(v['published_at'])):
                 raise ValueError('older source handoff refused')
-        inventory,used=_inventory(root,originals,guard);entries=len(inventory)+1
+        inventory,used=_inventory(root,originals,guard)
         target=originals/(v['handoff_id']+('.json' if encoding=='plain' else '.json.gz'))
+        protected = {target} if old is None else {target, old['path']}
+        used = _rollover(root, inventory, used, protected, guard)
+        entries = len(inventory) + 1
         try:existing=_private_file(target,MAX_STORED_BYTES)[0]
         except FileNotFoundError:existing=None
         if existing is not None:
@@ -401,9 +511,8 @@ def read(store):
             or encoding=='gzip' and p.get('encoding')!='gzip'
             or not isinstance(p['handoff_id'],str) or not DIGEST.fullmatch(p['handoff_id'])):
         raise ValueError('identified source handoff pointer required')
-    path=root/'originals'/(p['handoff_id']+('.json' if encoding=='plain' else '.json.gz'));original=_private_file(path,MAX_STORED_BYTES)
-    raw=_decoded(original[0],encoding);v=validate(loads(raw))
-    if v['handoff_id']!=p['handoff_id'] or canonical(v)!=raw:raise ValueError('original handoff identity differs')
+    path=root/'originals'/(p['handoff_id']+('.json' if encoding=='plain' else '.json.gz'))
+    v,original=_verified_original(path,p['handoff_id'],encoding)
     result=dict(document=v,pointer_path=root/'current.json',pointer_original=pointer,path=path,original=original)
     unchanged(result);return result
 

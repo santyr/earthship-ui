@@ -580,3 +580,60 @@ def test_score_offer_refusal_keeps_original_physical_publication(tmp_path,monkey
     assert result['outcome_checkpoint']=={'status':'deferred','count':0}
     assert result['status']=='source_state_published' and result['state_id']==state['state_id']
     assert state['history']['event_count']==3 and state['history']['outcome_count']==0
+
+
+@pytest.mark.parametrize('encoding', ['gzip', 'plain'])
+def test_lossless_handoff_rollover_and_retry(tmp_path, monkeypatch, encoding):
+    import household.source_handoff as h
+    import gzip
+    store = tmp_path / 'store'
+    first = packet(tmp_path)
+    second = later_packet(first)
+    options = dict(store=store, guard=lambda:None, encoding=encoding)
+    retain(first, **options)
+    live = read(store)
+    monkeypatch.setattr(h, 'HOT_ORIGINALS', 1)
+    monkeypatch.setattr(h, 'ROLLOVER_BATCH', 2)
+    originals = {}
+    for i in range(3):
+        prior = seal(first['sources'], producer=dict(first['producer'], stage=f'/past/{i}'),
+                     code_revision=REV, published_at=first['published_at'])
+        path = live['path'].with_name(prior['handoff_id'] + ('.json.gz' if encoding == 'gzip' else '.json'))
+        data = canonical(prior)
+        if encoding == 'gzip':
+            data = gzip.compress(data, mtime=123)
+        path.touch(mode=0o600)
+        path.write_bytes(data)
+        originals[path] = (prior, data, path.stat().st_ino)
+    move = h._archive_move
+    def interrupted(path, target):
+        move(path, target)
+        raise OSError('simulated interruption')
+    monkeypatch.setattr(h, '_archive_move', interrupted)
+    with pytest.raises(OSError, match='interruption'):
+        retain(second, **options)
+    unchanged(live)
+    assert sum(p.exists() for p in originals) == 2
+    monkeypatch.setattr(h, '_archive_move', move)
+    retain(second, **options)
+    assert read(store)['document'] == second
+    assert live['path'].exists()
+    for path, (document, data, inode) in originals.items():
+        assert not path.exists()
+        target = tmp_path / 'store.archive' / path.name[:3] / path.name
+        assert target.read_bytes() == data and target.stat().st_ino == inode
+        assert h.historical_original(store, document['handoff_id'], encoding) == document
+        target.write_bytes(b'corrupt')
+        with pytest.raises(ValueError):
+            h.historical_original(store, document['handoff_id'], encoding)
+    assert h.historical_original(store, first['handoff_id'], encoding) == first
+
+
+def test_source_archive_never_replaces_existing_file(tmp_path):
+    import household.source_handoff as h
+    a, b = tmp_path / 'a', tmp_path / 'b'
+    a.write_bytes(b'old')
+    b.write_bytes(b'other')
+    with pytest.raises(FileExistsError):
+        h._archive_move(a, b)
+    assert a.read_bytes() == b'old' and b.read_bytes() == b'other'
