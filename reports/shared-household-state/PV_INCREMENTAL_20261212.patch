@@ -1,0 +1,408 @@
+--- a/openhab/scripts/daily_pv_root_cache.py
++++ b/openhab/scripts/daily_pv_root_cache.py
+@@ -96,14 +96,17 @@
+                 raise ValueError('root cache page budget differs')
+             self.db.execute('PRAGMA cache_size=-1024')
+             tables = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+-            if tables and tables != {'metadata', 'roots'}:
++            if tables and tables not in ({'metadata', 'roots'}, {'metadata', 'roots', 'discovery'}):
+                 raise ValueError('unrecognized root cache database')
+             self.db.execute('CREATE TABLE IF NOT EXISTS metadata (schema TEXT NOT NULL, epoch TEXT NOT NULL)')
+             self.db.execute('CREATE TABLE IF NOT EXISTS roots (state_id TEXT PRIMARY KEY, payload BLOB NOT NULL, digest TEXT NOT NULL)')
++            self.db.execute('CREATE TABLE IF NOT EXISTS discovery (id INTEGER PRIMARY KEY, data BLOB NOT NULL)')
++            self.epoch = epoch
+             metadata = self.db.execute('SELECT schema,epoch FROM metadata').fetchall()
+             if metadata and (len(metadata) != 1 or metadata[0][0] != 'daily-pv-root-cache/v1'):
+                 raise ValueError('root cache schema differs')
+             if not metadata or metadata[0][1] != epoch:
++                self.db.execute('DELETE FROM discovery')
+                 self.db.execute('DELETE FROM roots')
+                 self.db.execute('DELETE FROM metadata')
+                 self.db.execute('INSERT INTO metadata VALUES (?,?)', ('daily-pv-root-cache/v1', epoch))
+@@ -115,8 +118,7 @@
+             self.db.close()
+             raise
+
+-    def get(self, state_id, *, full):
+-        from household.state_fields import DIGEST
++    def check_binding(self):
+         from household.state_storage import require_private_directory
+         if any(require_private_directory(path) != signature for path, signature in self.directories.items()):
+             raise ValueError('root cache directory binding changed')
+@@ -125,6 +127,10 @@
+                 or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600
+                 or info.st_nlink != 1 or info.st_size > MAX_DB_BYTES):
+             raise ValueError('root cache database binding changed')
++
++    def get(self, state_id, *, full):
++        from household.state_fields import DIGEST
++        self.check_binding()
+         if not isinstance(state_id, str) or not DIGEST.fullmatch(state_id):
+             raise ValueError('identified original root required')
+         row = self.db.execute('SELECT payload,digest FROM roots WHERE state_id=?', (state_id,)).fetchone()
+@@ -192,3 +198,111 @@
+                 self.db.rollback()
+         finally:
+             self.db.close()
++
++
++class ConfirmationDiscovery:
++    """Reuse the winning prefix only while every covered original is unchanged.
++
++    Each record binds marker kind, filename and referenced root. Use exact
++    membership, never directory order or wall-clock mtimes to infer newness.
++    Future confirmations stay outside the prefix until their first eligible
++    hour. Missing members refuse selection. A changed signature or backwards
++    replay requires a full comparison. The original winner is always decoded.
++    """
++    CHUNK = 65 * 8192
++
++    def __init__(self, cache, start, pending, guard):
++        from household.state_fields import clock
++        from household.state_storage import MAX_ARCHIVE_OBJECTS
++        self.cache = cache
++        self.start = start
++        self.records = bytearray()
++        self.signatures = sha256()
++        self.winner = None
++        self.guard = guard
++        cache.check_binding()
++        rows = cache.db.execute('SELECT id,data FROM discovery ORDER BY id')
++        head = next(rows, None)
++        if head is None:
++            return
++        if head[0] != 0 or len(head[1]) > 1024:
++            raise ValueError('discovery integrity differs')
++        header = json.loads(head[1])
++        records = bytearray()
++        for number, (index, data) in enumerate(rows, 1):
++            guard()
++            if (index != number or not 0 < len(data) <= self.CHUNK or len(data) % 65
++                    or len(records) + len(data) > 65 * MAX_ARCHIVE_OBJECTS):
++                raise ValueError('bounded discovery integrity required')
++            records.extend(data)
++        digest = header.pop('digest')
++        if digest != self.digest(header, records):
++            raise ValueError('discovery integrity differs')
++        signatures = sha256()
++        for offset in range(0, len(records), 65):
++            if offset % (65 * 16) == 0:
++                guard()
++            kind = records[offset]
++            name = records[offset+1:offset+33].hex() + '.json'
++            state_id = records[offset+33:offset+65].hex()
++            if name not in pending[kind]:
++                raise ValueError('previously confirmed PV marker missing')
++            self.sign(signatures, kind, name, state_id)
++        guard()
++        if signatures.hexdigest() != header['signatures'] or start < clock(header['through']):
++            return
++        self.records = records
++        self.signatures = signatures
++        self.winner = header['winner']
++        for offset in range(0, len(records), 65):
++            kind = records[offset]
++            name = records[offset+1:offset+33].hex() + '.json'
++            if [kind, name] != self.winner:
++                pending[kind].remove(name)
++
++    def digest(self, header, records):
++        digest = sha256(self.cache.epoch.encode())
++        digest.update(json.dumps(header, sort_keys=True).encode())
++        digest.update(records)
++        return digest.hexdigest()
++
++    def sign(self, digest, kind, name, state_id):
++        bucket = ('weather-emissions', 'state-emissions')[kind]
++        marker = _signature(self.cache.store/bucket/name)
++        root = _signature(self.cache.store/'objects'/(state_id+'.json'))
++        digest.update(repr((marker, root)).encode())
++        return marker, root
++
++    def include(self, kind, name, state_id, original, full):
++        if [kind, name] == self.winner:
++            return
++        marker, root = self.sign(self.signatures, kind, name, state_id)
++        header = self.cache.get(state_id, full=full)
++        if (tuple(marker[:3] + marker[5:]) != original[1] or header is None
++                or root != header['signature']):
++            raise ValueError('original changed during PV discovery')
++        self.records.extend(bytes([kind]) + bytes.fromhex(name[:-5]) + bytes.fromhex(state_id))
++
++    def trim(self):
++        # Reserve space in the same 64 MiB database for the exact inventory
++        # (at most 21.4 MiB). Only expendable derived headers may roll off.
++        if self.cache.rows >= 24576:
++            self.cache.db.execute('DELETE FROM roots WHERE rowid IN '
++                                  '(SELECT rowid FROM roots ORDER BY rowid LIMIT ?)',
++                                  (self.cache.rows - 8192,))
++            self.cache.rows = 8192
++
++    def commit(self, best):
++        if best is None:
++            return
++        self.cache.check_binding()
++        header = dict(through=self.start.isoformat(), signatures=self.signatures.hexdigest(),
++                      winner=[int(best[4]), best[3].name])
++        header['digest'] = self.digest(header, self.records)
++        db = self.cache.db
++        db.execute('DELETE FROM discovery')
++        db.execute('INSERT INTO discovery VALUES (0,?)', (json.dumps(header).encode(),))
++        for index, offset in enumerate(range(0, len(self.records), self.CHUNK), 1):
++            self.guard()
++            db.execute('INSERT INTO discovery VALUES (?,?)',
++                       (index, self.records[offset:offset+self.CHUNK]))
+--- a/openhab/scripts/daily_pv_shared_score.py
++++ b/openhab/scripts/daily_pv_shared_score.py
+@@ -21,72 +21,90 @@
+ SCHEMA='earthship-pv-prospective-hour-score/v5'
+
+
+-# Combined weather and generic confirmation markers in one selection pass.
+-MAX_CONFIRMATION_FILES = 49152
++from household.state_storage import MAX_ARCHIVE_OBJECTS, MAX_DIRECTORY_OBJECTS
++MAX_CONFIRMATION_FILES = MAX_ARCHIVE_OBJECTS
+
+
+ def choose_inputs(store, start, *, guard, cache=None):
+-    """One latest actual root, never an older favorable or available fallback."""
+-    root=Path(store); directory=root/'weather-emissions'; _directory(root); _directory(root/'objects')
+-    best=None;count=0
+-    if directory.exists() or directory.is_symlink():
+-        _directory(directory)
+-        with os.scandir(directory) as entries:
+-            for n, entry in enumerate(entries):
+-                guard()
+-                count+=1
+-                if count>MAX_CONFIRMATION_FILES:raise ValueError('bounded original root confirmation inventory required')
+-                if not entry.name.endswith('.json'):continue
+-                pin=entry.name[:-5]
+-                if not DIGEST.fullmatch(pin):raise ValueError('fixed original emission filename required')
+-                original=_private_file(Path(entry.path),524288); m=loads(original[0])
+-                if (m.get('schema') not in ('earthship-confirmed-shared-weather-emission/v1','earthship-confirmed-shared-weather-emission/v2') or
+-                    m.get('emission_id')!=pin or identity({k:v for k,v in m.items() if k!='emission_id'})!=pin):
+-                    raise ValueError('original root confirmation identity differs')
+-                if m['schema']=='earthship-confirmed-shared-weather-emission/v1':continue
+-                published, confirmed=clock(m['root_published_at']),clock(m['confirmed_at'])
+-                if not published<=confirmed:raise ValueError('original root confirmation clocks differ')
+-                if confirmed>start:continue
+-                state_id=m['state_id']
+-                if not isinstance(state_id,str) or not DIGEST.fullmatch(state_id):raise ValueError('original selected state identity required')
+-                cached=cache.get(state_id,full=False) if cache is not None else None
+-                if cached is None:
+-                    state_raw=_private_file(root/'objects'/(state_id+'.json'),524288)[0];state=loads(state_raw)
+-                    if (state.get('state_id')!=state_id or sha256(state_raw).hexdigest()!=m['state_bytes_sha256'] or
+-                        type(state.get('generation_sequence')) is not int or state['generation_sequence']<1):
+-                        raise ValueError('original selected root generation differs')
+-                    if cache is not None:cache.put(state,state_raw,full=False)
+-                else:
+-                    if cached['state_bytes_sha256']!=m['state_bytes_sha256']:
+-                        raise ValueError('original selected root generation differs')
+-                    state=cached
+-                key=(state['generation_sequence'],published,confirmed,state_id,pin)
+-                if best is None or key>best[0]:best=(key,m,original,Path(entry.path),False)
++    """Compare new confirmations with the last verified maximum before the hour."""
++    from daily_pv_root_cache import ConfirmationDiscovery
+     from household.state_confirmation import BUCKET,MAX_BYTES,validate_marker,read_confirmed_state
+-    directory=root/BUCKET
+-    if directory.exists() or directory.is_symlink():
++    root=Path(store)
++    _directory(root)
++    _directory(root/'objects')
++    best=None
++    count=0
++    pending=[set(),set()]
++    for kind, directory in enumerate((root/'weather-emissions',root/BUCKET)):
++        if not directory.exists() and not directory.is_symlink():
++            continue
+         _directory(directory)
+         with os.scandir(directory) as entries:
+             for n,entry in enumerate(entries):
+-                guard()
++                # Check small metadata batches and every decoded original.
++                if n % 16 == 0:
++                    guard()
+                 count+=1
+-                if count>MAX_CONFIRMATION_FILES:raise ValueError('bounded original root confirmation inventory required')
+-                if not entry.name.endswith('.json'):continue
+-                path=Path(entry.path);original=_private_file(path,MAX_BYTES);m=validate_marker(loads(original[0]))
+-                if entry.name!=m['state_id']+'.json':raise ValueError('original state confirmation filename differs')
+-                published,confirmed=clock(m['root_published_at']),clock(m['confirmed_at'])
+-                if confirmed>start:continue
+-                cached=cache.get(m['state_id'],full=True) if cache is not None else None
+-                if cached is None:
+-                    _,state=read_confirmed_state(root,m['state_id'],guard=guard)
+-                    if cache is not None:cache.put(state,canonical(state),full=True)
+-                else:
+-                    if (cached['state_bytes_sha256']!=m['state_bytes_sha256'] or
+-                        cached['published_at']!=m['root_published_at'] or cached['bundle_id']!=m['bundle_id']):
+-                        raise ValueError('confirmed original state bytes or bundle differ')
+-                    state=cached
+-                key=(state['generation_sequence'],published,confirmed,m['state_id'],m['confirmation_id'])
+-                if best is None or key>best[0]:best=(key,m,original,path,True)
++                if n>=MAX_DIRECTORY_OBJECTS or count>MAX_CONFIRMATION_FILES:
++                    raise ValueError('bounded original root confirmation inventory required')
++                if entry.name.endswith('.json'):
++                    if not DIGEST.fullmatch(entry.name[:-5]):
++                        raise ValueError('fixed original emission filename required')
++                    pending[kind].add(entry.name)
++    guard()
++    if cache is not None and cache.store != root:
++        raise ValueError('PV discovery store differs')
++    discovery=ConfirmationDiscovery(cache,start,pending,guard) if cache is not None else None
++    for name in sorted(pending[0]):
++        guard()
++        path=root/'weather-emissions'/name
++        pin=name[:-5]
++        original=_private_file(path,524288); m=loads(original[0])
++        if (m.get('schema') not in ('earthship-confirmed-shared-weather-emission/v1','earthship-confirmed-shared-weather-emission/v2') or
++            m.get('emission_id')!=pin or identity({k:v for k,v in m.items() if k!='emission_id'})!=pin):
++            raise ValueError('original root confirmation identity differs')
++        if m['schema']=='earthship-confirmed-shared-weather-emission/v1':continue
++        published, confirmed=clock(m['root_published_at']),clock(m['confirmed_at'])
++        if not published<=confirmed:raise ValueError('original root confirmation clocks differ')
++        if confirmed>start:continue
++        state_id=m['state_id']
++        if not isinstance(state_id,str) or not DIGEST.fullmatch(state_id):raise ValueError('original selected state identity required')
++        cached=cache.get(state_id,full=False) if cache is not None else None
++        if cached is None:
++            if discovery:discovery.trim()
++            state_raw=_private_file(root/'objects'/(state_id+'.json'),524288)[0];state=loads(state_raw)
++            if (state.get('state_id')!=state_id or sha256(state_raw).hexdigest()!=m['state_bytes_sha256'] or
++                type(state.get('generation_sequence')) is not int or state['generation_sequence']<1):
++                raise ValueError('original selected root generation differs')
++            if cache is not None:cache.put(state,state_raw,full=False)
++        else:
++            if cached['state_bytes_sha256']!=m['state_bytes_sha256']:
++                raise ValueError('original selected root generation differs')
++            state=cached
++        if discovery:discovery.include(0,name,m['state_id'],original,False)
++        key=(state['generation_sequence'],published,confirmed,state_id,pin)
++        if best is None or key>best[0]:best=(key,m,original,path,False)
++    for name in sorted(pending[1]):
++        guard()
++        path=root/BUCKET/name
++        original=_private_file(path,MAX_BYTES);m=validate_marker(loads(original[0]))
++        if name!=m['state_id']+'.json':raise ValueError('original state confirmation filename differs')
++        published,confirmed=clock(m['root_published_at']),clock(m['confirmed_at'])
++        if confirmed>start:continue
++        cached=cache.get(m['state_id'],full=True) if cache is not None else None
++        if cached is None:
++            if discovery:discovery.trim()
++            _,state=read_confirmed_state(root,m['state_id'],guard=guard)
++            if cache is not None:cache.put(state,canonical(state),full=True)
++        else:
++            if (cached['state_bytes_sha256']!=m['state_bytes_sha256'] or
++                cached['published_at']!=m['root_published_at'] or cached['bundle_id']!=m['bundle_id']):
++                raise ValueError('confirmed original state bytes or bundle differ')
++            state=cached
++        if discovery:discovery.include(1,name,m['state_id'],original,True)
++        key=(state['generation_sequence'],published,confirmed,m['state_id'],m['confirmation_id'])
++        if best is None or key>best[0]:best=(key,m,original,path,True)
++    if discovery:discovery.commit(best)
+     if best is None:return None
+     _,m,original,path,generic=best
+     try:
+--- a/openhab/scripts/test_daily_pv_root_cache.py
++++ b/openhab/scripts/test_daily_pv_root_cache.py
+@@ -255,3 +255,100 @@
+     (tmp_path / 'state-emissions' / 'other-2').touch(mode=0o600)
+     with pytest.raises(ValueError, match='confirmation inventory'):
+         choose_inputs(tmp_path, START, guard=lambda: None)
++
++
++def test_incremental_selection_reopens_winner_and_detects_missing_history(tmp_path, monkeypatch):
++    import daily_pv_shared_score as score
++    from household.state_publication import publish_household_state
++    state, _ = generic_archive(tmp_path, keep_weather=True)
++    path = tmp_path/'headers.sqlite3'
++    assert cached(tmp_path, path) == choose_inputs(tmp_path, START, guard=lambda: None)
++    old = tmp_path/'state-emissions'/(state['state_id']+'.json')
++    newer = deepcopy(state)
++    newer.update(previous_state_id=state['state_id'], generation_sequence=state['generation_sequence']+1)
++    newer['state_id'] = identity({k:v for k,v in newer.items() if k != 'state_id'})
++    publish_household_state(newer, store=tmp_path, expected_current_id=state['state_id'],
++        guard=lambda: None, confirm_publication=True, clock_now=lambda: START)
++    expected = choose_inputs(tmp_path, START, guard=lambda: None)
++    assert cached(tmp_path, path) == expected
++    calls = []
++    read = score._private_file
++    def record(file, *args, **kwargs):
++        calls.append(file)
++        return read(file, *args, **kwargs)
++    monkeypatch.setattr(score, '_private_file', record)
++    assert cached(tmp_path, path) == expected
++    assert {p.name for p in calls} == {newer['state_id']+'.json'}
++    old.unlink()
++    with pytest.raises(ValueError, match='missing'):
++        cached(tmp_path, path)
++
++
++def test_future_and_late_confirmation_then_earlier_replay(tmp_path):
++    from datetime import timedelta
++    state, marker = generic_archive(tmp_path, keep_weather=True)
++    path = tmp_path/'headers.sqlite3'
++    original = tmp_path/'state-emissions'/(state['state_id']+'.json')
++    saved = original.read_bytes()
++    original.unlink()
++    def check(at):
++        with RootHeaderCache(path, tmp_path, 'a'*64) as cache:
++            selected = choose_inputs(tmp_path, at, guard=lambda: None, cache=cache)
++        assert selected == choose_inputs(tmp_path, at, guard=lambda: None)
++        return selected
++    assert check(START)
++    original.write_bytes(saved)
++    original.chmod(0o600)
++    assert check(START)
++    before = START - timedelta(minutes=5)
++    assert check(before) is None
++    assert check(START)
++    assert check(START + timedelta(hours=1)) is None
++
++
++def test_incremental_index_integrity(tmp_path):
++    generic_archive(tmp_path)
++    path = tmp_path/'headers.sqlite3'
++    cached(tmp_path, path)
++    with sqlite3.connect(path) as db:
++        db.execute("UPDATE discovery SET data=zeroblob(length(data)) WHERE id=1")
++    with pytest.raises(ValueError, match='integrity'):
++        cached(tmp_path, path)
++
++
++def test_changed_historical_marker_cannot_hide_behind_winner(tmp_path):
++    state, marker = generic_archive(tmp_path, keep_weather=True)
++    path = tmp_path/'headers.sqlite3'
++    selected = cached(tmp_path, path)
++    bucket = 'weather-emissions' if selected['schema'].endswith('/v2') else 'state-emissions'
++    next((tmp_path/bucket).glob('*.json')).write_bytes(b'{}')
++    with pytest.raises(ValueError):
++        cached(tmp_path, path)
++
++
++def test_discovery_spans_old_combined_limit_and_chunks(tmp_path, monkeypatch):
++    from daily_pv_root_cache import ConfirmationDiscovery
++    from daily_pv_shared_score import MAX_CONFIRMATION_FILES
++    from household.state_storage import MAX_ARCHIVE_OBJECTS
++    assert MAX_CONFIRMATION_FILES == MAX_ARCHIVE_OBJECTS
++    generic_archive(tmp_path)
++    path = tmp_path/'headers.sqlite3'
++    # Exercise the actual SQLite checkpoint and membership comparison with
++    # simulated file signatures. Original reads are covered separately.
++    def sign(self, digest, kind, name, state_id):
++        digest.update(name.encode())
++    monkeypatch.setattr(ConfirmationDiscovery, 'sign', sign)
++    names = [set(), set()]
++    with RootHeaderCache(path, tmp_path, 'a'*64) as cache:
++        first = ConfirmationDiscovery(cache, START, names, lambda: None)
++        for i in range(49153):
++            key = i.to_bytes(32, 'big')
++            name = key.hex()+'.json'
++            names[i%2].add(name)
++            first.records.extend(bytes([i%2])+key+key)
++            first.sign(first.signatures, i%2, name, key.hex())
++        first.commit((None,None,None,tmp_path/name,False))
++    names[1].add('f'*64+'.json')
++    with RootHeaderCache(path, tmp_path, 'a'*64) as cache:
++        ConfirmationDiscovery(cache, START, names, lambda: None)
++        assert names == [{name}, {'f'*64+'.json'}]
