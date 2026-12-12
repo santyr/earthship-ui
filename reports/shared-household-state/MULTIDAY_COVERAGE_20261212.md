@@ -1,0 +1,77 @@
+# Calibrated forecast coverage on December 12
+
+Times are UTC. The live reader and the isolated census used the same
+receipt selection and digest. The writer retains an hourly offer in
+its existing checkpoint. Discovery can consider that offer plus enough
+markers in filename order to reach four marker checks per pass.
+A new offer can replace an older one before enrollment. The archive
+scan still considers the older marker, but its position depends on
+the filename. Restoring reader compatibility does not establish
+historical coverage.
+
+## Read-only observations
+
+At 18:27 the census examined 8,462 retained v2 markers. It checked
+919 recent receipt hashes and selected origins since December 7 at
+minute zero with conditional forecasts and fresh original availability.
+Of 74 eligible origins, only the 18:00:15 December 12 issue was indexed.
+The other 73 passed the scorer's normal marker enrollment in memory,
+including archive membership checks. The production schedule remained
+unchanged across the 8.22-second check. The table counts missing eligible
+origins only. A zero does not establish continuous forecast production.
+
+| December UTC date | 7 | 8 | 9 | 10 | 11 | 12 through 18:27 |
+|---|---:|---:|---:|---:|---:|---:|
+| Missing eligible origins | 21 | 22 | 10 | 0 | 3 | 17 |
+
+The 18:00:15 candidate reproduced its original forecast and clocks in
+1.99 seconds from its retained source package without live observations.
+The first measured outcome is a separate verification.
+
+## Admission implications
+
+Enrolling every missing candidate together would raise the active
+schedule from 356 to 429 of 512 origins. Six reports per candidate
+would add 438 files. At the 18:13 measurement only 537 outcome entries
+remained before reservations. Retries, other publications and archive
+pages also use that namespace. These numbers rule out treating the
+aggregate byte quota as sufficient evidence of safe catch-up capacity.
+
+## Ordinary scoring and independent replay
+
+At 18:30:53 the installed timer started the selected scorer. It exited
+successfully at 18:31:43. The schedule reached 357 active origins.
+The worker enrolled one of the 73, issued December 7 at 17:00:15,
+and scored its one-hour battery endpoint using one query with two
+meter rows. The first-hour load was excluded by the availability rule.
+The receipt had 159 files. The report bound the selected reader and
+its original assessment and source clocks. Replaying report
+a69ba090fdfe from the original artifacts without a network reproduced
+its bytes and clocks in 4.67 seconds. Promotion remained disabled.
+72 of the initial census cohort still needed reconciliation at this
+check. The December 12 18:00 case is tracked separately.
+
+## Revision inventory
+
+The accompanying read-only audit uses the selected scorer's v2
+schedule parser, historical pages and private file reader. The
+six tests exercise damaged bytes, identity mismatch, an inactive
+page, namespace exhaustion, an index rewrite and differing inputs.
+Run the tests with the selected scorer on the Python import path.
+Run the census with the normal publication guard, read-only originals,
+and a private disk-backed output directory. No production code changed.
+
+At 18:32:34 the guarded inventory finished in 26.25 seconds. It found
+9,465 outcome entries, 174 schedule pages and 3,283 multiday reports.
+It checked both identity hashes and the compressed filename hash.
+The active and archived references covered 548 reports. Another 1,141
+earlier revisions had matching fixed inputs and a subset of the
+selected measurement packets. These represented 69,472,540 bytes.
+The remaining 1,594 had different fixed inputs. No two reports shared
+the same retention ID, fixed inputs and packet set. A filter for
+exactly repeated inputs would therefore recover zero entries here.
+
+This audit covers schedule references. It does not establish all
+consumer or rollback dependencies. All originals remain protected.
+No report was relocated, removed or backdated. No service limits,
+models, admission checks or equipment permissions changed.
