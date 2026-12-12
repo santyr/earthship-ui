@@ -89,3 +89,31 @@ def test_separately_sampled_sibling_usage_does_not_credit_host_admission():
     with pytest.raises(AdmissionDeferred):
         admission(available_bytes=5*GiB,pool_used_bytes=0,
             jobs={'training':{'used_bytes':2*GiB,'limit_bytes':2*GiB}})
+
+
+@pytest.mark.parametrize("siblings", [0, 1, 2])
+def test_learner_768_requires_full_child_and_host_margin(siblings):
+    from household_job_budget import AdmissionDeferred
+
+    worker = 768 * MiB
+    child = 256 * MiB
+    jobs = {str(i): dict(used_bytes=0, limit_bytes=worker) for i in range(siblings)}
+    threshold = 3 * GiB + (siblings + 2) * worker + child
+    options = dict(jobs=jobs, minimum_bytes=worker, preferred_bytes=worker,
+                   child_minimum_bytes=child)
+    with pytest.raises(AdmissionDeferred):
+        admission(available_bytes=threshold - 1, **options)
+    assert admission(available_bytes=threshold, **options) == worker
+
+    jobs['learner'] = dict(used_bytes=worker, limit_bytes=worker)
+    assert admission(available_bytes=threshold - worker, pool_used_bytes=worker,
+                     jobs=jobs, minimum_bytes=child, preferred_bytes=child) == child
+
+
+def test_learner_768_never_spends_child_pool_reservation():
+    from household_job_budget import AdmissionDeferred
+
+    options = dict(minimum_bytes=768*MiB, preferred_bytes=768*MiB, child_minimum_bytes=256*MiB)
+    assert admission(pool_used_bytes=5*GiB, **options) == 768*MiB
+    with pytest.raises(AdmissionDeferred):
+        admission(pool_used_bytes=5*GiB + 1, **options)
