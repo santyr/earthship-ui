@@ -75,3 +75,49 @@ This audit covers schedule references. It does not establish all
 consumer or rollback dependencies. All originals remain protected.
 No report was relocated, removed or backdated. No service limits,
 models, admission checks or equipment permissions changed.
+
+## Measurement coverage at 18:37:04
+
+The guarded reconciliation took 25.94 seconds using both production
+indexes on read-only mounts. Each original marker was checked again.
+The selected scorer checked 133 distinct target clocks for the 73
+candidates. It made no new measurement queries. Five tests passed
+for overlap, partial prior data, missing inputs, the maturity boundary
+and bounded admission.
+
+| Lead hours | In candidate | Required packets available | Missing both packets | Immature |
+|---:|---:|---:|---:|---:|
+| 1 | 1 | 72 | 0 | 0 |
+| 6 | 1 | 67 | 0 | 5 |
+| 12 | 1 | 62 | 0 | 10 |
+| 24 | 0 | 53 | 0 | 20 |
+| 48 | 0 | 31 | 22 | 20 |
+| 72 | 0 | 20 | 33 | 20 |
+
+The 55 gaps cover 33 distinct December 10 and 11 clocks. These are
+gaps in the retained packet lookup. The upstream meter record was
+not queried. A packet being present does not qualify its measured
+value or imply that scoring passed. One candidate was enrolled and
+72 remained outside the schedule at this check. The next ordinary
+run advanced the enrolled candidate through 24 and 48 hours, reusing
+two packets each without new measurement queries.
+
+## Calibrated owner inventory
+
+The original whole-owner audit accumulates all rows in RuntimeFiles,
+limited to 16,384 entries, and encodes one document limited to 16 MiB.
+The explicitly selected owner permits 32,768 entries and 8 GiB.
+The companion capture_owner_pages reader uses the existing original
+hash helper and the explicit owner policy, with at most 256 files and
+1 MiB per page, 64 MiB of page metadata in total. It preserves original
+paths, signatures and hashes and rechecks the snapshot before return.
+The original helper and production admission remain unchanged.
+
+Twelve focused tests passed, including equality with legacy object
+rows, namespace and byte limits, mutation between pages and hard links.
+The guarded read-only run finished at 18:43:13 UTC in 66.70 seconds.
+The caller persisted and read back 105 private pages with 18,826,902
+metadata bytes. The manifest covered 26,766 files and four directories
+with 3,552,022,304 original bytes. It classified 4,041 files as
+controls or unknown. All remain protected. The manifest is a point
+in time inventory. No production storage was reclaimed or modified.
