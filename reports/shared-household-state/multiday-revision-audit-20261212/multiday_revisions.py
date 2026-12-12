@@ -61,7 +61,7 @@ def relation(row, head):
     return 'earlier_matching_packets'
 
 
-def census(owner, guard):
+def census(owner, guard, *, inspect_pin=None):
     root = owner / 'outcomes'
     require_private_directory(owner)
     require_private_directory(root)
@@ -125,6 +125,16 @@ def census(owner, guard):
             bind(item['retention_id'], item['reference'], archive.get(shard) == pin, item['report_id'])
     packet_sets = Counter((row['key'], row['fixed'], tuple(sorted(row['packets'].items())))
                           for row in reports.values())
+    if inspect_pin == 'latest_matching':
+        options = [(row['at'], pin) for pin, row in reports.items()
+                   if pin not in protected and relation(row, heads.get(row['key'])) == 'earlier_matching_packets']
+        check(options, 'no matching earlier revisions')
+        inspect_pin = max(options)[1]
+    if inspect_pin is not None:
+        check(inspect_pin in reports and inspect_pin not in protected, 'unreferenced report required')
+        sample = reports[inspect_pin]
+        head = heads.get(sample['key'])
+        check(relation(sample, head) == 'earlier_matching_packets', 'matching earlier revision required')
     classes, sizes = Counter(), Counter()
     for pin, row in reports.items():
         category = 'referenced' if pin in protected else relation(row, heads.get(row['key']))
@@ -137,8 +147,12 @@ def census(owner, guard):
     check(read_private_file(index, schedule.MAX_INDEX_BYTES) == snap and signature(root) == initial,
           'schedule changed during audit')
     guard()
-    return dict(entries=n, reports=len(reports), pages=len(pages), classifications=dict(classes),
+    result = dict(entries=n, reports=len(reports), pages=len(pages), classifications=dict(classes),
                 classified_bytes=dict(sizes), selected_reports=len(heads),
                 repeats_with_same_source_packets=len(reports) - len(packet_sets),
                 index_sha256=sha256(snap[0]).hexdigest(), relocation_authorized=False,
                 global_consumer_roots_qualified=False, automatic_actuation=False)
+    if inspect_pin is not None:
+        result['inspected'] = dict(pin=inspect_pin, report=sample['report'], later=head['report'],
+                                   signature=tracked[root / (inspect_pin + schedule.SUFFIX)])
+    return result

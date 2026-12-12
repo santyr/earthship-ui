@@ -121,3 +121,61 @@ metadata bytes. The manifest covered 26,766 files and four directories
 with 3,552,022,304 original bytes. It classified 4,041 files as
 controls or unknown. All remain protected. The manifest is a point
 in time inventory. No production storage was reclaimed or modified.
+
+## December 7 candidate through 72 hours
+
+The 18:46:47 result retained the 72-hour report for the same recovered
+candidate. Its target was December 10 at 17:00:15. The earlier lookup
+had found neither required packet at that clock. Two normal source
+queries supplied the endpoint and the preceding hour, with two battery
+rows and 727 AC rows. All six battery horizons scored. Five load
+horizons scored, with the one-hour lead correctly excluded by issue
+availability. At 72 hours the AC coverage was 99.994% and absolute
+error was 0.00572 kWh. The battery model and hold-initial comparator
+both had zero absolute error on this endpoint. This single comparison
+does not establish predictive superiority.
+
+Read-only cold replay reproduced the complete report ee3296088894
+and its original clocks in 4.80 seconds. The first-hour report and
+the final report use distinct outcome configuration records. The
+archive selection check refused the earlier report even though its
+measurement packets matched. Both originals remain protected.
+
+The 18:58:23 independent comparison reproduced this same 72-hour
+result with both current meter epochs. The cutoff forecast was present.
+This observation does not verify physical cutoff settings.
+
+## Isolated revision return
+
+Twelve focused cases passed. The first integration attempt refused the
+December 7 first-hour record due to the configuration difference above.
+The second selected the latest eligible earlier record by assessment
+time and digest. The census checked 548 referenced records, 1,599
+revisions with different inputs and 1,141 earlier matching revisions.
+Every reference from every archived schedule page was protected.
+The private test copied 103,358 compressed bytes. Its sealed plan,
+2cc90cf73e97, is separate from the original reports.
+
+The installed collection module imports a catalog helper unavailable
+in the selected scorer. The drill used standalone copies of its three
+file primitives, compared by Python syntax tree with both the selected
+and development implementations. It only operates on a private fixture.
+Normal scoring and production collection code are unchanged.
+
+For reproduction, run the drill with the selected scorer on the import
+path, the normal admission launcher, no network, read-only originals
+and a fresh private working directory containing a scratch directory.
+Run prepare first. Pin its printed plan identity for all further calls.
+For archive verification, project the private revision-drill/archive
+directory over the outcomes directory as a read-only bind mount inside
+the isolated job only. Run archive with the pin. In a separate job
+without that projection run return with the same pin. Repeat verification
+using the private revision-drill/active projection and the active mode.
+Each verification checks the projected device and inode against the
+fixture, preventing fallback to live originals.
+
+Both reads reproduced report 17fd08033b26, with expanded bytes
+b7f1c521bc07 and the original clocks. This qualifies one private
+loose-candidate rehearsal. Packed candidate replay, all consumer
+references, owner exclusion, rollback capacity and an authorized
+live transition remain separate. No production files moved.
