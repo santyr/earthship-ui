@@ -1,0 +1,55 @@
+--- a/openhab/scripts/daily_pv_root_cache.py
++++ b/openhab/scripts/daily_pv_root_cache.py
+@@ -14,9 +14,9 @@
+ import stat
+ import sys
+
+-MAX_ROWS = 32768
++MAX_ROWS = 49152
+ MAX_ROW_BYTES = 1024
+-MAX_DB_BYTES = 30 * 1024**2
++MAX_DB_BYTES = 64 * 1024**2
+ # Include a full rollback journal and its bounded per-page/header overhead.
+ ARCHIVE_RESERVE_BYTES = 2 * MAX_DB_BYTES + 65536
+
+--- a/openhab/scripts/daily_pv_shared_score.py
++++ b/openhab/scripts/daily_pv_shared_score.py
+@@ -22,7 +22,7 @@
+
+
+ # Combined weather and generic confirmation markers in one selection pass.
+-MAX_CONFIRMATION_FILES = 32768
++MAX_CONFIRMATION_FILES = 49152
+
+
+ def choose_inputs(store, start, *, guard, cache=None):
+@@ -176,6 +176,7 @@
+ def _reserve(state, *, guard, additional_reserve_bytes=0):
+     """Bound existing originals and reserve this run without deleting history."""
+     import stat, shutil
++    from daily_pv_root_cache import ARCHIVE_RESERVE_BYTES
+     count=used=0; pending=[state]
+     while pending:
+         parent=pending.pop();_directory(parent)
+@@ -188,7 +189,7 @@
+                 elif stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and info.st_nlink==1:
+                     used+=info.st_size
+                 else:raise ValueError('original PV score archive shape differs')
+-    if type(additional_reserve_bytes) is not int or not 0<=additional_reserve_bytes<=64*1024**2:
++    if type(additional_reserve_bytes) is not int or not 0<=additional_reserve_bytes<=ARCHIVE_RESERVE_BYTES:
+         raise ValueError('bounded additional PV archive reservation required')
+     reserve=20*1024**2+additional_reserve_bytes
+     if used+reserve>2*1024**3 or shutil.disk_usage(state).free<reserve+32*1024**2:
+--- a/openhab/scripts/test_daily_pv_root_cache.py
++++ b/openhab/scripts/test_daily_pv_root_cache.py
+@@ -207,6 +207,10 @@
+     _reserve(tmp_path, guard=lambda: None)
+     with pytest.raises(ValueError, match='byte or disk budget'):
+         _reserve(tmp_path, guard=lambda: None, additional_reserve_bytes=ARCHIVE_RESERVE_BYTES)
++    monkeypatch.setattr(shutil, 'disk_usage', lambda _: SimpleNamespace(free=1024**3))
++    _reserve(tmp_path, guard=lambda: None, additional_reserve_bytes=ARCHIVE_RESERVE_BYTES)
++    with pytest.raises(ValueError, match='bounded additional PV archive reservation'):
++        _reserve(tmp_path, guard=lambda: None, additional_reserve_bytes=ARCHIVE_RESERVE_BYTES+1)
+
+
+ def test_foreign_journal_mode_is_not_adopted(tmp_path):

@@ -55,7 +55,7 @@ For a rollback, recheck the selected model and original release hashes.
 Use a fresh managed pairing of the prior native family `6e3eb208f812`
 with serving revision `e4671e096aac` and controller `7a49dbc1cedb`
 only if the live model still matches. Otherwise qualify a same-model
-reverse transition. Use the sealed selector before images and native
+reverse transition. Rebuild the sealed selector images against the current disk-backed baseline. Use the verified native
 handoff originals together under the protected window. Verify trigger
 restoration, startup readiness, next scheduled issue and source expiry.
 Leave the archive in place. The previous hot reader still follows the
