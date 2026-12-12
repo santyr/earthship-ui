@@ -1,0 +1,77 @@
+--- a/openhab/scripts/household/multiday_receipt.py
++++ b/openhab/scripts/household/multiday_receipt.py
+@@ -15,6 +15,9 @@
+ SCHEMA='earthship-multiday-energy-receipt/v1'
+ SCHEMA_V2='earthship-multiday-energy-receipt/v2'
+ MAX_BYTES=2*1024**2
++# Accept the installed writer's full pinned source closure.
++# The scorer's own execution bundle is independently bounded.
++MAX_RUNTIME_SOURCE_FILES=176
+
+
+ def runtime_manifest():
+@@ -182,7 +185,7 @@
+             raise ValueError('original multiday forecast snapshot differs')
+     if (not isinstance(package,dict) or set(package)!={'schema','runtime_manifest','sources'} or package['schema']!='earthship-multiday-runtime-source/v1'
+             or len(canonical(package))>16*1024**2 or package['runtime_manifest']!=receipt['runtime_manifest']
+-            or not isinstance(package['sources'],dict) or len(package['sources'])>128):raise ValueError('original multiday source package differs')
++            or not isinstance(package['sources'],dict) or len(package['sources'])>MAX_RUNTIME_SOURCE_FILES):raise ValueError('original multiday source package differs')
+     manifest=receipt['runtime_manifest']
+     if (candidate.get('runtime_id')!=identity(manifest) or candidate.get('state_id')!=receipt['inputs']['state']['state_id']
+             or candidate.get('bundle_id')!=receipt['inputs']['state']['forecast']['bundle_id']):raise ValueError('retained multiday runtime/state binding differs')
+--- /dev/null
++++ b/openhab/scripts/test_household_multiday_reader_capacity.py
+@@ -0,0 +1,53 @@
++"""A scorer must accept the writer's largest fully pinned package."""
++from hashlib import sha256
++from pathlib import Path
++
++import pytest
++
++from household.codec import canonical, identity, loads
++from household.multiday_receipt import prepare, retain, validate_retention
++from household.state_fields import clock
++from test_household_state_horizons import case
++
++
++def reseal(value, name):
++    value[name] = identity({k:v for k,v in value.items() if k != name})
++
++
++@pytest.mark.parametrize('count', [159, 176, 177])
++def test_writer_package_limit_with_complete_pins(tmp_path, count):
++    state, source = case()
++    at = clock(state['published_at'])
++    owner = tmp_path/'owner'
++    receipt = prepare(state=state, load_source=source, clock=lambda: at)
++    marker = retain(receipt, store=owner, clock=lambda: at, reserve=lambda _: None)
++    package = loads(Path(marker['runtime_source_path']).read_bytes())
++    manifest = package['runtime_manifest']
++    for n in range(len(package['sources']), count):
++        name = f'openhab/scripts/fixture_{n}.py'
++        text = f'# fixture {n}\n'
++        package['sources'][name] = text
++        manifest[name] = sha256(text.encode()).hexdigest()
++    assert len(package['sources']) == count
++    receipt['runtime_manifest'] = manifest
++    candidate = receipt['candidate']
++    candidate['runtime_id'] = identity(manifest)
++    reseal(candidate, 'candidate_id')
++    reseal(receipt, 'receipt_id')
++    marker.update(candidate_id=candidate['candidate_id'], receipt_id=receipt['receipt_id'])
++    for label, body in [('receipt', receipt), ('runtime_source', package)]:
++        path = Path(marker[label+'_path'])
++        digest = sha256(canonical(body)).hexdigest()
++        marker[label+'_bytes_sha256'] = digest
++        marker[label+'_path'] = str(path.with_name(digest+path.name[64:]))
++    reseal(marker, 'retention_id')
++    def validate():
++        return validate_retention(marker, receipt=receipt, package=package, store=owner)
++    if count > 176:
++        with pytest.raises(ValueError, match='source package differs'):
++            validate()
++    else:
++        assert validate() == marker
++        package['sources']['openhab/scripts/fixture_158.py'] += '# changed'
++        with pytest.raises(ValueError, match='source bytes differ'):
++            validate()
