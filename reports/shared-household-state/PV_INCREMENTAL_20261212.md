@@ -44,3 +44,42 @@ and 2.183 seconds for a warm candidate with 28,837 covered confirmations.
 This is a single comparison. The candidate's initial checkpoint took
 17.189 seconds using prevalidated headers. No live meter queries, backdated
 scores or publication changes were part of these checks.
+
+## Deployment and scheduled operation
+
+The 17:40 capture was refused by the existing memory-pressure check.
+The 17:45 issue reached the five views, advice and openHAB with its
+18:00:15 deadline. The hourly weather publisher finished at 17:47:40.
+The first switch attempt yielded to the thermal scorer. At 17:48:40
+the idle selector installed the paired source and derived database.
+All worker limits and timer definitions matched. The next timer firing
+shifted by one second within its existing randomized delay.
+
+The 17:55:06–17:55:12 scheduled service scored the 16:00 hour using six
+eligible intervals. Its result, SQLite selection and original score
+`a3b21b0012be` agreed with both changed source digests. The 17:50:15
+and 17:55:15 forecasts matched openHAB, the five prepared scopes and
+advice with ten forecast days and unchanged fifteen-minute deadlines.
+
+To roll back, use the private December 11 handoff evidence under
+`rollover/pv-incremental-20261212` during a quiet window. Verify the
+current selector and signed manifest, then run `python3 -B restore.py`
+there. It checks the idle lock and timer margin, saves the displaced
+cache, restores the predecessor cache, removes only the owned drop-in
+and verifies the previous effective service and timer. Check the next
+ordinary score separately. Original reports remain in place.
+
+## Independent multiday evidence
+
+Read-only replay on December 12 matched the December 8 reconciliation.
+For the December 4 and 5 forecast origins, equal-date PV mean absolute
+errors in watts were 954.77 raw and 895.05 fitted at one local day,
+177.61 and 369.93 at two, and 248.56 and 443.93 at three. Shared dates
+reused the same original observations. No model was promoted.
+
+The separate 72-hour battery and AC-load comparison matched the three
+frozen local dates, eleven targets each. Mean absolute error on those
+dates was 1.672 percentage points for nominal charge and 7.667 for
+holding initial charge. Holding initial charge won on December 4.
+AC-load mean absolute error was 0.04317 kWh. These overlapping windows
+do not establish physical cutoff behavior or general predictive skill.
