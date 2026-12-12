@@ -15,31 +15,49 @@ _POLICIES = {LEGACY_POLICY: (10000, 2*1024**3), RECOVERY_POLICY: (20000, 4*1024*
              NAMESPACE_RECOVERY_POLICY: (32768, 8*1024**3)}
 
 
-def archive_limits(policy=None):
+def _selected_policy(policy):
     selected = os.environ.get(POLICY_ENV, LEGACY_POLICY) if policy is None else policy
     if type(selected) is not str or selected not in _POLICIES:
         raise ValueError('explicit known calibrated archive policy required')
-    return _POLICIES[selected]
+    return selected
 
 
-def capacity(state, additional, *, guard, policy=None):
-    maximum_entries, maximum_bytes = archive_limits(policy)
-    selected = os.environ.get(POLICY_ENV, LEGACY_POLICY) if policy is None else policy
-    forecast_entries = FORECAST_READER_MAX_ENTRIES if selected == NAMESPACE_RECOVERY_POLICY else 10000
+def archive_limits(policy=None):
+    return _POLICIES[_selected_policy(policy)]
+
+
+def forecast_entry_limit(policy=None):
+    return FORECAST_READER_MAX_ENTRIES if _selected_policy(policy) == NAMESPACE_RECOVERY_POLICY else 10000
+
+
+def capacity(state, additional, *, guard, policy=None, write_buckets=None, reserve_entries=4):
+    selected = _selected_policy(policy)
+    maximum_entries, maximum_bytes = _POLICIES[selected]
+    forecast_entries = forecast_entry_limit(selected)
+    if type(reserve_entries) is not int or not 1 <= reserve_entries <= maximum_entries:
+        raise ValueError('bounded household entry reservation required')
+    # Default callers still reserve in every bucket. A caller with an exact
+    # write set must not consume another reader namespace's reserved entries.
+    # Existing entries in every namespace are still counted and validated.
+    if write_buckets is not None and (type(write_buckets) is not tuple or not write_buckets
+            or any(type(name) is not str or name not in ('forecasts','packages','owners','outcomes') for name in write_buckets)
+            or len(set(write_buckets)) != len(write_buckets)):
+        raise ValueError('explicit bounded household write buckets required')
     count=0;used=0;pending=[(Path(state),0)]
     while pending:
         root,depth=pending.pop()
         bucket_count=0
+        directory_entries = forecast_entries if root.name == 'forecasts' else 10000
+        bucket_reserve = reserve_entries if write_buckets is None or root.name in write_buckets else 0
+        if depth and bucket_reserve > directory_entries:
+            raise ValueError('original household capacity exhausted')
         if root.resolve()!=root:raise ValueError('resolved original household namespace required')
         with os.scandir(root) as entries:
             for entry in entries:
                 count+=1
-                if count+4>maximum_entries:raise ValueError('original household capacity exhausted')
+                if count+reserve_entries>maximum_entries:raise ValueError('original household capacity exhausted')
                 bucket_count+=1
-                # Wider forecast admission requires the coherently qualified
-                # emission/confirmation/candidate readers. Other buckets stay10k.
-                directory_entries = forecast_entries if root.name == 'forecasts' else 10000
-                if depth and bucket_count+4>directory_entries:raise ValueError('original household capacity exhausted')
+                if depth and bucket_count+bucket_reserve>directory_entries:raise ValueError('original household capacity exhausted')
                 if count%100==0:guard()
                 info=entry.stat(follow_symlinks=False)
                 if info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)&0o077:raise ValueError('private owned household namespace required')

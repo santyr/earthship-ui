@@ -176,7 +176,7 @@ def model_operation(*,producer_root,mode,inputs,state,deadline,guard):
     from component_household_worker import capacity
     # Admit request, bounded result plus atomic staging/diagnostic headroom
     # against the existing owner quota before allocating operation scratch.
-    capacity(state.parent,request_bytes+10*1024**2+65536,guard=guard)
+    capacity(state.parent,request_bytes+10*1024**2+65536,guard=guard,write_buckets=('outcomes',))
     guard();left=deadline-time.monotonic()-5
     if left<1:raise TimeoutError('retained model operation deadline elapsed')
     save(request,body)

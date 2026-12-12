@@ -37,6 +37,7 @@ def test_callbacks_cannot_rebase_admitted_report_clock(publication,monkeypatch):
     import component_household_worker as worker
     expected=canonical(publication['report']);expected_index=canonical(publication['index'])
     def mutate(*a,**kw):
+        assert kw["write_buckets"] == ("outcomes",)
         publication['report']['generated_at']='2099-01-01T00:00:00Z';publication['index']['origins']['invented']={}
     monkeypatch.setattr(worker,'capacity',mutate)
     scorer._publish_reporting(**publication)
@@ -87,6 +88,7 @@ def test_late_sample_admission_refusal_keeps_score_original_and_prior_checkpoint
     for p in [index,view]:p.write_bytes(b'original checkpoint');p.chmod(0o600)
     admitted=[];actual_capacity=worker.capacity
     def reserve(*a,**kw):
+        assert kw["write_buckets"] == ("outcomes",)
         admitted.append(True)
         if len(admitted)==2:raise ValueError('sample quota unavailable')
         return actual_capacity(*a,**kw)
@@ -96,3 +98,22 @@ def test_late_sample_admission_refusal_keeps_score_original_and_prior_checkpoint
     assert list(store.glob('*'+scorer.SAMPLE_SUFFIX))==[]
     assert index.read_bytes()==view.read_bytes()==b'original checkpoint'
     assert canonical(scorer._read_score(store,dict(score_file_sha256=retained[0].name.split('.')[0])))==canonical(score)
+
+
+def test_candidate_reserves_report_and_runtime_package(tmp_path, monkeypatch):
+    import time
+    import component_household_worker as worker
+    import household_capture
+    from household import multiday_schedule
+    calls = []
+    def schedule(**options):
+        options['reserve'](123)
+        return {'status': 'fixture'}
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(household_capture, "_connection", lambda *a: None)
+    monkeypatch.setattr(multiday_schedule, "run", schedule)
+    monkeypatch.setattr(worker, "capacity", lambda *a, **kw: calls.append((a, kw['write_buckets'])))
+    result = scorer._candidate_work(state=tmp_path, clock=lambda: None, guard=lambda: None,
+                                    deadline=time.monotonic()+60, source_reads=0)
+    assert result == {'status': 'fixture'}
+    assert calls == [((tmp_path, 123), ('outcomes', 'packages'))]

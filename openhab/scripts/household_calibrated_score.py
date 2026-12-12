@@ -200,12 +200,12 @@ def _retain_score_pair(*,state,store,score,clock,guard):
     raw=canonical(score)
     if len(raw)>MAX_BYTES:raise ValueError('bounded retained calibrated score required')
     score=loads(raw);compressed=gzip.compress(raw,compresslevel=3,mtime=0);file_pin=sha256(compressed).hexdigest()
-    guard();capacity(state,len(compressed)+32768+16384,guard=guard);guard()
+    guard();capacity(state,len(compressed)+32768+16384,guard=guard,write_buckets=('outcomes',));guard()
     path=store/(file_pin+SCORE_SUFFIX);_immutable(path,compressed)
     if _private_file(path,MAX_BYTES+65536)[0]!=compressed:raise ValueError('retained score readback differs')
     sample=summarize_score(score,verified_at=clock(),score_file_sha256=file_pin);sample_raw=canonical(sample);sample_pin=sha256(sample_raw).hexdigest()
     if len(sample_raw)>32768:raise ValueError('bounded retained calibrated sample required')
-    guard();capacity(state,len(sample_raw)+16384,guard=guard);guard()
+    guard();capacity(state,len(sample_raw)+16384,guard=guard,write_buckets=('outcomes',));guard()
     path=store/(sample_pin+SAMPLE_SUFFIX);_immutable(path,sample_raw)
     if _private_file(path,32768)[0]!=sample_raw:raise ValueError('retained sample readback differs')
     return file_pin,sample_pin
@@ -218,7 +218,7 @@ def _publish_reporting(*,state,index_path,index,view,report,guard):
     if len(index_raw)>1048576 or len(report_raw)>32768:raise ValueError('bounded calibrated reporting checkpoints required')
     # Detach before callbacks: changing caller metadata cannot change admitted bytes.
     index=loads(index_raw);report=loads(report_raw)
-    guard();capacity(state,2*(len(index_raw)+len(report_raw))+16384,guard=guard);guard()
+    guard();capacity(state,2*(len(index_raw)+len(report_raw))+16384,guard=guard,write_buckets=('outcomes',));guard()
     save(index_path,index);save(view,report)
     if _private_file(index_path,1048576)[0]!=index_raw or _private_file(view,32768)[0]!=report_raw:raise ValueError('calibrated reporting readback differs')
 
@@ -242,7 +242,7 @@ def _candidate_work(*,state,clock,guard,deadline,source_reads):
             scratch=directory(Path.home()/'.cache/earthship-multiday-outcomes')
             connect=_connection(str(Path.home()/'.config/hex/energy-power-reader.jdbc'),'energy_power_reader')
             return schedule_candidates(owner_store=state,scratch=scratch,interpreter=sys.executable,clock_now=clock,guard=guard,remaining=candidate_remaining,
-                reserve=lambda size:capacity(state,size,guard=guard),connect=connect,capture_hour=capture_hour,fetch_endpoint=fetch_endpoint,collect_configuration=collect_configuration)
+                reserve=lambda size:capacity(state,size,guard=guard,write_buckets=('outcomes','packages')),connect=connect,capture_hour=capture_hour,fetch_endpoint=fetch_endpoint,collect_configuration=collect_configuration)
         except Exception as error:return {'status':'deferred_candidate_outcome','reason':type(error).__name__,'automatic_actuation':False}
 
 def _run_shared(*,state,view,shared_store,multiday_candidates,clock):

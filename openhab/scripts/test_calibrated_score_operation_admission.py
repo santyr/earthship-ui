@@ -10,7 +10,7 @@ def operation(tmp_path,monkeypatch):
     import component_household_worker as worker
     owner=tmp_path/'owner';owner.mkdir(mode=0o700);store=owner/'outcomes';store.mkdir(mode=0o700);admitted=[]
     monkeypatch.setattr(runtime,'producer_interpreter',lambda _: '/supported/python')
-    monkeypatch.setattr(worker,'capacity',lambda state,size,guard:admitted.append((state,size)))
+    monkeypatch.setattr(worker,'capacity',lambda state,size,guard,write_buckets:admitted.append((state,size,write_buckets)))
     args=dict(producer_root=tmp_path/'producer',mode='origin',inputs={'forecast':{}},state=store,deadline=time.monotonic()+60,guard=lambda:None)
     return args,admitted,worker
 
@@ -39,6 +39,7 @@ def test_success_is_admitted_then_cleans_its_operation_files(operation,monkeypat
     args,admitted,worker=operation
     def child(command,**kw):
         assert admitted and admitted[0][0]==args['state'].parent
+        assert admitted[0][2]==('outcomes',)
         assert admitted[0][1]>=10*1024**2
         request=Path(command[command.index('--request')+1]);assert request.exists()
         save(Path(command[command.index('--result')+1]),{'result':'original'})
