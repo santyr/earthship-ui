@@ -71,3 +71,49 @@ unchanged. One private result does not qualify the other 71 cases.
 Recheck current enrollment, deadlines, quota, source manifests, owner
 exclusion, source custody and rollback before any installation. The
 ordinary scoring path retains its existing scheduling limits.
+
+## Bounded reconciliation follow-up
+
+At 20:34:52 UTC the private set contained 21 assessments with 126
+endpoint packets and 105 load windows, totaling 2,640,795 compressed
+bytes. These are counts across assessments, not unique readings.
+Six assessments had completed isolated replay including the original
+pilot. Each matched the original clocks and bytes and reported cleaned
+scratch, no acquisition, no actuation and no operational selection
+change. This snapshot leaves the remainder unverified.
+
+* Run batch.py in the read-only owner namespace. It skips live and
+  archived records after identity checks. It checks the digest of
+  already assessed private reports before resuming. The loop admits
+  at most six assessments and starts no more after 20 seconds.
+* Run replay_batch.py under the separate read-only report projection
+  described above. Each replay invokes the original isolated runtime.
+  An existing proof file prevents re-execution. The projection below
+  independently checks evidence before counting it.
+* Add the matching multiday-revision-audit-20261212 directory to the
+  Python import path alongside the deployed scorer. Run grouped_budget.py
+  with the actual owner mounted read-only and no report projection.
+  It compares current enrollment with the fixed cohort, verifies proof
+  fields and both byte hashes, and evaluates a prospective index in
+  memory. It omits assessments without replay evidence. Existing and
+  newly proposed pending lead counts use the actual scheduler. It
+  checks the archive reservation for the proposed files and rejects
+  an observed change in the owner directory or index during inspection.
+  The pending lead counts remain estimates of later demand. The check
+  cannot reserve future writes or authorize an installation.
+
+All 31 focused tests passed, including the earlier budget tests and
+new refusal cases for modified evidence, missing replay and duplicates.
+The work used the project launcher with one optional job at a time,
+no networking, 768 MiB, 24 tasks and the normal admission thresholds.
+
+At 20:37:43 UTC a read-only projection inspected 359 scheduled origins
+and 9,480 outcome entries. One of the 73 was already active. Six
+verified proposals added 753,537 compressed bytes in memory. The
+resulting 365-origin index occupied 223,713 bytes. All six proposals
+had complete source coverage under the scheduler, leaving 16 future
+leads across the previous active set and 514 free outcome entries
+before later writes and reservations. The 66 without replay proof
+were excluded. The owner and schedule stability checks passed.
+Elapsed time was 24.16 seconds. No schedule entry or outcome file
+was installed. Recheck against the then-current owner before rollout.
