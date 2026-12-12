@@ -179,3 +179,43 @@ b7f1c521bc07 and the original clocks. This qualifies one private
 loose-candidate rehearsal. Packed candidate replay, all consumer
 references, owner exclusion, rollback capacity and an authorized
 live transition remain separate. No production files moved.
+
+## Packed candidate rehearsal
+
+The second isolated drill requires the existing signed scorer manifest
+and matching receipt selection. Add --packed before each mode and use
+packed-revision-drill for the private projection. The selection verifies
+the literal original marker and its digest. No loose copy of the receipt
+may be present. The replay uses the scorer's packed receipt route.
+
+Fourteen tests passed. At 19:02 there were 476 packed routes among
+the 1,141 earlier matching reports. The latest matching packed case
+used a 103,712-byte private copy. Both archive and return projections
+reproduced 87e8c279f90a with expanded digest 88df78f83454. The private
+plan starts with 991397357899. This is a single packed case, with no
+production relocation.
+
+## Current scoring and schedule pressure
+
+The scheduled scorer ran from 19:05:51 to 19:06:40. The 18:00:15
+original scored its one-hour battery target at 19:06:35 from one
+retained endpoint with zero new source queries. Its load window was
+excluded by original availability. The report, runtime, indexed
+reference and checkpoint matched. The 19:00:15 issue also entered
+the schedule, increasing it to 358. The 19:05:15 household issue
+reached the five views, openHAB and advice with a 19:20:15 deadline.
+
+The 19:07:13 read-only recovery calculation used the selected scorer,
+original marker paths, fixed census and receipt selection. It replayed
+all 72 remaining enrollments in memory and reopened all 430 proposed
+origins. The resulting schedule would require 246,035 bytes. No
+checkpoint was written. The first outstanding lead of every origin
+matched the existing scheduler. Two additional lead-accounting tests
+passed. The run took 24.95 seconds.
+
+The active schedule had 11 outstanding leads, none mature. The
+additional 72 origins would require 432 lead reports, 358 mature.
+Of 10,000 slots, 9,472 were occupied. With one successful report per
+lead, just 85 slots would remain before reserves, new arrivals, other
+score writers, retries and archive pages. A simultaneous live catch-up
+cannot be justified by the schedule's 512-origin limit alone.

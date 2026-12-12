@@ -4,6 +4,7 @@ from gzip import GzipFile
 from hashlib import sha256
 from io import BytesIO
 import os
+from pathlib import Path
 
 from household import multiday_schedule as schedule
 from household.codec import identity, loads
@@ -61,7 +62,7 @@ def relation(row, head):
     return 'earlier_matching_packets'
 
 
-def census(owner, guard, *, inspect_pin=None):
+def census(owner, guard, *, inspect_pin=None, packed_routes=None):
     root = owner / 'outcomes'
     require_private_directory(owner)
     require_private_directory(root)
@@ -125,9 +126,12 @@ def census(owner, guard, *, inspect_pin=None):
             bind(item['retention_id'], item['reference'], archive.get(shard) == pin, item['report_id'])
     packet_sets = Counter((row['key'], row['fixed'], tuple(sorted(row['packets'].items())))
                           for row in reports.values())
+    if packed_routes is not None:
+        check(inspect_pin == 'latest_matching' and packed_routes, 'explicit packed selection required')
     if inspect_pin == 'latest_matching':
         options = [(row['at'], pin) for pin, row in reports.items()
-                   if pin not in protected and relation(row, heads.get(row['key'])) == 'earlier_matching_packets']
+                   if pin not in protected and relation(row, heads.get(row['key'])) == 'earlier_matching_packets'
+                   and (packed_routes is None or Path(row['marker']).name in packed_routes)]
         check(options, 'no matching earlier revisions')
         inspect_pin = max(options)[1]
     if inspect_pin is not None:
@@ -153,6 +157,13 @@ def census(owner, guard, *, inspect_pin=None):
                 index_sha256=sha256(snap[0]).hexdigest(), relocation_authorized=False,
                 global_consumer_roots_qualified=False, automatic_actuation=False)
     if inspect_pin is not None:
+        if packed_routes is not None:
+            marker = Path(sample['marker'])
+            check(marker.parent == owner / 'forecasts'
+                  and packed_routes[marker.name]['marker_sha256'] == sample['digest'],
+                  'archived marker route differs')
+            result['packed_matches'] = len(options)
+            result['packed_marker'] = marker.name
         result['inspected'] = dict(pin=inspect_pin, report=sample['report'], later=head['report'],
                                    signature=tracked[root / (inspect_pin + schedule.SUFFIX)])
     return result

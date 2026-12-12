@@ -34,6 +34,29 @@ class TestRevisionDrill(fixtures.TestRevisions):
         with self.assertRaisesRegex(ValueError, 'no matching'):
             drill.census(self.owner, lambda: None, inspect_pin='latest_matching')
 
+    def test_packed_marker_identity(self):
+        name = Path(self.source['marker_path']).name
+        routes = {name: {'marker_sha256': self.source['marker_sha256']}}
+        def audit():
+            return drill.census(self.owner, lambda: None, inspect_pin='latest_matching', packed_routes=routes)
+        self.assertEqual(audit()['packed_matches'], 1)
+        routes[name]['marker_sha256'] = 'd' * 64
+        with self.assertRaisesRegex(ValueError, 'marker route'):
+            audit()
+        routes['different'] = routes.pop(name)
+        with self.assertRaisesRegex(ValueError, 'no matching'):
+            audit()
+
+    def test_packed_drill_requires_absent_receipt(self):
+        name = 'b' * 64 + '.multiday-energy-v2.json'
+        table = dict(routes={'test': dict(receipt=name, pack=0)}, packs=[dict(manifest_sha256='c' * 64)])
+        options = drill.packed_options(self.owner, table, 'test')
+        self.assertEqual(options['original_path'], self.owner / 'forecasts' / name)
+        options['original_path'].parent.mkdir()
+        options['original_path'].write_bytes(b'loose')
+        with self.assertRaisesRegex(ValueError, 'loose candidate'):
+            drill.packed_options(self.owner, table, 'test')
+
     def test_selection(self):
         self.assertEqual(self.inspect(self.prior)['inspected']['later'], self.head['report_id'])
         with self.assertRaisesRegex(ValueError, 'unreferenced'):
