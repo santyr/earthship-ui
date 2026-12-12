@@ -9,6 +9,7 @@ import { prepareBitcoinChart } from './bitcoinChart.js'
 const ABSOLUTE = 'WeatherStation_PressureAbsoluteV2'
 const RELATIVE = 'AmbientWeatherWS2902A_WeatherDataWs2902a_PressureRelative'
 const stationRoles = new Map([
+  ['AmbientWeatherWS2902A_WH31E_193_Temperature', 'north_wall'],
   [OUTDOOR, 'outdoor'], [INDOOR, 'indoor'], [ABSOLUTE, 'indoor'],
   ['AmbientWeatherWS2902A_WindSpeed', 'outdoor'], ['AmbientWeatherWS2902A_WindGust', 'outdoor'],
   ['AmbientWeatherWS2902A_RainFallDay', 'outdoor'],

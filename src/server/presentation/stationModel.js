@@ -64,7 +64,7 @@ export function stationPresentation(states, { nowMs = Date.now() } = {}) {
       if(Number.isFinite(last)&&last<=generated&&last<=nowMs)result[role].lastReceivedAt=new Date(last).toISOString();
     }
     if(health.historyStatus==='durable'||health.historyStatus==='memory_only'){
-      for(const role of ['outdoor','indoor']){
+      for(const role of ['outdoor','indoor','north_wall']){
         const source=health.sensors?.[role],gaps=source?.outages;
         if(!Array.isArray(gaps)||gaps.length>12)continue;
         const ranges=[];let prior=-Infinity;
