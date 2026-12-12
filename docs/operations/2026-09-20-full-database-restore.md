@@ -9,7 +9,14 @@ python3 scripts/verify-openhab-full-backup.py --destination-root /home/sat/backu
 ```
 
 Requires the existing PostgreSQL driver/config parser, local PostgreSQL utilities
-and local `postgres:16` Docker image. Private JSON receipts are written by the
+and an existing local PostgreSQL Docker image matching the source
+major version. The December 12 reader supports PostgreSQL 16 and 18.
+It checks the corresponding installed pg_dump executable and pins the
+local image ID before opening the snapshot. The private manifest records
+both server versions and the image ID. The isolated server must report
+the same major version before restoration begins. No image is downloaded
+by the backup tool. Do not use the historical PostgreSQL 16 image to
+restore an 18 dump. Private JSON receipts are written by the
 checked-in receipt helper; no session-local `apply_patch` executable is required.
 Do not run a second copy while an existing rehearsal is active.
 

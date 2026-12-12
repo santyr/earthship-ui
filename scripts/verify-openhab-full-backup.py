@@ -35,6 +35,27 @@ def fingerprint_query(schema, table):
             f'FROM "{schema}"."{table}" t) rows;')
 
 
+def restore_tools(server_version, run):
+    """Pin the local matching PostgreSQL tools before exporting a snapshot."""
+    major = server_version // 10000
+    if major not in (16, 18):
+        raise RuntimeError('unqualified PostgreSQL major version')
+    binary = f'/usr/lib/postgresql/{major}/bin/pg_dump'
+    version = run([binary, '--version'], timeout=10).decode().strip()
+    if not version.startswith(f'pg_dump (PostgreSQL) {major}.'):
+        raise RuntimeError('pg_dump major version differs from source')
+    image = run(['docker', 'image', 'inspect', '--format', '{{.Id}}',
+                 f'postgres:{major}'], timeout=15).decode().strip()
+    if not re.fullmatch('sha256:[0-9a-f]{64}', image):
+        raise RuntimeError('expected a pinned local PostgreSQL image')
+    return binary, image
+
+
+def verify_server(server_version, restored):
+    if restored // 10000 != server_version // 10000:
+        raise RuntimeError('restore server major version differs from source')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--destination-root', type=Path, required=True)
@@ -68,6 +89,8 @@ def main():
     original = {}
     started = datetime.now(timezone.utc).isoformat()
     try:
+        source_version = connection.server_version
+        binary, image = restore_tools(source_version, run)
         connection.set_session(readonly=True, isolation_level='REPEATABLE READ')
         with connection.cursor() as cursor:
             cursor.execute("SET LOCAL statement_timeout='300s'; SET LOCAL lock_timeout='2s'; SET LOCAL timezone='UTC'; SET LOCAL work_mem='16MB'; SET LOCAL max_parallel_workers_per_gather=0")
@@ -84,7 +107,7 @@ def main():
             save('source-fingerprints.json', original)
             env = {**os.environ, 'PGPASSWORD': settings.password, 'PGCONNECT_TIMEOUT': '5',
                    'PGOPTIONS': '-c default_transaction_read_only=on -c lock_timeout=2000'}
-            run(['nice', '-n', '10', 'pg_dump', '-h', settings.host, '-p', str(settings.port),
+            run(['nice', '-n', '10', binary, '-h', settings.host, '-p', str(settings.port),
                  '-U', settings.user, '-d', settings.dbname, '--format=custom',
                  '--snapshot=' + snapshot, '--file=' + str(archive)], env=env)
     finally:
@@ -95,10 +118,10 @@ def main():
     marker = uuid.uuid4().hex
     container = None
     try:
-        container = run(['docker', 'run', '--detach', '--network', 'none', '--memory', '1g',
+        container = run(['docker', 'run', '--pull=never', '--detach', '--network', 'none', '--memory', '1g',
                          '--memory-swap', '1g', '--cpus', '1', '--label', 'hex.full.restore=' + marker,
                          '--name', 'hex-full-restore-' + marker, '-e', 'POSTGRES_HOST_AUTH_METHOD=trust',
-                         'postgres:16']).decode().strip()
+                         image]).decode().strip()
         if not re.fullmatch('[0-9a-f]{64}', container):
             raise RuntimeError('invalid container identity')
         save('container.json', {'id': container, 'ownership_marker': marker})
@@ -110,6 +133,10 @@ def main():
             time.sleep(.5)
         else:
             raise RuntimeError('isolated database did not become ready')
+        restored_version = int(run(['docker', 'exec', container, 'psql', '-X', '-At',
+                                    '-U', 'postgres', '-d', 'postgres', '-c', 'SHOW server_version_num'],
+                                   timeout=10))
+        verify_server(source_version, restored_version)
         with archive.open('rb') as stream:
             run(['docker', 'exec', '-i', container, 'pg_restore', '--exit-on-error',
                  '--no-owner', '--no-privileges', '-U', 'postgres', '-d', 'postgres'], stdin=stream)
@@ -131,6 +158,8 @@ def main():
         save('backup-manifest.json', {
             'version': 1, 'database': settings.dbname, 'scope': 'full_database',
             'status': 'restore_verified', 'storage_scope': 'same_host',
+            'source_server_version': source_version, 'restore_server_version': restored_version,
+            'restore_image_id': image, 'dump_binary': binary,
             'archive_path': str(archive), 'archive_sha256': digest,
             'snapshot_started_at': started, 'verified_at': datetime.now(timezone.utc).isoformat(),
             'table_count': len(tables), 'fingerprint_algorithm': 'row_sha256_four_signed_limb_sums_v1',
@@ -142,7 +171,7 @@ def main():
             label = run(['docker', 'inspect', '--format', '{{index .Config.Labels "hex.full.restore"}}', container]).decode().strip()
             if label != marker:
                 raise RuntimeError('container ownership mismatch; cleanup refused')
-            # postgres:16 declares an anonymous data volume. Remove only the
+            # The image declares an anonymous data volume. Remove only the
             # verified owned container and its attached anonymous volumes.
             run(['docker', 'rm', '--force', '--volumes', container])
             print('owned_restore_container_removed=true', flush=True)
