@@ -285,9 +285,9 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     if shared_independent_capture:
      from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
      if shared_independent_prepare:preparation=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock,require_captured=shared_common_prepare,baseline_advice=shared_baseline_advice,
-         extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,guard=source_guard),multiday_candidates=shared_multiday_candidates,
+         extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,write_buckets=('forecasts','packages'),guard=source_guard),multiday_candidates=shared_multiday_candidates,
          read_retained_receipt=retry_reader,
-         multiday_reserve=lambda size,*,guard:capacity(state,size+16384,guard=guard),
+         multiday_reserve=lambda size,*,guard:capacity(state,size+16384,write_buckets=('forecasts','packages'),guard=guard),
          numerical_scope=None if not shared_common_prepare else lambda:owner_exclusion.numerical(guard=source_guard),
          publication_guard=None if not shared_common_prepare else owner_exclusion.require_held)
      def capture_inputs(item):
@@ -374,12 +374,12 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     pass  # Optional state failure cannot relabel or suppress the legacy emission.
   if owner is None:owner=selected_component_owner()
   # The source package is retained once per generation, not once per issue.
-  capacity(state,len(canonical(context.to_dict()))+2*MAX_BYTES+16384,guard=check)
+  capacity(state,len(canonical(context.to_dict()))+2*MAX_BYTES+16384,write_buckets=('forecasts',),guard=check)
   receipt=seal(context,owner=owner,original_paths=dict(energy=current['energy_path'],plan=current['originals'][2],profiled=current['profiled_path']),state=state,assessed_at=clock())
   encoded=canonical(receipt);target=store/(sha256(encoded).hexdigest()+SUFFIX)
   unchanged_current(current)
   if effective_selection()!=selected:raise ValueError('original household selector changed')
-  owner.verify();check();capacity(state,len(encoded)+16384,guard=check);_immutable(target,encoded)
+  owner.verify();check();capacity(state,len(encoded)+16384,write_buckets=('forecasts',),guard=check);_immutable(target,encoded)
   extension_arguments={};extended_guard=lambda:None
   if shared_extended_pv:
    extension_arguments={'extended_pv_status':{'available':False,'reason':'selected_extended_pv_unavailable'}}
@@ -391,8 +391,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
     day=origin.astimezone(ZoneInfo(receipt['native_forecast']['site']['timezone'])).date()
     dates=[(day+timedelta(days=i)).isoformat() for i in range(10)]
     calendar=read_selected_calendar_window(dates,clock(),expected_site={**{k:receipt['native_forecast']['site'][k] for k in ('latitude','longitude')},'altitude_m':None})
-    extension=prepare_extended(receipt,component_path=target,owner=owner,calendar=calendar,weather_evidence=evidence,weather_view=weather_view,now=clock().isoformat(),store=store,reserve=lambda size:capacity(state,size+16384,guard=check),guard=check)
-    extended_raw=encode_extended(extension);capacity(state,len(extended_raw)+16384,guard=check)
+    extension=prepare_extended(receipt,component_path=target,owner=owner,calendar=calendar,weather_evidence=evidence,weather_view=weather_view,now=clock().isoformat(),store=store,reserve=lambda size:capacity(state,size+16384,write_buckets=('forecasts',),guard=check),guard=check)
+    extended_raw=encode_extended(extension);capacity(state,len(extended_raw)+16384,write_buckets=('forecasts',),guard=check)
     _immutable(store/(sha256(extended_raw).hexdigest()+EXTENDED_SUFFIX),extended_raw)
     extension_arguments=dict(extended_pv=extension,extended_pv_status={'available':True,'reason':None})
     extended_guard=lambda:verify_extended_originals(extension)
@@ -450,7 +450,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      try:
       from household.multiday_receipt import prepare_from_cycle,retain as retain_multiday
       candidate_receipt=prepare_from_cycle(state=shared,plan=current['plan'],profiled=current['profiled'],clock=clock,guard=shared_guard)
-      marker=retain_multiday(candidate_receipt,store=state,clock=clock,reserve=lambda size:capacity(state,size,guard=check),guard=shared_guard,read_retained_receipt=retry_reader)
+      marker=retain_multiday(candidate_receipt,store=state,clock=clock,reserve=lambda size:capacity(state,size,write_buckets=('forecasts','packages'),guard=check),guard=shared_guard,read_retained_receipt=retry_reader)
       shared_status['multiday_candidate']={'status':'retained','candidate_id':marker['candidate_id'],
        'receipt_id':marker['receipt_id'],'origin':candidate_receipt['candidate']['origin'],
        'retention_id':marker['retention_id'],'available_at':marker['available_at'],

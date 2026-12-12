@@ -304,14 +304,20 @@ def test_cli_monitoring_failure_after_confirmed_publication_returns_nonzero_with
  assert value['status']=='PUBLISHED' and value['monitoring_status']=='FAILED_AFTER_PUBLICATION'
 
 
-def test_full_archive_withholds_new_cache_without_deleting_originals(cycle):
+@pytest.mark.parametrize('policy,gib', [
+ ('legacy-v1',2),
+ ('expanded-4g-20k-20261107-v1',4),
+ ('expanded-8g-32k-forecast20k-20261114-v1',8),
+])
+def test_full_archive_withholds_new_cache_without_deleting_originals(cycle,monkeypatch,policy,gib):
+ monkeypatch.setenv('EARTHSHIP_CALIBRATED_ARCHIVE_POLICY',policy)
  worker,args,_=cycle;path=args['state']/'retained-original'
  import os
  fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
- try:os.ftruncate(fd,2*1024**3)
+ try:os.ftruncate(fd,gib*1024**3)
  finally:os.close(fd)
  with pytest.raises(ValueError,match='capacity'):worker.run(**args,publish=True)
- assert not args['view'].exists() and path.stat().st_size==2*1024**3
+ assert not args['view'].exists() and path.stat().st_size==gib*1024**3
 
 
 def test_disk_reserve_is_checked_before_any_public_cache(cycle,monkeypatch):
@@ -621,3 +627,28 @@ def test_observation_receipts_preserve_forecast_and_other_phase(cycle,monkeypatc
  assert json.loads((state/f'last-{phase}-error.json').read_bytes())['reason']=='ValueError'
  assert result_path.read_bytes()==saved
  assert {path:path.read_bytes() for path in unaffected}==unaffected
+
+
+def test_full_outcomes_do_not_block_new_forecast(cycle, monkeypatch):
+ import os
+ worker,args,_=cycle
+ monkeypatch.setenv('EARTHSHIP_CALIBRATED_ARCHIVE_POLICY','expanded-8g-32k-forecast20k-20261114-v1')
+ outcomes=directory(args['state']/'outcomes')
+ retained=outcomes/'original'
+ retained.write_bytes(b'preserve')
+ retained.chmod(0o600)
+ scan=os.scandir
+
+ # Repeat one real metadata record to simulate the exact reader boundary.
+ class Full:
+  def __enter__(self):
+   with scan(outcomes) as entries:
+    return iter([next(entries)]*10000)
+  def __exit__(self,*args):pass
+
+ monkeypatch.setattr(os,'scandir',lambda path: Full() if path==outcomes else scan(path))
+ with pytest.raises(ValueError,match='capacity'):
+  worker.capacity(args['state'],1,guard=lambda:None)
+ result=worker.run(**args,publish=True)
+ assert result['production_retention_status']=='CONFIRMED'
+ assert args['view'].exists() and retained.read_bytes()==b'preserve'
