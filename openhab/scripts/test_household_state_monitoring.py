@@ -48,3 +48,107 @@ def test_oversized_core_worker_checkpoint_keeps_fail_closed_behavior():
     with pytest.raises(ValueError, match="bounded worker result required"):
         worker_result_checkpoint({"status": "source_state_published", "state_id": "a" * 64},
                                  checked_at="2026-11-27T21:41:32+00:00", maximum_bytes=80)
+
+
+def test_confirmed_health_requires_both_markers_and_never_repairs(tmp_path):
+    from household.state_monitoring import confirmed_health
+    from household.state_fields import clock
+    import pytest
+    previous = None
+    for _ in range(2):
+        state = fixtures.Publication().state(previous)
+        fixtures.publish_household_state(state, store=tmp_path, expected_current_id=state['previous_state_id'],
+            guard=lambda:None, confirm_publication=True, clock_now=lambda:clock(state['published_at']))
+        report = confirmed_health(tmp_path, now=state['published_at'], guard=lambda:None)
+        assert report['state_id']==state['state_id'] and not report['forecast_available']
+        assert (report['changes'] is None)==(previous is None)
+        previous = state
+    marker = tmp_path/'state-emissions'/(state['previous_state_id']+'.json')
+    marker.unlink()
+    with pytest.raises(FileNotFoundError):
+        confirmed_health(tmp_path, now=state['published_at'], guard=lambda:None)
+    assert not marker.exists()
+
+
+def test_product_health_keeps_entities_and_respects_clock_boundaries():
+    from household.state_monitoring import _product_health
+    from household.state_fields import clock
+    from pathlib import Path
+    import json
+    bundle=json.loads((Path(__file__).resolve().parents[2]/'tests/fixtures/shared-state-forecast.json').read_bytes())['forecast']
+    original=bundle['products'][0]
+    second=dict(original,entity_id='other',quality='unavailable',reason='out_of_support')
+    pair=dict(bundle,products=[original,second])
+    rows=_product_health(pair, clock(bundle['available_at']))
+    assert len(rows)==2 and rows[0]['available'] and not rows[1]['available']
+    assert rows[1]['reason']=='out_of_support'
+    for stop in (original['valid_until'], bundle['valid_until']):
+        assert not any(p['available'] for p in _product_health(pair, clock(stop)))
+
+
+def test_changes_separate_sensor_replacement_from_product_drift():
+    from household.state_monitoring import _changes
+    def sample(epoch, feature, configuration):
+        field=dict(source_epoch='same',mapping_epoch='same',hardware_epoch=epoch)
+        product=dict(product_id=epoch,target='air',unit='degF',physical_scope='room',entity_id='hallway',
+                     model_id='unchanged',quality='conditional',feature_set_id=feature,
+                     configuration_id=configuration,scenario_id='same')
+        return dict(snapshot=dict(fields={'air':field}),forecast=dict(products=[product]))
+    diff=_changes(sample('old','a','b'),sample('new','b','c'))
+    assert diff['epoch_changes']=={'air':['hardware_epoch']}
+    assert diff['product_changes']==[dict(previous='old',current='new',changed=['feature_set_id','configuration_id'])]
+    assert not diff['products_removed'] and not diff['products_added']
+
+
+def test_confirmation_does_not_renew_and_pointer_swap_fails_closed(tmp_path):
+    from datetime import timedelta
+    from household.state_fields import clock
+    from household.state_monitoring import confirmed_health
+    import pytest
+    state=fixtures.Publication().state()
+    later=clock(state['published_at'])+timedelta(seconds=1)
+    fixtures.publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None,
+                                     confirm_publication=True,clock_now=lambda:later)
+    with pytest.raises(ValueError,match='time'):
+        confirmed_health(tmp_path,now=state['published_at'],guard=lambda:None)
+    def swap():
+        (tmp_path/'current.json').write_bytes(b'{}')
+    with pytest.raises(ValueError,match='selected state changed'):
+        confirmed_health(tmp_path,now=later.isoformat(),guard=swap)
+
+
+def test_health_mode_does_not_allow_writes(tmp_path):
+    import household_state_audit, pytest
+    with pytest.raises(SystemExit):
+        household_state_audit.main(['--confirmed-health',str(tmp_path),'--shadow-store',str(tmp_path)])
+    assert not list(tmp_path.iterdir())
+
+
+def test_retained_health_uses_only_confirmed_bytes_with_explicit_scope(tmp_path):
+    from household.state_monitoring import confirmed_health
+    from household.state_fields import clock
+    import pytest
+    a=fixtures.Publication().state()
+    fixtures.publish_household_state(a, store=tmp_path, expected_current_id=None,
+        confirm_publication=True, clock_now=lambda:clock(a['published_at']), guard=lambda:None)
+    (tmp_path/'current.json').unlink()
+    def retained(key):
+        return confirmed_health(tmp_path,now=a['published_at'],guard=lambda:None,retained_id=key)
+    report=retained(a['state_id'])
+    assert report['selection']=='retained' and not report['forecast_available']
+    with pytest.raises(ValueError):
+        retained('../current')
+
+
+def test_distinguish_missing_measurement_clock_from_elapsed_deadline_and_age():
+    from datetime import timedelta
+    from household.state_monitoring import _field_status
+    from household.state_fields import clock
+    from test_household_state_contracts import NOW,receipt
+    t=clock(NOW)
+    field=dict(receipt(),status='available',max_age_seconds=120)
+    assert _field_status(field,t-timedelta(seconds=1))=='not_yet_available'
+    assert _field_status(field,t+timedelta(seconds=120))=='available'
+    assert _field_status(field,t+timedelta(seconds=121))=='age_exceeded'
+    assert _field_status(field,t+timedelta(seconds=300))=='expired'
+    assert _field_status(dict(field,status='unavailable',observed_at=None),t)=='unavailable'

@@ -24,7 +24,28 @@ def main(argv=None):
     p.add_argument('--history-membership-max-segments',type=int)
     p.add_argument('--history-membership-pack',type=Path)
     p.add_argument('--history-membership-sha256')
+    p.add_argument('--confirmed-health', type=Path)
+    p.add_argument('--retained-state-id')
     a=p.parse_args(argv);os.umask(0o077)
+    if a.retained_state_id is not None and a.confirmed_health is None:
+        p.error('retained state id requires confirmed health')
+    if a.confirmed_health is not None:
+        if any(value is not None and value is not False for key,value in vars(a).items()
+               if key not in ('confirmed_health','retained_state_id')):
+            p.error('confirmed health is a separate read-only mode')
+        from household.state_monitoring import confirmed_health
+        from time import monotonic
+        deadline = monotonic()+5
+        def check():
+            if monotonic() >= deadline:
+                raise TimeoutError('confirmed health inspection deadline')
+        report = confirmed_health(a.confirmed_health, retained_id=a.retained_state_id, now=datetime.now(timezone.utc).isoformat(), guard=check)
+        raw = canonical(report)
+        if len(raw)>1048576:
+            raise ValueError('confirmed health report too large')
+        check()
+        print(raw.decode())
+        return 0
     membership_options={'history_membership_catalog','history_membership_max_segments',
                         'history_membership_pack','history_membership_sha256'}
     if any(getattr(a,name) is not None for name in membership_options):
