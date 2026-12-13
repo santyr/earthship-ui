@@ -15,10 +15,13 @@ export function prepareStorageForecast(input, { sharedStateEnabled, cutoff, nowM
   const cutoffUntil = Date.parse(cutoff?.provenance.sourceValidUntil)
   const currentCutoff = sharedStateEnabled && cutoff?.provenance.bundleId === input.forecast.bundle_id
     && nowMs < cutoffUntil && cutoffUntil <= Date.parse(input.forecast.valid_until) ? cutoff : null
-  const time = target ? new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TIMEZONE, weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(target[0]) : null
+  const time = target ? new Intl.DateTimeFormat('en-US', { timeZone: HOUSEHOLD_TIMEZONE, weekday: 'short', hour: 'numeric', minute: '2-digit', ...(sharedStateEnabled ? { timeZoneName: 'short' } : {}) }).format(target[0]) : null
+  const windowLabel = sharedStateEnabled
+    ? `Lowest SoC in the issued ${forecast.horizonHours ?? 24}-hour forecast, including the initial SoC`
+    : `Lowest upcoming SoC in the next ${forecast.horizonHours ?? 24}-hour forecast`
   const data = { forecast,
     lowLabel: target ? `Predicted low SoC ${target[1].toFixed(1)}% · ${time} · dashed` : 'Predicted low SoC unavailable',
-    lowTitle: target ? `${forecast.basis}. Lowest upcoming SoC in the next ${forecast.horizonHours ?? 24}-hour forecast. Provisional estimate; dashed line shows the forecast.` : null,
+    lowTitle: target ? `${forecast.basis}. ${windowLabel}. The dashed line shows the provisional forecast.` : null,
     ...(sharedStateEnabled ? { cutoffEstimate: currentCutoff ? {
       title: currentCutoff.title, basis: currentCutoff.basis, nominal: currentCutoff.nominal,
       horizons: currentCutoff.horizons,

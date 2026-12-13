@@ -87,21 +87,24 @@ export function createMultidayCutoffReader({ directory = resolve(homedir(), '.lo
     if (cutoff?.schema !== estimateSchema || cutoff.physical_scope !== 'inverter_dc_input' || cutoff.unit !== 'kWh'
       || cutoff.predictive_qualification !== 'not_established'
       || cutoff.policy !== 'array_potential_offsets_demand_then_storage_discharges_only_above_floor'
-      || !Number.isFinite(cutoff.discharge_floor_soc_pct) || cutoff.discharge_floor_soc_pct < 0 || cutoff.discharge_floor_soc_pct > 100
+      || cutoff.discharge_floor_soc_pct !== 10
       || cutoff.discharge_floor_soc_pct !== receipt.inputs.cutoff_soc_pct || cutoff.discharge_floor_soc_pct !== candidate.cutoff_soc_pct
       || !values || Object.keys(values).sort().join(',') !== '24,48,72'
       || !horizons.every((hour, i) => Number.isFinite(values[hour]) && values[hour] >= (i ? values[horizons[i - 1]] : 0))) return null
     const nominal = nominalRiskLabels(candidate, cutoff.discharge_floor_soc_pct)
     if (!nominal) return null
+    const labels = horizons.map(hour => {
+      const amount = values[hour]
+      return { hours: hour, label: `${hour} h · ${amount > 0 && amount < 0.01 ? '<0.01' : amount.toFixed(2)} kWh` }
+    })
     const view = {
       schema: estimateSchema,
       nominal,
-      title: 'Conditional unmet demand at inverter input',
+      title: values[nominalHours] > 0
+        ? `Conditional unmet demand at inverter input · ${labels.at(-1).label}`
+        : 'Conditional unmet demand at inverter input',
       basis: `The model uses a ${cutoff.discharge_floor_soc_pct}% discharge floor and forecast array potential. Scenario accuracy is unverified.`,
-      horizons: horizons.map(hour => {
-        const amount = values[hour]
-        return { hours: hour, label: `${hour} h · ${amount > 0 && amount < 0.01 ? '<0.01' : amount.toFixed(2)} kWh` }
-      }),
+      horizons: labels,
       provenance: { bundleId: forecast.bundle_id, receiptId: offer.receipt_id, retentionId: offer.retention_id,
         sourceValidUntil: candidate.valid_until, availableAt: offer.available_at, issuedAt: candidate.origin },
     }
