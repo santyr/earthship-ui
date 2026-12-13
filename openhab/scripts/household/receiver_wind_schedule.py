@@ -23,6 +23,28 @@ def worker_headroom(leaf=None):
     return ceiling-used
 
 
+def inactive_clean_estimate(leaf=None):
+    """Conservative cache estimate, never counted toward the hard reserve."""
+    if leaf is None:
+        from household_cycle_resources import _leaf
+        leaf = _leaf()
+    stats = dict(line.split() for line in (leaf/'memory.stat').read_text().splitlines())
+    return max(0, int(stats['inactive_file']) - sum(int(stats[k]) for k in
+                  ('file_dirty','file_writeback','shmem')))
+
+
+def phase_reserve(phase, free, inactive):
+    # Measured cold deltas were 17 MiB for capture and 92 MiB for six
+    # forecasts. Keep 48 MiB uncredited for publication, even during reads.
+    mib = 1024**2
+    if phase == 'capture':
+        return free >= 80*mib
+    if phase != 'assess':
+        raise ValueError('unknown receiver phase')
+    credit = min(48*mib, max(0,inactive)//2)
+    return free >= 96*mib and free + credit >= 144*mib
+
+
 def run(state, store, *, budget, opener, clock, deadline, guard, available,
         timer=monotonic):
     """At most one acquisition or assessment under the existing monitor lock."""
@@ -49,12 +71,17 @@ def run(state, store, *, budget, opener, clock, deadline, guard, available,
             return result
         admit()
         result['worker_free_bytes'] = worker_headroom()
-        # The worker is already resident. Measured incremental peaks were
-        # 17 MiB for acquisition and 92 MiB for six archived predictions.
-        # Reserve 128 MiB to start and recheck between forecasts and pages.
-        if result['worker_free_bytes'] < 128 * 1024**2:
+        result['inactive_clean_estimate'] = inactive_clean_estimate()
+        if result['worker_free_bytes'] < 80 * 1024**2:
             result['reason'] = 'worker_memory_reserve'
             return result
+        def phase_admit(phase):
+            admit()
+            result['phase'] = phase
+            free = worker_headroom()
+            inactive = inactive_clean_estimate()
+            if not phase_reserve(phase, free, inactive):
+                raise Deferred('worker_memory_reserve')
         result['capacity'] = ReceiverStore(state,start).capacity()
         path = state.root/DATABASE
         if not path.is_file():
@@ -77,7 +104,7 @@ def run(state, store, *, budget, opener, clock, deadline, guard, available,
                 selected = start - timedelta(hours=hours)
                 with retained_input_reads():
                     outcome = step(state,store,db,start=selected,now=now,budget=budget,
-                                   guard=admit,clock=clock,admit=admit,opener=open_page)
+                                   guard=admit,clock=clock,admit=admit,opener=open_page,phase_admit=phase_admit)
                 result.pop('digest',None)
                 result.update(outcome, target_start=selected.isoformat())
                 if outcome['status'] not in ('already_assessed','no_registered_targets'):

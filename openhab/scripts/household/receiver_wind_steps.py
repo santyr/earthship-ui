@@ -11,7 +11,7 @@ def projection_key(start):
     return identity(dict(policy=POLICY_ID, start=start.isoformat()))
 
 
-def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=None):
+def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=None, phase_admit=None):
     """One capture OR one assessment. Never reuse a change-only label identity.
 
     Caller supplies the existing HTTP budget, owner admission and deadline.
@@ -35,6 +35,8 @@ def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=No
             return dict(status='outside_acquisition_window')
         if budget.max_requests-budget.requests < PAGES or budget.remaining()<9:
             return dict(status='deferred')
+        if phase_admit is not None:
+            phase_admit('capture')
         initial = budget.requests
         projection, obs = read_hour(start, budget=budget, clock=clock, opener=opener)
         guard()
@@ -68,6 +70,8 @@ def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=No
                        instant(report['assessed_at']) <= now):
             raise ValueError('retained assessment differs')
         return dict(status='already_assessed', digest=current['digest'])
+    if phase_admit is not None:
+        phase_admit('assess')
     diagnostic = evaluate(store,refs,projection,assessed_at=now.isoformat(),guard=guard)
     body = dict(population=population,assessment=diagnostic)
     body['digest'] = identity(body)

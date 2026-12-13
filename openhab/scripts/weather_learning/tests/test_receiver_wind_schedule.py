@@ -11,6 +11,7 @@ NOW=datetime(2026,12,13,10,22,tzinfo=timezone.utc)
 @pytest.fixture
 def call(tmp_path,monkeypatch):
     monkeypatch.setattr(scheduler,'worker_headroom',lambda:300*1024**2)
+    monkeypatch.setattr(scheduler,'inactive_clean_estimate',lambda:0)
     with sqlite3.connect(tmp_path/scheduler.DATABASE) as db:
         db.execute('create table existing(value)')
     def run(fn,**kw):
@@ -83,7 +84,7 @@ def test_worker_free_bytes(tmp_path):
 
 
 def test_worker_reserve_does_not_raise_budget(call,monkeypatch):
-    monkeypatch.setattr(scheduler,'worker_headroom',lambda:127*1024**2)
+    monkeypatch.setattr(scheduler,'worker_headroom',lambda:79*1024**2)
     result=call(lambda *a,**kw:pytest.fail('memory reserve spent'))
     assert result['reason']=='worker_memory_reserve' and result['requests']==0
 
@@ -120,3 +121,26 @@ def test_capture_in_second_slot_is_assessed_after_hour_boundary(call,tmp_path):
     visited.clear()
     call(done,clock=lambda:NOW.replace(minute=52))
     assert visited==[previous+timedelta(hours=1)]
+
+
+def test_phase_specific_admission_and_uncredited_reserve(tmp_path):
+    m=1024**2
+    assert scheduler.phase_reserve('capture',121679872,0)
+    assert not scheduler.phase_reserve('capture',79*m,300*m)
+    assert not scheduler.phase_reserve('assess',121679872,0)
+    assert scheduler.phase_reserve('assess',121679872,64*m)
+    assert not scheduler.phase_reserve('assess',95*m,512*m)
+    assert scheduler.phase_reserve('assess',144*m,0)
+    (tmp_path/'memory.stat').write_text('inactive_file 1000\nfile_dirty 300\nfile_writeback 20\nshmem 120\n')
+    assert scheduler.inactive_clean_estimate(tmp_path)==560
+
+
+def test_low_headroom_only_defers_the_heavier_phase(call,monkeypatch):
+    monkeypatch.setattr(scheduler,'worker_headroom',lambda:121679872)
+    def run(phase):
+        def step(*args,**kw):
+            kw['phase_admit'](phase)
+            return dict(status='executed')
+        return call(step)
+    assert run('capture')['status']=='executed'
+    assert run('assess')['status']=='deferred'
