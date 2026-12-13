@@ -17,7 +17,9 @@ LOAD_TOPOLOGY_SOURCE='openhab/household-energy-topology.json'
 SHADE_CONTEXT_SOURCE='openhab/thermal-shade-context.json'
 PV_SOURCES=('openhab/household-pv-system.json','openhab/household-solar-horizon.json')
 MAX_BYTES=2*1024*1024
-MAX_STAGED_SOURCES=644
+# Reserve space for the native curve learner and forecast modules. The 32 MiB
+# source archive limit and 2 MiB individual file limit remain independent.
+MAX_STAGED_SOURCES=768
 _ADDITIONAL_HISTORY_SOURCE_FILES = frozenset({
     'openhab/scripts/household/feeder_action_history.py',
     'openhab/scripts/household/night_load_action_history.py',
