@@ -73,7 +73,11 @@ def test_common_raw_capture_requires_its_own_explicit_phase(cycle,flag):
   worker.run(**args,shared_common_capture=flag)
 
 
-def test_common_capture_uses_existing_worker_lock_and_skips_completed_predictions(cycle,monkeypatch):
+@pytest.mark.parametrize('refuse',[False,True])
+def test_common_capture_uses_existing_worker_lock_and_skips_completed_predictions(cycle,monkeypatch,refuse):
+ from household.weather_originals import _INPUT_READS,retained_input_reads
+ assert _INPUT_READS.get() is None
+ scopes=[]
  worker,args,_=cycle
  import household.source_handoff_worker as source
  import household.native_selection_reader as selected
@@ -91,6 +95,8 @@ def test_common_capture_uses_existing_worker_lock_and_skips_completed_prediction
  monkeypatch.setattr(worker,'read_current_originals',forbidden)
  monkeypatch.setattr(source,'consume',forbidden)
  def capture(**kw):
+  with retained_input_reads():
+   scopes.append(_INPUT_READS.get())
   kw['guard']();calls.append('raw_capture')
   assert kw['selected']==selection and kw['store']==args['state']/'shared'
   assert kw['handoff_store']==args['state']/'handoff'
@@ -109,12 +115,17 @@ def test_common_capture_uses_existing_worker_lock_and_skips_completed_prediction
   kw['guard']();fd=os.open(args['state']/'worker.lock',os.O_RDWR)
   try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
   finally:os.close(fd)
-  calls.append('capture_ready');return {'status':'ready'}
+  assert _INPUT_READS.get() is scopes[0]
+  calls.append('capture_ready')
+  if refuse:raise ValueError('input custody changed')
+  return {'status':'ready'}
  monkeypatch.setattr(opportunities,'mark_capture_ready',ready)
- result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
+ with pytest.raises(ValueError,match='input custody changed') if refuse else nullcontext():
+  result=worker.run(**args,publish=True,shared_state_store=args['state']/'shared',shared_state_revision='b'*40,
   source_handoff_store=args['state']/'handoff',shared_independent_capture=True,shared_common_capture=True,
   shared_thermal_weather_selection=args['state']/'conditioning.json',shared_extended_pv=True)
- assert result['status']=='common_forecast_inputs_captured'
+ assert _INPUT_READS.get() is None
+ if not refuse:assert result['status']=='common_forecast_inputs_captured'
  assert calls==['selection_open','raw_capture','capture_ready','selection_closed']
  assert not args['view'].exists()
 
