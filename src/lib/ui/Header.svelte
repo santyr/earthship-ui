@@ -43,7 +43,7 @@
     flex-shrink: 0;
     overflow: visible;
   }
-  .suggestion-slot { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; }
+  .suggestion-slot { flex: 1 1 0%; min-width: 0; align-self: stretch; display: flex; }
   .badge {
     display: flex;
     align-items: center;
