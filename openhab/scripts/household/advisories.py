@@ -4,7 +4,7 @@ from .state_fields import clock
 from .codec import identity,canonical,loads
 MANDATORY_CONSTRAINTS={'protected_loads','manual_overrides','commissioning','safety_inputs','policy'}
 SEVERITY={'unavailable':0,'on_track':1,'plan_ahead':2,'conserve':3,'cutoff_risk':4,'actual_critical':5}
-def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,issue_id=None):
+def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,issue_id=None,_replay_v1=False):
     t=clock(now);valid=clock(valid_until)>t
     minimum=None;crossing=None
     if valid:
@@ -20,6 +20,14 @@ def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,is
             status='conserve' if minimum['soc_pct']<policy['reserve_soc_pct'] else 'plan_ahead' if type(policy.get('plan_ahead_soc_pct')) in (int,float) and minimum['soc_pct']<=policy['plan_ahead_soc_pct'] else 'on_track';reason='reserve_narrow' if status in ('conserve','plan_ahead') else 'reserve_supported'
     if measured_soc and measured_soc.get('fresh') is True and type(measured_soc.get('value')) in (float,int) and 0<=measured_soc['value']<=12:
         status='actual_critical';reason='fresh_measured_critical'
+    # A completed reduction keeps its evidence for inspection. Only an
+    # uninterrupted pending reduction can spend that time on a later issue.
+    # Keep the last severity through gaps, never the elapsed improvement.
+    if previous and not _replay_v1:
+        pending = previous.get('reason', 'deescalation_pending') == 'deescalation_pending'
+        expired = previous.get('valid_until') and clock(previous['valid_until']) <= t
+        if not pending or expired or status == 'unavailable' or previous['status'] == 'unavailable':
+            previous = {**previous, 'improvement_started_at': None, 'improvement_issues': []}
     if previous and previous['status']=='unavailable' and previous.get('last_valid_status'):
         previous={**previous,'status':previous['last_valid_status']}
     started=previous.get('improvement_started_at') if previous and status=='unavailable' else None
@@ -32,7 +40,7 @@ def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,is
       minimum_at=None if minimum is None else minimum['at'],first_cutoff_at=crossing,valid_until=valid_until,
       improvement_started_at=started,improvement_issues=issues,last_valid_status=(previous.get('last_valid_status',previous['status']) if previous else None) if status=='unavailable' else status,last_valid_issue_id=(previous.get('last_valid_issue_id') if previous else None) if status=='unavailable' else issue_id)
 
-def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None):
+def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False):
     if type(baseline_thermal_enabled) is not bool:raise ValueError('explicit baseline advice selection required')
     if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
     policy_active=policy.get('approved') is True and (not policy.get('valid_until') or clock(now)<clock(policy['valid_until']))
@@ -93,7 +101,7 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
         prior_issues=previous_outlook.get('improvement_issues',[])
         if any(not isinstance(v,str) or not v.startswith(issue_prefix) for v in prior_issues) or previous_outlook.get('improvement_started_at') and not prior_issues:
             previous_outlook={**previous_outlook,'improvement_started_at':None,'improvement_issues':[]}
-    outlook=energy_outlook([] if storage is None else ([{'at':storage['origin'],'soc_pct':storage['initial_value']}] if storage['initial_value'] is not None else [])+[{'at':r['end'],'soc_pct':r['value']} for r in storage['intervals']],measured_soc=measured,policy=policy.get('energy',{}) if policy_active else {},now=now,valid_until=advice_until,previous=previous_outlook,issue_id=issue_id)
+    outlook=energy_outlook([] if storage is None else ([{'at':storage['origin'],'soc_pct':storage['initial_value']}] if storage['initial_value'] is not None else [])+[{'at':r['end'],'soc_pct':r['value']} for r in storage['intervals']],measured_soc=measured,policy=policy.get('energy',{}) if policy_active else {},now=now,valid_until=advice_until,previous=previous_outlook,issue_id=issue_id,_replay_v1=_replay_v1)
     if outlook['status']=='actual_critical':
         selected=None;suggestions=[];reasons.append('fresh_measured_critical_precedes_scenarios')
         if clock(now)<clock(advice_until):suggestions=[{'text':'Battery charge is critically low; preserve essential loads and defer discretionary use.','domains':['energy']}]

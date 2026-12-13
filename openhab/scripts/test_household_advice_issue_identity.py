@@ -63,3 +63,62 @@ def test_old_opaque_history_cannot_accelerate_new_issue_rule():
     assert len(result['outlook']['improvement_issues'])==1
     assert result['outlook']['improvement_issues'][0].startswith('forecast_issue_utc_v1:')
     assert args['previous_report']['outlook']==old
+
+def test_each_reduction_needs_its_own_two_issues_and_ten_minutes():
+    args = arguments()
+    def issue(minute, low):
+        now = f'2026-10-31T12:{minute:02d}:00Z'
+        bundle = args['forecast_bundle']
+        bundle['origin'] = args['now'] = now
+        product = bundle['products'][0]
+        product.update(origin=now, initial_value=low)
+        report = coordinate_advice(**args)
+        args['previous_report'] = report
+        return report['outlook']
+
+    assert issue(0, 15)['status'] == 'cutoff_risk'
+    released = issue(10, 15)
+    assert released['status'] == 'conserve'
+    assert len(released['improvement_issues']) == 2
+    fresh = issue(11, 80)
+    assert fresh['status'] == 'conserve'
+    assert fresh['reason'] == 'deescalation_pending'
+    assert fresh['improvement_started_at'] == args['now']
+    assert len(fresh['improvement_issues']) == 1
+    assert issue(20, 80)['status'] == 'conserve'
+    assert issue(21, 80)['status'] == 'on_track'
+    assert issue(22, 9)['status'] == 'cutoff_risk'
+
+
+def test_no_improvement_credit_for_an_expired_forecast():
+    args = arguments()
+    args['previous_report'] = coordinate_advice(**args)
+    args['now'] = '2026-10-31T12:30:00Z'
+    expired = coordinate_advice(**args)
+    assert expired['outlook']['status'] == 'unavailable'
+    assert expired['outlook']['last_valid_status'] == 'cutoff_risk'
+    args = arguments()
+    args['previous_report'] = expired
+    args['now'] = args['forecast_bundle']['origin'] = '2026-10-31T12:31:00Z'
+    args['forecast_bundle']['valid_until'] = '2026-10-31T12:46:00Z'
+    product = args['forecast_bundle']['products'][0]
+    product.update(origin=args['now'], valid_until=args['forecast_bundle']['valid_until'])
+    recovered = coordinate_advice(**args)['outlook']
+    assert recovered['status'] == 'cutoff_risk'
+    assert recovered['improvement_started_at'] == args['now']
+    assert len(recovered['improvement_issues']) == 1
+
+
+def test_silent_gap_cannot_count_as_improvement_at_the_previous_deadline():
+    args = arguments()
+    first = coordinate_advice(**args)
+    args['previous_report'] = first
+    args['now'] = args['forecast_bundle']['origin'] = first['valid_until']
+    args['forecast_bundle']['valid_until'] = '2026-10-31T12:45:00Z'
+    args['forecast_bundle']['products'][0].update(origin=args['now'],
+        valid_until=args['forecast_bundle']['valid_until'])
+    assert coordinate_advice(**args, _replay_v1=True)['outlook']['status'] == 'on_track'
+    result = coordinate_advice(**args)['outlook']
+    assert result['status'] == 'cutoff_risk'
+    assert result['improvement_started_at'] == args['now']
+    assert len(result['improvement_issues']) == 1
