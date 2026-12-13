@@ -1,3 +1,4 @@
+import { readChargerSource } from './overviewBatteryDc.js'
 import { createHash } from 'node:crypto'
 import { freshCurrentSoc, retainSocReading } from '../../lib/battery/currentSoc.js'
 import { atomicSocFreshness } from '../../lib/alerts/atomicSoc.js'
@@ -24,7 +25,7 @@ export function prepareBatteryCard(items, nowMs, previous = null, rows = [], run
   const terminalWatts = receiptExpected ? terminal?.watts ?? null :
     num(items.DCData_Native_Power) ?? (currentAmps !== null && voltage > 0 ? currentAmps * voltage : null)
   const direction = batteryDirectionState(receiptExpected ? terminalWatts : terminalWatts ?? currentAmps)
-  const status = String(items.ChargerStatus ?? '').trim()
+  const charger = readChargerSource(items, nowMs)
   const spark = freshSocSparkline(rows, items.BMS_SOC_Evidence_JSON, nowMs, current)
   let points = []
   try { points = smoothSocDisplay(prepareHistorySeries(spark.data, { widthPx: 320, pointBudget: 640, allowedUnits: ['', '%'] }).displaySegments.flat()) } catch { /* preserve unavailable compact history */ }
@@ -41,11 +42,11 @@ export function prepareBatteryCard(items, nowMs, previous = null, rows = [], run
     value, valueLabel: value === null ? '—' : `${Math.round(value)}%`, held, heldLabel: held ? 'Last known · stale' : null, title, color,
     chartLabel: value === null ? 'Open Battery chart; current SoC unavailable' : `Open Battery chart; ${held ? 'last known' : 'current'} SoC ${Math.round(value)}%`,
     currentLabel: fmt(items.DCData_Current, ' A', 1), icon: batteryIcon(items.BatteryIcon), direction, charging: direction.text === 'charging',
-    chargerLabel: status && !['NULL', 'UNDEF'].includes(status.toUpperCase()) ? status : 'unavailable',
+    chargerLabel: charger ? items.ChargerStatus : 'unavailable',
     emptyLabel: runtime.emptyLabel, fullLabel: runtime.fullLabel,
     spark: { displayId, points: sparkPoints, tail, xAxis, curve: 0.25, tailType: 'solid', connectNulls: true,
       title: 'Tail is a held historical value, not a fresh sensor reading' },
-    provenance: { runtime: runtime.provenance, terminalSource: receiptExpected ? 'Power_Evidence_JSON' : 'legacy_signed_telemetry',
+    provenance: { charger, runtime: runtime.provenance, terminalSource: receiptExpected ? 'Power_Evidence_JSON' : 'legacy_signed_telemetry',
       terminalObservedAt: terminal?.observedAt ?? null, terminalValidUntil: terminal?.validUntil ?? null,
       receiptRecordedAt: receipt?.recordedAt ?? null, receiptValidUntil: receipt?.validUntil ?? null,
       retainedRecordedAt: retained?.recordedAt ?? null, retainedValidUntil: retained?.validUntil ?? null },

@@ -52,7 +52,10 @@ test('expires voltage, current, charger phase and state of charge independently'
 })
 
 test('only fresh native samples and the existing charging switch can enable animation', () => {
-  const charging = { ...source, BatteryChargingStatus: 'ON' }
+  const switched = { ...source, BatteryChargingStatus: 'ON' }
+  assert.equal(prepareOverviewBatteryDc(switched, now).data.charging, false)
+  const charging = { ...switched, [OVERVIEW_DC_RECEIPT]: JSON.stringify({ ...receipt,
+    fields: { ...receipt.fields, [current]: field(364, now - 89000) } }) }
   assert.equal(prepareOverviewBatteryDc(charging, now).data.charging, true)
   assert.equal(prepareOverviewBatteryDc(charging, now + 1000).data.charging, false)
   for (const raw of [undefined, 'null', ' '.repeat(OVERVIEW_DC_RECEIPT_LIMIT + 1),

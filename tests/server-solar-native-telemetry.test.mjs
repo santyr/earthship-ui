@@ -31,7 +31,7 @@ test('prepares Solar battery diagnostics from the shared DC receipt and original
   }
   const fresh = prepareSolarNativeTelemetry(sources, now)
   assert.deepEqual(fresh.data.bankVoltage, { label: '57.60 V', color: 'green', detail: 'Power 0 W' })
-  assert.deepEqual(fresh.data.batteryCurrent, { label: '0.0 A', color: 'green', detail: 'Charging' })
+  assert.deepEqual(fresh.data.batteryCurrent, { label: '0.0 A', color: 'gray', detail: 'Idle' })
   assert.deepEqual(fresh.data.charger, { label: 'Float', color: 'green', detail: 'CHARGING' })
   assert.equal(fresh.data.cycleCount.label, '0 chg · 1 dis')
   assert.equal(fresh.data.telemetry.label, 'OK')
