@@ -339,7 +339,16 @@ def retained_retry_case(tmp_path,monkeypatch):
     immutable={path:path.read_bytes() for path in run.rglob('*') if path.is_file()}
     history_verify=deploy.verify_stage
     records={str(stage):record}
-    monkeypatch.setattr(deploy,'verify_stage',lambda path,**kwargs:records[str(path)] if str(path) in records else history_verify(path,**kwargs))
+    import household_native_install as install
+    # The fake service tree contains no observation units. Keep real capture
+    # and absence checks, with manager replies scoped to this test namespace.
+    monkeypatch.setattr(install,'_effective_state',lambda name:dict(LoadState='not-found',ActiveState='inactive'))
+    def staged(path,**kwargs):
+        if str(path) in records:
+            return records[str(path)]
+        checked=history_verify(path,**kwargs)
+        return dict(checked,service_file=str(tmp_path/'service_file'))
+    monkeypatch.setattr(deploy,'verify_stage',staged)
     monkeypatch.setattr(family,'verify',lambda path,**kwargs:dict(deployment_sha256=pin))
     monkeypatch.setattr(scorer,'read_score_dispatch',lambda path,**kwargs:dict(historical=case.refs[:2] if Path(path)==Path(previous['stage']) else case.refs[1:]))
     monkeypatch.setattr(serving,'load_serving_selection',lambda path,**kwargs:selection)
