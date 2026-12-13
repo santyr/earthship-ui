@@ -55,3 +55,51 @@ test('retained weather keeps its original scenario and snapshot when the live is
   assert.equal(old.historical, true)
   assert.deepEqual(old.provenance.lineage, value.provenance.lineage)
 })
+
+function irregularPv(start, hours = 24) {
+  const origin = new Date(start).toISOString()
+  const end = start + hours * 3600000
+  const intervals = []
+  for (let a = start; a < end;) {
+    const b = Math.min(end, (Math.floor(a / 300000) + 1) * 300000)
+    const kw = intervals.length % 2 === 0 ? 2 : 0
+    intervals.push({ start: new Date(a).toISOString(), end: new Date(b).toISOString(), value: kw * (b - a) / 3600000 })
+    a = b
+  }
+  const times = { origin, available_at: origin, valid_until: new Date(start + 900000).toISOString() }
+  const product = { ...bundle.products.find(p => p.target === 'potential_pv'), ...times, horizon_end: new Date(end).toISOString(), intervals }
+  return { ...state, forecast: { ...bundle, ...times, products: [product] } }
+}
+
+test('Earthship uses the same eight array-energy totals as Energy across off-grid and DST issues', () => {
+  for (const issue of ['2026-12-13T21:10:15Z', '2026-03-08T07:00:15Z', '2026-11-01T06:00:15Z']) {
+    const nowMs = Date.parse(issue)
+    const input = irregularPv(nowMs)
+    const energy = prepareEnergyForecast(input, { ...options, nowMs }).data
+    const panel = prepareSharedForecastPanels(input, { nowMs }).data.panels.energy
+    const row = panel.rows.find(r => r.label === 'Array potential')
+    assert.equal(row.available, true)
+    assert.equal(row.points.length, 8)
+    assert.deepEqual(row.points.map(p => p.valueLabel), energy.periods.map(p => p.energyLabel))
+    assert.deepEqual(row.points.map(p => p.valueLabel), Array(8).fill('3.0 kWh'))
+    const [first, second] = row.points
+    assert.equal(first.timeLabel.split('–')[1], second.timeLabel.split('–')[0])
+    if (issue.startsWith('2026-03')) assert.equal(first.timeLabel, '12:00 AM–4:00 AM')
+    if (issue.startsWith('2026-11')) assert.equal(first.timeLabel, '12:00 AM–2:00 AM')
+  }
+})
+
+test('a short, expired or wrong-domain grid cannot masquerade as a 24-hour array outlook', () => {
+  const nowMs = Date.parse('2026-12-13T21:10:15Z')
+  for (const problem of ['short', 'expired', 'domain', 'gap']) {
+    const input = irregularPv(nowMs, problem === 'short' ? 23 : 24)
+    const product = input.forecast.products[0]
+    if (problem === 'domain') product.physical_scope = 'modeled_capture'
+    if (problem === 'expired') product.valid_until = product.origin
+    if (problem === 'gap') product.intervals.splice(5, 1)
+    const panel = prepareSharedForecastPanels(input, { nowMs }).data.panels.energy
+    const row = panel.rows.find(r => r.label === 'Array potential')
+    assert.equal(row.available, false, problem)
+    assert.deepEqual(row.points, [])
+  }
+})
