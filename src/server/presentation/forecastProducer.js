@@ -65,21 +65,34 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
     lastWeather?.remember(pendingViews.filter(({ name, value }) => (hasWeather || !weatherScopes.includes(name))
       && Date.parse(value?.validUntil) > now()))
   }
+  let stopChanges = null, changed = false, lastRead = -Infinity
+  function armPoll() {
+    cancel(poll)
+    const delay = changed ? Math.min(5000, Math.max(100, lastRead + 5000 - now())) : 15000
+    poll = later(() => { poll = null; void refresh() }, delay)
+  }
+  function onChange() {
+    if (!running || changed) return
+    changed = true
+    if (!pending && !startup) armPoll()
+  }
   function refresh() {
     if (!running) return Promise.resolve()
     if (pending) return pending
     cancel(poll); poll = null
+    changed = false
+    lastRead = now()
     generations = Object.fromEntries(scopes.map(scope => [scope, snapshots.begin(scope)]))
     pending = Promise.resolve().then(async () => {
       try {
         const acquiredAt = now(), state = await reader.read()
-        if (!running) return
+        if (!running || changed) return
         latest = { state, acquiredAt }; project()
       } catch {
-        if (running) withdraw('source-unavailable')
+        if (running && !changed) withdraw('source-unavailable')
       } finally {
         pending = null
-        if (running) poll = later(() => { poll = null; void refresh() }, 15000)
+        if (running) armPoll()
       }
     })
     return pending
@@ -89,6 +102,7 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
       if (running) return startup ?? pending ?? Promise.resolve()
       stopExpiryRefresh = snapshots.refreshOnExpiry(scopes, project, { expiredFallback })
       running = true
+      stopChanges = reader.onChange?.(onChange)
       if (!lastWeather) return refresh()
       startup = lastWeather.load().then(() => {
         if (!running) return
@@ -98,6 +112,6 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
       return startup
     },
     refresh,
-    close() { running = false; stopExpiryRefresh?.(); stopExpiryRefresh = null; cancel(poll); poll = null; latest = null },
+    close() { running = false; stopChanges?.(); stopChanges = null; stopExpiryRefresh?.(); stopExpiryRefresh = null; cancel(poll); poll = null; latest = null },
   }
 }
