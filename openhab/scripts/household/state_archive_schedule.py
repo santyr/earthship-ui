@@ -7,6 +7,7 @@ from .state_archive_multiday import bind_multiday_candidates,bind_multiday_score
 from .state_archive_runtime import RuntimeFiles
 from .state_archive_catalog import MAX_TOTAL
 from .state_storage import MAX_OBJECTS
+from component_household_capacity import reader_entry_limit
 from .state_fields import clock
 from .state_retention import plan_retention
 from household_observation import _private_file
@@ -78,10 +79,11 @@ def bind_candidate_namespace(*,owner_store,guard=lambda:None):
     owner=Path(owner_store);folder=owner/'forecasts'
     if not owner.is_absolute() or owner.resolve()!=owner:raise ValueError('resolved original candidate owner required')
     _directory(owner);_directory(folder);before=signature(folder);names=[]
+    entry_limit=reader_entry_limit('forecasts')
     with os.scandir(folder) as entries:
         for n,entry in enumerate(entries):
             guard()
-            if n>=MAX_OBJECTS:raise ValueError('candidate namespace entry budget exhausted')
+            if n>=entry_limit:raise ValueError('candidate namespace entry budget exhausted')
             if '.multiday-retention-' in entry.name:
                 if not re.fullmatch(r'[a-f0-9]{64}\.multiday-retention-v[12]\.json',entry.name):raise ValueError('unrecognized candidate marker namespace')
                 names.append(entry.name)
