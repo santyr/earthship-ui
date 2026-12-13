@@ -40,7 +40,26 @@ def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,is
       minimum_at=None if minimum is None else minimum['at'],first_cutoff_at=crossing,valid_until=valid_until,
       improvement_started_at=started,improvement_issues=issues,last_valid_status=(previous.get('last_valid_status',previous['status']) if previous else None) if status=='unavailable' else status,last_valid_issue_id=(previous.get('last_valid_issue_id') if previous else None) if status=='unavailable' else issue_id)
 
-def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False):
+def _storage_selection(bundle, now):
+    """Only the unique nominal battery forecast can support a reserve claim."""
+    rows = [product for product in bundle['products'] if product['target']=='reported_soc']
+    if not rows:
+        return None, None
+    if len(rows)!=1:
+        return None, 'ambiguous_storage_forecast'
+    product = rows[0]
+    expected = dict(entity_id='battery_bank', physical_scope='nominal_storage',
+                    unit='percent', temporal_kind='point')
+    if any(product.get(key)!=value for key,value in expected.items()):
+        return None, 'storage_scope_mismatch'
+    if product.get('quality') not in ('conditional','qualified'):
+        return None, 'storage_forecast_unavailable'
+    if not clock(product['available_at']) <= clock(now) < clock(product['valid_until']):
+        return None, 'storage_forecast_outside_window'
+    return product, None
+
+
+def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False):
     if type(baseline_thermal_enabled) is not bool:raise ValueError('explicit baseline advice selection required')
     if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
     policy_active=policy.get('approved') is True and (not policy.get('valid_until') or clock(now)<clock(policy['valid_until']))
@@ -69,7 +88,14 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
             if selected is not None:break
         if selected is None:reasons.append('no_feasible_or_preferred_scenario')
         else:suggestions=loads(canonical({'suggestions':selected.get('suggestions',[])}))['suggestions']
-    storage=next((p for p in forecast_bundle['products'] if p['target']=='reported_soc'),None)
+    if _replay_v1 or _replay_v2:
+        storage=next((p for p in forecast_bundle['products'] if p['target']=='reported_soc'),None)
+    else:
+        storage, unavailable = _storage_selection(forecast_bundle, now)
+        if unavailable:
+            selected=None
+            suggestions=[]
+            reasons.append(unavailable)
     bank=snapshot.get('operating_context',{}).get('bank_configuration',{})
     if storage is not None and bank.get('status')=='declared' and (storage['uncertainty']['assumptions'].get('bank_epoch_id')!=bank['epoch_id'] or storage['uncertainty']['assumptions'].get('nominal_bank_kwh')!=bank['nominal_bank_kwh']):
         storage=None;selected=None;suggestions=[];reasons.append('bank_configuration_changed_or_unbound')
@@ -78,7 +104,12 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     advice_until=forecast_bundle['valid_until'] if storage is None else min(clock(forecast_bundle['valid_until']),clock(storage['valid_until'])).isoformat()
     if selected is not None:advice_until=min(clock(advice_until),clock(selected['valid_until'])).isoformat()
     if policy_active and policy.get('valid_until'):advice_until=min(clock(advice_until),clock(policy['valid_until'])).isoformat()
-    if measured and measured['fresh'] and measured['value'] is not None and measured['value']<=12:advice_until=min(clock(advice_until),clock(field['valid_until'])).isoformat()
+    if measured and measured['fresh'] and measured['value'] is not None and measured['value']<=12:
+        until = min(clock(advice_until),clock(field['valid_until']))
+        if not (_replay_v1 or _replay_v2):
+            from datetime import timedelta
+            until = min(until, clock(field['observed_at']) + timedelta(seconds=field['max_age_seconds']))
+        advice_until = until.isoformat()
     thermal_comparison=None
     actual_critical=measured is not None and measured['fresh'] and type(measured['value']) in (int,float) and measured['value']<=12
     if not baseline_thermal_enabled and isinstance(policy.get('existing_thermal_preferences'),dict) and policy['existing_thermal_preferences'].get('enabled') is True:

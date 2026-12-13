@@ -133,7 +133,11 @@ def test_prefix_parity_and_original_input_custody():
     from household.multiday_energy import evaluate_multiday_energy
     options=dict(state=state,load_source=source,now=state['published_at'],runtime_id='c'*64,cache=cache,guard=lambda:calls.append(1),cutoff_soc_pct=10.)
     first=evaluate_multiday_energy(**options);cached=deepcopy(cache);second=evaluate_multiday_energy(**options)
-    assert first==second and cache==cached and len(cache)==2 and calls
+    assert first==second and cache==cached and len(cache)==3 and calls
+    # The independent unmet-demand calculation also owns a cache entry.
+    from household.codec import loads
+    assert sorted(identity(loads(raw)['value']) for raw in cache.values())==sorted(
+        identity(first[k]) for k in ('load','storage','cutoff_unmet_demand'))
     assert (state,source)==before and first['near_term_parity_verified']
     assert first['state_id']==state['state_id'] and first['bundle_id']==state['forecast']['bundle_id']
     assert first['valid_until']==state['forecast']['valid_until']
