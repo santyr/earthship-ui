@@ -50,7 +50,7 @@ def prepare_candidate(bundle, inputs, *, expected_runtime_revision, assessed_at)
     return PreparedCandidate(_canonical(bundle['artifact']), _utc(assessed_at))
 
 
-def _origin_actions(snapshot, issue, *, allow_removed=False):
+def _origin_actions(snapshot, issue, *, allow_removed=False, weather_only=False):
     if not isinstance(snapshot, dict): raise ValueError('original origin action snapshot required')
     value = deepcopy(snapshot)
     if not isinstance(value.get('actions'), dict): raise ValueError('original action map required')
@@ -64,9 +64,9 @@ def _origin_actions(snapshot, issue, *, allow_removed=False):
     _validate_actions(value, issue)
     known = value['actions']
     outdoor = known.get('outdoor_shade'); indoor = known.get('indoor_shade'); vent = known.get('vent'); heat = known.get('kiva')
-    if outdoor is None or outdoor['state'] not in (('installed','present','removed','absent') if allow_removed else ('installed','present')):
+    if not weather_only and (outdoor is None or outdoor['state'] not in (('installed','present','removed','absent') if allow_removed else ('installed','present'))):
         raise ValueError('origin outside installed-outdoor-shade domain')
-    if indoor is None or indoor['state'] not in ('open', 'closed'):
+    if not weather_only and (indoor is None or indoor['state'] not in ('open', 'closed')):
         raise ValueError('origin indoor shade state unavailable')
     if (heat is None or heat['state'] != 'off' or issue-heat['effective_at'] < KIVA_COOLDOWN):
         raise ValueError('origin passive thermal domain unavailable')
@@ -81,6 +81,11 @@ def _origin_actions(snapshot, issue, *, allow_removed=False):
     mode = 'unknown' if value['mode'] is None else value['mode']['state']
     if mode not in ('warm', 'spring', 'fall_charge', 'winter', 'unknown'):
         raise ValueError('origin mode state unsupported')
+    if weather_only:
+        # Preserve the passive-domain gate and operator provenance. No action
+        # variables are passed into the fitted response.
+        return dict(weather_only=True, mode=mode, vent_open=vent_value,
+                    vent_provenance=vent_provenance, action_knowledge=value['status'])
     return dict(indoor_shade_closed=float(indoor['state'] == 'closed'),
         outdoor_shade_present=float(outdoor['state'] in ('installed','present')), vent_open=vent_value, vent_provenance=vent_provenance,
         mode=mode, action_knowledge='as_of_snapshot_not_outcome_confirmation')
@@ -138,6 +143,10 @@ def _forecast_forcing(forecast, issue, available, actions):
         # Preserve each trailing-hour mean over its actual overlap with this
         # step. Permitted :15 issue seconds can cross the UTC boundary.
         radiation = ending_hour_mean(times, radiation_means, at-STEP, at)
+        if actions.get('weather_only') is True:
+            from hallway_curves import WeatherStep
+            result.append(WeatherStep(at, left[1]+fraction*(right[1]-left[1]), radiation))
+            continue
         result.append(InstalledShadeForcing(at, left[1]+fraction*(right[1]-left[1]),
             radiation, actions['indoor_shade_closed'],
             actions['outdoor_shade_present'], actions['vent_open']))

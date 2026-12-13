@@ -138,7 +138,7 @@ def _numeric(candidate,inputs,geometry,*,issue,available,published,check_budget,
     phases,initial=_temperatures(inputs['origin_temperatures'],inputs['current'],issued_at=issue,published_at=published,version=2)
     if phases!=candidate['fit']['sensor_epochs']:raise ValueError('native provisional sensor phase differs')
     profile=fit_profile(candidate['fit'])
-    actions=_origin_actions(inputs['action_snapshot'],issue,allow_removed=profile['joint'])
+    actions=_origin_actions(inputs['action_snapshot'],issue,allow_removed=profile['joint'], weather_only=profile.get('weather_only',False))
     forcings=_forecast_forcing(inputs['forecast'],issue,available,actions)
     if type(geometry) is not NativeGeometrySeries:
         raise ValueError('original immutable native forecast geometry required')

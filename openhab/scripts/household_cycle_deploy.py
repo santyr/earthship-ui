@@ -152,6 +152,10 @@ def _native_header(candidate,settings):
     runtime=validate_native_runtime(candidate['runtime'])
     if settings['schema'] in GOOGLE_SCHEMAS:
         from native_thermal_artifact import JOINT_SOURCES,IRRADIANCE_SOURCES
+        from native_thermal_artifact import CURVE_SOURCES, curves
+        if (candidate['schema']==curves.CANDIDATE_SCHEMA and
+                not CURVE_SOURCES<=set(runtime['native_source_manifest'])):
+            raise ValueError('complete hallway model sources required')
         if not JOINT_SOURCES|IRRADIANCE_SOURCES<=set(runtime['native_source_manifest']):
             raise ValueError('complete preserved irradiance model sources required')
     if (candidate['artifact_sha256']!=settings['artifact_sha256'] or
