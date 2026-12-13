@@ -377,22 +377,34 @@ class NativeTraining:
         if datetime.fromisoformat(record['end']) != cutoff:
             raise ValueError('assembled training history does not reach daily cutoff')
         geometry, geometry_path, libraries = self.geometry(run, record, previous)
-        phases = {role: info['sensor_epoch'] for role, info in record['temperature_evidence']['roles'].items()}
-        data = build_native_development(record, expected_snapshot_sha256=record['snapshot_sha256'],
-            sensor_epochs=phases, geometry=geometry, expected_series_sha256=geometry.sha256,
-            assessed_at=datetime.now(timezone.utc))
-        dataset = run / (data.sha256 + '.native-development-data-v1.json')
-        save(dataset, data.to_dict())
         runtime = current_native_runtime(guard=self.guard)
         os.environ['EARTHSHIP_QUALIFICATION_FIT'] = '1'
         os.environ['EARTHSHIP_REMOTE_QUALIFICATION_FIT'] = '0'
-        fit = fit_native_development(data, expected_dataset_sha256=data.sha256,
-            training_start=data.development.start, training_end=data.development.end,
-            guard=self.guard, timeout_seconds=85, joint=True, irradiance=True)
+        profile = os.environ.get('EARTHSHIP_NATIVE_THERMAL_PROFILE', 'irradiance-v4')
+        if profile == 'observed-hallway-v1':
+            from native_hallway_training import preceding_windows, train
+            history = preceding_windows(self.state, snapshot, geometry_path, record, guard=self.guard)
+            manifest, fit = train(history, assessed_at=datetime.now(timezone.utc),
+                                  guard=self.guard, deadline=time.monotonic()+85)
+            dataset = run / (fit['dataset_sha256'] + '.hallway-history-v1.json')
+            save(dataset, manifest)
+        elif profile == 'irradiance-v4':
+            phases = {role: info['sensor_epoch'] for role, info in record['temperature_evidence']['roles'].items()}
+            data = build_native_development(record, expected_snapshot_sha256=record['snapshot_sha256'],
+                sensor_epochs=phases, geometry=geometry, expected_series_sha256=geometry.sha256,
+                assessed_at=datetime.now(timezone.utc))
+            dataset = run / (data.sha256 + '.native-development-data-v1.json')
+            save(dataset, data.to_dict())
+            fit = fit_native_development(data, expected_dataset_sha256=data.sha256,
+                training_start=data.development.start, training_end=data.development.end,
+                guard=self.guard, timeout_seconds=85, joint=True, irradiance=True)
+        else:
+            raise ValueError('unsupported thermal training profile')
         if current_native_runtime(guard=self.guard) != runtime:
             raise ValueError('native fitted runtime changed during training')
         commit = subprocess.check_output(['git', '-C', str(self.repo), 'rev-parse', 'HEAD'], text=True).strip()
-        evidence = dict(schema='earthship-native-development-fit-evidence/v4',
+        from native_thermal_artifact import fit_profile, evidence_schema
+        evidence = dict(schema=evidence_schema(fit_profile(fit)),
             created_at=datetime.now(timezone.utc).isoformat(), code_revision=commit, fit_runtime=runtime,
             fit=fit, release_authorized=False, production_model_changed=False)
         evidence_path = run / 'fit-evidence.json'

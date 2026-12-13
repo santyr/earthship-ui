@@ -102,6 +102,10 @@ def _forcings(rows,origin,hours,actions):
         elif rule=='original_point_radiation_linear/v1':
             weight=(at-times[index-1]).total_seconds()/3600;solar=radiation[index-1]+weight*(radiation[index]-radiation[index-1])
         else:raise ValueError('unsupported original scalar radiation interpolation')
+        if actions.get('weather_only') is True:
+            from hallway_curves import WeatherStep
+            out.append(WeatherStep(at,temperature,solar))
+            continue
         out.append(InstalledShadeForcing(at,temperature,solar,actions['indoor_shade_closed'],actions['outdoor_shade_present'],actions['vent_open']))
     return tuple(out)
 

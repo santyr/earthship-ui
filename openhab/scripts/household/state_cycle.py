@@ -27,7 +27,8 @@ def _selected_thermal_forcings(capture):
     if encoded is not None:return loads(encoded)
     issue=clock(capture['issued_at']);available=clock(capture['inputs_available_at'])
     inputs=capture['inputs'];initial=capture['output']['initial']
-    actions=native._origin_actions(inputs['action_snapshot'],issue,allow_removed=fit_profile(capture['candidate']['fit'])['joint'])
+    profile=fit_profile(capture['candidate']['fit'])
+    actions=native._origin_actions(inputs['action_snapshot'],issue,allow_removed=profile['joint'], weather_only=profile.get('weather_only',False))
     rows=native._forecast_forcing(inputs['forecast'],issue,available,actions)
     if 'weather_parent' in capture:
         from .common_thermal_weather import conditioned_forcings

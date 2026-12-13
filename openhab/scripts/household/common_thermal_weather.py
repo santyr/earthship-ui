@@ -193,7 +193,7 @@ def build_capture(model, thermal, weather, parent, *, published, guard):
     if phases != candidate['fit']['sensor_epochs']:
         raise ValueError('original thermal sensor phases differ')
     profile = fit_profile(candidate['fit'])
-    actions = native._origin_actions(inputs['action_snapshot'], issue, allow_removed=profile['joint'])
+    actions = native._origin_actions(inputs['action_snapshot'], issue, allow_removed=profile['joint'], weather_only=profile.get('weather_only',False))
     raw = native._forecast_forcing(inputs['forecast'], issue, available, actions)
     packet = geometry.to_dict(); descriptor = geometry.descriptor()
     if clock(descriptor['available_at']) > available or packet['request']['instants'] != [r.at.isoformat() for r in raw]:

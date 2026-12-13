@@ -428,7 +428,8 @@ class FrozenThermalInputs:
         from native_thermal_artifact import fit_profile
         phases,_=_temperatures(inputs['origin_temperatures'],inputs['current'],issued_at=issue,published_at=issue,version=2)
         if phases!=candidate['fit']['sensor_epochs']:raise ValueError('original native thermal sensor epochs differ')
-        actions=_origin_actions(inputs['action_snapshot'],issue,allow_removed=fit_profile(candidate['fit'])['joint'])
+        profile=fit_profile(candidate['fit'])
+        actions=_origin_actions(inputs['action_snapshot'],issue,allow_removed=profile['joint'], weather_only=profile.get('weather_only',False))
         forcing=_forecast_forcing(inputs['forecast'],issue,available,actions)
         if geometry.to_dict()['request']['instants']!=[row.at.isoformat() for row in forcing]:
             raise ValueError('exact original thermal forcing geometry grid required')
@@ -631,7 +632,7 @@ def _validate_thermal_preparation(value,frozen,*,weather=None):
     output=capture['output'];candidate=capture['candidate'];profile=fit_profile(candidate['fit'])
     fields=set('schema status generated_at artifact_sha256 runtime_sha256 model_rule geometry_series_sha256 horizon_hours initial origin_actions trajectory confidence prediction_intervals advice graduated automatic_actuation'.split())
     _,initial=_temperatures(proof,data['inputs']['current'],issued_at=issue,published_at=clock(capture['published_at']),version=2)
-    actions=_origin_actions(data['inputs']['action_snapshot'],issue,allow_removed=profile['joint'])
+    actions=_origin_actions(data['inputs']['action_snapshot'],issue,allow_removed=profile['joint'], weather_only=profile.get('weather_only',False))
     if (not isinstance(output,dict) or set(output)!=fields or output['schema']!=native.NUMERIC_SCHEMA or
             output['status']!='provisional' or output['generated_at']!=data['issue'] or
             output['artifact_sha256']!=candidate['artifact_sha256'] or output['runtime_sha256']!=candidate['runtime_sha256'] or
