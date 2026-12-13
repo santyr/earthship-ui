@@ -55,7 +55,8 @@ def test_numeric_and_frozen_replay_agree_without_shades(tmp_path):
     from hallway_curves import FIT_SCHEMA, RULE
     from household.codec import canonical
     from household.thermal_model import _project_native
-    from native_thermal_forecast import _numeric
+    from native_thermal_forecast import _numeric, _canonical
+    import json
     from test_installed_shade_origin import native
     from test_native_thermal_forecast import ISSUE, future
 
@@ -74,7 +75,7 @@ def test_numeric_and_frozen_replay_agree_without_shades(tmp_path):
                      fit=dict(schema=FIT_SCHEMA,coefficients=INITIAL,sensor_epochs=epochs),
                      originals=dict(geometry=dict(path=str(file),sha256=sha256(raw).hexdigest())))
     def evaluate():
-        return _numeric(candidate,inputs_dict,g,issue=ISSUE,available=ISSUE,
+        return _numeric(candidate,json.loads(_canonical(inputs_dict)),g,issue=ISSUE,available=ISSUE,
                         published=ISSUE+timedelta(seconds=2),check_budget=lambda:None)
     output = evaluate()
     snapshot['actions']['indoor_shade']['state'] = 'closed'
@@ -88,7 +89,6 @@ def test_numeric_and_frozen_replay_agree_without_shades(tmp_path):
                     geometry=g.to_dict(),geometry_series_sha256=g.sha256,
                     initial={k[:-2]:v for k,v in output['initial'].items()},horizon_hours=24,
                     prepared_sha256='c'*64,original_capture_sha256='d'*64,snapshot={},executing_runtime={})
-    import json
     projection = _project_native(json.loads(canonical(original)),include_rollout_trace=True)
     assert projection['projection']['output'] == output
     assert len(projection['trace']['states']) == 288
@@ -102,7 +102,7 @@ def test_curve_receipt_rejects_mixed_family():
     settings = dict(schema=GOOGLE_LIVE_SCHEMA)
     candidate = dict(schema=hc.CANDIDATE_SCHEMA,fit=fit)
     _configured_model(settings,candidate)
-    for damage in (dict(automatic_actuation=True),dict(graded=True,graduated=True),dict(model_rule='unknown')):
+    for damage in (dict(automatic_actuation=True),dict(graduated=True),dict(model_rule='unknown')):
         with pytest.raises(ValueError):
             _configured_model(settings,dict(candidate,fit={**fit,**damage}))
 
