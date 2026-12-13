@@ -60,3 +60,10 @@ test('retains native MPPT60 stage labels without inferring completion', () => {
     assert.equal(state.battery.charging, false)
   }
 })
+
+test('a failed SoC acquisition cannot re-enable a previous charge estimate', () => {
+  const { BMS_SOC_Evidence_JSON, ...missing } = source
+  const { battery, solarRuntime } = prepareHomeLive(missing, now).data
+  assert.equal(battery.fullLabel, '—')
+  assert.equal(solarRuntime.fullLabel, 'Completion unknown')
+})
