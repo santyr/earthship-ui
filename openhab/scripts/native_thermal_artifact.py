@@ -220,16 +220,17 @@ def validate_native_candidate(value, *, assessed_at, runtime, expected_artifact_
             if sha256(raw[role]).hexdigest() != _sha(reference['sha256']):
                 raise ValueError('retained native dependency changed')
         # Reuse every existing coefficient/support/phase/chronology guard.
-        base = runtime['base_runtime']
-        legacy = dict(schema='earthship-provisional-thermal-candidate/v1', created_at=value['created_at'],
-            runtime=base, runtime_sha256=digest(base), snapshot_path=str(paths['snapshot']),
-            snapshot_file_sha256=refs['snapshot']['sha256'], fit={key:fit[key] for key in BASE_FIT_FIELDS})
-        legacy['artifact_sha256'] = candidate_digest(legacy)
         if profile.get('weather_only'):
             if not CURVE_SOURCES <= set(runtime['native_source_manifest']):
                 raise ValueError('complete hallway source closure required')
         elif joint:j.validate_fit_metadata(fit,created_at=value['created_at'],assessed_at=assessed_at)
-        else:validate_candidate(legacy, assessed_at=assessed_at, runtime=base)
+        else:
+            base = runtime['base_runtime']
+            legacy = dict(schema='earthship-provisional-thermal-candidate/v1', created_at=value['created_at'],
+                runtime=base, runtime_sha256=digest(base), snapshot_path=str(paths['snapshot']),
+                snapshot_file_sha256=refs['snapshot']['sha256'], fit={key:fit[key] for key in BASE_FIT_FIELDS})
+            legacy['artifact_sha256'] = candidate_digest(legacy)
+            validate_candidate(legacy, assessed_at=assessed_at, runtime=base)
         guard()
         evidence = original['fit_evidence']
         if (not isinstance(evidence, dict) or set(evidence) != EVIDENCE_FIELDS or
