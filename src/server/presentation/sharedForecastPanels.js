@@ -1,3 +1,4 @@
+import { sharedEnergyForecast } from '../../lib/household/stateViews.js'
 import { forecastLineage } from './forecastLineage.js'
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -39,8 +40,22 @@ export function prepareSharedForecastPanels(state, { nowMs = Date.now(), perform
       rows: definitionsForDomain.map(([target, label, unit]) => {
         const product = selectForecastProduct(state, { product: target, nowMs })
         if (!product) return { label, available: false, points: [] }
+        // Native PV steps can straddle a boundary. Use the same elapsed-time
+        // energy buckets as the Energy outlook, never a single sampled step.
+        const pv = target === 'potential_pv' ? sharedEnergyForecast(state, nowMs) : null
+        if (target === 'potential_pv' && !pv) return { label, available: false, points: [] }
         selected.push(product)
         products.push({ target, productId: product.product_id, origin: product.origin, availableAt: product.available_at, validUntil: product.valid_until, temporalKind: product.temporal_kind, unit: product.unit })
+        if (pv) {
+          const points = pv.periods.map(({ at, pv: kwh }) => {
+            const start = Date.parse(at)
+            return {
+              timeLabel: `${intervalTime.format(start)}–${intervalTime.format(start + 3 * 3600000)}`,
+              valueLabel: `${kwh.toFixed(1)} ${unit}`,
+            }
+          })
+          return { label, available: true, points }
+        }
         return { label, available: true, points: product.intervals.filter(row => (Date.parse(row.end) - Date.parse(product.origin)) % 10800000 === 0).slice(0, 8).map(row => ({
           timeLabel: product.temporal_kind === 'interval_total' ? `${intervalTime.format(Date.parse(row.start))}–${intervalTime.format(Date.parse(row.end))}` : pointTime.format(Date.parse(row.end)),
           valueLabel: `${row.value.toFixed(1)} ${unit}`,
