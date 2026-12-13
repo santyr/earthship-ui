@@ -12,15 +12,28 @@ from urllib.request import Request, build_opener, ProxyHandler
 from openhab_runtime_io import ReadBudget
 from .contracts import canonical, digest, identity, instant
 from .evidence import utc
-from .station_wind import FIELD, ITEM, POLICY_ID, measure_station_wind_hour, station_wind_hour
-from .station_wind_rest import (ENDPOINT, HOUR, MAX_HOUR, MAX_PAGE, NoRedirect,
-                                _page_rows, _windows)
+from .station_wind import CARRY, FIELD, ITEM, POLICY_ID, measure_station_wind_hour, station_wind_hour
+from .station_wind_rest import (ENDPOINT, HOUR, MAX_HOUR, NoRedirect,
+                                _page_rows)
 
 SCHEMA = 'earthship-station-wind-projection/v1'
 READING = ('role', 'status', 'value', 'receivedAt', 'radioDecodedAt', 'validUntil')
 MAX_ROWS = 8192
 MAX_BYTES = 4 * 1024**2
-PAGES = 13
+# Six equally sized windows include the two-minute carry. Independent
+# of the five-minute windows in the original archive replay format.
+PAGES = 6
+MAX_PAGE = 8 * 1024**2
+
+
+def windows(start):
+    span = (HOUR + CARRY) / PAGES
+    left = start - CARRY
+    for _ in range(PAGES):
+        yield left, left + span
+        left += span
+
+
 FIELDS = {'schema', 'item', 'policy', 'start', 'acquired_from', 'acquired_until',
           'source_rows_sha256', 'polls', 'samples', 'projection_sha256'}
 
@@ -125,7 +138,7 @@ def read_hour(start, *, budget, clock=lambda: datetime.now(timezone.utc), opener
 
     def rows():
         total = 0
-        for left, right in _windows(start):
+        for left, right in windows(start):
             query = urlencode(dict(serviceId='jdbc', starttime=left.strftime('%Y-%m-%dT%H:%M:%SZ'),
                                    endtime=right.strftime('%Y-%m-%dT%H:%M:%SZ')))
             url = ENDPOINT + '?' + query

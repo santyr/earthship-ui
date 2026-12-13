@@ -67,7 +67,7 @@ def test_replay_detects_edit_and_clock_regression():
 def test_refuse_before_request_if_budget_or_maturity_missing():
     def forbidden(*args,**kwargs):
         pytest.fail('unexpected request')
-    for count,at in [(12, END), (32,START), (32,END+timedelta(days=8))]:
+    for count,at in [(w.PAGES-1, END), (32,START), (32,END+timedelta(days=8))]:
         budget=ReadBudget(19,max_requests=count)
         with pytest.raises(ValueError):
             w.read_hour(START,budget=budget,clock=lambda:at,opener=forbidden)
@@ -78,3 +78,36 @@ def test_byte_limit(monkeypatch):
     monkeypatch.setattr(w,'MAX_BYTES',128)
     with pytest.raises(ValueError):
         make([row(0,0)])
+
+
+def test_one_owner_per_boundary_and_exact_request_budget():
+    import io
+    from urllib.parse import parse_qs, urlsplit
+    windows=list(w.windows(START))
+    assert len(windows)==6
+    assert windows[0][0]==START-timedelta(seconds=120) and windows[-1][1]==END
+    assert all(a[1]==b[0] for a,b in zip(windows,windows[1:]))
+    assert all((right-left).total_seconds()==620 for left,right in windows)
+    elapsed=[0]
+    calls=[]
+    def sleep(delay):
+        elapsed[0]+=delay
+    def open_page(request, timeout):
+        left,right=windows[len(calls)]
+        query=parse_qs(urlsplit(request.full_url).query)
+        assert query['starttime']==[left.strftime('%Y-%m-%dT%H:%M:%SZ')]
+        assert query['endtime']==[right.strftime('%Y-%m-%dT%H:%M:%SZ')]
+        calls.append(request.full_url)
+        data=[]
+        for at in (left,right):
+            sec=int((at-START).total_seconds())
+            data.append(dict(time=int(at.timestamp()*1000),state=row(sec,sec)[1]))
+        response=io.BytesIO(canonical(dict(name=w.ITEM,datapoints=2,data=data)))
+        response.status=200
+        response.geturl=lambda:request.full_url
+        return response
+    budget=ReadBudget(12,clock=lambda:elapsed[0],sleeper=sleep,max_requests=6)
+    p, result=w.read_hour(START,budget=budget,clock=lambda:END+timedelta(seconds=elapsed[0]),opener=open_page)
+    assert budget.requests==len(calls)==6 and elapsed[0]==5
+    assert result['source_rows']==6 and result['mean_m_s'] is None
+    assert result['acquired_at']==(END+timedelta(seconds=5)).isoformat()
