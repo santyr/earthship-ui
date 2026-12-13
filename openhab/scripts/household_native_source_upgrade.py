@@ -1,4 +1,4 @@
-"""Guarded source-only family upgrade; never a training or model promotion API."""
+"""Guarded source upgrade and separate one-time hallway profile transition."""
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
@@ -311,7 +311,48 @@ def _protected_handoff_lead(protected_issue, admitted_at, *, now):
     return 150
 
 
+HALLWAY_FROM='4ed6ebed3ef721b0eb7a1af0018258635bfa1927edc4cb3d937b8e0b38184368'
+HALLWAY_TO='7a5b7ea4ebb7ada90ce00a59f5c598677a2ee3e121e5f33b235fb29de68fd8e8'
+HALLWAY_PREVIOUS='47202737240c6ad141b3b6f6640899ca7bd00dec3e573c5c1688fc8e67f8ee6c'
+HALLWAY_RECEIPT='4543567df1dd3f49572c7f6ea0339fe06af9349dc8b8013b9f720f3336414f2f'
+HALLWAY_END='2026-12-13T13:00:00+00:00'
+
+
+def verify_hallway_transition(previous, selected, old_config_raw, new_config_raw):
+    """Only the reviewed pair on identical final observations and policy."""
+    from thermal_model.runtime_bundle import _owned_bytes
+    before, after = map(json.loads,(old_config_raw,new_config_raw))
+    changed = {'candidate_path','artifact_sha256','runtime_sha256','model_receipt_path',
+               'model_receipt_sha256','geometry_directory'}
+    if (before.keys()!=after.keys() or {k for k in before if before[k]!=after[k]}!=changed
+        or after['model_receipt_sha256']!=HALLWAY_RECEIPT
+        or Path(after['geometry_directory'])!=Path(selected['stage']).parent/'geometry-live'
+        or any(previous['native_originals'][k]!=selected['native_originals'][k]
+               for k in ('geometry','snapshot'))):
+        raise ValueError('hallway transition policy or source changed')
+    fits=[]
+    for deployment,settings,pin,rule in (
+            (previous,before,HALLWAY_FROM,'earthship-native-irradiance-shade-dynamics/v4'),
+            (selected,after,HALLWAY_TO,'observed-hallway-hourly-response/v1')):
+        model=json.loads(_owned_bytes(Path(settings['candidate_path']),131072))
+        fit=model['fit']
+        if (not deployment['artifact_sha256']==settings['artifact_sha256']==model['artifact_sha256']==pin
+            or not deployment['runtime_sha256']==settings['runtime_sha256']==model['runtime_sha256']
+            or deployment['model_verification']['receipt']!=dict(path=settings['model_receipt_path'],
+                                                                  sha256=settings['model_receipt_sha256'])
+            or fit['training_end']!=HALLWAY_END or fit['model_rule']!=rule
+            or fit['automatic_actuation'] is not False or deployment['automatic_actuation'] is not False):
+            raise ValueError('unreviewed hallway transition')
+        fits.append(fit)
+    if any(fits[0][k]!=fits[1][k] for k in ('source_snapshot_sha256','geometry_series_sha256','sensor_epochs')):
+        raise ValueError('hallway transition evidence changed')
+
+
 def activate_source(run, *, protected_issue=None, admitted_at=None):
+    return _activate_pair(run, protected_issue=protected_issue, admitted_at=admitted_at, hallway=False)
+
+
+def _activate_pair(run, *, protected_issue, admitted_at, hallway):
     from household_native_training import read,save,RamGuard,effective_selection,wait_for_handoff_window,selected_family_interpreter
     from household_native_lifecycle import attach
     from household_cycle_deploy import verify_stage,_qualify,_inactive_capped,_service_state
@@ -356,6 +397,16 @@ def activate_source(run, *, protected_issue=None, admitted_at=None):
                 writer_state=_service_state(Path('household-calibrated-energy.service')),stage=stage)
             verify_independent_score_archives(common_capture=common_capture,read_unit=_service_state)
     def verify_selection(current,target,old_raw,new_raw):
+        if hallway:
+            if (set(context)!={'selection','previous','observation_schedules'}
+                or previous['deployment_sha256']!=HALLWAY_PREVIOUS
+                or selection['trained_through']!=HALLWAY_END or selection['artifact_sha256']!=HALLWAY_TO
+                or protected_issue is None or admitted_at is None
+                or set(context['observation_schedules'])!={'previous','selected'}
+                or not all(context['observation_schedules'].values())):
+                raise ValueError('exact scheduled hallway transition required')
+            observation_options()
+            return verify_hallway_transition(current,target,old_raw,new_raw)
         if transition is not None:
             return verify_intake_selection(current,target,old_raw,new_raw,old_cycle=old_cycle,new_cycle=cycle,transition=transition)
         if 'observation_schedules' in context:
@@ -433,6 +484,7 @@ def activate_source(run, *, protected_issue=None, admitted_at=None):
             verify_writer()
             observation_options()
             result=install._activate_handoff(run/'handoff',guard=check,_reservation=reservation)
+    if hallway:save(run/'activation-result.json',result)
     save(run/'source-activation-result.json',result)
     return result
 
@@ -442,12 +494,16 @@ def main():
     from household.state_fields import clock
     from household_native_lifecycle import activation_lock,cancellation_boundary
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--activate',required=True,type=Path)
+    parser.add_argument('--observed-hallway-pair',action='store_true')
     parser.add_argument('--protected-issue',type=clock)
     parser.add_argument('--admitted-at',type=clock)
     args=parser.parse_args()
     try:
         with activation_lock(args.activate),cancellation_boundary():
-            result=activate_source(args.activate,protected_issue=args.protected_issue,admitted_at=args.admitted_at)
+            if args.observed_hallway_pair:
+                result=_activate_pair(args.activate,protected_issue=args.protected_issue,admitted_at=args.admitted_at,hallway=True)
+            else:
+                result=activate_source(args.activate,protected_issue=args.protected_issue,admitted_at=args.admitted_at)
     except Exception as error:
         # Preserve private diagnostic evidence without printing endpoint/config data.
         try:
