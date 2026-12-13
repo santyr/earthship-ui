@@ -3,6 +3,7 @@
 export function createForecastInputsReader({ coreReader, supplementReader, readThermalPerformance, readMultidayCutoff }) {
   let pending = null, closed = false
   return {
+    onChange: notify => coreReader.onChange?.(notify),
     read() {
       if (closed) return Promise.reject(Error('Forecast input reader closed'))
       if (pending) return pending
