@@ -7,8 +7,9 @@ from weather_temperature_evidence import TemperaturePolicy
 from weather_learning import monitor_worker
 
 
+@pytest.mark.parametrize('enabled',[False,True],ids=['original','receiver_wind_schedule'])
 @pytest.mark.parametrize('packed',[False,True])
-def test_evaluator_selects_archive_for_entire_monitor_pass(tmp_path,monkeypatch,capsys,packed):
+def test_evaluator_selects_archive_for_entire_monitor_pass(tmp_path,monkeypatch,capsys,packed,enabled):
     import json
     from contextlib import contextmanager,nullcontext
     from types import SimpleNamespace
@@ -55,6 +56,13 @@ def test_evaluator_selects_archive_for_entire_monitor_pass(tmp_path,monkeypatch,
         yield
         events.append('release')
 
+    def receiver(state,selected_store,*,budget,opener,available,**kwargs):
+        assert events==['select'] and selected_store==store and available==1
+        assert budget.requests==1
+        return dict(status='deferred',requests=0)
+    from household import receiver_wind_schedule
+    monkeypatch.setattr(receiver_wind_schedule,'run',receiver)
+
     def monitor(*args,**kwargs):
         assert events==['select'] and kwargs['apply']
         count=kwargs['wind_http_attempts']
@@ -69,6 +77,11 @@ def test_evaluator_selects_archive_for_entire_monitor_pass(tmp_path,monkeypatch,
         method,url,timeout=requests[0]
         assert method=='GET' and url.startswith('http://127.0.0.1:8080/rest/persistence/items/')
         assert timeout<=5
+        if enabled:
+            assert kwargs['receiver_wind'](available=1)['status']=='deferred'
+            assert count()==1
+        else:
+            assert 'receiver_wind' not in kwargs
         events.append('monitor')
         return dict(temperature={'raw':None},solar={'pairs':[]},rain={'pairs':[]},pending=0,report_sha256=pin)
 
@@ -77,6 +90,8 @@ def test_evaluator_selects_archive_for_entire_monitor_pass(tmp_path,monkeypatch,
     argv=['--archive','unused','--state','unused','--temperature-policy','unused',
           '--temperature-db-config','unused','--observation-cutover',T.isoformat(),
           '--code-revision','test','--apply','--shared-weather-store',str(store)]
+    if enabled:
+        argv+=['--receiver-wind']
     if packed:
         assert monitor_worker.main(argv+['--shared-archive-journal',str(journal)])==1
         assert json.loads(capsys.readouterr().out)['reason']=='ValueError'

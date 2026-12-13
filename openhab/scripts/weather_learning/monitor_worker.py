@@ -146,6 +146,7 @@ def main(argv=None):
     parser.add_argument('--observation-cutover',required=True)
     parser.add_argument('--rain-resolution-source',type=Path)
     parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--receiver-wind',action='store_true')
     parser.add_argument('--shared-weather-store',type=Path)
     parser.add_argument('--native-replay-runtime',type=Path)
     parser.add_argument('--native-replay-runtime-sha256')
@@ -263,13 +264,19 @@ def main(argv=None):
             except (TimeoutError,MemoryError):raise
             except Exception:
                 def rain_interval_reader(**_kwargs):raise ValueError('optional rain resolution source unavailable')
+        extra={}
+        if getattr(args,'receiver_wind',False) and args.apply and args.shared_weather_store is not None:
+            from household.receiver_wind_schedule import run as run_receiver
+            extra['receiver_wind']=lambda *,available:run_receiver(
+                state,args.shared_weather_store,available=available,budget=wind_budget,
+                opener=open_wind_history,clock=lambda:datetime.now(timezone.utc),deadline=deadline,guard=guard)
         with collector_lock(state.root/'monitor.lock'), selected_packed_read(
             args.shared_weather_store,args.shared_archive_journal,
             intent_sha256=args.shared_archive_intent_sha256,guard=guard,
         ):
             report=monitor_once(archive,state,now=datetime.now(timezone.utc),site=site,sensor_epoch=epoch,code_revision=args.code_revision,
                 observation_policy_sha256=policy_sha256,read_temperature=temperatures,read_solar=solar,read_rain=rainfall,apply=args.apply,guard=guard,read_corrections=corrections,read_capabilities=capability_reader,read_refresh=refresh_reader,read_marginals=marginal_reader,read_rain_intervals=rain_interval_reader,read_production=production_reader,
-                wind_http_attempts=lambda:wind_http_attempts)
+                wind_http_attempts=lambda:wind_http_attempts,**extra)
         print(json.dumps(dict(status='weather_performance_refreshed' if args.apply else 'weather_performance_prepared',
             temperature_pairs=0 if report['temperature']['raw'] is None else report['temperature']['raw']['pairs'],
             solar_pairs=len(report['solar']['pairs']),rain_days=len(report['rain']['pairs']),pending=report['pending'],

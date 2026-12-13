@@ -18,14 +18,14 @@ WIND_HISTORY_HTTP_LIMIT=32
 
 def monitor_once(archive,state,*,now,site,sensor_epoch,code_revision,observation_policy_sha256,
                  read_temperature,read_solar,read_rain,apply=False,guard=lambda:None,read_corrections=None,read_capabilities=None,read_refresh=None,read_marginals=None,read_rain_intervals=None,read_production=None,
-                 wind_http_attempts=None):
+                 wind_http_attempts=None,receiver_wind=None):
     import tempfile
     from pathlib import Path
     if type(apply) is not bool:raise ValueError('explicit monitor publication required')
     arguments=dict(now=now,site=site,sensor_epoch=sensor_epoch,code_revision=code_revision,
         observation_policy_sha256=observation_policy_sha256,read_temperature=read_temperature,
         read_solar=read_solar,read_rain=read_rain,apply=apply,guard=guard,read_corrections=read_corrections,read_capabilities=read_capabilities,read_refresh=read_refresh,read_marginals=read_marginals,read_rain_intervals=read_rain_intervals,read_production=read_production,
-        wind_http_attempts=wind_http_attempts)
+        wind_http_attempts=wind_http_attempts,receiver_wind=receiver_wind)
     context=dict(sensor_epoch=sensor_epoch,observation_policy_sha256=observation_policy_sha256,
         evaluation_version=EVALUATION_VERSION,evaluation_contract_sha256=EVALUATION_CONTRACT_SHA256)
     if apply:
@@ -38,7 +38,7 @@ def monitor_once(archive,state,*,now,site,sensor_epoch,code_revision,observation
 
 
 def _monitor_once(archive,state,*,queue,now,site,sensor_epoch,code_revision,observation_policy_sha256,
-                 read_temperature,read_solar,read_rain,apply,guard,read_corrections,read_capabilities,read_refresh,read_marginals,read_rain_intervals,read_production,wind_http_attempts):
+                 read_temperature,read_solar,read_rain,apply,guard,read_corrections,read_capabilities,read_refresh,read_marginals,read_rain_intervals,read_production,wind_http_attempts,receiver_wind=None):
     now=utc(now);digest(observation_policy_sha256)
     if type(apply) is not bool:raise ValueError('explicit monitor publication required')
     names=state.training_issue_names(now-timedelta(days=7),now,sensor_epoch=sensor_epoch)
@@ -250,6 +250,21 @@ def _monitor_once(archive,state,*,queue,now,site,sensor_epoch,code_revision,obse
             marginal_reserved_or_attempted=marginal_attempts,rain_reserved_or_attempted=rain_attempts,
             production_reserved_or_attempted=production_attempts,
             sql_query_count=None,sql_query_count_status='not_observed_at_this_boundary')
+        if receiver_wind is not None:
+            # This diagnostic borrows only unused observation attempts. An
+            # unknown correction count cannot be treated as unused capacity.
+            count=(corrections or {}).get('observations_attempted')
+            spare=0
+            if read_corrections is not None and type(count) is int and 0<=count<=remaining:
+                spare=remaining-count
+            guard()
+            try:
+                accounting['receiver_wind']=receiver_wind(available=spare)
+            except (TimeoutError,AdmissionDeferred,MemoryError):
+                raise
+            except Exception as error:
+                accounting['receiver_wind']=dict(status='unavailable',reason=type(error).__name__)
+            guard()
         if wind_http_attempts is not None:
             count=wind_http_attempts()
             if type(count) is not int or not 0<=count<=WIND_HISTORY_HTTP_LIMIT:

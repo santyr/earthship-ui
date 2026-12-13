@@ -1,5 +1,6 @@
 """Immutable optional receiver outcomes, separate from production scores."""
 from contextlib import contextmanager
+from datetime import timedelta
 import json
 import os
 import shutil
@@ -9,18 +10,44 @@ from weather_learning.contracts import canonical, digest, identity
 from weather_learning.shadow_capacity import MIN_FREE_BYTES
 from weather_learning.station_wind_projection import MAX_BYTES
 
-DATABASE = 'receiver-wind.sqlite3'
+PREFIX = 'receiver-wind-'
+TOTAL = 4 * 1024**3
+MAX_PARTITIONS = 64
 LIMIT = 256 * 1024**2
 SIZES = {'projection': MAX_BYTES, 'assessment': 128*1024}
 
 
 class ReceiverStore:
-    def __init__(self, state):
+    def __init__(self, state, start):
         self.root = state.root
         if (not self.root.is_absolute() or self.root.resolve() != self.root
                 or self.root.stat().st_uid != os.getuid() or self.root.stat().st_mode & 0o077):
             raise ValueError('private weather owner required')
-        self.path = self.root / DATABASE
+        if start.utcoffset() != timedelta(0) or start.minute or start.second or start.microsecond:
+            raise ValueError('UTC receiver target hour required')
+        self.path = self.root / (PREFIX + start.strftime('%Y%m') + '.sqlite3')
+
+    def capacity(self):
+        """Observe all owned months. Never evict retained measurements."""
+        count = used = current = 0
+        for path in self.root.glob(PREFIX+'*.sqlite3'):
+            count += 1
+            info = path.lstat()
+            if count > MAX_PARTITIONS or not stat.S_ISREG(info.st_mode):
+                raise ValueError('receiver inventory exceeds bounds')
+            used += info.st_size
+            if path == self.path:
+                current = info.st_size
+        return dict(month=self.path.stem[-6:], partitions=count, month_bytes=current,
+                    total_bytes=used, month_limit=LIMIT, total_limit=TOTAL,
+                    partition_limit=MAX_PARTITIONS,
+                    warning=(used >= TOTAL*0.8 or current >= LIMIT*0.8 or count >= MAX_PARTITIONS-2))
+
+    def _reserve(self, growth):
+        capacity = self.capacity()
+        if (capacity['total_bytes'] + growth > TOTAL or
+                (capacity['partitions'] >= MAX_PARTITIONS and not self.path.exists())):
+            raise ValueError('receiver archive capacity exhausted')
 
     @contextmanager
     def connect(self, *, write=False):
@@ -77,6 +104,7 @@ class ReceiverStore:
             raise ValueError('receiver evidence exceeds record bound')
         checksum = identity(obj)
         admit()
+        self._reserve(16384 if not self.path.exists() else 0)
         with self.connect(write=True) as db:
             row = db.execute('SELECT checksum,body=? FROM evidence WHERE kind=? AND pin=?',
                              (raw,kind,pin)).fetchone()
@@ -85,4 +113,9 @@ class ReceiverStore:
                     raise ValueError('immutable receiver evidence differs')
                 return
             db.execute('INSERT INTO evidence VALUES(?,?,?,?)',(kind,pin,raw,checksum))
+            # The write transaction is not committed yet. Include unflushed
+            # page growth; reject new evidence without dropping previous data.
+            size = db.execute('PRAGMA page_size').fetchone()[0]
+            projected = db.execute('PRAGMA page_count').fetchone()[0]*size
+            self._reserve(max(0, projected-self.path.stat().st_size))
             admit()

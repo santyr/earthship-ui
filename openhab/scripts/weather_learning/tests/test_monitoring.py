@@ -53,6 +53,24 @@ class MonitoringTests(unittest.TestCase):
         import json
         self.assertEqual(json.loads((self.state.root/'weather-performance.json').read_text()),report)
         self.assertEqual(len(report['temperature']['pair_manifest']),2)
+    def test_receiver_wind_borrows_only_unused_budget_and_reports_its_attempts(self):
+        import json
+        calls=[]
+        def receiver(*,available):
+            calls.append(available)
+            return dict(status='captured',requests=6)
+        def corrections(**kwargs):
+            return dict(observations_attempted=kwargs['limit']-1)
+        self.run_monitor(receiver_wind=receiver,read_corrections=corrections)
+        self.assertEqual(calls,[])
+        self.run_monitor(apply=True,receiver_wind=receiver,read_corrections=corrections,
+                         wind_http_attempts=lambda:6*len(calls))
+        self.assertEqual(calls,[1])
+        operations=json.loads((self.state.root/'operations.json').read_bytes())
+        accounting=operations['evaluation']['observation_accounting']
+        self.assertEqual(accounting['receiver_wind']['requests'],6)
+        self.assertEqual(accounting['openhab_wind_history_http_attempts'],6)
+
     def test_applied_operations_counts_wind_http_attempts_without_altering_score_report(self):
         import json
         attempts=Mock(return_value=3)

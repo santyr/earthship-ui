@@ -24,7 +24,7 @@ def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=No
     if not refs:
         return dict(status='no_registered_targets')
     key = identity(dict(policy=POLICY_ID, start=start.isoformat()))
-    archive = ReceiverStore(state)
+    archive = ReceiverStore(state,start)
     projection = archive.read('projection', key)
     if projection is None:
         if now > end+timedelta(days=7):

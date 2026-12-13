@@ -1,0 +1,88 @@
+from datetime import datetime,timezone,timedelta
+from types import SimpleNamespace
+import sqlite3
+import pytest
+from household import receiver_wind_schedule as scheduler
+from openhab_runtime_io import ReadBudget
+
+NOW=datetime(2026,12,13,10,22,tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def call(tmp_path,monkeypatch):
+    monkeypatch.setattr(scheduler,'worker_headroom',lambda:300*1024**2)
+    with sqlite3.connect(tmp_path/scheduler.DATABASE) as db:
+        db.execute('create table existing(value)')
+    def run(fn,**kw):
+        monkeypatch.setattr(scheduler,'step',fn)
+        kwargs=dict(budget=ReadBudget(18,max_requests=32),clock=lambda:NOW,
+                    deadline=20,guard=lambda:None,opener=None,available=1,timer=lambda:0)
+        return scheduler.run(SimpleNamespace(root=tmp_path),None,**(kwargs|kw))
+    return run
+
+
+def test_slot_uses_latest_complete_hour_shared_allowance_and_readonly_index(call):
+    def capture(state,store,db,**kw):
+        with pytest.raises(sqlite3.OperationalError):
+            db.execute('insert into existing values(1)')
+        assert kw['start']==NOW.replace(hour=9,minute=0)
+        kw['budget'].begin()
+        return dict(status='captured')
+    r=call(capture)
+    assert r['status']=='captured' and r['requests']==1 and not r['training_eligible']
+    assert r['capacity']['month']=='202612'
+
+
+def test_reserve_and_optional_refusal(call):
+    def forbidden(*args,**kw):pytest.fail('unexpected work')
+    assert call(forbidden,available=0)['status']=='deferred'
+    assert call(forbidden,deadline=9)['status']=='deferred'
+    def fail(*args,**kw):raise ValueError('do not include detail')
+    assert call(fail)['reason']=='ValueError'
+    def deadline(*args,**kw):raise scheduler.Deferred()
+    assert call(deadline)['status']=='deferred'
+
+
+def test_completed_hour_rotates_once_without_scanning_entire_archive(call):
+    targets=[]
+    def done(*args,**kwargs):
+        targets.append(kwargs['start'])
+        return dict(status='already_assessed',digest='a')
+    assert call(done)['status']=='already_assessed'
+    assert len(targets)==2 and timedelta(0)<targets[0]-targets[1]<timedelta(days=1)
+
+
+def test_prior_hour_within_maturity_period(call):
+    def check(*args,**kwargs):
+        assert kwargs['start']==NOW.replace(hour=8,minute=0)
+        return dict(status='assessed')
+    assert call(check,clock=lambda:NOW.replace(minute=1))['status']=='assessed'
+
+
+def test_paced_request_cannot_consume_publication_reserve(call):
+    ticks=[0]
+    def late(state,store,db,**kwargs):
+        ticks[0]=16.25
+        kwargs['opener'](None,timeout=3)
+        pytest.fail('expected deferral')
+    assert call(late,timer=lambda:ticks[0])['reason']=='publication_reserve'
+
+
+def test_no_write_when_index_missing(tmp_path,monkeypatch):
+    monkeypatch.setattr(scheduler,"worker_headroom",lambda:300*1024**2)
+    r=scheduler.run(SimpleNamespace(root=tmp_path),None,budget=ReadBudget(19,max_requests=32),
+                    clock=lambda:NOW,deadline=20,guard=lambda:None,opener=None,available=1,timer=lambda:0)
+    assert r['status']=='index_unavailable' and r['requests']==0 and not list(tmp_path.iterdir())
+
+
+def test_worker_free_bytes(tmp_path):
+    (tmp_path/'memory.max').write_text(str(256*1024**2))
+    (tmp_path/'memory.current').write_text(str(60*1024**2))
+    measured=scheduler.worker_headroom(tmp_path)
+    assert measured==196*1024**2
+
+
+def test_worker_reserve_does_not_raise_budget(call,monkeypatch):
+    monkeypatch.setattr(scheduler,'worker_headroom',lambda:196*1024**2)
+    result=call(lambda *a,**kw:pytest.fail('memory reserve spent'))
+    assert result['reason']=='worker_memory_reserve' and result['requests']==0
