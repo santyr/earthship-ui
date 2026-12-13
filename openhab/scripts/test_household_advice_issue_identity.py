@@ -6,6 +6,8 @@ from household.advisories import coordinate_advice
 def arguments():
     origin='2026-10-31T12:00:00Z'
     storage=dict(target='reported_soc',origin=origin,initial_value=80,
+                 entity_id='battery_bank',physical_scope='nominal_storage',unit='percent',
+                 temporal_kind='point',quality='conditional',available_at=origin,
                  intervals=[dict(end='2026-11-01T12:00:00Z',value=80)],
                  valid_until='2026-10-31T12:30:00Z')
     return dict(snapshot={'fields':{},'operating_context':{}},
