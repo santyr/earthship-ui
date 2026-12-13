@@ -351,3 +351,20 @@ def test_event_only_runtime_replays_but_other_runtime_changes_are_refused(tmp_pa
     new=seal(body,'state_id')
     with pytest.raises(ValueError,match='context/runtime differs'):
         replay_advice_original(legacy,state=new)
+
+
+def test_previous_runtime_requires_both_exact_module_hashes(tmp_path):
+    from household.state_advice_originals import PREVIOUS_ADVICE_RUNTIME, replay_advice_original
+
+    state, context, _, _ = made(tmp_path)
+    original = prepare_advice_original(state, policy_context=context, previous_state=None)
+    for keys in (list(PREVIOUS_ADVICE_RUNTIME), ['advisories.py'], ['state_advice_originals.py']):
+        candidate = deepcopy(original)
+        for key in keys:
+            candidate['runtime_manifest'][key] = PREVIOUS_ADVICE_RUNTIME[key]
+        candidate['evidence_id'] = identity({k:v for k,v in candidate.items() if k!='evidence_id'})
+        if len(keys) == 2:
+            assert replay_advice_original(candidate, state=state) == state['advisories']
+        else:
+            with pytest.raises(ValueError, match='context/runtime differs'):
+                replay_advice_original(candidate, state=state)

@@ -20,7 +20,12 @@ FIELDS={'schema','state_id','state_bytes_sha256','bundle_id','input_snapshot_id'
 # The installed event-only release evaluated advice with identical policy,
 # forecast and recommendation modules. These two files gained support for
 # outcome metadata and for recognizing that exact predecessor during replay.
+PREVIOUS_ADVICE_RUNTIME = {
+    'advisories.py': 'd20526cbb806b2aa468ee62ce38e4625855edb3bf3597c03d2367f977d02b194',
+    'state_advice_originals.py': 'e7ee348af0bebf362a9d57a066fddaec57b4e3e43528a749970779c2ad0f4ef0',
+}
 EVENT_ONLY_ADVICE_RUNTIME = {
+    'advisories.py': PREVIOUS_ADVICE_RUNTIME['advisories.py'],
     'state_advice_originals.py': '1e595c00624297685e640b70e0590d9c4f2e15534b4f297780029dd813f6e286',
     'state_contracts.py': 'a6a7d07d9ac82178dde2afc3351be41b8d543449143488e80182c5fc4ac554a1',
 }
@@ -36,7 +41,7 @@ def _same_advice_runtime(original, state):
     from .state_outcome_checkpoint import STATUS
 
     current = runtime_manifest()
-    if original == current:
+    if original == current or original == {**current, **PREVIOUS_ADVICE_RUNTIME}:
         return True
     return (STATUS not in state['component_status']
             and original == {**current, **EVENT_ONLY_ADVICE_RUNTIME})
@@ -84,7 +89,10 @@ def replay_advice_original(value,*,state):
         raise ValueError('bounded original advisory capabilities required')
     policy=replay_effective_advice_policy(inputs['policy_context'])
     if clock(inputs['policy_context']['read_at'])>clock(a['evaluated_at']):raise ValueError('policy context was not available for original advice')
-    report=coordinate_advice(snapshot=state['snapshot'],forecast_bundle=b,policy=policy,
+    # Select historical behavior only after the exact runtime and all
+    # original inputs have been checked. New publications use current rules.
+    legacy = value['runtime_manifest']['advisories.py'] == PREVIOUS_ADVICE_RUNTIME['advisories.py']
+    report=coordinate_advice(_replay_v1=legacy,snapshot=state['snapshot'],forecast_bundle=b,policy=policy,
         candidate_scenarios=inputs['candidate_scenarios'],capability_registry=inputs['capability_registry'],
         previous_report=inputs['previous_report'],now=a['evaluated_at'],baseline_thermal_enabled=inputs['baseline_thermal_enabled'],forecast_snapshot=inputs.get('forecast_snapshot'))
     if canonical(report)!=canonical(a):raise ValueError('original advisory replay differs')
