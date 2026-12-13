@@ -154,7 +154,7 @@ def worker_result_checkpoint(result, *, checked_at, maximum_bytes):
     raise ValueError('bounded worker result required')
 
 
-def _product_health(bundle, evaluated):
+def _product_health(bundle, evaluated, *, applicability):
     """Preserve the complete semantic key, even when targets repeat."""
     if bundle is None:
         return []
@@ -165,7 +165,12 @@ def _product_health(bundle, evaluated):
     rows = []
     for product in bundle['products']:
         row = {key: product[key] for key in keys}
-        row['available'] = (product['quality'] != 'unavailable'
+        rule = applicability.get(product['target'], {'available':True, 'reason':None})
+        if type(rule.get('available')) is not bool:
+            raise ValueError('explicit product applicability required')
+        row['applicable'] = rule['available']
+        row['applicability_reason'] = rule.get('reason')
+        row['available'] = (row['applicable'] and product['quality'] != 'unavailable'
                             and clock(product['available_at']) <= evaluated
                             < min(clock(product['valid_until']), clock(bundle['valid_until'])))
         row['horizon_hours'] = (clock(product['horizon_end']) - clock(product['origin'])).total_seconds()/3600
@@ -221,7 +226,8 @@ def confirmed_health(store, *, now, guard, retained_id=None):
         details.update({k:field[k] for k in ('observed_at','received_at','available_at','valid_until',
                                              'max_age_seconds','source_epoch','mapping_epoch','reason')})
         details.update(at_publication=_field_status(field,published), at_evaluation=_field_status(field,evaluated))
-    products = _product_health(state['forecast'], evaluated)
+    products = _product_health(state['forecast'], evaluated,
+                               applicability=state['applicability'].get('products', {}))
     previous_id = state['previous_state_id']
     comparison = None
     if previous_id is not None:

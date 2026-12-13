@@ -79,11 +79,11 @@ def test_product_health_keeps_entities_and_respects_clock_boundaries():
     original=bundle['products'][0]
     second=dict(original,entity_id='other',quality='unavailable',reason='out_of_support')
     pair=dict(bundle,products=[original,second])
-    rows=_product_health(pair, clock(bundle['available_at']))
+    rows=_product_health(pair, clock(bundle['available_at']), applicability={})
     assert len(rows)==2 and rows[0]['available'] and not rows[1]['available']
     assert rows[1]['reason']=='out_of_support'
     for stop in (original['valid_until'], bundle['valid_until']):
-        assert not any(p['available'] for p in _product_health(pair, clock(stop)))
+        assert not any(p['available'] for p in _product_health(pair, clock(stop), applicability={}))
 
 
 def test_changes_separate_sensor_replacement_from_product_drift():
@@ -152,3 +152,16 @@ def test_distinguish_missing_measurement_clock_from_elapsed_deadline_and_age():
     assert _field_status(field,t+timedelta(seconds=121))=='age_exceeded'
     assert _field_status(field,t+timedelta(seconds=300))=='expired'
     assert _field_status(dict(field,status='unavailable',observed_at=None),t)=='unavailable'
+
+
+def test_live_bank_withdrawal_keeps_conditional_lineage_and_independent_pv():
+    from household.state_monitoring import _product_health
+    from household.state_fields import clock
+    from pathlib import Path
+    import json
+    bundle=json.loads((Path(__file__).resolve().parents[2]/'tests/fixtures/shared-state-forecast.json').read_bytes())['forecast']
+    policy={'reported_soc':dict(available=False,reason='bank_configuration_changed_or_unbound')}
+    rows={p['target']:p for p in _product_health(bundle,clock(bundle['available_at']),applicability=policy)}
+    assert rows['potential_pv']['available']
+    assert rows['reported_soc']['quality']!='unavailable' and not rows['reported_soc']['available']
+    assert rows['reported_soc']['applicability_reason']==policy['reported_soc']['reason']
