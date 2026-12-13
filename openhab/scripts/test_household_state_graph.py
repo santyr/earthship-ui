@@ -68,3 +68,62 @@ class Graph(unittest.TestCase):
         self.assertIsNone(remaining_local_day_intervals(rows,origin=rows[0]['start'],timezone='America/Denver',distribution='uniform_within_native_step'))
     def test_failed_output_cannot_silently_reuse_a_selected_input_with_same_name(self):
         with self.assertRaises(ValueError):evaluate_forecast_products(selected_inputs={'pv':123},initial_state={},scenarios=[{'scenario_id':'baseline','inputs':{}}],configuration={},models={'pv':{'model_id':'p','dependencies':['missing'],'evaluate':lambda d:0}},cache={},guard=lambda:None)
+
+
+def test_unavailable_model_is_evaluated_once_per_key_and_opportunity():
+    from household.forecast_graph import NumericalCache
+    attempts = []
+    def evaluate(inputs):
+        attempts.append(inputs['irradiance'])
+        if len(attempts) == 1:
+            raise ArithmeticError('fixture failure')
+        return 0 if inputs['irradiance'] == 0 else 8
+    args = dict(selected_inputs={}, initial_state={}, configuration={}, guard=lambda: None,
+                models={
+                    'pv': dict(model_id='pv', runtime_id='v1', dependencies=['irradiance'], evaluate=evaluate),
+                    'storage': dict(model_id='store', dependencies=['pv'], evaluate=lambda d: d['pv'] + 1),
+                    'air': dict(model_id='thermal', dependencies=[], evaluate=lambda d: 70)},
+                scenarios=[dict(scenario_id=name, inputs=dict(irradiance=power))
+                           for name, power in [('a', 100), ('b', 100), ('c', 0)]])
+    cache = NumericalCache()
+    values = evaluate_forecast_products(**args, cache=cache)
+    assert attempts == [100, 0]
+    assert values['a'] == values['b']
+    assert values['b']['pv']['reason'] == 'model_evaluation_failed'
+    assert values['b']['storage']['reason'] == 'required_dependency_unavailable'
+    assert values['b']['air']['value'] == 70
+    assert values['c']['storage']['value'] == 1
+    assert evaluate_forecast_products(**args, cache=cache) == values
+    assert attempts == [100, 0]
+    failed, = [n for n in cache.observations()['nodes'] if n['inference_failed']]
+    assert failed['inference_attempts'] == 1 and failed['cache_hits'] == 3
+    assert evaluate_forecast_products(**args, cache=NumericalCache())['a']['pv']['value'] == 8
+    assert attempts == [100, 0, 100, 0]
+
+
+def test_failure_reuse_checks_guards_and_storage_capacity(monkeypatch):
+    import pytest
+    from household import forecast_graph as graph
+    attempts = []
+    def fail(inputs):
+        attempts.append(True)
+        raise ValueError('fixture private error')
+    def refuse():
+        raise TimeoutError('expired')
+    cache = graph.NumericalCache()
+    args = dict(selected_inputs={}, initial_state={}, configuration={}, cache=cache,
+                models={'pv': dict(model_id='pv', dependencies=[], evaluate=fail)},
+                scenarios=[dict(scenario_id='a', inputs={})])
+    with pytest.raises(TimeoutError):
+        evaluate_forecast_products(**args, guard=lambda: refuse() if attempts else None)
+    assert not cache
+    with monkeypatch.context() as patch:
+        patch.setattr(graph, 'MAX_NUMERICAL_CACHE_BYTES', 1)
+        with pytest.raises(graph.NumericalCacheExhausted):
+            evaluate_forecast_products(**args, guard=lambda: None)
+    assert not cache
+    evaluate_forecast_products(**args, guard=lambda: None)
+    assert all(b'private' not in v for v in cache.values())
+    with pytest.raises(TimeoutError):
+        evaluate_forecast_products(**args, guard=refuse)
+    assert len(attempts) == 3
