@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { prepareHomeLive } from '../src/server/presentation/homeLive.js'
+
+const now = Date.parse('2026-12-08T18:00:00Z')
+const epoch = '123e4567-e89b-42d3-a456-426614174000'
+const soc = (value, at = now - 1000) => JSON.stringify({ version: 1, streamEpoch: epoch, recordedAt: at,
+  status: 'valid', reason: 'ok', observedAt: at, scaleObservedAt: at, validUntil: at + 120000, soc: value })
+const source = {
+  BMS_Comms_Status: 'OK', BMS_DevicePresent: '1', BMS_SOC_Evidence_JSON: soc(100),
+  ChargerStatus: 'Absorption', Schneider_ChargerStatus_LastUpdate: new Date(now - 119000).toISOString(),
+  BMS_Runtime_Evaluation_JSON: JSON.stringify({ version: 1, evaluatedAt: now - 1000,
+    discharge: { basis: 'off', minutes: null }, charge: { estimator: 'charge_rate', minutes: 12 } }),
+}
+
+test('full SoC in absorption preserves phase but does not imply net charge or a completion time', () => {
+  const result = prepareHomeLive(source, now)
+  const { battery, solarRuntime, overviewBattery } = result.data
+  assert.equal(battery.chargerLabel, 'Absorption')
+  assert.equal(battery.charging, false)
+  assert.equal(battery.fullLabel, 'Unknown')
+  assert.equal(solarRuntime.fullLabel, 'Absorption · completion unknown')
+  assert.equal(overviewBattery.runtime.fullLabel, solarRuntime.fullLabel)
+  assert.equal(battery.provenance.charger.validUntil, now + 1000)
+  assert.equal(result.nextEvaluationAt, now + 1000)
+})
+
+test('phase expires independently, without retaining its label on missing or invalid clocks', () => {
+  for (const clock of [undefined, 'NULL', 'bad', now + 1, now - 120000]) {
+    const { battery, solarRuntime } = prepareHomeLive({ ...source, Schneider_ChargerStatus_LastUpdate: clock }, now).data
+    assert.equal(battery.chargerLabel, 'unavailable')
+    assert.equal(battery.provenance.charger, null)
+    assert.equal(solarRuntime.fullLabel, 'Completion unknown')
+  }
+  assert.equal(prepareHomeLive(source, now + 1000).data.battery.chargerLabel, 'unavailable')
+  assert.equal(prepareHomeLive({ ...source, ChargerStatus: 'unexpected' }, now).data.battery.chargerLabel, 'unavailable')
+  assert.equal(prepareHomeLive({ ...source, ChargerStatus: 'Not Charging' }, now).data.battery.chargerLabel, 'Not Charging')
+})
+
+test('fresh lower SoC keeps its estimator, expired SoC cannot restore the estimate', () => {
+  const input = { ...source, BMS_SOC_Evidence_JSON: soc(95, now - 119500) }
+  const result = prepareHomeLive(input, now)
+  assert.equal(result.data.solarRuntime.fullLabel, '12 min')
+  assert.equal(result.nextEvaluationAt, now + 500)
+  const stale = prepareHomeLive(input, now + 500, { previousSoc: result.retainedSoc })
+  assert.equal(stale.data.solarRuntime.fullLabel, 'Completion unknown')
+  assert.equal(stale.data.battery.fullLabel, '—')
+})
+
+test('a legacy positive ETA cannot override a current 100% receipt', () => {
+  const { BMS_Runtime_Evaluation_JSON, ...legacy } = source
+  assert.equal(prepareHomeLive({ ...legacy, BMS_TimeToFull_Smoothed: '12' }, now).data.battery.fullLabel, 'Unknown')
+})
+
+test('retains native MPPT60 stage labels without inferring completion', () => {
+  for (const stage of ['Not Charging', 'Bulk', 'Absorption', 'Overcharge', 'Equalize', 'Float', 'No Float', 'Constant VI', 'Charger Disabled']) {
+    const state = prepareHomeLive({ ...source, ChargerStatus: stage }, now).data
+    assert.equal(state.battery.chargerLabel, stage)
+    assert.equal(state.battery.fullLabel, 'Unknown')
+    assert.equal(state.battery.charging, false)
+  }
+})

@@ -1,3 +1,6 @@
+import { freshCurrentSoc } from '../../lib/battery/currentSoc.js'
+import { atomicSocFreshness } from '../../lib/alerts/atomicSoc.js'
+import { readChargerSource } from './overviewBatteryDc.js'
 import { num, runtimeText } from '../../lib/openhab/values.js'
 
 export const BATTERY_RUNTIME_EVALUATION_ITEM = 'BMS_Runtime_Evaluation_JSON'
@@ -32,14 +35,24 @@ function readEvaluation(raw, nowMs) {
 }
 
 export function prepareBatteryRuntime(items, nowMs) {
+  const charger = readChargerSource(items, nowMs)
+  const soc = freshCurrentSoc(items, nowMs)
+  const socDeadline = soc === null ? Infinity : atomicSocFreshness(items.BMS_SOC_Evidence_JSON, nowMs).validUntil
+  const sourceDeadline = Math.min(socDeadline, charger?.validUntil ?? Infinity)
+  // An estimator may predate the current SoC. Reaching the display ceiling
+  // gives no evidence of charge completion or the time remaining in absorption.
+  const atCeiling = soc === 100
+  const allowEstimate = !Object.hasOwn(items, 'BMS_SOC_Evidence_JSON') || (soc !== null && !atCeiling)
+  const unknown = atCeiling && charger && items.ChargerStatus === 'Absorption'
+    ? 'Absorption · completion unknown' : 'Completion unknown'
   if (!Object.hasOwn(items, BATTERY_RUNTIME_EVALUATION_ITEM)) {
     const raw = items.BMS_Runtime_Basis
     const basis = raw && !['NULL', 'UNDEF'].includes(raw) ? String(raw).toLowerCase() : ''
     return {
       emptyLabel: runtimeText(num(items.BMS_TimeToDischarge_Smoothed)),
-      fullLabel: runtimeText(num(items.BMS_TimeToFull_Smoothed)),
+      fullLabel: atCeiling ? 'Unknown' : runtimeText(allowEstimate ? num(items.BMS_TimeToFull_Smoothed) : null),
       basisLabel: BASIS_LABELS.get(basis) ?? (basis || '—'),
-      nextEvaluationAt: Infinity,
+      nextEvaluationAt: sourceDeadline,
       provenance: { status: 'legacy', evaluatedAt: null, assessmentDeadline: null },
     }
   }
@@ -47,20 +60,21 @@ export function prepareBatteryRuntime(items, nowMs) {
   const assessmentDeadline = receipt ? receipt.evaluatedAt + ASSESSMENT_MAX_AGE_MS : null
   const current = receipt && nowMs < assessmentDeadline ? receipt : null
   const discharge = current?.discharge.minutes
-  const charge = current?.charge.minutes
+  const charge = allowEstimate ? current?.charge.minutes : null
   const emptyLabel = runtimeText(discharge), fullLabel = runtimeText(charge)
   return {
     emptyLabel,
-    fullLabel,
+    fullLabel: atCeiling ? 'Unknown' : fullLabel,
     basisLabel: discharge ? BASIS_LABELS.get(current.discharge.basis) : '—',
     solar: {
       emptyLabel: discharge ? emptyLabel : 'Unavailable',
       emptyDetail: discharge ? SOLAR_BASIS_LABELS.get(current.discharge.basis) : null,
       emptyColor: discharge ? discharge < 720 ? 'red' : discharge < 1440 ? 'orange' : 'green' : null,
-      fullLabel: charge ? fullLabel : 'Completion unknown',
+      fullLabel: charge ? fullLabel : unknown,
     },
-    nextEvaluationAt: current ? assessmentDeadline : Infinity,
+    nextEvaluationAt: Math.min(sourceDeadline, current ? assessmentDeadline : Infinity),
     provenance: { status: current ? 'available' : receipt ? 'stale' : 'unavailable',
-      evaluatedAt: receipt?.evaluatedAt ?? null, assessmentDeadline },
+      evaluatedAt: receipt?.evaluatedAt ?? null, assessmentDeadline,
+      ...(atCeiling ? { socValidUntil: socDeadline, charger } : {}) },
   }
 }

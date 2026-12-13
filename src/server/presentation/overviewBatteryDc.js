@@ -6,7 +6,9 @@ import { batteryIcon } from '../../lib/ui/homeCardState.js'
 export const OVERVIEW_DC_RECEIPT = 'BMS_Runtime_Input_Evidence_JSON'
 export const OVERVIEW_DC_RECEIPT_LIMIT = 8192
 export const OVERVIEW_CHARGER_CLOCK = 'Schneider_ChargerStatus_LastUpdate'
-const allowedStages = new Set(['Bulk', 'Absorption', 'Float', 'Discharging'])
+// Native MPPT60 labels 768–776 from household/power_snapshot.py, plus legacy discharge.
+const allowedStages = new Set(['Not Charging', 'Bulk', 'Absorption', 'Overcharge', 'Equalize', 'Float',
+  'No Float', 'Constant VI', 'Charger Disabled', 'Discharging'])
 const sourceEpoch = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function readReceipt(raw, nowMs) {
@@ -40,14 +42,18 @@ export function readBatteryDcMeasurements(raw, nowMs) {
   }
 }
 
+export function readChargerSource(items, nowMs) {
+  const chargerAt = parseSourceTimestamp(items[OVERVIEW_CHARGER_CLOCK], nowMs)
+  return chargerAt !== null && nowMs < chargerAt + 120000 &&
+    allowedStages.has(items.ChargerStatus) ? { item: 'ChargerStatus', clockItem: OVERVIEW_CHARGER_CLOCK,
+      observedAt: chargerAt, validUntil: chargerAt + 120000 } : null
+}
+
 export function prepareOverviewBatteryDc(items, nowMs) {
   const { current, voltage } = readBatteryDcMeasurements(items[OVERVIEW_DC_RECEIPT], nowMs)
   const soc = freshCurrentSoc(items, nowMs)
   const socSource = soc === null ? null : atomicSocFreshness(items.BMS_SOC_Evidence_JSON, nowMs)
-  const chargerAt = parseSourceTimestamp(items[OVERVIEW_CHARGER_CLOCK], nowMs)
-  const chargerSource = current && voltage && chargerAt !== null && nowMs < chargerAt + 120000 &&
-    allowedStages.has(items.ChargerStatus) ? { item: 'ChargerStatus', clockItem: OVERVIEW_CHARGER_CLOCK,
-      observedAt: chargerAt, validUntil: chargerAt + 120000 } : null
+  const chargerSource = current && voltage ? readChargerSource(items, nowMs) : null
   const currentLabel = current ? `${current.value.toFixed(2)} A` : '—'
   const voltageLabel = voltage ? `${voltage.value.toFixed(2)} V` : '—'
   const stage = chargerSource ? ` (${items.ChargerStatus})` : ''
@@ -59,7 +65,7 @@ export function prepareOverviewBatteryDc(items, nowMs) {
       title: current || voltage ? `${currentLabel} | ${voltageLabel}${stage}` : 'Battery voltage and current unavailable',
       socLabel: soc === null ? 'Unavailable' : `${soc}%`,
       icon: soc === null ? 'iconify:mdi:battery-unknown' : batteryIcon(items.BatteryIcon),
-      charging: Boolean(current && soc !== null && items.BatteryChargingStatus === 'ON'),
+      charging: Boolean(current?.value > 0 && soc !== null && items.BatteryChargingStatus === 'ON'),
       background,
       color: background === null ? null : background === '#CCCC00' ? '#000000' : '#FFFFFF',
     },
