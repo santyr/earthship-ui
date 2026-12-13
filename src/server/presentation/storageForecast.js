@@ -1,3 +1,4 @@
+import { forecastLineage } from './forecastLineage.js'
 import { resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { createHash } from 'node:crypto'
@@ -31,7 +32,8 @@ export function prepareStorageForecast(input, { sharedStateEnabled, cutoff, nowM
   const validUntil = sharedStateEnabled ? Math.min(forecast.validUntilMs, Date.parse(input.forecast.valid_until)) : forecast.validUntilMs
   return { data, validUntil: new Date(validUntil).toISOString(),
     nextEvaluationAt: Math.min(validUntil, currentCutoff ? cutoffUntil : Infinity, ...forecast.points.filter(point => point[0] > nowMs).map(point => point[0])),
-    provenance: { issuedAt: new Date(forecast.issuedAtMs).toISOString(), sourceValidUntil: new Date(forecast.validUntilMs).toISOString(), source: forecast.source,
+    provenance: { ...(sharedStateEnabled ? forecastLineage(input.forecast,
+      [input.forecast.products.find(p => p.target === 'reported_soc')]) : {}), issuedAt: new Date(forecast.issuedAtMs).toISOString(), sourceValidUntil: new Date(forecast.validUntilMs).toISOString(), source: forecast.source,
       stateId: sharedStateEnabled ? input.state_id : null, bundleId: sharedStateEnabled ? input.forecast.bundle_id : null,
       ...(currentCutoff ? { cutoffEstimate: currentCutoff.provenance } : {}),
       calibratedSha256: !sharedStateEnabled && typeof input.calibrated === 'string' ? createHash('sha256').update(input.calibrated).digest('hex') : null,

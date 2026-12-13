@@ -1,3 +1,4 @@
+import { forecastLineage } from './forecastLineage.js'
 import { selectForecastProduct } from '../../lib/household/state.js'
 import { resolve } from 'node:path'
 import { homedir } from 'node:os'
@@ -25,7 +26,7 @@ export function prepareEnergyForecast(input, { sharedStateEnabled, nowMs = Date.
     periods: view.periods.map(p => ({ at: p.at, label: p.label, energyLabel: `${p.pv.toFixed(1)} kWh`, valueLabel: p.pv.toFixed(1), pct: p.pct })) }
   if (data.periods.length > 24 || Buffer.byteLength(JSON.stringify(data)) > 8192) throw Error('Energy presentation bound exceeded')
   const presentationUntil = Math.min(validUntil, view.remainingDayEndMs ?? Infinity)
-  return { data, validUntil: new Date(presentationUntil).toISOString(), provenance: { issuedAt: view.issuedAt,
+  return { data, validUntil: new Date(presentationUntil).toISOString(), provenance: { ...forecastLineage(sharedStateEnabled ? input.forecast : null, products), issuedAt: view.issuedAt,
     sourceValidUntil: new Date(validUntil).toISOString(), stateId: sharedStateEnabled ? input.state_id : null,
     bundleId: sharedStateEnabled ? input.forecast.bundle_id : null,
     reportSha256: !sharedStateEnabled ? createHash('sha256').update(input).digest('hex') : null,
