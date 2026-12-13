@@ -1,3 +1,4 @@
+import { forecastLineage } from './forecastLineage.js'
 import { prepareHourlyForecast } from './hourlyForecast.js'
 import { selectSharedWeather } from '../../lib/household/weather.js'
 import { hourlyForecastFromDetail } from '../../lib/weather/forecastDetail.js'
@@ -15,7 +16,7 @@ export function sharedDailyForecastPresentation(state, { nowMs = Date.now(), inc
   const result = {
     hourlyData: prepareHourlyForecast(hourlyForecastFromDetail(selectSharedWeather(state, { nowMs }), { nowMs })),
     data: { days: prepareDailyForecastDays(view.days, { showPv: false }) },
-    provenance: { stateId: view.stateId, bundleId: view.bundleId, weatherId: view.weatherId, issuedAt: view.issuedAt, sourceValidUntil: view.validUntil },
+    provenance: { ...forecastLineage(state.forecast), stateId: view.stateId, bundleId: view.bundleId, weatherId: view.weatherId, issuedAt: view.issuedAt, sourceValidUntil: view.validUntil },
     validUntil: new Date(deadline).toISOString(),
     nextEvaluationAt: Math.min(nextDailyForecastEvaluation(view.days, nowMs), deadline),
   }

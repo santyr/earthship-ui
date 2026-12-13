@@ -1,3 +1,4 @@
+import { forecastLineage } from './forecastLineage.js'
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
@@ -26,7 +27,7 @@ export async function readSharedEnergyPerformance(path = resolve(homedir(), '.lo
 
 export function prepareSharedForecastPanels(state, { nowMs = Date.now(), performance = null } = {}) {
   let deadline = nowMs + 30000
-  const bundle = state?.forecast, products = [], panels = {}
+  const bundle = state?.forecast, products = [], selected = [], panels = {}
   for (const source of [bundle, ...(bundle?.products ?? [])]) {
     for (const value of [source?.available_at, source?.valid_until]) {
       const at = Date.parse(value); if (at > nowMs) deadline = Math.min(deadline, at)
@@ -38,6 +39,7 @@ export function prepareSharedForecastPanels(state, { nowMs = Date.now(), perform
       rows: definitionsForDomain.map(([target, label, unit]) => {
         const product = selectForecastProduct(state, { product: target, nowMs })
         if (!product) return { label, available: false, points: [] }
+        selected.push(product)
         products.push({ target, productId: product.product_id, origin: product.origin, availableAt: product.available_at, validUntil: product.valid_until, temporalKind: product.temporal_kind, unit: product.unit })
         return { label, available: true, points: product.intervals.filter(row => (Date.parse(row.end) - Date.parse(product.origin)) % 10800000 === 0).slice(0, 8).map(row => ({
           timeLabel: product.temporal_kind === 'interval_total' ? `${intervalTime.format(Date.parse(row.start))}–${intervalTime.format(Date.parse(row.end))}` : pointTime.format(Date.parse(row.end)),
@@ -54,5 +56,5 @@ export function prepareSharedForecastPanels(state, { nowMs = Date.now(), perform
   const data = { panels }
   if (Buffer.byteLength(JSON.stringify(data)) > 16384) throw Error('Shared forecast panel bound exceeded')
   return { data, validUntil: new Date(deadline).toISOString(), nextEvaluationAt: deadline,
-    provenance: { energyScore, stateId: state?.state_id ?? null, bundleId: bundle?.bundle_id ?? null, origin: bundle?.origin ?? null, validUntil: bundle?.valid_until ?? null, products, conditional: true, automaticActuation: false } }
+    provenance: { ...forecastLineage(bundle, selected), energyScore, stateId: state?.state_id ?? null, bundleId: bundle?.bundle_id ?? null, origin: bundle?.origin ?? null, validUntil: bundle?.valid_until ?? null, products, conditional: true, automaticActuation: false } }
 }

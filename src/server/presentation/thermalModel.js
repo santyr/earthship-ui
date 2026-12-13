@@ -1,3 +1,4 @@
+import { forecastLineage } from './forecastLineage.js'
 import { prepareClimateAdvice } from './climateAdvice.js'
 import { prepareHouseholdAdvice } from './householdAdvice.js'
 import { createHash } from 'node:crypto'
@@ -12,7 +13,7 @@ export function prepareThermalModel(input, { sharedStateEnabled, nowMs = Date.no
     const products = ['air_temperature', 'mass_temperature'].map(product => selectForecastProduct(input, { product, nowMs }))
     if (result.state === 'ready') sourceDeadline = Math.min(Date.parse(input?.forecast?.valid_until), ...products.map(product => Date.parse(product?.valid_until)))
     if (result.state === 'ready' && (!Number.isFinite(sourceDeadline) || sourceDeadline <= nowMs)) { result = { state: 'unavailable' }; sourceDeadline = Infinity }
-    provenance = { source: 'shared_selected_baseline', stateId: input?.state_id ?? null, bundleId: input?.forecast?.bundle_id ?? null, productIds: products.map(product => product?.product_id ?? null), conditional: true,
+    provenance = { ...forecastLineage(input?.forecast, products), source: 'shared_selected_baseline', stateId: input?.state_id ?? null, bundleId: input?.forecast?.bundle_id ?? null, productIds: products.map(product => product?.product_id ?? null), conditional: true,
       issuedAt: result.state === 'ready' ? products[0].origin : null,
       sourceValidUntil: result.state === 'ready' ? new Date(sourceDeadline).toISOString() : null }
   } else {

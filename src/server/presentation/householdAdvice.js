@@ -52,7 +52,10 @@ export function prepareHouseholdAdvice(state, nowMs) {
   const transitions = [state?.advisories?.evaluated_at, state?.advisories?.valid_until, state?.forecast?.valid_until]
     .map(value => Date.parse(value)).filter(value => Number.isFinite(value) && value > nowMs)
   return { views, energyOutlook: prepareEnergyOutlook(advice), nextEvaluationAt: Math.min(Infinity, ...transitions),
-    provenance: { advisoryId: state?.advisories?.advisory_id ?? null, evaluatedAt: state?.advisories?.evaluated_at ?? null } }
+    provenance: { ...(advice && advice.scenario_id === 'baseline' ? {
+      stateId: state.state_id, bundleId: advice.bundle_id, scenarioId: advice.scenario_id,
+      inputSnapshotId: advice.input_snapshot_id,
+    } : {}), advisoryId: state?.advisories?.advisory_id ?? null, evaluatedAt: state?.advisories?.evaluated_at ?? null } }
 }
 
 export function householdAdviceSource(snapshots) {
