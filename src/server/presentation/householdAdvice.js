@@ -2,6 +2,19 @@ import { projectedSnapshotSource } from './projectedSnapshotSource.js'
 import { prepareEnergyOutlook } from './energyOutlook.js'
 import { selectHouseholdAdvice } from '../../lib/household/state.js'
 
+// Only display known explanations. Report codes and unknown scenario IDs
+// are internal identifiers and do not describe a household action.
+const reasons = new Map([
+  ['pending_policy', 'Advice awaits policy approval.'],
+  ['pending_energy_policy', 'Energy advice awaits policy approval.'],
+  ['no_feasible_or_preferred_scenario', 'No scenario met the current constraints and preferences.'],
+  ['bank_configuration_changed_or_unbound', 'The forecast could not be matched to the current battery configuration.'],
+  ['thermal_baseline_disabled', 'The baseline comfort comparison is disabled.'],
+  ['retained_baseline_comfort_comparison', 'The comfort comparison uses the baseline forecast.'],
+  ['thermal_action_effects_unqualified', 'The effects of shade and ventilation changes have not been verified.'],
+  ['fresh_measured_critical_precedes_scenarios', 'The current battery reading takes priority over forecast scenarios.'],
+])
+
 function emptyAdviceText(domain, advice) {
   if (!advice) return 'Awaiting fresh evidence'
   if ((domain === 'all' || domain === 'energy') &&
@@ -19,19 +32,26 @@ function emptyAdviceText(domain, advice) {
 // this boundary. Unknown UI scopes receive the same empty view as no evidence.
 export function prepareHouseholdAdvice(state, nowMs) {
   const views = {}
+  const advice = selectHouseholdAdvice(state, { nowMs })
+  const reasonsLabel = advice
+    ? [...new Set(advice.reasons.map(reason => reasons.get(reason) ?? 'Additional guidance is unavailable.'))].join(' ')
+    : ''
+  const scenarioLabel = !advice ? '' : advice.scenario_id === 'baseline'
+    ? 'Baseline forecast · advice only'
+    : advice.scenario_id ? 'Proposed scenario · advice only' : 'Advice only'
   for (const domain of ['all', 'energy', 'thermal', 'ventilation', 'shades']) {
-    const advice = selectHouseholdAdvice(state, { domain: domain === 'all' ? null : domain, nowMs })
+    const suggestions = advice?.suggestions.filter(s => domain === 'all' || s.domains.includes(domain))
     views[domain] = {
       available: !!advice,
-      text: advice?.suggestions.map(s => s.text).join(' · ') || emptyAdviceText(domain, advice),
-      reasonsLabel: advice?.reasons.join(' · ') ?? '',
-      scenarioLabel: advice ? `Scenario ${advice.scenario_id ?? state?.forecast?.scenario_id} · human advice only` : '',
+      text: suggestions?.map(s => s.text).join(' · ') || emptyAdviceText(domain, advice),
+      reasonsLabel,
+      scenarioLabel,
     }
   }
   if (Buffer.byteLength(JSON.stringify(views)) > 65536) throw Error('Advice presentation bound exceeded')
   const transitions = [state?.advisories?.evaluated_at, state?.advisories?.valid_until, state?.forecast?.valid_until]
     .map(value => Date.parse(value)).filter(value => Number.isFinite(value) && value > nowMs)
-  return { views, energyOutlook: prepareEnergyOutlook(selectHouseholdAdvice(state, { nowMs })), nextEvaluationAt: Math.min(Infinity, ...transitions),
+  return { views, energyOutlook: prepareEnergyOutlook(advice), nextEvaluationAt: Math.min(Infinity, ...transitions),
     provenance: { advisoryId: state?.advisories?.advisory_id ?? null, evaluatedAt: state?.advisories?.evaluated_at ?? null } }
 }
 
