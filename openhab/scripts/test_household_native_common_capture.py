@@ -391,3 +391,61 @@ def test_collector_memory_is_stage_specific(tmp_path, monkeypatch, upgraded):
     for name in ('forecast.conf', 'score.conf', 'thermal-native-geometry-prepare.service'):
         limits = '640 --preferred-mib 768' if upgraded and name == 'forecast.conf' else '256 --preferred-mib 512'
         assert '--minimum-mib ' + limits in (out / name).read_text()
+
+
+@pytest.mark.parametrize('reference', [
+    'profile_path','weather_config','conditioning_selection','state','view',
+    'observation_path','shared_state_store','source_handoff_store',
+    'packed_archive.journal','history_catalog.path','history_catalog.legacy_ledger',
+    'calibrated_receipt_selection.path','history_membership_archive.directory',
+])
+def test_capture_guard_rechecks_each_configured_path(tmp_path,reference):
+    import household_native_common_capture as entry
+    path,_,value=capture_configuration(tmp_path)
+    value.update(schema=entry.MEMBERSHIP_SCHEMA,
+        packed_archive=dict(journal=str(tmp_path/'journal'),intent_sha256='b'*64),
+        history_catalog=dict(path=str(tmp_path/'catalog'),max_segments=10,legacy_ledger=str(tmp_path/'ledger')),
+        calibrated_receipt_selection=dict(path=str(tmp_path/'receipt'),sha256='c'*64),
+        history_membership_archive=dict(directory=str(tmp_path/'membership'),sha256='d'*64))
+    parent=tmp_path/'shared'
+    container=value
+    parts=reference.split('.')
+    for part in parts[:-1]:container=container[part]
+    container[parts[-1]]=str(parent/'future')
+    write(path,encode(value))
+    pin=sha256(path.read_bytes()).hexdigest()
+    guard=entry._configuration_guard(path,pin,*read_config(path,pin))
+    guard()
+    parent.mkdir()
+    guard()
+    parent.rename(tmp_path/'saved')
+    parent.symlink_to(tmp_path/'saved',target_is_directory=True)
+    for check in (guard,lambda:read_config(path,pin)):
+        with pytest.raises(ValueError,match='resolved deployment'):check()
+
+
+@pytest.mark.parametrize('change',['permission','content','memory','link'])
+def test_repeated_configuration_guard_checks_file_and_settings(tmp_path,change):
+    import household_native_common_capture as entry
+    path,pin,_=capture_configuration(tmp_path)
+    settings,raw=read_config(path,pin)
+    guard=entry._configuration_guard(path,pin,settings,raw)
+    guard()
+    if change=='permission':path.chmod(0o644)
+    if change=='content':write(path,raw+b' ')
+    if change=='memory':settings['extended_pv']=False
+    if change=='link':(tmp_path/'alias').hardlink_to(path)
+    with pytest.raises(ValueError):guard()
+
+
+def test_relative_config_reference_rechecks_working_directory(tmp_path,monkeypatch):
+    import household_native_common_capture as entry
+    monkeypatch.chdir(tmp_path)
+    path,_,value=capture_configuration(tmp_path)
+    value['state']='relative'
+    write(path,encode(value))
+    pin=sha256(path.read_bytes()).hexdigest()
+    guard=entry._configuration_guard(path,pin,*read_config(path,pin))
+    guard()
+    (tmp_path/'relative').symlink_to(tmp_path/'alternate')
+    with pytest.raises(ValueError,match='resolved deployment'):guard()
