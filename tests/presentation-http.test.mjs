@@ -97,7 +97,12 @@ test('Solar runtime REST and SSE send only bounded prepared values and original 
   const receipt = { version: 1, evaluatedAt: now - 5000, discharge: { basis: 'now', minutes: 720 },
     charge: { estimator: 'native_register', minutes: 90 } }
   function publish(at) {
-    const { data, provenance } = prepareHomeLive({ BMS_Runtime_Evaluation_JSON: JSON.stringify(receipt) }, at)
+    const { data, provenance } = prepareHomeLive({
+      BMS_Runtime_Evaluation_JSON: JSON.stringify(receipt), BMS_Comms_Status: 'OK', BMS_DevicePresent: '1',
+      BMS_SOC_Evidence_JSON: JSON.stringify({ version: 1, streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
+        recordedAt: now, observedAt: now, scaleObservedAt: now, validUntil: now + 120000,
+        status: 'valid', reason: 'ok', soc: 80 }),
+    }, at)
     snapshots.publish('home-live', { data, provenance, validUntil: new Date(now + 15000).toISOString() })
   }
   try {

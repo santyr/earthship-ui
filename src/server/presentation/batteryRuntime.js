@@ -42,7 +42,7 @@ export function prepareBatteryRuntime(items, nowMs) {
   // An estimator may predate the current SoC. Reaching the display ceiling
   // gives no evidence of charge completion or the time remaining in absorption.
   const atCeiling = soc === 100
-  const allowEstimate = !Object.hasOwn(items, 'BMS_SOC_Evidence_JSON') || (soc !== null && !atCeiling)
+  const allowEstimate = soc !== null && !atCeiling
   const unknown = atCeiling && charger && items.ChargerStatus === 'Absorption'
     ? 'Absorption · completion unknown' : 'Completion unknown'
   if (!Object.hasOwn(items, BATTERY_RUNTIME_EVALUATION_ITEM)) {
