@@ -83,6 +83,40 @@ def test_worker_free_bytes(tmp_path):
 
 
 def test_worker_reserve_does_not_raise_budget(call,monkeypatch):
-    monkeypatch.setattr(scheduler,'worker_headroom',lambda:196*1024**2)
+    monkeypatch.setattr(scheduler,'worker_headroom',lambda:127*1024**2)
     result=call(lambda *a,**kw:pytest.fail('memory reserve spent'))
     assert result['reason']=='worker_memory_reserve' and result['requests']==0
+
+
+def test_measured_worker_headroom_allows_step_but_rechecks_before_commit(call,monkeypatch):
+    monkeypatch.setattr(scheduler,'worker_headroom',lambda:162172928)
+    assert call(lambda *args,**kw:dict(status='captured'))['status']=='captured'
+    def falling(*args,**kw):
+        monkeypatch.setattr(scheduler,'worker_headroom',lambda:47*1024**2)
+        kw['admit']()
+        pytest.fail('must defer before commit')
+    result=call(falling)
+    assert result['status']=='deferred' and result['reason']=='worker_memory_reserve'
+
+
+def test_capture_in_second_slot_is_assessed_after_hour_boundary(call,tmp_path):
+    previous=NOW.replace(hour=8,minute=0)
+    archive=scheduler.ReceiverStore(SimpleNamespace(root=tmp_path),previous)
+    archive.commit('projection',scheduler.projection_key(previous),{'stub':True},admit=lambda:None)
+    visited=[]
+    def assess(*args,**kwargs):
+        visited.append(kwargs['start'])
+        return dict(status='assessed')
+    assert call(assess)['status']=='assessed'
+    assert visited==[previous]
+    visited.clear()
+    def done(*args,**kwargs):
+        visited.append(kwargs['start'])
+        if kwargs['start']==previous:
+            return dict(status='already_assessed',digest='old')
+        return dict(status='captured')
+    assert 'digest' not in call(done)
+    assert visited==[previous,previous+timedelta(hours=1)]
+    visited.clear()
+    call(done,clock=lambda:NOW.replace(minute=52))
+    assert visited==[previous+timedelta(hours=1)]

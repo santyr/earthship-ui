@@ -7,6 +7,10 @@ from weather_learning.station_wind_projection import PAGES, read_hour, replay
 from .receiver_wind_evaluation import evaluate, registered_wind
 
 
+def projection_key(start):
+    return identity(dict(policy=POLICY_ID, start=start.isoformat()))
+
+
 def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=None):
     """One capture OR one assessment. Never reuse a change-only label identity.
 
@@ -23,7 +27,7 @@ def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=No
     refs = registered_wind(db, end.isoformat())
     if not refs:
         return dict(status='no_registered_targets')
-    key = identity(dict(policy=POLICY_ID, start=start.isoformat()))
+    key = projection_key(start)
     archive = ReceiverStore(state,start)
     projection = archive.read('projection', key)
     if projection is None:
