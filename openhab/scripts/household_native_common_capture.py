@@ -19,6 +19,10 @@ PATHS=('profile_path','weather_config','conditioning_selection','state','view','
 
 
 def read_config(path,pin):
+    return _read_config(path,pin,None)
+
+
+def _read_config(path,pin,checked_paths):
     import household_cycle_deploy as deploy
     from thermal_model.graduation_policy import _sha
     path=deploy._path(path);raw=deploy._bytes(path,private=True,maximum=8192)
@@ -36,7 +40,11 @@ def read_config(path,pin):
             type(value['maximum_store_bytes']) is not int or not 1<=value['maximum_store_bytes']<=MAX_ARCHIVE_BYTES or
             type(value['extended_pv']) is not bool):raise ValueError('closed bounded common capture configuration required')
     _sha(value['profile_sha256'])
-    for key in PATHS:deploy._path(value[key])
+    def reference(name):
+        resolved=deploy._path(name)
+        if checked_paths is not None:checked_paths.append((name,resolved))
+        return resolved
+    for key in PATHS:reference(value[key])
     if len({value[k] for k in ('state','view','shared_state_store','source_handoff_store')})!=4:
         raise ValueError('distinct common capture owner outputs required')
     if 'packed_archive' in fields:
@@ -44,7 +52,7 @@ def read_config(path,pin):
         if (not isinstance(archive,dict) or set(archive)!={'journal','intent_sha256'}
                 or not isinstance(archive['journal'],str) or not Path(archive['journal']).is_absolute()):
             raise ValueError('explicit pinned packed archive capture selection required')
-        journal=deploy._path(archive['journal'])
+        journal=reference(archive['journal'])
         store=Path(value['shared_state_store'])
         if journal.is_relative_to(store) or store.is_relative_to(journal):
             raise ValueError('distinct packed archive capture journal required')
@@ -56,7 +64,7 @@ def read_config(path,pin):
                 or any(not isinstance(history[key],str) or not Path(history[key]).is_absolute()
                        for key in ('path','legacy_ledger'))):
             raise ValueError('closed bounded common history catalog required')
-        paths=[deploy._path(history[key]) for key in ('path','legacy_ledger')]
+        paths=[reference(history[key]) for key in ('path','legacy_ledger')]
         paths.append(Path(value['shared_state_store']))
         if any(a.is_relative_to(b) or b.is_relative_to(a) for i,a in enumerate(paths) for b in paths[:i]):
             raise ValueError('distinct common history and publication stores required')
@@ -65,7 +73,7 @@ def read_config(path,pin):
         if (not isinstance(selection,dict) or set(selection)!={'directory','sha256'}
                 or not isinstance(selection['directory'],str) or not Path(selection['directory']).is_absolute()):
             raise ValueError('explicit pinned history membership archive required')
-        directory=deploy._path(selection['directory'])
+        directory=reference(selection['directory'])
         if any(directory.is_relative_to(path) or path.is_relative_to(directory) for path in paths):
             raise ValueError('distinct membership archive and live owner directories required')
         _sha(selection['sha256'])
@@ -74,11 +82,51 @@ def read_config(path,pin):
         if (not value['extended_pv'] or not isinstance(selection,dict) or set(selection)!={'path','sha256'}
                 or not isinstance(selection['path'],str) or not Path(selection['path']).is_absolute()):
             raise ValueError('explicit pinned calibrated receipt selection required')
-        manifest=deploy._path(selection['path'])
+        manifest=reference(selection['path'])
         if any(manifest.is_relative_to(Path(value[key])) for key in ('state','shared_state_store','source_handoff_store')):
             raise ValueError('calibrated receipt selection requires an external manifest')
         _sha(selection['sha256'])
     return value,raw
+
+
+def _configuration_guard(path,pin,settings,raw):
+    """Recheck one immutable configuration throughout an acquisition.
+
+    Only the pure schema checks are shared. Re-read the owned file and
+    check every configured path at each checkpoint. Many paths share
+    ancestors, so inspect each component just once per call.
+    """
+    import os
+    import stat
+    import household_cycle_deploy as deploy
+    paths=[]
+    if _read_config(path,pin,paths)!=(settings,raw):
+        raise ValueError('common capture selection changed')
+    # Non-absolute inputs need fresh cwd resolution. Preserve the general
+    # reader for those and for filesystems with unusual path semantics.
+    def full():
+        if read_config(path,pin)!=(settings,raw):
+            raise ValueError('common capture selection changed')
+    if not Path(path).is_absolute() or any(not Path(name).is_absolute() for name,_ in paths):
+        return full
+    prefixes=tuple(dict.fromkeys(str(p) for _,resolved in paths
+                                 for p in (*reversed(resolved.parents),resolved)))
+    def verify():
+        current=deploy._bytes(path,private=True,maximum=8192)
+        if current!=raw:
+            raise ValueError('original common capture configuration differs')
+        if loads(current)!=settings:
+            raise ValueError('common capture selection changed')
+        for prefix in prefixes:
+            try:
+                mode=os.lstat(prefix).st_mode
+            except FileNotFoundError:
+                # As in Path.resolve(strict=False), future outputs may not exist.
+                continue
+            except OSError:
+                return full()
+            if stat.S_ISLNK(mode):return full()
+    return verify
 
 
 def history_membership_arguments(settings):
@@ -182,8 +230,9 @@ def run(config_path,config_sha256,*,stage,deployment_sha256,cycle_config,forecas
     expected=dict(stage=str(stage),deployment_sha256=deployment_sha256)
     # Keep each selection check fresh without spawning systemctl per source checkpoint.
     with NativeSelectionReader(expected=expected) as read_selection:
+        check_config=_configuration_guard(config_path,config_sha256,settings,raw)
         def guard():
-            if read_config(config_path,config_sha256)!=(settings,raw):raise ValueError('common capture selection changed')
+            check_config()
             if read_selection()!=expected:raise ValueError('effective common capture stage differs')
         if read_selection()!=expected:raise ValueError('effective common capture stage differs')
         wait_for_capture_window(guard=guard)
