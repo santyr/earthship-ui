@@ -26,4 +26,5 @@
 </div>
 <style>
 .household-advice{font:inherit;font-size:.75rem;color:#b8cef1;background:transparent;border:1px solid #334155;border-radius:.3rem;padding:.25rem .45rem;max-width:100%;white-space:normal;text-align:left}.header{border:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tiny,.compact{font-size:.68rem}.household-advice-details{background:#142031;color:#d3dbe8;border:1px solid #334155;border-radius:.5rem;max-width:min(30rem,90vw);padding:1rem;font-size:.8rem;overflow-wrap:anywhere}
+.household-advice-details { inset: 3rem 1rem auto auto; margin: 0; max-height: calc(100dvh - 4rem); overflow: auto; }
 </style>
