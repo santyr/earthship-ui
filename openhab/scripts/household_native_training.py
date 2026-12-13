@@ -232,6 +232,8 @@ class NativeTraining:
         selection = load_serving_selection(Path(selected['stage']),
             expected_deployment_sha256=selected['deployment_sha256'], assessed_at=now, guard=self.guard)
         model = read_serving_model(selection, assessed_at=datetime.now(timezone.utc), guard=self.guard)
+        self.selected_profile = ('observed-hallway-v1' if model.candidate['fit'].get('model_rule') ==
+                                 'observed-hallway-hourly-response/v1' else 'irradiance-v4')
         return dict(selected, trained_through=model.candidate['fit']['training_end'])
 
     def worker(self, command, seconds=90):
@@ -380,7 +382,7 @@ class NativeTraining:
         runtime = current_native_runtime(guard=self.guard)
         os.environ['EARTHSHIP_QUALIFICATION_FIT'] = '1'
         os.environ['EARTHSHIP_REMOTE_QUALIFICATION_FIT'] = '0'
-        profile = os.environ.get('EARTHSHIP_NATIVE_THERMAL_PROFILE', 'irradiance-v4')
+        profile = os.environ.get('EARTHSHIP_NATIVE_THERMAL_PROFILE', getattr(self, 'selected_profile', 'irradiance-v4'))
         if profile == 'observed-hallway-v1':
             from native_hallway_training import preceding_windows, train
             history = preceding_windows(self.state, snapshot, geometry_path, record, guard=self.guard)
