@@ -11,6 +11,10 @@ from .codec import canonical,loads,identity
 MAX_NUMERICAL_CACHE_BYTES = 32 * 1024**2
 MAX_NUMERICAL_CACHE_ENTRIES = 1024
 
+# A withheld node has no 'value' envelope and never enters the dependency
+# context. This record is scoped to one opportunity, just like successes.
+_FAILED = canonical({'reason': 'model_evaluation_failed'})
+
 
 class NumericalCacheExhausted(ValueError):
     """Abort this opportunity when its shared result storage is full."""
@@ -196,12 +200,12 @@ def _evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,config
                         if metrics is not None:metrics._node(key,m,'inference_failed')
                         # A model failure only withholds its descendants. Source,
                         # deadline and admission refusals must abort the graph.
-                        guard()
-                        outputs[name]={'status':'unavailable','reason':'model_evaluation_failed','value':None};continue
+                        encoded = _FAILED
                     except BaseException:
                         if metrics is not None:metrics._node(key,m,'inference_aborted')
                         raise
-                    if metrics is not None:metrics._node(key,m,'inference_completed')
+                    else:
+                        if metrics is not None:metrics._node(key,m,'inference_completed')
                     guard()
                     # A model may evaluate another graph against this same cache.
                     # Recount after it returns, before publishing the new entry.
@@ -210,6 +214,9 @@ def _evaluate_forecast_products(*,selected_inputs,initial_state,scenarios,config
                                           added_entries=int(key not in cache))
                     cache[key]=encoded
                 elif metrics is not None:metrics._node(key,m,'cache_hits')
+                if cache[key] == _FAILED:
+                    outputs[name] = dict(status='unavailable', reason='model_evaluation_failed', value=None)
+                    continue
                 value=loads(cache[key])['value'];context[name]=value
                 outputs[name]={'status':'available','reason':None,'value':value,'numerical_key':key}
             if not progressed:raise ValueError('cyclic numerical graph refused')
