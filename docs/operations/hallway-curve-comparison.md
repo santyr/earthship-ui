@@ -1,0 +1,9 @@
+# Comparing observed hallway curves
+
+This offline experiment uses hourly response equations for room air and the north wall mass proxy. It has no action inputs and cannot compare equipment scenarios. It is separate from deployment, advice and control gates.
+
+Use an admitted fitting process with a deadline, the existing fitting opt-in and a resource guard. Supply five-minute UTC buckets with original observations from a consistent hardware epoch. The table values are hallway °F, mass °F, outdoor °F, horizontal radiation W/m² and native daylight flag. Reject invalid buckets upstream. The response requires observed initial and target temperatures and at least ten outdoor and radiation values per hour. Five-minute daylight fractions integrate the duration of daylight over the path. Steps are elapsed hours across daylight saving changes.
+
+For the angle comparison, run the same fit and forecast with the same input clocks and replace the radiation predictor in both paths with window_weighted_irradiance. Use the retained front glass orientation and native azimuth and elevation at each step. Compare with a separate elevation-only fit that fixes the relative azimuth to zero. Refit coefficients for each transform. The weighted feature assumes no front overhang and measures alignment. Diffuse sunlight, penetration depth and transmitted heat remain unmeasured.
+
+Compare chronologically later observations twice. Measured future weather isolates response error. Only forecasts available at the original issue can test end-to-end forecast error. Report the count of independent days separately because hourly origins and forecast windows overlap. Hold parameter estimation and station corrections to prior data. Require a new model identifier, authentic inputs and replay checks before any production use. Keep shade recommendations independent of this observational fit.
