@@ -5,7 +5,12 @@ from .state_fields import clock
 
 def audit_household_state(state,*,now,resource_observations=None):
     s=validate_household_state(state,now=now);t=clock(now);b=s['forecast']
-    fields={k:{'age_seconds':None if f['observed_at'] is None else max(0,(t-clock(f['observed_at'])).total_seconds()),'available':f['status']=='available' and t<clock(f['valid_until']) and (t-clock(f['observed_at'])).total_seconds()<=f['max_age_seconds'],'source_ref':f['source_ref'],'hardware_epoch':f['hardware_epoch']} for k,f in s['snapshot']['fields'].items()}
+    fields = {}
+    for key, field in s['snapshot']['fields'].items():
+        observed = field['observed_at']
+        fields[key] = dict(age_seconds=None if observed is None else max(0,(t-clock(observed)).total_seconds()),
+                           available=_field_status(field,t)=='available',source_ref=field['source_ref'],
+                           hardware_epoch=field['hardware_epoch'])
     return dict(schema='earthship-household-state-health/v1',state_id=s['state_id'],snapshot_id=s['snapshot']['snapshot_id'],bundle_id=None if b is None else b['bundle_id'],
       evaluated_at=now,fields=fields,forecast_available=b is not None and t<clock(b['valid_until']),
       product_horizons_hours={} if b is None else {p['target']:(clock(p['horizon_end'])-clock(p['origin'])).total_seconds()/3600 for p in b['products']},
@@ -147,3 +152,109 @@ def worker_result_checkpoint(result, *, checked_at, maximum_bytes):
         if len(canonical(checkpoint)) <= maximum_bytes:
             return checkpoint
     raise ValueError('bounded worker result required')
+
+
+def _product_health(bundle, evaluated):
+    """Preserve the complete semantic key, even when targets repeat."""
+    if bundle is None:
+        return []
+    keys = ('product_id', 'target', 'entity_id', 'physical_scope', 'unit',
+            'scenario_id', 'model_id', 'feature_set_id', 'configuration_id',
+            'input_snapshot_id', 'origin', 'available_at', 'valid_until',
+            'horizon_end', 'quality', 'reason')
+    rows = []
+    for product in bundle['products']:
+        row = {key: product[key] for key in keys}
+        row['available'] = (product['quality'] != 'unavailable'
+                            and clock(product['available_at']) <= evaluated
+                            < min(clock(product['valid_until']), clock(bundle['valid_until'])))
+        row['horizon_hours'] = (clock(product['horizon_end']) - clock(product['origin'])).total_seconds()/3600
+        rows.append(row)
+    return rows
+
+
+def _changes(previous, current):
+    """Distinguish missing sources and withdrawn products from identity changes."""
+    left, right = (s['snapshot']['fields'] for s in (previous, current))
+    def indexed(state):
+        return {tuple(p[k] for k in ('target','entity_id','physical_scope','unit')):p
+                for p in (state['forecast'] or {}).get('products', [])}
+    before, after = indexed(previous), indexed(current)
+    changes = []
+    for key in sorted(before.keys() & after.keys(), key=repr):
+        changed = [k for k in ('model_id','feature_set_id','configuration_id','quality','scenario_id')
+                   if before[key][k] != after[key][k]]
+        if changed:
+            changes.append(dict(previous=before[key]['product_id'], current=after[key]['product_id'],
+                                changed=changed))
+    return dict(fields_removed=sorted(left.keys()-right.keys()), fields_added=sorted(right.keys()-left.keys()),
+                epoch_changes={k:diff for k in sorted(left.keys() & right.keys())
+                               if (diff := [e for e in ('source_epoch','hardware_epoch','mapping_epoch')
+                                            if left[k][e] != right[k][e]])},
+                products_removed=sorted(before[k]['product_id'] for k in before.keys()-after.keys()),
+                products_added=sorted(after[k]['product_id'] for k in after.keys()-before.keys()),
+                product_changes=changes)
+
+
+def confirmed_health(store, *, now, guard, retained_id=None):
+    """Verify at most two adjacent publications. Never repair or emit a marker."""
+    from pathlib import Path
+    from .state_confirmation import read_confirmed_state
+    from .state_storage import read_private_file
+    from .state_contracts import MAX_STATE_BYTES
+    from .codec import loads, canonical
+    root = Path(store)
+    pointer = root/'current.json'
+    original = None
+    state_id = retained_id
+    if retained_id is None:
+        original = read_private_file(pointer, MAX_STATE_BYTES)
+        state_id = loads(original[0])['state_id']
+    marker, state = read_confirmed_state(root, state_id, guard=guard)
+    evaluated = clock(now)
+    if (original is not None and canonical(state) != original[0]) or clock(marker['confirmed_at']) > evaluated:
+        raise ValueError('current confirmation bytes or time differ')
+    report = audit_household_state(state, now=now)
+    published = clock(state['published_at'])
+    for key, field in state['snapshot']['fields'].items():
+        details = report['fields'][key]
+        details.update({k:field[k] for k in ('observed_at','received_at','available_at','valid_until',
+                                             'max_age_seconds','source_epoch','mapping_epoch','reason')})
+        details.update(at_publication=_field_status(field,published), at_evaluation=_field_status(field,evaluated))
+    products = _product_health(state['forecast'], evaluated)
+    previous_id = state['previous_state_id']
+    comparison = None
+    if previous_id is not None:
+        prior_marker, prior = read_confirmed_state(root, previous_id, guard=guard)
+        if (prior['generation_sequence']+1 != state['generation_sequence']
+                or clock(prior_marker['confirmed_at']) > clock(state['published_at'])):
+            raise ValueError('publication sequence or clock differs')
+        comparison = _changes(prior, state)
+    elif state['generation_sequence'] != 1:
+        raise ValueError('missing predecessor identity')
+    guard()
+    if original is not None and read_private_file(pointer, MAX_STATE_BYTES) != original:
+        raise ValueError('selected state changed during health inspection')
+    # Horizon summaries keyed by target lose distinct entities. Use the full rows.
+    del report['product_horizons_hours']
+    return dict(report, schema='earthship-confirmed-publication-health/v1',
+                selection='current' if original is not None else 'retained',
+                original_forecast_deadline=None if state['forecast'] is None else state['forecast']['valid_until'],
+                previous_state_id=previous_id, confirmation_id=marker['confirmation_id'],
+                producer_revision=state['producer_revision'], generation=state['generation_sequence'],
+                published_at=state['published_at'], confirmed_at=marker['confirmed_at'],
+                products=products, changes=comparison, current_products=sum(p['available'] for p in products),
+                unavailable_fields=sum(not f['available'] for f in report['fields'].values()),
+                model_actuation_authority='none')
+
+
+def _field_status(field, when):
+    if field['status'] != 'available':
+        return 'unavailable'
+    if when < clock(field['available_at']):
+        return 'not_yet_available'
+    if when >= clock(field['valid_until']):
+        return 'expired'
+    if (when-clock(field['observed_at'])).total_seconds() > field['max_age_seconds']:
+        return 'age_exceeded'
+    return 'available'
