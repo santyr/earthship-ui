@@ -52,3 +52,28 @@ def test_resealed_derived_score_or_dispatch_runtime_cannot_replay(tmp_path):
         else:changed['dispatch_runtime_manifest']['runtime/python-version']='f'*64
         changed['report_id']=identity({k:v for k,v in changed.items() if k!='report_id'})
         with pytest.raises(ValueError):replay_retained_outcomes(changed,scratch=args['scratch'])
+
+
+@pytest.mark.parametrize('local_sources',[170,171])
+@pytest.mark.parametrize('kind',['dispatch','outcome'])
+def test_source_limit_counts_six_companion_files(monkeypatch,local_sources,kind):
+    from household.multiday_outcomes import outcome_runtime_manifest
+    import household_snapshot
+    from household.multiday_outcome_dispatch import dispatch_runtime_manifest
+    from household.multiday_receipt import MAX_RUNTIME_SOURCE_FILES
+    from weather_learning import source_bundle
+
+    def paths(roots,*,scripts,max_sources):
+        assert max_sources==MAX_RUNTIME_SOURCE_FILES==176
+        return [scripts/f'module_{i}.py' for i in range(local_sources)]
+
+    monkeypatch.setattr(household_snapshot,'_household_source_paths',paths)
+    monkeypatch.setattr(household_snapshot,'_read',lambda path,limit:b'# fixture')
+    monkeypatch.setattr(source_bundle,'capture_sources',lambda root:{})
+    capture=dispatch_runtime_manifest if kind=='dispatch' else outcome_runtime_manifest
+    if local_sources==170:
+        manifest=capture()
+        assert len([name for name in manifest if not name.startswith('runtime/')])==176
+    else:
+        with pytest.raises(ValueError,match='source closure required'):
+            capture()

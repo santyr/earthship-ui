@@ -25,15 +25,17 @@ POPULATIONS=('prospective_candidate','retrospective_original_inputs')
 
 
 def outcome_runtime_manifest():
+    from .multiday_receipt import MAX_RUNTIME_SOURCE_FILES
     from household_snapshot import _household_source_paths,_read
     import earthship_energy
     root=Path(__file__).resolve().parents[1]
     roots=['household/multiday_outcomes.py','household_snapshot.py','household_ac_load_window.py',
         'household_ac_load_model.py','household_ac_load_extension.py','household_profiled_storage.py','household_pv_model.py','advisory_windows.py']
-    paths={'openhab/scripts/'+str(p.relative_to(root)):p for p in _household_source_paths(roots,scripts=root)}
+    paths={'openhab/scripts/'+str(p.relative_to(root)):p for p in _household_source_paths(roots,scripts=root,max_sources=MAX_RUNTIME_SOURCE_FILES)}
     companion=Path(earthship_energy.__file__).resolve().parent
     paths.update({'companion/earthship_energy/'+name:companion/name for name in
         ('__init__.py','bms_evidence.py','ac_evidence.py','power_evidence.py','power_intervals.py','trough_assessment.py')})
+    if len(paths)>MAX_RUNTIME_SOURCE_FILES:raise ValueError('bounded outcome source closure required')
     result={name:sha256(_read(path,262144)).hexdigest() for name,path in paths.items()}
     result['runtime/python-executable']=sha256(_read(Path(sys.executable).resolve(),64*1024**2)).hexdigest()
     result['runtime/America-Denver-zoneinfo']=sha256(_read(Path('/usr/share/zoneinfo/America/Denver'),262144)).hexdigest()
