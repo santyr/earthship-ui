@@ -17,7 +17,7 @@ from .state_archive_multiday import bind_multiday_candidates
 from household_observation import _private_file
 from household_native_training import directory,save
 from household_ac_load_store import _immutable
-from component_household_capacity import FORECAST_READER_MAX_ENTRIES
+from component_household_capacity import reader_entry_limit
 
 SCHEMA='earthship-multiday-outcome-schedule/v1'
 SUFFIX='.multiday-outcomes-v1.json.gz'
@@ -110,10 +110,11 @@ def run(*,owner_store,scratch,interpreter,clock_now,guard,remaining,reserve,conn
     if (set(index)!={'schema','cursor','origins'} or index['schema']!=SCHEMA or not isinstance(index['origins'],dict)
             or len(index['origins'])>512 or index['cursor'] is not None and not MARKER.fullmatch(index['cursor'])):raise ValueError('bounded original candidate schedule required')
     names=[]
+    entry_limit=reader_entry_limit('forecasts')
     with os.scandir(owner/'forecasts') as entries:
         for n,entry in enumerate(entries):
             guard()
-            if n>=FORECAST_READER_MAX_ENTRIES:raise ValueError('candidate discovery namespace bound exhausted')
+            if n>=entry_limit:raise ValueError('candidate discovery namespace bound exhausted')
             if MARKER.fullmatch(entry.name):names.append(entry.name)
     names.sort();start=0 if index['cursor'] is None else bisect_right(names,index['cursor']);batch=(names[start:]+names[:start])[:4]
     for name in batch:

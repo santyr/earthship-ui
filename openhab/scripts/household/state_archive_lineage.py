@@ -10,6 +10,7 @@ import os,stat
 from .codec import canonical,loads,identity
 from .state_archive_catalog import signature,revalidate,MAX_FILE,MAX_TOTAL
 from .state_storage import MAX_OBJECTS,entries
+from component_household_capacity import reader_entry_limit
 from household_observation import _private_file,_directory
 
 SCHEMA='earthship-shared-forecast-parent-custody/v1'
@@ -118,9 +119,10 @@ def resolve_forecast_parents(catalog,*,owner_store,native_selections=(),guard=la
     _directory(root);directory=root/'forecasts';_directory(directory);before=signature(directory)
     wanted={r['id'] for node in catalog['objects'] for r in node['external_references'] if r['kind']=='forecast_parent'}
     scanned=0
-    for path in sorted(entries(directory)):
+    # This inventory covers the calibrated owner's forecasts, independently
+    # of the number of referenced originals in the shared custody graph.
+    for path in sorted(entries(directory, maximum=reader_entry_limit('forecasts'))):
         guard();scanned+=1
-        if scanned>10000:raise ValueError('existing owner namespace budget exhausted')
         if path.name.endswith(EXTENSION):
             row=reader.read(path)
             if path.name!=row['bytes_sha256']+EXTENSION:raise ValueError('original extension filename differs')

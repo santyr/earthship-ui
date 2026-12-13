@@ -10,9 +10,11 @@ POLICY_ENV = 'EARTHSHIP_CALIBRATED_ARCHIVE_POLICY'
 LEGACY_POLICY = 'legacy-v1'
 RECOVERY_POLICY = 'expanded-4g-20k-20261107-v1'
 NAMESPACE_RECOVERY_POLICY = 'expanded-8g-32k-forecast20k-20261114-v1'
+PAIRED_NAMESPACE_POLICY = 'paired-8g-48k-forecasts32k-outcomes16k-v1'
 FORECAST_READER_MAX_ENTRIES = 20000
 _POLICIES = {LEGACY_POLICY: (10000, 2*1024**3), RECOVERY_POLICY: (20000, 4*1024**3),
-             NAMESPACE_RECOVERY_POLICY: (32768, 8*1024**3)}
+             NAMESPACE_RECOVERY_POLICY: (32768, 8*1024**3),
+             PAIRED_NAMESPACE_POLICY: (49152, 8*1024**3)}
 
 
 def _selected_policy(policy):
@@ -27,7 +29,20 @@ def archive_limits(policy=None):
 
 
 def forecast_entry_limit(policy=None):
-    return FORECAST_READER_MAX_ENTRIES if _selected_policy(policy) == NAMESPACE_RECOVERY_POLICY else 10000
+    selected = _selected_policy(policy)
+    if selected == PAIRED_NAMESPACE_POLICY:
+        return 32768
+    return FORECAST_READER_MAX_ENTRIES if selected == NAMESPACE_RECOVERY_POLICY else 10000
+
+
+def reader_entry_limit(bucket, policy=None):
+    # Readers must still open existing 20k inventories during a writer rollback.
+    selected = _selected_policy(policy)
+    if bucket == 'forecasts':
+        return max(FORECAST_READER_MAX_ENTRIES, forecast_entry_limit(selected))
+    if bucket == 'outcomes' and selected == PAIRED_NAMESPACE_POLICY:
+        return 16384
+    return 10000
 
 
 def capacity(state, additional, *, guard, policy=None, write_buckets=None, reserve_entries=4):
@@ -47,7 +62,7 @@ def capacity(state, additional, *, guard, policy=None, write_buckets=None, reser
     while pending:
         root,depth=pending.pop()
         bucket_count=0
-        directory_entries = forecast_entries if root.name == 'forecasts' else 10000
+        directory_entries = forecast_entries if root.name == 'forecasts' else reader_entry_limit(root.name, selected)
         bucket_reserve = reserve_entries if write_buckets is None or root.name in write_buckets else 0
         if depth and bucket_reserve > directory_entries:
             raise ValueError('original household capacity exhausted')

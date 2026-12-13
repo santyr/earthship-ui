@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bounded independent calibrated-storage scoring; original models stay intact."""
 from pathlib import Path
+from component_household_capacity import reader_entry_limit
 from datetime import datetime,timedelta,timezone
 from hashlib import sha256
 from io import BytesIO
@@ -62,10 +63,11 @@ def _forecast(path):
 
 def _inventory(store,*,now,guard):
     entries=[]
+    entry_limit=reader_entry_limit('forecasts')
     with os.scandir(store) as stream:
         for i,entry in enumerate(stream):
             guard()
-            if i>=20000:raise ValueError('bounded calibrated forecast inventory required')
+            if i>=entry_limit:raise ValueError('bounded calibrated forecast inventory required')
             if not entry.name.endswith(FORECAST_SUFFIX):continue
             if not entry.is_file(follow_symlinks=False):raise ValueError('regular original forecast required')
             entries.append((entry.stat(follow_symlinks=False).st_mtime_ns,Path(entry.path)))

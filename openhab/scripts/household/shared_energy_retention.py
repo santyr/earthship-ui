@@ -5,6 +5,7 @@ hourly index. This qualifies this consumer only, never all consumer roots or
 permission to delete files.
 """
 from pathlib import Path
+from component_household_capacity import reader_entry_limit
 from hashlib import sha256
 from io import BytesIO
 import gzip,os,re
@@ -57,10 +58,11 @@ def capture(owner_store,*,catalog,now,guard=lambda:None,owner_exclusion=None):
                 if row is None:raise ValueError('shared consumer reference missing from archive catalog')
                 roots[kind].add(row['id'])
         retained={}
+        entry_limit=reader_entry_limit('outcomes')
         with os.scandir(outcomes) as entries:
             for i,entry in enumerate(entries):
                 guard()
-                if i>=10000:raise ValueError('bounded shared scorer namespace required')
+                if i>=entry_limit:raise ValueError('bounded shared scorer namespace required')
                 if not entry.name.endswith(SUFFIX):continue
                 if not re.fullmatch('[a-f0-9]{64}'+re.escape(SUFFIX),entry.name):raise ValueError('original shared score filename required')
                 raw=read(Path(entry.path),MAX_BYTES+65536);pin=sha256(raw).hexdigest()

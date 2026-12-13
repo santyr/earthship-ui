@@ -4,6 +4,7 @@ This reads existing publication authorities; it does not choose a calibration,
 run a model, scan telemetry, or update any live pointer.
 """
 from pathlib import Path
+from component_household_capacity import reader_entry_limit
 from hashlib import sha256
 from .codec import loads,identity
 from household_observation import _private_file
@@ -16,8 +17,9 @@ def read_selected_component(directory,*,guard=lambda:None):
     if view.get('schema')!='earthship-household-calibrated-energy-observation/v4' or view.get('automatic_actuation') is not False:raise ValueError('selected component view required')
     if identity({k:v for k,v in view.items() if k!='view_sha256'})!=view.get('view_sha256'):raise ValueError('selected view integrity differs')
     files=[]
+    entry_limit=reader_entry_limit('forecasts')
     for i,path in enumerate((root/'calibrated-energy/forecasts').iterdir()):
-        if i>=20000:raise ValueError('bounded original component inventory required')
+        if i>=entry_limit:raise ValueError('bounded original component inventory required')
         if path.name.endswith('.component-energy-v2.json'):files.append((path.stat().st_mtime_ns,path))
     component=None
     for _,path in sorted(files,reverse=True)[:64]:
