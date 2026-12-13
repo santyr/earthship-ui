@@ -177,7 +177,11 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   from household.source_handoff import read,lease
   from household.forecast_opportunity import mark_capture_ready
   selected=effective_selection();stage=Path(selected['stage'])
-  with NativeSelectionReader(expected=selected) as read_selection:
+  from household.weather_originals import retained_input_reads
+  # The signal and its readback re-open the just-retained checkpoint.
+  # Share only pure decoding. Each access still verifies original bytes
+  # and custody, including after release of the worker lock.
+  with NativeSelectionReader(expected=selected) as read_selection,retained_input_reads():
    def source_guard():
     check()
     if read_selection()!=selected:raise ValueError('selected source-only owner changed')
