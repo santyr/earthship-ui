@@ -97,6 +97,14 @@ def import_operator_journal(journal, *, source_ref, first_captures, writer, guar
     the complete document before append. Ledger writes are individually durable,
     so interruption is recoverable by replaying the same inputs.
     """
+    prepared=_prepare_operator_journal(journal,source_ref,first_captures,guard)
+    ids=[]
+    for start in range(0,len(prepared),32):
+        ids.extend(writer.append_action_originals(prepared[start:start+32],guard=guard))
+    return tuple(ids)
+
+
+def _prepare_operator_journal(journal,source_ref,first_captures,guard):
     from .codec import identity
 
     if (not isinstance(journal,dict) or set(journal)!={'schema','events'}
@@ -123,10 +131,7 @@ def import_operator_journal(journal, *, source_ref, first_captures, writer, guar
         seen[key]=receipt
     if source_ref!=identity(journal):
         raise ValueError('original journal identity required')
-    ids=[]
-    for start in range(0,len(prepared),32):
-        ids.extend(writer.append_action_originals(prepared[start:start+32],guard=guard))
-    return tuple(ids)
+    return prepared
 
 
 def import_thermal_journal_action(record, *, source_ref, known_at, store, guard, predecessor=None):
