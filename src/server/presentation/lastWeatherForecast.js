@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { readObservation } from '../../lib/household/observationServer.js'
@@ -16,6 +16,26 @@ const timeLabel = new Intl.DateTimeFormat('en-US', {
 
 export function createLastWeatherForecast({ path = null, now = Date.now } = {}) {
   let views = {}, companions = {}, savedIssue = null, writing = null, queued = null
+  // Private optional extension. Bind exact chart points to the accepted card,
+  // including its source clocks and product IDs. Never spread it into a view.
+  let staged = null, indoor = null
+  function fingerprint(provenance, values, times, issuedAt) {
+    return createHash('sha256').update(JSON.stringify([provenance, values, times, issuedAt])).digest('hex')
+  }
+  function checkedCurve(record, provenance) {
+    if (!record || !provenance || Buffer.byteLength(JSON.stringify(record)) > 4096) return null
+    const { values, times, issuedAt, digest } = record
+    const start = Date.parse(provenance.issuedAt)
+    if (provenance.source !== 'shared_selected_baseline' || provenance.conditional !== true
+      || !Array.isArray(provenance.productIds) || provenance.productIds.length !== 2
+      || !provenance.productIds.every(id => typeof id === 'string' && id.length > 0)
+      || !Array.isArray(values) || values.length !== 24 || !values.every(Number.isFinite)
+      || !Array.isArray(times) || times.length !== 24
+      || !times.every((time, i) => time === start + (i + 1) * 3600000)
+      || !(Date.parse(issuedAt) <= now() && Date.parse(issuedAt) < Date.parse(provenance.sourceValidUntil))
+      || digest !== fingerprint(provenance, values, times, issuedAt)) return null
+    return { values, times, issuedAt, digest }
+  }
   function issueOf(value) {
     const { bundleId, weatherId, issuedAt, detailSha256 } = value.provenance
     return JSON.stringify([bundleId ?? null, weatherId ?? null, issuedAt, detailSha256 ?? null])
@@ -25,7 +45,7 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
     return JSON.stringify([
       daily ? issueOf(daily) : null,
       embed ? issueOf(embed) : null,
-      Object.keys(views).sort(),
+      Object.keys(views).sort(), indoor?.digest ?? null,
       [...companionLimits.keys()].map(scope => companions[scope] ? issueOf(companions[scope]) : null),
     ])
   }
@@ -85,6 +105,18 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
     writing = save(bytes).finally(() => { writing = null; flush() })
   }
   return {
+    stageIndoor(provenance, curve) {
+      const values = curve.points.map(point => point.state)
+      const times = curve.points.map(point => point.time)
+      const { issuedAt } = curve.provenance
+      const digest = fingerprint(provenance, values, times, issuedAt)
+      staged = { provenance, curve: checkedCurve({ values, times, issuedAt, digest }, provenance) }
+    },
+    readIndoor() {
+      if (!indoor) return null
+      return { issuedAt: indoor.issuedAt,
+        points: indoor.values.map((state, i) => ({ time: indoor.times[i], state })) }
+    },
     async load() {
       if (!path) return
       try {
@@ -102,6 +134,7 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
           const value = stored.companions?.[scope]
           if (eligibleCompanion(scope, value)) companions[scope] = value
         }
+        indoor = checkedCurve(stored.indoor, companions['thermal-model']?.provenance)
         savedIssue = archiveIdentity(views['forecast-daily'], views['shared-weather'])
       } catch { /* A missing or invalid archive has no displayable forecast. */ }
     },
@@ -120,15 +153,19 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
         if (prior && (issueOf(prior) === issueOf(value)
           || Date.parse(prior.provenance.issuedAt) > Date.parse(value.provenance.issuedAt))) continue
         const { data, provenance } = value
+        if (name === 'thermal-model') indoor = staged?.provenance === provenance ? staged.curve : null
         companions[name] = { data: name === 'thermal-model' ? { card: {
           ...data.card, performance: null, ventWindow: null, peakDeltaLabel: null, massDeltaLabel: null,
         } } : data, provenance }
       }
+      staged = null
       const signature = archiveIdentity(views['forecast-daily'], views['shared-weather'])
       if (!path || savedIssue === signature || (!views['forecast-daily'] && !Object.keys(companions).length)) return
       // Older readers still accept the original weather entries and file bound.
       const { 'shared-weather': embeddedWeather, ...originalViews } = views
-      let bytes = JSON.stringify({ schema, views: originalViews, embeddedWeather, companions })
+      const archive = { schema, views: originalViews, embeddedWeather, companions }
+      let bytes = JSON.stringify(indoor ? { ...archive, indoor } : archive)
+      if (indoor && Buffer.byteLength(bytes) > maxArchiveBytes) bytes = JSON.stringify(archive)
       if (Buffer.byteLength(bytes) > maxArchiveBytes) bytes = JSON.stringify({ schema, views: originalViews, embeddedWeather })
       if (Buffer.byteLength(bytes) > maxArchiveBytes) bytes = JSON.stringify({ schema, views: originalViews })
       if (Buffer.byteLength(bytes) > maxArchiveBytes) return

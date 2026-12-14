@@ -42,19 +42,35 @@ export function prepareModalTemperature(series, { sharedStateEnabled, state, ove
 // One server-owned curve per presentation owner. Display a previous forecast
 // only while the existing thermal card archive agrees on its exact issue.
 export function createIndoorOverlay(lastWeather) {
-  let saved = null
+  let saved = null, closed = false
+  function restore() {
+    const record = lastWeather.readIndoor?.()
+    if (!record) return null
+    const p = lastWeather.read('thermal-model')?.provenance
+    if (!p) return null
+    const generatedAtMs = Date.parse(record.issuedAt)
+    const trajectory = record.points.map(({ time, state }) => ({ atMs: time, hallwayF: state }))
+    const { source } = temperatureForecastFromResult([{ name: INDOOR }], { state: 'ready', generatedAtMs, trajectory }, generatedAtMs,
+      { indoorLabel: 'Indoor forecast · selected baseline · conditional' })
+    return { source, points: record.points, origin: p.issuedAt, validUntil: p.sourceValidUntil,
+      provenance: { source: p.source, stateId: p.stateId, bundleId: p.bundleId,
+        productIds: p.productIds, conditional: true, issuedAt: record.issuedAt } }
+  }
   return {
     remember(state, model, nowMs) {
       const p = model?.provenance
-      if (!p?.bundleId || model.data?.card?.state !== 'ready' || !model.data.card.actionWithheld
+      if (closed || !p?.bundleId || model.data?.card?.state !== 'ready' || !model.data.card.actionWithheld
         || saved?.provenance.bundleId === p.bundleId || !(Date.parse(p.sourceValidUntil) > nowMs)) return
       if (saved && Date.parse(saved.origin) >= Date.parse(p.issuedAt)) return
       const curve = prepareModalTemperature([{ name: INDOOR }], { sharedStateEnabled: true, state, nowMs })
       if (curve.points.length !== 24 || curve.provenance.bundleId !== p.bundleId
         || curve.validUntil !== p.sourceValidUntil || p.issuedAt !== state.forecast.origin) return
+      lastWeather.stageIndoor?.(p, curve)
       saved = { ...curve, origin: p.issuedAt }
     },
     read(state, nowMs) {
+      if (closed) return null
+      saved ??= restore()
       const forecast = state?.forecast
       const status = forecast?.component_status?.thermal
       if (!saved || status?.available !== false || !['selected_thermal_inputs_unavailable',
@@ -75,6 +91,6 @@ export function createIndoorOverlay(lastWeather) {
         provenance: { ...saved.provenance, historical: true, origin: saved.origin, sourceValidUntil: saved.validUntil },
       }
     },
-    clear() { saved = null },
+    clear() { closed = true; saved = null },
   }
 }

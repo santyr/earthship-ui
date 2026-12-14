@@ -82,3 +82,69 @@ test('clock boundaries, other refusals and same-issue conflict stay unavailable'
   conflict.forecast.component_status.thermal.reason = 'policy_changed'
   assert.equal(overlay.read(conflict, start + 420000), null)
 })
+
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+async function savedArchive(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'thermal-restart-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'last.json')
+  const archive = createLastWeatherForecast({ path, now: () => options.nowMs })
+  const model = prepareThermalModel(original, options)
+  const overlay = createIndoorOverlay(archive)
+  overlay.remember(original, model, options.nowMs)
+  archive.remember([{ name: 'thermal-model', value: { ...model } }])
+  await archive.settled()
+  const bytes = await readFile(path, 'utf8')
+  async function restart(mutate) {
+    if (mutate) {
+      const parsed = JSON.parse(bytes)
+      mutate(parsed)
+      await writeFile(path, JSON.stringify(parsed))
+    }
+    const next = createLastWeatherForecast({ path, now: () => start + 420000 })
+    const reader = createIndoorOverlay(next)
+    await next.load()
+    return { next, reader }
+  }
+  return { restart, overlay, bytes }
+}
+
+test('restarting during a missed issue retains exact historical points without republishing them on the card', async t => {
+  const { restart, overlay, bytes } = await savedArchive(t)
+  const { next, reader } = await restart()
+  const gap = unavailable(), at = start + 420000
+  const actual = reader.read(gap, at)
+  assert.equal(actual?.points.length, 24)
+  assert.deepEqual(actual, overlay.read(gap, at))
+  assert.equal(actual.validUntil, null)
+  assert.equal(actual.provenance.historical, true)
+  assert.ok(Buffer.byteLength(JSON.stringify(JSON.parse(bytes).indoor)) < 4096)
+  assert.equal(JSON.stringify(next.read('thermal-model')).includes('"indoor":'), false)
+  assert.equal(reader.read(original, at), null)
+  gap.forecast.valid_until = new Date(start + 30*3600000).toISOString()
+  assert.equal(reader.read(gap, start + 3600000).points.length, 23)
+  assert.equal(reader.read(gap, start + 24*3600000), null)
+  gap.applicability = { products: { mass_temperature: { available: false } } }
+  assert.equal(reader.read(gap, at), null)
+  reader.clear()
+  assert.equal(reader.read(unavailable(), at), null)
+})
+
+test('legacy, damaged and swapped archive entries cannot restore an unrelated curve', async t => {
+  const { restart } = await savedArchive(t)
+  for (const mutate of [
+    doc => { delete doc.indoor },
+    doc => { doc.indoor.values[0] += 1 },
+    doc => { doc.indoor.values.pop() },
+    doc => { doc.indoor.values = null },
+    doc => { doc.companions['thermal-model'].provenance.productIds[0] = 'f'.repeat(64) },
+    doc => { doc.companions['thermal-model'].provenance.stateId = 'different' },
+  ]) {
+    const { next, reader } = await restart(mutate)
+    assert.equal(next.read('thermal-model').historical, true)
+    assert.equal(reader.read(unavailable(), start + 420000), null)
+  }
+})
