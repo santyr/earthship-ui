@@ -285,6 +285,13 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
                 policy = scripts/'household/source_handoff.py'
                 if policy.exists() and b'\nCAPTURE_MEMORY_MIB = (640, 768)\n' in b'\n'+deploy._bytes(policy):
                     memory = {'minimum_mib': 640, 'preferred_mib': 768}
+            elif name == 'score.conf' and common_capture is not None:
+                # Only the pinned scorer opts in. Older releases must reproduce
+                # their original service files during handoff and recovery.
+                import household_cycle_deploy as deploy
+                scorer = scripts/'household_forecast_score.py'
+                if b'\nSCORE_MEMORY_MIB = (256, 768)\n' in b'\n'+deploy._bytes(scorer):
+                    memory = {'minimum_mib': 256, 'preferred_mib': 768}
             files[name]=_shared_command(files[name],scripts,seconds,**memory)
     return files
 

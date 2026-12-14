@@ -376,12 +376,16 @@ def test_capture_wait_rejects_outside_owned_warm_window(second):
 
 
 @pytest.mark.parametrize('upgraded', [True, False])
-def test_collector_memory_is_stage_specific(tmp_path, monkeypatch, upgraded):
+@pytest.mark.parametrize('score_upgrade', [True, False])
+def test_collector_memory_is_stage_specific(tmp_path, monkeypatch, upgraded, score_upgrade):
     import household_native_family as family
     monkeypatch.setattr(family, '_shared_job_pool', lambda stage: True)
     original_fixture = shared_fixture
     def staged(*args):
         result = original_fixture(*args)
+        if score_upgrade:
+            scorer = result[1]['stage']/'sources/openhab/scripts/household_forecast_score.py'
+            write(scorer, scorer.read_bytes()+b'SCORE_MEMORY_MIB = (256, 768)\n', 0o644)
         if upgraded:
             write(result[1]['stage']/'sources/openhab/scripts/household/source_handoff.py',
                   b'CAPTURE_MEMORY_MIB = (640, 768)\n', 0o644)
@@ -390,7 +394,9 @@ def test_collector_memory_is_stage_specific(tmp_path, monkeypatch, upgraded):
     _, _, _, out, _, _ = configured_family(tmp_path, monkeypatch)
     for name in ('forecast.conf', 'score.conf', 'thermal-native-geometry-prepare.service'):
         limits = '640 --preferred-mib 768' if upgraded and name == 'forecast.conf' else '256 --preferred-mib 512'
-        assert '--minimum-mib ' + limits in (out / name).read_text()
+        if name == 'score.conf' and score_upgrade:
+            limits = '256 --preferred-mib 768'
+        assert '--minimum-mib ' + limits + ' --tasks 24' in (out / name).read_text()
 
 
 @pytest.mark.parametrize('reference', [
