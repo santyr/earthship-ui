@@ -3,7 +3,7 @@
 export function createForecastProducer({ reader, snapshots, projectPresentation, additionalScopes = [], companionViews = {}, lastWeather = null, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
   if (!Array.isArray(additionalScopes) || additionalScopes.length > 24 || new Set(additionalScopes).size !== additionalScopes.length || additionalScopes.some(scope => scope !== 'shared-weather' && !/^forecast-(detail|verification)-[0-9]$/.test(scope))) throw Error('Invalid forecast detail scopes')
   const companions = Object.entries(companionViews)
-  if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
+  if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model', 'shared-forecast-panels'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
   const weatherScopes = ['forecast-daily', 'forecast-hourly', ...additionalScopes]
   const scopes = [...weatherScopes, ...companions.map(([scope]) => scope)]
   const expiredFallback = lastWeather ? scope => lastWeather.read(scope) : undefined

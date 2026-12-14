@@ -13,10 +13,31 @@ export function createOpenhabItemReader({ upstream, authorization, items, things
   if (!Array.isArray(things) || things.length > allowedThings.size || new Set(things).size !== things.length || things.some(uid => !allowedThings.has(uid))) throw Error('Invalid registered Things')
   const entries = new Map([...items, ...things.map(uid => 'thing:' + uid)].map(name => [name, { value: null, expires: 0, pending: null, controller: null }]))
   let active = 0, closed = false
-  async function acquire(name, entry) {
+  // The serial alarm reader can wait for the next slot during startup.
+  // Reserve no permanent capacity and share a queued read with other consumers.
+  let waiting = null
+  function enqueue(name, entry) {
+    return new Promise((resolve, reject) => {
+      const start = performance.now()
+      const timer = setTimeout(() => waiting?.cancel(), Math.min(1000, timeoutMs))
+      waiting = {
+        cancel() {
+          clearTimeout(timer); waiting = null; entry.pending = null
+          reject(Error('Item acquisition capacity unavailable'))
+        },
+        run() {
+          const elapsed = Math.ceil(performance.now() - start)
+          if (elapsed >= Math.min(1000, timeoutMs)) return this.cancel()
+          clearTimeout(timer); waiting = null
+          resolve(acquire(name, entry, timeoutMs - elapsed))
+        },
+      }
+    })
+  }
+  async function acquire(name, entry, budget = timeoutMs) {
     active++
     const controller = new AbortController(); entry.controller = controller
-    const timeout = setTimeout(() => controller.abort(), timeoutMs); timeout.unref?.()
+    const timeout = setTimeout(() => controller.abort(), budget); timeout.unref?.()
     let reader
     try {
       const response = await fetchImpl(new URL(name.startsWith('thing:') ? '/rest/things/' + encodeURIComponent(name.slice(6)) : '/rest/items/' + encodeURIComponent(name), origin), {
@@ -55,20 +76,22 @@ export function createOpenhabItemReader({ upstream, authorization, items, things
     finally {
       controller.abort(); await reader?.cancel().catch(() => {}); reader?.releaseLock()
       clearTimeout(timeout); entry.controller = null; entry.pending = null; active--
+      waiting?.run()
     }
   }
   return {
-    read(name) {
+    read(name, { waitForCapacity = false } = {}) {
       if (closed) return Promise.reject(Error('Item acquisition owner closed'))
       const entry = entries.get(name)
       if (!entry) return Promise.reject(Error('Unregistered Item'))
       if (entry.pending) return entry.pending
       if (entry.value && now() < entry.expires) return Promise.resolve(entry.value)
       entry.value = null
+      if (active >= maxConcurrent && waitForCapacity && !waiting) return entry.pending = enqueue(name, entry)
       if (active >= maxConcurrent) return Promise.reject(Error('Item acquisition capacity unavailable'))
       return entry.pending = acquire(name, entry)
     },
-    close() { closed = true; for (const entry of entries.values()) { entry.controller?.abort(); entry.value = null; entry.expires = 0 } },
+    close() { closed = true; waiting?.cancel(); for (const entry of entries.values()) { entry.controller?.abort(); entry.value = null; entry.expires = 0 } },
     get statistics() { return { registered: entries.size, active, cached: [...entries.values()].filter(entry => entry.value !== null).length, closed } },
   }
 }
