@@ -122,3 +122,55 @@ def replay(receipts, *, expected, writer, guard):
             return ()
         return import_operator_journal(journal, source_ref=identity(journal),
                                        first_captures=clocks, writer=writer, guard=guard)
+
+
+def read_responses(receipts, directory, *, expected, history, as_of, known_at,
+                   max_segments, guard, segmented=False, membership_pack=None):
+    """Read uncorrected operator evidence in journal order at two explicit cutoffs."""
+    from .state_history import HistoryStore
+    from .state_history_catalog import read_history_checkpoint_as_known, read_history_checkpoint
+
+    event_time, knowledge_time = clock(as_of), clock(known_at)
+    if (not expected or not isinstance(history, dict)
+            or set(history) != {'event_watermark','event_count','outcome_count','outcome_watermark'}
+            or type(history['event_count']) is not int or history['event_count'] < 0
+            or type(history['outcome_count']) is not int or history['outcome_count'] != 0
+            or history['outcome_watermark'] is not None or type(segmented) is not bool):
+        raise ValueError('pinned operator capture and history references required')
+    root = Path(receipts)
+    require_private_directory(root)
+    with _ledger_lock(root, exclusive=False, writable=False):
+        journal, clocks, _, _ = _chain(root, expected, guard)
+    prepared = _prepare_operator_journal(journal, identity(journal), clocks, guard)
+    visible = [(event, source['record']) for event, source in prepared
+               if clock(event['event_at']) <= event_time
+               and clock(event['available_at']) <= knowledge_time]
+
+    options = dict(keys=['human_advice'], as_of=as_of, known_at=known_at,
+                   policy={'limit': MAX_ROWS}, guard=guard)
+    if segmented:
+        watermark = history['event_watermark']
+        segments = read_history_checkpoint(directory, watermark, max_segments=max_segments, guard=guard)
+        if sum(s['history']['event_count'] for s in segments) != history['event_count']:
+            raise ValueError('operator history checkpoint count differs')
+        actual = read_history_checkpoint_as_known(directory, watermark, max_segments=max_segments,
+                                                  membership_pack=membership_pack, **options)
+    else:
+        if membership_pack is not None:
+            raise ValueError('membership pack requires segmented history')
+        actual = HistoryStore(directory, read_only=True).read_as_known(expected_history=history, **options)
+
+    # Never mistake an interrupted import, legacy overlap or missing parent for
+    # a journal with no corrections. Compare whole records, including source pins.
+    guard()
+    if (len(actual) != len(visible)
+            or sorted(map(canonical, actual)) != sorted(canonical(e) for e, _ in visible)):
+        raise ValueError('operator history differs from visible receipts')
+    corrected = {e['supersedes_event_id'] for e, _ in visible if e['supersedes_event_id']}
+    return tuple(dict(event_id=e['event_id'], source_ref=e['source_ref'],
+                      recommendation_id=e['recommendation_id'], episode_id=e['episode_id'],
+                      report_id=row['report_id'], kind=row['kind'], event_at=e['event_at'],
+                      available_at=e['available_at'], evidence_class=e['evidence_class'],
+                      physical_outcome='unknown', snooze_until=row['snooze_until'],
+                      snooze_active=row['kind']=='snooze' and event_time < clock(row['snooze_until']))
+                 for e, row in visible if row['kind'] != 'undo' and e['event_id'] not in corrected)

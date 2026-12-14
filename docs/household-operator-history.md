@@ -40,3 +40,21 @@ A capture reads only the private server journal, takes the observation clock aft
 The 128-entry upstream contract permits at most 128 distinct growing snapshots. Each source is limited to 256 KiB. The archive stores at most 128 base64 envelopes of at most 350,552 bytes each and a ledger lock. Unchanged polls add no receipts. The collector checks the history disk reserve before each publication. Retain the archive independently of history rollover. Do not rotate away a predecessor or silently reset a full source.
 
 The capture lease covers the digest check and publication. If interrupted after publication and before checkpointing, compare the last independently retained digest to the chain, verify the new receipt against the owner journal and audit its proposed new head before advancing the checkpoint. Preserve mismatches for review. Replay needs the pinned capture archive only. It uses the first receipt containing each event even when import happens later. Replaying a committed prefix is safe. A missing or conflicting receipt is an evidence gap.
+
+## Reading corrected responses
+
+Use the server-side reader with independently retained receipt and history pins. Pass the exact references from the history writer. For a single ledger use its directory. For a segmented checkpoint pass the catalog directory, set `segmented=True` and supply the selected membership pack if one was used.
+
+```python
+from household.operator_receipts import read_responses
+
+responses = read_responses(
+    receipts, directory, expected=receipt_head, history=history_references,
+    as_of=event_cutoff, known_at=knowledge_cutoff, max_segments=max_segments,
+    segmented=segmented, guard=guard,
+)
+```
+
+Use the original decision instant for both cutoffs when reconstructing what was known then. A later knowledge cutoff allows retrospective corrections. Each returned row has passed both cutoffs. A visible undo removes only its linked response. Dismissals remain explicit and a snooze expires exactly at its deadline without erasing the evidence. The reader preserves journal order, including ties. It makes no inference about physical outcomes or motivation. Never use the receipt head, later corrections or the journal's eventual size as predictive features.
+
+A verified empty tuple means no surviving responses among the selected records at those cutoffs. It cannot prove collection coverage or non-action. Missing pins, partial imports, legacy overlap, altered receipts or inconsistent checkpoint membership must be handled as unavailable. The reader verifies the complete pinned receipt chain, so even damage to a later receipt can prevent an earlier reconstruction. Preserve raw history separately for audit. No writes or commands are needed.

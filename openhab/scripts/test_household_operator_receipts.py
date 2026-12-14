@@ -174,3 +174,121 @@ def test_original_bytes_survive_format_change(paths):
     assert take(paths,SECOND,head)==head
     receipt=json.loads(next(paths[1].glob('*.json')).read_bytes())
     assert base64.b64decode(receipt['body'],validate=True)==raw
+
+
+def projection(paths, head, ledger, **kwargs):
+    from household.operator_receipts import read_responses
+    options = dict(as_of=LATE, known_at=LATE, expected=head, guard=guard,
+                   history=ledger.references(), max_segments=3)
+    options.update(kwargs)
+    return read_responses(paths[1], ledger.directory, **options)
+
+
+def populate(paths, tmp_path, *rows):
+    ledger = HistoryStore(tmp_path/"read-source")
+    write(paths[0], *rows)
+    head = take(paths, FIRST)
+    root = tmp_path/"catalog"
+    root.mkdir(mode=0o700)
+    opts = dict(max_segments=3, guard=guard)
+    catalogs.publish_history_catalog(root, active=ledger.directory, expected=None,
+                                     previous_history=None, **opts)
+    with catalogs.catalog_history_writer(root, **opts) as writer:
+        replay(paths[1], expected=head, writer=writer, guard=guard)
+    return head, ledger
+
+
+def test_response_cutoffs_and_evidence(paths, tmp_path):
+    head, ledger = populate(paths, tmp_path, ROW)
+    assert projection(paths, head, ledger, known_at=AT) == ()
+    response, = projection(paths, head, ledger, known_at=FIRST)
+    assert response['kind'] == 'report_action_taken'
+    assert response['physical_outcome'] == 'unknown'
+    assert response['available_at'] == FIRST and response['event_at'] == AT
+    assert response['report_id'] == ROW['report_id']
+    assert response['evidence_class'] == 'operator_report'
+
+
+def test_expiry_does_not_erase_response(paths, tmp_path):
+    snooze = dict(ROW, kind='snooze', snooze_until=SECOND)
+    dismiss = dict(ROW, kind='dismiss', event_id='third')
+    head, ledger = populate(paths, tmp_path, snooze, dismiss)
+    early = projection(paths, head, ledger, as_of=FIRST)
+    late = projection(paths, head, ledger, as_of=SECOND)
+    assert [e['kind'] for e in early] == ['snooze', 'dismiss']
+    assert early[0]['snooze_active'] and not late[0]['snooze_active']
+    assert early[0]['snooze_until'] == SECOND
+    assert not early[1]['snooze_active']
+
+
+def test_unverified_or_partial_history_refused(paths, tmp_path):
+    head, ledger = populate(paths, tmp_path, ROW)
+    old = ledger.references()
+    write(paths[0], ROW, UNDO)
+    new = take(paths, SECOND, head)
+    assert projection(paths, new, ledger, known_at=FIRST)
+    for pin in (head, None, new):
+        with pytest.raises(ValueError):
+            projection(paths, pin, ledger)
+    with pytest.raises(ValueError):
+        projection(paths, new, ledger, history=None)
+    assert ledger.references() == old
+
+
+def test_checkpoint_undo_across_rollover(paths, tmp_path):
+    from household.operator_receipts import read_responses
+    old, active = HistoryStore(tmp_path/'older'), HistoryStore(tmp_path/'newer')
+    root = tmp_path/'catalog'
+    root.mkdir(mode=0o700)
+    opts = dict(max_segments=3, guard=guard)
+    first = catalogs.publish_history_catalog(root, active=old.directory, expected=None,
+                                              previous_history=None, **opts)
+    write(paths[0], ROW)
+    one = take(paths, FIRST)
+    with catalogs.catalog_history_writer(root, **opts) as writer:
+        eid, = replay(paths[1], expected=one, writer=writer, guard=guard)
+    catalogs.publish_history_catalog(root, active=active.directory, expected=first,
+                                     previous_history=old.references(), **opts)
+    write(paths[0], ROW, UNDO)
+    two = take(paths, SECOND, one)
+    with catalogs.catalog_history_writer(root, **opts) as writer:
+        before = writer.references()
+        replay(paths[1], expected=two, writer=writer, guard=guard)
+        after = writer.references()
+    def read(as_of=LATE, known_at=LATE, history=after):
+        return read_responses(paths[1], root, expected=two, history=history,
+                              segmented=True, as_of=as_of, known_at=known_at, **opts)
+    assert read(known_at=FIRST)[0]['event_id'] == eid
+    assert read(as_of=AT)[0]['event_id'] == eid
+    assert read(known_at=SECOND) == ()
+    assert read(known_at=FIRST, history=before) == read(known_at=FIRST)
+    with pytest.raises(ValueError):
+        read(history=before)
+
+
+def test_only_corrected_response_removed_even_at_same_instant(paths, tmp_path):
+    other = dict(ROW, event_id='separate', kind='acknowledge')
+    head, ledger = populate(paths, tmp_path, ROW, other, dict(UNDO, at=AT))
+    response, = projection(paths, head, ledger)
+    assert response['kind'] == 'acknowledge'
+    assert response['physical_outcome'] == 'unknown'
+    assert len(ledger.read_as_known(keys=['human_advice'], as_of=LATE, known_at=LATE)) == 3
+
+
+def test_equal_counts_do_not_hide_wrong_journal(paths, tmp_path):
+    _, ledger = populate(paths, tmp_path, ROW)
+    other = tmp_path/'elsewhere'
+    other.mkdir(mode=0o700)
+    write(paths[0], dict(ROW, kind='dismiss'))
+    selected = (paths[0], other)
+    head = take(selected, FIRST)
+    with pytest.raises(ValueError, match='differs from visible receipts'):
+        projection(selected, head, ledger)
+
+
+def test_snooze_entered_before_capture_expires_before_becoming_known(paths, tmp_path):
+    row = dict(ROW, kind='snooze', snooze_until=FIRST)
+    head, ledger = populate(paths, tmp_path, row)
+    assert projection(paths, head, ledger, as_of=AT, known_at=AT) == ()
+    response, = projection(paths, head, ledger, as_of=FIRST, known_at=FIRST)
+    assert not response['snooze_active']
