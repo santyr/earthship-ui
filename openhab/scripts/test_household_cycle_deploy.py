@@ -391,7 +391,7 @@ def test_serving_tree_reads_each_source_once_and_keeps_all_source_checks(tmp_pat
     elif damage == 'bytes':
         source.write_bytes(b'x.py')
 
-    original_reader = api()._bytes
+    original_reader = api()._read_original
     reads = []
 
     def read_once(path, **options):
@@ -402,13 +402,82 @@ def test_serving_tree_reads_each_source_once_and_keeps_all_source_checks(tmp_pat
     def reject_duplicate_read(*args, **kwargs):
         pytest.fail('serving tree used the runtime reader in addition to the deployment reader')
 
-    monkeypatch.setattr(api(), '_bytes', read_once)
+    monkeypatch.setattr(api(), '_read_original', read_once)
     monkeypatch.setattr(origin_capture, '_source_bytes', reject_duplicate_read)
     if damage == 'none':
         with capture_source_reads() as inventory:
             api()._verify_staged_source_tree(tmp_path, manifest, serving=True)
         assert inventory.file_count == len(manifest)
-        assert reads == [root / name for name in manifest]
+        # Directory traversal order is filesystem-specific. Keep multiplicity.
+        assert sorted(reads) == sorted(root / name for name in manifest)
     else:
         with pytest.raises(ValueError):
             api()._verify_staged_source_tree(tmp_path, manifest, serving=True)
+
+
+def _nested_sources(stage):
+    root=stage/'sources'
+    names=['a/one','a/two','a/b/three','four']
+    for name in names:
+        write(root/name,name.encode())
+    root.chmod(0o700)
+    return root,{name:sha256(name.encode()).hexdigest() for name in names}
+
+
+@pytest.mark.parametrize('damage',['extra','missing','symlink','link','content','mode','fifo','folder-link'])
+def test_full_dispatch_read_rejects_changed_tree(tmp_path,damage):
+    import os
+    root,manifest=_nested_sources(tmp_path)
+    verify=api()._verify_staged_source_tree
+    verify(tmp_path,manifest,serving=True)
+    leaf=root/'a/one'
+    if damage=='extra':write(root/'extra',b'x')
+    if damage=='missing':leaf.unlink()
+    if damage=='symlink':
+        leaf.rename(tmp_path/'same')
+        leaf.symlink_to(tmp_path/'same')
+    if damage=='link':os.link(leaf,tmp_path/'same')
+    if damage=='content':leaf.write_bytes(b'x')
+    if damage=='mode':leaf.chmod(0o620)
+    if damage=='fifo':
+        leaf.unlink()
+        os.mkfifo(leaf)
+    if damage=='folder-link':
+        (root/'a').rename(tmp_path/'a')
+        (root/'a').symlink_to(tmp_path/'a',target_is_directory=True)
+    with pytest.raises(ValueError):
+        verify(tmp_path,manifest,serving=True)
+
+
+def test_nested_dispatch_directory_replaced_during_read(tmp_path,monkeypatch):
+    root,manifest=_nested_sources(tmp_path)
+    read=api()._read_original
+    def changed(path,**kwargs):
+        raw=read(path,**kwargs)
+        if path.name=='three':
+            (root/'a/b').rename(tmp_path/'previous')
+            write(root/'a/b/three',raw)
+        return raw
+    monkeypatch.setattr(api(),'_read_original',changed)
+    with pytest.raises(ValueError,match='directory changed'):
+        api()._verify_staged_source_tree(tmp_path,manifest,serving=True)
+
+
+def test_staged_dispatch_reads_all_originals_again(tmp_path,monkeypatch):
+    import thermal_model.replay_budget as replay
+    root,manifest=_nested_sources(tmp_path)
+    seen=[]
+    monkeypatch.setattr(replay,'observe_source_bytes',lambda path,raw:seen.append((str(path.relative_to(root)),raw)))
+    for _ in range(2):
+        seen.clear()
+        api()._verify_staged_source_tree(tmp_path,manifest,serving=True)
+        assert sorted(seen)==sorted((k,k.encode()) for k in manifest)
+
+
+def test_closed_dispatch_allows_empty_retained_directories(tmp_path):
+    root,manifest=_nested_sources(tmp_path)
+    (root/'a/empty').mkdir()
+    api()._verify_staged_source_tree(tmp_path,manifest,serving=True)
+    write(root/'a/empty/unlisted',b'unlisted')
+    with pytest.raises(ValueError,match='closed staged source set'):
+        api()._verify_staged_source_tree(tmp_path,manifest,serving=True)
