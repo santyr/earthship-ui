@@ -78,7 +78,7 @@ def main(argv=None):
             roots=score_proof['roots']
         thermal_proof=None
         if a.shared_thermal_config is not None:
-            from household.shared_thermal_retention import capture as capture_thermal,revalidate as revalidate_thermal
+            from household.shared_thermal_retention import capture as capture_thermal,revalidate as revalidate_thermal,query_count
             thermal_proof=capture_thermal(a.shared_thermal_config,catalog=catalog,now=now)
             roots={} if roots is None else {k:list(v) for k,v in roots.items()}
             for kind,values in thermal_proof['roots'].items():roots[kind]=list(dict.fromkeys([*roots.get(kind,[]),*values]))
@@ -96,7 +96,7 @@ def main(argv=None):
             plan['shared_score_consumer_proof_id']=score_proof['proof_id']
             plan.pop('plan_id');plan['plan_id']=identity(plan)
         if thermal_proof is not None:
-            revalidate_thermal(thermal_proof,catalog=catalog)
+            revalidate_thermal(thermal_proof,catalog=catalog,report=a.retention_report_dir.absolute() if a.retention_report_dir else None)
             plan['shared_thermal_consumer_proof_id']=thermal_proof['proof_id']
             plan.pop('plan_id');plan['plan_id']=identity(plan)
         if a.retention_report_dir:
@@ -109,7 +109,6 @@ def main(argv=None):
             if thermal_proof is not None:
                 owner=Path(thermal_proof['owner_store'])
                 protected=[owner,Path(thermal_proof['config_path']).parent,Path(thermal_proof['shared_lock']).parent]
-                protected.extend(Path(name).parent for name in thermal_proof['external_query_files'])
                 if any(report==path or path in report.parents or report in path.parents for path in protected):
                     raise ValueError('audit report must be isolated from thermal evidence')
             if history_proof is not None:
@@ -131,7 +130,7 @@ def main(argv=None):
             plan_id=plan['plan_id'],analytics_binding_id=None if binding is None else binding['binding_id'],analytics_snapshot_at=None if binding is None else binding['snapshot_at'],
             analytics_rows=0 if binding is None else len(binding['selected_rows']),analytics_snapshot_claims_complete=False if binding is None else binding['snapshot_claims_complete'],
             **({} if score_proof is None else dict(shared_score_proof_id=score_proof['proof_id'],shared_score_indexed_origins=score_proof['indexed_origins'],shared_score_retained_revisions=score_proof['retained_score_revisions'],global_consumer_inventory_qualified=False)),
-            **({} if thermal_proof is None else dict(shared_thermal_proof_id=thermal_proof['proof_id'],shared_thermal_indexed_origins=thermal_proof['indexed_origins'],shared_thermal_retained_revisions=thermal_proof['retained_score_revisions'],shared_thermal_query_files=len(thermal_proof['external_query_files']),global_thermal_consumer_inventory_qualified=False)),
+            **({} if thermal_proof is None else dict(shared_thermal_proof_id=thermal_proof['proof_id'],shared_thermal_indexed_origins=thermal_proof['indexed_origins'],shared_thermal_retained_revisions=thermal_proof['retained_score_revisions'],shared_thermal_query_files=query_count(thermal_proof),global_thermal_consumer_inventory_qualified=False)),
             **({} if history_proof is None else dict(history_retention_proof_id=history_proof['proof_id'],history_retained_checkpoints=len(history_proof['checkpoints']))),
             collection_candidates=len(plan['collection_candidates']),execution_authorized=False,live_database_inventory_qualified=False,production_changed=False,automatic_actuation=False)))
         return 0

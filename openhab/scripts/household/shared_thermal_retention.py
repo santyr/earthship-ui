@@ -4,6 +4,10 @@ All retained score revisions count, including unindexed revisions. This proves
 this consumer's inventory only; it never authorizes collection or model claims.
 """
 from pathlib import Path
+from contextlib import closing,contextmanager,ExitStack
+from tempfile import TemporaryDirectory
+import sqlite3
+import json
 from hashlib import sha256
 from io import BytesIO
 import gzip,os,re
@@ -19,6 +23,129 @@ from .state_archive_exclusion import inventory_owner_lock
 from .state_outcome_checkpoint import reference_from_score
 
 SCHEMA='earthship-shared-thermal-retention-roots/v1'
+PAGED_SCHEMA='earthship-shared-thermal-retention-roots/v2'
+ROWS = 256
+MAX_PAGES = 512
+PAGE_BYTES = 2 * 1024**2
+QUERY_SCHEMA = 'earthship-shared-thermal-query-pages/v1'
+
+
+class QueryPages:
+    """Bound the Python working set to one page. Preserve exact lexical path order."""
+    def __init__(self, db):
+        self.db = db
+        db.execute('pragma page_size=4096')
+        db.execute('pragma cache_size=-2048')
+        db.execute('pragma max_page_count=65536')
+        db.execute('create table queries(path text primary key, record blob not null) without rowid')
+        self.count = 0
+
+    def add(self, name, record):
+        if len(name.encode()) > 4096:
+            raise ValueError('thermal query path exceeds page contract')
+        body = canonical(record)
+        row = self.db.execute('select record from queries where path=?', (name,)).fetchone()
+        if row is not None:
+            if row[0] != body:
+                raise ValueError('thermal query dependency changed')
+            return False
+        if self.count >= ROWS * MAX_PAGES:
+            raise ValueError('thermal query page inventory bound exceeded')
+        self.db.execute('insert into queries values(?,?)', (name, body))
+        self.count += 1
+        return True
+
+    def items(self):
+        for name, raw in self.db.execute('select path,record from queries order by path'):
+            yield name, json.loads(raw)
+
+    def manifest(self, guard):
+        pages, rows = [], []
+        for name, record in self.items():
+            guard()
+            rows.append([name, record])
+            if len(rows) == ROWS:
+                pages.append(_page(rows))
+                rows = []
+        if rows:
+            pages.append(_page(rows))
+        return dict(schema=QUERY_SCHEMA, query_count=self.count, pages=pages)
+
+
+def _page(rows):
+    raw = canonical(rows)
+    if len(raw) > PAGE_BYTES:
+        raise ValueError('thermal query page byte bound exceeded')
+    return dict(sha256=sha256(raw).hexdigest(), count=len(rows), bytes=len(raw))
+
+
+@contextmanager
+def _scratch():
+    with TemporaryDirectory(prefix='thermal-audit-') as root:
+        with closing(sqlite3.connect(Path(root)/'queries.sqlite')) as db:
+            yield QueryPages(db)
+
+
+def query_count(proof):
+    if proof['schema']==SCHEMA:
+        return len(proof['external_query_files'])
+    if proof['schema']==PAGED_SCHEMA:
+        return proof['external_query_pages']['query_count']
+    raise ValueError('unknown thermal query proof')
+
+
+def _record_queries(queries, refs, guard):
+    if not isinstance(refs,list) or not 1<=len(refs)<=64:
+        raise ValueError('bounded thermal query references required')
+    before={r['path']:signature(Path(r['path'])) for r in refs}
+    if _queries([r['path'] for r in refs],guard)!=refs:
+        raise ValueError('retained thermal query bytes differ')
+    added=0
+    for ref in refs:
+        name=ref['path']
+        record=dict(bytes_sha256=ref['sha256'],signature=signature(Path(name)))
+        if record['signature']!=before[name]:
+            raise ValueError('thermal query changed during inventory')
+        if queries.add(name,record):
+            added+=record['signature'][5]
+    return added
+
+
+def _rebuild(queries, folder, proof, guard):
+    # The score originals retain the complete membership. Rebuild from those
+    # exact bytes rather than trusting mutable scratch or scanning a new index.
+    total=0
+    for name,record in proof['files'].items():
+        guard()
+        if name=='index.json':
+            continue
+        if Path(name).name!=name or not name.endswith(SUFFIX):
+            raise ValueError('original thermal score filename required')
+        raw=read_private_file(folder/name,MAX_BYTES+65536)[0]
+        digest=sha256(raw).hexdigest()
+        if digest+SUFFIX!=name or record['bytes_sha256']!=digest:
+            raise ValueError('thermal score changed during query replay')
+        with gzip.GzipFile(fileobj=BytesIO(raw)) as stream:
+            expanded=stream.read(MAX_BYTES+1)
+        if len(expanded)>MAX_BYTES:
+            raise ValueError('bounded expanded thermal score required')
+        total+=len(raw)+_record_queries(queries,loads(expanded)['inputs']['query_sources'],guard)
+        if total>MAX_TOTAL:
+            raise ValueError('thermal query inventory bound exceeded')
+    if queries.manifest(guard)!=proof['external_query_pages']:
+        raise ValueError('thermal query inventory changed after capture')
+
+
+def _verify_queries(rows, guard, report):
+    for name,record in rows:
+        guard()
+        path=Path(name)
+        if signature(path)!=record['signature']:
+            raise ValueError('thermal query original changed after inventory')
+        if report is not None and (report==path.parent or path.parent in report.parents or report in path.parent.parents):
+            raise ValueError('audit report must be isolated from thermal evidence')
+
+
 
 
 def capture(config_path,*,catalog,now,guard=lambda:None,owner_exclusion=None):
@@ -29,9 +156,9 @@ def capture(config_path,*,catalog,now,guard=lambda:None,owner_exclusion=None):
     owner=Path(settings['evidence_directory']);folder=owner/'shared-thermal-outcomes';lock_path=Path(settings['shared_lock'])
     require_private_directory(owner);require_private_directory(folder);shared=Path(catalog['store'])
     revalidate_catalog(catalog,guard=guard)
-    by_path={r['path']:r for r in catalog['objects']};files={};queries={};total=0
+    by_path={r['path']:r for r in catalog['objects']};files={};total=0
     roots={'score':set(),'pending_outcome':set()};origins={}
-    with inventory_owner_lock(lock_path,exclusion=owner_exclusion,shared_store=shared) as lock:
+    with _scratch() as queries, inventory_owner_lock(lock_path,exclusion=owner_exclusion,shared_store=shared) as lock:
         folder_signature=signature(folder);lock_signature=signature(lock_path)
         def read(path,maximum):
             nonlocal total
@@ -77,17 +204,8 @@ def capture(config_path,*,catalog,now,guard=lambda:None,owner_exclusion=None):
                     horizons={str(h):dict(score_file_sha256=pin,retry_after=None)})
                 if read_score(folder,row,h)!=score:raise ValueError('retained thermal score binding differs')
                 files[entry.name]['outcome_reference_id']=identity(reference_from_score('shared_thermal',score,pin,horizon_hours=h))
-                refs=inputs['query_sources']
-                query_signatures={r['path']:signature(Path(r['path'])) for r in refs}
-                if _queries([r['path'] for r in refs],guard)!=refs:raise ValueError('retained thermal query bytes differ')
-                for ref in refs:
-                    path=Path(ref['path']);record=dict(bytes_sha256=ref['sha256'],signature=signature(path))
-                    if record['signature']!=query_signatures[str(path)]:raise ValueError('thermal query changed during inventory')
-                    if str(path) not in queries:
-                        total+=record['signature'][5]
-                        if len(queries)>=10000 or total>MAX_TOTAL:raise ValueError('thermal query inventory bound exceeded')
-                    if str(path) in queries and queries[str(path)]!=record:raise ValueError('thermal query dependency changed')
-                    queries[str(path)]=record
+                total+=_record_queries(queries,inputs["query_sources"],guard)
+                if total>MAX_TOTAL:raise ValueError("thermal query inventory bound exceeded")
                 retained[pin]=(row,h)
         for row in index['origins'].values():
             guard();protect(row['state_id'],'pending_outcome' if any(j['retry_after'] is not None for j in row['horizons'].values()) else 'score')
@@ -105,17 +223,26 @@ def capture(config_path,*,catalog,now,guard=lambda:None,owner_exclusion=None):
         proof=dict(schema=SCHEMA,forecast_population=POPULATION,config_path=str(config),config_signature=config_signature,
             config_sha256=sha256(raw).hexdigest(),owner_store=str(owner),shared_lock=str(lock_path),lock_signature=lock_signature,
             shared_store=str(shared),catalog_id=catalog['catalog_id'],assessed_at=now,index_present=index_raw is not None,
-            directory_signature=folder_signature,files=files,external_query_files=queries,
+            directory_signature=folder_signature,files=files,
             roots={k:sorted(v) for k,v in roots.items()},referenced_state_ids=sorted(origins),
             retained_score_revisions=len(retained),indexed_origins=len(index['origins']),
             consumer_inventory_complete=True,global_consumer_roots_qualified=False,numerical_replay_performed=False,
             external_query_collection_authorized=False,execution_authorized=False,automatic_actuation=False)
-        proof['proof_id']=identity(proof);revalidate(proof,catalog=catalog,guard=guard)
+        if queries.count<=ROWS:
+            proof["external_query_files"]=dict(queries.items())
+        else:
+            proof.update(schema=PAGED_SCHEMA,external_query_pages=queries.manifest(guard))
+        proof["proof_id"]=identity(proof)
+        _validate(proof,catalog,guard,None,queries)
         return proof
 
 
-def revalidate(proof,*,catalog,guard=lambda:None):
-    if (proof.get('schema')!=SCHEMA or proof.get('proof_id')!=identity({k:v for k,v in proof.items() if k!='proof_id'}) or
+def revalidate(proof,*,catalog,guard=lambda:None,report=None):
+    return _validate(proof,catalog,guard,report,None)
+
+
+def _validate(proof,catalog,guard,report,captured):
+    if (proof.get("schema") not in (SCHEMA,PAGED_SCHEMA) or proof.get('proof_id')!=identity({k:v for k,v in proof.items() if k!='proof_id'}) or
             proof['catalog_id']!=catalog['catalog_id'] or proof['shared_store']!=catalog['store']):
         raise ValueError('same original thermal consumer proof required')
     owner=Path(proof['owner_store']);folder=owner/'shared-thermal-outcomes'
@@ -127,11 +254,29 @@ def revalidate(proof,*,catalog,guard=lambda:None):
     for name,record in proof['files'].items():
         guard()
         if Path(name).name!=name or signature(folder/name)!=record['signature']:raise ValueError('thermal scorer original changed after inventory')
-    for name,record in proof['external_query_files'].items():
+    with ExitStack() as stack:
+        if proof['schema']==SCHEMA:
+            queries=proof['external_query_files']
+        elif captured is not None:
+            queries=captured
+        else:
+            queries=stack.enter_context(_scratch())
+            _rebuild(queries,folder,proof,guard)
+        _verify_queries(queries.items(),guard,report)
+        revalidate_catalog(catalog,guard=guard)
+        # A late catalog check or guard can change an earlier dependency.
+        # Repeat the bounded signature sweep without callbacks before returning.
         guard()
-        if signature(Path(name))!=record['signature']:raise ValueError('thermal query original changed after inventory')
-    if not proof['index_present'] and ((folder/'index.json').exists() or (folder/'index.json').is_symlink()):
-        raise ValueError('thermal index appeared after inventory')
-    revalidate_catalog(catalog,guard=guard)
-    if signature(folder)!=proof['directory_signature']:raise ValueError('thermal scorer directory changed during revalidation')
+        _verify_queries(queries.items(),lambda:None,None)
+        for name,record in proof['files'].items():
+            if signature(folder/name)!=record['signature']:
+                raise ValueError('thermal scorer original changed during revalidation')
+        for key in ('config','lock'):
+            path=proof['config_path'] if key=='config' else proof['shared_lock']
+            if signature(Path(path))!=proof[key+'_signature']:
+                raise ValueError('thermal owner selection changed during revalidation')
+        if not proof['index_present'] and ((folder/'index.json').exists() or (folder/'index.json').is_symlink()):
+            raise ValueError('thermal index appeared after inventory')
+        if signature(folder)!=proof['directory_signature']:
+            raise ValueError('thermal scorer directory changed during revalidation')
     return True
