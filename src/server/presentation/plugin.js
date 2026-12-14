@@ -17,6 +17,7 @@ import { readSharedThermalPerformance } from './sharedThermalPerformance.js'
 import { prepareThermalModel } from './thermalModel.js'
 import { HOME_HISTORY_ITEMS } from './homeHistory.js'
 import { HOME_LIVE_ITEMS, createHomeLiveProducer, createHomeLiveSources } from './homeLive.js'
+import { createIndoorOverlay } from './modalTemperature.js'
 import { createModalHistoryOwner } from './modalHistoryOwner.js'
 import { MODAL_CHART_IDS, MODAL_HISTORY_ITEMS } from './modalHistory.js'
 import { BITCOIN_CARD_ITEMS, createBitcoinCardProducer } from './bitcoinCard.js'
@@ -135,7 +136,9 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
     projectPresentation: (input, options) => prepareSharedForecastPanels(input.state, { ...options, performance: input.performance }),
   }) : null
   const embeddings = sharedStateEnabled ? createEnergyForecastProducer({ reader: coreReader, snapshots, scope: 'shared-embeddings', projectPresentation: prepareSharedEmbeddings }) : null
-  const modalHistory = createModalHistoryOwner({ historyReader: inlineHistoryReader, itemReader: reader, coreReader, snapshots, station, sharedStateEnabled })
+  const lastWeather = createLastWeatherForecast({ path: lastWeatherPath })
+  const overlay = sharedStateEnabled ? createIndoorOverlay(lastWeather) : null
+  const modalHistory = createModalHistoryOwner({ overlay, historyReader: inlineHistoryReader, itemReader: reader, coreReader, snapshots, station, sharedStateEnabled })
   const modalHttp = createRegisteredChartHttp({ owner: modalHistory, path: '/api/charts/v1/modal', chartIds: MODAL_CHART_IDS })
   const inspection = createEnergyForecastProducer({ reader: createHouseholdInspectionReader(), snapshots, scope: 'household-inspection', projectPresentation: prepareHouseholdInspection })
   const shadeObservations = createEnergyForecastProducer({ reader: createShadeObservationsReader(), snapshots, scope: 'shade-observations', projectPresentation: prepareShadeObservations })
@@ -157,12 +160,16 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
     readMultidayCutoff: sharedStateEnabled ? createMultidayCutoffReader() : undefined,
   })
   const forecast = createForecastProducer({
-    reader: forecastReader, snapshots, lastWeather: createLastWeatherForecast({ path: lastWeatherPath }), additionalScopes: [...FORECAST_DETAIL_SCOPES, ...weatherScopes],
+    reader: forecastReader, snapshots, lastWeather, additionalScopes: [...FORECAST_DETAIL_SCOPES, ...weatherScopes],
     projectPresentation: (input, options) => prepareForecastWithDetails(input, { ...options, sharedStateEnabled }),
     companionViews: sharedStateEnabled ? {
       'energy-forecast': ({ core }, options) => prepareEnergyForecast(core, { ...options, sharedStateEnabled }),
       'storage-forecast': ({ core, cutoff }, options) => prepareStorageForecast(core, { ...options, sharedStateEnabled, cutoff }),
-      'thermal-model': ({ core, thermalPerformance }, options) => prepareThermalModel(core, { ...options, sharedStateEnabled, performance: thermalPerformance }),
+      'thermal-model': ({ core, thermalPerformance }, options) => {
+        const model = prepareThermalModel(core, { ...options, sharedStateEnabled, performance: thermalPerformance })
+        overlay.remember(core, model, options.nowMs)
+        return model
+      },
     } : {},
   })
   const comparison = sharedStateEnabled ? null : createForecastComparisonProducer({ reader, snapshots })
