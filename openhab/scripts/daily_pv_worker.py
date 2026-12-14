@@ -72,6 +72,26 @@ def day_geometry(root,day,*,site,native_runtime,libraries,guard,clock,capture=No
     guard();save(path,result.to_dict());return result
 
 
+def projection_dates(detail, decision, timezone_name):
+    """Daily PV uses interval days. Weather groups by the hour end label."""
+    rows = detail['days']
+    dates = [row['date'] for row in rows]
+    zone = ZoneInfo(timezone_name)
+    today = decision.astimezone(zone).date()
+    tomorrow = today + timedelta(days=1)
+    midnight = datetime.combine(tomorrow, time.min, zone).astimezone(timezone.utc)
+    # Only reclaim the final partial hour when its actual endpoint is present.
+    # Keep today's native calendar and its nine successors. Never extrapolate
+    # across a gap or silently trim malformed/out-of-order weather dates.
+    if (dates and dates[0] == tomorrow.isoformat()
+            and midnight - timedelta(hours=1) <= decision < midnight
+            and rows[0].get('hours') and instant(rows[0]['hours'][0]['at']) == midnight):
+        if len(dates) > 10 or dates != [(tomorrow+timedelta(days=i)).isoformat() for i in range(len(dates))]:
+            raise ValueError('consecutive midnight weather dates required')
+        return [today.isoformat()] + dates[:9]
+    return dates
+
+
 def calendar_geometries(dates, *, geometry_owner, state, site, native_runtime, libraries, guard, clock):
     """One explicit geometry owner; the native mode cannot calculate or fall back."""
     if geometry_owner not in ('legacy_daily','native_preparer'):
@@ -132,7 +152,7 @@ def run(*,archive_path,state_path,output_path,libraries_path,calibration_path=No
         provider=load_publication_forecast(archive,decision_at=decision,site=site)
         if provider.to_dict()['status']!='AVAILABLE':raise ValueError('Google daily weather unavailable')
         _,_,detail=forecast_payloads(provider,now=decision)
-        dates=[row['date'] for row in detail['days']]
+        dates=projection_dates(detail,decision,site.timezone)
         geometries,positions,calendar_source=calendar_geometries(dates,geometry_owner=geometry_owner,state=state,
             site=site,native_runtime=runtime,libraries=libraries,guard=guard,clock=clock)
         generated=clock()
@@ -141,7 +161,10 @@ def run(*,archive_path,state_path,output_path,libraries_path,calibration_path=No
         provider=load_publication_forecast(archive,decision_at=generated,site=site)
         if provider.to_dict()['status']!='AVAILABLE':raise ValueError('Google weather expired during geometry preparation')
         _,_,detail=forecast_payloads(provider,now=generated)
-        if [r['date'] for r in detail['days']]!=dates:raise ValueError('local forecast dates changed during geometry build')
+        zone = ZoneInfo(site.timezone)
+        if (decision.astimezone(zone).date() != generated.astimezone(zone).date()
+                or projection_dates(detail, generated, site.timezone) != dates):
+            raise ValueError('local forecast dates changed during geometry build')
         system_raw=(root/'openhab/household-pv-system.json').read_bytes()
         horizon_raw=(root/'openhab/household-solar-horizon.json').read_bytes()
         system_source=prepare_system_source(system_raw,available_at=generated)
