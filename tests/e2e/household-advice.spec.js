@@ -216,3 +216,35 @@ test('Controls route replacement cannot extend a stalled header connection', asy
   expect(blocked).toEqual([])
   expect(errors).toEqual([])
 })
+
+test('Home can show unknown charge and a windy mixed forecast without loading an icon pack', async ({ page }) => {
+  const errors = [], packs = [], unexpected = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.context().route('**/*', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.origin !== origin || request.method() !== 'GET') {
+      unexpected.push([request.method(), url.pathname])
+      return route.abort()
+    }
+    if (/^\/assets\/icons-[\w-]+\.js$/.test(url.pathname)) packs.push(url.pathname)
+    if (url.pathname === '/' || /^\/(assets\/[\w.-]+\.(js|css)|favicon\.svg|icons\.svg)$/.test(url.pathname)) {
+      return route.fulfill({ path: resolve(dist, url.pathname === '/' ? 'index.html' : url.pathname.slice(1)) })
+    }
+    return route.fulfill({ status: 503, json: { status: 'unavailable' } })
+  })
+  const condition = { icon: 'mdi:weather-partly-rainy', label: 'Mixed sky and precipitation',
+    basis: 'daylight-mixed', wind: { icon: 'mdi:weather-windy', level: 'windy', title: 'Windy' } }
+  await installPreparedStream(page, { 'forecast-daily': { days: [
+    { date: '2026-12-13', label: 'Sun', condition, temperatureLabel: '45° / 26°',
+      rain: { amount: '0.06 in' }, ariaLabel: 'Sunday, mixed sky, windy' },
+  ] } })
+  await page.goto(origin + '/#/home')
+  await expect(page.locator('.batt-icon svg')).toBeVisible()
+  await expect(page.locator('.forecast-day .condition-icon > svg')).toBeVisible()
+  await expect(page.locator('.forecast-day .wind-badge svg')).toBeVisible()
+  await expect(page.getByTestId('day-rain-amount')).toHaveText('0.06 in')
+  expect(errors).toEqual([])
+  expect(unexpected).toEqual([])
+  expect(packs).toEqual([])
+})
