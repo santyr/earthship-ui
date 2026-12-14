@@ -1,19 +1,19 @@
 import { fmt } from '../../lib/openhab/values.js'
 import { localDayHistoryRange, solarPvColor } from '../../lib/ui/homeCardState.js'
-import { readPowerTerminal } from './powerEvidence.js'
 import { parseSourceTimestamp } from '../../lib/openhab/timestamp.js'
 import { nextHistoryDay } from './outdoorExtrema.js'
 import { prepareOverviewTrend } from './overviewTrend.js'
 
-const PV_INPUT = 'pv.input_power_w'
+export const PV_INPUT = 'pv.input_power_w'
 const IRRADIANCE_ITEM = 'AmbientWeatherWS2902A_SolarRadiation'
 export const OVERVIEW_PV_HISTORY = 'MPPT60_PV_Power'
 export function prepareOverviewPvTrend(rows, window) {
   return prepareOverviewTrend(rows, window, { allowedUnits: ['', 'W'], title: 'PV input power history from OpenHAB' })
 }
 
-export function prepareOverviewSolar(powerEvidence, station, history, nowMs, todayUpdatedAt = null, trendSource = null) {
-  const power = readPowerTerminal(powerEvidence, PV_INPUT, nowMs)
+// Share Home's validated point for this one evaluation. Reject reuse after expiry.
+export function prepareOverviewSolar(pvInput, station, history, nowMs, todayUpdatedAt = null, trendSource = null) {
+  const power = pvInput?.observedAt <= nowMs && nowMs < pvInput.validUntil ? pvInput : null
   const stationDeadline = Date.parse(station?.validUntil)
   const reading = station?.source?.readings?.[IRRADIANCE_ITEM]
   const radiation = station?.status === 'available' && nowMs < stationDeadline &&

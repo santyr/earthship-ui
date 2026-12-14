@@ -1,3 +1,4 @@
+import { matchingModelTiming } from './sharedThermalPerformance.js'
 import { forecastLineage } from './forecastLineage.js'
 import { prepareClimateAdvice } from './climateAdvice.js'
 import { prepareHouseholdAdvice } from './householdAdvice.js'
@@ -8,6 +9,7 @@ import { selectForecastProduct } from '../../lib/household/state.js'
 import { prepareThermalModelCard } from './thermalModelCard.js'
 export function prepareThermalModel(input, { sharedStateEnabled, nowMs = Date.now(), dailySnapshot = null, performance = null } = {}) {
   let result, sourceDeadline = Infinity, provenance
+  const currentPerformance = sharedStateEnabled && performance?.generated <= nowMs && nowMs < performance.expiry
   if (sharedStateEnabled) {
     result = sharedThermalForecast(input, nowMs)
     const products = ['air_temperature', 'mass_temperature'].map(product => selectForecastProduct(input, { product, nowMs }))
@@ -16,6 +18,11 @@ export function prepareThermalModel(input, { sharedStateEnabled, nowMs = Date.no
     provenance = { ...forecastLineage(input?.forecast, products), source: 'shared_selected_baseline', stateId: input?.state_id ?? null, bundleId: input?.forecast?.bundle_id ?? null, productIds: products.map(product => product?.product_id ?? null), conditional: true,
       issuedAt: result.state === 'ready' ? products[0].origin : null,
       sourceValidUntil: result.state === 'ready' ? new Date(sourceDeadline).toISOString() : null }
+    const timing = result.state === 'ready' && currentPerformance && matchingModelTiming(performance, products)
+    if (timing) {
+      result = { ...result, modelCreatedAtMs: Date.parse(timing.createdAt), trainedThroughMs: Date.parse(timing.trainingEnd) }
+      provenance.modelTiming = timing
+    }
   } else {
     if (typeof input !== 'string' || Buffer.byteLength(input) > 65536) throw Error('Bounded legacy thermal report required')
     result = parseThermalModelResult(input, nowMs)
@@ -25,9 +32,9 @@ export function prepareThermalModel(input, { sharedStateEnabled, nowMs = Date.no
   const climate = prepareClimateAdvice(sharedStateEnabled ? { state: 'unavailable' } : result, input, nowMs)
   const advice = prepareHouseholdAdvice(sharedStateEnabled ? input : null, nowMs)
   const card = prepareThermalModelCard(result, nowMs)
-  const currentPerformance = sharedStateEnabled && performance?.generated <= nowMs && nowMs < performance.expiry
   if (sharedStateEnabled) {
-    card.data.performance = currentPerformance ? performance : null
+    const { modelTiming, ...display } = performance ?? {}
+    card.data.performance = currentPerformance ? display : null
     provenance.performanceView = currentPerformance ? performance.view : null
   }
   const dailyMatchesBundle = !sharedStateEnabled || (provenance.bundleId !== null && dailySnapshot?.provenance?.bundleId === provenance.bundleId)

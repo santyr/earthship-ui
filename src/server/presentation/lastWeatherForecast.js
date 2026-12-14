@@ -155,7 +155,7 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
         const { data, provenance } = value
         if (name === 'thermal-model') indoor = staged?.provenance === provenance ? staged.curve : null
         companions[name] = { data: name === 'thermal-model' ? { card: {
-          ...data.card, performance: null, ventWindow: null, peakDeltaLabel: null, massDeltaLabel: null,
+          ...data.card, modelAgeLabel: null, trainingAgeLabel: null, performance: null, ventWindow: null, peakDeltaLabel: null, massDeltaLabel: null,
         } } : data, provenance }
       }
       staged = null
@@ -201,12 +201,16 @@ export function createLastWeatherForecast({ path = null, now = Date.now } = {}) 
           lowTitle: lastForecastTitle,
         }, provenance, historical: true,
       }
-      if (scope === 'thermal-model') return {
-        data: {
-          card: { ...data.card, state: 'stale', freshnessLabel: lastForecastLabel },
-          advisoryActive: false, advisoryLabel: 'Thermal forecast stale', tomorrowLabel: 'Outdoor forecast unavailable',
-          lastForecastLabel, lastForecastTitle,
-        }, provenance, historical: true,
+      if (scope === 'thermal-model') {
+        const { modelTiming, ...original } = provenance
+        return {
+          data: {
+            card: { ...data.card, state: 'stale', freshnessLabel: lastForecastLabel,
+              modelAgeLabel: null, trainingAgeLabel: null, performance: null },
+            advisoryActive: false, advisoryLabel: 'Thermal forecast stale', tomorrowLabel: 'Outdoor forecast unavailable',
+            lastForecastLabel, lastForecastTitle,
+          }, provenance: original, historical: true,
+        }
       }
       return { data: {
         ...data,
