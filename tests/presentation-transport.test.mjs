@@ -630,3 +630,59 @@ test('prepared sparkline tail patches keep history by reference and reject broke
     transport.close()
   }
 })
+
+for (const fault of ['no replay', 'rollback', 'older batch', 'unchanged batch']) {
+  test(`Controls replacement keeps the original deadline until complete replay: ${fault}`, async () => {
+    const timers = new Map(), values = []
+    let now = 0, next = 0
+    const transport = createPresentationTransport({
+      EventSourceClass: Source, visibility: null, monotonic: () => now,
+      schedule(fn, delay) { timers.set(++next, { at: now + delay, fn }); return next },
+      cancel(id) { timers.delete(id) },
+    })
+    function tick(at) {
+      now = at
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= at && timers.delete(id)) timer.fn()
+      }
+    }
+    const initial = { ...snapshot(8), scope: 'telemetry-alerts' }
+    const alerts = transport.scope(initial.scope).subscribe(value => values.push(value))
+    await Promise.resolve()
+    Source.instances.at(-1).send('presentation', initial)
+    tick(40000)
+    const controls = transport.scope('controls').subscribe(() => {})
+    try {
+      await Promise.resolve()
+      const replacement = Source.instances.at(-1)
+      assert.match(replacement.url, /batch=1/)
+      if (fault === 'rollback') replacement.dispatchEvent(new Event('error'))
+      if (fault.endsWith('batch')) {
+        replacement.send('presentation-batch', [
+          { ...initial, revision: fault === 'older batch' ? 7 : 8 },
+          { ...snapshot(1), scope: 'controls' },
+        ])
+      }
+      Source.instances.at(-1).send('heartbeat', {})
+      assert.equal(values.at(-1).snapshot.revision, 8)
+      tick(45000)
+      if (fault === 'unchanged batch') {
+        assert.equal(values.at(-1).connection, 'connected')
+        tick(85000)
+      }
+      assert.equal(values.at(-1).snapshot, null)
+      assert.equal(values.at(-1).connection, 'unavailable')
+      assert.equal(replacement.closed, true)
+      replacement.send('presentation', { ...initial, revision: 99 })
+      assert.equal(values.at(-1).snapshot, null)
+      tick(now + 5000)
+      const restored = Source.instances.at(-1)
+      restored.send('presentation', { ...initial, epoch: 'new', revision: 1 })
+      restored.send('presentation', { ...snapshot(1), scope: 'controls' })
+      assert.equal(values.at(-1).snapshot.epoch, 'new')
+    } finally {
+      controls(); alerts(); transport.close()
+      assert.equal(timers.size, 0)
+    }
+  })
+}
