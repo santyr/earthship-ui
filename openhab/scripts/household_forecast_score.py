@@ -247,7 +247,7 @@ def production_report_replay(scores):
     return _production_report_reuse.wrap_report(scores)
 
 
-RETAINED_COORDINATOR_SHA256 = '2b781d223b1a7d0743e734c37f4a0ca35c03a77cd36ac0128746718a75238081'
+RETAINED_COORDINATOR_SHA256 = '76e0d054ef71ef4f8b2a2b0b33a3a7e8d4eed0adc758c72ce768116f21891676'
 
 
 def production_retained_runner():
@@ -331,6 +331,7 @@ def score_with_report(settings,*,guard,clock=lambda:datetime.now(timezone.utc),q
 def score_shared_thermal(settings,*,shared_store,guard,clock):
     """Current native owner slot; no legacy delivery conversion or model run."""
     from household.shared_thermal_schedule import run as schedule,acquire
+    from household.shared_thermal_performance import selected_model_timing
     from household_native_score_queries import RecentCycleWindowReader
     from thermal_model.installed_shade_score_inputs import COMPRESSED_SOURCE_SCHEMA
     from thermal_model.native_operational_io import _phase_directory
@@ -350,6 +351,7 @@ def score_shared_thermal(settings,*,shared_store,guard,clock):
     with shared_replay_budget(guard):
         result=schedule(owner_store=root,shared_store=shared_store,clock_now=clock,guard=guard,
             view=root/'shared-thermal-outcomes/performance.json',
+            model_timing=selected_model_timing(settings, assessed_at=clock()),
             reserve=lambda size:capacity(root/'shared-thermal-outcomes',size,guard=guard),acquire_outcome=outcome)
         if reader is not None:reader.verify_unchanged()
         guard()

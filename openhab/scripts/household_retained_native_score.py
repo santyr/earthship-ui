@@ -14,6 +14,9 @@ import time
 NATIVE_READER_SOURCE_SHA256='61851a694333d3cd66c24e8e71aab016631844a34b09411c6816c74e0e5c11f8'
 SEGMENTED_NATIVE_READER_SOURCE_SHA256='fa74fad2791de66c3e7884960ef6402f7b58c2bd03f05b41aae02edf02cf1833'
 BOUNDED_SEGMENTED_NATIVE_READER_SOURCE_SHA256='28714d64f977cb9e7fd25eed7295336baa2870f2062a4ce17a86ad7a8f3c6cbc'
+# The hallway release changed only _configured_model. The native score
+# reader and query contract match the reviewed segmented implementation.
+HALLWAY_NATIVE_READER_SOURCE_SHA256='ff832fa9451b91dc19dd1bcc65f0898eb863bb462769de89df7cd3a47dcb8ebb'
 OPERATIONAL_READER_SOURCE_SHA256='0d831fa58d59fa8c4fda1e1778326474fedf61671de4576f90ecc46c2cce0503'
 
 
@@ -24,7 +27,7 @@ def _reader_factory():
     from thermal_model.origin_capture import _source_bytes
     if sha256(_source_bytes(Path(native.__file__).absolute(),maximum=262144)).hexdigest() not in (
             NATIVE_READER_SOURCE_SHA256,SEGMENTED_NATIVE_READER_SOURCE_SHA256,
-            BOUNDED_SEGMENTED_NATIVE_READER_SOURCE_SHA256):
+            BOUNDED_SEGMENTED_NATIVE_READER_SOURCE_SHA256,HALLWAY_NATIVE_READER_SOURCE_SHA256):
         return native.NativeScoreReader
     path=Path(__file__).absolute().with_name('household_native_score_queries.py')
     if sha256(_source_bytes(path,maximum=262144)).hexdigest()!=OPERATIONAL_READER_SOURCE_SHA256:

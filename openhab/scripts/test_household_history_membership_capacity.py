@@ -8,7 +8,7 @@ from household.state_storage import MAX_OBJECTS
 
 
 def test_membership_pages_use_the_explicit_storage_bound(monkeypatch, tmp_path):
-    assert catalog.MAX_MEMBERSHIP_STORE_PAGES == 2 * MAX_HISTORY_PROFILE_OBJECTS > MAX_OBJECTS
+    assert catalog.MAX_MEMBERSHIP_STORE_PAGES == 3 * MAX_HISTORY_PROFILE_OBJECTS > MAX_OBJECTS
     monkeypatch.setattr(catalog, 'MAX_MEMBERSHIP_STORE_PAGES', 2)
     documents = catalog._membership_documents(['0' * 64, '1' * 64])
     catalog._publish_membership(tmp_path, documents, lambda: None)
@@ -68,7 +68,7 @@ def test_membership_charges_existing_packed_bytes_at_segment_boundary(tmp_path):
             return used
 
     docs = catalog._membership_documents(['1' * 64])
-    assert catalog.MAX_MEMBERSHIP_STORE_BYTES == 512 * 1024**2
+    assert catalog.MAX_MEMBERSHIP_STORE_BYTES == 768 * 1024**2
     used = catalog.MAX_MEMBERSHIP_STORE_BYTES - len(docs['11'][1]) + 1
     with pytest.raises(ValueError, match='membership budget exhausted'):
         catalog._publish_membership(tmp_path, docs, lambda: None, membership_pack=Archive())

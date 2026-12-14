@@ -26,9 +26,16 @@ def _history_settings(family):
     return history if archive is None else {**history, 'membership_archive': archive}
 
 
-def _require_history_custody(selected,previous,state,*,guard):
+def _require_history_custody(selected,previous,state,*,guard,capacity=None):
     """Changing the numerical source cannot change the selected history owner."""
     history,original=_history_settings(selected),_history_settings(previous)
+    if capacity is not None:
+        if (not history or not original or original['max_segments'] != capacity['previous']
+                or history != dict(original, max_segments=capacity['selected'])
+                or {capacity['previous'], capacity['selected']} != {3,4}
+                or state is None or state['state_id'] != capacity['proof']['state_id']):
+            raise ValueError('capacity custody differs from confirmed predecessor')
+        original=dict(original, max_segments=capacity['selected'])
     checkpoint=state is not None and 'history_checkpoint' in state['component_status']
     if original is not None and (history is None or any(
             history[key] != original[key] for key in ('path', 'max_segments', 'legacy_ledger'))):
@@ -51,7 +58,9 @@ def _require_history_custody(selected,previous,state,*,guard):
         archive = HistoryMembershipPack(next_archive['directory'], catalog=root,
                                         manifest_sha256=next_archive['sha256'])
     options=dict(max_segments=history['max_segments'],guard=guard)
-    with open_history_catalog(history['path'],**options) as (_,layout):
+    with open_history_catalog(history['path'],**options) as (pin,layout):
+        if capacity is not None and (pin != capacity['catalog_sha256'] or len(layout['retained']) != 2):
+            raise ValueError('capacity catalog changed during handoff')
         ancestry=layout['retained']
         oldest=ancestry[0]['directory'] if ancestry else layout['active']
         if oldest!=history['legacy_ledger']:
@@ -82,7 +91,7 @@ def _require_history_custody(selected,previous,state,*,guard):
     return True
 
 
-def _require_shared_storage_compatibility(selected,previous,record,previous_record,*,guard):
+def _require_shared_storage_compatibility(selected,previous,record,previous_record,*,guard,capacity=None):
     """Refuse an unqualified writer downgrade after observation custody enters.
 
     Stage/family verification belongs to the caller. This recognizes only the
@@ -109,7 +118,7 @@ def _require_shared_storage_compatibility(selected,previous,record,previous_reco
         from household.state_publication import read_current
         state=read_current(root)
         required=required or state is not None and 'observation_original' in state['component_status']
-    history_required=_require_history_custody(selected,previous,state,guard=guard)
+    history_required=_require_history_custody(selected,previous,state,guard=guard,capacity=capacity)
     if required or history_required:
         from weather_learning.production_pv_runtime import runtime_manifest
         expected=runtime_manifest()
@@ -231,7 +240,7 @@ def _cycle_inputs_match(selected,previous,*,upgrade,intake_transition=None):
         k:v for k,v in stripped(previous).items() if k!='schema'}
 
 
-def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None,_history_checks=None,observation_schedule=None,previous_observation_schedule=None):
+def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None,_history_checks=None,observation_schedule=None,previous_observation_schedule=None,capacity_catalog_sha256=None):
     family,forecast,score=map(deploy._directory,(family,previous_forecast_stage,previous_score_stage))
     guard();selected=family_api.verify(family,guard=guard);stage=deploy._directory(selected['stage'])
     serving=selected['schema'] in ('earthship-native-thermal-service-family/v2','earthship-native-thermal-service-family/v3')
@@ -263,8 +272,26 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
         if path==stage:return deploy.verify_stage(path,**({'expected_deployment_sha256':selected['deployment_sha256']} if serving else {}))
         return deploy.verify_handoff_baseline(path)
     records=[stage_record(path) for path in (stage,forecast,score)]
+    capacity=None
+    if capacity_catalog_sha256 is not None:
+        if (not upgrade or reset or intake_transition is not None
+                or observation_schedule is None or previous_observation_schedule is None):
+            raise ValueError('paired capacity-only upgrade required')
+        from household_native_source_upgrade import verify_capacity_reselection
+        from household_history_transition import inspect
+        def forecast_bytes(directory):
+            cycle=json.loads(deploy._bytes(directory/'cycle.json',private=True))
+            return deploy._bytes(deploy._path(cycle['forecast_config']),private=True,maximum=8192)
+        capacity=verify_capacity_reselection(records[1],records[0],forecast_bytes(forecast),
+            forecast_bytes(stage),previous_capture=old_selected['common_capture'],
+            selected_capture=selected['common_capture'],catalog_sha256=capacity_catalog_sha256,guard=guard)
+        ref=(old_selected if capacity['previous']==3 else selected)['common_capture']
+        proof=inspect(ref['path'],ref['sha256'],guard=guard)
+        if proof['catalog_sha256'] != capacity_catalog_sha256:
+            raise ValueError('capacity predecessor generation changed')
+        capacity['proof']=proof
     _require_shared_storage_compatibility(selected,old_selected,records[0],
-        records[1] if upgrade else None,guard=guard)
+        records[1] if upgrade else None,guard=guard,capacity=capacity)
     if serving:
         from household_forecast_score import read_score_dispatch
         dispatch=read_score_dispatch(stage,deployment_sha256=selected['deployment_sha256'],guard=guard)
@@ -401,7 +428,8 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
     if history_proof is not None:record['history_proof']=_reference(history_proof,private=True,maximum=MAX_HISTORY_PROOF_BYTES)[0]
     if observation_schedule is not None or previous_observation_schedule is not None:
         observation=_observation_changes(family,old_family if upgrade else None,base,
-            observation_schedule,previous_observation_schedule,guard=guard)
+            observation_schedule,previous_observation_schedule,guard=guard,capacity=capacity)
+        if capacity is not None:record['history_capacity']=capacity
         record.update(schema='earthship-native-thermal-handoff/v5',observation_schedules=observation['references'])
         record['changes'].update(observation['changes'])
         record['observation_enablement']=observation['enablement']
@@ -434,7 +462,17 @@ def _observation_units_inactive(root):
             raise ValueError('observation actors must be inactive with exact owned definitions')
 
 
-def _observation_changes(family,previous_family,root,current,previous,*,guard):
+def _verify_capacity_options(options,capacity):
+    if set(options) != {'previous','selected'}:
+        raise ValueError('capacity transition needs both observation owners')
+    original,target=options['previous'],options['selected']
+    if (original.get('history_max_segments')!=capacity['previous']
+            or original.get('history_catalog') is None or original.get('history_store') is not None
+            or deploy._encode(target)!=deploy._encode(dict(original,history_max_segments=capacity['selected']))):
+        raise ValueError('only the paired observation capacity may change')
+
+
+def _observation_changes(family,previous_family,root,current,previous,*,guard,capacity=None):
     references={};schedules={};options={}
     for role,path,expected in (('selected',current,family),('previous',previous,previous_family)):
         if path is None:references[role]=None;continue
@@ -444,7 +482,9 @@ def _observation_changes(family,previous_family,root,current,previous,*,guard):
         references[role]=_reference(path/'observation-schedule.json',private=True)[0]
         schedules[role]=path
         options[role]=value['options']
-    if 'selected' in options and 'previous' in options:
+    if capacity is not None:
+        _verify_capacity_options(options,capacity)
+    elif 'selected' in options and 'previous' in options:
         target,original=options['selected'],options['previous']
         if original.get('history_catalog') is not None:
             keys=('history_catalog','history_max_segments')
@@ -476,14 +516,14 @@ def _observation_changes(family,previous_family,root,current,previous,*,guard):
     return dict(references=references,changes=changes,enablement=enablement)
 
 
-def prepare(family,*,previous_forecast_stage,previous_score_stage,output,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None,observation_schedule=None,previous_observation_schedule=None):
+def prepare(family,*,previous_forecast_stage,previous_score_stage,output,guard,previous_family=None,previous_deployment_sha256=None,history_proof=None,intake_transition=None,observation_schedule=None,previous_observation_schedule=None,capacity_catalog_sha256=None):
     # Preparation and private readback share one transaction-local history
     # verification; a cold pass still closes custody before returning. The
     # installer starts its own scope and performs its original commit checks.
     from household_dispatch_validation import installation_dispatch_validation
     with installation_dispatch_validation(guard) as final_check:
         output=deploy._path(output)
-        record=_assemble(family,previous_forecast_stage,previous_score_stage,guard=guard,previous_family=previous_family,previous_deployment_sha256=previous_deployment_sha256,history_proof=history_proof,intake_transition=intake_transition,observation_schedule=observation_schedule,previous_observation_schedule=previous_observation_schedule)
+        record=_assemble(family,previous_forecast_stage,previous_score_stage,guard=guard,previous_family=previous_family,previous_deployment_sha256=previous_deployment_sha256,history_proof=history_proof,intake_transition=intake_transition,observation_schedule=observation_schedule,previous_observation_schedule=previous_observation_schedule,capacity_catalog_sha256=capacity_catalog_sha256)
         if output.exists() or output.is_symlink():raise ValueError('distinct private handoff output required')
         deploy._directory(output.parent);output.mkdir(mode=0o700)
         deploy._write(output/'handoff.json',deploy._encode(record))
@@ -519,6 +559,8 @@ def verify(output,*,guard,_history_checks=None):
             if path.name!='observation-schedule.json' or _reference(path,private=True)[0]!=ref:
                 raise ValueError('original observation schedule reference differs')
             kwargs[key]=path.parent
+    if 'history_capacity' in record:
+        kwargs['capacity_catalog_sha256']=record['history_capacity']['catalog_sha256']
     if 'history_proof' in record:
         ref=record['history_proof']
         if _reference(ref['path'],private=True,maximum=MAX_HISTORY_PROOF_BYTES)[0]!=ref:raise ValueError('history proof changed')

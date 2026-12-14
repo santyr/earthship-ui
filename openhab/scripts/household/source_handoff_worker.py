@@ -521,7 +521,7 @@ class ForecastIntakePreparation:
         No model runs here. A verified observation-only advance can supply the
         physical predecessor before a prepared candidate becomes durable.
         """
-        from .forecast_originals import original_bundle,read_original
+        from .forecast_originals import _identified_draft,read_original
         from .state_publication import publish_household_state,read_current
         if self._qualified is None or self._prepared is None:raise ValueError('qualified numerical preparation required')
         policy_guard=lambda:None
@@ -533,7 +533,11 @@ class ForecastIntakePreparation:
             for name in ('component_owner','weather_owner'):
                 owner=self._selections[name]
                 if owner is not None:owner.verify()
-        check();bundle=original_bundle(self._prepared,self._capture[0],store=store)
+        # Use the preparation's own projection to draft the candidate. Rebuilding
+        # the complete original here would repeat the exact work done under
+        # publication.lock at encode and again at pre-pointer readback. Existing
+        # current/candidate roots still require their original to match in full.
+        check();bundle=_identified_draft(self._prepared,self._bundle)
         if not bundle['products'] and bundle.get('weather') is None:raise ValueError('capable independent forecast product required')
         def confirm_weather(state):
             # The existing weather queue requires its original target declaration,

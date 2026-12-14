@@ -129,12 +129,18 @@ def _validate_original(value,frozen,*,store=None,thermal_inputs=None,weather_inp
     return bundle
 
 
-def original_bundle(value,frozen,**originals):
+def _identified_draft(value,bundle):
+    # This only identifies an expected projection. The writer must independently
+    # reconstruct it from the original preparation and retained inputs.
     from .forecast_contracts import seal_bundle
-    bundle=validate_original(value,frozen,**originals);bundle.pop('bundle_id')
-    bundle['selection_id']=original_pin(value)
-    bundle['component_status'][STATUS]=dict(available=True,reason=None)
-    return seal_bundle(bundle)
+    draft={k:v for k,v in bundle.items() if k!='bundle_id'}
+    draft['selection_id']=original_pin(value)
+    draft['component_status']={**bundle['component_status'],STATUS:dict(available=True,reason=None)}
+    return seal_bundle(draft)
+
+
+def original_bundle(value,frozen,**originals):
+    return _identified_draft(value,validate_original(value,frozen,**originals))
 
 
 def encode_original(value,frozen,*,expected_bundle=None,**originals):

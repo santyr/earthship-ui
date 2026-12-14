@@ -82,3 +82,88 @@ have no acquisition/transport side effects. Their source tests do not prove that
 production archives contain the required measured AC or confirmed action inputs.
 The existing live estimated-load field cannot become a measured demand label.
 Actual source adapters and outcome collection remain separate acceptance work.
+
+## Inspecting the active history writer
+
+Use the operator checkout corresponding to the selected release. In a quiet
+window run the existing household audit through the admitted project launcher.
+Take the catalog path and segment allowance from the verified common capture
+configuration. If that configuration selects a membership pack, supply its
+directory and manifest digest together. For a catalog with no pack omit both
+pack arguments.
+
+```sh
+"$python" -B openhab/scripts/household_state_audit.py \
+  --history-membership-catalog "$catalog" \
+  --history-membership-max-segments "$max_segments" \
+  --history-membership-pack "$membership_directory" \
+  --history-membership-sha256 "$manifest_sha256" \
+  --history-write-capacity
+```
+
+The opt-in report covers catalogs that have begun emitting checkpoints. Omit
+the final flag for the existing membership-only v2 response. Use a read-only
+mount for the catalog and ledger roots. An unavailable lease, an invalid
+index, a changed selection or an expired inspection deadline leaves the
+assessment unavailable. Preserve the previous evidence with its original
+clock. Retry after the writer finishes. Never rebuild an index as part of
+this check.
+
+Read each allowance independently.
+
+* `active` covers records, original bytes and SQLite index bytes in the
+  selected ledger. The next batch must fit all three. Record space alone does
+  not establish that the batch fits.
+* `segments.unassigned` counts remaining allocations under the supplied
+  configuration. Zero means another rollover needs a qualified catalog change.
+  The current ledger can still have room.
+* `checkpoint_entries` counts everything in the writer's checkpoint directory,
+  including its lock file. A fresh watermark needs another directory entry.
+* `membership` counts loose prefix pages and charges loose, packed and standby
+  bytes. A new record can require a new version of a prefix page. Batching
+  several records with the same prefix can reduce growth.
+* `filesystem` reports the membership filesystem reserve. Shared publication
+  archive object and byte limits are separate. Inspect them in the confirmed
+  worker health report.
+
+Compare successive observations only when their catalog, active ledger
+profile, pack and collection conditions are compatible. Additional storage
+does not authorize discarding older checkpoints or changing replay cutoffs.
+
+`retained_declared_records` sums the immutable references in the selected
+catalog. `total_records` adds the active ledger count using the same rule as
+the writer. This inspection does not reopen every older ledger. Compare with
+the confirmed generation and replay the retained watermarks separately when
+checking continuity. The membership manifest digest identifies the pack used
+for accounting. A null digest means no pack was supplied.
+
+## Size a membership archive before a catalog change
+
+Archive capacity follows the number of distinct page digests referenced by
+the retained checkpoints. Count the union of those digests. Pages already
+present in an earlier archive do not add a second copy to the union.
+Divide the count by 512 and round up for the number of full or partial
+packs. Before rotation, verify each required loose original and retain the
+previous manifest. Continue charging its bytes. The active and standby
+directories have their own physical footprints.
+
+The first ledger uses legacy references. Three subsequent ledgers at 32,768
+events per ledger can contribute up to 98,304 immutable prefix versions.
+The reader and writer admit up to 192 pack ranges with a 128 KiB manifest.
+The reader still holds at most two open packs per archive. The separate
+weather custody contract stays at 64 packs. The byte allowance for membership
+data on disk is 768 MiB including retained packs, loose pages and standby.
+This allowance is independent of the worker's memory budget. A rollover
+intent can describe two inventories, so its byte limit is 16 MiB. The bound
+covers two maps of 98,304 SHA-256 keys with byte counts of up to seven
+decimal digits each and additional room for the catalog identity and paths.
+Checkpoint and record deadlines, privacy checks and maximum page size
+are unchanged.
+
+A successful pack write alone is insufficient. Reopen the exact manifest
+and verify every payload with both the selected and the recovery reader
+before considering a change. Older releases accept at most 64 ranges.
+If a selection uses a larger archive, preserve a compatible fallback.
+Changing capacity in the source does not allocate a fourth ledger, authorize
+a different observation writer or clear any archive files. For the
+paired allowance procedure see history-transition.md.

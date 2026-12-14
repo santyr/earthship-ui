@@ -3,22 +3,30 @@ from bisect import bisect_left
 from collections import OrderedDict
 from hashlib import sha256
 from itertools import islice
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import state_history_catalog
 from .codec import canonical, loads
 from .state_fields import DIGEST
 from .state_storage import (
     MAX_OBJECTS, _write_new, iter_entries, read_private_file, require_private_directory, signature,
 )
-from .weather_blob_pack import MANIFEST as PACK_MANIFEST, MAX_CUSTODY_PACKS, MAX_OBJECTS_PER_PACK, WeatherBlobPack, write_pack
+from .weather_blob_pack import MANIFEST as PACK_MANIFEST, MAX_OBJECTS_PER_PACK, WeatherBlobPack, write_pack
 from .weather_originals import encode_input_blob
 
 SCHEMA = 'earthship-household-history-membership-pack/v1'
 ROTATION_SCHEMA = 'earthship-household-history-membership-pack/v2'
 RETURN_SCHEMA = 'earthship-household-history-membership-return/v1'
 MANIFEST = 'MEMBERSHIP.json'
-MAX_MANIFEST_BYTES = 32 * 1024
+# The membership writer fills one pointer range per 512 pages. The
+# weather custody list is a different manifest with a different limit.
+MAX_MEMBERSHIP_PACKS = (
+    state_history_catalog.MAX_MEMBERSHIP_STORE_PAGES + MAX_OBJECTS_PER_PACK - 1
+) // MAX_OBJECTS_PER_PACK
+MAX_RETAINED_ARCHIVES = 63
+MAX_MANIFEST_BYTES = 128 * 1024
 MAX_OPEN_PACKS = 2
 
 
@@ -38,8 +46,6 @@ class HistoryMembershipPack:
     """Find a digest without scanning packs or consulting mutable loose originals."""
 
     def __init__(self, directory, *, catalog, manifest_sha256, _allow_return=True):
-        from .state_history_catalog import MAX_MEMBERSHIP_STORE_PAGES
-
         self.directory = _private_path(directory)
         self.catalog = _private_path(catalog)
         if (self.directory == self.catalog or self.catalog in self.directory.parents
@@ -69,13 +75,13 @@ class HistoryMembershipPack:
                 or value['catalog'] != str(self.catalog)
                 or value['collection_authorized'] is not False
                 or not isinstance(value['packs'], list)
-                or not 1 <= len(value['packs']) <= MAX_CUSTODY_PACKS):
+                or not 1 <= len(value['packs']) <= MAX_MEMBERSHIP_PACKS):
             raise ValueError('closed history membership archive manifest required')
 
         self.retained = ()
         if rotated:
             rows = value['retained']
-            if not isinstance(rows, list) or not 1 <= len(rows) < MAX_CUSTODY_PACKS:
+            if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_RETAINED_ARCHIVES:
                 raise ValueError('bounded retained membership archives required')
             paths = {self.directory}
             retained = []
@@ -106,7 +112,7 @@ class HistoryMembershipPack:
             self._rows.append(row)
             previous = row['last']
             count += row['objects']
-        if count > MAX_MEMBERSHIP_STORE_PAGES:
+        if count > state_history_catalog.MAX_MEMBERSHIP_STORE_PAGES:
             raise ValueError('bounded history membership archive required')
         self._opened = OrderedDict()
         self._require_manifest()
@@ -316,7 +322,7 @@ def write_membership_archive(catalog, *, output, guard, previous=None):
     """Seal a private archive of the pages required by a stable checkpoint inventory."""
     from .state_history_catalog import (
         CHECKPOINT_SCHEMA, MAX_CHECKPOINT_BYTES, MAX_MEMBERSHIP_PAGE_BYTES,
-        MAX_MEMBERSHIP_STORE_BYTES, MAX_MEMBERSHIP_STORE_PAGES,
+        MAX_MEMBERSHIP_STORE_BYTES,
         _checkpoint, _membership_page, _read_head,
     )
 
@@ -337,7 +343,7 @@ def write_membership_archive(catalog, *, output, guard, previous=None):
         if previous.catalog != catalog:
             raise ValueError('membership rotation must use the same catalog')
         retained = (*previous.retained, (previous.directory, previous.manifest_sha256))
-        if len(retained) >= MAX_CUSTODY_PACKS or any(
+        if len(retained) > MAX_RETAINED_ARCHIVES or any(
                 output.is_relative_to(path) or path.is_relative_to(output) for path, _ in retained):
             raise ValueError('bounded distinct membership archive rotation destination required')
         previous_bytes = previous.storage_bytes(membership, guard=guard, charge_standby=False)
@@ -365,13 +371,15 @@ def write_membership_archive(catalog, *, output, guard, previous=None):
         if checkpoint['schema'] == CHECKPOINT_SCHEMA:
             for prefix, digest in checkpoint['pages'].items():
                 existing = pages.setdefault(digest, prefix)
-                if existing != prefix or len(pages) > MAX_MEMBERSHIP_STORE_PAGES:
+                if existing != prefix or len(pages) > state_history_catalog.MAX_MEMBERSHIP_STORE_PAGES:
                     raise ValueError('bounded and consistently routed membership pages required')
     if not pages or signature(checkpoints) != checkpoint_signature or _read_head(catalog) != selected:
         raise ValueError('stable nonempty history membership capture required')
     if previous is not None and not previous.membership_identities(guard=guard) <= pages.keys():
         raise ValueError('membership rotation omits predecessor pages')
 
+    if len(pages) > MAX_MEMBERSHIP_PACKS * MAX_OBJECTS_PER_PACK:
+        raise ValueError('membership pack count exceeds archive reader capacity')
     manifests = []
     ordered = iter(sorted(pages))
     original_bytes = packed_bytes = index_bytes = 0
@@ -395,7 +403,13 @@ def write_membership_archive(catalog, *, output, guard, previous=None):
                         or previous_bytes + packed_bytes + index_bytes + encoded_bytes > MAX_MEMBERSHIP_STORE_BYTES):
                     raise ValueError('history membership archive byte budget exhausted')
                 path = Path(encoded) / loose.name
-                _write_new(path, stored)
+                # This is a scratch encoding, never a recovery input. Close it
+                # before write_pack reopens and verifies every pinned byte.
+                # Only checkpoint copies and sealed outputs require fdatasync.
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                with os.fdopen(fd, 'wb') as stream:
+                    if stream.write(stored) != len(stored):
+                        raise OSError('incomplete temporary history encoding')
                 originals.append(dict(path=str(path), bytes_sha256=sha256(stored).hexdigest()))
             packed = write_pack(originals, directory=destination, guard=guard)
         WeatherBlobPack(destination, manifest_sha256=packed['manifest_sha256']).verify(guard=guard)
