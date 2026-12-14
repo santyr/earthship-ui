@@ -7,6 +7,35 @@ const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value
 const count = value => Number.isInteger(value) && value >= 0 && value <= 169
 const timestamp = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?\+00:00$/.test(value) ? Date.parse(value) : NaN
 
+// Compare all six fractional digits before reducing timestamps to the
+// millisecond clock used for display. Date.parse can normalize invalid days.
+function instant(value) {
+  const ms = timestamp(value)
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 19) !== value.slice(0, 19)) return null
+  return value.slice(0, 19) + '.' + (value.match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0')
+}
+
+function parseModelTiming(report) {
+  const value = report.model_timing
+  if (!value || Object.keys(value).length !== 6 || value.schema !== 'earthship-thermal-fit-times/v1' ||
+      value.artifact_sha256 !== report.artifact_sha256 || !digest(value.receipt_sha256)) return null
+  const clocks = [value.training_end, value.created_at, value.verified_at, report.first_issue].map(instant)
+  if (!clocks.every((time, i) => time && (!i || time >= clocks[i-1]))) return null
+  return { artifact: value.artifact_sha256, receiptSha256: value.receipt_sha256, createdAt: value.created_at,
+    verifiedAt: value.verified_at, trainingEnd: value.training_end }
+}
+
+// An hourly performance report can still cover the previous model. Never
+// attach its clocks to a new selection, or to a forecast issued before it.
+export function matchingModelTiming(performance, products) {
+  const timing = performance?.modelTiming
+  if (!timing || performance.artifact !== timing.artifact || products.length !== 2) return null
+  const verified = instant(timing.verifiedAt)
+  if (!verified || !products.every(product => product?.model_id === timing.artifact &&
+      instant(product.origin) >= verified)) return null
+  return timing
+}
+
 export function parseSharedThermalPerformance(raw) {
   if (typeof raw !== 'string' || Buffer.byteLength(raw) > 32768) return null
   // The writer places the digest last in its sorted Python JSON. Hash its
@@ -49,7 +78,7 @@ export function parseSharedThermalPerformance(raw) {
     }
     rows.push({ label: horizon + ' h · ' + row.scored_count + ' of ' + row.attempted_count + ' mature forecasts scored · ' + row.pending_count + ' pending', comparisons })
   }
-  return { generated, expiry, summary: report.independent_origin_days + ' independent origin ' + (report.independent_origin_days === 1 ? 'day' : 'days') + ' (Denver)',
+  return { generated, expiry, modelTiming: parseModelTiming(report), summary: report.independent_origin_days + ' independent origin ' + (report.independent_origin_days === 1 ? 'day' : 'days') + ' (Denver)',
     firstIssue: report.first_issue, lastIssue: report.last_issue, generatedAt: report.generated_at,
     revisionLabel: report.artifact_sha256.slice(0, 12), artifact: report.artifact_sha256, cohort: report.cohort_id, view: report.view_sha256, rows }
 }
