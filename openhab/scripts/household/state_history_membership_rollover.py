@@ -17,7 +17,10 @@ from .state_storage import _write_new, iter_entries, read_private_file, signatur
 ACTIVE = 'membership'
 STANDBY = 'standby-membership'
 SCHEMA = 'earthship-history-membership-rollover/v1'
-MAX_JOURNAL_BYTES = 8 * 1024**2
+# A recovery intent can contain two full digest-to-byte-count maps.
+# A 64-hex key plus JSON delimiters and up to seven digits costs 75 bytes.
+# Keep the entire canonical intent bounded, including paths and metadata.
+MAX_JOURNAL_BYTES = 16 * 1024**2
 
 
 def _entry_size(path):

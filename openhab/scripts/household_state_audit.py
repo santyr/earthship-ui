@@ -6,6 +6,54 @@ from datetime import datetime,timezone
 from household.codec import canonical,loads,identity
 from household_observation import _private_file
 
+def history_write_capacity(root, *, max_segments, guard, membership_pack=None):
+    """Inspect a checkpoint-producing catalog without changing the writer or its index."""
+    from household.state_history import HistoryStore, _ledger_lock
+    from household.state_history_catalog import (
+        _directory, history_membership_capacity, open_history_catalog,
+    )
+    from household.state_storage import MAX_OBJECTS, iter_entries
+
+    # Use the same shared, nonblocking leases as the readers. Keep the
+    # checkpoint inventory stable through the nested membership read.
+    with open_history_catalog(root, max_segments=max_segments, guard=guard) as (pin, selection):
+        checkpoints = _directory(Path(root) / 'checkpoints')
+        with _ledger_lock(checkpoints, exclusive=False, writable=False):
+            occupied = 0
+            for _ in iter_entries(checkpoints):
+                if occupied % 128 == 0:
+                    guard()
+                # The writer reserves a directory entry before creating a new
+                # watermark. The lock file consumes an entry in this same scan.
+                occupied += 1
+            report = history_membership_capacity(
+                root, max_segments=max_segments, guard=guard, membership_pack=membership_pack)
+            if report['catalog_sha256'] != pin:
+                raise ValueError('catalog changed during history capacity inspection')
+            active = HistoryStore(selection['active'], read_only=True).capacity_status(guard=guard)
+            guard()
+
+    originals, index = active['originals'], active['index']
+    segments = len(selection['retained']) + 1
+    retained = sum(row['history']['event_count'] for row in selection['retained'])
+    return dict(
+        schema='earthship-household-history-write-capacity/v1',
+        catalog_sha256=pin,
+        membership_manifest_sha256=None if membership_pack is None else membership_pack.manifest_sha256,
+        retained_declared_records=retained,
+        total_records=retained + active['history']['event_count'],
+        segments=dict(used=segments, maximum=max_segments, unassigned=max_segments-segments),
+        checkpoint_entries=dict(occupied=occupied, maximum=MAX_OBJECTS, remaining=MAX_OBJECTS-occupied),
+        membership=report['membership'], filesystem=report['filesystem'],
+        active=dict(history=active['history'], profile_sha256=active['profile_sha256'],
+                    originals=originals, index=index,
+                    remaining_records=max(0, originals['max_count']-originals['count']),
+                    remaining_original_bytes=max(0, originals['max_bytes']-originals['bytes']),
+                    remaining_index_bytes=max(0, index['max_bytes']-index['bytes'])),
+        automatic_actuation=False,
+    )
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--plan',type=Path);p.add_argument('--energy',type=Path);p.add_argument('--component',type=Path)
@@ -20,6 +68,8 @@ def main(argv=None):
     p.add_argument('--analytics-snapshot',type=Path);p.add_argument('--analytics-snapshot-sha256')
     p.add_argument('--analytics-row-id',type=int,action='append')
     p.add_argument('--retention-report-dir',type=Path)
+    p.add_argument('--history-write-capacity', action='store_true',
+                   help='include active ledger, assigned segments and checkpoint entry budget')
     p.add_argument('--history-membership-catalog',type=Path)
     p.add_argument('--history-membership-max-segments',type=int)
     p.add_argument('--history-membership-pack',type=Path)
@@ -48,12 +98,12 @@ def main(argv=None):
         return 0
     membership_options={'history_membership_catalog','history_membership_max_segments',
                         'history_membership_pack','history_membership_sha256'}
-    if any(getattr(a,name) is not None for name in membership_options):
+    if a.history_write_capacity or any(getattr(a,name) is not None for name in membership_options):
         if a.history_membership_catalog is None or not a.history_membership_max_segments or a.history_membership_max_segments<1:
             p.error('membership capacity inspection requires the catalog and its positive segment bound')
         if (a.history_membership_pack is None)!=(a.history_membership_sha256 is None):
             p.error('paired membership pack and manifest SHA-256 required')
-        if any(value for name,value in vars(a).items() if name not in membership_options):
+        if any(value for name,value in vars(a).items() if name not in membership_options and name != 'history_write_capacity'):
             p.error('membership capacity inspection is separate from other audit modes')
         from time import monotonic
         from household.state_history_catalog import history_membership_capacity
@@ -68,7 +118,8 @@ def main(argv=None):
             if monotonic()>=deadline:
                 raise TimeoutError('history membership capacity inspection deadline')
 
-        report=history_membership_capacity(a.history_membership_catalog,
+        inspect=history_write_capacity if a.history_write_capacity else history_membership_capacity
+        report=inspect(a.history_membership_catalog,
             max_segments=a.history_membership_max_segments,guard=guard,membership_pack=archive)
         report['evaluated_at']=datetime.now(timezone.utc).isoformat()
         print(canonical(report).decode())

@@ -37,6 +37,37 @@ def verify_same_model(previous, selected, old_config_raw, new_config_raw):
         raise ValueError('source upgrade requires an explicit changed source package')
 
 
+def verify_capacity_reselection(previous, selected, old_config_raw, new_config_raw, *,
+                                previous_capture, selected_capture, catalog_sha256, guard):
+    """Only change the shared segment allowance, with both readers still compatible."""
+    from household.codec import canonical
+    from household_native_common_capture import read_config
+    from household.state_history_catalog import open_history_catalog
+
+    guard()
+    _verify_model_identity(previous, selected, old_config_raw, new_config_raw)
+    if (previous['code_revision'] != selected['code_revision']
+            or previous['source_manifest'] != selected['source_manifest']
+            or 'openhab/scripts/household_history_transition.py' not in selected['source_manifest']):
+        raise ValueError('capacity transition requires identical qualified source')
+    before, after = [read_config(ref['path'], ref['sha256'])[0]
+                     for ref in (previous_capture, selected_capture)]
+    old, new = (capture['history_catalog']['max_segments'] for capture in (before, after))
+    # Qualify only HOME's first expansion. A reversal is possible until the
+    # first four-ledger generation is selected, never past that boundary.
+    expected = dict(before, history_catalog=dict(before['history_catalog'], max_segments=new))
+    if {old, new} != {3, 4} or canonical(expected) != canonical(after):
+        raise ValueError('only the paired three/four history allowance may change')
+    lower = before if old == 3 else after
+    spec = lower['history_catalog']
+    with open_history_catalog(spec['path'], max_segments=3, guard=guard) as (pin, layout):
+        if (pin != catalog_sha256 or len(layout['retained']) != 2
+                or layout['retained'][0]['directory'] != spec['legacy_ledger']):
+            raise ValueError('exact full predecessor catalog required')
+        guard()
+    return dict(previous=old, selected=new, catalog_sha256=pin)
+
+
 def verify_membership_reselection(previous, selected, old_config_raw, new_config_raw, *,
                                   previous_capture, selected_capture, guard):
     """Allow an exact source to change only its qualified history archive selection."""
@@ -363,8 +394,14 @@ def _activate_pair(run, *, protected_issue, admitted_at, hallway):
     from household_dispatch_validation import installation_dispatch_validation
     run=Path(run);context=read(run/'activation-input.json')
     if (not isinstance(context,dict) or not {'selection','previous'}<=set(context) or
-            set(context)-{'selection','previous','intake_transition','observation_schedules'}):
+            set(context)-{'selection','previous','intake_transition','observation_schedules','capacity_catalog_sha256'}):
         raise ValueError('closed source activation context required')
+    capacity=context.get('capacity_catalog_sha256')
+    if 'capacity_catalog_sha256' in context:
+        if (hallway or capacity is None or 'intake_transition' in context
+                or set(context.get('observation_schedules', {})) != {'previous','selected'}
+                or not all(context['observation_schedules'].values())):
+            raise ValueError('exclusive paired capacity activation required')
     transition=context.get('intake_transition')
     if 'intake_transition' in context and transition not in ('enable','disable'):
         raise ValueError('explicit intake transition required')
@@ -410,6 +447,11 @@ def _activate_pair(run, *, protected_issue, admitted_at, hallway):
         if transition is not None:
             return verify_intake_selection(current,target,old_raw,new_raw,old_cycle=old_cycle,new_cycle=cycle,transition=transition)
         if 'observation_schedules' in context:
+            if capacity is not None:
+                prior=selected_common_capture(Path(previous['stage']),
+                    deployment_sha256=previous['deployment_sha256'],guard=guard)
+                return verify_capacity_reselection(current,target,old_raw,new_raw,
+                    previous_capture=prior,selected_capture=common_capture,catalog_sha256=capacity,guard=guard)
             captures=None
             if current['source_manifest']==target['source_manifest']:
                 prior_capture=selected_common_capture(Path(previous['stage']),
@@ -480,6 +522,7 @@ def _activate_pair(run, *, protected_issue, admitted_at, hallway):
                 previous_deployment_sha256=previous['deployment_sha256'],output=run/'handoff',guard=check,
                 history_proof=history_proof,
                 **observation_handoff,
+                **({} if capacity is None else dict(capacity_catalog_sha256=capacity)),
                 **({} if transition is None else dict(intake_transition=transition)))
             verify_writer()
             observation_options()

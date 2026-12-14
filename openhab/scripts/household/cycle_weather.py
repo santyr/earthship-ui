@@ -96,8 +96,10 @@ def _frozen_provider(value):
 def _rederive_frozen_provider(value):
     """Rederive only the captured originals, with no archive or latest pointer."""
     from weather_learning.provider import publication_sources
-    from weather_learning.native_forecast import validate_native_forecast
-    native=value['native_forecast'];validate_native_forecast(native)
+    # load_selected_publication_forecast validates the complete numerical
+    # source before opening either profile. Do not reconstruct that same
+    # native snapshot again here or in FrozenWeatherInputs.__post_init__.
+    native=value['native_forecast']
     body=value['provider'];sources=value['source_originals']
     if not isinstance(body,dict) or identity({k:v for k,v in body.items() if k!='provider_snapshot_sha256'})!=body.get('provider_snapshot_sha256'):
         raise ValueError('identified frozen weather provider required')
@@ -141,8 +143,10 @@ class FrozenWeatherInputs:
         from .state_fields import DIGEST
         if any(not isinstance(value[k],str) or not DIGEST.fullmatch(value[k]) for k in ('input_snapshot_id','source_receipt_sha256','inputs_id')):
             raise ValueError('original frozen input dependencies required')
-        from weather_learning.native_forecast import validate_native_forecast
-        native=value['native_forecast'];validate_native_forecast(native)
+        # One full source validation per distinct canonical input. Only the
+        # same already validated provider can be reused within this attempt.
+        _frozen_provider(value)
+        native=value['native_forecast']
         known=instant(native['available_by']);origin=instant(native['origin'])
         captured=instant(value['captured_at']);available=instant(value['inputs_available_by'])
         if not known<=available<=captured<=origin:raise ValueError('weather inputs must be frozen before issue')
@@ -164,7 +168,6 @@ class FrozenWeatherInputs:
             if (not isinstance(refs,dict) or len(refs)>limit or any(not isinstance(k,str) or not 1<=len(k)<=1024 or
                     not isinstance(pin,str) or not DIGEST.fullmatch(pin) for k,pin in refs.items())):
                 raise ValueError('bounded original frozen authority references required')
-        _frozen_provider(value)
 
     def to_dict(self):return loads(self.content)
 

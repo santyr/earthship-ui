@@ -383,3 +383,40 @@ def test_three_origin_projection_slots_keep_byte_bound_and_scope_cleanup(monkeyp
         api._remember_projection('provider',b'extra',b'x')
         assert api._read_projection('provider',b'exact')==b'x'*18
         assert api._read_projection('provider',b'extra') is None
+
+
+def test_restored_packet_has_one_complete_native_validation_per_distinct_weather_input(cycle,monkeypatch):
+    """A selected provider must still reconstruct the source, including on cache misses."""
+    from hashlib import sha256
+    from astro_serving_fixtures import astro_source
+    from household.cycle_weather import _frozen_provider,retained_weather_projections
+    from weather_learning import native_forecast,selected_publication
+    frozen=cycle.owner.capture_inputs(**cycle.arguments,astro_source=astro_source(NOW))
+    body=frozen.to_dict()
+    checks=[]
+    original=native_forecast.validate_native_forecast
+    def record(value):
+        checks.append(sha256(canonical(value)).hexdigest())
+        return original(value)
+    monkeypatch.setattr(native_forecast,'validate_native_forecast',record)
+    monkeypatch.setattr(selected_publication,'validate_native_forecast',record)
+    with retained_weather_projections():
+        restored=FrozenWeatherInputs(frozen.content)
+        assert restored.to_dict()==body
+        assert _frozen_provider(restored.to_dict()).to_dict()==body['provider']
+        assert checks==[sha256(canonical(body['native_forecast'])).hexdigest()]
+        # Even a newly sealed outer packet and row digest cannot substitute
+        # synthetic temperatures for the immutable Google source.
+        bad=frozen.to_dict()
+        native=bad['native_forecast']
+        native['rows'][0]['tempF']+=1
+        native['rows_sha256']=identity(native['rows'])
+        native['forecast_sha256']=identity({k:v for k,v in native.items() if k!='forecast_sha256'})
+        bad['inputs_id']=identity({k:v for k,v in bad.items() if k!='inputs_id'})
+        with pytest.raises(ValueError):
+            FrozenWeatherInputs(canonical(bad))
+        assert len(checks)==2 and checks[0]!=checks[1]
+        assert FrozenWeatherInputs(frozen.content).to_dict()==body
+        assert len(checks)==2
+    assert FrozenWeatherInputs(frozen.content).to_dict()==body
+    assert len(checks)==3 and checks[-1]==checks[0]

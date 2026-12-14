@@ -13,21 +13,23 @@ def reviewed_native_source():
     import native_thermal_live as native
     # Independent reviewed pin: never derive the expected digest from this file.
     source=Path(native.__file__).absolute()
-    assert hashlib.sha256(source.read_bytes()).hexdigest()=='28714d64f977cb9e7fd25eed7295336baa2870f2062a4ce17a86ad7a8f3c6cbc'
+    assert hashlib.sha256(source.read_bytes()).hexdigest()=='ff832fa9451b91dc19dd1bcc65f0898eb863bb462769de89df7cd3a47dcb8ebb'
     return source
 
 
-@pytest.fixture(params=['legacy_hash_boundary','reviewed_successor_bytes'])
+@pytest.fixture(params=['legacy_hash_boundary','bounded_segmented_hash_boundary','reviewed_hallway_bytes'])
 def supported_native_source(request,tmp_path,monkeypatch,reviewed_native_source):
     import hashlib
     import native_thermal_live as native
-    if request.param=='legacy_hash_boundary':
+    if request.param!='reviewed_hallway_bytes':
         # Dispatch-only stub: actual archived-runtime byte qualification is separate.
         raw=b'# legacy native source hash-boundary fixture\n'
         source=tmp_path/'legacy-native.py';source.write_bytes(raw);source.chmod(0o644)
         original=hashlib.sha256
         class LegacyDigest:
-            def hexdigest(self):return '61851a694333d3cd66c24e8e71aab016631844a34b09411c6816c74e0e5c11f8'
+            def hexdigest(self):
+                if request.param=='bounded_segmented_hash_boundary':return '28714d64f977cb9e7fd25eed7295336baa2870f2062a4ce17a86ad7a8f3c6cbc'
+                return '61851a694333d3cd66c24e8e71aab016631844a34b09411c6816c74e0e5c11f8'
         monkeypatch.setattr(hashlib,'sha256',lambda value=b'':LegacyDigest() if value==raw else original(value))
         monkeypatch.setattr(native,'__file__',str(source))
     else:source=reviewed_native_source

@@ -249,3 +249,51 @@ def test_encoding_compares_actual_bundle_with_one_full_validation(energy_case,mo
         originals.encode_original(value,frozen,store=c.c.store,expected_bundle=changed)
     damaged=deepcopy(value);damaged['energy']['assembled_at']='invalid'
     with pytest.raises(ValueError):originals.encode_original(damaged,frozen,store=c.c.store,expected_bundle=bundle)
+
+
+def test_draft_uses_preparation_and_rederives_twice_under_writer_lock(energy_case, monkeypatch):
+    """Retain the full encode and independent readback checks on opposite sides of storage."""
+    from household import forecast_originals as originals
+    from household import state_publication as writer
+    case=energy_case
+    consumer(case.c,case.session,case.capture,monkeypatch)
+    physical=read_current(case.c.store)
+    captures=[]
+    acquire=writer._acquire_publication_lock
+    original=originals.original_bundle
+    def record_lock(*a,**kw):
+        result=acquire(*a,**kw)
+        captures.append('locked')
+        return result
+    def rebuild(value,frozen,**kwargs):
+        result=original(value,frozen,**kwargs)
+        captures.append(result['bundle_id'])
+        return result
+    monkeypatch.setattr(writer,'_acquire_publication_lock',record_lock)
+    monkeypatch.setattr(originals,'original_bundle',rebuild)
+    prior=case.session.bundle
+    committed=case.session.publish(physical_state=physical,store=case.c.store,maximum_store_bytes=16*1024**2)
+    pin=committed['forecast']['bundle_id']
+    assert captures==['locked',pin,pin]
+    assert case.session.bundle==prior
+    assert committed==read_current(case.c.store)
+    assert read_original(case.c.store,committed['forecast'])==case.session.prepared
+
+
+@pytest.mark.parametrize('damage',['draft','original'])
+def test_draft_cannot_replace_independent_original_validation(energy_case,monkeypatch,damage):
+    from household.forecast_contracts import seal_bundle
+    case=energy_case
+    consumer(case.c,case.session,case.capture,monkeypatch)
+    physical=read_current(case.c.store)
+    if damage=='draft':
+        draft=case.session.bundle
+        draft.pop('bundle_id')
+        assert len(draft['products'])>1
+        draft['products'].reverse()
+        case.session._bundle=seal_bundle(draft)
+    else:
+        case.session._prepared['inputs_id']='b'*64
+    with pytest.raises(ValueError):
+        case.session.publish(physical_state=physical,store=case.c.store,maximum_store_bytes=16*1024**2)
+    assert read_current(case.c.store)==physical

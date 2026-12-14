@@ -10,7 +10,7 @@ from io import BytesIO
 import gzip,os
 from .codec import canonical,loads,identity
 from .state_fields import clock,DIGEST
-from .state_storage import read_private_file,require_private_directory
+from .state_storage import MAX_DIRECTORY_OBJECTS,read_private_file,require_private_directory
 from .state_confirmation import BUCKET,MAX_BYTES as MARKER_MAX,validate_marker,read_confirmed_state
 from .forecast_views import select_state_product
 from .shared_thermal_origin import read_shared_thermal_origin,POPULATION,HORIZONS
@@ -21,7 +21,8 @@ from household_ac_load_store import _immutable
 INDEX_SCHEMA='earthship-shared-thermal-score-index/v1'
 POLICY='first_confirmed_independent_origin_per_utc_hour/v1'
 INDEX_MAX=1048576
-MAX_CONFIRMATION_SCAN_ENTRIES=32768
+MAX_CONFIRMATION_SCAN_ENTRIES=MAX_DIRECTORY_OBJECTS
+ORIGIN_WINDOW_HOURS=36
 SUFFIX='.shared-thermal-outcome-v1.json.gz'
 
 
@@ -58,7 +59,16 @@ def _index(path,store,now):
 def _candidate(store,seen,now,guard,clock_now):
     bucket=store/BUCKET
     if not bucket.exists() and not bucket.is_symlink():return None
-    require_private_directory(bucket);candidates=[]
+    require_private_directory(bucket)
+    guard()
+    # A 36-hour interval intersects 37 UTC hour buckets, including the
+    # partial first and last hour. An indexed origin is immutable even when
+    # a horizon still awaits observations. The due queue runs independently.
+    current = now.replace(minute=0, second=0, microsecond=0)
+    if all((current - timedelta(hours=i)).isoformat() in seen for i in range(ORIGIN_WINDOW_HOURS + 1)):
+        return None
+    earliest = now - timedelta(hours=ORIGIN_WINDOW_HOURS)
+    best = None
     with os.scandir(bucket) as entries:
         for n,entry in enumerate(entries):
             guard()
@@ -71,7 +81,7 @@ def _candidate(store,seen,now,guard,clock_now):
                 # A writer can confirm another state while this inventory is being scanned.
                 if confirmed>clock_now():raise ValueError('future thermal confirmation supplied')
                 continue
-            if confirmed<now-timedelta(hours=36):continue
+            if confirmed<earliest:continue
             # Eligible confirmations follow issue by strictly less than one hour.
             # Either side of a UTC hour boundary can contain the original issue.
             confirmation_hour = confirmed.replace(minute=0, second=0, microsecond=0)
@@ -81,11 +91,13 @@ def _candidate(store,seen,now,guard,clock_now):
             _,state=read_confirmed_state(store,marker['state_id'],guard=guard);bundle=state['forecast']
             if bundle is None or bundle['component_status'].get('forecast_original')!=dict(available=True,reason=None):continue
             issue=clock(bundle['origin']);hour=issue.replace(minute=0,second=0,microsecond=0).isoformat()
-            if hour in seen or not now-timedelta(hours=36)<=issue<=now:continue
+            if hour in seen or not earliest<=issue<=now:continue
             if not issue<=clock(state['published_at'])<=confirmed<min(clock(bundle['valid_until']),issue+timedelta(hours=1)):continue
             if select_state_product(state,target='air_temperature',now=marker['confirmed_at']) is None:continue
-            candidates.append((hour,confirmed,marker['state_id']))
-    return None if not candidates else min(candidates)[2]
+            candidate = (hour, confirmed, marker['state_id'])
+            if best is None or candidate < best:
+                best = candidate
+    return None if best is None else best[2]
 
 
 def read_score_file(folder,pin):
@@ -136,7 +148,7 @@ def acquire(*,source,horizon,reader,assessed_at,guard):
     return dict(outcome=rows[0][1],recent_cycle_grid=[[k,v] for k,v in sorted(grid.items())],source_paths=list(reader.native_source_paths))
 
 
-def run(*,owner_store,shared_store,clock_now,guard,reserve,acquire_outcome,view=None):
+def run(*,owner_store,shared_store,clock_now,guard,reserve,acquire_outcome,view=None,model_timing=None):
     """Caller must hold its existing native shared lock for this whole call."""
     guard();folder=directory(Path(owner_store)/'shared-thermal-outcomes');store=Path(shared_store)
     require_private_directory(store);now=clock_now();path=folder/'index.json';index=_index(path,store,now)
@@ -174,7 +186,7 @@ def run(*,owner_store,shared_store,clock_now,guard,reserve,acquire_outcome,view=
         latest=max(rows.values(),key=lambda row:clock(row['issued_at']))
         source=read_shared_thermal_origin(store,latest['state_id'],guard=guard)
         if source['origin_id']!=latest['origin_id']:raise ValueError('thermal report origin changed')
-        report=performance(rows.values(),source=source,read_score=lambda row,h:read_score(folder,row,h),generated_at=clock_now(),guard=guard)
+        report=performance(rows.values(),source=source,read_score=lambda row,h:read_score(folder,row,h),generated_at=clock_now(),guard=guard,model_timing=model_timing)
         view=Path(view)
         if view!=folder/'performance.json':raise ValueError('owned shared thermal performance path required')
         try:old=loads(read_private_file(view,MAX_REPORT)[0])

@@ -17,6 +17,56 @@ MODELS=('model','persistence','recent_cycle')
 MAX_REPORT=32768
 
 
+MODEL_TIMING_SCHEMA='earthship-thermal-fit-times/v1'
+
+
+def _matches_timing(value, artifact, as_of):
+    """Optional display evidence never grants selection, confidence or freshness."""
+    fields = {'schema', 'artifact_sha256', 'receipt_sha256', 'training_end', 'created_at', 'verified_at'}
+    if (not isinstance(value, dict) or set(value) != fields or value['schema'] != MODEL_TIMING_SCHEMA
+            or value['artifact_sha256'] != artifact
+            or not all(isinstance(value[k], str) and DIGEST.fullmatch(value[k])
+                       for k in ('artifact_sha256', 'receipt_sha256'))):
+        return False
+    try:
+        return clock(value['training_end']) <= clock(value['created_at']) <= clock(value['verified_at']) <= as_of
+    except (ValueError, OverflowError):
+        return False
+
+
+def selected_model_timing(settings, *, assessed_at):
+    """Project clocks from the exact receipt and fit already pinned by the serving owner.
+
+    This is a read of two bounded local files. It cannot validate a fit for
+    serving. Missing or incompatible display evidence leaves scoring intact.
+    """
+    from hashlib import sha256
+    import native_thermal_artifact as artifacts
+    import native_model_serving_receipt as serving
+    try:
+        raw, receipt = artifacts._read(settings['model_receipt_path'], serving.MAX_BYTES)
+        if (sha256(raw).hexdigest() != settings['model_receipt_sha256']
+                or set(receipt) != serving.FIELDS or receipt['schema'] != serving.SCHEMA
+                or receipt['release_authorized'] is not False
+                or artifacts.digest(receipt, 'receipt_sha256') != receipt['receipt_sha256']
+                or any(receipt[k] != settings[k] for k in ('artifact_sha256','runtime_sha256','candidate_path'))):
+            return None
+        raw, candidate = artifacts._read(settings['candidate_path'], serving.MAX_BYTES)
+        if (sha256(raw).hexdigest() != receipt['candidate_file_sha256']
+                or set(candidate) != artifacts.FIELDS or candidate['schema'] not in artifacts.SCHEMAS
+                or artifacts.digest(candidate, 'artifact_sha256') != settings['artifact_sha256']
+                or candidate['artifact_sha256'] != settings['artifact_sha256']
+                or candidate['runtime_sha256'] != settings['runtime_sha256']
+                or artifacts.digest(candidate['fit']) != receipt['fit_sha256']):
+            return None
+        value = dict(schema=MODEL_TIMING_SCHEMA, artifact_sha256=settings['artifact_sha256'],
+                     receipt_sha256=settings['model_receipt_sha256'], training_end=candidate['fit']['training_end'],
+                     created_at=candidate['created_at'], verified_at=receipt['verified_at'])
+        return value if _matches_timing(value, settings['artifact_sha256'], assessed_at) else None
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        return None
+
+
 def validate_score(value):
     try:return _validate_score(value)
     except (KeyError,TypeError,AttributeError,IndexError) as error:
@@ -67,7 +117,7 @@ def _validate_score(value):
     return value
 
 
-def performance(rows,*,source,read_score,generated_at,guard):
+def performance(rows,*,source,read_score,generated_at,guard,model_timing=None):
     now=clock(generated_at.isoformat());origin=source['origin'];cohort=origin['cohort_id']
     if source['forecast_population']!=POPULATION or clock(origin['issued_at'])>now:
         raise ValueError('original shared thermal report population required')
@@ -102,6 +152,8 @@ def performance(rows,*,source,read_score,generated_at,guard):
         independent_origin_days=len({at.astimezone(ZoneInfo('America/Denver')).date() for at in accepted}),
         first_issue=min(accepted).isoformat() if accepted else None,last_issue=max(accepted).isoformat() if accepted else None,
         by_horizon=result,physical_calibration_qualified=False,causal_benefit_qualified=False,automatic_actuation=False)
+    if accepted and _matches_timing(model_timing, report['artifact_sha256'], min(accepted)):
+        report['model_timing'] = dict(model_timing)
     report['view_sha256']=identity(report)
     if len(canonical(report))>MAX_REPORT:raise ValueError('bounded thermal performance view required')
     return report
