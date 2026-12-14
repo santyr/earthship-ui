@@ -39,7 +39,7 @@ export function createTelemetryAlertReader({ itemReader, now = Date.now }) {
         const states = {}, acquisition = {}
         for (const name of TELEMETRY_ALERT_ITEMS) {
           let result = null
-          try { result = await itemReader.read(name) } catch {}
+          try { result = await itemReader.read(name, { waitForCapacity: true }) } catch {}
           if (closed) throw Error('Telemetry alert reader closed')
           const at = now(), maxBytes = name === 'BMS_SOC_Evidence_JSON' ? 2048 : 256
           if (!result || !Number.isFinite(result.acquiredAt) || result.acquiredAt > at || result.acquiredAt + LEASE_MS <= at
