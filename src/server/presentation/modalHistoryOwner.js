@@ -9,7 +9,7 @@ import { MODAL_CHART_IDS, hasModalStationHistory, modalChartDefinition, modalSta
 import { prepareModalTemperature } from './modalTemperature.js'
 import { nextHistoryDay } from './outdoorExtrema.js'
 
-export function createModalHistoryOwner({ historyReader, itemReader, coreReader, snapshots, station, sharedStateEnabled, now = Date.now } = {}) {
+export function createModalHistoryOwner({ overlay, historyReader, itemReader, coreReader, snapshots, station, sharedStateEnabled, now = Date.now } = {}) {
   const cache = new Map(), anchors = new Map()
   let active = 0, closed = false
   function read({ chart, hours, width }) {
@@ -103,7 +103,7 @@ export function createModalHistoryOwner({ historyReader, itemReader, coreReader,
         if (preparedAt >= anchor.expires) throw Error('History anchor expired')
         const currentDay = temperatureSeries ? localDayHistoryRange(new Date(preparedAt)).starttime : null
         if (dayRange && currentDay !== dayRange.starttime) daily = null
-        const temperature = temperatureSeries ? prepareModalTemperature(definition.series, { sharedStateEnabled, state: core, items, nowMs: preparedAt }) : null
+        const temperature = temperatureSeries ? prepareModalTemperature(definition.series, { sharedStateEnabled, state: core, overlay, items, nowMs: preparedAt }) : null
         const data = prepareModalHistory({ chart, hours, width, nowMs: preparedAt, result, items, pressure, outages, temperature, daily })
         const evidence = atomicSocFreshness(items.BMS_SOC_Evidence_JSON, preparedAt)
         const expires = Math.min(preparedAt + 30000, anchor.expires, evidence?.validUntil ?? Infinity,
@@ -132,6 +132,6 @@ export function createModalHistoryOwner({ historyReader, itemReader, coreReader,
     if(closed||entry?.wire!==wire||leaseMs<=0)throw Error('Chart presentation expired')
     return {wire,leaseMs}
   }
-  return { read, readWithLease, close() { closed = true; for (const entry of cache.values()) entry.controller.abort(); cache.clear(); anchors.clear() },
+  return { read, readWithLease, close() { closed = true; overlay?.clear(); for (const entry of cache.values()) entry.controller.abort(); cache.clear(); anchors.clear() },
     get statistics() { return { active, entries: cache.size, anchors: anchors.size, closed } } }
 }
