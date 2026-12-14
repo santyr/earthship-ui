@@ -22,8 +22,13 @@ LEGACY_CHECKPOINT_SCHEMA = 'earthship-household-history-checkpoint/v1'
 CHECKPOINT_SCHEMA = 'earthship-household-history-checkpoint/v2'
 MAX_CHECKPOINT_BYTES = 24 * 1024
 MAX_MEMBERSHIP_PAGE_BYTES = MAX_HISTORY_PROFILE_OBJECTS * 67 + 16
-MAX_MEMBERSHIP_STORE_BYTES = 256 * 1024**2
-MAX_MEMBERSHIP_STORE_PAGES = MAX_HISTORY_PROFILE_OBJECTS
+# HOME's three-segment catalog starts with an unsegmented ledger. Each
+# successor adds immutable prefix versions to the same membership directory.
+# One new fact can introduce one new prefix page. Keep the per-checkpoint
+# member count and individual ledger limits unchanged across rollover.
+MEMBERSHIP_SEGMENT_BUDGET = 2
+MAX_MEMBERSHIP_STORE_BYTES = MEMBERSHIP_SEGMENT_BUDGET * 256 * 1024**2
+MAX_MEMBERSHIP_STORE_PAGES = MEMBERSHIP_SEGMENT_BUDGET * MAX_HISTORY_PROFILE_OBJECTS
 MEMBERSHIP_PREFIXES = frozenset(format(i, '02x') for i in range(256))
 
 

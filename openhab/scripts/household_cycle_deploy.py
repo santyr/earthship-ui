@@ -52,10 +52,15 @@ def _path(value):
 
 
 def _bytes(path, *, private=False, maximum=MAX_BYTES, serving_source=False):
-    path = _path(path)
+    return _read_original(_path(path), private=private, maximum=maximum, serving_source=serving_source)
+
+
+def _read_original(path, *, private=False, maximum=MAX_BYTES, serving_source=False, parent_fd=None):
+    # A relative open is used only during a pinned source-directory walk.
+    name = path if parent_fd is None else path.name
     try:
-        named = path.lstat() if serving_source else None
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        named = os.stat(name, dir_fd=parent_fd, follow_symlinks=False) if serving_source else None
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent_fd)
     except OSError:
         raise ValueError('owned deployment original unavailable') from None
     try:
@@ -392,11 +397,40 @@ def _verify_staged_source_tree(stage,sources,*,serving):
         raise ValueError('complete staged common capture policy and launcher closure required')
     if NATIVE_WORKER in sources and JAVA_SOURCE not in sources:
         raise ValueError('native geometry worker source closure is incomplete')
-    actual={str(path.relative_to(root)) for path in root.rglob('*') if not path.is_dir()}
-    if actual!=set(sources):raise ValueError('closed staged source set differs')
-    for name, digest in sources.items():
-        if sha256(_bytes(root / name, serving_source=serving)).hexdigest() != digest:
-            raise ValueError('staged source changed')
+    # Every historical stage needs a fresh full read. Resolve the directory
+    # chain once per folder, then open each immediate child relative to its
+    # pinned parent. Never carry bytes or directory handles across checks.
+    pending=set(sources)
+    def visit(directory, prefix, parent=None):
+        name=directory if parent is None else directory.name
+        fd=os.open(name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=parent)
+        try:
+            before=os.fstat(fd)
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    child=directory/entry.name
+                    key=prefix+entry.name
+                    if entry.is_dir(follow_symlinks=False):
+                        visit(child,key+'/',fd)
+                        continue
+                    if (key not in pending or not entry.is_file(follow_symlinks=False)
+                            or not re.fullmatch(r'[A-Za-z0-9_.-]+',entry.name)):
+                        raise ValueError('closed staged source set differs')
+                    raw=_read_original(child,serving_source=serving,parent_fd=fd)
+                    if sha256(raw).hexdigest()!=sources[key]:
+                        raise ValueError('staged source changed')
+                    pending.remove(key)
+            after=_path(directory).lstat()
+            if (not os.path.samestat(before,after) or before.st_ctime_ns!=after.st_ctime_ns):
+                raise ValueError('staged source directory changed')
+        finally:
+            os.close(fd)
+    try:
+        visit(root,'')
+    except OSError:
+        raise ValueError('staged source directory unavailable') from None
+    if pending:
+        raise ValueError('closed staged source set differs')
 
 
 def verify_staged_writer_source(stage,*,code_revision,source_manifest):
