@@ -418,6 +418,20 @@ def _verify(output,*,guard,baseline_deployment_sha256=None,retained_serving=Fals
 
 OBSERVATION_SCHEDULE_SCHEMA='earthship-native-observation-schedule/v1'
 CATALOG_OBSERVATION_SCHEDULE_SCHEMA='earthship-native-observation-schedule/v2'
+SLOT_OBSERVATION_SCHEDULE_SCHEMA='earthship-native-observation-schedule/v3'
+OBSERVATION_CALENDAR='*-*-* *:*:00,30 UTC'
+# At +108 s the preceding issue's 85 s deadline has passed by 8 s.
+# The existing capture and delivery guards both close at +138 s.
+OBSERVATION_SLOT='*-*-* *:01/5:48 UTC'
+
+
+def observation_calendar(raw):
+    lines=[line[11:] for line in raw.decode().splitlines() if line.startswith('OnCalendar=')]
+    if len(lines)!=1 or lines[0] not in (OBSERVATION_CALENDAR,OBSERVATION_SLOT):
+        raise ValueError('unrecognized observation capture calendar')
+    return lines[0]
+
+
 OBSERVATION_FILES={
     'observation_capture_service':'household-observation-capture.service',
     'observation_capture_timer':'household-observation-capture.timer',
@@ -427,12 +441,15 @@ OBSERVATION_FILES={
 
 
 def _observation_schedule_files(family,*,baseline_advice,openhab_projection,history_store,
-                                history_catalog=None,history_max_segments=None):
+                                history_catalog=None,history_max_segments=None, single_slot=False):
     """Render separate wakeups of the existing owner; never a second publisher."""
     import household_cycle_deploy as deploy
     from household_native_common_capture import read_config
     if type(baseline_advice) is not bool or type(openhab_projection) is not bool:
         raise ValueError('explicit observation presentation flags required')
+    if type(single_slot) is not bool or (single_slot and history_catalog is None):
+        raise ValueError('single observation slot requires a history catalog')
+    calendar=OBSERVATION_SLOT if single_slot else OBSERVATION_CALENDAR
     reference=family.get('common_capture')
     if reference is None or family.get('shared_state_store') is None:
         raise ValueError('existing common capture and shared publication owner required')
@@ -501,7 +518,7 @@ def _observation_schedule_files(family,*,baseline_advice,openhab_projection,hist
     return {
         'household-observation-capture.service':service('Capture original household observations through the existing owner',capture),
         'household-observation-capture.timer':('[Unit]\nDescription=Capture household observations between forecast issues\n\n[Timer]\n'
-            'OnCalendar=*-*-* *:*:00,30 UTC\nAccuracySec=1s\nRandomizedDelaySec=0\nPersistent=false\n'
+            'OnCalendar='+calendar+'\nAccuracySec=1s\nRandomizedDelaySec=0\nPersistent=false\n'
             'Unit=household-observation-capture.service\n\n[Install]\nWantedBy=timers.target\n').encode(),
         'household-observation-delivery.service':service('Deliver retained observations through the existing owner',delivery),
         'household-observation-delivery.path':('[Unit]\nDescription=Deliver ready original household observations\n\n[Path]\n'
@@ -511,7 +528,7 @@ def _observation_schedule_files(family,*,baseline_advice,openhab_projection,hist
 
 
 def prepare_observation_schedule(family,output,*,guard,baseline_advice=False,openhab_projection=False,
-                                 history_store=None,history_catalog=None,history_max_segments=None):
+                                 history_store=None,history_catalog=None,history_max_segments=None,single_slot=False):
     """Stage optional scheduling separately from approved native-family selection."""
     import household_cycle_deploy as deploy
     family=deploy._directory(family);output=deploy._path(output);guard()
@@ -523,6 +540,11 @@ def prepare_observation_schedule(family,output,*,guard,baseline_advice=False,ope
         options.update(history_catalog=None if history_catalog is None else str(deploy._path(history_catalog)),
                        history_max_segments=history_max_segments)
         schema=CATALOG_OBSERVATION_SCHEDULE_SCHEMA
+    if type(single_slot) is not bool:
+        raise ValueError('explicit observation slot selection required')
+    if single_slot:
+        schema=SLOT_OBSERVATION_SCHEDULE_SCHEMA
+        options['single_slot']=True
     files=_observation_schedule_files(selected,**options)
     metadata=dict(schema=schema,family_path=str(family),
         family_sha256=sha256(original).hexdigest(),options=options,
@@ -548,12 +570,16 @@ def verify_observation_schedule(output,*,guard):
     options=metadata.get('options')
     option_fields={'baseline_advice','openhab_projection','history_store'}
     schema=metadata.get('schema')
-    if schema==CATALOG_OBSERVATION_SCHEDULE_SCHEMA:
+    catalog_schemas=(CATALOG_OBSERVATION_SCHEDULE_SCHEMA,SLOT_OBSERVATION_SCHEDULE_SCHEMA)
+    if schema==SLOT_OBSERVATION_SCHEDULE_SCHEMA:
+        option_fields.add('single_slot')
+    if schema in catalog_schemas:
         option_fields.update(('history_catalog','history_max_segments'))
-    if (set(metadata)!=fields or schema not in (OBSERVATION_SCHEDULE_SCHEMA,CATALOG_OBSERVATION_SCHEDULE_SCHEMA) or
+    if (set(metadata)!=fields or schema not in (OBSERVATION_SCHEDULE_SCHEMA,*catalog_schemas) or
             any(metadata[k] is not False for k in ('install_authorized','live_units_changed','automatic_actuation')) or
             not isinstance(options,dict) or set(options)!=option_fields or
-            (schema==CATALOG_OBSERVATION_SCHEDULE_SCHEMA and options['history_catalog'] is None)):
+            (schema in catalog_schemas and options['history_catalog'] is None) or
+            (schema==SLOT_OBSERVATION_SCHEDULE_SCHEMA and options['single_slot'] is not True)):
         raise ValueError('closed unselected observation schedule required')
     family=deploy._directory(metadata['family_path']);original=deploy._bytes(family/'family.json',private=True)
     if sha256(original).hexdigest()!=metadata['family_sha256']:raise ValueError('original observation family differs')

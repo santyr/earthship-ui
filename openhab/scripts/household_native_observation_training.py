@@ -88,6 +88,9 @@ def capture_installed_schedule(previous,output,*,guard):
                 value=args[args.index(flag)+1]
                 options[name]=int(value) if name=='history_max_segments' else value
         options.setdefault('history_store',None)
+        timer=originals['household-observation-capture.timer'][1]
+        if family.observation_calendar(timer)==family.OBSERVATION_SLOT:
+            options['single_slot']=True
         expected=family._observation_schedule_files(native,**options)
         if expected!={name:raw for name,(_,raw) in originals.items()}:
             raise ValueError('installed observation definitions differ from selected family')

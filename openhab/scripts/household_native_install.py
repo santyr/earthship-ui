@@ -226,7 +226,7 @@ def _verify_observation_definition(state,name,root,raw):
         if any(state.get(k)!=v for k,v in expected.items()) or not _observation_entry_matches(state,raw):
             raise ValueError('effective observation service command or limits differ')
     elif name.endswith('.timer'):
-        if (state.get('TimersCalendar')!=['*-*-* *:*:00,30 UTC'] or state.get('AccuracyUSec')!='1s' or
+        if (state.get('TimersCalendar')!=[family_api.observation_calendar(raw)] or state.get('AccuracyUSec')!='1s' or
                 state.get('RandomizedDelayUSec')!='0' or state.get('Persistent')!='no' or
                 state.get('Unit')!='household-observation-capture.service'):
             raise ValueError('effective observation capture calendar differs')
