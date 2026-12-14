@@ -127,14 +127,6 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   const controlReader = createControlsReader({ reader: controlItems })
   const controlInteractions = createControlInteractionRuntime({ reader: controlReader, resultReader: controlItems, upstream, authorization, releaseMode, fetchImpl, telemetrySnapshot: () => JSON.parse(snapshots.read('telemetry-alerts') || 'null') })
   const controls = createEnergyForecastProducer({ reader: controlReader, snapshots, scope: 'controls', pollMs: 5000, projectPresentation: (input, options) => prepareControls(input, { ...options, releaseMode }) })
-  const sharedPanels = sharedStateEnabled ? createEnergyForecastProducer({
-    reader: { async read() {
-      const [state, performance] = await Promise.all([coreReader.read(), readSharedEnergyPerformance()])
-      return { state, performance }
-    } },
-    snapshots, scope: 'shared-forecast-panels',
-    projectPresentation: (input, options) => prepareSharedForecastPanels(input.state, { ...options, performance: input.performance }),
-  }) : null
   const embeddings = sharedStateEnabled ? createEnergyForecastProducer({ reader: coreReader, snapshots, scope: 'shared-embeddings', projectPresentation: prepareSharedEmbeddings }) : null
   const lastWeather = createLastWeatherForecast({ path: lastWeatherPath })
   const overlay = sharedStateEnabled ? createIndoorOverlay(lastWeather) : null
@@ -157,12 +149,15 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   const forecastReader = createForecastInputsReader({
     coreReader, supplementReader: createWeatherSupplementReader(),
     readThermalPerformance: sharedStateEnabled ? () => readSharedThermalPerformance(sharedThermalPerformancePath) : undefined,
+    readEnergyPerformance: sharedStateEnabled ? () => readSharedEnergyPerformance() : undefined,
     readMultidayCutoff: sharedStateEnabled ? createMultidayCutoffReader() : undefined,
   })
   const forecast = createForecastProducer({
     reader: forecastReader, snapshots, lastWeather, additionalScopes: [...FORECAST_DETAIL_SCOPES, ...weatherScopes],
     projectPresentation: (input, options) => prepareForecastWithDetails(input, { ...options, sharedStateEnabled }),
     companionViews: sharedStateEnabled ? {
+      'shared-forecast-panels': ({ core, energyPerformance }, options) =>
+        prepareSharedForecastPanels(core, { ...options, performance: energyPerformance }),
       'energy-forecast': ({ core }, options) => prepareEnergyForecast(core, { ...options, sharedStateEnabled }),
       'storage-forecast': ({ core, cutoff }, options) => prepareStorageForecast(core, { ...options, sharedStateEnabled, cutoff }),
       'thermal-model': ({ core, thermalPerformance }, options) => {
@@ -175,7 +170,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   const comparison = sharedStateEnabled ? null : createForecastComparisonProducer({ reader, snapshots })
   const terrain = terrainReader ? createTerrainProducer({ reader: terrainReader, snapshots }) : null
   let attached = false, closed = false, server = null
-  function start() { if (!closed) { void station.start(); void homeLive.start(); void bitcoin.start(); void forecast?.start(); void comparison?.start(); void extrema.start(); connection.start(); void goat.start(); clock.start(); void astronomy.start(); void terrain?.start(); void energy?.start(); void storage?.start(); void thermal?.start(); void shadeObservations.start(); void inspection.start(); void monitoring?.start(); void embeddings?.start(); void sharedPanels?.start(); void sensitivity?.start(); void profiled?.start(); void analytics.start(); void telemetryAlerts.start(); void controls.start() } }
+  function start() { if (!closed) { void station.start(); void homeLive.start(); void bitcoin.start(); void forecast?.start(); void comparison?.start(); void extrema.start(); connection.start(); void goat.start(); clock.start(); void astronomy.start(); void terrain?.start(); void energy?.start(); void storage?.start(); void thermal?.start(); void shadeObservations.start(); void inspection.start(); void monitoring?.start(); void embeddings?.start(); void sensitivity?.start(); void profiled?.start(); void analytics.start(); void telemetryAlerts.start(); void controls.start() } }
   function close() {
     if (closed) return
     closed = true
@@ -183,7 +178,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
     homeLive.close(); modalHttp.close(); modalHistory.close(); bitcoin.close(); inlineHttp.close(); inlineHistory.close()
     solarHistoryHttp.close(); solarHistory.close(); solarTelemetry.close(); stationWire = solarSky = null; inlineHistoryReader.close()
     recovery?.close()
-    controlInteractions.close(); controls.close(); controlReader.close(); controlItems.close(); telemetryAlerts.close(); alertReader.close(); analytics.close(); profiled?.close(); calibratedReader?.close(); sensitivity?.close(); embeddings?.close(); sharedPanels?.close(); monitoring?.close(); inspection.close(); shadeObservations.close(); thermal?.close(); storage?.close(); legacyEnergyReader?.close(); energy?.close(); terrain?.close(); connection.close(); goat.close(); goatEvents.close(); clock.close(); astronomy.close(); extrema.close(); historyReader.close(); station.close(); forecast?.close(); comparison?.close(); reader.close(); forecastReader.close(); http.close(); snapshots.close()
+    controlInteractions.close(); controls.close(); controlReader.close(); controlItems.close(); telemetryAlerts.close(); alertReader.close(); analytics.close(); profiled?.close(); calibratedReader?.close(); sensitivity?.close(); embeddings?.close(); monitoring?.close(); inspection.close(); shadeObservations.close(); thermal?.close(); storage?.close(); legacyEnergyReader?.close(); energy?.close(); terrain?.close(); connection.close(); goat.close(); goatEvents.close(); clock.close(); astronomy.close(); extrema.close(); historyReader.close(); station.close(); forecast?.close(); comparison?.close(); reader.close(); forecastReader.close(); http.close(); snapshots.close()
   }
   function attach(host) {
     if (closed || attached) throw Error('Presentation owner already attached or closed')

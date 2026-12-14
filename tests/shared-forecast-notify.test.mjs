@@ -124,3 +124,49 @@ test('unavailable watch leaves bounded ordinary reads intact', async () => {
   stop()
   reader.close()
 })
+
+test('the panels share the paired forecast read, notification and withdrawal', async t => {
+  const at = 10000, ttl = new Date(at + 15000).toISOString()
+  let reads = 0, reports = 0, missing = false
+  const reader = createForecastInputsReader({
+    coreReader: { read() { if (missing) throw Error('invalid'); return ++reads }, close() {} },
+    supplementReader: { read() { return {} }, close() {} },
+    readEnergyPerformance() { return ++reports },
+  })
+  const batches = []
+  const producer = createForecastProducer({
+    reader, now: () => at,
+    snapshots: { begin() { return 1 }, refreshOnExpiry() { return () => {} },
+      publishBatch(changes) { batches.push(Object.fromEntries(changes.map(c => [c.name, c.value?.data ?? null]))) } },
+    projectPresentation({ core }) { return { validUntil: ttl, data: core, hourlyData: core } },
+    companionViews: { 'shared-forecast-panels': ({ core, energyPerformance }) =>
+      ({ validUntil: ttl, provenance: { stateId: core }, data: { core, energyPerformance } }) },
+  })
+  t.after(() => { producer.close(); reader.close() })
+  await producer.start()
+  missing = true
+  await producer.refresh()
+  missing = false
+  await producer.refresh()
+  assert.deepEqual(batches, [
+    { 'forecast-daily': 1, 'forecast-hourly': 1, 'shared-forecast-panels': { core: 1, energyPerformance: 1 } },
+    { 'forecast-daily': null, 'forecast-hourly': null, 'shared-forecast-panels': null },
+    { 'forecast-daily': 2, 'forecast-hourly': 2, 'shared-forecast-panels': { core: 2, energyPerformance: 3 } },
+  ])
+  assert.equal(reads, 2)
+})
+
+test('optional performance reports cannot suppress or substitute one another', async () => {
+  for (const fail of ['thermal','energy']) {
+    const report = name => () => { if (fail === name) throw Error('unavailable'); return name }
+    const reader = createForecastInputsReader({
+      coreReader: { read: () => 3, close() {} },
+      supplementReader: { read: () => ({}), close() {} },
+      readThermalPerformance: report('thermal'), readEnergyPerformance: report('energy'),
+    })
+    assert.deepEqual(await reader.read(), { core: 3, supplements: {},
+      thermalPerformance: fail === 'thermal' ? null : 'thermal',
+      energyPerformance: fail === 'energy' ? null : 'energy' })
+    reader.close()
+  }
+})
