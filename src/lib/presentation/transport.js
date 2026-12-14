@@ -94,19 +94,23 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
     const compact = Boolean(compactMode)
     const requestBatch = replayBatchSupported && Number(compactMode) >= 3 && selected.length > 1 && selected.includes('controls')
     channel = current
+    function fallback() {
+      // Negotiating an older protocol provides no evidence of liveness.
+      // Keep the original deadline, or withdraw before retrying on expiry.
+      const expired = livenessDeadline > 0 && monotonic() >= livenessDeadline
+      stop(!expired)
+      if (expired) withdraw('unavailable')
+      start()
+    }
     function failed() {
       if (channel !== current) return
       if (Number(compactMode) >= 4 && awaitingReplay.size === selected.length) {
         compactVersion = Number(compactMode) - 1
-        stop()
-        start()
-        return
+        return fallback()
       }
       if (requestBatch && awaitingReplay.size === selected.length) {
         replayBatchSupported = false
-        stop()
-        start()
-        return
+        return fallback()
       }
       // A tab with newer assets can reconnect after a server rollback.
       if (compact && awaitingReplay.size === selected.length) compactVersion = Number(compactMode) - 1
@@ -225,7 +229,7 @@ export function createPresentationTransport({ EventSourceClass = globalThis.Even
         if (!Array.isArray(initial) || initial.length !== selected.length || !initial.every(validSnapshot)
           || new Set(initial.map(snapshot => snapshot.scope)).size !== selected.length) throw Error('Invalid presentation batch')
         for (const snapshot of initial) acceptSnapshot(snapshot)
-        if (channel === current) alive()
+        if (channel === current && !awaitingReplay.size) alive()
       } catch { failed() }
     })
     current.source.addEventListener('error', failed)

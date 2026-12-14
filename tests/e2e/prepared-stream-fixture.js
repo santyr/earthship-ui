@@ -20,7 +20,7 @@ export async function installPreparedStream(page, initial) {
         this.scopes = (parsed.searchParams.get('scopes') ?? single ?? '').split(',').filter(Boolean);
         active.add(this);
         queueMicrotask(() => {
-          if (!active.has(this)) return;
+          if (!active.has(this) || window.fixtureHoldReplay) return;
           const first = this.scopes.map(snapshot);
           if (parsed.searchParams.get('batch') === '1') send(this, 'presentation-batch', first);
           else for (const row of first) send(this, 'presentation', row);
@@ -29,6 +29,13 @@ export async function installPreparedStream(page, initial) {
       close() { active.delete(this); }
     };
 
+    window.fixtureResumeReplay = () => {
+      window.fixtureHoldReplay = false;
+      for (const source of active) {
+        for (const scope of source.scopes) send(source, "presentation", snapshot(scope));
+      }
+      return active.size;
+    };
     window.fixturePresentationScopes = () => [...active].flatMap(source => source.scopes);
     window.replayFixturePresentation = (scope, data, revision) => {
       for (const source of active) {
