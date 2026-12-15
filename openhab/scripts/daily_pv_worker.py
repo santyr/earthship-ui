@@ -13,6 +13,13 @@ from weather_learning.pv_calibration_policy import POLICY,POLICY_SHA256
 from weather_learning.contracts import instant
 
 
+# Hourly originals use about 2.7 MB each on HOME. Leave room for over
+# a year at that rate, including prior data, geometry and both new files.
+# This is an on-disk admission budget. No space is allocated in advance.
+DAILY_ARCHIVE_BYTES = 32 * 1024**3
+DAILY_ARCHIVE_ENTRIES = 32768
+
+
 def component_capacity(state,receipt_bytes,*,guard):
     """Bound the existing daily namespace; reserve both originals before cache.
 
@@ -26,7 +33,7 @@ def component_capacity(state,receipt_bytes,*,guard):
         with os.scandir(directory) as entries:
             for entry in entries:
                 count+=1
-                if count+2>10000:raise ValueError('original daily capacity exhausted')
+                if count+2>DAILY_ARCHIVE_ENTRIES:raise ValueError('original daily capacity exhausted')
                 if count%100==0:guard()
                 info=entry.stat(follow_symlinks=False)
                 if info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)&0o077:
@@ -36,9 +43,14 @@ def component_capacity(state,receipt_bytes,*,guard):
                     pending.append(Path(entry.path))
                 elif stat.S_ISREG(info.st_mode) and info.st_nlink==1:used+=info.st_size
                 else:raise ValueError('regular original daily capacity files required')
-                if used+remaining>2*1024**3:raise ValueError('original daily capacity exhausted')
+                if used+remaining>DAILY_ARCHIVE_BYTES:raise ValueError('original daily capacity exhausted')
     if shutil.disk_usage(state).free<remaining+32*1024**2:raise ValueError('original daily capacity headroom exhausted')
     guard()
+    # Conservative headroom after allowing for this publication. These
+    # counters belong in worker diagnostics, outside the signed forecast.
+    return dict(remaining_bytes=DAILY_ARCHIVE_BYTES-used-remaining,
+                remaining_entries=DAILY_ARCHIVE_ENTRIES-count-2,
+                byte_limit=DAILY_ARCHIVE_BYTES, entry_limit=DAILY_ARCHIVE_ENTRIES)
 
 
 def day_geometry(root,day,*,site,native_runtime,libraries,guard,clock,capture=None):
@@ -198,10 +210,10 @@ def run(*,archive_path,state_path,output_path,libraries_path,calibration_path=No
             if calendar_source is not None:receipt['native_calendar_source']=calendar_source
             receipt['receipt_sha256']=identity(receipt)
             if len(canonical(receipt))>8*1024**2:raise ValueError('bounded original component daily receipt required')
-            component_capacity(state,len(canonical(receipt)),guard=guard)
+            capacity=component_capacity(state,len(canonical(receipt)),guard=guard)
             save(state/(receipt['receipt_sha256']+'.receipt.json'),receipt)
             component.verify();guard()
-            result=dict(status='component_pv_prepared',receipt_sha256=receipt['receipt_sha256'],available_days=sum(d['status']=='available' for d in days),days=len(days),
+            result=dict(status='component_pv_prepared',archive_capacity=capacity,receipt_sha256=receipt['receipt_sha256'],available_days=sum(d['status']=='available' for d in days),days=len(days),
                 calibration_sha256=component.body['calibration_sha256'],production_states_written=False,automatic_actuation=False)
             if not component_publish:return dict(result,view=view)
             output=Path(output_path)
