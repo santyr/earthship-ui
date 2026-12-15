@@ -17,11 +17,23 @@ FIELDS={'schema','state_id','state_bytes_sha256','bundle_id','input_snapshot_id'
         'producer_revision','inputs','runtime_manifest','issued','automatic_actuation','evidence_id'}
 
 
+# The paired source forms differ by one constant in advisories.py.
+# These pins are replay identifiers. Neither a file path nor an environment
+# variable can select a policy. All other manifest entries must match exactly.
+INCLUSIVE_ADVISORIES_SHA256 = '2d7cb9c73c94e00de0aa97c18bafb90055e1ca185981d668b0bf03c1d4fd02fa'
+WITHDRAWN_ADVISORIES_SHA256 = '9607d524099f11f5d248c4bd601f0c8ff3dfbcacd17649f1776a6e98eede8cfb'
+_DEADLINE_PAIR = (INCLUSIVE_ADVISORIES_SHA256, WITHDRAWN_ADVISORIES_SHA256)
+
+
 # The installed event-only release evaluated advice with identical policy,
 # forecast and recommendation modules. These two files gained support for
 # outcome metadata and for recognizing that exact predecessor during replay.
 # The last issue-hysteresis runtime selected the first storage product.
 # Reproduce that behavior only when the entire original file set matches.
+SCOPED_STORAGE_RUNTIME = {
+    'advisories.py': '6ca3933cd68ed20c9eceba414c16c7942669fed06e438194182ae200e8f0c813',
+    'state_advice_originals.py': 'be4789ae75568c5d7e3ea13a18317af6105d485f3f9dac8d5d5824de61081b9a',
+}
 FIRST_STORAGE_RUNTIME = {
     'advisories.py': '86451d72fe42527248651f012686d774bf1d6d0dfa8fea7b6c7503a2b8985b1d',
     'state_advice_originals.py': '3000422ad8da14573e4d2a6d863ac8b87936f5f450983fdfaf2aa290cd983e95',
@@ -47,7 +59,11 @@ def _same_advice_runtime(original, state):
     from .state_outcome_checkpoint import STATUS
 
     current = runtime_manifest()
-    if original in (current, {**current, **PREVIOUS_ADVICE_RUNTIME}, {**current, **FIRST_STORAGE_RUNTIME}):
+    if current['advisories.py'] in _DEADLINE_PAIR:
+        for peer in _DEADLINE_PAIR:
+            if original == {**current, 'advisories.py': peer}:
+                return True
+    if original in (current, {**current, **SCOPED_STORAGE_RUNTIME}, {**current, **PREVIOUS_ADVICE_RUNTIME}, {**current, **FIRST_STORAGE_RUNTIME}):
         return True
     return (STATUS not in state['component_status']
             and original == {**current, **EVENT_ONLY_ADVICE_RUNTIME})
@@ -99,7 +115,9 @@ def replay_advice_original(value,*,state):
     # original inputs have been checked. New publications use current rules.
     legacy = value['runtime_manifest']['advisories.py'] == PREVIOUS_ADVICE_RUNTIME['advisories.py']
     previous_selection = value['runtime_manifest']['advisories.py'] == FIRST_STORAGE_RUNTIME['advisories.py']
-    report=coordinate_advice(_replay_v1=legacy,_replay_v2=previous_selection,snapshot=state['snapshot'],forecast_bundle=b,policy=policy,
+    previous_scenarios = value['runtime_manifest']['advisories.py'] == SCOPED_STORAGE_RUNTIME['advisories.py']
+    inclusive_age = value['runtime_manifest']['advisories.py'] == INCLUSIVE_ADVISORIES_SHA256
+    report=coordinate_advice(_inclusive_age=inclusive_age,_replay_v1=legacy,_replay_v2=previous_selection,_replay_v3=previous_scenarios,snapshot=state['snapshot'],forecast_bundle=b,policy=policy,
         candidate_scenarios=inputs['candidate_scenarios'],capability_registry=inputs['capability_registry'],
         previous_report=inputs['previous_report'],now=a['evaluated_at'],baseline_thermal_enabled=inputs['baseline_thermal_enabled'],forecast_snapshot=inputs.get('forecast_snapshot'))
     if canonical(report)!=canonical(a):raise ValueError('original advisory replay differs')

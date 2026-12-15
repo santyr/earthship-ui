@@ -368,3 +368,120 @@ def test_previous_runtime_requires_both_exact_module_hashes(tmp_path):
         else:
             with pytest.raises(ValueError, match='context/runtime differs'):
                 replay_advice_original(candidate, state=state)
+
+def test_scoped_storage_advice_replays_only_with_exact_previous_file_set(tmp_path):
+    from household.state_advice_originals import SCOPED_STORAGE_RUNTIME, replay_advice_original
+    state,context,_,_=made(tmp_path)
+    supplied=prepare_advice_original(state,policy_context=context,previous_state=None)
+    assert not any(supplied['runtime_manifest'][k]==v for k,v in SCOPED_STORAGE_RUNTIME.items())
+    for keys in (['advisories.py'], ['state_advice_originals.py'], list(SCOPED_STORAGE_RUNTIME)):
+        receipt=deepcopy(supplied)
+        receipt['runtime_manifest'].update({k:SCOPED_STORAGE_RUNTIME[k] for k in keys})
+        receipt['evidence_id']=identity({k:v for k,v in receipt.items() if k!='evidence_id'})
+        if len(keys)==1:
+            with pytest.raises(ValueError,match='context/runtime differs'):
+                replay_advice_original(receipt,state=state)
+        else:
+            assert replay_advice_original(receipt,state=state)==state['advisories']
+            receipt['runtime_manifest']['state_policy.py']='f'*64
+            receipt['evidence_id']=identity({k:v for k,v in receipt.items() if k!='evidence_id'})
+            with pytest.raises(ValueError,match='context/runtime differs'):
+                replay_advice_original(receipt,state=state)
+
+
+def test_unqualified_scenario_and_legacy_conflict_differ_only_on_explicit_replay():
+    from test_household_advice_arbitration import Arbitration
+    args=Arbitration().args()
+    first=args['candidate_scenarios'][0]
+    other={**first,'suggestions':[dict(domains=['thermal'],text='Contradictory option')]}
+    args['candidate_scenarios']=[first,other]
+    current=coordinate_advice(**args)
+    assert current['scenario_id'] is None and not current['suggestions']
+    assert 'conflicting_scenario_definitions' in current['reasons']
+    prior=coordinate_advice(**args,_replay_v3=True)
+    assert prior['suggestions']==first['suggestions']
+    assert not prior['automatic_actuation'] and not current['automatic_actuation']
+    args['candidate_scenarios']=[{k:v for k,v in first.items() if k!='actions'}]
+    assert not coordinate_advice(**args)['suggestions']
+    assert coordinate_advice(**args,_replay_v3=True)['suggestions']==first['suggestions']
+    args['candidate_scenarios']=[first]
+    args['capability_registry']=None
+    assert not coordinate_advice(**args)['suggestions']
+
+
+def test_native_age_endpoint_and_earlier_field_deadline_preserved_for_replay():
+    from test_household_advice_arbitration import Arbitration
+    args=Arbitration().args()
+    field=dict(value=12,status='available',observed_at='2026-10-31T11:59:30Z',
+               available_at=args['now'],valid_until='2026-10-31T12:14:00Z',max_age_seconds=90)
+    args['snapshot']['fields']['energy/battery_bank/reported_soc/bms_aggregate']=field
+    assert coordinate_advice(**args, _replay_v3=True)['valid_until']=='2026-10-31T12:01:00+00:00'
+    assert coordinate_advice(**args, _inclusive_age=True)['valid_until']=='2026-10-31T12:01:00.000001+00:00'
+    assert coordinate_advice(**args, _inclusive_age=False)['valid_until']=='2026-10-31T12:01:00+00:00'
+    field['valid_until']='2026-10-31T12:00:03Z'
+    assert coordinate_advice(**args)['valid_until']=='2026-10-31T12:00:03+00:00'
+
+
+def critical_receipt(tmp_path):
+    """Make a genuine sealed v3 *fixture*. No persistence or transport."""
+    from household.state_fields import normalize_observation, build_household_snapshot
+    from test_household_state_contracts import receipt, spec
+    _, context, _, _ = made(tmp_path)
+    args = arguments()
+    original = args['snapshot']
+    key = 'energy/battery_bank/reported_soc/bms_aggregate'
+    field = normalize_observation(
+        {**receipt(12), 'source_id': 'bank'},
+        field_spec={**spec('bank'), 'key': key, 'unit': 'percent', 'max_age_seconds': 90},
+        available_at='2026-10-31T12:00:00+00:00')
+    current = build_household_snapshot(
+        observations=[field], estimates=[], entity_registry=original['entity_registry'],
+        operating_context=original['operating_context'], temporal_policy=original['temporal_policy'],
+        code_revision=original['code_revision'], config_revision=original['config_revision'],
+        as_of=NOW, known_at=NOW).to_dict()
+    args.update(snapshot=current, forecast_snapshot=original, policy=context['policy'],
+                candidate_scenarios=[], capability_registry={}, previous_report=None)
+    advice = coordinate_advice(**args)
+    state = assemble_household_state(snapshot=current, forecast=args['forecast_bundle'],
+        advisories=advice, history={}, applicability={}, previous_state=None, now=NOW)
+    value = prepare_advice_original(state, policy_context=context, previous_state=None,
+                                    forecast_snapshot=original)
+    return state, value
+
+
+def test_critical_original_pins_deadline_semantics_and_every_remaining_file(tmp_path):
+    from household.advisories import INCLUSIVE_AGE_DEADLINE
+    from household.state_advice_originals import (
+        INCLUSIVE_ADVISORIES_SHA256, WITHDRAWN_ADVISORIES_SHA256, replay_advice_original)
+    state, receipt = critical_receipt(tmp_path)
+    assert state['advisories']['outlook']['status'] == 'actual_critical'
+    assert state['advisories']['automatic_actuation'] is False
+    current, peer = (INCLUSIVE_ADVISORIES_SHA256, WITHDRAWN_ADVISORIES_SHA256)
+    if not INCLUSIVE_AGE_DEADLINE:
+        current, peer = peer, current
+    assert current != peer and receipt['runtime_manifest']['advisories.py'] == current
+    assert replay_advice_original(receipt, state=state) == state['advisories']
+    bound = '2026-10-31T12:01:30' + ('.000001' if INCLUSIVE_AGE_DEADLINE else '') + '+00:00'
+    assert state['advisories']['valid_until'] == bound
+    for changed in [None, *receipt['runtime_manifest']]:
+        forged = deepcopy(receipt)
+        files = forged['runtime_manifest']
+        files['advisories.py'] = peer
+        if changed is not None:
+            files[changed] = 'f' * 64
+        forged['evidence_id'] = identity({k:v for k,v in forged.items() if k != 'evidence_id'})
+        reason = 'context/runtime differs' if changed is not None else 'replay differs'
+        with pytest.raises(ValueError, match=reason):
+            replay_advice_original(forged, state=state)
+
+
+def test_unaffected_report_can_reopen_on_only_the_matching_peer(tmp_path):
+    from household.state_advice_originals import (
+        INCLUSIVE_ADVISORIES_SHA256, WITHDRAWN_ADVISORIES_SHA256, replay_advice_original)
+    state, context, _, _ = made(tmp_path)
+    value = prepare_advice_original(state, policy_context=context, previous_state=None)
+    for peer in [INCLUSIVE_ADVISORIES_SHA256, WITHDRAWN_ADVISORIES_SHA256]:
+        candidate = deepcopy(value)
+        candidate['runtime_manifest']['advisories.py'] = peer
+        candidate['evidence_id'] = identity({k:v for k,v in candidate.items() if k != 'evidence_id'})
+        assert replay_advice_original(candidate, state=state) == state['advisories']

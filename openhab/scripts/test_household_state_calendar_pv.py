@@ -10,6 +10,13 @@ from test_household_state_openhab_views import forecast_state
 def state_at(origin,hours,*,value=1):
     state=forecast_state();b=state['forecast'];p=deepcopy(next(p for p in b['products'] if p['target']=='potential_pv'))
     at=datetime.fromisoformat(origin);computed=(at+timedelta(seconds=1)).isoformat();available=(at+timedelta(seconds=2)).isoformat();until=(at+timedelta(minutes=15)).isoformat()
+    from household.state_fields import build_household_snapshot
+    original = state['snapshot']
+    state['snapshot'] = build_household_snapshot(observations=[], estimates=[],
+        entity_registry=original['entity_registry'], operating_context=original['operating_context'],
+        temporal_policy=original['temporal_policy'], code_revision=original['code_revision'],
+        config_revision=original['config_revision'], as_of=origin, known_at=origin).to_dict()
+    b['input_snapshot_id'] = p['input_snapshot_id'] = state['snapshot']['snapshot_id']
     intervals=[dict(start=(at+timedelta(hours=i)).isoformat(),end=(at+timedelta(hours=i+1)).isoformat(),value=value) for i in range(hours)]
     p.update(origin=origin,computed_at=computed,available_at=available,valid_until=until,horizon_end=intervals[-1]['end'],intervals=intervals)
     p=seal_product({k:v for k,v in p.items() if k not in ('schema','product_id')})
@@ -75,3 +82,19 @@ def test_different_energy_semantics_cannot_borrow_pv_distribution(field,value):
     state['forecast']=seal_bundle({**{k:v for k,v in b.items() if k not in ('schema','bundle_id')},'products':[p]})
     state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
     with pytest.raises(ValueError,match='array DC interval'):project(state)
+
+
+def test_dst_fixture_cannot_mix_later_snapshot_with_earlier_forecast():
+    origin = '2026-03-08T07:00:00+00:00'
+    state = state_at(origin, 23)
+    snapshot = state['snapshot']
+    bundle = state['forecast']
+    assert snapshot['known_at'] == snapshot['as_of'] == origin
+    assert bundle['input_snapshot_id'] == snapshot['snapshot_id']
+    assert all(product['input_snapshot_id'] == snapshot['snapshot_id'] for product in bundle['products'])
+    later = forecast_state()['snapshot']
+    assert datetime.fromisoformat(later['known_at']) > datetime.fromisoformat(state['assembled_at'])
+    state['snapshot'] = later
+    state['state_id'] = identity({k:v for k,v in state.items() if k != 'state_id'})
+    with pytest.raises(ValueError, match='snapshot clocks'):
+        project(state)
