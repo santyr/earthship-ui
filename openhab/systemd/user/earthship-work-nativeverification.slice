@@ -1,0 +1,14 @@
+[Unit]
+Description=Reserved capacity for native forecast activation verification
+StopWhenUnneeded=yes
+
+[Slice]
+CPUAccounting=yes
+CPUWeight=100
+MemoryAccounting=yes
+MemoryMax=256M
+MemorySwapMax=0
+TasksAccounting=yes
+TasksMax=24
+IOAccounting=yes
+IOWeight=100
