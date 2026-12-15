@@ -58,7 +58,7 @@ def test_evaluator_selects_archive_for_entire_monitor_pass(tmp_path,monkeypatch,
 
     def receiver(state,selected_store,*,budget,opener,available,**kwargs):
         assert events==['select'] and selected_store==store and available==1
-        assert budget.requests==1
+        assert budget.requests==1 and budget.max_requests==7
         return dict(status='deferred',requests=0)
     from household import receiver_wind_schedule
     monkeypatch.setattr(receiver_wind_schedule,'run',receiver)

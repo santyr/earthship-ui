@@ -33,8 +33,10 @@ def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=No
     if projection is None:
         if now > end+timedelta(days=7):
             return dict(status='outside_acquisition_window')
-        if budget.max_requests-budget.requests < PAGES or budget.remaining()<9:
-            return dict(status='deferred')
+        if budget.max_requests-budget.requests < PAGES:
+            return dict(status='deferred', reason='wind_http_reserve')
+        if budget.remaining()<9:
+            return dict(status='deferred', reason='wind_deadline')
         if phase_admit is not None:
             phase_admit('capture')
         initial = budget.requests

@@ -48,6 +48,7 @@ def phase_reserve(phase, free, inactive):
 def run(state, store, *, budget, opener, clock, deadline, guard, available,
         timer=monotonic):
     """At most one acquisition or assessment under the existing monitor lock."""
+    begun = timer()
     now = clock()
     start = (now - timedelta(minutes=2)).replace(minute=0,second=0,microsecond=0) - timedelta(hours=1)
     initial = budget.requests
@@ -67,7 +68,11 @@ def run(state, store, *, budget, opener, clock, deadline, guard, available,
 
     result = dict(status='deferred', automatic_actuation=False, training_eligible=False)
     try:
-        if available < 1 or deadline-timer() < 10:
+        if available < 1:
+            result['reason']='observation_reserve'
+            return result
+        if deadline-timer() < 10:
+            result['reason']='publication_reserve'
             return result
         admit()
         result['worker_free_bytes'] = worker_headroom()
@@ -121,5 +126,9 @@ def run(state, store, *, budget, opener, clock, deadline, guard, available,
         guard()
         result.update(status='unavailable',reason=type(error).__name__)
     finally:
+        finished = timer()
         result['requests'] = budget.requests-initial
+        result['duration_ms'] = max(0, int(1000*(finished-begun)))
+        result['remaining_ms'] = max(0, int(1000*(deadline-finished)))
+        result['observation_slots'] = available
     return result

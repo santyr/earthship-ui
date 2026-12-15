@@ -32,12 +32,25 @@ def test_slot_uses_latest_complete_hour_shared_allowance_and_readonly_index(call
     r=call(capture)
     assert r['status']=='captured' and r['requests']==1 and not r['training_eligible']
     assert r['capacity']['month']=='202612'
+    assert r['duration_ms']==0 and r['remaining_ms']==20000 and r['observation_slots']==1
+
+
+def test_report_costs_on_optional_refusal(call):
+    ticks = [2.]
+    def fail(*args,**kwargs):
+        ticks[0] += 3.25
+        raise ValueError('never expose details')
+    result = call(fail, timer=lambda: ticks[0], available=2)
+    assert result['reason']=='ValueError'
+    assert result['duration_ms']==3250 and result['remaining_ms']==14750
+    assert result['requests']==0 and result['observation_slots']==2
 
 
 def test_reserve_and_optional_refusal(call):
     def forbidden(*args,**kw):pytest.fail('unexpected work')
-    assert call(forbidden,available=0)['status']=='deferred'
-    assert call(forbidden,deadline=9)['status']=='deferred'
+    unspent=call(forbidden,available=0)
+    assert unspent['reason']=='observation_reserve' and unspent['requests']==0
+    assert call(forbidden,deadline=9)['reason']=='publication_reserve'
     def fail(*args,**kw):raise ValueError('do not include detail')
     assert call(fail)['reason']=='ValueError'
     def deadline(*args,**kw):raise scheduler.Deferred()

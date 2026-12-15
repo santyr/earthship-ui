@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, build_opener, ProxyHandler
 
 from openhab_runtime_io import ReadBudget
+from .monitor_wind_budget import MonitorWindBudget, ORDINARY_LIMIT, RECEIVER_PAGES
 from .contracts import canonical, digest, identity, instant
 from .evidence import utc
 from .station_wind import CARRY, FIELD, ITEM, POLICY_ID, measure_station_wind_hour, station_wind_hour
@@ -22,7 +23,7 @@ MAX_ROWS = 8192
 MAX_BYTES = 4 * 1024**2
 # Six equally sized windows include the two-minute carry. Independent
 # of the five-minute windows in the original archive replay format.
-PAGES = 6
+PAGES = RECEIVER_PAGES
 MAX_PAGE = 8 * 1024**2
 
 
@@ -129,8 +130,12 @@ def project(rows, *, start, begun, clock):
 
 def read_hour(start, *, budget, clock=lambda: datetime.now(timezone.utc), opener=None):
     start = utc(start)
-    if (not isinstance(budget, ReadBudget) or budget.max_requests > 32
-            or budget.max_requests - budget.requests < PAGES):
+    if isinstance(budget, MonitorWindBudget):
+        ready = budget.can_capture()
+    else:
+        ready = (isinstance(budget, ReadBudget) and budget.max_requests <= ORDINARY_LIMIT
+                 and budget.max_requests - budget.requests >= PAGES)
+    if not ready:
         raise ValueError('insufficient station request budget')
     begun = utc(clock())
     if opener is None:

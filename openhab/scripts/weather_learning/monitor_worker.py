@@ -7,7 +7,8 @@ from datetime import datetime,timezone
 from hashlib import sha256
 from .cli import _parser,_context
 from .contracts import canonical,instant,identity
-from .monitoring import WIND_HISTORY_HTTP_LIMIT, monitor_once
+from .monitoring import monitor_once
+from .monitor_wind_budget import MonitorWindBudget
 from .shadow_capacity import ShadowCapacityRefusal
 from .worker import collector_lock
 
@@ -202,8 +203,8 @@ def main(argv=None):
         from .correction_monitor import monitor_corrections,NativeCorrectionDiscovery,solar_outcome
         from urllib.request import build_opener, ProxyHandler
         from .wind_history import read_wind_hour
-        from openhab_runtime_io import ReadBudget, _NoRedirect
-        wind_budget=ReadBudget(90,max_requests=WIND_HISTORY_HTTP_LIMIT,guard=guard)
+        from openhab_runtime_io import _NoRedirect
+        wind_budget=MonitorWindBudget(guard=guard)
         wind_http_attempts=0
 
         def open_wind_history(request, *, timeout):
@@ -213,6 +214,7 @@ def main(argv=None):
             return opener.open(request,timeout=timeout)
 
         def wind(work,assessed_at):
+            wind_budget.require_ordinary()
             return read_wind_hour(start=instant(work['start']),assessed_at=assessed_at,budget=wind_budget,
                                   opener=open_wind_history)
         def proxy(work,assessed_at):
@@ -268,7 +270,7 @@ def main(argv=None):
         if getattr(args,'receiver_wind',False) and args.apply and args.shared_weather_store is not None:
             from household.receiver_wind_schedule import run as run_receiver
             extra['receiver_wind']=lambda *,available:run_receiver(
-                state,args.shared_weather_store,available=available,budget=wind_budget,
+                state,args.shared_weather_store,available=available,budget=wind_budget.for_receiver(),
                 opener=open_wind_history,clock=lambda:datetime.now(timezone.utc),deadline=deadline,guard=guard)
         with collector_lock(state.root/'monitor.lock'), selected_packed_read(
             args.shared_weather_store,args.shared_archive_journal,

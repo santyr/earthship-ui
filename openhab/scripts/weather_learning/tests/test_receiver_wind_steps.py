@@ -76,8 +76,8 @@ def test_no_publication_from_future_or_beyond_acquisition_window(service):
     with pytest.raises(ValueError):
         run(now=END)
     assert run(now=END+timedelta(days=8))['status']=='outside_acquisition_window'
-    assert run(budget=ReadBudget(15,max_requests=5))['status']=='deferred'
-    assert run(budget=ReadBudget(8,max_requests=12))['status']=='deferred'
+    assert run(budget=ReadBudget(15,max_requests=5)) == dict(status='deferred', reason='wind_http_reserve')
+    assert run(budget=ReadBudget(8,max_requests=12)) == dict(status='deferred', reason='wind_deadline')
     assert run(start=START-timedelta(hours=1))['status']=='no_registered_targets'
     assert not calls and not admissions
 
