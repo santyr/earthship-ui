@@ -411,14 +411,40 @@ def refresh(proof,*,now,guard):
     original.check();return current
 
 
+def _auxiliary_parent(proof, files):
+    """Identify the container whose children are looked up only by name.
+
+    assess() never enumerates the household root. Four exact store paths,
+    including absent ones, are its only dependencies there. Sibling report
+    writers atomically replace their own files under the same parent.
+    """
+    parent=proof.get('state_root')
+    directories=proof['directories']
+    if not parent or parent not in directories or parent in proof.get('memberships',{}):
+        return None
+    root=Path(parent)
+    absent=set(proof['absent'])
+    if any(os.path.dirname(path)==parent for path in files):
+        return None
+    children={str(root/name) for name in STORES}
+    if any((p in directories)==(p in absent) for p in children):
+        return None
+    for paths in (directories,absent):
+        if any(os.path.dirname(p)==parent and p not in children for p in paths):
+            return None
+    return parent
+
+
 def snapshot_guard(proof):
     """Keep final independently scanned inputs fixed through file replacement.
 
-    Timestamp/inode checks supplement the full hashes just recomputed under the
-    serving lock. A new publication after final quiescence refuses this attempt.
+    Preserve the identities of every directory, including the household root.
+    Also preserve directory timestamps wherever membership or stored input
+    matters. A changed input or a newly present store refuses this attempt.
     """
     directories={path:(Path(path).stat().st_mtime_ns,Path(path).stat().st_ctime_ns) for path in proof['directories']}
     files={**proof['files'],**proof.get('retained_files',{})}
+    parent=_auxiliary_parent(proof,files)
     for path, names in proof.get('memberships', {}).items():
         # A publication between the inventory and the timestamp snapshot must
         # not associate the old members with the newer directory identity.
@@ -440,7 +466,8 @@ def snapshot_guard(proof):
         for path,expected in proof['directories'].items():
             info=Path(path).lstat()
             if ([info.st_dev,info.st_ino,info.st_mode,info.st_uid]!=expected or
-                    (info.st_mtime_ns,info.st_ctime_ns)!=directories[path]):raise ValueError('final history directory changed')
+                    (path!=parent and (info.st_mtime_ns,info.st_ctime_ns)!=directories[path])):
+                raise ValueError('final history directory changed')
         for path in proof['absent']:
             if Path(path).exists() or Path(path).is_symlink():raise ValueError('final absent history dependency changed')
     check();return check
