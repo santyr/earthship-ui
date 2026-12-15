@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hourlyForecastFromDetail, selectForecastWindow } from '../src/lib/weather/forecastDetail.js';
+import { prepareWeatherDetail } from '../src/server/presentation/weatherDetail.js';
+import { parseForecast10Day, hourlyForecastFromDetail, selectForecastWindow } from '../src/lib/weather/forecastDetail.js';
 import { buildWeatherDetailOption } from '../src/lib/weather/detailChart.js';
 
 const HOUR = 3600000;
@@ -102,5 +103,60 @@ describe('fixed forecast time coverage', () => {
     expect(selected.slots.at(-1).atMs - selected.slots[0].atMs).toBe(11 * HOUR);
     expect(buildWeatherDetailOption({ hours: selected.slots }).xAxis.data.slice(0, 2)).toEqual(detailLabels);
     expect(hourlyForecastFromDetail(product, { nowMs: clock }).slice(0, 3).map(h => h.h)).toEqual(stripLabels);
+  });
+});
+
+describe('household time for absolute WeatherNext slots', () => {
+  function prepare(date, now, timestamps) {
+    const clock = Date.parse(now);
+    const detail = parseForecast10Day(JSON.stringify({
+      version: 1, generatedAt: now, timezone: 'America/Denver',
+      days: [{ date, label: 'Today', summary: { highF: 63, lowF: 60, precipPct: 0, weatherCode: 1, pvKwh: null },
+        hours: timestamps.map((at, i) => row(at, 60 + i)) }],
+    }), { nowMs: clock });
+    return { detail, clock };
+  }
+
+  it.each([
+    ['UTC and local gaps', '2026-10-22', '2026-10-22T20:15:00Z',
+      ['2026-10-22T21:00:00Z', '2026-10-22T22:00:00.000Z', '2026-10-22T18:00:00-05:00'],
+      ['3 PM', '4 PM', '5 PM', '6 PM'], ['3p', '4p', '5p', '6p']],
+    ['spring forward', '2026-03-08', '2026-03-08T07:15:00Z',
+      ['2026-03-08T08:00:00Z', '2026-03-08T09:00:00Z'],
+      ['1 AM', '3 AM', '4 AM'], ['1a', '3a', '4a']],
+    ['fall back', '2026-11-01', '2026-11-01T06:15:00Z',
+      ['2026-11-01T07:00:00Z', '2026-11-01T01:00:00-07:00'],
+      ['1 AM UTC-06:00', '1 AM UTC-07:00', '2 AM'], ['1a UTC-06:00', '1a UTC-07:00', '2a']],
+    ['incomplete fall back', '2026-11-01', '2026-11-01T06:15:00Z',
+      ['2026-11-01T07:00:00Z'],
+      ['1 AM UTC-06:00', '1 AM UTC-07:00', '2 AM'], ['1a UTC-06:00', '1a UTC-07:00', '2a']],
+    ['local evening in the next UTC day', '2026-12-14', '2026-12-15T04:12:00Z',
+      ['2026-12-15T05:00:00Z', '2026-12-15T06:00:00Z'],
+      ['10 PM', '11 PM', '12 AM'], ['10p', '11p', '12a']],
+  ])('agrees across strip, accessible text, axis and tooltip through %s', (_, date, now, timestamps, labels, compact) => {
+    const { detail, clock } = prepare(date, now, timestamps);
+    expect(detail.status).toBe('ready');
+    const strip = hourlyForecastFromDetail(detail, { nowMs: clock });
+    const { data } = prepareWeatherDetail({ forecast: detail, date, nowMs: clock });
+    expect(data.hours).toHaveLength(12);
+    expect(strip).toHaveLength(14);
+    expect(strip.slice(1, 1 + compact.length).map(h => h.h)).toEqual(compact);
+    expect(data.hours.slice(0, labels.length).map(h => h.label)).toEqual(labels);
+    expect(data.chart.option.xAxis.data).toEqual(data.hours.map(h => h.label));
+    labels.forEach((label, i) => {
+      expect(data.hours[i].ariaLabel).toMatch(new RegExp(`^${label},`));
+      expect(data.chart.tooltipHtml[i]).toContain(`<strong>${label}</strong>`);
+    });
+    expect(data.hours.filter(h => !h.missing).map(h => h.at)).toEqual(timestamps);
+    expect(strip.slice(1, 1 + timestamps.length).map(h => h.at)).toEqual(timestamps);
+    expect(data.hours[timestamps.length].missing).toBe(true);
+    expect(data.chart.option.series.find(s => s.name === 'Temperature').data.slice(0, timestamps.length + 1))
+      .toEqual(timestamps.map((_, i) => 60 + i).concat(null));
+  });
+
+  it('rejects a matching UTC prefix assigned to the wrong local calendar day', () => {
+    const { detail } = prepare('2026-12-15', '2026-12-15T04:12:00Z', ['2026-12-15T05:00:00Z']);
+    expect(detail.status).toBe('unavailable');
+    expect(detail.reason).toMatch(/belong to its day/);
   });
 });
