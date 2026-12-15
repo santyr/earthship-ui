@@ -17,12 +17,53 @@ from household_calibrated_score import _read_sample, _read_score
 from weather_learning.pv_legacy_history import numeric_rows
 
 
-def phase_bracket(rows, origin):
-    """No extrapolation beyond a later persisted event; never a freshness claim."""
-    times = [at for at, _ in rows]
-    if times != sorted(set(times)):
+def _bounded_phase_history(rows, through):
+    if any(rows[i][0] <= rows[i-1][0] for i in range(1, len(rows))):
         raise ValueError('ordered unique original phase events required')
-    i = bisect_right(times, clock(origin))-1
+    if through is None:
+        return rows
+    end = bisect_right(rows, clock(through), key=lambda row: row[0])
+    return rows[:end]
+
+
+def phase_bracket(rows, origin, *, through=None):
+    """Both bounding events must be in the retrospective observation window."""
+    return _phase_bracket(_bounded_phase_history(rows, through), origin)
+
+
+def retrospective_phase_windows(rows, *, start, end, through):
+    """Partition a historical window at persisted phase events, including unknown spans."""
+    left, right = clock(start), clock(end)
+    if left >= right or right > clock(through):
+        raise ValueError('completed positive phase window required')
+    events = _bounded_phase_history(rows, through)
+    boundaries = [left] + [at for at, _ in events if left < at < right] + [right]
+    return [dict(start=a.isoformat(), end=b.isoformat(), bracket=_phase_bracket(events, a.isoformat()))
+            for a, b in zip(boundaries, boundaries[1:])]
+
+
+def recorded_float_outcome(rows, *, start, end, through):
+    """Label a later recorded Float code. Withhold negatives across gaps or an open window."""
+    start_at, end_at, cutoff = map(clock, (start, end, through))
+    if not start_at < end_at or cutoff < start_at:
+        raise ValueError('ordered Float observation window required')
+    events = _bounded_phase_history(rows, through)
+    first = bisect_right(events, start_at, key=lambda row: row[0])
+    for at, code in events[first:]:
+        if at > end_at:
+            break
+        if CHARGER_STAGES.get(code, (None, None))[1] == 'float':
+            return dict(recorded=True, event_at=at.isoformat(), label_available_at=at.isoformat())
+    if cutoff >= end_at:
+        spans = retrospective_phase_windows(events, start=start, end=end, through=through)
+        if all(s['bracket'] is not None for s in spans):
+            known = max(clock(s['bracket']['right']) for s in spans)
+            return dict(recorded=False, event_at=None, label_available_at=max(end_at, known).isoformat())
+    return dict(recorded=None, event_at=None, label_available_at=None)
+
+
+def _phase_bracket(rows, origin):
+    i = bisect_right(rows, clock(origin), key=lambda row: row[0])-1
     if i < 0 or i+1 >= len(rows):
         return None
     left, code = rows[i]; right = rows[i+1][0]
@@ -42,6 +83,7 @@ def retained_charge_dataset(directory, *, cutoff, phase_sources, index_snapshot,
     phases = numeric_rows(phase_sources, item='MPPT60_Native_ChargerStatusCode')
     if len(phases) > 40000:
         raise ValueError('bounded historical phase event inventory required')
+    phases = _bounded_phase_history(phases, cutoff)
     store = Path(directory)/'calibrated-energy/outcomes'
     original = _private_file(Path(index_snapshot), 1048576)
     index = loads(original[0])
@@ -79,7 +121,7 @@ def retained_charge_dataset(directory, *, cutoff, phase_sources, index_snapshot,
         row_id = identity([sample['forecast_document_sha256'], horizon_hours, endpoint_pin])
         if row_id in seen: continue
         seen.add(row_id)
-        bracket = phase_bracket(phases, origin)
+        bracket = _phase_bracket(phases, origin)
         phase = None if bracket is None else bracket['phase']
         initial = soc['predictions_soc_pct']['hold_soc']
         cohort_id = identity(dict(bank_epoch=cohort['physical_bank_epoch'], bms_epoch=cohort['source_epoch'],
@@ -115,7 +157,16 @@ def evaluate_phase_residual(dataset, *, train_days=2, embargo_seconds=86400, min
     reports = []
     for cohort in sorted({r['cohort_id'] for r in dataset['rows']}):
         rows = [r for r in dataset['rows'] if r['cohort_id'] == cohort]
-        folds = chronological_folds(rows,train_episode_count=train_days,test_episode_count=1,
+        # A measured endpoint can mature before the later phase event that
+        # brackets its origin. Keep the endpoint clock intact in the dataset.
+        fold_rows = []
+        for row in rows:
+            bracket = row.get('phase_bracket')
+            if bracket and clock(bracket['right']) > clock(row['label_available_at']):
+                fold_rows.append({**row, 'label_available_at': bracket['right']})
+            else:
+                fold_rows.append(row)
+        folds = chronological_folds(fold_rows,train_episode_count=train_days,test_episode_count=1,
                                     embargo_seconds=embargo_seconds)
         baseline, candidate, ablated, evaluated, fitted = {}, {}, {}, [], []
         for fold in folds:
@@ -156,4 +207,52 @@ def evaluate_phase_residual(dataset, *, train_days=2, embargo_seconds=86400, min
             'Endpoint SoC labels do not measure terminal energy, losses, recoverable capacity or charge completion.',
             'Low-SoC slices are not independently identified storm episodes or complete discharge cycles.',
             'No fixed promotion policy, independent charge-cycle holdout or prospective qualification.'])
+    if dataset.get('schema') == 'earthship-meter-episode-charge-dataset/v1':
+        body['schema'] = 'earthship-household-charge-experiment/v2'
+        body['protocol']['episode_definition'] = 'meter_observed_return_within_one_bank_and_stream_epoch'
+        body['limitations'][-1] = 'Physical cycle independence and prospective qualification remain open.'
     return {**body,'experiment_id':identity(body)}
+
+
+def meter_episode_dataset(dataset, episodes):
+    """Prepare whole-episode splits while retaining original forecast and label clocks.
+
+    Each supplied window describes a meter-observed return in a particular bank
+    and stream epoch. A partial forecast window cannot supply a training target.
+    The closing observation must be known before an episode can enter training.
+    """
+    windows = {}
+    ids = set()
+    for episode in episodes:
+        key = (episode['physical_bank_epoch'], episode['bms_epoch'])
+        start, end = clock(episode['start']), clock(episode['end'])
+        if not all(key) or start >= end or episode['id'] in ids:
+            raise ValueError('distinct nonempty meter episodes and epochs required')
+        ids.add(episode['id'])
+        windows.setdefault(key, []).append((start, end, episode['id']))
+    for group in windows.values():
+        group.sort()
+        if any(left[1] > right[0] for left, right in zip(group, group[1:])):
+            raise ValueError('overlapping meter episodes in one bank and stream epoch')
+
+    rows = []
+    outside = []
+    starts = {key: [w[0] for w in group] for key, group in windows.items()}
+    for row in dataset['rows']:
+        issued, target, label = map(clock, (row['origin'], row['target_end'], row['label_available_at']))
+        if not issued < target <= label:
+            raise ValueError('ordered forecast origin, endpoint and label clocks required')
+        key = (row['physical_bank_epoch'], row['bms_epoch'])
+        position = bisect_right(starts.get(key, ()), issued) - 1
+        if position < 0 or target > windows[key][position][1]:
+            outside.append(row['row_id'])
+            continue
+        start, end, episode_id = windows[key][position]
+        rows.append(dict(row, episode_id=episode_id, forecast_origin=row['origin'],
+                         forecast_target=row['target_end'], original_label_available_at=row['label_available_at'],
+                         origin=start.isoformat(), target_end=end.isoformat(),
+                         label_available_at=max(label, end).isoformat()))
+    body = dict(schema='earthship-meter-episode-charge-dataset/v1', source_dataset_id=dataset['dataset_id'],
+                episode_inventory_id=identity(episodes), classification=dataset['classification'],
+                target=dataset['target'], outside_whole_episode=outside, rows=rows)
+    return {**body, 'dataset_id': identity(body)}

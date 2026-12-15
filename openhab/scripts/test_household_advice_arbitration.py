@@ -38,4 +38,73 @@ class Arbitration(unittest.TestCase):
   self.assertEqual(r['valid_until'],'2026-10-31T12:10:00+00:00')
   a['candidate_scenarios'][0]['suggestions'][0]['text']='changed'
   self.assertEqual(r['suggestions'][0]['text'],'Run optional equipment.')
+ def test_current_critical_report_expires_at_original_observation_age_limit(self):
+  a = self.args()
+  a['snapshot']['fields']['energy/battery_bank/reported_soc/bms_aggregate'] = dict(
+      value=12, status='available', observed_at='2026-10-31T11:59:30Z',
+      available_at=NOW, valid_until='2026-10-31T12:14:00Z', max_age_seconds=90)
+  # Native field age is inclusive at exactly 90s; publication expiry is exclusive.
+  for now in (NOW, '2026-10-31T12:01:00Z'):
+   a['now'] = now
+   report = coordinate_advice(**a)
+   self.assertEqual(report['outlook']['status'], 'actual_critical')
+   from household.advisories import INCLUSIVE_AGE_DEADLINE
+   expected = '2026-10-31T12:01:00' + ('.000001' if INCLUSIVE_AGE_DEADLINE else '') + '+00:00'
+   self.assertEqual(report['valid_until'], expected)
+   self.assertEqual(report['outlook']['valid_until'], report['valid_until'])
+  a['now'] = '2026-10-31T12:01:00.000001Z'
+  self.assertNotEqual(coordinate_advice(**a)['outlook']['status'], 'actual_critical')
+
+ def assert_abstains(self, args):
+  report = coordinate_advice(**args)
+  self.assertIsNone(report['scenario_id'])
+  self.assertEqual(report['suggestions'], [])
+  self.assertFalse(report['automatic_actuation'])
+
+ def test_conflicting_vent_and_heat_advice_resolved(self):
+  args = self.args()
+  vent = args['candidate_scenarios'][0]
+  vent['suggestions'] = [dict(text='Vent the room.', domains=['thermal'])]
+  heat = {**vent, 'suggestions':[dict(text='Retain heat in the room.', domains=['thermal'])]}
+  for ordered in ([vent, heat], [heat, vent]):
+   args['candidate_scenarios'] = ordered
+   self.assert_abstains(args)
+   self.assertIn('conflicting_scenario_definitions', coordinate_advice(**args)['reasons'])
+  args['candidate_scenarios'] = [vent, copy.deepcopy(vent)]
+  self.assertEqual(coordinate_advice(**args)['suggestions'], vent['suggestions'])
+
+ def test_manual_override_wins(self):
+  args = self.args()
+  args['capability_registry']['fan1']['manual_override'] = True
+  self.assert_abstains(args)
+
+ def test_protected_load_not_recommended_off(self):
+  args = self.args()
+  args['candidate_scenarios'][0]['suggestions'][0]['text'] = 'Turn off this load.'
+  args['capability_registry']['fan1']['protected'] = True
+  self.assert_abstains(args)
+
+ def test_uncommissioned_shade_not_actionable(self):
+  args = self.args()
+  args['candidate_scenarios'][0]['actions'][0]['entity_id'] = 'front_shade'
+  args['capability_registry']['front_shade'] = dict(commissioned=False, manual_override=False, protected=False)
+  self.assert_abstains(args)
+
+ def test_unknown_safety_input_not_pass(self):
+  for value in (None, False, 'unknown', 1):
+   args = self.args()
+   args['candidate_scenarios'][0]['constraint_results']['safety_inputs'] = value
+   self.assert_abstains(args)
+
+ def test_no_feasible_scenario_abstains(self):
+  args = self.args()
+  scenario = args['candidate_scenarios'][0]
+  for key in ('constraint_results', 'actions'):
+   with self.subTest(missing=key):
+    args['candidate_scenarios'] = [{k:v for k,v in scenario.items() if k != key}]
+    self.assert_abstains(args)
+  for invalid in (None, {}, {'entity_id': []}):
+   args['candidate_scenarios'] = [{**scenario, 'actions':[invalid]}]
+   self.assert_abstains(args)
+
 if __name__=='__main__':unittest.main()

@@ -46,8 +46,38 @@ def test_expired_storage_must_not_suppress_live_measured_alarm():
         valid_until='2026-10-31T12:03:00Z',max_age_seconds=30)
     report=coordinate_advice(**args)
     assert report['outlook']['status']=='actual_critical'
-    assert report['valid_until']=='2026-10-31T12:01:30+00:00'
+    from household.advisories import INCLUSIVE_AGE_DEADLINE
+    deadline = '12:01:30.000001' if INCLUSIVE_AGE_DEADLINE else '12:01:30'
+    assert report['valid_until'] == f'2026-10-31T{deadline}+00:00'
     assert len(report['suggestions'])==1 and report['scenario_id'] is None
+    assert report['automatic_actuation'] is False
+
+
+@pytest.mark.parametrize(('second', 'valid_until', 'status', 'expired_at'), [
+    ('29.999999', '03:00', 'actual_critical', '01:30.000001'),
+    ('30', '03:00', 'actual_critical', '01:30.000001'),
+    ('30.000001', '03:00', 'unavailable', None),
+    ('29.999999', '01:30', 'actual_critical', '01:30'),
+    ('30', '01:30', 'unavailable', None),
+])
+def test_measured_critical_inclusive_age_respects_exclusive_source_expiry(
+        second, valid_until, status, expired_at):
+    # An expired projection cannot suppress a fresh independent alarm.
+    # The field's own expiry always wins, including at the native age limit.
+    args = arguments(valid_until='2026-10-31T12:01:00Z')
+    args['now'] = f'2026-10-31T12:01:{second}Z'
+    args['snapshot']['fields']['energy/battery_bank/reported_soc/bms_aggregate'] = dict(
+        value=12, status='available', observed_at='2026-10-31T12:01:00Z',
+        available_at='2026-10-31T12:01:00Z',
+        valid_until=f'2026-10-31T12:{valid_until}Z', max_age_seconds=30)
+    report = coordinate_advice(**args, _inclusive_age=True)
+    assert report['outlook']['status'] == status
+    assert report['automatic_actuation'] is False
+    if expired_at is not None:
+        assert report['valid_until'] == f'2026-10-31T12:{expired_at}+00:00'
+        assert len(report['suggestions']) == 1
+    else:
+        assert not report['suggestions']
 
 
 def test_valid_conditional_report_retains_original_bounded_horizon():

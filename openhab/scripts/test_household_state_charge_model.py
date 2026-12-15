@@ -132,3 +132,138 @@ def test_excessive_phase_inventory_is_rejected_before_reading_scores():
     with patch('household.charge_learning.numeric_rows',return_value=[None]*40001):
         with pytest.raises(ValueError,match='inventory'):
             retained_charge_dataset('/private',cutoff='2026-10-02T00:00:00Z',phase_sources=[{}],index_snapshot='/frozen')
+
+
+def test_historical_bulk_not_relabelled():
+    at = datetime(2026, 10, 1, tzinfo=timezone.utc)
+    later = at + timedelta(hours=2)
+    origin = (at + timedelta(minutes=30)).isoformat()
+    rows = [(at, 769.), (later, 773.)]
+    assert phase_bracket(rows, origin, through=(later-timedelta(microseconds=1)).isoformat()) is None
+    supported = phase_bracket(rows, origin, through=later.isoformat())
+    assert (supported['code'], supported['phase']) == (769, 'bulk')
+    assert supported['classification'] == 'retrospective_event_bracket_not_as_served'
+
+
+def test_training_fold_cannot_use_phase_bracket_closed_after_embargo():
+    data = dataset()
+    before = evaluate_phase_residual(data)
+    first = before['cohorts'][0]['folds'][0]
+    delayed_episode = first['train'][-1]
+    for row in data['rows']:
+        if row['episode_id'] == delayed_episode:
+            row['phase_bracket'] = dict(right='2026-10-10T01:00:00Z')
+    after = evaluate_phase_residual(data)
+    assert all(delayed_episode not in fold['train'] for fold in after['cohorts'][0]['folds'])
+    assert not after['promotion_allowed']
+
+
+def test_meter_split_preserves_clocks_epochs_and_coverage():
+    from household.charge_learning import meter_episode_dataset
+    data = dataset()
+    row = dict(data['rows'][0], physical_bank_epoch='bank', bms_epoch='stream')
+    data.update(target='endpoint_soc', rows=[
+        row, dict(row, row_id='wrong-bank', physical_bank_epoch='prior'),
+        dict(row, row_id='wrong-stream', bms_epoch='other'),
+        dict(row, row_id='crossing', target_end='2026-10-02T02:00:00Z', label_available_at='2026-10-02T03:00:00Z')])
+    bound = dict(id='cycle', physical_bank_epoch='bank', bms_epoch='stream',
+                 start='2026-09-30T23:00:00Z', end='2026-10-02T01:00:00Z')
+    original = deepcopy(data)
+    result = meter_episode_dataset(data, [bound])
+    assert data == original and result['outside_whole_episode'] == ['wrong-bank','wrong-stream','crossing']
+    selected, = result['rows']
+    assert selected['episode_id'] == 'cycle'
+    assert selected['forecast_origin'] == row['origin'] and selected['forecast_target'] == row['target_end']
+    assert selected['original_label_available_at'] == row['label_available_at']
+    assert selected['label_available_at'] == selected['target_end'] == '2026-10-02T01:00:00+00:00'
+    with pytest.raises(ValueError, match='overlapping'):
+        meter_episode_dataset(data, [bound, dict(bound, id='second')])
+    with pytest.raises(ValueError, match='distinct'):
+        meter_episode_dataset(data, [bound,bound])
+    data['rows'][0] = dict(row, label_available_at=row['origin'])
+    with pytest.raises(ValueError, match='ordered'):
+        meter_episode_dataset(data, [bound])
+
+
+def test_meter_episode_endpoints_and_delayed_labels_remain_distinct():
+    from household.charge_learning import meter_episode_dataset
+    data = dataset()
+    row = dict(data['rows'][0], physical_bank_epoch='bank', bms_epoch='stream')
+    end = row['target_end']
+    later_row = dict(row, row_id='later', origin=end, target_end='2026-10-01T02:00:00Z',
+                     label_available_at='2026-10-03T00:00:00Z')
+    data.update(target='endpoint_soc', rows=[row, later_row])
+    first = dict(id='first', start=row['origin'], end=end, physical_bank_epoch='bank', bms_epoch='stream')
+    second = dict(first, id='second', start=end, end=later_row['target_end'])
+    result = meter_episode_dataset(data, [second, first])
+    a, b = result['rows']
+    assert a['episode_id'] == 'first' and b['episode_id'] == 'second'
+    assert b['label_available_at'] == '2026-10-03T00:00:00+00:00'
+    report = evaluate_phase_residual(result)
+    assert report['schema'] == 'earthship-household-charge-experiment/v2'
+    assert not report['promotion_allowed'] and not report['cohorts'][0]['folds']
+
+
+def test_episode_cli_binds_dataset_and_window_inputs(tmp_path):
+    from hashlib import sha256
+    from pathlib import Path
+    import runpy
+    from household.codec import identity
+    evaluate = runpy.run_path(str(Path(__file__).resolve().parents[2] /
+                                  'scripts/evaluate-household-charge-episodes.py'))['evaluate']
+    source = dict(target='endpoint_soc', classification='as_known_reconstruction', rows=[])
+    pin = identity(source)
+    dataset_path, windows = tmp_path/'data.json', tmp_path/'windows.json'
+    dataset_path.write_bytes(canonical(dict(source, dataset_id=pin)))
+    windows.write_bytes(canonical(dict(bank='bank', episodes=[])))
+    for path in (dataset_path, windows):
+        path.chmod(0o600)
+    window_pin = sha256(windows.read_bytes()).hexdigest()
+    result = evaluate(dataset_path, pin, windows, window_pin)
+    assert result['rows'] == 0 and not result['experiment']['cohorts']
+    with pytest.raises(ValueError, match='dataset identity'):
+        evaluate(dataset_path, '0'*64, windows, window_pin)
+    windows.write_bytes(canonical(dict(bank='different', episodes=[])))
+    with pytest.raises(ValueError, match='inventory differs'):
+        evaluate(dataset_path, pin, windows, window_pin)
+
+
+def test_phase_windows_partition_transitions_and_keep_unqualified_spans():
+    from household.charge_learning import retrospective_phase_windows
+    start = datetime(2026, 11, 14, tzinfo=timezone.utc)
+    times = [start + timedelta(minutes=n) for n in range(6)]
+    rows = list(zip(times[1:5], [769, 786, 770, 773]))
+    def windows(through):
+        return retrospective_phase_windows(rows, start=start.isoformat(),
+            end=times[4].isoformat(), through=through.isoformat())
+    result = windows(times[5])
+    assert [(x['start'], x['end']) for x in result] == [
+        (a.isoformat(), b.isoformat()) for a, b in zip(times[:4], times[1:5])]
+    assert [x['bracket'] and x['bracket']['phase'] for x in result] == [None, 'bulk', None, 'absorption']
+    assert result[-1]['bracket']['right'] == times[4].isoformat()
+    with pytest.raises(ValueError, match='completed positive'):
+        windows(times[3])
+    # A later event may close the final partial span only if known by the assessment.
+    ending = (times[3] + timedelta(seconds=10)).isoformat()
+    for at, eligible in [(ending, False), (times[4].isoformat(), True)]:
+        last = retrospective_phase_windows(rows, start=times[3].isoformat(), end=ending, through=at)[-1]
+        assert bool(last['bracket']) is eligible
+
+
+def test_recorded_float_censors_unknown_or_open_windows_and_dates_negatives():
+    from household.charge_learning import recorded_float_outcome
+    base = datetime(2026, 11, 13, tzinfo=timezone.utc)
+    ticks = [base + timedelta(minutes=n) for n in range(6)]
+    def label(codes, end=3, through=5):
+        return recorded_float_outcome(list(zip(ticks, codes)), start=ticks[0].isoformat(),
+                                     end=ticks[end].isoformat(), through=ticks[through].isoformat())
+    assert label([769, 786, 773], through=2)['event_at'] == ticks[2].isoformat()
+    assert label([769, 770, 773], end=2)['recorded'] is True
+    assert label([769, 786, 770, 769, 773])['recorded'] is None
+    assert label([769, 770], through=1)['recorded'] is None
+    assert label([769, 769, 769, 769])['label_available_at'] == ticks[3].isoformat()
+    assert label([773, 769, 769, 769])['recorded'] is False  # left endpoint is excluded
+    rows = [(ticks[0], 769), (ticks[5], 770)]
+    args = dict(start=ticks[0].isoformat(), end=ticks[3].isoformat())
+    assert recorded_float_outcome(rows, **args, through=ticks[4].isoformat())['recorded'] is None
+    assert recorded_float_outcome(rows, **args, through=ticks[5].isoformat())['label_available_at'] == ticks[5].isoformat()

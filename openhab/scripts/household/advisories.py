@@ -2,6 +2,11 @@
 from math import isfinite
 from .state_fields import clock
 from .codec import identity,canonical,loads
+# Immutable release choice. Historical reports carry their exact module hash.
+# The withdrawal companion retains conflict checks and restores the earlier
+# critical report deadline. The independent alarm and source validity are unchanged.
+INCLUSIVE_AGE_DEADLINE = True
+
 MANDATORY_CONSTRAINTS={'protected_loads','manual_overrides','commissioning','safety_inputs','policy'}
 SEVERITY={'unavailable':0,'on_track':1,'plan_ahead':2,'conserve':3,'cutoff_risk':4,'actual_critical':5}
 def energy_outlook(points,*,measured_soc,policy,now,valid_until,previous=None,issue_id=None,_replay_v1=False):
@@ -59,7 +64,21 @@ def _storage_selection(bundle, now):
     return product, None
 
 
-def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False):
+def _action_eligible(action, registry, policy, *, historical):
+    if not isinstance(action, dict) or action.get('effect_qualified') is not True:
+        return False
+    entity = action.get('entity_id')
+    if not historical and (not isinstance(entity, str) or not entity):
+        return False
+    if not isinstance(registry, dict):
+        return False
+    capability = registry.get(entity)
+    return (isinstance(capability, dict) and capability.get('commissioned') is True
+            and capability.get('manual_override') is False and capability.get('protected') is False
+            and entity not in policy.get('protected_entities', []))
+
+
+def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False,_replay_v3=False,_inclusive_age=INCLUSIVE_AGE_DEADLINE):
     if type(baseline_thermal_enabled) is not bool:raise ValueError('explicit baseline advice selection required')
     if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
     policy_active=policy.get('approved') is True and (not policy.get('valid_until') or clock(now)<clock(policy['valid_until']))
@@ -70,22 +89,33 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     if clock(forecast_bundle['valid_until'])<=clock(now):reasons.append('forecast_expired')
     elif not policy_active:reasons.append('pending_policy')
     else:
+        # Replay preserves the scenario semantics of the exact archived runtime.
+        historical = _replay_v1 or _replay_v2 or _replay_v3
         eligible=[]
         for scenario in candidate_scenarios:
-            constraints=scenario['constraint_results']
+            if not isinstance(scenario, dict):
+                continue
+            constraints=scenario.get('constraint_results')
             if not isinstance(constraints,dict) or any(constraints.get(k) is not True for k in required):continue
             if any(v is not True for v in constraints.values()):continue
-            actions=scenario.get('actions',[])
+            actions=scenario.get('actions', [] if historical else None)
             if not isinstance(actions,list) or len(actions)>32:continue
-            if any(not isinstance(capability_registry.get(a['entity_id']),dict) or capability_registry[a['entity_id']].get('commissioned') is not True or capability_registry[a['entity_id']].get('manual_override') is not False or capability_registry[a['entity_id']].get('protected') is not False or a['entity_id'] in policy.get('protected_entities',[]) or a.get('effect_qualified') is not True for a in actions):continue
+            if not all(_action_eligible(a, capability_registry, policy, historical=historical)
+                       for a in actions):
+                continue
             if scenario.get('available_at') is None or scenario.get('valid_until') is None or not clock(scenario['available_at'])<=clock(now)<clock(scenario['valid_until']):continue
             if scenario.get('input_snapshot_id')!=forecast_bundle['input_snapshot_id']:raise ValueError('scenario original snapshot differs')
             if scenario.get('bundle_id')!=forecast_bundle['bundle_id'] or scenario.get('scenario_id')!=forecast_bundle['scenario_id']:raise ValueError('scenario bundle differs')
             eligible.append(scenario)
         # Only select an explicit preference ordering. Unset priorities abstain.
         for sid in policy.get('scenario_preference',[]):
-            selected=next((s for s in eligible if s['scenario_id']==sid),None)
-            if selected is not None:break
+            matches = [s for s in eligible if s['scenario_id'] == sid]
+            if matches:
+                if not historical and any(s != matches[0] for s in matches[1:]):
+                    reasons.append('conflicting_scenario_definitions')
+                else:
+                    selected = matches[0]
+                break
         if selected is None:reasons.append('no_feasible_or_preferred_scenario')
         else:suggestions=loads(canonical({'suggestions':selected.get('suggestions',[])}))['suggestions']
     if _replay_v1 or _replay_v2:
@@ -108,7 +138,12 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
         until = min(clock(advice_until),clock(field['valid_until']))
         if not (_replay_v1 or _replay_v2):
             from datetime import timedelta
-            until = min(until, clock(field['observed_at']) + timedelta(seconds=field['max_age_seconds']))
+            # Native age is inclusive. The published deadline is exclusive.
+            # Preserve the previous spelling and bound for archived replay.
+            age_limit = clock(field['observed_at']) + timedelta(seconds=field['max_age_seconds'])
+            if not _replay_v3 and _inclusive_age:
+                age_limit += timedelta(microseconds=1)
+            until = min(until, age_limit)
         advice_until = until.isoformat()
     thermal_comparison=None
     actual_critical=measured is not None and measured['fresh'] and type(measured['value']) in (int,float) and measured['value']<=12
