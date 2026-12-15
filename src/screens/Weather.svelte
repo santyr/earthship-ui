@@ -224,6 +224,7 @@
   /* ---- Current conditions ---- */
   .current-body {
     display: flex;
+    column-gap: clamp(0.75rem, 2vw, 2rem);
     align-items: center;
     height: 100%;
     min-width: 0;
