@@ -149,6 +149,13 @@ def verify_common_writer_revision(*,common_capture,code_revision,writer_state,st
     history=settings.get('history_catalog')
     expected={'--shared-history-catalog':[],'--shared-history-max-segments':[]}
     if history is not None:
+        # The native writer and selected capture share one store. A mismatched
+        # ceiling can strand either writer even when the other has space.
+        maximum=settings.get('maximum_store_bytes')
+        if type(maximum) is not int or maximum<=0:
+            raise ValueError('paired common writer byte budget required')
+        _verify_command_arguments(command,{'--shared-state-max-bytes':[str(maximum)]},
+                                  'paired common writer byte budget required')
         expected={'--shared-state-store':[settings['shared_state_store']],
                   '--profile':[settings['profile_path']],
                   '--profile-sha256':[settings['profile_sha256']],

@@ -9,13 +9,13 @@ from pathlib import Path
 MAX_OBJECTS=16384
 # Aggregate serving inventory only. Default enumeration and graph/planner
 # bounds stay unchanged; byte quotas and collection authority remain separate.
-MAX_ARCHIVE_OBJECTS=344064
+MAX_ARCHIVE_OBJECTS=491520
 # Storage enumeration is independent of the original graph/planner limit.
 # Only archive inventory and interrupted-link recovery opt into this bound.
 MAX_DIRECTORY_OBJECTS=196608
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
-MAX_ARCHIVE_BYTES=120259084288
+MAX_ARCHIVE_BYTES=171798691840
 
 
 MAX_READER_DRAIN_SECONDS=2.0
