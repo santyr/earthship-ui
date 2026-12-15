@@ -1,3 +1,5 @@
+import { prepareBatteryCard } from '../src/server/presentation/batteryCard.js'
+import { HOME_LIVE_ITEMS, prepareHomeLive } from '../src/server/presentation/homeLive.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { OVERVIEW_DC_RECEIPT, OVERVIEW_DC_RECEIPT_LIMIT, prepareOverviewBatteryDc } from '../src/server/presentation/overviewBatteryDc.js'
@@ -64,5 +66,69 @@ test('only fresh native samples and the existing charging switch can enable anim
     const result = prepareOverviewBatteryDc({ ...charging, [OVERVIEW_DC_RECEIPT]: raw }, now)
     assert.equal(result.data.title, 'Battery voltage and current unavailable')
     assert.equal(result.data.charging, false)
+  }
+})
+
+const wattsTerminal = (watts, observedAt = now - 2000) => JSON.stringify({
+  version: 1, streamEpoch: epoch, recordedAt: observedAt, sequence: 31,
+  fields: { 'battery.dc_power_w': { watts, observedAt, status: 'valid', reason: 'ok', validUntil: observedAt + 120000 } },
+})
+const contradictory = { ...source, DCData_Current: '12.3 A', DCData_Voltage: '49 V', DCData_Native_Power: '600' }
+const active = { ...contradictory, Power_Evidence_JSON: wattsTerminal(-193) }
+
+test('Home battery amps share the native sample, independent of signed watts and charge phase', () => {
+  const result = prepareHomeLive(active, now)
+  const battery = result.data.battery
+  assert.equal(battery.currentLabel, '-3.6 A')
+  assert.equal(battery.chargerLabel, 'Float')
+  assert.equal(battery.direction.text, 'discharging')
+  assert.equal(battery.provenance.current.observedAt, now - 89000)
+  assert.deepEqual(battery.provenance.current, result.provenance.overviewBattery.dc.current)
+  assert.equal(result.data.overviewBattery.dc.title, '-3.64 A | 53.13 V (Float)')
+  assert.equal(result.nextEvaluationAt, now + 1000)
+  assert.equal(prepareBatteryCard(active, now).nextEvaluationAt, now + 1000)
+  assert.equal(HOME_LIVE_ITEMS.filter(name => name === OVERVIEW_DC_RECEIPT).length, 1)
+  assert.ok(!['DCData_Current','DCData_Voltage','DCData_Native_Power'].some(name => HOME_LIVE_ITEMS.includes(name)))
+})
+
+test('a still valid watt or charger label cannot renew an expired ampere reading', () => {
+  assert.equal(prepareHomeLive(active, now + 999).data.battery.currentLabel, '-3.6 A')
+  const after = prepareHomeLive(active, now + 1000).data.battery
+  assert.equal(after.currentLabel, '—')
+  assert.equal(after.provenance.current, null)
+  assert.equal(after.chargerLabel, 'Float')
+  assert.equal(after.direction.text, 'discharging')
+  const fresh = JSON.stringify({ ...receipt, sequence: 13, recordedAt: now + 1000,
+    fields: { [current]: field(-364, now + 1000) } })
+  const recovered = prepareHomeLive({ ...active, [OVERVIEW_DC_RECEIPT]: fresh }, now + 1000).data.battery
+  assert.equal(recovered.currentLabel, '-3.6 A')
+  assert.equal(recovered.provenance.current.sequence, 13)
+})
+
+test('unclocked current cannot stand in for a missing, malformed or out-of-range receipt', () => {
+  for (const raw of [null, undefined, 'UNDEF', JSON.stringify({ ...receipt, recordedAt: now + 1 }),
+    JSON.stringify({ ...receipt, fields: { [current]: field(32768, now) } }),
+    JSON.stringify({ ...receipt, fields: { [current]: { ...field(100, now - 89000), validUntil: now + 25000 } } })]) {
+    const state = { ...active, [OVERVIEW_DC_RECEIPT]: raw }
+    if (raw === undefined) delete state[OVERVIEW_DC_RECEIPT]
+    const { data } = prepareHomeLive(state, now)
+    assert.equal(data.battery.currentLabel, '—')
+    assert.equal(data.battery.provenance.current, null)
+    assert.equal(data.battery.direction.text, 'discharging')
+  }
+})
+
+test('a current sample, even zero, does not substitute for missing or expired terminal power', () => {
+  for (const value of [0, 1234, -1234]) {
+    const state = { ...contradictory, [OVERVIEW_DC_RECEIPT]: JSON.stringify({
+      ...receipt, fields: { [current]: field(value, now - 1000) },
+    }) }
+    for (const inputs of [state, { ...state, Power_Evidence_JSON: wattsTerminal(-130, now - 120000) }]) {
+      const result = prepareBatteryCard(inputs, now)
+      assert.equal(result.data.currentLabel, `${(value / 100).toFixed(1)} A`)
+      assert.equal(result.data.direction.text, 'unavailable')
+      assert.equal(result.terminalWatts, null)
+      assert.equal(result.data.charging, false)
+    }
   }
 })
