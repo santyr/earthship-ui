@@ -56,9 +56,27 @@ def test_evaluator_selects_archive_for_entire_monitor_pass(tmp_path,monkeypatch,
         yield
         events.append('release')
 
+    spare = 2 if packed else 1
     def receiver(state,selected_store,*,budget,opener,available,**kwargs):
-        assert events==['select'] and selected_store==store and available==1
+        assert events==['select'] and selected_store==store and available==spare
         assert budget.requests==1 and budget.max_requests==7
+        from unittest.mock import patch
+        grant = kwargs['extend_for_assessment']
+        deadline, guard = kwargs['deadline'], kwargs['guard']
+        original = budget.deadline
+        with patch('time.monotonic', return_value=deadline):
+            with pytest.raises(TimeoutError):
+                guard()
+        if spare == 1:
+            assert grant is None
+        else:
+            assert grant() == grant() == deadline+10
+            with patch('time.monotonic', return_value=deadline+9.9):
+                guard()
+            with patch('time.monotonic', return_value=deadline+10):
+                with pytest.raises(TimeoutError):
+                    guard()
+        assert budget.deadline == original and budget.requests == 1 and budget.max_requests == 7
         return dict(status='deferred',requests=0)
     from household import receiver_wind_schedule
     monkeypatch.setattr(receiver_wind_schedule,'run',receiver)
@@ -78,7 +96,7 @@ def test_evaluator_selects_archive_for_entire_monitor_pass(tmp_path,monkeypatch,
         assert method=='GET' and url.startswith('http://127.0.0.1:8080/rest/persistence/items/')
         assert timeout<=5
         if enabled:
-            assert kwargs['receiver_wind'](available=1)['status']=='deferred'
+            assert kwargs['receiver_wind'](available=spare)['status']=='deferred'
             assert count()==1
         else:
             assert 'receiver_wind' not in kwargs

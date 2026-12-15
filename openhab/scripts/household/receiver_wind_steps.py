@@ -11,7 +11,8 @@ def projection_key(start):
     return identity(dict(policy=POLICY_ID, start=start.isoformat()))
 
 
-def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=None, phase_admit=None):
+def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=None, phase_admit=None,
+         retained_projection=None):
     """One capture OR one assessment. Never reuse a change-only label identity.
 
     Caller supplies the existing HTTP budget, owner admission and deadline.
@@ -30,6 +31,9 @@ def step(state, store, db, *, start, now, budget, guard, clock, admit, opener=No
     key = projection_key(start)
     archive = ReceiverStore(state,start)
     projection = archive.read('projection', key)
+    if retained_projection is not None and (
+            projection is None or projection['projection_sha256'] != retained_projection):
+        raise ValueError('exact retained projection required')
     if projection is None:
         if now > end+timedelta(days=7):
             return dict(status='outside_acquisition_window')

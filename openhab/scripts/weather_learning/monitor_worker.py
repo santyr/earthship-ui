@@ -180,8 +180,17 @@ def main(argv=None):
         policy_sha256=observation_policy_identity(temperature_policy=temperature_policy,policies=policies,cutover=cutover,sensor_epoch=epoch)
         deadline=time.monotonic()+90
         connect=deadline_connection(_connection('/home/sat/.config/hex/energy-power-reader.jdbc','energy_power_reader'),deadline=deadline)
+        guard_deadline = deadline
         def guard():
-            if time.monotonic()>=deadline:raise TimeoutError('weather monitor deadline elapsed')
+            if time.monotonic() >= guard_deadline:
+                raise TimeoutError('weather monitor deadline elapsed')
+        def extend_for_assessment():
+            # Called only after ordinary work and a successful acquisition.
+            # Repeated calls cannot grant another extension.
+            nonlocal guard_deadline
+            guard()
+            guard_deadline = deadline + 10
+            return guard_deadline
         def temperatures(targets,assessed_at):
             import psycopg2
             groups={};result={}
@@ -271,7 +280,8 @@ def main(argv=None):
             from household.receiver_wind_schedule import run as run_receiver
             extra['receiver_wind']=lambda *,available:run_receiver(
                 state,args.shared_weather_store,available=available,budget=wind_budget.for_receiver(),
-                opener=open_wind_history,clock=lambda:datetime.now(timezone.utc),deadline=deadline,guard=guard)
+                opener=open_wind_history,clock=lambda:datetime.now(timezone.utc),deadline=deadline,guard=guard,
+                extend_for_assessment=extend_for_assessment if available >= 2 else None)
         with collector_lock(state.root/'monitor.lock'), selected_packed_read(
             args.shared_weather_store,args.shared_archive_journal,
             intent_sha256=args.shared_archive_intent_sha256,guard=guard,
