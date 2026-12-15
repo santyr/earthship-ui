@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
 
 from .contracts import canonical, identity, instant
-from .station_wind import CARRY, ITEM, station_wind_hour
+from .station_wind import CARRY, ITEM, require_ordered_polls, station_wind_hour
 
 SCHEMA = 'earthship-station-wind-rest-archive/v1'
 ENDPOINT = 'http://127.0.0.1:8080/rest/persistence/items/' + ITEM
@@ -40,14 +40,16 @@ def _page_rows(raw, left, right):
     if (page['name'] != ITEM or not isinstance(rows, list) or len(rows) > 8192
             or str(page['datapoints']) != str(len(rows))):
         raise ValueError('complete original station history page required')
-    previous = None
+    previous = previous_raw = None
     for row in rows:
         if type(row['time']) is not int or not isinstance(row['state'], str):
             raise ValueError('original OpenHAB persistence row required')
         stamp = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(milliseconds=row['time'])
-        if previous is not None and stamp <= previous:
+        if previous is not None and stamp < previous:
             raise ValueError('station history page is unordered')
-        previous = stamp
+        if stamp == previous:
+            require_ordered_polls(previous_raw, row['state'], stamp)
+        previous, previous_raw = stamp, row['state']
         # OpenHAB may include the right endpoint. Only the next page owns it.
         if not left <= stamp <= right:
             raise ValueError('station history row outside requested range')

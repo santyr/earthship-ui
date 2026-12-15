@@ -18,6 +18,34 @@ POLICY_ID = identity(dict(schema='earthship-station-wind-policy/v1', item=ITEM,
     minimum_covered_seconds=3420, max_carry_seconds=120, acquisition_days=7))
 
 
+def require_ordered_polls(first_raw, next_raw, stored):
+    """Resolve a JDBC millisecond collision only for the same fresh wind sample.
+
+    The receiver stamps polls at higher precision. Retain each raw row, in the
+    supplied order, without moving a sample time or extending its expiry.
+    """
+    def reject():
+        raise ValueError('station history page is unordered or has conflicting polls')
+    if (not isinstance(first_raw, str) or not isinstance(next_raw, str)
+            or first_raw == next_raw or len(first_raw) > 65536 or len(next_raw) > 65536):
+        reject()
+    try:
+        first, second = map(json.loads, (first_raw, next_raw))
+        if not instant(first['generatedAt']) < instant(second['generatedAt']) <= stored:
+            reject()
+        def wind(state):
+            reading = state['fields'][FIELD]
+            if (state['schema'] != 'earthship-station-ingestion/v2'
+                    or reading['role'] != 'outdoor' or reading['status'] != 'fresh'
+                    or reading['radioDecodedAt'] is None):
+                reject()
+            return state['streamEpoch'], state['flat'][FIELD], reading
+        if wind(first) != wind(second):
+            reject()
+    except (TypeError, KeyError, AttributeError, json.JSONDecodeError):
+        reject()
+
+
 def station_wind_hour(rows, *, start, acquired_at):
     """Consume ordered (JDBC timestamp, exact persisted JSON text) pairs once."""
     start, acquired = utc(start), utc(acquired_at)
@@ -38,6 +66,7 @@ def measure_station_wind_hour(rows, *, start):
     events = {}
     first_epoch = None
     mixed = False
+    previous_raw = None
     previous_stored = previous_generated = last_sample = None
     unavailable_since = None
     receipt_hash = hashlib.sha256()
@@ -52,8 +81,11 @@ def measure_station_wind_hour(rows, *, start):
         if len(encoded) > 65536 or size > 64 * 1024**2:
             raise ValueError('station snapshot byte limit exceeded')
         stored = instant(stamp)
-        if not start - CARRY <= stored < end or previous_stored is not None and stored <= previous_stored:
+        if not start - CARRY <= stored < end or previous_stored is not None and stored < previous_stored:
             raise ValueError('ordered original station JDBC window required')
+        if stored == previous_stored:
+            require_ordered_polls(previous_raw, raw, stored)
+        previous_raw = raw
         previous_stored = stored
         receipt_hash.update(json.dumps([stamp, hashlib.sha256(encoded).hexdigest()]).encode() + b'\n')
         state = json.loads(raw)
