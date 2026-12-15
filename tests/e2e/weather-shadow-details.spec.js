@@ -28,6 +28,10 @@ async function open(page,width,height,mode='ready'){
  const dialog=page.getByRole('dialog',{name:/Today forecast/i});
  await expect(dialog).toBeVisible();
  await expect(dialog.locator('.hour-temp').first()).toHaveText('70°');
+ // The first three instants arrive as UTC. The next nine are local gaps.
+ await expect(dialog.locator('.hour-time')).toHaveText([
+  '3 PM', '4 PM', '5 PM', '6 PM', '7 PM', '8 PM', '9 PM', '10 PM', '11 PM', '12 AM', '1 AM', '2 AM',
+ ]);
  return {dialog,rawRequests,activeVerification,setOnline};
 }
 for(const [width,height] of [[1340,800],[1280,720]])test(`experimental comparisons use disclosure and preserve the forecast ${width}x${height}`,async({page},info)=>{
