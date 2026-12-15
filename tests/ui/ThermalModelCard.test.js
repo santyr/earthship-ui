@@ -154,7 +154,16 @@ describe('ThermalModelCard shadow-only presentation', () => {
     expect(queryByText('Candidate vent window')).toBeNull();
     expect(queryByText(/modeled/i)).toBeNull();
     expect(container.textContent.toLowerCase()).not.toMatch(/will open|will close/);
-    expect(container.textContent).toContain('Awaiting fresh evidence');
+    const legacyPreview = container.querySelector('[data-recommendation-group="ventilation"]');
+    if (import.meta.env.VITE_HOUSEHOLD_SHARED_STATE === 'true') {
+      expect(legacyPreview).toBeNull();
+      expect(container.querySelector('button.household-advice')?.textContent).toBe('Awaiting fresh evidence');
+      expect(getByText('Current shared advice is unavailable.')).toBeTruthy();
+    } else {
+      expect(container.querySelector('button.household-advice')).toBeNull();
+      expect(legacyPreview?.querySelector('.summary')?.textContent).toBe('Model ventilation advice unavailable');
+      expect(getByText('Automatic actuation disabled')).toBeTruthy();
+    }
     expect(container.querySelector('[data-recommendation-group] h3')).toBeNull();
   });
 
