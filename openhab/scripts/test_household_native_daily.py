@@ -545,6 +545,10 @@ def test_admission_deferral_does_not_expose_unregistered_exception_text():
     'effective native timer definition differs',
     'prepared geometry handoff window elapsed',
     'installation source or family changed',
+    'final history directory membership changed',
+    'final history dependency changed',
+    'final history directory changed',
+    'final absent history dependency changed',
     'daily training coverage must advance',
 ])
 def test_fixed_activation_validation_reason_survives_child_boundary(reason):
@@ -560,6 +564,7 @@ def test_fixed_activation_validation_reason_survives_child_boundary(reason):
 @pytest.mark.parametrize('reason',[
     'effective native service definition differs: private-command secret',
     '/private/path token=secret',
+    'final history directory changed: sample detail',
     'effective native timer definition differs\nprivate payload',
     'x'*10000,
 ])

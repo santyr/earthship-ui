@@ -549,7 +549,41 @@ def test_packed_policy_recognizes_only_the_full_loose_policy_snapshot(monkeypatc
     assert not history._policy({'source_manifest': {**original, **changed}})
 
 
-def test_current_retirement_assessor_requires_the_reviewed_archive_and_current_pair(monkeypatch):
+@pytest.fixture
+def reviewed_retirement_sources(monkeypatch):
+    # The complete reviewed vector from d54e6b52. Later serving sources do
+    # not inherit this permission to retire a historical scoring stage.
+    import household_native_history as history
+    from household.codec import identity
+    current={
+        'openhab/scripts/thermal_model/native_operational_io.py': 'fadd6199e27f1eefd7029f93391f6507b5d9628792b09f96a68a8fe78851a4e8',
+        'openhab/scripts/native_thermal_live.py': '28714d64f977cb9e7fd25eed7295336baa2870f2062a4ce17a86ad7a8f3c6cbc',
+        'openhab/scripts/household_forecast_score.py': '2685c1ded3518baf0803ef7807c4eb4e8375daeb4b671df0d09a921ad872b451',
+        'openhab/scripts/household_retained_native_score.py': '2b781d223b1a7d0743e734c37f4a0ca35c03a77cd36ac0128746718a75238081',
+        'openhab/scripts/household_battery_score.py': '6a21e0eba16552a2a7f0b3e78bb1ef8572a6def56e91a5e8bcb9d46c5f61455d',
+        'openhab/scripts/household_solar_score.py': '71d6b27aa67f926802da73ae557465f1cb875b53530cd2e9ba68e5ec2b298a47',
+        'openhab/scripts/household_profiled_score.py': 'e2ac0bcb0d2146b2f442f3cf34cb636ef2d0b7090ef3c87e4913bc1c13c7bab6',
+        'openhab/scripts/household_pv_score.py': '16749393faf0157d30459e7a2b7c13992e738539ce7edb959c84961d6e681f08',
+        'openhab/scripts/household_profiled_state.py': '4069d13144a2767d84b1496c0c17ed3840b67436f98bf9ef53aa996f58420e94',
+        'openhab/scripts/household_energy_state.py': 'c189e4d16cbb7da4a2f4e07ab2d9daf65fb18f50362318231685ac2654be6133',
+        'openhab/scripts/household_observation.py': 'ae25be2471747d337031ed6f0ccd68118eb58253ac6b59f22ccf88e03baf11b7',
+    }
+    assert set(current)==set(history.POLICIES)
+    assert identity(current)==history.CURRENT_RETENTION_POLICY
+    monkeypatch.setattr(history,'_installed_policy_sources',lambda:current)
+    return current
+
+
+def test_unreviewed_policy_does_not_inherit_earlier_retirements(monkeypatch):
+    import household_native_history as history
+    current=history._installed_policy_sources()
+    unknown={**current,'openhab/scripts/household_forecast_score.py':'e'*64}
+    monkeypatch.setattr(history,'_installed_policy_sources',lambda:unknown)
+    assert history._policy({'source_manifest':unknown})
+    assert not history._policy({'source_manifest':current})
+
+
+def test_current_retirement_assessor_requires_the_reviewed_archive_and_current_pair(monkeypatch, reviewed_retirement_sources):
     from household.codec import identity
     import household_native_history as history
 
@@ -566,21 +600,32 @@ def test_current_retirement_assessor_requires_the_reviewed_archive_and_current_p
     assert not history._policy({'source_manifest':original})
 
 
-def test_packed_scorer_opens_both_pinned_retained_helpers():
+def test_packed_scorer_opens_both_pinned_retained_helpers(tmp_path):
+    import importlib.util
+    from hashlib import sha256
     import household_forecast_score as scorer
     import native_thermal_score as scores
 
     assert callable(scorer.production_retained_runner().run)
-    assert scorer.production_report_replay(scores).__wrapped__ is scores.reconcile_serving_source_report
+    # The later hallway scorer has a new model rule and an unqualified digest.
+    # It must use full replay. Check the wrapper on its exact reviewed parent.
+    raw=Path(scores.__file__).read_bytes()
+    assert sha256(raw).hexdigest()=='3ae5050a4eddde11e4d53b6c6e87099490002d915d1cdfce43dc8f4180981c70'
+    assert scorer.production_report_replay(scores) is scores.reconcile_serving_source_report
+    reviewed=raw.replace(b'from hallway_curves import RULE as CURVE_RULE\n',b'').replace(
+        b'IRRADIANCE_RULE,CURVE_RULE)',b'IRRADIANCE_RULE)')
+    assert sha256(reviewed).hexdigest()=='ffe0a643b44d2e48d5763c4cbe9c0192f0945d1d2983f8d496389b3c40becff8'
+    path=tmp_path/'reviewed_scorer.py'
+    path.write_bytes(reviewed)
+    spec=importlib.util.spec_from_file_location('reviewed_scorer',path)
+    prior=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prior)
+    assert scorer.production_report_replay(prior).__wrapped__ is prior.reconcile_serving_source_report
 
 
-def test_frozen_november_score_policies_require_complete_reviewed_snapshots():
-    from pathlib import Path
-    from hashlib import sha256
+def test_frozen_november_score_policies_require_complete_reviewed_snapshots(reviewed_retirement_sources):
     import household_native_history as history
-
-    repo = Path(__file__).resolve().parents[2]
-    current = {name: sha256((repo / name).read_bytes()).hexdigest() for name in history.POLICIES}
+    current=reviewed_retirement_sources
     representatives = [
         ('9a37b1a7dcdc65c42acba95dc13d5989ee828e4488abc978fdaafd5a675ad73f',
          '9ae795e9b38e5147d4eb1250a73aea8b9675c666048e163e354ec48e0d1e57f7'),
