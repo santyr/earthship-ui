@@ -118,7 +118,23 @@ def test_full_original_store_refuses_before_public_cache_or_new_receipt(daily):
  worker,args,_=daily
  args['state_path'].mkdir(mode=0o700)
  occupied=args['state_path']/'retained-original.json'
- with occupied.open('wb') as stream:stream.truncate(2*1024**3-1)
+ with occupied.open('wb') as stream:stream.truncate(32*1024**3-1)
  occupied.chmod(0o600)
  with pytest.raises(ValueError,match='capacity'):worker.run(**args,component_publish=True)
  assert not args['output_path'].exists() and not list(args['state_path'].glob('*.receipt.json'))
+
+
+def test_previous_daily_ceiling_allows_publication_with_headroom(daily):
+ worker,args,_=daily
+ args['state_path'].mkdir(mode=0o700)
+ occupied=args['state_path']/'retained-original.json'
+ with occupied.open('wb') as stream:stream.truncate(2*1024**3-1)
+ occupied.chmod(0o600)
+ value=worker.run(**args,component_publish=True)
+ assert value['status']=='component_daily_pv_published'
+ assert value['production_retention_status']=='CONFIRMED'
+ assert 0<value['archive_capacity']['remaining_bytes']<30*1024**3
+ assert occupied.stat().st_size==2*1024**3-1
+ assert len(list(args['state_path'].glob('*.receipt.json')))==1
+ assert len(list(args['state_path'].glob('*.emission.json')))==1
+ assert 'archive_capacity' not in json.loads(args['output_path'].read_bytes())
