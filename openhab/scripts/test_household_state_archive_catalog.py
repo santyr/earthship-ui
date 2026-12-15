@@ -27,7 +27,10 @@ def test_actual_publications_have_closed_literal_physical_dependencies(store):
     catalog=capture(root);rows={r['path']:r for r in catalog['objects']}
     assert len(rows)==4 and rows['current.json']['bytes_sha256']==rows['objects/'+b['state_id']+'.json']['bytes_sha256']
     assert rows['current.json']['id']!=rows['objects/'+b['state_id']+'.json']['id']
-    assert rows['objects/'+b['state_id']+'.json']['required_paths']==['objects/'+a['state_id']+'.json']
+    newer=rows['objects/'+b['state_id']+'.json']
+    assert newer['required_paths']==[]
+    assert newer['historical_paths']==['objects/'+a['state_id']+'.json']
+    assert newer['historical_links']==[dict(path='objects/'+a['state_id']+'.json',object_id=rows['objects/'+a['state_id']+'.json']['id'])]
     assert revalidate(catalog)
     plan=protected_plan(catalog,now=b['published_at'])
     assert plan['collection_candidates']==[] and plan['retained_bytes']==sum(map(len,before.values()))
@@ -47,11 +50,64 @@ def test_post_scan_change_invalidates_original_catalog(store,change):
     with pytest.raises((ValueError,FileNotFoundError)):revalidate(catalog)
 
 
-@pytest.mark.parametrize('damage',['missing_predecessor','bad_pointer','noncanonical','unclassified','symlink','hardlink','public_mode','nested_directory','bad_document_identity'])
+def test_historical_identity_is_preserved_without_recursive_replay_requirement(store):
+    from household.state_publication import read_current
+    root,a,b=store
+    # Fixture-only removal demonstrates the actual reader/publication boundary.
+    (root/'objects'/(a['state_id']+'.json')).unlink()
+    assert read_current(root)==b
+    catalog=capture(root);row=next(r for r in catalog['objects'] if r['path']=='objects/'+b['state_id']+'.json')
+    assert row['historical_links']==[dict(path='objects/'+a['state_id']+'.json',object_id=None)]
+    assert row['dependencies']==[]
+    successor=Publication().state(b)
+    publish_household_state(successor,store=root,expected_current_id=b['state_id'],guard=lambda:None)
+    assert read_current(root)==successor
+    plan=protected_plan(capture(root),now=successor['published_at'])
+    assert plan['collection_candidates']==[] and not plan['execution_authorized']
+
+
+def test_explicit_lifecycle_can_release_history_but_never_current_object(store):
+    from household.state_retention import plan_retention
+    root,a,b=store;catalog=capture(root);by_path={r['path']:r for r in catalog['objects']}
+    # Hypothetical explicit lifetimes exercise graph closure, not live policy.
+    rows=[dict(id=r['id'],bytes=r['bytes'],dependencies=r['dependencies'],
+        retain_until='2000-01-01T00:00:00+00:00') for r in catalog['objects']]
+    plan=plan_retention(rows,roots={'current_state':[catalog['current_id']]},now=b['published_at'])
+    assert by_path['objects/'+a['state_id']+'.json']['id'] in plan['collection_candidates']
+    assert by_path['objects/'+b['state_id']+'.json']['id'] in plan['retained']
+    assert not plan['execution_authorized']
+    # The real catalog wrapper still supplies unknown lifetimes and retains all.
+    assert protected_plan(catalog,now=b['published_at'])['collection_candidates']==[]
+
+
+@pytest.mark.parametrize('phase',['captured','preparing','prepared'])
+def test_only_captured_checkpoint_predecessor_is_historical(phase):
+    from household.forecast_opportunity import SCHEMA,_blob
+    from household.state_archive_catalog import _summary
+    from household.codec import loads
+    value=dict(schema=SCHEMA,phase=phase,previous_checkpoint='a'*64,
+        handoff_id='b'*64,input_retention=dict(schema='earthship-retained-forecast-inputs/v1',blob_sha256='c'*64),
+        runtime_manifest={'source':'d'*64},recorded_at='2026-11-03T23:00:00+00:00',
+        physical_state_id=None if phase=='captured' else 'e'*64,
+        candidate_state_id='f'*64 if phase=='prepared' else None,
+        candidate_bundle_id='1'*64 if phase=='prepared' else None,
+        numerical_original='2'*64 if phase=='prepared' else None,automatic_actuation=False)
+    value['checkpoint_id']=identity(value);pin,raw=_blob(value)
+    deps,external,historical=_summary('weather-blobs',loads(raw),pin)
+    predecessor='weather-blobs/'+'a'*64+'.json'
+    assert ('weather-blobs/'+'c'*64+'.json') in deps
+    assert (predecessor in deps)==(phase!='captured')
+    assert historical==([predecessor] if phase=='captured' else [])
+    if phase!='captured':assert 'objects/'+'e'*64+'.json' in deps
+    if phase=='prepared':
+        assert 'objects/'+'f'*64+'.json' in deps
+        assert 'weather-blobs/'+'2'*64+'.json' in deps
+
+
+@pytest.mark.parametrize('damage',['bad_pointer','noncanonical','unclassified','symlink','hardlink','public_mode','nested_directory','bad_document_identity'])
 def test_incomplete_or_unqualified_real_namespace_is_refused(store,damage):
     root,a,b=store;p=root/'objects'/(a['state_id']+'.json')
-    if damage=='missing_predecessor':p.unlink()
-    elif damage=='bad_pointer':write(root/'current.json',canonical(a));p.unlink()
+    if damage=='bad_pointer':write(root/'current.json',canonical(a));p.unlink()
     elif damage=='noncanonical':write(p,p.read_bytes()+b'\n')
     elif damage=='unclassified':write(root/'objects'/'unknown.json',b'{}')
     elif damage=='symlink':p.unlink();p.symlink_to(root/'current.json')

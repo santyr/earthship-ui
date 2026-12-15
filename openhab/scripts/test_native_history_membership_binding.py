@@ -39,6 +39,7 @@ def test_native_serving_and_observation_definitions_pin_the_same_pack(tmp_path, 
     options = [
         '--shared-common-prepare', '--shared-independent-capture', '--shared-state-revision', REVISION,
         '--shared-weather-config', body['weather_config'], '--shared-state-store', body['shared_state_store'],
+        '--shared-state-max-bytes', str(body['maximum_store_bytes']),
         '--profile', body['profile_path'], '--profile-sha256', body['profile_sha256'],
         '--shared-history-catalog', history_config['path'], '--shared-history-max-segments', '3',
     ]
@@ -46,6 +47,21 @@ def test_native_serving_and_observation_definitions_pin_the_same_pack(tmp_path, 
                 for word in (flag, *values)]
     writer = lambda args: dict(ExecStart='argv[]=/usr/bin/python3 ' + ' '.join(args) + ' ;')
     verify_common_writer_revision(common_capture=reference, code_revision=REVISION, writer_state=writer(options+switches))
+    assert str(body['maximum_store_bytes']) in options
+    # The profile, version and segment allowance are identical. A different
+    # or ambiguous byte limit still makes this an incompatible writer.
+    at = options.index('--shared-state-max-bytes')
+    for replacement in ([], ['--shared-state-max-bytes','0'],
+                        ['--shared-state-max-bytes', str(body['maximum_store_bytes'] + 1)],
+                        ['--shared-state-max-bytes', str(body['maximum_store_bytes'] - 1)],
+                        ['--shared-state-max-bytes'] * 2 + [str(body['maximum_store_bytes'])],
+                        ['--shared-state-max-bytes', str(body['maximum_store_bytes'])] * 2,
+                        ['--shared-state-max-bytes=' + str(body['maximum_store_bytes'])]):
+        wrong = options[:at] + replacement + options[at+2:]
+        with pytest.raises(ValueError, match='common writer.*budget'):
+            verify_common_writer_revision(common_capture=reference, code_revision=REVISION,
+                                          writer_state=writer(wrong+switches))
+
     with pytest.raises(ValueError, match='history selection required'):
         verify_common_writer_revision(common_capture=reference, code_revision=REVISION, writer_state=writer(options))
     _, loose = config(tmp_path, False)
