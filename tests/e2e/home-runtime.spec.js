@@ -51,10 +51,10 @@ const BASE_STATES = {
   BMS_TimeToFull_Smoothed: '1040',
   BTC_Price_24h_PercentChange: '-1.25',
   BTC_USD_Price: '118532',
-  ConextGateway_ACPowerValue: '576',
+  ConextGateway_ACPowerValue: '112',
   Current_US_AQI: '42',
   DCData_Current: '-4.2',
-  DCData_Native_Power: '150',
+  DCData_Native_Power: '-120',
   DCData_Voltage: '52',
   East_Bed_Socket_Outlet_2_Power: 'OFF',
   Forecast_AQI: '501',
@@ -72,7 +72,7 @@ const BASE_STATES = {
   MoonPhaseicon: 'iconify:mdi:moon-waxing-crescent',
   Moon_MoonPhaseName: 'Waxing crescent',
   MPPT60_EnergyFromPV_Today: '5.2',
-  MPPT60_PV_Power: '410',
+  MPPT60_PV_Power: '40',
   OutdoorTemp_24h_High: '79',
   OutdoorTemp_24h_Low: '51',
   Predicted_Curtailment_Hours: '0',
@@ -154,9 +154,9 @@ function layoutStation(states, nowMs) {
   return stationStatusPresentation(JSON.stringify(report), { nowMs, auxiliary: states });
 }
 
-async function openHomeFixture(page, target, { states = {}, staleSeconds = 90 } = {}) {
+async function openHomeFixture(page, target, { states = {}, staleSeconds = 90, pvWatts = 410, batteryWatts = 150 } = {}) {
   let nowMs = Date.parse('2026-09-10T14:00:00-06:00');
-  const activeStates = { ...BASE_STATES, BMS_SOC_Evidence_JSON: socReceipt(nowMs - 1000), ...states };
+  const activeStates = homeReadings(nowMs, pvWatts, batteryWatts, states);
   const historyRequests = [];
   const unexpectedExternalRequests = [];
   const pageErrors = [];
@@ -1270,7 +1270,7 @@ for (const target of TARGETS) {
     await expect(page.locator('.baro-status-icon')).toHaveCSS('color', 'rgb(139, 147, 161)');
     await expect(page.locator('.baro-trend')).toHaveCSS('color', 'rgb(139, 147, 161)');
     await expect(page.locator('.solar-icon')).toHaveCSS('color', 'rgb(255, 193, 7)');
-    await expect(page.locator('.solar-current')).toHaveCSS('color', 'rgb(255, 193, 7)');
+    await expectSolarReading(page, '410 W now', 'rgb(255, 193, 7)', 'net −166 W');
     await expect(page.locator('.curtail-lamp')).toHaveCSS('color', 'rgb(139, 147, 161)');
     const liveConditionMarkup = await page.locator('.cond-icon').innerHTML();
     expect(liveConditionMarkup).not.toBe('');
@@ -1381,7 +1381,7 @@ for (const target of TARGETS) {
 
   test(`Home contains long, unavailable, and stale states at ${target.name}`, async ({ page }, testInfo) => {
     const runtime = await openHomeFixture(page, target, {
-      staleSeconds: 0.02,
+      staleSeconds: 0.02, pvWatts: 650, batteryWatts: null,
       states: {
         AmbientWeatherWS2902A_RainFallDay: 'UNDEF',
         AmbientWeatherWS2902A_RainFallHourlyRate: '0.126',
@@ -1399,7 +1399,7 @@ for (const target of TARGETS) {
         Current_US_AQI: 'NULL',
         DCData_Current: 'UNDEF',
         DCData_Native_Power: 'UNDEF',
-        MPPT60_PV_Power: '650',
+        MPPT60_PV_Power: '80',
         Predicted_Curtailment_Hours: '2',
         SkyConditionIcon: 'UNDEF',
         SouthOutlet_Outlet2_Switch: 'NULL',
@@ -1444,11 +1444,10 @@ for (const target of TARGETS) {
     await expect(page.locator('.baro-status-icon')).toHaveCSS('color', 'rgb(255, 87, 34)');
     await expect(page.locator('.baro-trend')).toHaveCSS('color', 'rgb(255, 87, 34)');
     await expect(page.locator('.solar-icon')).toHaveCSS('color', 'rgb(255, 152, 0)');
-    await expect(page.locator('.solar-current')).toHaveCSS('color', 'rgb(255, 152, 0)');
+    await expectSolarReading(page, '650 W now', 'rgb(255, 152, 0)', 'net +74 W');
     // A retained legacy prediction must not color a missing current forecast.
     await expect(page.locator('.curtail-lamp')).toContainText('curtail — · 24h');
     await expect(page.locator('.curtail-lamp')).toHaveCSS('color', 'rgb(139, 147, 161)');
-
     await expect(page.locator('.sm-moon')).toHaveAttribute(
       'title',
       'Waxing Gibbous Approaching The Full Moon'
@@ -1474,6 +1473,7 @@ for (const target of TARGETS) {
     expect(runtime.pageErrors).toEqual([]);
     expect(runtime.unexpectedExternalRequests).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath('home-long-unavailable-stale.png') });
+    await expectExpiredSolar(page, runtime);
   });
 }
 
@@ -1631,4 +1631,55 @@ for (const target of TARGETS) {
     await expect(outside).toHaveText('71°');
     await expect(inside).toHaveText('70°');
   });
+}
+
+// Keep the change-only numeric Items deliberately different. They cannot
+// establish a new sample or renew either native receipt at expiry.
+function powerSample(terminal, watts, observedAt, sequence = 1, batteryWatts = null) {
+  const solar = terminal === 'pv.input_power_w';
+  return JSON.stringify({
+    version: 1, streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
+    sequence, recordedAt: observedAt,
+    ...(solar ? {} : { basis: 'inverter_output' }),
+    fields: {
+      [terminal]: {
+        status: 'valid', reason: 'ok', observedAt, watts,
+        validUntil: observedAt + (solar ? 120000 : 30000),
+      },
+      ...(batteryWatts === null ? {} : {
+        'battery.dc_power_w': {
+          status: 'valid', reason: 'ok', observedAt, watts: batteryWatts,
+          validUntil: observedAt + 120000,
+        },
+      }),
+    },
+  });
+}
+
+function homeReadings(now, pvWatts, batteryWatts, overrides) {
+  return {
+    ...BASE_STATES,
+    BMS_SOC_Evidence_JSON: socReceipt(now - 1000),
+    Power_Evidence_JSON: powerSample('pv.input_power_w', pvWatts, now - 2000, 1, batteryWatts),
+    Inverter_AC_Evidence_JSON: powerSample('inverter.ac_output_w', 576, now - 1000),
+    ...overrides,
+  };
+}
+
+async function expectSolarReading(page, display, color, net) {
+  await expect(page.locator('.solar-current')).toHaveCSS('color', color);
+  await expect(page.locator('.solar-current')).toHaveText(display);
+  await expect(page.locator('.pf-load')).toContainText('576 W');
+  await expect(page.locator('.pf-net')).toHaveText(net);
+}
+
+async function expectExpiredSolar(page, runtime) {
+  // The server receives an old original while the legacy Item and AC remain available.
+  const expired = powerSample('pv.input_power_w', 650, runtime.now() - 120000, 2);
+  await runtime.emitState('Power_Evidence_JSON', expired);
+  await expectSolarReading(page, '— now', 'rgb(139, 147, 161)', 'net —');
+  await expect(page.locator('.solar-icon')).toHaveCSS('color', 'rgb(139, 147, 161)');
+  await runtime.emitState('MPPT60_PV_Power', '650');
+  await expect(page.locator('.solar-current')).toHaveText('— now');
+  await expect(page.locator('.pf-net')).toHaveText('net —');
 }
