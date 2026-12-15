@@ -13,7 +13,7 @@ import { prepareOverviewWeather } from './overviewWeather.js'
 import { projectedSnapshotSource } from './projectedSnapshotSource.js'
 import { prepareOverviewSolar, PV_INPUT } from './overviewSolar.js'
 import { readPowerTerminal } from './powerEvidence.js'
-import { OVERVIEW_CHARGER_CLOCK, OVERVIEW_DC_RECEIPT, OVERVIEW_DC_RECEIPT_LIMIT, prepareOverviewBatteryDc } from './overviewBatteryDc.js'
+import { OVERVIEW_CHARGER_CLOCK, OVERVIEW_DC_RECEIPT, OVERVIEW_DC_RECEIPT_LIMIT, prepareOverviewBatteryDc, readBatteryDcMeasurements } from './overviewBatteryDc.js'
 
 const southPumpItem = 'SouthOutlet_Outlet2_Switch'
 const lastCirculationItem = 'SouthOutlet_LastAutoRun'
@@ -24,8 +24,8 @@ const stateLengths = new Map([
   [OVERVIEW_DC_RECEIPT, OVERVIEW_DC_RECEIPT_LIMIT],
 ])
 export const HOME_LIVE_ITEMS = [southPumpItem, 'East_Bed_Socket_Outlet_2_Power', 'SouthOutlet_AutoStatus', lastCirculationItem,
-  'Inverter_AC_Evidence_JSON', 'DCData_Native_Power', 'DCData_Current', 'DCData_Voltage', 'MPPT60_EnergyFromPV_Today', BATTERY_RUNTIME_EVALUATION_ITEM,
-  OVERVIEW_DC_RECEIPT, OVERVIEW_CHARGER_CLOCK, 'BatteryChargingStatus', ...BATTERY_CARD_ITEMS, ...EARTHSHIP_OBSERVATION_ITEMS, ...ENERGY_LIVE_ADDITIONAL_ITEMS]
+  'Inverter_AC_Evidence_JSON', 'MPPT60_EnergyFromPV_Today', BATTERY_RUNTIME_EVALUATION_ITEM,
+  OVERVIEW_CHARGER_CLOCK, 'BatteryChargingStatus', ...BATTERY_CARD_ITEMS, ...EARTHSHIP_OBSERVATION_ITEMS, ...ENERGY_LIVE_ADDITIONAL_ITEMS]
 const format = (value, signed = false) => value === null ? '—' : `${signed ? value >= 0 ? '+' : '−' : ''}${(signed ? Math.abs(value) : value).toFixed(0)} W`
 // Moved from Earthship's existing status presentation; no equipment policy.
 function greywaterStatusText(raw) {
@@ -53,8 +53,9 @@ function terminalSource(states, item, field, point) {
 export function prepareHomeLive(states, nowMs, { previousSoc = null, batteryRows = [], extremaUpdates = {}, mainUiObservationInputs = null, includeSolarBattery = false } = {}) {
   const runtime = prepareBatteryRuntime(states, nowMs)
   const energy = prepareEnergyLive(states, nowMs, runtime)
-  const batteryCard = prepareBatteryCard(states, nowMs, previousSoc, batteryRows, runtime)
-  const overviewDc = prepareOverviewBatteryDc(states, nowMs)
+  const dc = readBatteryDcMeasurements(states[OVERVIEW_DC_RECEIPT], nowMs)
+  const batteryCard = prepareBatteryCard(states, nowMs, previousSoc, batteryRows, runtime, dc)
+  const overviewDc = prepareOverviewBatteryDc(states, nowMs, dc)
   const evaluated = evaluateGreywaterSchedule({ south: states[southPumpItem], east: states.East_Bed_Socket_Outlet_2_Power, status: states.SouthOutlet_AutoStatus, now: nowMs })
   const schedule = evaluated.schedule
   const pvInput = readPowerTerminal(states.Power_Evidence_JSON, PV_INPUT, nowMs)
@@ -126,7 +127,6 @@ export function createHomeLiveSources(snapshots) {
 export function createHomeLiveProducer({ reader, historyReader, snapshots, stationOwner, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
   const scope = 'home-live'
   const historyOwner = historyReader ? createHomeHistoryOwner({ reader: historyReader, now, onChange: () => { if (running) project() } }) : null
-  let powerReceiptSeen = false
   let runtimeReceiptSeen = false
   let station = null, unsubscribeStation = null
   let retainedSoc = null, batteryHistory = null, historyPending = null, historyRetryAt = -Infinity
@@ -207,7 +207,6 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
           if (!running) return
           try {
             const result = await reader.read(name)
-            if (name === 'Power_Evidence_JSON') powerReceiptSeen = true
             if (name === BATTERY_RUNTIME_EVALUATION_ITEM) runtimeReceiptSeen = true
             if (typeof result.state !== 'string' || result.state.length > (stateLengths.get(name) ?? 128)
                 || !Number.isFinite(result.acquiredAt) || result.acquiredAt > now()) throw Error('Invalid Home input')
@@ -218,7 +217,6 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
             if (name === 'MPPT60_EnergyFromPV_Today') pvDayUpdate = result.lastStateUpdate
           } catch (error) {
             acquisition[name] = null
-            if (name === 'Power_Evidence_JSON' && (powerReceiptSeen || error?.code !== 'openhab-item-not-found')) states[name] = null
             if (name === BATTERY_RUNTIME_EVALUATION_ITEM && (runtimeReceiptSeen || error?.code !== 'openhab-item-not-found')) states[name] = null
           }
         }

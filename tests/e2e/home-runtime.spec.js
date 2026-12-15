@@ -1370,6 +1370,15 @@ for (const target of TARGETS) {
     expect(runtime.pageErrors).toEqual([]);
     expect(runtime.unexpectedExternalRequests).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath('home-settled.png') });
+    const sublabel = page.locator('.battery-arc .arc-sublabel');
+    await expect(sublabel).toHaveText('2.9 A');
+    await runtime.emitState('BMS_Runtime_Input_Evidence_JSON', currentReading(runtime.now() - 90000, 2));
+    await expect(sublabel).toHaveText('—');
+    await runtime.emitState('DCData_Current', '8.3');
+    await expect(sublabel).toHaveText('—');
+    await expect(page.locator('.batt-indicator')).toContainText('▲');
+    await runtime.emitState('BMS_Runtime_Input_Evidence_JSON', currentReading(runtime.now(), 3));
+    await expect(sublabel).toHaveText('2.9 A');
     await runtime.emitState('SkyConditionIcon', 'UNDEF');
     await page.locator('.home-grid').waitFor();
     await expect(page.locator('.cond-icon svg')).toBeVisible();
@@ -1660,6 +1669,7 @@ function homeReadings(now, pvWatts, batteryWatts, overrides) {
   return {
     ...BASE_STATES,
     BMS_SOC_Evidence_JSON: socReceipt(now - 1000),
+    BMS_Runtime_Input_Evidence_JSON: batteryWatts === null ? 'UNDEF' : currentReading(now - 2000),
     Power_Evidence_JSON: powerSample('pv.input_power_w', pvWatts, now - 2000, 1, batteryWatts),
     Inverter_AC_Evidence_JSON: powerSample('inverter.ac_output_w', 576, now - 1000),
     ...overrides,
@@ -1682,4 +1692,14 @@ async function expectExpiredSolar(page, runtime) {
   await runtime.emitState('MPPT60_PV_Power', '650');
   await expect(page.locator('.solar-current')).toHaveText('— now');
   await expect(page.locator('.pf-net')).toHaveText('net —');
+}
+
+function currentReading(observedAt, sequence = 1) {
+  return JSON.stringify({
+    version: 1, basis: 'native_runtime_inputs_v1',
+    streamEpoch: '44620ce4-b8ca-40c0-90ad-3042b9b631f2', sequence, recordedAt: observedAt,
+    fields: { 'battery.dc_current_ca': {
+      status: 'valid', reason: 'ok', observedAt, value: 289, validUntil: observedAt + 90000,
+    } },
+  });
 }

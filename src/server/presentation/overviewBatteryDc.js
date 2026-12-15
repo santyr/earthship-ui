@@ -49,8 +49,8 @@ export function readChargerSource(items, nowMs) {
       observedAt: chargerAt, validUntil: chargerAt + 120000 } : null
 }
 
-export function prepareOverviewBatteryDc(items, nowMs) {
-  const { current, voltage } = readBatteryDcMeasurements(items[OVERVIEW_DC_RECEIPT], nowMs)
+export function prepareOverviewBatteryDc(items, nowMs,
+  { current, voltage } = readBatteryDcMeasurements(items[OVERVIEW_DC_RECEIPT], nowMs)) {
   const soc = freshCurrentSoc(items, nowMs)
   const socSource = soc === null ? null : atomicSocFreshness(items.BMS_SOC_Evidence_JSON, nowMs)
   const chargerSource = current && voltage ? readChargerSource(items, nowMs) : null
