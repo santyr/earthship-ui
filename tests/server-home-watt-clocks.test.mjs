@@ -71,7 +71,7 @@ test('Home reads each evidence item once, expires the load without polling and r
     schedule(fn, delay) { timers.set(fn, current + delay); return fn },
     cancel(timer) { timers.delete(timer) },
     reader: { async read(name) { calls.push(name); return { state: readings[name] ?? 'NULL', acquiredAt: current } } },
-    snapshots: { begin: () => 1, publish: (_, value) => published.push(value), unavailable: () => assert.fail('unavailable') },
+    snapshots: { begin: () => 1, publishBatch: ([{ value }]) => published.push(value), unavailable: () => assert.fail('unavailable') },
   })
   producer.start()
   await producer.refresh()
