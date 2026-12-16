@@ -432,3 +432,180 @@ test('a subscriber closing Home during the retried delivery cannot leave timers 
     assert.equal(s.home.readSolarBattery(), null)
   } finally { stop() }
 })
+
+// Distinct readings can become due a few milliseconds apart. Use their
+// real validation paths and move only the controlled publication clock.
+function closePowerDeadlines(s, inverterMs, solarMs) {
+  const fields = [
+    ['Inverter_AC_Evidence_JSON', 'inverter.ac_output_w', 30000, inverterMs, 415],
+    ['Power_Evidence_JSON', 'pv.input_power_w', 120000, solarMs, 920],
+  ]
+  for (const [item, field, ttl, offset, watts] of fields) {
+    const validUntil = s.now() + offset, observedAt = validUntil - ttl
+    s.items[item] = JSON.stringify({ version: 1, streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
+      ...(ttl === 30000 ? { basis: 'inverter_output' } : {}), sequence: 3, recordedAt: observedAt,
+      fields: { [field]: { status: 'valid', reason: 'ok', observedAt, validUntil, watts } } })
+  }
+}
+
+test('nearby power deadlines preserve a fresh measured alarm and never expose expired watts', async t => {
+  const offers = []
+  let s
+  s = await open(t, candidate => { offers.push(candidate); s.alerts.acceptBatteryEvidence(candidate) })
+  await s.home.start()
+  const seen = []
+  const stop = s.snapshots.subscribe('home-live', wire => seen.push(JSON.parse(wire)))
+  try {
+    s.clock(1000)
+    const raw = receipt(12, s.now())
+    s.items[SOC] = raw
+    closePowerDeadlines(s, 2, 9)
+    const events = crossHomeDeadline(s, [3, 5])
+    await s.home.refresh()
+    assert.deepEqual(events.map(x => x.deadline - start), [1002, 1009, 6014])
+    assert.deepEqual(seen.map(x => x.status), ['available', 'available'])
+    const last = seen.at(-1)
+    assert.equal(last.data.battery.value, 12)
+    assert.equal(last.data.battery.held, false)
+    assert.equal(last.data.battery.provenance.receiptRecordedAt, start + 1000)
+    assert.deepEqual(last.provenance.power, { solar: null, load: null })
+    assert.equal(Date.parse(last.provenance.acquisition[SOC]), start + 1000)
+    assert.equal(offers.length, 2)
+    assert.equal(offers[1].state, raw)
+    assert.equal(s.read().data.full.winner?.id, 'battery-soc-critical')
+    assert.equal(s.reads(), 1)
+  } finally { stop() }
+})
+
+test('a second short crossing can expire charge without offering it as a fresh alarm', async t => {
+  const offers = []
+  const s = await open(t, value => offers.push(value))
+  await s.home.start()
+  s.clock(500)
+  const at = s.now()
+  s.items[SOC] = receipt(12, at, at - 120000 + 7)
+  closePowerDeadlines(s, 1, 2300)
+  const events = crossHomeDeadline(s, [2, 0])
+  await s.home.refresh()
+  const snapshot = JSON.parse(s.snapshots.read('home-live'))
+  assert.deepEqual(events.map(e => e.deadline - at), [1, 7, 2300])
+  assert.equal(snapshot.status, 'available')
+  assert.equal(snapshot.data.battery.held, true)
+  assert.equal(snapshot.data.battery.provenance.receiptRecordedAt, null)
+  assert.equal(snapshot.data.battery.provenance.retainedValidUntil, at + 7)
+  assert.equal(snapshot.provenance.power.load, null)
+  assert.equal(snapshot.data.power.solarLabel, '920 W')
+  assert.equal(offers.length, 1)
+  assert.equal(s.reads(), 1)
+})
+
+test('a cluster cannot keep retrying after a third missed deadline', async t => {
+  const s = await open(t)
+  await s.home.start()
+  s.clock(1000)
+  s.items[SOC] = receipt(44, s.now(), s.now() - 120000 + 12)
+  closePowerDeadlines(s, 1, 6)
+  const crossings = crossHomeDeadline(s, [0, 0, 0])
+  await s.home.refresh()
+  assert.deepEqual(crossings.map(e => e.deadline - start), [1001, 1006, 1012])
+  const last = JSON.parse(s.snapshots.read('home-live'))
+  assert.equal(last.status, 'unavailable')
+  assert.equal(last.reason, 'source-expired')
+  assert.equal(s.home.readSolarBattery(), null)
+  assert.equal(s.home.statistics.timers, 2)
+  assert.equal(s.reads(), 1)
+  await s.home.refresh()
+  assert.equal(JSON.parse(s.snapshots.read('home-live')).status, 'available')
+})
+
+test('when preparation stalls between short expiries it yields to the next scheduled evaluation', async t => {
+  const s = await open(t)
+  await s.home.start()
+  s.clock(1000)
+  closePowerDeadlines(s, 1, 8)
+  const crossings = crossHomeDeadline(s, [1, 100])
+  await s.home.refresh()
+  assert.equal(crossings.length, 2)
+  assert.equal(JSON.parse(s.snapshots.read('home-live')).status, 'unavailable')
+  assert.equal(s.home.readSolarBattery(), null)
+  assert.equal(s.home.statistics.timers, 2)
+})
+
+test('synchronous teardown on publication of a recovered view leaves no timer or new receipt', async t => {
+  const offers = []
+  const s = await open(t, candidate => offers.push(candidate))
+  await s.home.start()
+  const stop = s.snapshots.subscribe('home-live', wire => {
+    const snapshot = JSON.parse(wire)
+    if (snapshot.status === 'available' && snapshot.data.battery.value === 50) s.home.close()
+  })
+  try {
+    s.clock(1000)
+    s.items[SOC] = receipt(50, s.now())
+    closePowerDeadlines(s, 3, 9)
+    const events = crossHomeDeadline(s, [1, 1])
+    await s.home.refresh()
+    assert.equal(events.length, 3)
+    assert.equal(s.home.statistics.running, false)
+    assert.equal(s.home.statistics.timers, 0)
+    assert.equal(s.home.readSolarBattery(), null)
+    assert.equal(offers.length, 1)
+  } finally { stop() }
+})
+
+for (const elapsed of [32, 33]) {
+  test(`Home bounds adjacent retries by total elapsed time at ${elapsed} ms`, async t => {
+    const s = await open(t)
+    await s.home.start()
+    s.clock(1000)
+    closePowerDeadlines(s, 1, 17)
+    const events = crossHomeDeadline(s, [13, elapsed - 17])
+    await s.home.refresh()
+    const result = JSON.parse(s.snapshots.read('home-live'))
+    assert.equal(events.length, elapsed === 32 ? 3 : 2)
+    assert.equal(result.status, elapsed === 32 ? 'available' : 'unavailable')
+    assert.equal(s.home.statistics.timers, 2)
+    assert.equal(s.reads(), 1)
+    if (elapsed > 32) {
+      const dueAt = s.now() + 250
+      const entry = [...s.timers].find(([, timer]) => timer.due === dueAt)
+      assert.ok(entry)
+      s.clock(dueAt - start)
+      s.timers.delete(entry[0])
+      entry[1].fn()
+      const retry = JSON.parse(s.snapshots.read('home-live'))
+      assert.equal(retry.status, 'available')
+      assert.deepEqual(retry.provenance.power, { solar: null, load: null })
+      assert.equal(Date.parse(retry.provenance.acquisition[SOC]), start + 1000)
+      assert.equal(s.home.statistics.timers, 2)
+      assert.equal(s.reads(), 1)
+    }
+  })
+}
+
+test('a second expiry during serialization also rechecks every power source', async t => {
+  const s = await open(t)
+  await s.home.start()
+  const seen = []
+  const stop = s.snapshots.subscribe('home-live', wire => seen.push(JSON.parse(wire)))
+  const { publishBatch } = s.snapshots
+  let count = 0
+  s.snapshots.publishBatch = (batch, options) => {
+    const change = batch.find(row => row.name === 'home-live')
+    if (change && ++count <= 2) {
+      const { data, validUntil } = change.value
+      change.value.data = { toJSON() { s.clock(Date.parse(validUntil) - start); return data } }
+    }
+    return publishBatch(batch, options)
+  }
+  try {
+    s.clock(1000)
+    closePowerDeadlines(s, 1, 8)
+    await s.home.refresh()
+    assert.equal(count, 3)
+    assert.deepEqual(seen.map(x => x.status), ['available', 'available'])
+    assert.deepEqual(seen.at(-1).provenance.power, { solar: null, load: null })
+    assert.ok(Date.parse(seen.at(-1).validUntil) > s.now())
+    assert.equal(s.home.statistics.timers, 2)
+  } finally { stop() }
+})

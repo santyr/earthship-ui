@@ -134,7 +134,10 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
   let running = false, pending = null, poll = null, evaluation = null, latest = null, generation
   const later = (fn, delay) => { const timer = schedule(fn, delay); timer?.unref?.(); return timer }
   function withdraw() { latest = solarBattery = null; cancel(evaluation); evaluation = null; snapshots.unavailable(scope, 'source-unavailable', generation) }
-  function project(retryOnExpiry = true) {
+  // Only allow a second retry for distinct, closely spaced deadlines.
+  // The time bound limits extra work. It never extends a source lease.
+  const retryWindowMs = 32
+  function project(attempt = 0, startedAt, firstDeadline) {
     cancel(evaluation); evaluation = null
     if (!running || !latest) return
     const at = now(), lease = latest.acquiredAt + 15000
@@ -176,12 +179,16 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
       result.data.battery.provenance.history = batteryHistory ? { starttime: batteryHistory.starttime, endtime: batteryHistory.endtime, acquiredAt: batteryHistory.acquiredAt } : null
       const value = { data: result.data, provenance: { ...result.provenance, acquisition: latest.acquisition }, validUntil: new Date(deadline).toISOString() }
       // A boundary can pass while formatting Home or serializing its wire.
-      // Re-evaluate once from the same acquisition, with all clocks intact.
+      // Re-evaluate from the same acquisition, with all clocks intact.
       if (snapshots.publishBatch([{ name: scope, value, generation }], { retryOnExpiry: true }) === null) {
-        if (retryOnExpiry) return project(false)
+        if (attempt === 0) return project(1, at, deadline)
+        if (attempt === 1 && startedAt < firstDeadline && firstDeadline <= at && at < deadline) {
+          const missedAt = now()
+          if (deadline <= missedAt && missedAt - startedAt <= retryWindowMs) return project(2)
+        }
         solarBattery = null
         snapshots.unavailable(scope, 'source-expired', generation)
-        // Back off if two distinct boundaries pass under load.
+        // Withdraw and yield on a stall, a non-advancing clock or a third miss.
         if (running && latest) evaluation = later(project, 250)
         return
       }
