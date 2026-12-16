@@ -124,7 +124,7 @@ export function createHomeLiveSources(snapshots) {
   ])
 }
 
-export function createHomeLiveProducer({ reader, historyReader, snapshots, stationOwner, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
+export function createHomeLiveProducer({ reader, historyReader, snapshots, stationOwner, onBatteryEvidence, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
   const scope = 'home-live'
   const historyOwner = historyReader ? createHomeHistoryOwner({ reader: historyReader, now, onChange: () => { if (running) project() } }) : null
   let runtimeReceiptSeen = false
@@ -177,6 +177,7 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
       snapshots.publish(scope, { data: result.data, provenance: { ...result.provenance, acquisition: latest.acquisition }, validUntil: new Date(deadline).toISOString() }, generation)
       solarBattery = { ...result.solarBattery, validUntil: Math.min(lease, result.solarBattery.validUntil) }
       evaluation = later(project, Math.max(1, deadline - now()))
+      return result.data.battery
     } catch { withdraw() }
   }
   function refreshAdditionalHistory() {
@@ -222,7 +223,15 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
         }
         if (!running) return
         if (!clocks.length) { withdraw(); return }
-        latest = { states, acquiredAt: Math.min(...clocks), acquisition, extremaUpdates, zoneUpdates, pvDayUpdate }; project()
+        latest = { states, acquiredAt: Math.min(...clocks), acquisition, extremaUpdates, zoneUpdates, pvDayUpdate }
+        const battery = project()
+        // Offer only the fresh receipt that supplied this card. History, station
+        // updates and expiry projections must never replay a held value.
+        if (running && onBatteryEvidence && battery?.held === false && Number.isFinite(battery.value)) {
+          try {
+            onBatteryEvidence({ state: states.BMS_SOC_Evidence_JSON, acquiredAt: Date.parse(acquisition.BMS_SOC_Evidence_JSON) })
+          } catch { /* The independent alert reader continues on its own schedule. */ }
+        }
       } catch { if (running) withdraw() }
       finally { pending = null; if (running) poll = later(() => { poll = null; void refresh() }, 5000) }
     })
