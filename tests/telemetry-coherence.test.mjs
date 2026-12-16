@@ -241,3 +241,59 @@ test('an optional listener failure cannot withdraw or duplicate the Home display
   assert.equal(card.revision, before.revision + 1)
   assert.equal(s.reads(), 1)
 })
+
+test('Home reprojects a display boundary synchronously, with original clocks, and expires in silence', async t => {
+  let offers = 0
+  const s = await open(t, () => { offers++ })
+  const observed = []
+  const stop = s.snapshots.subscribe('home-live', raw => observed.push(JSON.parse(raw)))
+  try {
+    await s.home.start()
+    const card = observed.at(-1)
+    assert.equal(card.status, 'available')
+    const firstUpdate = Date.parse(card.validUntil) - start
+    assert.ok(firstUpdate > 0 && firstUpdate <= 5000)
+    // The shared deadline can run before the producer's timer.
+    s.clock(firstUpdate)
+    const next = JSON.parse(s.snapshots.read('home-live'))
+    assert.equal(next.status, 'available')
+    assert.equal(next.revision, card.revision + 1)
+    assert.ok(Date.parse(next.validUntil) > s.now())
+    assert.ok(Date.parse(next.validUntil) <= start + 15000)
+    assert.deepEqual(next.provenance.acquisition, card.provenance.acquisition)
+    assert.equal(next.data.battery.provenance.receiptRecordedAt, start)
+    assert.equal(next.data.battery.provenance.receiptValidUntil, start + 120000)
+    assert.deepEqual(observed.map(x => x.status), ['unavailable', 'available', 'available'])
+    s.clock(15000)
+    assert.equal(JSON.parse(s.snapshots.read('home-live')).status, 'unavailable')
+    assert.equal(offers, 1)
+    assert.equal(s.reads(), 1)
+    s.clock(18000)
+    s.items[SOC] = receipt(57, s.now())
+    await s.home.refresh()
+    assert.equal(observed.at(-1).data.battery.value, 57)
+    assert.equal(offers, 2)
+    s.home.close()
+    const deregister = s.snapshots.refreshOnExpiry(['home-live'], () => {})
+    deregister()
+  } finally { stop() }
+})
+
+test('a real battery expiry marks the card held without refreshing the alarm or blanking unrelated data', async t => {
+  let offers = 0
+  const s = await open(t, () => { offers++ })
+  s.items[SOC] = receipt(12, start, start - 118000)
+  await s.home.start()
+  const first = JSON.parse(s.snapshots.read('home-live'))
+  assert.equal(first.data.battery.held, false)
+  assert.equal(Date.parse(first.validUntil), start + 2000)
+  s.clock(2000)
+  const expired = JSON.parse(s.snapshots.read('home-live'))
+  assert.equal(expired.status, 'available')
+  assert.equal(expired.data.battery.held, true)
+  assert.equal(expired.data.battery.provenance.receiptRecordedAt, null)
+  assert.equal(expired.data.battery.provenance.retainedValidUntil, start + 2000)
+  assert.equal(expired.data.battery.provenance.retainedRecordedAt, start)
+  assert.equal(offers, 1)
+  assert.deepEqual(expired.provenance.acquisition, first.provenance.acquisition)
+})

@@ -199,3 +199,45 @@ test('a due forecast can retain its last display when expiry reprojection fails'
   assert.equal(JSON.parse(owner.read('thermal-model')).status, 'unavailable')
   owner.close()
 })
+
+test('disjoint expiry owners refresh once per batch and never share a historical fallback', () => {
+  const { owner, advance } = fixture({ maxScopes: 3 })
+  let weather = 0, home = 0
+  const stop = owner.refreshOnExpiry(['weather', 'thermal-model'], () => {
+    weather++
+    throw Error('projection failed')
+  }, { expiredFallback: name => name === 'weather' ? { historical: true, data: value.data, provenance: value.provenance } : null })
+  assert.throws(() => owner.refreshOnExpiry(['thermal-model', 'home-live'], () => {}))
+  const off = owner.refreshOnExpiry(['home-live'], () => { home++ })
+  assert.throws(() => owner.refreshOnExpiry(['extra'], () => {}))
+  for (const scope of ['weather', 'home-live', 'thermal-model']) owner.publish(scope, value)
+  advance(2000)
+  assert.equal(JSON.parse(owner.read('weather')).status, 'stale')
+  assert.equal(JSON.parse(owner.read('thermal-model')).status, 'unavailable')
+  assert.equal(JSON.parse(owner.read('home-live')).status, 'unavailable')
+  assert.equal(weather, 1)
+  assert.equal(home, 1)
+  off()
+  const unsub = owner.refreshOnExpiry(['home-live'], () => {})
+  off()
+  assert.throws(() => owner.refreshOnExpiry(['home-live'], () => {}))
+  stop(); unsub(); owner.close()
+  assert.throws(() => owner.refreshOnExpiry(['home-live'], () => {}))
+})
+
+test('a synchronous subscriber can read another due scope without withdrawing a refreshed value', () => {
+  const { owner, advance } = fixture()
+  const next = { ...value, validUntil: new Date(3000).toISOString() }
+  const calls = []
+  owner.refreshOnExpiry(['home-live'], () => { calls.push('home'); owner.publish('home-live', next) })
+  owner.refreshOnExpiry(['weather'], () => { calls.push('weather'); owner.publish('weather', next) })
+  owner.publish('home-live', value)
+  owner.publish('weather', value)
+  const seen = []
+  const unsubscribe = owner.subscribe('home-live', () => seen.push(JSON.parse(owner.read('weather')).status))
+  advance(2000)
+  assert.deepEqual(calls, ['home', 'weather'])
+  assert.deepEqual(seen, ['available', 'available'])
+  unsubscribe()
+  owner.close()
+})
