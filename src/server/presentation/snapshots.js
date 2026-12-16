@@ -10,7 +10,7 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
   if (maxBytes < 1024) throw Error('Presentation payload budget too small')
   const epoch = randomUUID(), scopes = new Map()
   let timer = null, closed = false, subscribers = 0
-  let expiryRefresh = null, refreshingExpiry = false
+  const expiryOwners = new Map()
   const nameValid = name => typeof name === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(name)
   function entry(name) {
     if (closed) throw Error('Presentation owner closed')
@@ -49,22 +49,23 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
   }
   function expire() {
     if (closed) return
-    const at = now()
-    if (expiryRefresh && !refreshingExpiry && expiryRefresh.names.some(name => {
-      const deadline = scopes.get(name)?.deadline
-      return deadline != null && deadline <= at
-    })) {
-      refreshingExpiry = true
-      // Reproject the whole forecast before a display-only boundary can
-      // withdraw part of it. Any value still due below expires normally.
-      try { expiryRefresh.refresh() } catch { /* Keep the normal expiry path. */ }
-      finally { refreshingExpiry = false }
-    }
-    for (const [name, state] of scopes) if (state.deadline !== null && now() >= state.deadline) {
+    let attempted
+    for (const [name, state] of scopes) {
+      if (state.deadline === null || now() < state.deadline) continue
+      const owner = expiryOwners.get(name)
+      // A display deadline can precede the producer timer. Recompute once for
+      // the whole group, then expire anything still due. A synchronous listener
+      // may read a different group while this one is publishing.
+      if (owner && !owner.busy && !attempted?.has(owner)) {
+        attempted ??= new Set()
+        attempted.add(owner)
+        owner.busy = true
+        try { owner.refresh() } catch { /* Keep the normal expiry path. */ }
+        finally { owner.busy = false }
+        if (state.deadline === null || now() < state.deadline) continue
+      }
       state.deadline = null
-      const owner = expiryRefresh
-      const fallback = owner?.names.includes(name) ? owner.expiredFallback : undefined
-      const update = prepareExpired(name, state, fallback)
+      const update = prepareExpired(name, state, expiryOwners.get(name)?.expiredFallback)
       if (update) { commit(state, update); notify(state, update.wire) }
     }
     arm()
@@ -157,13 +158,17 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
   return {
     publishBatch,
     refreshOnExpiry(names, refresh, { expiredFallback } = {}) {
-      if (closed || expiryRefresh || !Array.isArray(names) || !names.length || names.length > maxScopes
-        || !names.every(nameValid) || new Set(names).size !== names.length || typeof refresh !== 'function' || expiredFallback !== undefined && typeof expiredFallback !== 'function') {
+      if (closed || !Array.isArray(names) || !names.length || expiryOwners.size + names.length > maxScopes
+        || !names.every(name => nameValid(name) && !expiryOwners.has(name)) || new Set(names).size !== names.length
+        || typeof refresh !== 'function' || expiredFallback !== undefined && typeof expiredFallback !== 'function') {
         throw Error('Invalid presentation expiry owner')
       }
-      const owner = { names: [...names], refresh, expiredFallback }
-      expiryRefresh = owner
-      return () => { if (expiryRefresh === owner) expiryRefresh = null }
+      const owner = { refresh, expiredFallback, busy: false }
+      const registered = [...names]
+      for (const name of registered) expiryOwners.set(name, owner)
+      return () => {
+        for (const name of registered) if (expiryOwners.get(name) === owner) expiryOwners.delete(name)
+      }
     },
     begin(name) { return ++entry(name).generation },
     publish(name, { data, provenance, validUntil }, generation) {
@@ -197,7 +202,7 @@ export function createPresentationSnapshots({ now = Date.now, schedule = setTime
       try { listener(state.wire) } catch (error) { stop(); throw error }
       return stop
     },
-    close() { if (closed) return; closed = true; expiryRefresh = null; if (timer !== null) cancel(timer); timer = null; for (const state of scopes.values()) state.listeners.clear(); scopes.clear(); subscribers = 0 },
+    close() { if (closed) return; closed = true; expiryOwners.clear(); if (timer !== null) cancel(timer); timer = null; for (const state of scopes.values()) state.listeners.clear(); scopes.clear(); subscribers = 0 },
     get statistics() { return { scopes: scopes.size, subscribers, timerActive: timer !== null, closed } },
   }
 }

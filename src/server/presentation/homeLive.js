@@ -128,7 +128,7 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
   const scope = 'home-live'
   const historyOwner = historyReader ? createHomeHistoryOwner({ reader: historyReader, now, onChange: () => { if (running) project() } }) : null
   let runtimeReceiptSeen = false
-  let station = null, unsubscribeStation = null
+  let station = null, unsubscribeStation = null, stopExpiryRefresh = null
   let retainedSoc = null, batteryHistory = null, historyPending = null, historyRetryAt = -Infinity
   let solarBattery = null
   let running = false, pending = null, poll = null, evaluation = null, latest = null, generation
@@ -237,12 +237,22 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
     })
     return pending
   }
-  return { start() { if (running) return pending ?? Promise.resolve(); running = true;
+  return { start() {
+      if (running) return pending ?? Promise.resolve()
+      // Re-evaluate held inputs at a display boundary without polling, renewing
+      // the transport lease or forwarding another alarm receipt.
+      stopExpiryRefresh = snapshots.refreshOnExpiry?.([scope], project)
+      running = true
       const changed = value => { station = value; if (running) { refreshAdditionalHistory(); project() } }
       unsubscribeStation = stationOwner ? stationOwner.subscribeModel(changed)
         : snapshots.subscribe?.('station-status', wire => changed(wire ? JSON.parse(wire) : null))
       return refresh() }, refresh,
     readSolarBattery() { return solarBattery?.validUntil > now() ? solarBattery : null },
-    close() { running = false; unsubscribeStation?.(); historyOwner?.close(); station = null; latest = solarBattery = null; retainedSoc = batteryHistory = null; cancel(poll); cancel(evaluation); poll = evaluation = null },
+    close() {
+      running = false; stopExpiryRefresh?.(); stopExpiryRefresh = null
+      unsubscribeStation?.(); historyOwner?.close(); station = null
+      latest = solarBattery = null; retainedSoc = batteryHistory = null
+      cancel(poll); cancel(evaluation); poll = evaluation = null
+    },
     get statistics() { return { running, pending: Boolean(pending), timers: Number(poll !== null) + Number(evaluation !== null) } } }
 }
