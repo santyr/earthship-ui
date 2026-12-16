@@ -134,7 +134,7 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
   let running = false, pending = null, poll = null, evaluation = null, latest = null, generation
   const later = (fn, delay) => { const timer = schedule(fn, delay); timer?.unref?.(); return timer }
   function withdraw() { latest = solarBattery = null; cancel(evaluation); evaluation = null; snapshots.unavailable(scope, 'source-unavailable', generation) }
-  function project() {
+  function project(retryOnExpiry = true) {
     cancel(evaluation); evaluation = null
     if (!running || !latest) return
     const at = now(), lease = latest.acquiredAt + 15000
@@ -174,7 +174,18 @@ export function createHomeLiveProducer({ reader, historyReader, snapshots, stati
       deadline = Math.min(deadline, history.nextEvaluationAt, overviewSolar.nextEvaluationAt)
       retainedSoc = result.retainedSoc
       result.data.battery.provenance.history = batteryHistory ? { starttime: batteryHistory.starttime, endtime: batteryHistory.endtime, acquiredAt: batteryHistory.acquiredAt } : null
-      snapshots.publish(scope, { data: result.data, provenance: { ...result.provenance, acquisition: latest.acquisition }, validUntil: new Date(deadline).toISOString() }, generation)
+      const value = { data: result.data, provenance: { ...result.provenance, acquisition: latest.acquisition }, validUntil: new Date(deadline).toISOString() }
+      // A boundary can pass while formatting Home or serializing its wire.
+      // Re-evaluate once from the same acquisition, with all clocks intact.
+      if (snapshots.publishBatch([{ name: scope, value, generation }], { retryOnExpiry: true }) === null) {
+        if (retryOnExpiry) return project(false)
+        solarBattery = null
+        snapshots.unavailable(scope, 'source-expired', generation)
+        // Back off if two distinct boundaries pass under load.
+        if (running && latest) evaluation = later(project, 250)
+        return
+      }
+      if (!running || !latest) return // A synchronous subscriber can close the producer.
       solarBattery = { ...result.solarBattery, validUntil: Math.min(lease, result.solarBattery.validUntil) }
       evaluation = later(project, Math.max(1, deadline - now()))
       return result.data.battery
