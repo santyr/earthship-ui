@@ -6,7 +6,7 @@ import household_native_family as family
 
 
 @pytest.mark.parametrize('effective,elapsed,allowed', [
-    (False,7,True),(False,8,False),(True,19,True),(True,20,False)])
+    (False,7,True),(False,8,True),(False,9,True),(False,10,False),(True,19,True),(True,20,False)])
 def test_final_verification_has_its_own_nonrenewable_budget(tmp_path,monkeypatch,effective,elapsed,allowed):
     import household_native_install as install
     from household_native_training import directory
