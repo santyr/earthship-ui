@@ -571,7 +571,8 @@ def test_admitted_launch_callback_precedes_durable_dispatch_marker_and_manager_s
         assert life.read(folder/'request.json')['start_attempted'] is False
         trace.append('charge')
 
-    def start_admitted(unit, *, before_start):
+    def start_admitted(unit, *, before_start, check_pending):
+        assert callable(check_pending)
         assert not trace
         before_start()
         folder, = (state/'activation-reservations').iterdir()

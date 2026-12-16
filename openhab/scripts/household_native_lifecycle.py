@@ -464,28 +464,58 @@ def _verification_pool():
     return path
 
 
-def start_owner(unit,*,before_start=lambda:None):
-    """Admit the owner and its verifier slice together before any possible stop."""
+def start_owner(unit,*,before_start=lambda:None,check_pending=None):
+    """Recheck a brief pool shortage before dispatch, never after an attempted start."""
     from household_job_launch import admission_gate
     from household_job_budget import AdmissionDeferred,admit_memory
     from household_job_pool import POOL_NAME,HOST_RESERVE,available_memory,read_pool,_counter,check_host_pressure
     from household_cycle_deploy import _systemctl
-    relative=_systemctl('show',POOL_NAME,'--value','-p','ControlGroup')
-    if relative!=_work_group():raise ValueError('original shared work pool required')
-    pool=Path('/sys/fs/cgroup')/relative.lstrip('/')
-    with admission_gate(Path('/run/user')/str(os.getuid())/'earthship-job-admission.lock') as verify:
-        check_host_pressure()
-        snapshot=read_pool(pool)
-        if VERIFICATION_SLICE in snapshot['jobs']:
-            raise AdmissionDeferred('native verification reservation still in use')
-        commitment=OWNER_MEMORY+VERIFICATION_MEMORY
-        admit_memory(available_bytes=available_memory(),**snapshot,
-            minimum_bytes=commitment,preferred_bytes=commitment,reserve_bytes=HOST_RESERVE)
-        verify();before_start();_systemctl('start',unit)
-        if _counter(pool/unit/'memory.max')!=OWNER_MEMORY or _counter(pool/unit/'memory.swap.max')!=0:
-            raise ValueError('external recovery service commitment differs')
-        _verification_pool()
-        verify()
+    path=Path('/run/user')/str(os.getuid())/'earthship-job-admission.lock'
+    commitment=OWNER_MEMORY+VERIFICATION_MEMORY
+    deadline=None
+    for attempt in range(10):
+        if deadline is not None:
+            check_pending()
+        relative=_systemctl('show',POOL_NAME,'--value','-p','ControlGroup')
+        if relative!=_work_group():raise ValueError('original shared work pool required')
+        pool=Path('/sys/fs/cgroup')/relative.lstrip('/')
+        options={}
+        if deadline is not None:
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise refusal
+            options['seconds']=remaining
+        with admission_gate(path,**options) as verify:
+            check_host_pressure()
+            snapshot=read_pool(pool)
+            if VERIFICATION_SLICE in snapshot['jobs']:
+                raise AdmissionDeferred('native verification reservation still in use')
+            available=available_memory()
+            try:
+                admit_memory(available_bytes=available,**snapshot,
+                    minimum_bytes=commitment,preferred_bytes=commitment,reserve_bytes=HOST_RESERVE)
+            except AdmissionDeferred as error:
+                # Wait only for pool space. Host pressure, insufficient host RAM,
+                # lock contention and an existing reservation must yield immediately.
+                reserved=sum(job['limit_bytes'] for job in snapshot['jobs'].values())
+                if (type(error) is not AdmissionDeferred or check_pending is None or
+                        available<HOST_RESERVE+reserved+commitment or attempt==9):
+                    raise
+                refusal=error
+            else:
+                verify()
+                if deadline is not None and time.monotonic()>=deadline:raise refusal
+                before_start()
+                _systemctl('start',unit)
+                if _counter(pool/unit/'memory.max')!=OWNER_MEMORY or _counter(pool/unit/'memory.swap.max')!=0:
+                    raise ValueError('external recovery service commitment differs')
+                _verification_pool()
+                verify()
+                return
+        # No admission lock or worker reservation is held during the wait.
+        if deadline is None:deadline=time.monotonic()+10
+        if deadline-time.monotonic()<1:raise refusal
+        time.sleep(1)
+        if time.monotonic()>=deadline:raise refusal
 
 
 def _request_pin(data):
@@ -603,20 +633,38 @@ class Reservation:
         # All source/selection/settings/prior-attempt preflight precedes publication.
         guard();directory(root);directory(self.directory)
         dispatched=False
+        def pending_owned():
+            return (not dispatched and not (self.status.exists() or self.status.is_symlink()) and
+                    self.request.exists() and _request_pin(read(self.request))==_request_pin(self.data))
+        def require_pending():
+            guard()
+            if time.monotonic()>=self.data['expires']:
+                raise TimeoutError('owner admission exceeds original reservation')
+            if not pending_owned():raise ValueError('pending reservation changed')
+        def check_pending():
+            require_pending()
+            if effective_selection()!={k:previous[k] for k in ('stage','deployment_sha256')}:
+                raise ValueError('selected model changed during admission')
+            verify_sources(self.data,full=False)
+            guard()
         def before_start():
             nonlocal dispatched
+            # Another writer may have changed the request while waiting for admission.
+            require_pending()
             # Spend a retained retry only once admission can begin.
             before_launch()
             # Mark ambiguous BEFORE sending the manager command, never afterward.
             dispatched=True;self.data['start_attempted']=True;save(self.request,self.data)
         try:
             save(self.request,self.data)
-            start_owner(self.unit,before_start=before_start)
+            start_owner(self.unit,before_start=before_start,check_pending=check_pending)
             self.wait('reserved')
             drain_score(guard=self.check,read_pid=lambda:_systemctl('show','thermal-provisional-score.service','-p','MainPID','--value'))
             if manage_observations:drain_observations(guard=self.check,read_state=_timer)
         except BaseException as error:
             if not dispatched:
+                # A changed request or foreign status needs reconciliation.
+                if not pending_owned():raise
                 self.data['phase']='never_armed';save(self.request,self.data)
                 save(self.status,dict(schema='earthship-native-activation-never-armed/v1',phase='never_armed',
                     nonce=self.nonce,request_sha256=_request_pin(self.data)))

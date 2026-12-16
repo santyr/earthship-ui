@@ -47,15 +47,28 @@ def manager_domain_fixture(tmp_path,monkeypatch):
     group=f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/earthship.slice/earthship-work.slice/'+unit
     template=tmp_path/'thermal-native-activation-owner@.service'
     template.write_bytes(b'[Service]\nExecStart=python -m household_native_lifecycle\n');template.chmod(0o600)
+    import household_job_pool as pool
+    reserved=tmp_path/life.VERIFICATION_SLICE
+    reserved.write_bytes((Path(life.__file__).parents[1]/'systemd/user'/life.VERIFICATION_SLICE).read_bytes())
+    reserved.chmod(0o600)
+    def counter(path):
+        assert path.parent.name=='earthship-work-nativeverification.slice'
+        return {'memory.max':256*1024**2,'memory.swap.max':0,'pids.max':24}[path.name]
+    monkeypatch.setattr(pool,'_counter',counter)
     state=dict(InvocationID='private-invocation',ControlGroup=group,ExecStart='python -m household_native_lifecycle',
         ExecStopPost='python -m household_native_lifecycle --recover',FragmentPath=str(template),DropInPaths='',
-        MemoryMax='268435456',MemorySwapMax='0',TasksMax='24',KillMode='control-group',CPUQuotaPerSecUSec='200ms')
+        MemoryMax='268435456',MemorySwapMax='0',TasksMax='24',KillMode='control-group',CPUQuotaPerSecUSec='300ms',
+        Requires=life.VERIFICATION_SLICE,After=life.VERIFICATION_SLICE)
     original=Path.read_text
     def read_text(path,*args,**kwargs):
         if path==Path('/proc/self/cgroup'):return '0::'+group+'\n'
         if path==Path('/proc')/str(os.getpid())/'cgroup':return '0::/private-learner.scope\n'
         return original(path,*args,**kwargs)
     def show(action,requested,*properties):
+        if requested==life.VERIFICATION_SLICE:
+            assert action=='show'
+            return '\n'.join(('FragmentPath='+str(reserved),'DropInPaths=','StopWhenUnneeded=yes',
+                              'ControlGroup='+life._work_group()+'/'+life.VERIFICATION_SLICE))
         assert action=='show' and requested==unit
         return '\n'.join(k+'='+v for k,v in state.items())
     monkeypatch.setattr(Path,'read_text',read_text);monkeypatch.setattr(deploy,'_systemctl',show)
@@ -68,8 +81,13 @@ def test_actual_template_filename_fingerprint_and_manager_domain(tmp_path,monkey
     data,state,template=manager_domain_fixture(tmp_path,monkeypatch)
     expected=sha256(template.read_bytes()).hexdigest()
     result=life.verify_manager_domain(data)
-    assert result==dict(invocation='private-invocation',fragment=str(template),definition=life.fingerprint(template))
+    assert result==dict(invocation='private-invocation',fragment=str(template),definition=life.fingerprint(template),
+                        verification_slice=life.fingerprint(tmp_path/life.VERIFICATION_SLICE))
     assert result['definition'][-1]==expected
+    reserved=tmp_path/life.VERIFICATION_SLICE
+    assert b'MemoryMax=256M' in reserved.read_bytes() and b'MemorySwapMax=0' in reserved.read_bytes()
+    reserved.write_bytes(reserved.read_bytes()+b'\n')
+    assert life.verify_manager_domain(data)!=result
     # The exact lifecycle exception must not relax the deployment-source contract.
     with pytest.raises(ValueError,match='resolved deployment path'):deploy._bytes(template)
     template.write_bytes(b'[Service]\nchanged definition\n')
@@ -119,7 +137,7 @@ def test_actual_template_manager_and_source_guards(tmp_path,monkeypatch):
     original=life.verify_manager_domain(data)
     for key,value in dict(InvocationID='other',ControlGroup='/private-learner.scope',MemoryMax='536870912',
                          MemorySwapMax='1',TasksMax='48',CPUQuotaPerSecUSec='400ms',KillMode='process',
-                         ExecStart='other',ExecStopPost='other',DropInPaths='/private/override.conf').items():
+                         ExecStart='other',ExecStopPost='other',Requires='',After='',DropInPaths='/private/override.conf').items():
         before=state[key];state[key]=value
         with pytest.raises(ValueError,match='topology'):life.verify_manager_domain(data)
         state[key]=before
@@ -176,7 +194,8 @@ def test_manager_rejects_shared_worker_kill_domain(tmp_path,monkeypatch):
 
 def test_family_verification_uses_bounded_admitted_readonly_worker(tmp_path,monkeypatch):
     import pytest
-    import household_job_launch as launcher
+    import household_job_pool as pool
+    monkeypatch.setattr(pool,'check_host_pressure',lambda:None)
     from household_native_training import directory
     root=directory(tmp_path/'reservation');old=directory(tmp_path/'old/family')
     request=dict(nonce='a'*32,run=str(tmp_path/'new'),previous={'stage':str(tmp_path/'old/final')},
@@ -184,10 +203,10 @@ def test_family_verification_uses_bounded_admitted_readonly_worker(tmp_path,monk
         source_sha256=sha256(Path(life.__file__).read_bytes()).hexdigest())
     life.save(root/'request.json',request)
     monkeypatch.setattr(family,'verify',lambda path,guard:guard() or {'checked':str(path)})
-    monkeypatch.setattr(deploy,'_systemctl',lambda *args:f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/earthship.slice/earthship-work.slice')
-    def launch(command,**kwargs):
-        assert kwargs['minimum_bytes']==kwargs['preferred_bytes']==256*1024**2
-        assert kwargs['tasks']==24 and kwargs['seconds']==10 and kwargs['production'] is True
+    # The separate reserved-scope launch is covered by test_native_cleanup_admission.
+    def launch(command,*,seconds,guard):
+        assert seconds==10
+        guard()
         assert command[0]==sys.executable and command[1]=='-B'
         assert command[2]==str(Path(life.__file__))
         values=dict(zip(command[3::2],command[4::2]))
@@ -195,7 +214,7 @@ def test_family_verification_uses_bounded_admitted_readonly_worker(tmp_path,monk
         life._verification_worker(Path(values['--verification-request']),values['--verification-pin'],
             Path(values['--verify-family']),Path(values['--verification-output']),effective=False)
         return 0
-    monkeypatch.setattr(launcher,'launch_job',launch)
+    monkeypatch.setattr(life,'_run_reserved_verification',launch)
     assert life._verify_family(root,old)=={'checked':str(old)}
     for fault in ('refused','result_binding','deadline'):
         def damaged(command,**kwargs):
@@ -210,7 +229,7 @@ def test_family_verification_uses_bounded_admitted_readonly_worker(tmp_path,monk
         with monkeypatch.context() as patch:
             # Restore the clock explicitly because damaged uses the outer fixture.
             clock=life.time.monotonic
-            patch.setattr(launcher,'launch_job',damaged)
+            patch.setattr(life,'_run_reserved_verification',damaged)
             with pytest.raises((ValueError,TimeoutError)):life._verify_family(root,old)
             monkeypatch.setattr(life.time,'monotonic',clock)
     def changed(path,guard):
