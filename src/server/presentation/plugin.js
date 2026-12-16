@@ -103,7 +103,10 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   const historyReader = createHistoryReader({ upstream, authorization, recovery, items: [OUTDOOR_TEMPERATURE_ITEM], maxEntries: 1, maxConcurrent: 1, maxWindowMs: 26 * 3600000, ...(fetchImpl ? { fetchImpl } : {}) })
   const extrema = createOutdoorExtremaProducer({ reader: historyReader, snapshots })
   const station = createStationProducer({ reader, snapshots })
-  const homeLive = createHomeLiveProducer({ reader, historyReader: inlineHistoryReader, snapshots, stationOwner: station })
+  const alertReader = createTelemetryAlertReader({ itemReader: reader })
+  const telemetryAlerts = createTelemetryAlertProducer({ reader: alertReader, snapshots })
+  const homeLive = createHomeLiveProducer({ reader, historyReader: inlineHistoryReader, snapshots, stationOwner: station,
+    onBatteryEvidence: telemetryAlerts.acceptBatteryEvidence })
   const bitcoin = createBitcoinCardProducer({ reader, snapshots })
   const astronomy = createAstronomyProducer({ reader, snapshots })
   const clock = createClockProducer({ snapshots })
@@ -121,8 +124,6 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
       return { raw, state }
     } },
   })
-  const alertReader = createTelemetryAlertReader({ itemReader: reader })
-  const telemetryAlerts = createTelemetryAlertProducer({ reader: alertReader, snapshots })
   const controlItems = createOpenhabItemReader({ upstream, authorization, items: CONTROL_ITEMS, things: CONTROL_THINGS, maxConcurrent: 2, maxBytes: 16384, timeoutMs: 5000, ...(fetchImpl ? { fetchImpl } : {}) })
   const controlReader = createControlsReader({ reader: controlItems })
   const controlInteractions = createControlInteractionRuntime({ reader: controlReader, resultReader: controlItems, upstream, authorization, releaseMode, fetchImpl, telemetrySnapshot: () => JSON.parse(snapshots.read('telemetry-alerts') || 'null') })

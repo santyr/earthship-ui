@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createHash } from 'node:crypto'
+import { createHomeLiveProducer } from '../src/server/presentation/homeLive.js'
+import { createPresentationSnapshots } from '../src/server/presentation/snapshots.js'
+import { createTelemetryAlertProducer } from '../src/server/presentation/telemetryAlerts.js'
+
+const SOC = 'BMS_SOC_Evidence_JSON'
+const start = Date.parse('2026-12-16T05:00:00Z')
+function receipt(soc, recordedAt, observedAt = recordedAt) {
+  return JSON.stringify({ version: 1, streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
+    observedAt, recordedAt, scaleObservedAt: observedAt, validUntil: observedAt + 120000,
+    status: 'valid', reason: 'ok', soc })
+}
+const digest = value => createHash('sha256').update(value).digest('hex')
+
+async function open(t, notify) {
+  let at = start, serial = 0, reads = 0
+  const timers = new Map()
+  const opts = { now: () => at, schedule(fn, delay) { timers.set(++serial, { fn, due: at + delay }); return serial },
+    cancel(id) { timers.delete(id) } }
+  const snapshots = createPresentationSnapshots(opts)
+  const original = receipt(80, at)
+  const sample = (raw = original, time = start) => ({
+    states: { [SOC]: raw, BMS_Comms_Status: 'OK', BMS_DevicePresent: '1' },
+    acquisition: { [SOC]: time, BMS_Comms_Status: time, BMS_DevicePresent: time },
+  })
+  const independent = { read: async () => sample() }
+  const alerts = createTelemetryAlertProducer({ ...opts, snapshots, reader: { read() { reads++; return independent.read() } } })
+  const items = sample().states
+  const home = createHomeLiveProducer({ ...opts, snapshots, onBatteryEvidence: notify ?? alerts.acceptBatteryEvidence,
+    reader: { async read(name) { return { name, state: items[name] ?? 'NULL', acquiredAt: at } } } })
+  const read = () => JSON.parse(snapshots.read('telemetry-alerts'))
+  t.after(() => {
+    home.close(); alerts.close()
+    assert.equal(snapshots.statistics.subscribers, 0)
+    snapshots.close()
+    assert.equal(timers.size, 0)
+  })
+  await alerts.start()
+  return { snapshots, alerts, home, independent, items, sample, read, original, reads: () => reads,
+    clock(ms) { at = start + ms }, timers, now: opts.now }
+}
+
+test('a new measured 12% receipt reaches Home and the critical header in one refresh without another read', async t => {
+  const s = await open(t)
+  await s.home.start()
+  const initial = s.read()
+  s.clock(5000)
+  const raw = receipt(12, start + 1000)
+  s.items[SOC] = raw
+  await s.home.refresh()
+  const card = JSON.parse(s.snapshots.read('home-live')).data.battery
+  assert.equal(card.value, 12)
+  assert.equal(card.held, false)
+  const view = s.read()
+  assert.equal(view.data.full.winner?.id, 'battery-soc-critical')
+  assert.equal(view.data.withoutFreshness.winner?.id, 'battery-soc-critical')
+  assert.equal(view.provenance.socRecordedAt, start + 1000)
+  assert.equal(view.provenance.socReceiptSha256, digest(raw))
+  assert.deepEqual(view.provenance.acquisition, { ...initial.provenance.acquisition, [SOC]: start + 5000 })
+  assert.equal(view.validUntil, initial.validUntil)
+  assert.equal(view.revision, initial.revision + 1)
+  s.clock(10000)
+  await s.home.refresh()
+  assert.deepEqual(s.read(), view)
+  s.clock(15000)
+  s.items[SOC] = receipt(40, start + 14000)
+  await s.home.refresh()
+  assert.equal(s.read().provenance.socRecordedAt, start + 14000)
+  assert.notEqual(s.read().data.full.winner?.id, 'battery-soc-critical')
+  assert.equal(s.reads(), 1)
+})
+
+test('Home never supplies a held value, failed device, or failed communication as an alarm receipt', async t => {
+  const s = await open(t)
+  await s.home.start()
+  const before = s.read()
+  for (const [ms, state, comms, device] of [
+    [1000, receipt(12, start + 500), 'FAULT', '1'],
+    [2000, receipt(11, start + 1200), 'OK', 'OFF'],
+    [3000, 'NULL', 'OK', 'ON'],
+  ]) {
+    s.clock(ms)
+    Object.assign(s.items, { [SOC]: state, BMS_Comms_Status: comms, BMS_DevicePresent: device })
+    await s.home.refresh()
+    assert.equal(JSON.parse(s.snapshots.read('home-live')).data.battery.held, true)
+    assert.deepEqual(s.read(), before)
+  }
+})
+
+test('reject older, conflicting, oversized, invalid, future and expired evidence and ignore late callbacks', async t => {
+  const s = await open(t)
+  s.clock(5000)
+  const original = s.read()
+  for (const [state, acquiredAt] of [
+    [receipt(12, start - 1), s.now()], [receipt(12, start), s.now()],
+    [receipt(12, start + 1000), start], [receipt(12, start + 3000), start + 2000],
+    [receipt(12, start + 3000), s.now() + 1], [receipt(12, s.now() + 1), s.now()],
+    [receipt(12, s.now(), s.now() - 120000), s.now()], [receipt(12, s.now()), NaN],
+    ['{}', s.now()], ['X'.repeat(2049), s.now()], ['NULL', s.now()],
+  ]) {
+    s.alerts.acceptBatteryEvidence({ state, acquiredAt })
+    assert.deepEqual(s.read(), original)
+  }
+  s.alerts.close()
+  s.alerts.acceptBatteryEvidence({ state: receipt(10, s.now()), acquiredAt: s.now() })
+  assert.deepEqual(s.read(), original)
+})
+
+test('overlapping old acquisition cannot regress a receipt, conceal a failed check or renew stale inputs', async t => {
+  const s = await open(t)
+  let finish
+  s.clock(2000)
+  s.independent.read = () => new Promise(resolve => { finish = resolve })
+  const pending = s.alerts.refresh()
+  await new Promise(resolve => setImmediate(resolve))
+  s.clock(5000)
+  s.alerts.acceptBatteryEvidence({ state: receipt(12, start + 4000), acquiredAt: s.now() })
+  finish(s.sample(s.original, start + 2000))
+  await pending
+  assert.equal(s.read().data.full.winner?.id, 'battery-soc-critical')
+  assert.equal(s.read().provenance.socRecordedAt, start + 4000)
+  assert.equal(s.read().provenance.acquisition.BMS_Comms_Status, start + 2000)
+  s.clock(8000)
+  const missing = s.sample('NULL', s.now())
+  delete missing.acquisition[SOC]
+  s.independent.read = async () => missing
+  await s.alerts.refresh()
+  assert.equal(s.read().provenance.socRecordedAt, null)
+  assert.ok(s.read().data.full.ordered.some(a => a.id === 'telemetry-stale:BMS_SOC'))
+  s.clock(9000)
+  s.alerts.acceptBatteryEvidence({ state: receipt(11, s.now()), acquiredAt: s.now() })
+  assert.equal(s.read().provenance.socRecordedAt, null)
+  s.clock(12000)
+  s.independent.read = async () => s.sample(receipt(11, s.now()), s.now())
+  await s.alerts.refresh()
+  assert.equal(s.read().data.full.winner?.id, 'battery-soc-critical')
+  assert.equal(s.reads(), 4)
+})
+
+test('an earlier source expiry remains binding through station reprojection and independent recovery', async t => {
+  const s = await open(t)
+  s.clock(5000)
+  const short = receipt(10, start + 4000, start - 111000)
+  s.alerts.acceptBatteryEvidence({ state: short, acquiredAt: s.now() })
+  const station = ms => s.snapshots.publish('station-status', { data: { status: 'unavailable' },
+    provenance: { reportPresent: false }, validUntil: new Date(start + ms).toISOString() })
+  station(20000)
+  assert.equal(s.read().provenance.socReceiptSha256, digest(short))
+  assert.equal(Date.parse(s.read().validUntil), start + 9000)
+  s.clock(9000)
+  station(23000)
+  const stale = s.read()
+  assert.equal(stale.provenance.socRecordedAt, null)
+  assert.ok(stale.data.full.ordered.some(a => a.id === 'telemetry-stale:BMS_SOC'))
+  assert.notEqual(stale.data.full.winner?.id, 'battery-soc-critical')
+  s.clock(15000)
+  s.independent.read = async () => s.sample(receipt(75, s.now()), s.now())
+  await s.alerts.refresh()
+  assert.equal(s.read().provenance.socRecordedAt, s.now())
+})
+
+test('a forwarded SoC cannot override the independent health check or renew its transport lease', async t => {
+  const s = await open(t)
+  const fault = s.sample()
+  fault.states.BMS_Comms_Status = 'FAULT'
+  s.independent.read = async () => fault
+  await s.alerts.refresh()
+  s.clock(5000)
+  s.items[SOC] = receipt(12, start + 3000)
+  await s.home.start()
+  const value = s.read()
+  assert.equal(value.data.full.winner?.id, 'battery-comms-critical')
+  assert.equal(value.data.full.ordered.some(a => a.id === 'battery-soc-critical'), false)
+  assert.equal(Date.parse(value.validUntil), start + 30000)
+  s.clock(30000)
+  s.items[SOC] = receipt(11, start + 29000)
+  await s.home.refresh()
+  assert.equal(s.read().status, 'unavailable')
+  s.clock(31000)
+  s.independent.read = async () => s.sample(s.items[SOC], s.now())
+  await s.alerts.refresh()
+  assert.equal(s.read().data.full.winner?.id, 'battery-soc-critical')
+})
+
+test('independent readings still raise and clear the alarm if Home stops', async t => {
+  const s = await open(t)
+  await s.home.start()
+  s.clock(5000)
+  s.items[SOC] = receipt(13, start + 4000)
+  await s.home.refresh()
+  s.home.close()
+  for (const [ms, soc] of [[15000, 12], [30000, 11], [45000, 12.1]]) {
+    s.clock(ms)
+    const raw = receipt(soc, s.now())
+    s.independent.read = async () => s.sample(raw, s.now())
+    await s.alerts.refresh()
+    assert.equal(s.read().provenance.socReceiptSha256, digest(raw))
+    assert.equal(s.read().data.full.winner?.id === 'battery-soc-critical', soc <= 12)
+  }
+})
+
+test('a failed acquisition withdraws the alert projection until its own reader recovers', async t => {
+  const s = await open(t)
+  s.clock(5000)
+  s.items[SOC] = receipt(12, start + 2000)
+  await s.home.start()
+  assert.equal(s.read().data.full.winner?.id, 'battery-soc-critical')
+  s.clock(9000)
+  s.independent.read = async () => { throw Error('read failed') }
+  await s.alerts.refresh()
+  const before = s.read()
+  assert.equal(before.status, 'unavailable')
+  s.clock(10000)
+  s.items[SOC] = receipt(51, start + 9500)
+  await s.home.refresh()
+  assert.deepEqual(s.read(), before)
+  s.clock(14000)
+  const raw = receipt(11, s.now())
+  s.independent.read = async () => s.sample(raw, s.now())
+  await s.alerts.refresh()
+  assert.equal(s.read().data.full.winner?.id, 'battery-soc-critical')
+  assert.equal(s.read().provenance.socReceiptSha256, digest(raw))
+})
+
+test('an optional listener failure cannot withdraw or duplicate the Home display', async t => {
+  let calls = 0
+  const s = await open(t, () => { calls++; throw Error('listener failed') })
+  await s.home.start()
+  assert.equal(calls, 1)
+  const before = JSON.parse(s.snapshots.read('home-live'))
+  assert.equal(before.data.battery.value, 80)
+  s.clock(5000)
+  s.items[SOC] = receipt(12, start + 1000)
+  await s.home.refresh()
+  assert.equal(calls, 2)
+  const card = JSON.parse(s.snapshots.read('home-live'))
+  assert.equal(card.status, 'available')
+  assert.equal(card.data.battery.value, 12)
+  assert.equal(card.revision, before.revision + 1)
+  assert.equal(s.reads(), 1)
+})

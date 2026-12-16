@@ -126,8 +126,24 @@ export function createTelemetryAlertPresentation({ stationSnapshot = null } = {}
 // original acquisition/evaluation leases and bounded timers.
 export function createTelemetryAlertProducer({ reader, snapshots, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
   let station = null, lastWire = null, unsubscribe = null, closed = false
-  const producer = createEnergyForecastProducer({ reader, snapshots, scope: 'telemetry-alerts', now, schedule, cancel,
-    projectPresentation: createTelemetryAlertPresentation({ stationSnapshot: () => station }) })
+  const prepare = createTelemetryAlertPresentation({ stationSnapshot: () => station })
+  // One optional receipt from Home's faster acquisition. The alert reader still
+  // owns the lease, device health, temperatures and all recovery after loss.
+  let forwarded = null, displayed = null
+  function projectPresentation(input, options) {
+    const readAt = input.acquisition.BMS_SOC_Evidence_JSON
+    // A completed independent check wins, including a failed read. While one
+    // is in flight its earlier sample cannot roll the new receipt back.
+    if (forwarded && (!Number.isSafeInteger(readAt) || readAt >= forwarded.acquiredAt)) forwarded = null
+    if (forwarded) {
+      input = { ...input, states: { ...input.states, BMS_SOC_Evidence_JSON: forwarded.state },
+        acquisition: { ...input.acquisition, BMS_SOC_Evidence_JSON: forwarded.acquiredAt } }
+    }
+    const result = prepare(input, options)
+    displayed = { acquiredAt: input.acquisition.BMS_SOC_Evidence_JSON, recordedAt: result.provenance.socRecordedAt }
+    return result
+  }
+  const producer = createEnergyForecastProducer({ reader, snapshots, scope: 'telemetry-alerts', now, schedule, cancel, projectPresentation })
   return {
     start() {
       if (closed) return Promise.resolve()
@@ -141,7 +157,22 @@ export function createTelemetryAlertProducer({ reader, snapshots, now = Date.now
       return producer.start()
     },
     refresh: producer.refresh,
-    close() { if (closed) return; closed = true; unsubscribe?.(); unsubscribe = null; station = lastWire = null; producer.close() },
+    acceptBatteryEvidence({ state, acquiredAt }) {
+      if (closed || !Number.isSafeInteger(displayed?.recordedAt) || !Number.isSafeInteger(displayed.acquiredAt)
+        || !Number.isSafeInteger(acquiredAt) || acquiredAt <= displayed.acquiredAt) return
+      const at = now()
+      if (acquiredAt > at || acquiredAt + LEASE_MS <= at) return
+      const receipt = atomicSocFreshness(state, at)
+      if (!receipt || receipt.recordedAt > acquiredAt || receipt.recordedAt <= displayed.recordedAt) return
+      forwarded = { state, acquiredAt }
+      producer.reproject()
+    },
+    close() {
+      if (closed) return
+      closed = true; unsubscribe?.(); unsubscribe = null
+      station = lastWire = forwarded = displayed = null
+      producer.close()
+    },
     get statistics() { return { stationSubscribed: Boolean(unsubscribe), retainedStation: station !== null, closed } },
   }
 }
