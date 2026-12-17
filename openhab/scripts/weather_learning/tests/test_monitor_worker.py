@@ -6,6 +6,119 @@ from learning_fixtures import T,EPOCH
 from weather_temperature_evidence import TemperaturePolicy
 from weather_learning import monitor_worker
 
+
+@pytest.mark.parametrize('enabled',[False,True],ids=['original','receiver_wind_schedule'])
+@pytest.mark.parametrize('packed',[False,True])
+def test_evaluator_selects_archive_for_entire_monitor_pass(tmp_path,monkeypatch,capsys,packed,enabled):
+    import json
+    from contextlib import contextmanager,nullcontext
+    from types import SimpleNamespace
+    import hourly_temperature_runtime
+    import household_capture
+    import household_observation
+    from datetime import timedelta
+    from urllib import request
+    from household import packed_archive_rollover
+    from weather_learning import wind_history
+
+    store=tmp_path/'shared'
+    journal=tmp_path/'journal'
+    pin='c'*64
+    policy=TemperaturePolicy(model='Fineoffset-WH65B',sensor_id=123,minimum_f=-50,maximum_f=130,validity_seconds=120)
+    monkeypatch.setattr(monitor_worker,'_context',lambda args:(None,SimpleNamespace(root=tmp_path),None,policy,EPOCH))
+    monkeypatch.setattr(hourly_temperature_runtime,'read_db_config',lambda path:{})
+    monkeypatch.setattr(household_capture,'_connection',lambda *args:None)
+    monkeypatch.setattr(household_observation,'_private_file',lambda *args:(b'{"version":1,"sensor_id":123}',None))
+    monkeypatch.setattr(monitor_worker,'collector_lock',lambda path:nullcontext())
+    events=[]
+    requests=[]
+    wind_reader={}
+    read_original_wind=wind_history.read_wind_hour
+
+    def open_wind_history(outgoing, *, timeout):
+        requests.append((outgoing.get_method(),outgoing.full_url,timeout))
+        raise ConnectionError('fixture transport unavailable')
+
+    def production_callback(*args,read_wind,**kwargs):
+        wind_reader['read']=read_wind
+        return None
+
+    monkeypatch.setattr(request,'build_opener',lambda *_:SimpleNamespace(open=open_wind_history))
+    monkeypatch.setattr(wind_history,'read_wind_hour',
+                        lambda **kwargs:read_original_wind(**kwargs,token_reader=lambda:'fixture-token'))
+    monkeypatch.setattr(monitor_worker,'production_monitor_callback',production_callback)
+
+    @contextmanager
+    def selection(selected_store,selected_journal,*,intent_sha256,guard):
+        assert (selected_store,selected_journal,intent_sha256)==(store,journal if packed else None,pin if packed else None)
+        guard()
+        events.append('select')
+        yield
+        events.append('release')
+
+    spare = 2 if packed else 1
+    def receiver(state,selected_store,*,budget,opener,available,**kwargs):
+        assert events==['select'] and selected_store==store and available==spare
+        assert budget.requests==1 and budget.max_requests==7
+        from unittest.mock import patch
+        grant = kwargs['extend_for_assessment']
+        deadline, guard = kwargs['deadline'], kwargs['guard']
+        original = budget.deadline
+        with patch('time.monotonic', return_value=deadline):
+            with pytest.raises(TimeoutError):
+                guard()
+        if spare == 1:
+            assert grant is None
+        else:
+            assert grant() == grant() == deadline+10
+            with patch('time.monotonic', return_value=deadline+9.9):
+                guard()
+            with patch('time.monotonic', return_value=deadline+10):
+                with pytest.raises(TimeoutError):
+                    guard()
+        assert budget.deadline == original and budget.requests == 1 and budget.max_requests == 7
+        return dict(status='deferred',requests=0)
+    from household import receiver_wind_schedule
+    monkeypatch.setattr(receiver_wind_schedule,'run',receiver)
+
+    def monitor(*args,**kwargs):
+        assert events==['select'] and kwargs['apply']
+        count=kwargs['wind_http_attempts']
+        start=T.replace(minute=0,second=0,microsecond=0)
+        work={'start':start.isoformat()}
+        with pytest.raises(ValueError,match='mature complete native wind hour'):
+            wind_reader['read'](work,start+timedelta(minutes=30))
+        assert count()==0 and not requests
+        with pytest.raises(ConnectionError,match='fixture transport unavailable'):
+            wind_reader['read'](work,start+timedelta(hours=1))
+        assert count()==1 and len(requests)==1
+        method,url,timeout=requests[0]
+        assert method=='GET' and url.startswith('http://127.0.0.1:8080/rest/persistence/items/')
+        assert timeout<=5
+        if enabled:
+            assert kwargs['receiver_wind'](available=spare)['status']=='deferred'
+            assert count()==1
+        else:
+            assert 'receiver_wind' not in kwargs
+        events.append('monitor')
+        return dict(temperature={'raw':None},solar={'pairs':[]},rain={'pairs':[]},pending=0,report_sha256=pin)
+
+    monkeypatch.setattr(packed_archive_rollover,'selected_packed_read',selection)
+    monkeypatch.setattr(monitor_worker,'monitor_once',monitor)
+    argv=['--archive','unused','--state','unused','--temperature-policy','unused',
+          '--temperature-db-config','unused','--observation-cutover',T.isoformat(),
+          '--code-revision','test','--apply','--shared-weather-store',str(store)]
+    if enabled:
+        argv+=['--receiver-wind']
+    if packed:
+        assert monitor_worker.main(argv+['--shared-archive-journal',str(journal)])==1
+        assert json.loads(capsys.readouterr().out)['reason']=='ValueError'
+        assert not events
+        argv+=['--shared-archive-journal',str(journal),'--shared-archive-intent-sha256',pin]
+    assert monitor_worker.main(argv)==0
+    assert events==['select','monitor','release']
+    assert json.loads(capsys.readouterr().out)['status']=='weather_performance_refreshed'
+
 class MonitorPolicyTests(unittest.TestCase):
     def test_temperature_freshness_changes_observation_identity(self):
         self.assertTrue(hasattr(monitor_worker,'observation_policy_identity'))
@@ -125,13 +238,13 @@ def test_shared_callback_borrows_only_remaining_existing_allowance(monkeypatch,t
  assert calls==([3] if apply else [])
 
 
-@pytest.mark.parametrize('due,limit',[(True,48),(True,3),(False,48),(False,0)])
-def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_path,due,limit):
+@pytest.mark.parametrize('due,limit,reserve',[(60,48,24),(12,48,12),(1,48,1),(12,16,8),(4,3,3),(0,48,0),(0,0,0)])
+def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_path,due,limit,reserve):
  from types import SimpleNamespace
  import weather_learning.production_queue as legacy
  import household.shared_weather_queue as shared
  calls=[];recovery_calls=[]
- queue=SimpleNamespace(recover_shared=lambda **k:recovery_calls.append(True) or {'inspected':1},due_shared=lambda *a:[('target',)] if due else [])
+ queue=SimpleNamespace(recover_shared=lambda **k:recovery_calls.append(k['seconds']) or {'inspected':1},due_shared=lambda scope,now,cap:[('target',)]*min(due,cap))
  monkeypatch.setattr(shared,'SharedWeatherQueue',lambda *a:queue)
  def legacy_run(*a,**kw):calls.append(('legacy',kw['limit']));return dict(observations_attempted=kw['limit'],status='assessed')
  def shared_run(q,**kw):
@@ -141,9 +254,8 @@ def test_due_shared_targets_cannot_be_starved_by_legacy_backlog(monkeypatch,tmp_
  callback=monitor_worker.production_monitor_callback(SimpleNamespace(root=tmp_path),observation_policy_sha256='c'*64,sensor_epoch=EPOCH,
     read_temperature=lambda *a:pytest.fail('unrequested temperature read'),read_wind=lambda *a:pytest.fail('unrequested wind read'),clock=lambda:T,shared_store=tmp_path/'shared')
  r=callback(now=T,limit=limit,apply=True,guard=lambda:None)
- reserve=min(8,limit) if due else 0
  assert calls==[('legacy',limit-reserve),('shared',reserve)]
- assert recovery_calls==[True] and r['observations_attempted']==limit
+ assert recovery_calls==[24] and r['observations_attempted']==limit
  assert r['shared_weather']['reserved_attempts']==reserve
 
 
