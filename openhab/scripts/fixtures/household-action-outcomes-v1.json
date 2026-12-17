@@ -1,0 +1,464 @@
+{
+  "classification": "synthetic_pre_change_v1_replay_fixture",
+  "source_revision": "b85d4c848e3c984dd08e031588ec73981c954f15",
+  "source_sha256": "889218b79ba94ed0128d5abedfca79b7ab44cb36a4b7cb55d83caad22eb50f65",
+  "cases": [
+    {
+      "name": "complete",
+      "inputs": {
+        "events": [
+          {
+            "schema": "earthship-household-action-event/v1",
+            "event_kind": "feedback_observed",
+            "episode_id": null,
+            "entity_id": "front_shade",
+            "event_at": "2026-10-31T12:00:00Z",
+            "received_at": "2026-10-31T12:00:00Z",
+            "available_at": "2026-10-31T12:00:00Z",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source_sequence": "packet-1",
+            "recommendation_id": null,
+            "request_id": null,
+            "owner_id": "shade_owner",
+            "scenario_id": null,
+            "requested_value": null,
+            "confirmed_value": 100,
+            "evidence_class": "physical_feedback",
+            "reason_code": "native_position",
+            "supersedes_event_id": null,
+            "mapping_epoch": "motor-v1",
+            "event_id": "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f"
+          }
+        ],
+        "samples": [
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T12:00:00+00:00",
+            "available_at": "2026-10-31T12:00:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": 70,
+            "reason": null,
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "meter-v1",
+            "valid_until": "2026-10-31T13:00:01+00:00",
+            "fact_id": "42624b0c6497d79a5466b6be797d810bf2fc83d3ad66ab7e75c38dc2561bbf1f"
+          },
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T13:00:00+00:00",
+            "available_at": "2026-10-31T13:00:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": 75,
+            "reason": null,
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "meter-v1",
+            "valid_until": "2026-10-31T14:00:01+00:00",
+            "fact_id": "8a5ab265e5b1a2242f2b6dc2d145ac3a27dbc6acebaf789e506ef98d54bc8f4a"
+          }
+        ],
+        "key": "thermal/hall/temperature/sensor_location",
+        "unit": "degF",
+        "domain": "shade",
+        "entity_id": "front_shade",
+        "known_at": "2026-10-31T14:00:00Z",
+        "outcome_seconds": 3600,
+        "maximum_endpoint_age_seconds": 60
+      },
+      "expected": [
+        {
+          "schema": "earthship-household-target-episode/v1",
+          "domain": "shade_observed_change",
+          "target_start": "2026-10-31T12:00:00+00:00",
+          "target_end": "2026-10-31T13:00:00+00:00",
+          "label_available_at": "2026-10-31T14:00:00Z",
+          "key": "thermal/hall/temperature/sensor_location",
+          "unit": "degF",
+          "target": 5,
+          "label_kind": "measurement",
+          "censored": false,
+          "censor_reasons": [],
+          "observed_coverage_seconds": 0,
+          "duration_seconds": 3600.0,
+          "epochs": [
+            "meter-v1"
+          ],
+          "source_ids": [
+            "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f",
+            "42624b0c6497d79a5466b6be797d810bf2fc83d3ad66ab7e75c38dc2561bbf1f",
+            "8a5ab265e5b1a2242f2b6dc2d145ac3a27dbc6acebaf789e506ef98d54bc8f4a"
+          ],
+          "qualification": "observed_prediction_target_only",
+          "action_effect_qualified": false,
+          "automatic_actuation": false,
+          "context": {
+            "transform_id": "action_endpoint_difference/v1",
+            "action_event_id": "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f",
+            "entity_id": "front_shade",
+            "event_kind": "feedback_observed",
+            "action_physically_confirmed": true,
+            "action_mapping_epoch": "motor-v1",
+            "recommendation_id": null,
+            "scenario_id": null,
+            "scope": "observed_association_not_action_effect",
+            "maximum_endpoint_age_seconds": 60
+          },
+          "episode_id": "d23aaf1d654ad86188f0aa57fc261c39ea95ba036a9cead6495c600116f3fbf4"
+        }
+      ]
+    },
+    {
+      "name": "native_gap",
+      "inputs": {
+        "events": [
+          {
+            "schema": "earthship-household-action-event/v1",
+            "event_kind": "feedback_observed",
+            "episode_id": null,
+            "entity_id": "front_shade",
+            "event_at": "2026-10-31T12:00:00Z",
+            "received_at": "2026-10-31T12:00:00Z",
+            "available_at": "2026-10-31T12:00:00Z",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source_sequence": "packet-1",
+            "recommendation_id": null,
+            "request_id": null,
+            "owner_id": "shade_owner",
+            "scenario_id": null,
+            "requested_value": null,
+            "confirmed_value": 100,
+            "evidence_class": "physical_feedback",
+            "reason_code": "native_position",
+            "supersedes_event_id": null,
+            "mapping_epoch": "motor-v1",
+            "event_id": "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f"
+          }
+        ],
+        "samples": [
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T12:00:00+00:00",
+            "available_at": "2026-10-31T12:00:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": 70,
+            "reason": null,
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "meter-v1",
+            "valid_until": "2026-10-31T13:00:01+00:00",
+            "fact_id": "42624b0c6497d79a5466b6be797d810bf2fc83d3ad66ab7e75c38dc2561bbf1f"
+          },
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T12:30:00+00:00",
+            "available_at": "2026-10-31T12:30:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": null,
+            "reason": "native_disconnected",
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "meter-v1",
+            "valid_until": "2026-10-31T13:30:01+00:00",
+            "fact_id": "f01d183658dac4180a3092e50c7aca46a4e0a8e3c39f2c835df689b00076a85b"
+          },
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T13:00:00+00:00",
+            "available_at": "2026-10-31T13:00:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": 75,
+            "reason": null,
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "meter-v1",
+            "valid_until": "2026-10-31T14:00:01+00:00",
+            "fact_id": "8a5ab265e5b1a2242f2b6dc2d145ac3a27dbc6acebaf789e506ef98d54bc8f4a"
+          }
+        ],
+        "key": "thermal/hall/temperature/sensor_location",
+        "unit": "degF",
+        "domain": "shade",
+        "entity_id": "front_shade",
+        "known_at": "2026-10-31T14:00:00Z",
+        "outcome_seconds": 3600,
+        "maximum_endpoint_age_seconds": 60
+      },
+      "expected": [
+        {
+          "schema": "earthship-household-target-episode/v1",
+          "domain": "shade_observed_change",
+          "target_start": "2026-10-31T12:00:00+00:00",
+          "target_end": "2026-10-31T13:00:00+00:00",
+          "label_available_at": "2026-10-31T14:00:00Z",
+          "key": "thermal/hall/temperature/sensor_location",
+          "unit": "degF",
+          "target": 5,
+          "label_kind": "measurement",
+          "censored": false,
+          "censor_reasons": [],
+          "observed_coverage_seconds": 0,
+          "duration_seconds": 3600.0,
+          "epochs": [
+            "meter-v1"
+          ],
+          "source_ids": [
+            "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f",
+            "42624b0c6497d79a5466b6be797d810bf2fc83d3ad66ab7e75c38dc2561bbf1f",
+            "8a5ab265e5b1a2242f2b6dc2d145ac3a27dbc6acebaf789e506ef98d54bc8f4a"
+          ],
+          "qualification": "observed_prediction_target_only",
+          "action_effect_qualified": false,
+          "automatic_actuation": false,
+          "context": {
+            "transform_id": "action_endpoint_difference/v1",
+            "action_event_id": "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f",
+            "entity_id": "front_shade",
+            "event_kind": "feedback_observed",
+            "action_physically_confirmed": true,
+            "action_mapping_epoch": "motor-v1",
+            "recommendation_id": null,
+            "scenario_id": null,
+            "scope": "observed_association_not_action_effect",
+            "maximum_endpoint_age_seconds": 60
+          },
+          "episode_id": "d23aaf1d654ad86188f0aa57fc261c39ea95ba036a9cead6495c600116f3fbf4"
+        }
+      ]
+    },
+    {
+      "name": "expiry_gap",
+      "inputs": {
+        "events": [
+          {
+            "schema": "earthship-household-action-event/v1",
+            "event_kind": "feedback_observed",
+            "episode_id": null,
+            "entity_id": "front_shade",
+            "event_at": "2026-10-31T12:00:00Z",
+            "received_at": "2026-10-31T12:00:00Z",
+            "available_at": "2026-10-31T12:00:00Z",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source_sequence": "packet-1",
+            "recommendation_id": null,
+            "request_id": null,
+            "owner_id": "shade_owner",
+            "scenario_id": null,
+            "requested_value": null,
+            "confirmed_value": 100,
+            "evidence_class": "physical_feedback",
+            "reason_code": "native_position",
+            "supersedes_event_id": null,
+            "mapping_epoch": "motor-v1",
+            "event_id": "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f"
+          }
+        ],
+        "samples": [
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T12:00:00+00:00",
+            "available_at": "2026-10-31T12:00:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": 70,
+            "reason": null,
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "meter-v1",
+            "valid_until": "2026-10-31T12:05:00+00:00",
+            "fact_id": "0c6fb71f48b0cb571fdd407727aed1e18ed4cd83a169c3e72b15b3930e0cdfe7"
+          },
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T13:00:00+00:00",
+            "available_at": "2026-10-31T13:00:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": 75,
+            "reason": null,
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "meter-v1",
+            "valid_until": "2026-10-31T14:00:01+00:00",
+            "fact_id": "8a5ab265e5b1a2242f2b6dc2d145ac3a27dbc6acebaf789e506ef98d54bc8f4a"
+          }
+        ],
+        "key": "thermal/hall/temperature/sensor_location",
+        "unit": "degF",
+        "domain": "shade",
+        "entity_id": "front_shade",
+        "known_at": "2026-10-31T14:00:00Z",
+        "outcome_seconds": 3600,
+        "maximum_endpoint_age_seconds": 60
+      },
+      "expected": [
+        {
+          "schema": "earthship-household-target-episode/v1",
+          "domain": "shade_observed_change",
+          "target_start": "2026-10-31T12:00:00+00:00",
+          "target_end": "2026-10-31T13:00:00+00:00",
+          "label_available_at": "2026-10-31T14:00:00Z",
+          "key": "thermal/hall/temperature/sensor_location",
+          "unit": "degF",
+          "target": 5,
+          "label_kind": "measurement",
+          "censored": false,
+          "censor_reasons": [],
+          "observed_coverage_seconds": 0,
+          "duration_seconds": 3600.0,
+          "epochs": [
+            "meter-v1"
+          ],
+          "source_ids": [
+            "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f",
+            "0c6fb71f48b0cb571fdd407727aed1e18ed4cd83a169c3e72b15b3930e0cdfe7",
+            "8a5ab265e5b1a2242f2b6dc2d145ac3a27dbc6acebaf789e506ef98d54bc8f4a"
+          ],
+          "qualification": "observed_prediction_target_only",
+          "action_effect_qualified": false,
+          "automatic_actuation": false,
+          "context": {
+            "transform_id": "action_endpoint_difference/v1",
+            "action_event_id": "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f",
+            "entity_id": "front_shade",
+            "event_kind": "feedback_observed",
+            "action_physically_confirmed": true,
+            "action_mapping_epoch": "motor-v1",
+            "recommendation_id": null,
+            "scenario_id": null,
+            "scope": "observed_association_not_action_effect",
+            "maximum_endpoint_age_seconds": 60
+          },
+          "episode_id": "d19821025a39c098b40d945dc4f06ea0671515121bedf5f852786622c86592c8"
+        }
+      ]
+    },
+    {
+      "name": "epoch_change",
+      "inputs": {
+        "events": [
+          {
+            "schema": "earthship-household-action-event/v1",
+            "event_kind": "feedback_observed",
+            "episode_id": null,
+            "entity_id": "front_shade",
+            "event_at": "2026-10-31T12:00:00Z",
+            "received_at": "2026-10-31T12:00:00Z",
+            "available_at": "2026-10-31T12:00:00Z",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source_sequence": "packet-1",
+            "recommendation_id": null,
+            "request_id": null,
+            "owner_id": "shade_owner",
+            "scenario_id": null,
+            "requested_value": null,
+            "confirmed_value": 100,
+            "evidence_class": "physical_feedback",
+            "reason_code": "native_position",
+            "supersedes_event_id": null,
+            "mapping_epoch": "motor-v1",
+            "event_id": "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f"
+          }
+        ],
+        "samples": [
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T12:00:00+00:00",
+            "available_at": "2026-10-31T12:00:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": 70,
+            "reason": null,
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "meter-v1",
+            "valid_until": "2026-10-31T13:00:01+00:00",
+            "fact_id": "42624b0c6497d79a5466b6be797d810bf2fc83d3ad66ab7e75c38dc2561bbf1f"
+          },
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T12:30:00+00:00",
+            "available_at": "2026-10-31T12:30:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": 72,
+            "reason": null,
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "replacement-sensor",
+            "valid_until": "2026-10-31T13:30:01+00:00",
+            "fact_id": "6f61932d2258f54436682a1ed172912e6019ac318a282807535eaf61fcf8b4f6"
+          },
+          {
+            "schema": "earthship-household-history-fact/v1",
+            "key": "thermal/hall/temperature/sensor_location",
+            "event_at": "2026-10-31T13:00:00+00:00",
+            "available_at": "2026-10-31T13:00:00+00:00",
+            "source_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "value": 75,
+            "reason": null,
+            "unit": "degF",
+            "kind": "measurement",
+            "epoch": "meter-v1",
+            "valid_until": "2026-10-31T14:00:01+00:00",
+            "fact_id": "8a5ab265e5b1a2242f2b6dc2d145ac3a27dbc6acebaf789e506ef98d54bc8f4a"
+          }
+        ],
+        "key": "thermal/hall/temperature/sensor_location",
+        "unit": "degF",
+        "domain": "shade",
+        "entity_id": "front_shade",
+        "known_at": "2026-10-31T14:00:00Z",
+        "outcome_seconds": 3600,
+        "maximum_endpoint_age_seconds": 60
+      },
+      "expected": [
+        {
+          "schema": "earthship-household-target-episode/v1",
+          "domain": "shade_observed_change",
+          "target_start": "2026-10-31T12:00:00+00:00",
+          "target_end": "2026-10-31T13:00:00+00:00",
+          "label_available_at": "2026-10-31T14:00:00Z",
+          "key": "thermal/hall/temperature/sensor_location",
+          "unit": "degF",
+          "target": 5,
+          "label_kind": "measurement",
+          "censored": false,
+          "censor_reasons": [],
+          "observed_coverage_seconds": 0,
+          "duration_seconds": 3600.0,
+          "epochs": [
+            "meter-v1"
+          ],
+          "source_ids": [
+            "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f",
+            "42624b0c6497d79a5466b6be797d810bf2fc83d3ad66ab7e75c38dc2561bbf1f",
+            "8a5ab265e5b1a2242f2b6dc2d145ac3a27dbc6acebaf789e506ef98d54bc8f4a"
+          ],
+          "qualification": "observed_prediction_target_only",
+          "action_effect_qualified": false,
+          "automatic_actuation": false,
+          "context": {
+            "transform_id": "action_endpoint_difference/v1",
+            "action_event_id": "045dcfe6de8f5bf21642e8c44e5e6ce9c0305d8acd4a4f6d4a217e5d1943a47f",
+            "entity_id": "front_shade",
+            "event_kind": "feedback_observed",
+            "action_physically_confirmed": true,
+            "action_mapping_epoch": "motor-v1",
+            "recommendation_id": null,
+            "scenario_id": null,
+            "scope": "observed_association_not_action_effect",
+            "maximum_endpoint_age_seconds": 60
+          },
+          "episode_id": "d23aaf1d654ad86188f0aa57fc261c39ea95ba036a9cead6495c600116f3fbf4"
+        }
+      ]
+    }
+  ],
+  "fixture_id": "6aed47e188801c22fc766232f1ab7429098ad8a26b50f0973e8ca2910041784c"
+}

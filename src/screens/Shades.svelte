@@ -1,199 +1,84 @@
 <script>
   import ShadeManualControls from '../lib/shades/ShadeManualControls.svelte';
-  import { emptyShadeInstallation, hasInstallationMapping, manualShadeTargets, validateShadeInstallation } from '../lib/shades/installation.js';
   import ShadeObservations from '../lib/ui/ShadeObservations.svelte';
-  import { officeHallwayTemperature } from '../lib/thermal/officeHallwayTemperature.js';
-  import { onMount } from 'svelte';
-  import { createShadePolicyRequests } from '../lib/shades/policy.js';
-  import { items, connection, thingStatuses } from '../lib/openhab/index.js';
-  import { SHADE_COUNT, SHADE_GROUPS, SHADE_SLOTS, SHADE_VIEWS, shadeGroupPresentation, shadePresentation, shadePreviewEnabled } from '../lib/shades/catalog.js';
-
-  let installation = $state(emptyShadeInstallation());
-  let installationAvailable = $state(false);
-  let installationResolved = $state(false);
-  let previewBlocked = $state(false);
-  let installationMounted = false;
-  let installationReading = false;
-  const installationRequests = createShadePolicyRequests({
-    fetchImpl: (_url, options) => fetch('/api/shades-installation', options),
-  });
-  const slots = $derived(installation.slots);
-
-  async function readInstallation() {
-    if (!installationMounted || installationReading) return;
-    installationReading = true;
-    try {
-      const { response, snapshot } = await installationRequests.request();
-      if (!installationMounted) return;
-      if (hasInstallationMapping(snapshot)) previewBlocked = true;
-      const validated = response.ok ? validateShadeInstallation(snapshot) : null;
-      if (!validated) throw new Error('Installation unavailable');
-      installation = validated;
-      installationAvailable = true;
-    } catch {
-      if (installationMounted) installationAvailable = false;
-    } finally {
-      if (installationMounted) { installationReading = false; installationResolved = true; }
-    }
-  }
-
-  onMount(() => {
-    installationMounted = true;
-    readInstallation();
-    const timer = setInterval(readInstallation, 5000);
-    const reconcile = () => { if (document.visibilityState !== 'hidden') readInstallation(); };
-    window.addEventListener('online', reconcile);
-    window.addEventListener('focus', reconcile);
-    document.addEventListener('visibilitychange', reconcile);
-    return () => {
-      installationMounted = false;
-      installationRequests.dispose();
-      clearInterval(timer);
-      window.removeEventListener('online', reconcile);
-      window.removeEventListener('focus', reconcile);
-      document.removeEventListener('visibilitychange', reconcile);
-    };
-  });
-
-  const shadeTints = ['#63889a', '#78876d', '#807591', '#947e68', '#6b8590'];
-
+  import { onDestroy } from 'svelte';
+  import { presentationScope } from '../lib/presentation/state.js';
+  import { createShadePreviewTransport } from '../lib/shades/previewTransport.js';
+  const screen = presentationScope('shades');
+  const previewTransport = createShadePreviewTransport();
+  const data = $derived($screen.snapshot?.data);
+  const slots = $derived(data?.slots ?? []);
+  const views = $derived(data?.views ?? []);
+  const previewMode = $derived(data?.previewMode === true);
   let viewIndex = $state(0);
-  let nowMs = $state(Date.now());
-  const view = $derived(SHADE_VIEWS[viewIndex]);
-  const rooms = $derived(SHADE_GROUPS.filter((room) => view.rooms.includes(room.id)));
-  const mapped = $derived(slots.filter((slot) => slot.positionItem && slot.availabilityItem && slot.stateItem).length);
-  const previewMode = $derived(installationResolved && !previewBlocked && shadePreviewEnabled(slots));
-  let previewOpen = $state(Object.fromEntries(SHADE_SLOTS.map((slot) => [slot.number, 50])));
-  let sharedPreviewConnected = $state(false);
-  let previewWrites = Promise.resolve();
-  let activeTouch = null;
-  let recentTouchCommit = null;
-  let pressedAction = $state('');
-  let pressedTimer;
-  const touchEventGuardMs = 150;
-  const adjustmentTargets = [
-    { id: 'all', label: `All ${SHADE_COUNT} shades`, slots: SHADE_SLOTS },
-    ...SHADE_GROUPS.map((room) => ({ id: room.id, label: `${room.label} (all ${room.last - room.first + 1})`,
-      slots: SHADE_SLOTS.filter((slot) => slot.room === room.id) })),
-    ...SHADE_SLOTS.map((slot) => ({ id: `shade-${slot.number}`, label: slot.label, slots: [slot] })),
-  ];
+  const view = $derived(views[viewIndex] ?? views[0]);
+  const rooms = $derived((view?.rooms ?? []).map(id => data.groups.find(room => room.id === id)).filter(Boolean));
+  const allDisplay = $derived(data?.all ?? { label: 'Unavailable', positionLabel: '—', caption: 'unavailable', openPercent: null, closedPercent: 0, ariaValueText: 'Unavailable' });
+  const allOpen = $derived(allDisplay.openPercent);
+  const adjustmentTargets = $derived(data?.previewTargets ?? []);
   let adjustmentDialog;
   let adjustmentTarget = $state('all');
   let adjustmentPercent = $state();
+  let adjustmentInput = $state();
+  let adjustmentValid = $state(false);
   let adjustmentMixed = $state(false);
-  const adjustmentValid = $derived(Number.isInteger(adjustmentPercent) && adjustmentPercent >= 0 && adjustmentPercent <= 100);
-
+  $effect(() => { adjustmentPercent; data?.percentageInput; adjustmentValid = Boolean(previewMode && data?.percentageInput && adjustmentInput?.validity.valid); });
+  let activeTouch = null, recentTouchCommit = null, pressedTimer, finalTouchFrame;
+  let pressedAction = $state('');
+  let previewError = $state('');
+  let mounted = true, interactionEpoch = 0;
+  const touchEventGuardMs = 150;
   function selectAdjustmentTarget(id) {
-    const target = adjustmentTargets.find((candidate) => candidate.id === id);
+    const target = adjustmentTargets.find(candidate => candidate.id === id);
     if (!previewMode || !target) return;
-    adjustmentTarget = id;
-    const percent = previewGroupOpen(target.slots);
-    adjustmentMixed = percent === null;
-    adjustmentPercent = percent ?? undefined;
+    adjustmentTarget = id; adjustmentMixed = target.openPercent === null;
+    adjustmentPercent = target.openPercent ?? undefined;
   }
-
-  function openAdjustment() {
-    if (!previewMode) return;
-    selectAdjustmentTarget('all');
-    adjustmentDialog.showModal();
-  }
-
+  function openAdjustment() { if (previewMode) { selectAdjustmentTarget('all'); adjustmentDialog.showModal(); } }
   function applyAdjustment() {
-    const target = adjustmentTargets.find((candidate) => candidate.id === adjustmentTarget);
-    if (!previewMode || !adjustmentValid || !target) return;
-    previewButton(target.slots, adjustmentPercent, 'precision-apply');
-    adjustmentDialog.close();
+    if (!previewMode || !adjustmentValid) return;
+    previewButton(adjustmentTarget, adjustmentPercent, 'precision-apply'); adjustmentDialog.close();
   }
-
-  let previewMounted = $state(false);
-  const previewControllers = new Set();
-  onMount(() => {
-    previewMounted = true;
-    const timer = setInterval(() => nowMs = Date.now(), 1000);
-    return () => {
-      previewMounted = false;
-      clearInterval(timer); clearTimeout(pressedTimer);
-      for (const controller of previewControllers) controller.abort();
-    };
-  });
-  $effect(() => {
-    if (!previewMounted || !previewMode) {
-      sharedPreviewConnected = false;
-      if (adjustmentDialog?.open) adjustmentDialog.close();
-      if (activeTouch?.frame) cancelAnimationFrame(activeTouch.frame);
-      activeTouch = null;
-      for (const controller of previewControllers) controller.abort();
-      return;
-    }
-    const stream = new EventSource('/api/shades-preview/events');
-    stream.onopen = () => { if (previewMode) sharedPreviewConnected = true; };
-    stream.onerror = () => sharedPreviewConnected = false;
-    stream.onmessage = (event) => {
-      if (!previewMode || !previewMounted) return;
-      let snapshot;
-      try { snapshot = JSON.parse(event.data); } catch { return; }
-      if (!Array.isArray(snapshot?.positions) || snapshot.positions.length !== SHADE_COUNT
-          || !snapshot.positions.every((position) => Number.isInteger(position) && position >= 0 && position <= 100)) return;
-      previewOpen = Object.fromEntries(snapshot.positions.map((position, index) => [index + 1, position]));
-    };
-    return () => { sharedPreviewConnected = false; stream.close(); };
-  });
-
-  function previewGroupOpen(slots) {
-    const first = previewOpen[slots[0]?.number];
-    return slots.length && slots.every((slot) => previewOpen[slot.number] === first) ? first : null;
+  function adjustInput(action) {
+    if (!previewMode || !adjustmentInput) return;
+    if (action.kind === 'step') adjustmentInput.stepUp(action.steps);
+    else if (action.kind === 'value') adjustmentInput.value = action.value;
+    adjustmentPercent = adjustmentInput.valueAsNumber;
   }
-
-  function setPreviewPercent(slots, percent) {
-    if (!previewMode) return;
-    if (!Number.isInteger(percent) || percent < 0 || percent > 100) return;
-    for (const slot of slots) previewOpen[slot.number] = percent;
+  function releaseInput() {
+    interactionEpoch++;
+    if (activeTouch?.frame) cancelAnimationFrame(activeTouch.frame);
+    if (finalTouchFrame) cancelAnimationFrame(finalTouchFrame);
+    if (activeTouch?.element.hasPointerCapture?.(activeTouch.pointerId)) activeTouch.element.releasePointerCapture(activeTouch.pointerId);
+    activeTouch = null; finalTouchFrame = null; recentTouchCommit = null;
+    clearTimeout(pressedTimer); previewTransport.reset(); adjustmentDialog?.close();
   }
-
-  function publishPreview(slots, percent) {
+  $effect(() => { if (!previewMode) releaseInput(); });
+  onDestroy(() => { mounted = false; releaseInput(); previewTransport.close(); });
+  async function publishPreview(targetId, percent) {
     if (!previewMode || !Number.isInteger(percent)) return;
-    const body = JSON.stringify({ slots: slots.map((slot) => slot.number), openPercent: percent });
-    previewWrites = previewWrites.catch(() => {}).then(async () => {
-      if (!previewMode || !previewMounted) return;
-      const controller = new AbortController();
-      previewControllers.add(controller);
-      try {
-        const response = await fetch('/api/shades-preview', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: controller.signal,
-        });
-        if (!response.ok) sharedPreviewConnected = false;
-      } catch { sharedPreviewConnected = false; }
-      finally { previewControllers.delete(controller); }
-    });
+    previewError = '';
+    const generation = ++interactionEpoch;
+    const accepted = await previewTransport.submit(targetId, percent);
+    if (mounted && generation === interactionEpoch && !accepted) previewError = 'Preview update unavailable; no automatic retry.';
   }
-
-  function previewButton(slots, percent, key) {
-    setPreviewPercent(slots, percent);
-    publishPreview(slots, percent);
-    pressedAction = key;
-    clearTimeout(pressedTimer);
-    pressedTimer = setTimeout(() => pressedAction = '', 450);
+  function previewButton(targetId, percent, key) {
+    void publishPreview(targetId, percent); pressedAction = key;
+    clearTimeout(pressedTimer); pressedTimer = setTimeout(() => pressedAction = '', 450);
   }
-
-  function setPreview(slots, event) {
+  function commitPreview(targetId, event) {
     if (activeTouch?.element === event.currentTarget
         || (recentTouchCommit?.element === event.currentTarget && Date.now() - recentTouchCommit.at < touchEventGuardMs)) return;
-    setPreviewPercent(slots, Number(event.currentTarget.value));
+    publishPreview(targetId, Number(event.currentTarget.value));
   }
 
-  function commitPreview(slots, event) {
-    if (activeTouch?.element === event.currentTarget
-        || (recentTouchCommit?.element === event.currentTarget && Date.now() - recentTouchCommit.at < touchEventGuardMs)) return;
-    publishPreview(slots, Number(event.currentTarget.value));
-  }
-
-  function updateTouchPreview(slots, event) {
+  function updateTouchPreview(targetId, event) {
     const element = event.currentTarget;
     const bounds = element.getBoundingClientRect();
     if (bounds.height <= 0) return;
     const percent = Math.max(0, Math.min(100, Math.round(100 * (bounds.bottom - event.clientY) / bounds.height)));
     element.value = String(percent);
-    setPreviewPercent(slots, percent);
+    // Pointer geometry is rendering/input handling only.
     if (activeTouch) {
       activeTouch.percent = percent;
       if (activeTouch.frame) cancelAnimationFrame(activeTouch.frame);
@@ -204,24 +89,24 @@
     }
   }
 
-  function startTouchPreview(slots, event) {
+  function startTouchPreview(targetId, event) {
     if (!previewMode || !['touch', 'pen'].includes(event.pointerType) || activeTouch) return;
     activeTouch = { element: event.currentTarget, pointerId: event.pointerId, percent: null, frame: null };
     event.currentTarget.setPointerCapture(event.pointerId);
     event.preventDefault();
-    updateTouchPreview(slots, event);
+    updateTouchPreview(targetId, event);
   }
 
-  function moveTouchPreview(slots, event) {
+  function moveTouchPreview(targetId, event) {
     if (activeTouch?.element !== event.currentTarget || activeTouch.pointerId !== event.pointerId) return;
     event.preventDefault();
-    updateTouchPreview(slots, event);
+    updateTouchPreview(targetId, event);
   }
 
-  function endTouchPreview(slots, event) {
+  function endTouchPreview(targetId, event) {
     if (activeTouch?.element !== event.currentTarget || activeTouch.pointerId !== event.pointerId) return;
     event.preventDefault();
-    if (event.type === 'pointerup') updateTouchPreview(slots, event);
+    if (event.type === 'pointerup') updateTouchPreview(targetId, event);
     const percent = activeTouch.percent;
     const element = event.currentTarget;
     if (activeTouch.frame) cancelAnimationFrame(activeTouch.frame);
@@ -229,128 +114,122 @@
     recentTouchCommit = { element, at: Date.now() };
     if (event.type === 'pointerup' && percent !== null) {
       element.value = String(percent);
-      requestAnimationFrame(() => {
+      finalTouchFrame = requestAnimationFrame(() => {
+        finalTouchFrame = null;
         if (activeTouch?.element !== element) element.value = String(percent);
       });
-      publishPreview(slots, percent);
+      publishPreview(targetId, percent);
     }
   }
 
-  const reporting = $derived(slots.filter((slot) => shadePresentation(slot, $items, $connection, nowMs, $thingStatuses).state === 'reported').length);
-  const allDisplay = $derived(shadeGroupPresentation(slots, $items, $connection, nowMs, $thingStatuses));
-  const allOpen = $derived(previewMode ? previewGroupOpen(SHADE_SLOTS) : allDisplay.openPercent);
 </script>
 
 <div class="shades-page" data-shades-page>
   <header class="page-heading">
     <div>
       <h1>Window shades</h1>
-      <p>{SHADE_COUNT} planned · {mapped} mapped · {reporting} reporting</p>
+      <p>{data?.countsLabel ?? 'Shade presentation unavailable'}</p>
     </div>
     <div class="shade-guidance"><ShadeObservations /></div>
     <div class="release-state">
-      <div role="status">{previewMode ? sharedPreviewConnected ? 'Shared preview only · no shade commands' : 'Local preview only · no shade commands' : !installationResolved ? 'Checking installation · movement disabled' : installationAvailable && manualShadeTargets(installation).length ? 'Manual requests available · automatic actuation disabled' : 'Observation only · manual control not released'}</div>
-      <ShadeManualControls {installation} available={installationAvailable} />
+      <div role="status">{data?.releaseLabel ?? 'Presentation unavailable · movement disabled'}</div>
+      {#if previewError}<div role="alert">{previewError}</div>{/if}
+      <ShadeManualControls />
     </div>
   </header>
 
   <div class="page-selector" aria-label="Shade views">
     <div class="selector-actions">
-      {#each SHADE_VIEWS as option, index (option.id)}
+      {#each views as option, index (option.id)}
         <button type="button" class:active={viewIndex === index} aria-pressed={viewIndex === index} onclick={() => viewIndex = index}>{option.label}</button>
       {/each}
     </div>
     <div class="all-actions" aria-label="All shade controls">
-      <span>All {SHADE_COUNT} shades</span>
+      <span>All 26 shades</span>
       <button type="button" disabled={!previewMode} aria-label="Set shade percentage" onclick={openAdjustment}>Set %</button>
-      <button type="button" class:pressed={pressedAction === 'all-open'} disabled={!previewMode} title={previewMode ? 'Preview only; no shade command' : 'Movement remains disabled until commissioning'} onclick={() => previewButton(SHADE_SLOTS, 100, 'all-open')}>Open all</button>
-      <button type="button" class:pressed={pressedAction === 'all-close'} disabled={!previewMode} title={previewMode ? 'Preview only; no shade command' : 'Movement remains disabled until commissioning'} onclick={() => previewButton(SHADE_SLOTS, 0, 'all-close')}>Close all</button>
+      <button type="button" class:pressed={pressedAction === 'all-open'} disabled={!previewMode} title={previewMode ? 'Preview only; no shade command' : 'Movement remains disabled until commissioning'} onclick={() => previewButton('all', 100, 'all-open')}>Open all</button>
+      <button type="button" class:pressed={pressedAction === 'all-close'} disabled={!previewMode} title={previewMode ? 'Preview only; no shade command' : 'Movement remains disabled until commissioning'} onclick={() => previewButton('all', 0, 'all-close')}>Close all</button>
     </div>
   </div>
 
   <div class="shades-layout">
-    <article class="shade-card master-card group-card" aria-label={`All ${SHADE_COUNT} shades: ${previewMode ? 'Local preview' : allDisplay.label}`}>
+    <article class="shade-card master-card group-card" aria-label={`All 26 shades: ${allDisplay.label}`}>
       <div class="card-top"><span class="shade-number">ALL</span></div>
-      <div class="card-name">{SHADE_COUNT} shades</div>
+      <div class="card-name">26 shades</div>
       <div class="position-row">
-        <span class="position-value">{allOpen === null ? '—' : `${allOpen}%`}</span>
-        <span class="position-caption">{previewMode ? allOpen === null ? 'mixed' : 'preview' : allDisplay.state === 'mixed' ? 'mixed' : 'open'}</span>
+        <span class="position-value">{allDisplay.positionLabel}</span>
+        <span class="position-caption">{allDisplay.caption}</span>
       </div>
-      <div class="window-control" class:unknown={!previewMode && allOpen === null} class:mixed={previewMode && allOpen === null} style:--closed-percent={`${allOpen === null ? 0 : 100 - allOpen}%`}>
+      <div class="window-control" class:unknown={!previewMode && allOpen === null} class:mixed={previewMode && allOpen === null} style:--closed-percent={`${allDisplay.closedPercent}%`}>
         <div class="window-glass" aria-hidden="true"><div class="shade-fabric"></div></div>
         <input type="range" min="0" max="100" step="1" value={allOpen ?? 50} disabled={!previewMode}
-          oninput={(event) => setPreview(SHADE_SLOTS, event)}
-          onchange={(event) => commitPreview(SHADE_SLOTS, event)}
-          onpointerdown={(event) => startTouchPreview(SHADE_SLOTS, event)}
-          onpointermove={(event) => moveTouchPreview(SHADE_SLOTS, event)}
-          onpointerup={(event) => endTouchPreview(SHADE_SLOTS, event)}
-          onpointercancel={(event) => endTouchPreview(SHADE_SLOTS, event)}
-          aria-label={`All ${SHADE_COUNT} shades ${previewMode ? 'local preview percent open' : 'percent open; movement disabled until commissioning'}`}
-          aria-valuetext={previewMode && allOpen === null ? 'Mixed preview positions; adjust to set all' : `${allOpen ?? 0}% open${previewMode ? ' in local preview' : ''}`} />
+          onchange={(event) => commitPreview('all', event)}
+          onpointerdown={(event) => startTouchPreview('all', event)}
+          onpointermove={(event) => moveTouchPreview('all', event)}
+          onpointerup={(event) => endTouchPreview('all', event)}
+          onpointercancel={(event) => endTouchPreview('all', event)}
+          aria-label={`All 26 shades ${previewMode ? 'local preview percent open' : 'percent open; movement disabled until commissioning'}`}
+          aria-valuetext={allDisplay.ariaValueText} />
       </div>
     </article>
-    <div class="zones" aria-label="{view.label} shade zones">
+    <div class="zones" aria-label="{view?.label ?? 'Unavailable'} shade zones">
       {#each rooms as room (room.id)}
-      {@const cards = slots.filter((slot) => slot.room === room.id)}
-      {@const groupDisplay = shadeGroupPresentation(cards, $items, $connection, nowMs, $thingStatuses)}
-      {@const groupOpen = previewMode ? previewGroupOpen(cards) : groupDisplay.openPercent}
-      {@const bedroomTemperature = room.temperatureRole === 'bedroom_sensor' && $connection === 'live' ? officeHallwayTemperature($items.Weather_Temperature_Evidence_JSON, Math.max(nowMs, Date.now())) : null}
+      {@const cards = room.members.map(number => slots.find(slot => slot.number === number)).filter(Boolean)}
+      {@const groupDisplay = room.display}
+      {@const groupOpen = groupDisplay.openPercent}
       <section class="zone" aria-label="{room.label} shades">
         <div class="zone-heading">
-          <div class="zone-title"><h2>{room.label}</h2><span>{cards.length} shades</span><span class="sensor-evidence">{#if room.temperatureRole === 'bedroom_sensor'}Bedroom temperature {bedroomTemperature === null ? 'unavailable' : `${bedroomTemperature.toFixed(1)} °F`}{:else}{room.temperatureRole === 'unavailable' ? 'Zone temperature pending' : 'Hallway temperature reference'}{/if}</span></div>
+          <div class="zone-title"><h2>{room.label}</h2><span>{room.countLabel}</span><span class="sensor-evidence">{room.temperatureLabel}</span></div>
           <div class="zone-actions" aria-label="{room.label} controls">
-            <button type="button" class:pressed={pressedAction === `${room.id}-open`} disabled={!previewMode} title={previewMode ? 'Preview only; no shade command' : 'Movement remains disabled until commissioning'} onclick={() => previewButton(cards, 100, `${room.id}-open`)}>Open {room.label}</button>
-            <button type="button" class:pressed={pressedAction === `${room.id}-close`} disabled={!previewMode} title={previewMode ? 'Preview only; no shade command' : 'Movement remains disabled until commissioning'} onclick={() => previewButton(cards, 0, `${room.id}-close`)}>Close {room.label}</button>
+            <button type="button" class:pressed={pressedAction === `${room.id}-open`} disabled={!previewMode} title={previewMode ? 'Preview only; no shade command' : 'Movement remains disabled until commissioning'} onclick={() => previewButton(room.id, 100, `${room.id}-open`)}>Open {room.label}</button>
+            <button type="button" class:pressed={pressedAction === `${room.id}-close`} disabled={!previewMode} title={previewMode ? 'Preview only; no shade command' : 'Movement remains disabled until commissioning'} onclick={() => previewButton(room.id, 0, `${room.id}-close`)}>Close {room.label}</button>
           </div>
         </div>
-        <div class="shade-grid" style:--columns={cards.length + 1}>
-          <article class="shade-card group-card" aria-label="{room.label} group: {previewMode ? 'Local preview' : groupDisplay.label}">
+        <div class="shade-grid" style:--columns={room.columns}>
+          <article class="shade-card group-card" aria-label="{room.label} group: {groupDisplay.label}">
             <div class="card-top">
               <span class="shade-number">ZONE</span>
             </div>
-            <div class="card-name">All {cards.length}</div>
+            <div class="card-name">{room.groupLabel}</div>
             <div class="position-row">
-              <span class="position-value">{groupOpen === null ? '—' : `${groupOpen}%`}</span>
-              <span class="position-caption">{previewMode ? groupOpen === null ? 'mixed' : 'preview' : groupDisplay.state === 'mixed' ? 'mixed' : groupOpen === null ? 'unknown' : 'reported open'}</span>
+              <span class="position-value">{groupDisplay.positionLabel}</span>
+              <span class="position-caption">{groupDisplay.caption}</span>
             </div>
-            <div class="window-control" class:unknown={!previewMode && groupOpen === null} class:mixed={previewMode && groupOpen === null} style:--closed-percent={`${groupOpen === null ? 0 : 100 - groupOpen}%`}>
+            <div class="window-control" class:unknown={!previewMode && groupOpen === null} class:mixed={previewMode && groupOpen === null} style:--closed-percent={`${groupDisplay.closedPercent}%`}>
               <div class="window-glass" aria-hidden="true"><div class="shade-fabric"></div></div>
               <input type="range" min="0" max="100" step="1" value={groupOpen ?? 50} disabled={!previewMode}
-                oninput={(event) => setPreview(cards, event)}
-                onchange={(event) => commitPreview(cards, event)}
-                onpointerdown={(event) => startTouchPreview(cards, event)}
-                onpointermove={(event) => moveTouchPreview(cards, event)}
-                onpointerup={(event) => endTouchPreview(cards, event)}
-                onpointercancel={(event) => endTouchPreview(cards, event)}
+                onchange={(event) => commitPreview(room.id, event)}
+                onpointerdown={(event) => startTouchPreview(room.id, event)}
+                onpointermove={(event) => moveTouchPreview(room.id, event)}
+                onpointerup={(event) => endTouchPreview(room.id, event)}
+                onpointercancel={(event) => endTouchPreview(room.id, event)}
                 aria-label="{room.label} group {previewMode ? 'local preview percent open' : 'percent open; movement disabled until commissioning'}"
-                aria-valuetext={previewMode && groupOpen === null ? 'Mixed preview positions; adjust to set group' : `${groupOpen ?? 0}% open${previewMode ? ' in local preview' : ''}`} />
+                aria-valuetext={groupDisplay.ariaValueText} />
             </div>
           </article>
           {#each cards as slot (slot.number)}
-            {@const display = shadePresentation(slot, $items, $connection, nowMs, $thingStatuses)}
-            {@const openPercent = previewMode ? previewOpen[slot.number] : display.openPercent}
-            {@const lastKnownOpen = display.state === 'last_known' ? 100 - display.lastKnownPosition : undefined}
-            <article class="shade-card" class:reported={!previewMode && display.state === 'reported'} style:--shade-tint={shadeTints[(slot.number - 1) % shadeTints.length]} aria-label={`${slot.label}: ${previewMode ? 'Local preview' : display.label}`} title={previewMode ? 'Synthetic preview; no motor evidence' : display.label}>
+            {@const display = slot}
+            {@const openPercent = slot.openPercent}
+            <article class="shade-card" class:reported={!previewMode && display.state === 'reported'} style:--shade-tint={slot.tint} aria-label={slot.ariaLabel} title={slot.title}>
               <div class="card-top">
-                <span class="shade-number">{String(slot.number).padStart(2, '0')}</span>
-                <span class="shade-status" class:online={!previewMode && display.state === 'reported'}>{previewMode ? 'PREVIEW' : display.state === 'reported' ? 'REPORT' : 'PENDING'}</span>
+                <span class="shade-number">{slot.numberLabel}</span>
+                <span class="shade-status" class:online={!previewMode && display.state === 'reported'}>{slot.statusLabel}</span>
               </div>
               <div class="position-row">
-                <span class="position-value">{openPercent === undefined ? lastKnownOpen === undefined ? '—' : `${lastKnownOpen}%` : `${openPercent}%`}</span>
-                <span class="position-caption">{previewMode ? 'preview' : lastKnownOpen !== undefined ? 'last known' : display.state === 'unmapped' ? 'unmapped' : openPercent === undefined ? 'unknown' : 'reported open'}</span>
-                {#if !previewMode && display.requestedTarget !== null && display.requestedTarget !== undefined}<span class="position-caption">Requested {typeof display.requestedTarget === 'number' ? `${100-display.requestedTarget}%` : display.requestedTarget}</span>{/if}
+                <span class="position-value">{slot.positionLabel}</span>
+                <span class="position-caption">{slot.caption}</span>
+                {#if slot.requestedLabel}<span class="position-caption">{slot.requestedLabel}</span>{/if}
               </div>
-              <div class="window-control" class:unknown={openPercent === undefined} style:--closed-percent={`${openPercent === undefined ? 0 : 100 - openPercent}%`}>
+              <div class="window-control" class:unknown={openPercent === null} style:--closed-percent={`${slot.closedPercent}%`}>
                 <div class="window-glass" aria-hidden="true"><div class="shade-fabric"></div></div>
                 <input type="range" min="0" max="100" step="1" value={openPercent ?? 0} disabled={!previewMode}
-                  oninput={(event) => setPreview([slot], event)}
-                  onchange={(event) => commitPreview([slot], event)}
-                  onpointerdown={(event) => startTouchPreview([slot], event)}
-                  onpointermove={(event) => moveTouchPreview([slot], event)}
-                  onpointerup={(event) => endTouchPreview([slot], event)}
-                  onpointercancel={(event) => endTouchPreview([slot], event)}
+                  onchange={(event) => commitPreview(`shade-${slot.number}`, event)}
+                  onpointerdown={(event) => startTouchPreview(`shade-${slot.number}`, event)}
+                  onpointermove={(event) => moveTouchPreview(`shade-${slot.number}`, event)}
+                  onpointerup={(event) => endTouchPreview(`shade-${slot.number}`, event)}
+                  onpointercancel={(event) => endTouchPreview(`shade-${slot.number}`, event)}
                   aria-label="{slot.label} {previewMode ? 'local preview percent open' : 'percent open; movement disabled until commissioning'}"
-                  aria-valuetext={openPercent === undefined ? 'Current position unavailable' : `${openPercent}% open${previewMode ? ' in local preview' : ''}`} />
+                  aria-valuetext={slot.ariaValueText} />
               </div>
             </article>
           {/each}
@@ -370,12 +249,11 @@
   </select>
   {#if adjustmentMixed}<p class="mixed-note">Mixed positions — choose a percentage.</p>{/if}
   <label for="shade-adjustment-percent">Percent open</label>
-  <input id="shade-adjustment-percent" type="number" min="0" max="100" step="1" bind:value={adjustmentPercent} inputmode="numeric" />
+  <input id="shade-adjustment-percent" type="number" min={data?.percentageInput?.min} max={data?.percentageInput?.max} step={data?.percentageInput?.step} required={data?.percentageInput?.required??false} bind:value={adjustmentPercent} bind:this={adjustmentInput} inputmode="numeric" />
   <div class="adjustment-actions">
-    <button type="button" disabled={!previewMode || !adjustmentValid} onclick={() => adjustmentPercent = Math.max(0, adjustmentPercent - 5)}>Close 5% more</button>
-    <button type="button" disabled={!previewMode || !adjustmentValid} onclick={() => adjustmentPercent = Math.min(100, adjustmentPercent + 5)}>Open 5% more</button>
-    <button type="button" disabled={!previewMode} onclick={() => adjustmentPercent = 0}>Close fully</button>
-    <button type="button" disabled={!previewMode} onclick={() => adjustmentPercent = 100}>Open fully</button>
+    {#each data?.percentageAdjustments??[] as action (action.id)}
+      <button type="button" disabled={!previewMode || (action.requiresValue && !adjustmentValid)} onclick={() => adjustInput(action)}>{action.label}</button>
+    {/each}
   </div>
   <div class="adjustment-footer">
     <button type="button" onclick={() => adjustmentDialog.close()}>Cancel</button>

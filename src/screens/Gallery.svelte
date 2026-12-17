@@ -49,7 +49,7 @@
     </Tile>
 
     <Tile label="Compass" accent={colors.wind}>
-      <CompassRose degrees={135} speed={12} gust={18} />
+      <CompassRose presentation={{hasHeading:true,heading:135,speedText:'12',headingText:'SE · 135°',ariaLabel:'Wind direction SE, 135 degrees, speed 12 mph'}} gustLabel="18" />
     </Tile>
   </section>
 </main>

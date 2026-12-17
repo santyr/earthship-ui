@@ -1,3 +1,5 @@
+import { crossesHistoryOutage } from './historyOutages.js';
+
 const DEFAULT_ALPHA = 0.25;
 
 export class HistoryDataError extends TypeError {
@@ -97,13 +99,13 @@ export function inferCadence(points, expectedCadenceMs) {
   return deltas[Math.floor((deltas.length - 1) / 2)];
 }
 
-export function splitAtGaps(points, maxGapMs) {
+export function splitAtGaps(points, maxGapMs, confirmedOutages = []) {
   if (!points.length) return [];
   const segments = [[points[0]]];
   for (let index = 1; index < points.length; index += 1) {
     const current = points[index];
     const previous = points[index - 1];
-    if (current.time - previous.time > maxGapMs) segments.push([]);
+    if (current.time - previous.time > maxGapMs || crossesHistoryOutage(confirmedOutages, previous.time, current.time)) segments.push([]);
     segments.at(-1).push(current);
   }
   return segments;
@@ -155,7 +157,7 @@ export function smoothSocDisplay(points, timeConstantMs = 3 * 60 * 1_000) {
   });
 }
 
-function downsampleSegment(points, budget) {
+export function downsampleSegment(points, budget) {
   if (points.length <= budget) return points;
   if (budget <= 0) return [];
   if (budget === 1) return [points[0]];
@@ -198,6 +200,7 @@ export function prepareHistorySeries(rows, {
   expectedCadenceMs,
   maxGapMs,
   gapPolicy = 'continuous',
+  confirmedOutages = [],
   allowedUnits,
   widthPx,
   pointBudget,
@@ -211,13 +214,17 @@ export function prepareHistorySeries(rows, {
   const renderBudget = Math.max(1, Math.floor(pointBudget ?? widthPx * 2));
   const fragments = splitAtGaps(raw, gapMs);
   if (fragments.length > renderBudget) throw new HistoryFragmentationError();
-  if (gapPolicy === 'break') {
+  if (gapPolicy === 'break' || confirmedOutages.length) {
     // Keep the original gap boundaries before downsampling. Downsampling a
     // combined series first could create apparent gaps inside valid segments.
-    const perFragmentBudget = Math.max(1, Math.floor(renderBudget / fragments.length));
+    const visibleFragments = confirmedOutages.length
+      ? splitAtGaps(raw, gapPolicy === 'break' ? gapMs : Infinity, confirmedOutages)
+      : fragments;
+    if (visibleFragments.length > renderBudget) throw new HistoryFragmentationError();
+    const perFragmentBudget = Math.max(1, Math.floor(renderBudget / visibleFragments.length));
     return {
       raw,
-      displaySegments: fragments.map((fragment) => downsampleSegment(fragment, perFragmentBudget)),
+      displaySegments: visibleFragments.map((fragment) => downsampleSegment(fragment, perFragmentBudget)),
     };
   }
   const display = downsampleSegment(raw, renderBudget);

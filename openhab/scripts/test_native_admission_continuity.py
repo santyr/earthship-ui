@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import pytest
 
+from household_dispatch_validation import MAX_HISTORICAL_SCORE_SELECTIONS
+
 
 def setup(monkeypatch):
     import household_cycle_deploy as deploy,native_model_serving_receipt as receipts
@@ -47,7 +49,7 @@ def test_same_identity_with_different_candidate_is_refused(monkeypatch):
         training.retained_model_admission(changed,selections=refs,guard=lambda:None)
 
 
-@pytest.mark.parametrize('count',[33,64])
+@pytest.mark.parametrize('count',[33,MAX_HISTORICAL_SCORE_SELECTIONS+1])
 def test_full_retained_dispatch_plus_current_keeps_the_original_model_admission(monkeypatch,count):
     import household_native_training as training,household_cycle_deploy as deploy
     candidate,refs,checked=setup(monkeypatch);verify=deploy.verify_stage
@@ -68,4 +70,6 @@ def test_admission_refuses_more_than_complete_dispatch_and_current(monkeypatch):
     import household_native_training as training
     candidate,refs,checked=setup(monkeypatch)
     with pytest.raises(ValueError,match='bounded retained admission'):
-        training.retained_model_admission(candidate,selections=[dict(stage=f'/private/{i}',deployment_sha256='c'*64) for i in range(65)],guard=lambda:None)
+        selections=[dict(stage=f'/private/{i}',deployment_sha256='c'*64)
+                    for i in range(MAX_HISTORICAL_SCORE_SELECTIONS+2)]
+        training.retained_model_admission(candidate,selections=selections,guard=lambda:None)

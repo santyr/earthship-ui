@@ -226,7 +226,11 @@ def qualify_bms_aux_day(local_date, *, as_of, cutover, observations,
                 or previous_persisted is not None and persisted <= previous_persisted):
             raise BmsAuxEvidenceRefused('evidence row order or boundary invalid')
         receipt = parse_bms_aux_receipt(raw, persisted)
-        if not start - TTL <= receipt.recorded_at < end:
+        # JDBC selects the carry window by persistence time. An older receipt
+        # persisted before midnight can verify the adjacent sequence, but its
+        # native TTL is already exhausted when the reporting day begins.
+        earliest_recorded_at = cutover_at if persisted < start else start - TTL
+        if not earliest_recorded_at <= receipt.recorded_at < end:
             raise BmsAuxEvidenceRefused('receipt belongs to another day')
         if receipts:
             validate_receipt_successor(receipts[-1], receipt)

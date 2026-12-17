@@ -1,0 +1,144 @@
+import {wireTree,verifyWireIdentity} from './stateIntegrity.js';
+import {parseSourceTimestamp} from '../openhab/timestamp.js';
+import { uniqueObjectKeys } from './observation.js';
+import {validateSharedWeather} from './weather.js';
+export const HOUSEHOLD_STATE_MAX_BYTES=512*1024;
+const keys='schema state_id previous_state_id generation_sequence published_at assembled_at producer_revision snapshot forecast advisories applicability history learning_status component_status model_actuation_authority automatic_actuation'.split(' ');
+const shape=(v,names)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===names.length&&names.every(k=>Object.hasOwn(v,k));
+const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const fieldKeys='key kind value unit temporal_kind interval_start interval_end observed_at received_at available_at valid_until last_changed_at source_ref source_id source_epoch hardware_epoch mapping_epoch producer_id dependencies status reason uncertainty value_type max_age_seconds transform_version'.split(' ');
+const productKeys='schema product_id target entity_id physical_scope unit temporal_kind origin computed_at available_at valid_until horizon_end input_snapshot_id scenario_id parent_ids model_id feature_set_id configuration_id quality reason intervals uncertainty initial_value'.split(' ');
+const subset=(v,names)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>names.includes(k));
+const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
+const time=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&parseSourceTimestamp(v,Number.MAX_SAFE_INTEGER)!==null;
+const adviceKeys='schema advisory_id bundle_id input_snapshot_id scenario_id outlook evaluated_at policy_id suggestions reasons valid_until automatic_actuation'.split(' ');
+const outlookKeys='status reason minimum_soc_pct minimum_at first_cutoff_at valid_until improvement_started_at improvement_issues last_valid_status last_valid_issue_id'.split(' ');
+const outlookStatuses=['unavailable','on_track','plan_ahead','conserve','cutoff_risk','actual_critical'];
+const reasonCode=v=>typeof v==='string'&&/^[a-z][a-z0-9_]{0,95}$/.test(v);
+const reference=v=>typeof v==='string'&&v.length>0&&v.length<=128;
+// The producer uses Python datetime precision. Date.parse alone loses
+// microsecond gaps and overlaps when their endpoints share a millisecond.
+function productClock(value) {
+ if (!time(value)) return null;
+ const fraction = /\.(\d+)/.exec(value)?.[1] ?? '';
+ return BigInt(Date.parse(value))*1000n + BigInt(fraction.slice(3,6).padEnd(3,'0'));
+}
+function validProductGrid(p) {
+ const origin = productClock(p.origin), horizon = productClock(p.horizon_end);
+ const computed = productClock(p.computed_at), available = productClock(p.available_at), expiry = productClock(p.valid_until);
+ if ([origin,horizon,computed,available,expiry].includes(null) ||
+     origin >= horizon || origin > computed || computed > available || available >= expiry) return false;
+ if (!['conditional','qualified','unavailable'].includes(p.quality) ||
+     (p.quality === 'unavailable') !== (p.reason !== null)) return false;
+ let previous = null;
+ for (const row of p.intervals) {
+   if (!shape(row,['start','end','value']) || !Number.isFinite(row.value)) return false;
+   const start = productClock(row.start), end = productClock(row.end);
+   if (start === null || end === null || start >= end || start < origin || end > horizon ||
+       (previous !== null && start !== previous)) return false;
+   previous = end;
+ }
+ return true;
+}
+function validAdvisory(a,b,publishedAt){
+ if(!shape(a,adviceKeys)||a.schema!=='earthship-household-advisory/v1'||a.automatic_actuation!==false||!b
+  ||!digest(a.advisory_id)||!digest(a.policy_id)||!digest(a.bundle_id)||!digest(a.input_snapshot_id)||!time(b.valid_until)||a.bundle_id!==b.bundle_id||a.input_snapshot_id!==b.input_snapshot_id
+  ||a.scenario_id!==null&&a.scenario_id!==b.scenario_id||!time(a.evaluated_at)||!time(a.valid_until)
+  ||!time(publishedAt)||Date.parse(a.evaluated_at)>Date.parse(publishedAt)||Date.parse(a.valid_until)>Date.parse(b.valid_until))return false;
+ if(!Array.isArray(a.suggestions)||a.suggestions.length>8||a.suggestions.some(s=>!shape(s,['text','domains'])
+  ||typeof s.text!=='string'||s.text.length>512||!Array.isArray(s.domains)||s.domains.some(d=>!['energy','thermal','ventilation','shades'].includes(d)))
+  ||!Array.isArray(a.reasons)||a.reasons.length>32||a.reasons.some(r=>!reasonCode(r)))return false;
+ const o=a.outlook;
+ return shape(o,outlookKeys)&&outlookStatuses.includes(o.status)&&reasonCode(o.reason)&&o.valid_until===a.valid_until
+  &&(o.minimum_soc_pct===null||typeof o.minimum_soc_pct==='number'&&Number.isFinite(o.minimum_soc_pct)&&o.minimum_soc_pct>=0&&o.minimum_soc_pct<=100)
+  &&['minimum_at','first_cutoff_at','improvement_started_at'].every(k=>o[k]===null||time(o[k]))
+  &&Array.isArray(o.improvement_issues)&&o.improvement_issues.length<=2&&o.improvement_issues.every(reference)
+  &&(o.last_valid_status===null||outlookStatuses.includes(o.last_valid_status))&&(o.last_valid_issue_id===null||reference(o.last_valid_issue_id));
+}
+/** Validate the original canonical wire bytes, including Python numeric encoding.
+ * Re-serializing JSON in JS would change 1.0 to 1 and break original identities.
+ */
+export async function parseHouseholdState(raw,{nowMs=Date.now()}={}){
+ try{
+  if(typeof raw!=='string'||new TextEncoder().encode(raw).length>HOUSEHOLD_STATE_MAX_BYTES||!Number.isFinite(nowMs))return null;
+  uniqueObjectKeys(raw);const v=JSON.parse(raw);
+  if(!shape(v,keys)||v.schema!=='earthship-household-state/v1'||v.model_actuation_authority!=='none'||v.automatic_actuation!==false
+   ||!digest(v.state_id)||v.previous_state_id!==null&&!digest(v.previous_state_id)||!Number.isSafeInteger(v.generation_sequence)||v.generation_sequence<1
+   ||!time(v.assembled_at)||!time(v.published_at)||Date.parse(v.assembled_at)>Date.parse(v.published_at)||Date.parse(v.published_at)>nowMs
+   ||!/^[a-f0-9]{40}$/.test(v.producer_revision))return null;
+  const wire=wireTree(raw);
+  if(!await verifyWireIdentity(raw,wire,'state_id',v.state_id))return null;
+  const s=v.snapshot;
+  if(!shape(s,'schema snapshot_id as_of known_at code_revision config_revision fields entity_registry operating_context temporal_policy completeness planner_authority'.split(' '))||s.schema!=='earthship-household-snapshot/v7'||!digest(s.snapshot_id)||s.planner_authority!=='none'||!s.fields||Object.keys(s.fields).length>256)return null;
+  if(!await verifyWireIdentity(raw,wire.fields.get('snapshot'),'snapshot_id',s.snapshot_id))return null;
+  if(!shape(s.entity_registry,['epoch'])||typeof s.entity_registry.epoch!=='string'||!subset(s.operating_context,['original_snapshot_id','bank_configuration']))return null;
+  for(const [key,f] of Object.entries(s.fields)){
+   if(!shape(f,fieldKeys)||f.key!==key||!/^([a-z][a-z0-9_]{0,63}\/){3}[a-z][a-z0-9_]{0,63}$/.test(key)
+    ||!['measurement','operator_report','derived_estimate'].includes(f.kind)||!['available','unavailable'].includes(f.status)
+    ||f.source_ref!==null&&!digest(f.source_ref)||['observed_at','received_at','available_at','valid_until'].some(k=>f[k]!==null&&!time(f[k]))
+    ||f.observed_at!==null&&f.received_at!==null&&Date.parse(f.observed_at)>Date.parse(f.received_at)||f.received_at!==null&&f.available_at!==null&&Date.parse(f.received_at)>Date.parse(f.available_at)
+    ||!Number.isInteger(f.max_age_seconds)||f.max_age_seconds<=0||f.max_age_seconds>86400)return null;
+   if(f.status==='unavailable'?(f.value!==null||typeof f.reason!=='string'):(f.reason!==null||f.value===null))return null;
+   if(f.status==='available'&&(!digest(f.source_ref)||['observed_at','received_at','available_at','valid_until'].some(k=>f[k]===null)))return null;
+   if(f.status==='available'&&(f.value_type==='number'?(typeof f.value!=='number'||!Number.isFinite(f.value)):f.value_type==='boolean'?typeof f.value!=='boolean':f.value_type==='enum'?typeof f.value!=='string':true))return null;
+   if(f.uncertainty!==null||['source_id','producer_id','transform_version','unit'].some(k=>typeof f[k]!=='string'||f[k].length>128)||['source_epoch','hardware_epoch','mapping_epoch'].some(k=>f[k]!==null&&(typeof f[k]!=='string'||f[k].length>128)))return null;
+  }
+  if(!subset(v.history,['event_count','outcome_count','event_watermark','outcome_watermark'])||!shape(v.learning_status,['promotion_allowed','reason'])||v.learning_status.promotion_allowed!==false
+   ||!subset(v.applicability,['forecast_input_snapshot_id','current_snapshot_id','same_snapshot','products']))return null;
+  const b=v.forecast;
+  if(b!==null){
+   const bundleKeys='schema bundle_id input_snapshot_id selection_id scenario_id origin computed_at available_at valid_until products component_status'.split(' ');
+   if(b.schema==='earthship-forecast-bundle/v2')bundleKeys.push('weather');
+   if(!shape(b,bundleKeys)||!['earthship-forecast-bundle/v1','earthship-forecast-bundle/v2'].includes(b.schema)||!digest(b.bundle_id)||!digest(b.input_snapshot_id)||!digest(b.selection_id)
+    ||!time(b.origin)||!time(b.computed_at)||!time(b.available_at)||!time(b.valid_until)||Date.parse(b.origin)>Date.parse(b.computed_at)||Date.parse(b.computed_at)>Date.parse(b.available_at)||Date.parse(b.available_at)>=Date.parse(b.valid_until)||Date.parse(b.available_at)>Date.parse(v.published_at)||!Array.isArray(b.products)||b.products.length>64)return null;
+   const bundleWire=wire.fields.get('forecast');
+   if(!await verifyWireIdentity(raw,bundleWire,'bundle_id',b.bundle_id))return null;
+   if(b.schema==='earthship-forecast-bundle/v2'){
+    const weatherWire=bundleWire.fields.get('weather'),detailWire=weatherWire.fields.get('detail');
+    if(new TextEncoder().encode(raw.slice(detailWire.start,detailWire.end)).length>65536
+     ||!await verifyWireIdentity(raw,weatherWire,'weather_id',b.weather.weather_id)||!validateSharedWeather(b.weather,b))return null;
+   }
+   if(v.applicability.forecast_input_snapshot_id!==b.input_snapshot_id||v.applicability.current_snapshot_id!==s.snapshot_id||v.applicability.same_snapshot!==(b.input_snapshot_id===s.snapshot_id))return null;
+   const selected=new Set();let productIndex=0;
+   for(const p of b.products){
+    const key=JSON.stringify([p.target,p.entity_id,p.physical_scope,p.unit,p.scenario_id]);
+    if(!shape(p,productKeys)||!shape(p.uncertainty,['qualification','assumptions'])||!subset(p.uncertainty.assumptions,['nominal_bank_kwh','charge_completion_modeled','bank_epoch_id'])||typeof p.uncertainty.qualification!=='string'||selected.has(key)||p.input_snapshot_id!==b.input_snapshot_id||p.scenario_id!==b.scenario_id||p.origin!==b.origin
+     ||!digest(p.product_id)||!Array.isArray(p.intervals)||p.intervals.length>576||!validProductGrid(p))return null;
+    if(!await verifyWireIdentity(raw,bundleWire.fields.get('products').children[productIndex++],'product_id',p.product_id))return null;
+    selected.add(key);
+   }
+  }
+  const remaining=b?.products.find(p=>p.target==='remaining_day_potential_pv');
+  const pv=b?.products.find(p=>p.target==='potential_pv');
+  if(remaining&&(!pv||remaining.parent_ids.length!==1||remaining.parent_ids[0]!==pv.product_id))return null;
+  if(v.advisories!==null&&!validAdvisory(v.advisories,b,v.published_at))return null;
+  if(v.advisories!==null&&!await verifyWireIdentity(raw,wire.fields.get('advisories'),'advisory_id',v.advisories.advisory_id))return null;
+  return freeze(v);
+ }catch{return null;}
+}
+export function selectHouseholdDomain(state,{domain,nowMs=Date.now()}={}){
+ if(!state)return null;
+ return Object.fromEntries(Object.entries(state.snapshot.fields).filter(([key])=>key.split('/')[0]===domain).map(([key,f])=>[key,
+  Date.parse(f.valid_until)<=nowMs||nowMs-Date.parse(f.observed_at)>f.max_age_seconds*1000?{...f,value:null,status:'unavailable',reason:'expired_source'}:f]));
+}
+export function selectForecastProduct(state,{product,scenarioId,start,end,nowMs=Date.now()}={}){
+ const b=state?.forecast;
+ if(state?.applicability?.products?.[product]?.available===false)return null;
+ if(!Number.isFinite(nowMs)||!b||Date.parse(b.available_at)>nowMs||Date.parse(b.valid_until)<=nowMs||scenarioId!==undefined&&scenarioId!==b.scenario_id)return null;
+ const matches=b.products.filter(p=>p.target===product);
+ if(matches.length!==1)return null;
+ const p=matches[0];
+ if(product==='reported_soc' && (p.entity_id!=='battery_bank' || p.physical_scope!=='nominal_storage' ||
+    p.unit!=='percent' || p.temporal_kind!=='point'))return null;
+ if(p.quality==='unavailable'||Date.parse(p.available_at)>nowMs||Date.parse(p.valid_until)<=nowMs)return null;
+ if(p.temporal_kind!=='point'&&((start&&!p.intervals.some(r=>Date.parse(r.start)===Date.parse(start)))||(end&&!p.intervals.some(r=>Date.parse(r.end)===Date.parse(end)))))return null;
+ if(start&&Date.parse(start)<Date.parse(p.origin)||end&&Date.parse(end)>Date.parse(p.horizon_end))return null;
+ return {...p,intervals:p.intervals.filter(r=>(!start||Date.parse(r.start)>=Date.parse(start))&&(!end||Date.parse(r.end)<=Date.parse(end)))};
+}
+export function selectHouseholdAdvice(state,{domain,nowMs=Date.now()}={}){
+ const a=state?.advisories;
+ if(state?.applicability?.products?.advisories?.available===false)return null;
+ if(!Number.isFinite(nowMs)||!a||!validAdvisory(a,state?.forecast,state?.published_at)||Date.parse(a.valid_until)<=nowMs
+  ||Date.parse(state.forecast.valid_until)<=nowMs||Date.parse(a.evaluated_at)>nowMs)return null;
+ return {...a,suggestions:a.suggestions.filter(s=>!domain||s.domains?.includes(domain))};
+}

@@ -72,7 +72,7 @@ export async function loadHistorySeries({
         }
         return client.getHistory(source.name, {
           ...bounds,
-          ...(source.name === 'BMS_SOC' && source.validFrom === undefined ? { includeStartState: true } : {}),
+          ...((source.name === 'BMS_SOC' || source.includeStartState) && source.validFrom === undefined ? { includeStartState: true } : {}),
           signal: controller.signal,
         });
       });

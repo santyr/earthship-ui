@@ -13,6 +13,13 @@ from weather_learning.pv_calibration_policy import POLICY,POLICY_SHA256
 from weather_learning.contracts import instant
 
 
+# Hourly originals use about 2.7 MB each on HOME. Leave room for over
+# a year at that rate, including prior data, geometry and both new files.
+# This is an on-disk admission budget. No space is allocated in advance.
+DAILY_ARCHIVE_BYTES = 32 * 1024**3
+DAILY_ARCHIVE_ENTRIES = 32768
+
+
 def component_capacity(state,receipt_bytes,*,guard):
     """Bound the existing daily namespace; reserve both originals before cache.
 
@@ -26,7 +33,7 @@ def component_capacity(state,receipt_bytes,*,guard):
         with os.scandir(directory) as entries:
             for entry in entries:
                 count+=1
-                if count+2>10000:raise ValueError('original daily capacity exhausted')
+                if count+2>DAILY_ARCHIVE_ENTRIES:raise ValueError('original daily capacity exhausted')
                 if count%100==0:guard()
                 info=entry.stat(follow_symlinks=False)
                 if info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)&0o077:
@@ -36,9 +43,14 @@ def component_capacity(state,receipt_bytes,*,guard):
                     pending.append(Path(entry.path))
                 elif stat.S_ISREG(info.st_mode) and info.st_nlink==1:used+=info.st_size
                 else:raise ValueError('regular original daily capacity files required')
-                if used+remaining>2*1024**3:raise ValueError('original daily capacity exhausted')
+                if used+remaining>DAILY_ARCHIVE_BYTES:raise ValueError('original daily capacity exhausted')
     if shutil.disk_usage(state).free<remaining+32*1024**2:raise ValueError('original daily capacity headroom exhausted')
     guard()
+    # Conservative headroom after allowing for this publication. These
+    # counters belong in worker diagnostics, outside the signed forecast.
+    return dict(remaining_bytes=DAILY_ARCHIVE_BYTES-used-remaining,
+                remaining_entries=DAILY_ARCHIVE_ENTRIES-count-2,
+                byte_limit=DAILY_ARCHIVE_BYTES, entry_limit=DAILY_ARCHIVE_ENTRIES)
 
 
 def day_geometry(root,day,*,site,native_runtime,libraries,guard,clock,capture=None):
@@ -72,7 +84,53 @@ def day_geometry(root,day,*,site,native_runtime,libraries,guard,clock,capture=No
     guard();save(path,result.to_dict());return result
 
 
-def run(*,archive_path,state_path,output_path,libraries_path,calibration_path=None,component_profile_path=None,component_profile_sha256=None,component_publish=False,clock=lambda:datetime.now(timezone.utc)):
+def projection_dates(detail, decision, timezone_name):
+    """Daily PV uses interval days. Weather groups by the hour end label."""
+    rows = detail['days']
+    dates = [row['date'] for row in rows]
+    zone = ZoneInfo(timezone_name)
+    today = decision.astimezone(zone).date()
+    tomorrow = today + timedelta(days=1)
+    midnight = datetime.combine(tomorrow, time.min, zone).astimezone(timezone.utc)
+    # Only reclaim the final partial hour when its actual endpoint is present.
+    # Keep today's native calendar and its nine successors. Never extrapolate
+    # across a gap or silently trim malformed/out-of-order weather dates.
+    if (dates and dates[0] == tomorrow.isoformat()
+            and midnight - timedelta(hours=1) <= decision < midnight
+            and rows[0].get('hours') and instant(rows[0]['hours'][0]['at']) == midnight):
+        if len(dates) > 10 or dates != [(tomorrow+timedelta(days=i)).isoformat() for i in range(len(dates))]:
+            raise ValueError('consecutive midnight weather dates required')
+        return [today.isoformat()] + dates[:9]
+    return dates
+
+
+def calendar_geometries(dates, *, geometry_owner, state, site, native_runtime, libraries, guard, clock):
+    """One explicit geometry owner; the native mode cannot calculate or fall back."""
+    if geometry_owner not in ('legacy_daily','native_preparer'):
+        raise ValueError('explicit supported calendar geometry owner required')
+    guard();source=None
+    if geometry_owner=='native_preparer':
+        from site_daylight import read_selected_calendar_window
+        requested=clock()
+        window=read_selected_calendar_window(dates,requested,
+            expected_site=dict(latitude=site.latitude,longitude=site.longitude,altitude_m=None),
+            expected_native_runtime=native_runtime)
+        received=clock()
+        if received<requested:raise ValueError('calendar acquisition clock moved backwards')
+        values=window['series'];source=dict(original=window['source'],received_at=received.isoformat())
+    else:
+        root=directory(Path(state)/'geometry')
+        values=(day_geometry(root,day,site=site,native_runtime=native_runtime,libraries=libraries,guard=guard,clock=clock) for day in dates)
+    geometries=[];positions=[]
+    for day,value in zip(dates,values,strict=True):
+        guard();geometries.append(value.sha256)
+        positions.extend(row for cache in value.to_dict()['caches'] for row in cache['positions'])
+        print(json.dumps(dict(status='daily_pv_geometry',day=day,cached_days=len(geometries))),flush=True)
+    return geometries,positions,source
+
+
+def run(*,archive_path,state_path,output_path,libraries_path,calibration_path=None,component_profile_path=None,component_profile_sha256=None,component_publish=False,geometry_owner='legacy_daily',clock=lambda:datetime.now(timezone.utc)):
+    if geometry_owner not in ('legacy_daily','native_preparer'):raise ValueError('explicit supported calendar geometry owner required')
     if (component_profile_path is None)!=(component_profile_sha256 is None) or component_profile_path is not None and calibration_path is not None or type(component_publish) is not bool or component_publish and component_profile_path is None:
         raise ValueError('one explicit calibration mode and paired component profile/pin required')
     from weather_learning.archive import Archive
@@ -106,20 +164,19 @@ def run(*,archive_path,state_path,output_path,libraries_path,calibration_path=No
         provider=load_publication_forecast(archive,decision_at=decision,site=site)
         if provider.to_dict()['status']!='AVAILABLE':raise ValueError('Google daily weather unavailable')
         _,_,detail=forecast_payloads(provider,now=decision)
-        dates=[row['date'] for row in detail['days']]
-        geometry_root=directory(state/'geometry');geometries=[];positions=[]
-        for day in dates:
-            value=day_geometry(geometry_root,day,site=site,native_runtime=runtime,libraries=libraries,guard=guard,clock=clock)
-            geometries.append(value.sha256)
-            positions.extend(row for cache in value.to_dict()['caches'] for row in cache['positions'])
-            print(json.dumps(dict(status='daily_pv_geometry',day=day,cached_days=len(geometries))),flush=True)
+        dates=projection_dates(detail,decision,site.timezone)
+        geometries,positions,calendar_source=calendar_geometries(dates,geometry_owner=geometry_owner,state=state,
+            site=site,native_runtime=runtime,libraries=libraries,guard=guard,clock=clock)
         generated=clock()
         # Reselect after a cold geometry build, so expiry/near-term selection
         # reflects the actual projection time rather than job start.
         provider=load_publication_forecast(archive,decision_at=generated,site=site)
         if provider.to_dict()['status']!='AVAILABLE':raise ValueError('Google weather expired during geometry preparation')
         _,_,detail=forecast_payloads(provider,now=generated)
-        if [r['date'] for r in detail['days']]!=dates:raise ValueError('local forecast dates changed during geometry build')
+        zone = ZoneInfo(site.timezone)
+        if (decision.astimezone(zone).date() != generated.astimezone(zone).date()
+                or projection_dates(detail, generated, site.timezone) != dates):
+            raise ValueError('local forecast dates changed during geometry build')
         system_raw=(root/'openhab/household-pv-system.json').read_bytes()
         horizon_raw=(root/'openhab/household-solar-horizon.json').read_bytes()
         system_source=prepare_system_source(system_raw,available_at=generated)
@@ -150,12 +207,13 @@ def run(*,archive_path,state_path,output_path,libraries_path,calibration_path=No
                 geometry_series_sha256s=geometries,geometry_positions=positions,system_source=system_source,horizon_source=horizon_source,
                 calibration_original=component.model.to_dict(),calibration_policy=__import__('weather_learning.production_pv',fromlist=['_policy'])._policy(),component_windows=windows,owner_profile_sha256=sha256(component.raw).hexdigest(),
                 owner_runtime_manifest=__import__('weather_learning.production_pv_runtime',fromlist=['runtime_manifest']).runtime_manifest(),automatic_actuation=False)
+            if calendar_source is not None:receipt['native_calendar_source']=calendar_source
             receipt['receipt_sha256']=identity(receipt)
             if len(canonical(receipt))>8*1024**2:raise ValueError('bounded original component daily receipt required')
-            component_capacity(state,len(canonical(receipt)),guard=guard)
+            capacity=component_capacity(state,len(canonical(receipt)),guard=guard)
             save(state/(receipt['receipt_sha256']+'.receipt.json'),receipt)
             component.verify();guard()
-            result=dict(status='component_pv_prepared',receipt_sha256=receipt['receipt_sha256'],available_days=sum(d['status']=='available' for d in days),days=len(days),
+            result=dict(status='component_pv_prepared',archive_capacity=capacity,receipt_sha256=receipt['receipt_sha256'],available_days=sum(d['status']=='available' for d in days),days=len(days),
                 calibration_sha256=component.body['calibration_sha256'],production_states_written=False,automatic_actuation=False)
             if not component_publish:return dict(result,view=view)
             output=Path(output_path)
@@ -204,6 +262,7 @@ def run(*,archive_path,state_path,output_path,libraries_path,calibration_path=No
         receipt=dict(schema='earthship-daily-pv-potential-receipt/v1',view=view,provider=provider.to_dict(),geometry_series_sha256s=geometries,
             system_source=system_source,horizon_source=horizon_source,calibration_source=calibration,calibration_reason=calibration_reason,calibration_policy=POLICY,projection_steps=projection_steps,model_assumptions=dict(__import__('household_pv_model').ASSUMPTIONS))
         receipt['runtime_manifest']={name:sha256((root/name).read_bytes()).hexdigest() for name in ('openhab/scripts/daily_pv_worker.py','openhab/scripts/daily_pv_potential.py','openhab/scripts/household_pv_model.py','openhab/scripts/household_solar_horizon.py','openhab/scripts/weather_learning/pv_calibration_source.py','openhab/scripts/weather_learning/pv_directional_calibration.py','openhab/scripts/weather_learning/pv_calibration_policy.py','openhab/scripts/weather_learning/pv_calibration.py')}
+        if calendar_source is not None:receipt['native_calendar_source']=calendar_source
         receipt['receipt_sha256']=identity(receipt);save(state/(receipt['receipt_sha256']+'.receipt.json'),receipt)
         if (root/'openhab/household-pv-system.json').read_bytes()!=system_raw or (root/'openhab/household-solar-horizon.json').read_bytes()!=horizon_raw:
             raise ValueError('array/terrain bytes changed during projection')
@@ -220,10 +279,11 @@ def main(argv=None):
     parser.add_argument('--calibration',type=Path)
     parser.add_argument('--component-profile',type=Path);parser.add_argument('--component-profile-sha256')
     parser.add_argument('--component-publish',action='store_true')
+    parser.add_argument('--geometry-owner',choices=('legacy_daily','native_preparer'),default='legacy_daily')
     args=parser.parse_args(argv);os.umask(0o077)
     try:
         result=run(archive_path=args.archive,state_path=args.state,output_path=args.output,libraries_path=args.libraries,calibration_path=args.calibration,
-            component_profile_path=args.component_profile,component_profile_sha256=args.component_profile_sha256,component_publish=args.component_publish)
+            component_profile_path=args.component_profile,component_profile_sha256=args.component_profile_sha256,component_publish=args.component_publish,geometry_owner=args.geometry_owner)
         print(json.dumps(result),flush=True);return 1 if result['status'] in ('PUBLISHED','PUBLICATION_UNCERTAIN') else 0
     except Exception as error:
         print(json.dumps(dict(status='daily_pv_withheld',reason=type(error).__name__,automatic_actuation=False)),flush=True);return 1

@@ -45,6 +45,9 @@ def _undo(changes):
     pending=[]
     for role,target,previous,replacement in reversed(changes):
         try:
+            if replacement is None:
+                if target.exists() or target.is_symlink():pending.append(role);continue
+                _create(target,previous,target.parent);continue
             if deploy._bytes(target,private=True)!=replacement:
                 pending.append(role);continue
             if previous is None:target.unlink()
@@ -53,66 +56,110 @@ def _undo(changes):
     return pending
 
 
-def _install_files(output,*,guard,_undo_log=None):
-    """Apply five reconciled files; admission/activation belongs to the caller."""
+def _install_files(output,*,guard,_undo_log=None,_dispatch_final_check=None,_commit_guard=None):
+    # A coordinated reload owns the wider scope and checks it again at commit.
+    if _dispatch_final_check is not None:
+        return _install_files_transaction(output,guard=guard,_undo_log=_undo_log,final_check=_dispatch_final_check,commit_guard=_commit_guard)
+    from household_dispatch_validation import installation_dispatch_validation
+    with installation_dispatch_validation(guard) as final_check:
+        return _install_files_transaction(output,guard=guard,_undo_log=_undo_log,final_check=final_check,commit_guard=_commit_guard)
+
+
+def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard):
+    """Apply reconciled family files; admission belongs to the caller."""
     if not callable(guard):raise ValueError('installation epoch guard required')
     if _undo_log is not None and (type(_undo_log) is not list or _undo_log):raise ValueError('empty private undo log required')
-    record=handoff_api.verify(output,guard=guard)
+    record,history_check=handoff_api.verify_installation(output,guard=guard)
     family=deploy._directory(record['family']);selected=family_api.verify(family,guard=guard)
     stage=deploy._directory(selected['stage'])
-    stages=[stage,deploy._directory(record['previous_forecast_stage']),deploy._directory(record['previous_score_stage'])]
-    serving=selected['schema'] in ('earthship-native-thermal-service-family/v2','earthship-native-thermal-service-family/v3')
-    def stage_record(path):
-        if record['schema']=='earthship-native-thermal-handoff/v3' and path==stages[1]:
-            pin=record['previous_deployment_sha256']['forecast']
-            baseline=deploy.verify_handoff_baseline(path,expected_deployment_sha256=pin)
-            cycle=json.loads(deploy._bytes(path/'cycle.json',private=True))
-            settings=json.loads(deploy._bytes(cycle['forecast_config'],private=True,maximum=8192))
-            if settings.get('schema') not in deploy.GOOGLE_SCHEMAS:return baseline
-            return deploy.verify_stage(path,expected_deployment_sha256=pin)
-        if path==stage:return deploy.verify_stage(path,**({'expected_deployment_sha256':selected['deployment_sha256']} if serving else {}))
-        return deploy.verify_handoff_baseline(path)
-    stage_records=[stage_record(path) for path in stages]
+    previous_forecast = deploy._directory(record['previous_forecast_stage'])
+    previous_score = deploy._directory(record['previous_score_stage'])
+    serving = selected['schema'] in ('earthship-native-thermal-service-family/v2',
+                                     'earthship-native-thermal-service-family/v3')
+    verifiers = {stage: (deploy.verify_stage,
+                         {'expected_deployment_sha256': selected['deployment_sha256']} if serving else {})}
+    if 'previous_family' in record:
+        previous_pin = {'expected_deployment_sha256': record['previous_deployment_sha256']['forecast']}
+        baseline = deploy.verify_handoff_baseline(previous_forecast, **previous_pin)
+        cycle = json.loads(deploy._bytes(previous_forecast/'cycle.json', private=True))
+        settings = json.loads(deploy._bytes(cycle['forecast_config'], private=True, maximum=8192))
+        previous_verify = (deploy.verify_stage if settings.get('schema') in deploy.GOOGLE_SCHEMAS
+                           else deploy.verify_handoff_baseline)
+        verifiers[previous_forecast] = (previous_verify, previous_pin)
+    for previous in (previous_forecast, previous_score):
+        verifiers.setdefault(previous, (deploy.verify_handoff_baseline, {}))
+
+    # Forecast and score can point to the same predecessor. Verify that root once
+    # at each file boundary, with the forecast role's pinned verification mode.
+    stage_records = {path: verify(path, **options) for path, (verify, options) in verifiers.items()}
+    if 'previous_family' in record and stage_records[previous_forecast] != baseline:
+        raise ValueError('installation original stage changed')
+    current_record = stage_records[stage]
+    previous_record = stage_records[previous_forecast]
+    equivalent_writer_sources = None
+    if (current_record['code_revision'] == previous_record['code_revision']
+            and current_record['source_manifest'] == previous_record['source_manifest']):
+        equivalent_writer_sources = current_record['source_manifest']
     root=deploy._path(record['originals']['forecast_service']['path']).parent
-    own=deploy._bytes(Path(__file__));changes=[]
-    history_check=lambda:None
-    if 'history_proof' in record:
-        from household_native_history import revalidate,snapshot_guard
-        from datetime import datetime,timezone
-        proof=json.loads(deploy._bytes(record['history_proof']['path'],private=True,maximum=32000000))
-        history_check=snapshot_guard(revalidate(proof,now=datetime.now(timezone.utc),guard=guard))
+    own=deploy._bytes(Path(__file__));changes=[];verified=[]
     def unchanged():
         guard();history_check()
+        if record['schema']=='earthship-native-thermal-handoff/v5':
+            handoff_api._observation_units_inactive(root)
+            if handoff_api._observation_enablement(root)!=record['observation_enablement']:
+                raise ValueError('observation enablement changed during installation')
+        if selected.get('common_capture') is not None:
+            from household_native_source_upgrade import verify_common_writer_revision,verify_independent_score_archives
+            verify_common_writer_revision(common_capture=selected['common_capture'],
+                code_revision=current_record['code_revision'],
+                writer_state=deploy._service_state(Path('household-calibrated-energy.service')),stage=stage,
+                equivalent_writer_sources=equivalent_writer_sources)
+            verify_independent_score_archives(common_capture=selected['common_capture'],read_unit=deploy._service_state)
         if deploy._bytes(Path(__file__))!=own or family_api.verify(family,guard=guard)!=selected:
             raise ValueError('installation source or family changed')
-        if any(stage_record(path)!=saved for path,saved in zip(stages,stage_records)):
+        if any(verify(path, **options) != stage_records[path]
+               for path, (verify, options) in verifiers.items()):
             raise ValueError('installation original stage changed')
         for role,ref in record['originals'].items():
             if role.endswith('override'):continue # These are intentional owned replacements.
             if sha256(deploy._bytes(ref['path'])).hexdigest()!=ref['sha256']:
                 raise ValueError('installation base unit or timer changed')
+        if commit_guard is not None:
+            commit_guard()
     try:
         unchanged()
-        for role in ('forecast','score','score_timer','preparer_service','preparer_timer'):
+        roles=('forecast','score','score_timer','preparer_service','preparer_timer',
+            *(['forecast_timer'] if 'forecast_timer' in record['changes'] else []),
+            *(family_api.OBSERVATION_FILES if record['schema']=='earthship-native-thermal-handoff/v5' else ()))
+        for role in roles:
             row=record['changes'][role];target=deploy._path(row['target'])
-            replacement=deploy._bytes(row['desired']['path'],private=True)
-            if sha256(replacement).hexdigest()!=row['desired']['sha256']:raise ValueError('desired unit file changed')
+            replacement=None if row['desired'] is None else deploy._bytes(row['desired']['path'],private=True)
+            if replacement is not None and sha256(replacement).hexdigest()!=row['desired']['sha256']:raise ValueError('desired unit file changed')
+            if replacement is None and (role not in {'forecast_timer',*family_api.OBSERVATION_FILES} or row['previous'] is None):raise ValueError('only explicitly owned obsolete schedules may be removed')
             previous=None
             if row['previous'] is not None:
                 previous=deploy._bytes(target,private=True)
                 if sha256(previous).hexdigest()!=row['previous']['sha256']:raise ValueError('previous owned unit file changed')
-            changes.append((role,target,previous,replacement))
-            if previous is None:_create(target,replacement,root)
-            else:deploy._replace_owned(target,previous,replacement)
+            # Replacing an identical timer changes its on-disk identity and
+            # makes systemd mark the paused definition stale before the reload.
+            if previous != replacement:
+                changes.append((role,target,previous,replacement))
+                if replacement is None:
+                    if deploy._bytes(target,private=True)!=previous:raise ValueError('owned capture timer changed before removal')
+                    target.unlink()
+                elif previous is None:_create(target,replacement,root)
+                else:deploy._replace_owned(target,previous,replacement)
+            verified.append((target,replacement))
             unchanged()
-            if any(deploy._bytes(path,private=True)!=raw for _,path,_,raw in changes):
+            if any((path.exists() or path.is_symlink()) if raw is None else deploy._bytes(path,private=True)!=raw for path,raw in verified):
                 raise ValueError('installed unit files changed')
+        final_check()
     except BaseException as error:
         pending=_undo(changes)
         if pending:error.add_note('Concurrent changes or changed parents preserved for roles: '+','.join(pending))
         raise
     if _undo_log is not None:_undo_log.extend(changes)
-    return dict(status='native_unit_files_installed',handoff_sha256=record['handoff_sha256'],file_count=len(changes),
+    return dict(status='native_unit_files_installed',handoff_sha256=record['handoff_sha256'],file_count=len(verified),
         unit_manager_reloaded=False,service_restarted=False,automatic_actuation=False)
 
 
@@ -123,8 +170,9 @@ TIMERS=('thermal-provisional-forecast.timer','thermal-provisional-score.timer')
 
 
 def _effective_state(unit):
-    keys=('LoadState','ActiveState','MainPID','ExecStart','TimeoutStartUSec','FragmentPath','DropInPaths',
-        'TimersCalendar','AccuracyUSec','RandomizedDelayUSec','Persistent','Unit','UnitFileState',*deploy.EFFECTIVE_LIMITS)
+    keys=('LoadState','ActiveState','MainPID','ExecStart','TimeoutStartUSec','TimeoutStopUSec','Restart','FragmentPath','DropInPaths','Paths',
+        'TimersCalendar','AccuracyUSec','RandomizedDelayUSec','Persistent','Unit','UnitFileState',
+        *handoff_api.STARTUP_ROUTE_FIELDS,*deploy.EFFECTIVE_LIMITS)
     raw=deploy._systemctl('show',unit,*['--property='+key for key in keys])
     result={};calendars=[]
     for row in raw.splitlines():
@@ -142,6 +190,65 @@ def _effective_state(unit):
 
 
 def _timer_state(unit):return _effective_state(unit)
+
+
+def _verify_effective_observation_schedule(reference,family,root,*,guard):
+    """Admitted readback of inactive observation definitions, never enablement."""
+    from household_dispatch_validation import readback_dispatch_validation
+    from household_native_lifecycle import _observation_manifest
+    handoff_api._observation_units_inactive(root);guard()
+    if reference is None:
+        for name in family_api.OBSERVATION_FILES.values():
+            path=root/name
+            if path.exists() or path.is_symlink() or _effective_state(name).get('LoadState')!='not-found':
+                raise ValueError('unselected observation definitions remain')
+        return dict(status='observation_definitions_absent',automatic_actuation=False)
+    folder=Path(reference['path']).parent
+    with readback_dispatch_validation(guard):
+        value=family_api.verify_observation_schedule(folder,guard=guard)
+        if value!=_observation_manifest(reference,family):raise ValueError('verified observation schedule differs')
+        for name in family_api.OBSERVATION_FILES.values():
+            guard();state=_effective_state(name);raw=deploy._bytes(folder/name,private=True)
+            if deploy._bytes(root/name,private=True)!=raw:raise ValueError('installed observation bytes differ')
+            _verify_observation_definition(state,name,root,raw)
+        guard()
+        if value!=family_api.verify_observation_schedule(folder,guard=guard):raise ValueError('observation schedule changed during effective verification')
+    return dict(status='observation_effective_schedule_verified',triggers_inactive=True,services_inactive=True,automatic_actuation=False)
+
+
+def _verify_observation_definition(state,name,root,raw):
+    """Pure definition checks shared by active capture and inactive readback."""
+    if name not in family_api.OBSERVATION_FILES.values():raise ValueError("fixed observation unit required")
+    if state.get('LoadState')!='loaded' or state.get('FragmentPath')!=str(root/name) or handoff_api._family_dropins(state, root, name):
+        raise ValueError('effective observation fragment differs')
+    if name.endswith('.service'):
+        expected={**deploy.EFFECTIVE_LIMITS,'TimeoutStartUSec':'1min 45s','TimeoutStopUSec':'15s','Restart':'no'}
+        if any(state.get(k)!=v for k,v in expected.items()) or not _observation_entry_matches(state,raw):
+            raise ValueError('effective observation service command or limits differ')
+    elif name.endswith('.timer'):
+        if (state.get('TimersCalendar')!=['*-*-* *:*:00,30 UTC'] or state.get('AccuracyUSec')!='1s' or
+                state.get('RandomizedDelayUSec')!='0' or state.get('Persistent')!='no' or
+                state.get('Unit')!='household-observation-capture.service'):
+            raise ValueError('effective observation capture calendar differs')
+    else:
+        expected=[line.split('=',1)[1] for line in raw.decode().splitlines() if line.startswith('PathExists=')]
+        if (len(expected)!=1 or state.get('Paths')!=expected[0]+' (PathExists)' or
+                state.get('Unit')!='household-observation-delivery.service'):
+            raise ValueError('effective observation readiness path differs')
+
+
+def _observation_entry_matches(state,raw):
+    """Match systemd's argv form for either the launcher or retained Python."""
+    import shlex
+    lines=[line[10:] for line in raw.decode().splitlines() if line.startswith('ExecStart=') and line!='ExecStart=']
+    if len(lines)!=1:raise ValueError('one observation worker command required')
+    command=lines[0];parts=shlex.split(command)
+    if not parts:return False
+    actual=state.get('ExecStart','')
+    if actual==command:return True
+    entries=re.findall(r'\{ path=([^ ;]+) ; argv\[\]=(.*?) ;[^{}]*\}',actual)
+    return (len(entries)==1 and len(re.findall(r'\bpath=',actual))==1 and actual.count('argv[]=')==1
+        and entries[0]==(parts[0],command))
 
 
 def _services_inactive(root):
@@ -213,14 +320,15 @@ def _verify_effective_family(family,*,guard):
     if serving and selected['score_service_timeout_seconds']==130:
         score_calendars=['*-*-* *:01/5:00 UTC']
         if family_api._independent_battery_slot(stage):score_calendars.append('*-*-* *:08/10:20 UTC')
-    timers=(('thermal-provisional-forecast.timer',[selected['original_forecast_warm_clock']],[]),
+    timers=(('thermal-provisional-forecast.timer',[selected.get('forecast_capture_clock',selected['original_forecast_warm_clock'])],
+        ['zzzz-household-native-forecast-timer.conf'] if selected.get('common_capture') is not None else []),
         ('thermal-provisional-score.timer',score_calendars,['zzzz-household-native-timer.conf']),
         ('thermal-native-geometry-prepare.timer',['*-*-* *:03/5:05 UTC'],[]))
     for name,calendars,dropins in timers:
         guard();state=_effective_state(name)
         expected_paths=[str(root/(name+'.d')/file) for file in dropins]
         if (state.get('LoadState')!='loaded' or state.get('ActiveState')!='inactive' or
-            state.get('FragmentPath')!=str(root/name) or state.get('DropInPaths','').split()!=expected_paths or
+            state.get('FragmentPath')!=str(root/name) or handoff_api._family_dropins(state, root, name) != expected_paths or
             sorted(state.get('TimersCalendar',[]))!=sorted(calendars) or state.get('Unit')!=name.removesuffix('.timer')+'.service' or
             state.get('AccuracyUSec')!='1s' or state.get('RandomizedDelayUSec')!='0' or state.get('Persistent')!='no'):
             raise ValueError('effective native timer definition differs')
@@ -231,6 +339,13 @@ def _verify_effective_family(family,*,guard):
 
 
 def _reload_handoff(output,*,guard,_activate_preparer=False,_reservation=None):
+    from household_dispatch_validation import installation_dispatch_validation
+    with installation_dispatch_validation(guard) as final_check:
+        return _reload_handoff_transaction(output,guard=guard,_activate_preparer=_activate_preparer,
+            _reservation=_reservation,final_check=final_check)
+
+
+def _reload_handoff_transaction(output,*,guard,_activate_preparer,_reservation,final_check):
     """Compose internal admitted installation with optional preparer activation.
 
     A source-backed admission caller must already hold the shared lock. Its
@@ -239,10 +354,13 @@ def _reload_handoff(output,*,guard,_activate_preparer=False,_reservation=None):
     This function is not exposed as a live command or an admission substitute.
     """
     record=handoff_api.verify(output,guard=guard)
+    if record['schema']=='earthship-native-thermal-handoff/v5':
+        if _reservation is None:raise ValueError('observation schedule activation requires external lifecycle coordination')
+        _reservation.require_observation_transition(record)
     root=deploy._path(record['originals']['forecast_service']['path']).parent
     family=deploy._directory(record['family']);own=deploy._bytes(Path(__file__))
     changes=[];installed=False;preparer_lease=None
-    upgrade=record['schema']=='earthship-native-thermal-handoff/v3'
+    upgrade='previous_family' in record
     enable_link=root/'timers.target.wants'/'thermal-native-geometry-prepare.timer'
     enabled_identity=_enable_link_identity(enable_link) if upgrade else None
     if upgrade and enabled_identity[-1]!=str(root/'thermal-native-geometry-prepare.timer'):
@@ -250,6 +368,7 @@ def _reload_handoff(output,*,guard,_activate_preparer=False,_reservation=None):
     def checked():
         guard()
         if deploy._bytes(Path(__file__))!=own:raise ValueError('installer source changed')
+        if record['schema']=='earthship-native-thermal-handoff/v5':_reservation.require_observation_transition(record)
         if upgrade:
             try:unchanged=_enable_link_identity(enable_link)==enabled_identity
             except (OSError,ValueError):unchanged=False
@@ -257,35 +376,52 @@ def _reload_handoff(output,*,guard,_activate_preparer=False,_reservation=None):
     from contextlib import nullcontext
     if _reservation is not None:_reservation.check()
     timer_context=nullcontext({'safe':True}) if _reservation is not None else _quiesce_timers(root,guard=checked,include_preparer=upgrade)
-    with timer_context as restoration:
+    family_raw=deploy._bytes(family/'family.json',private=True)
+    if sha256(family_raw).hexdigest()!=record['family_sha256']:
+        raise ValueError('original installation family changed')
+    history=handoff_api._history_settings(json.loads(family_raw))
+    from household_native_common_capture import common_history_lease
+    with common_history_lease({'history_catalog':history},guard=checked), timer_context as restoration:
         try:
-            result=_install_files(output,guard=checked,_undo_log=changes);installed=True
+            # The read-only inventory uses the caller's lock and deadline guard.
+            # Recheck the effective reservation immediately at the write boundary.
+            result = _install_files(output, guard=guard, _undo_log=changes,
+                                    _dispatch_final_check=final_check, _commit_guard=checked)
+            installed = True
             checked();deploy._systemctl('daemon-reload');checked()
-            effective=_verify_effective_family(family,guard=checked)
+            effective=_verify_effective_family(family,guard=guard)
+            if record['schema']=='earthship-native-thermal-handoff/v5':
+                effective=dict(effective,observation_schedule=_verify_effective_observation_schedule(
+                    record['observation_schedules']['selected'],family,root,guard=guard))
             checked()
             if _activate_preparer and not upgrade:
                 preparer_lease=_enable_preparer(root,guard=checked)
                 checked()
+            # Historical reuse spans effective verification, but a fresh cold
+            # pass still gates completion inside the original undo boundary.
+            final_check();checked()
         except BaseException as error:
-            uncertain=isinstance(error,PreparerReconciliationRequired)
-            if preparer_lease is not None:
-                try:_undo_preparer_enable(preparer_lease)
-                except Exception as cleanup_error:
-                    uncertain=True
-                    error.add_note('Preparer cleanup unproven; installed definitions retained: '+type(cleanup_error).__name__)
-            if uncertain:
-                restoration['safe']=False
-                error.add_note('Native definitions retained and original schedules remain quiescent for preparer reconciliation')
-            if installed and not uncertain:
-                pending=_undo(changes)
-                if pending:
+            from household_native_lifecycle import cleanup_boundary
+            with cleanup_boundary():
+                uncertain=isinstance(error,PreparerReconciliationRequired)
+                if preparer_lease is not None:
+                    try:_undo_preparer_enable(preparer_lease)
+                    except Exception as cleanup_error:
+                        uncertain=True
+                        error.add_note('Preparer cleanup unproven; installed definitions retained: '+type(cleanup_error).__name__)
+                if uncertain:
                     restoration['safe']=False
-                    error.add_note('Concurrent unit edits preserved; schedules remain quiescent for roles: '+','.join(pending))
-                try:deploy._systemctl('daemon-reload')
-                except Exception as reload_error:
-                    restoration['safe']=False
-                    error.add_note('Restored definition reload failed; schedules remain quiescent: '+type(reload_error).__name__)
-            raise
+                    error.add_note('Native definitions retained and original schedules remain quiescent for preparer reconciliation')
+                if installed and not uncertain:
+                    pending=_undo(changes)
+                    if pending:
+                        restoration['safe']=False
+                        error.add_note('Concurrent unit edits preserved; schedules remain quiescent for roles: '+','.join(pending))
+                    try:deploy._systemctl('daemon-reload')
+                    except Exception as reload_error:
+                        restoration['safe']=False
+                        error.add_note('Restored definition reload failed; schedules remain quiescent: '+type(reload_error).__name__)
+                raise
     return dict(status='native_family_activated' if _activate_preparer else 'native_definitions_verified',handoff_sha256=result['handoff_sha256'],
         effective_definition_status=effective['status'],unit_manager_reloaded=True,
         new_preparer_timer_enabled=_activate_preparer and not upgrade,existing_preparer_timer_preserved=upgrade,
@@ -306,7 +442,7 @@ PREPARER_TIMER='thermal-native-geometry-prepare.timer'
 
 def _preparer_definition(root,state,*,active,enabled):
     if (state.get('LoadState')!='loaded' or state.get('ActiveState')!=active or
-        state.get('FragmentPath')!=str(root/PREPARER_TIMER) or state.get('DropInPaths','') or
+        state.get('FragmentPath')!=str(root/PREPARER_TIMER) or handoff_api._family_dropins(state, root, PREPARER_TIMER) or
         state.get('TimersCalendar')!=['*-*-* *:03/5:05 UTC'] or state.get('AccuracyUSec')!='1s' or
         state.get('RandomizedDelayUSec')!='0' or state.get('Persistent')!='no' or
         state.get('Unit')!='thermal-native-geometry-prepare.service' or state.get('UnitFileState')!=enabled):

@@ -1,19 +1,17 @@
-import { householdAdvicePlugin } from './src/lib/household/adviceServer.js'
-import { defineConfig } from 'vite'
-import { terrainDaylightPlugin } from './src/lib/weather/terrainDaylightServer.js'
+import { createTerrainDaylightReader } from './src/lib/weather/terrainDaylightServer.js'
+import { householdPresentationPlugin } from './src/server/presentation/plugin.js'
+import { buildIdentityPlugin } from './src/server/buildIdentity.js'
+import { svelteEventLifecyclePlugin } from './scripts/svelte-event-lifecycle.mjs'
+import { householdMiddlewarePlugins } from './src/server/householdMiddleware.js'
+import { defineConfig, loadEnv } from 'vite'
 import { configDefaults } from 'vitest/config'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import {
-  isAllowedProxyRequest,
-  isThingsGetPath,
   openhabProxyAuthorization,
-  sanitizeThingsResponse,
 } from './src/lib/openhab/proxyPolicy.js'
 import { validateControlCatalog } from './src/lib/controls/catalog.js'
-import { shadePreviewPlugin } from './src/lib/shades/previewServer.js'
-import { shadePolicyPlugin } from './src/lib/shades/policyServer.js'
-import { shadeExecutionPlugin } from './src/lib/shades/executionServer.js'
-import { householdObservationPlugin, HOUSEHOLD_FS_DENY } from './src/lib/household/observationServer.js'
+import { fileURLToPath } from 'node:url'
+import { HOUSEHOLD_FS_DENY } from './src/lib/household/observationServer.js'
 
 // https://vite.dev/config/
 // Same-origin dev proxy: the browser calls relative /rest paths (config
@@ -26,72 +24,45 @@ const OPENHAB = process.env.OPENHAB_PROXY_TARGET || 'http://ogsatoth:8080'
 // they must run in this zone regardless of the host's own timezone.
 const HOUSEHOLD_TZ = 'America/Denver'
 
-function decodedPath(rawUrl) {
-  try {
-    return decodeURIComponent(new URL(rawUrl, 'http://earthship-ui.local').pathname)
-  } catch {
-    return null
-  }
-}
-
-function openhabProxyGuard(releaseMode, upstream, authorization) {
+// Bind rendering retries to a compiler-emitted chunk, including its actual hash.
+// No arbitrary browser import or separate numerical implementation is introduced.
+function chartRenderingTransportPlugin() {
+  let reference;
   return {
-    name: 'earthship-openhab-proxy-guard',
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        if (!req.url?.startsWith('/rest')) return next()
-        if (!isAllowedProxyRequest(req.method, req.url, releaseMode)) {
-          res.statusCode = 403
-          res.setHeader('Content-Type', 'application/json; charset=utf-8')
-          res.end(JSON.stringify({ error: 'OpenHAB request blocked by household proxy policy' }))
-          return
-        }
-
-        // GET /rest/things* is never proxied raw: fetch upstream server-side
-        // and return only the {UID,label,statusInfo} projection so binding
-        // configuration (plaintext device credentials) never reaches a client.
-        const path = decodedPath(req.url)
-        if (String(req.method).toUpperCase() === 'GET' && path && isThingsGetPath(path)) {
-          const headers = authorization ? { Authorization: authorization } : {}
-          fetch(`${upstream}${req.url}`, { headers })
-            .then(async (upstreamResponse) => {
-              if (!upstreamResponse.ok) throw new Error(`upstream ${upstreamResponse.status}`)
-              const sanitized = sanitizeThingsResponse(await upstreamResponse.json())
-              res.statusCode = 200
-              res.setHeader('Content-Type', 'application/json; charset=utf-8')
-              res.end(JSON.stringify(sanitized))
-            })
-            .catch(() => {
-              res.statusCode = 502
-              res.setHeader('Content-Type', 'application/json; charset=utf-8')
-              res.end(JSON.stringify({ error: 'OpenHAB things fetch failed' }))
-            })
-          return
-        }
-
-        return next()
-      })
+    name: 'earthship-chart-rendering-transport', apply: 'build',
+    buildStart() { reference = this.emitFile({ type: 'chunk', id: fileURLToPath(new URL('./src/lib/charts/echarts.js', import.meta.url)), name: 'echarts' }); },
+    transform(code, id) {
+      if (id.split('?')[0].endsWith('/src/lib/charts/loadEcharts.js')) {
+        return code.replaceAll('__EARTHSHIP_ECHARTS_MODULE_URL__', `import.meta.ROLLUP_FILE_URL_${reference}`);
+      }
     },
-  }
+    resolveFileUrl({ referenceId, fileName }) { if (referenceId === reference) return JSON.stringify('/' + fileName); },
+  };
 }
 
 export default defineConfig(({ mode }) => {
   const releaseMode = process.env.RELEASE_MODE || 'maintenance'
+  const sharedStateEnabled = loadEnv(mode, process.cwd(), 'VITE_').VITE_HOUSEHOLD_SHARED_STATE === 'true'
   const proxyToken = process.env.OPENHAB_TOKEN?.trim()
   const proxyAuthorization = proxyToken ? openhabProxyAuthorization(proxyToken) : null
   const catalogErrors = validateControlCatalog()
   if (catalogErrors.length) {
     throw new Error(`Control catalog invalid: ${catalogErrors.join('; ')}`)
   }
+  const terrainReader = createTerrainDaylightReader()
+  const ownerPlugins = householdMiddlewarePlugins({ releaseMode, upstream: OPENHAB, authorization: proxyAuthorization, profilePath: process.env.EARTHSHIP_SHADE_OWNER_PROFILE, sharedStateEnabled, terrainReader })
+  const presentationSources = new Map(ownerPlugins.flatMap(plugin => [...(plugin.presentationSources ?? [])]))
   return {
     cacheDir: mode === 'test' ? '.superpowers/test-cache/vitest' : undefined,
-    plugins: [openhabProxyGuard(releaseMode, OPENHAB, proxyAuthorization), shadePreviewPlugin(), shadePolicyPlugin({ upstream: OPENHAB, authorization: proxyAuthorization }), shadeExecutionPlugin({ profilePath: process.env.EARTHSHIP_SHADE_OWNER_PROFILE, upstream: OPENHAB, authorization: proxyAuthorization }), householdObservationPlugin(), householdAdvicePlugin(), terrainDaylightPlugin(), svelte()],
+    plugins: [chartRenderingTransportPlugin(), svelteEventLifecyclePlugin(), ...ownerPlugins, householdPresentationPlugin({ upstream: OPENHAB, authorization: proxyAuthorization, presentationSources, releaseMode, sharedStateEnabled, terrainReader }), svelte(), buildIdentityPlugin(releaseMode, sharedStateEnabled)],
     define: {
+      'import.meta.env.VITE_HOUSEHOLD_SHARED_STATE': JSON.stringify(sharedStateEnabled ? 'true' : 'false'),
       __EARTHSHIP_RELEASE_MODE__: JSON.stringify(releaseMode),
     },
     test: {
       include: ['tests/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
-      exclude: [...configDefaults.exclude, 'tests/e2e/**', '**/.worktrees/**', '**/artifacts/**'],
+      // Root .test.mjs files use node:test and run through npm run test:node.
+      exclude: [...configDefaults.exclude, 'tests/*.test.mjs', 'tests/e2e/**', '**/.worktrees/**', '**/artifacts/**'],
       // The console renders local-calendar semantics (season countdown, local
       // day history ranges, wall-clock rule tests), so assertions are written
       // against the household timezone. Pin it: CI runners are UTC, and the

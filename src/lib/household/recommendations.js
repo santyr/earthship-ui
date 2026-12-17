@@ -33,7 +33,9 @@ export function historicalRecommendationPreview(view,scope,nowMs=Date.now()){
  return {state:rows.every(r=>r.status==='Expired')?'expired':'available',rows,current:rows.some(r=>r.status!=='Expired'),automaticActuation:false};
 }
 export function climatePreview(raw,scope,nowMs=Date.now()){
- const result=parseThermalModelResult(raw,nowMs);
+ return climatePreviewFromResult(parseThermalModelResult(raw,nowMs),raw,scope,nowMs);
+}
+export function climatePreviewFromResult(result,raw,scope,nowMs){
  if(!result||result.state==='unavailable')return empty('unavailable');
  const expired=result.state!=='ready';
  const published=JSON.parse(raw),sourceExpiry=published.validUntil??published.release?.expiresAt??null;

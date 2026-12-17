@@ -78,11 +78,11 @@ async function readBoundedJson(response, signal) {
   );
 }
 
-export function createClient({ openhabUrl, apiToken, readTimeoutMs = READ_TIMEOUT_MS }) {
+export function createClient({ openhabUrl, apiToken, readTimeoutMs = READ_TIMEOUT_MS, fetchImpl = fetch }) {
   const h = apiToken ? { Authorization: `Bearer ${apiToken}` } : {};
   const base = openhabUrl.replace(/\/$/, '');
   const read = (path, label, options = {}, parse = response => response.json()) => withReadTimeout(async signal => {
-    const response = await fetch(`${base}${path}`, { headers: h, signal });
+    const response = await fetchImpl(`${base}${path}`, { headers: h, signal });
     if (signal.aborted) throw signal.reason;
     if (!response.ok) throw new Error(`${label} ${response.status}`);
     return parse(response, signal);
@@ -106,7 +106,7 @@ export function createClient({ openhabUrl, apiToken, readTimeoutMs = READ_TIMEOU
       return read(`/rest/items/${encodeURIComponent(name)}`, `getItem ${name}`, options);
     },
     async sendCommand(name, value) {
-      const r = await fetch(`${base}/rest/items/${encodeURIComponent(name)}`, {
+      const r = await fetchImpl(`${base}/rest/items/${encodeURIComponent(name)}`, {
         method: 'POST', headers: { ...h, 'Content-Type': 'text/plain' }, body: String(value) });
       if (!r.ok) throw new Error(`sendCommand ${name} ${r.status}`);
     },

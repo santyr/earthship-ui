@@ -32,6 +32,42 @@ class ShadowTests(unittest.TestCase):
         self.assertEqual(len(issues),1)
         self.assertEqual(issues[0]['payload']['generation'],report['generation'])
 
+    def test_retry_existing_issue_completes_registration_at_file_quota(self):
+        report = self.run_shadow()
+        state = self.m.ShadowStore(self.root / 'interrupted-shadow')
+        with patch.object(self.m, 'MAX_FILES', 1):
+            with patch.object(state, '_connect', side_effect=OSError('index update interrupted')):
+                with self.assertRaisesRegex(OSError, 'index update interrupted'):
+                    state.retain_issue(report, sensor_epoch=EPOCH, code_revision=REVISION)
+
+            original, = (state.root / 'issues').glob('*.json')
+            original_bytes = original.read_bytes()
+            before = original.stat()
+            with state._connect() as db:
+                self.assertEqual(db.execute('SELECT digest FROM issues').fetchall(), [])
+
+            self.assertEqual(state.retain_issue(report, sensor_epoch=EPOCH, code_revision=REVISION), original.stem)
+            with state._connect() as db:
+                self.assertEqual(db.execute('SELECT digest FROM issues').fetchall(), [(original.stem,)])
+            self.assertEqual(original.read_bytes(), original_bytes)
+            self.assertEqual(original.stat().st_ino, before.st_ino)
+            self.assertEqual(original.stat().st_mtime_ns, before.st_mtime_ns)
+
+    def test_full_archive_distinguishes_existing_immutable_object_from_new_write(self):
+        original = self.state.root / 'weather-outcomes' / 'original.json'
+        value = {'count': 1}
+        with patch.object(self.m, 'MAX_FILES', 1):
+            self.state._write(original, value, immutable=True, unnamed=True)
+            original_bytes = original.read_bytes()
+            self.state._write(original, value, immutable=True, unnamed=True)
+            with self.assertRaisesRegex(ValueError, 'immutable shadow object differs'):
+                self.state._write(original, {'count': True}, immutable=True, unnamed=True)
+            new = original.with_name('new.json')
+            with self.assertRaises(self.m.ShadowCapacityRefusal):
+                self.state._write(new, value, immutable=True, unnamed=True)
+            self.assertEqual(original.read_bytes(), original_bytes)
+            self.assertFalse(new.exists())
+
     def shifted_issue(self,report,offset):
         value=deepcopy(report)
         for name in ('generatedAt','decisionAt'):

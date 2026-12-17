@@ -32,11 +32,29 @@ def test_job_boundary_checks_even_inside_sampling_interval(tmp_path):
 
 
 def test_sample_failure_cannot_be_skipped_by_another_callback(tmp_path):
+    from household_forecast_score import failure_reason
     sampled,ticks,_,events=monitor(tmp_path);sampled.check()
     ticks[0]=1.;events.write_text('max 0\noom 1\noom_kill 0\n')
-    with pytest.raises(ValueError):sampled.check()
+    with pytest.raises(ValueError) as first:sampled.check()
+    category=failure_reason(first.value)
     events.write_text('max 0\noom 0\noom_kill 0\n')
-    with pytest.raises(ValueError):sampled.check()
+    with pytest.raises(ValueError) as later:sampled.check()
+    assert failure_reason(later.value)==category
+    assert sampled.refused
+
+
+@pytest.mark.parametrize('error,category',[(ValueError('publication host OOM or worker memory-limit counters changed'),'oom_or_worker_limit'),
+    (ValueError('publication memory headroom unavailable'),'memory_headroom'),
+    (OSError('private path must not reach diagnostics'),'io_unavailable')])
+def test_latched_refusal_preserves_fixed_category_without_exception_data(error,category):
+    from household_forecast_score import SampledScorePressure,failure_reason
+    class Pressure:
+        def check(self):raise error
+    sampled=SampledScorePressure(Pressure(),monotonic=lambda:0.)
+    with pytest.raises(type(error)):sampled.check()
+    with pytest.raises(ValueError) as later:sampled.check()
+    assert failure_reason(later.value)==category
+    assert str(error) not in str(later.value)
 
 
 @pytest.mark.parametrize('tick',[-1.,float('nan'),float('inf')])

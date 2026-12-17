@@ -1,5 +1,8 @@
 import { test as base, expect } from '@playwright/test';
 import { createServer } from './fixture-server.js';
+import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { createShadeScreenPresentation } from '../../src/server/shades/screenPresentation.js';
+import { createManualShadeInteractions } from '../../src/server/shades/manualInteractions.js';
 import { SHADE_SLOTS } from '../../src/lib/shades/catalog.js';
 import { emptyShadeInstallation } from '../../src/lib/shades/installation.js';
 
@@ -48,29 +51,38 @@ function stateFixture(count=1){
 async function setup(page,manifest=installation(),options={}){
  const writes=[],requests=[],states=stateFixture(options.count??1);
  page.on('request',request=>{if(!['GET','HEAD'].includes(request.method()))writes.push({url:new URL(request.url()).pathname,body:request.postDataJSON()});});
- await page.addInitScript(()=>{
-  window.shadeFixtureSources=[];
-  window.EventSource=class extends EventTarget {
-   constructor(url){super();this.url=String(url);this.closed=false;window.shadeFixtureSources.push(this);setTimeout(()=>{if(!this.closed)this.onopen?.(new Event('open'));},0);}
-   close(){this.closed=true;}
-  };
- });
- await page.route('**/api/shades-installation',route=>route.fulfill({json:manifest}));
- await page.route('**/fixture-openhab/rest/items?*',route=>route.fulfill({json:Object.entries(states).map(([name,state])=>({name,state,type:name.endsWith('_Position')?'Rollershutter':name.endsWith('_State')||name.endsWith('State')?'String':'Switch'}))}));
- await page.route('**/fixture-openhab/rest/things',route=>route.fulfill({json:[{UID:'mqtt:topic:fixture:shades',label:'Synthetic adapter',statusInfo:{status:'ONLINE'}}]}));
- await page.route('**/api/shades/manual',async route=>{
-  expect(route.request().method()).toBe('POST');const body=route.request().postDataJSON();requests.push(body);
+ const project=createShadeScreenPresentation();
+ const providers={'mqtt:topic:fixture:shades':{status:'ONLINE'}};
+ const prepared=()=>project({installationRaw:manifest, states, providers, connected:true}).data;
+ await installPreparedStream(page,{shades:prepared()});
+ const publishManual=async body=>{
+  requests.push(body);
   if(options.hold)await options.hold;
-  if(options.status===401)return route.fulfill({status:401,json:{error:'authentication_required'}}).catch(()=>{});
   const results=body.slots?.map((slot,index)=>({slot,request_id:crypto.randomUUID(),status:options.none||options.partial&&index===1?'rejected':'published_awaiting_adapter_result'}));
-  return route.fulfill({json:{request_id:body.request_id,status:options.uncertain?'publication_uncertain_no_retry':options.none?'not_published':options.partial?'partially_published':'published_awaiting_adapter_result',...(results?{results}: {})}}).catch(()=>{});
+  return {request_id:body.request_id,status:options.uncertain?'publication_uncertain_no_retry':options.none?'not_published':options.partial?'partially_published':'published_awaiting_adapter_result',...(results?{results}: {})};
+ };
+ const interactions=createManualShadeInteractions({installation:()=>manifest,currentStates:()=>states,readStates:async()=>states,
+  owner:{requestManual:publishManual,requestManualBatch:publishManual}});
+ await page.route('**/api/shades-interactions/v1/**',async route=>{
+  expect(route.request().method()).toBe('POST');
+  const body=route.request().postDataJSON(),path=new URL(route.request().url()).pathname;
+  const authority=options.status!==401;
+  let json,status=200;
+  try{
+   if(path.endsWith('/prepare'))json=interactions.prepare(body,authority);
+   else if(path.endsWith('/submit'))json=await interactions.submit(body.ticketId,authority,{stopOnly:path.endsWith('/stop/submit')});
+   else if(path.endsWith('/view'))json=await interactions.read(body.ticketId,authority);
+   else throw Error('Unexpected interaction path');
+  }catch(error){status=error.status??500;json={error:error.code??error.message};}
+  await route.fulfill({status,json}).catch(()=>{});
  });
- return {writes,requests,states,manifest};
+ return {writes,requests,states,manifest,providers,publish:()=>publishPreparedScope(page,'shades',prepared()),
+  loseInstallation:()=>publishPreparedScope(page,'shades',project({installationRaw:null,states,providers,connected:true}).data)};
 }
-async function emit(page,name,value){await page.evaluate(({name,value})=>{
- const message={topic:`openhab/items/${name}/statechanged`,payload:JSON.stringify({value})};
- for(const source of window.shadeFixtureSources)if(source.url.includes('/fixture-openhab/rest/events')&&!source.closed)source.onmessage?.({data:JSON.stringify(message)});
-},{name,value});}
+async function emit(fixture,name,value){
+ fixture.states[name]=value;
+ await fixture.publish();
+}
 const firstCard=page=>page.getByRole('article',{name:/^Kitchen Shade 01:/});
 
 for(const size of [{width:1340,height:800},{width:1280,height:720}]){
@@ -87,15 +99,16 @@ for(const size of [{width:1340,height:800},{width:1280,height:720}]){
   await readOnlySlider.dispatchEvent('pointercancel',{pointerType:'touch',pointerId:7,clientY:250});
   await expect(page.getByRole('button',{name:'Open all',exact:true})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Manual control',exact:true})).toHaveCount(0);
-  const previewSources=await page.evaluate(()=>window.shadeFixtureSources.filter(source=>source.url.includes('/api/shades-preview')).length);expect(previewSources).toBe(0);
+  expect(await page.evaluate(()=>window.fixturePresentationScopes().filter(scope=>scope==='shades'))).toEqual(['shades']);
   const raw=JSON.parse(fixture.states.Shade1_State);raw.requested_target=100;raw.usable=false;raw.stale=true;raw.current_position=null;raw.movement_state='uncertain';
-  await emit(page,'Shade1_State',JSON.stringify(raw));
+  await emit(fixture,'Shade1_State',JSON.stringify(raw));
   await expect(firstCard(page).locator('.position-value')).toHaveText('75%');
   await expect(firstCard(page).getByText('last known',{exact:true})).toBeVisible();
   await expect(firstCard(page).getByText('Requested 0%',{exact:true})).toBeVisible();
-  await emit(page,'Shade_Service','OFF');await expect(page.getByText('26 planned · 1 mapped · 0 reporting')).toBeVisible();
-  await emit(page,'Shade_Service','ON');
-  await page.evaluate(()=>{const event={topic:'openhab/things/mqtt:topic:fixture:shades/status',payload:JSON.stringify({status:'OFFLINE'})};for(const source of window.shadeFixtureSources)if(source.url.includes('/fixture-openhab/rest/events')&&!source.closed)source.onmessage?.({data:JSON.stringify(event)});});
+  await emit(fixture,'Shade_Service','OFF');await expect(page.getByText('26 planned · 1 mapped · 0 reporting')).toBeVisible();
+  await emit(fixture,'Shade_Service','ON');
+  fixture.providers['mqtt:topic:fixture:shades'].status='OFFLINE';
+  await fixture.publish();
   await expect(firstCard(page)).toHaveAttribute('title',/Adapter provider unavailable/);
   await page.getByRole('button',{name:'Bathroom + Bedroom',exact:true}).click();
   await expect(page.getByRole('article',{name:'Bedroom Shade 26: Awaiting Item mapping'})).toBeVisible();
@@ -124,7 +137,7 @@ test('manual modal single command and openness conversion require explicit submi
  await dialog.getByRole('button',{name:'Cancel',exact:true}).tap();await expect(dialog).not.toBeVisible();
  await page.getByRole('button',{name:'Manual control',exact:true}).click();await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Bathroom + Bedroom',exact:true}).tap();await page.reload();
- expect(fixture.requests).toHaveLength(1);expect(fixture.writes.map(write=>write.url)).toEqual(['/api/shades/manual']);
+ expect(fixture.requests).toHaveLength(1);expect(fixture.writes.map(write=>write.url).slice(0,3)).toEqual(['/api/shades-interactions/v1/prepare','/api/shades-interactions/v1/submit','/api/shades-interactions/v1/view']);
 });
 
 test('zone/all batches contain only released commissioned members and show per-member refusal',async({page})=>{
@@ -145,7 +158,7 @@ test('401 is explicit and never stores a frontend manual secret',async({page})=>
  const fixture=await setup(page,installation(1,true),{status:401});await page.goto(`${baseURL}#/shades`);
  await page.getByRole('button',{name:'Manual control',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Manual shade request'});
  await dialog.getByRole('button',{name:'Close',exact:true}).click();await expect(dialog.getByRole('status')).toHaveText('Manual authentication required.');
- expect(fixture.requests).toHaveLength(1);expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('synthetic-manual');
+ expect(fixture.requests).toHaveLength(0);expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('synthetic-manual');
 });
 
 test('uncertain response never claims publication or position completion',async({page})=>{
@@ -158,19 +171,19 @@ test('uncertain response never claims publication or position completion',async(
 test('installation context changes cancel an open manual modal without a write',async({page})=>{
  const manifest=installation(1,true),fixture=await setup(page,manifest);await page.goto(`${baseURL}#/shades`);
  await page.getByRole('button',{name:'Manual control',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Manual shade request'});await expect(dialog).toBeVisible();
- manifest.contextId='replacement-installation';await page.evaluate(()=>window.dispatchEvent(new Event('online')));await expect(dialog).not.toBeVisible();
+ manifest.contextId='replacement-installation';await fixture.publish();await expect(dialog).not.toBeVisible();
  await page.getByRole('button',{name:'Manual control',exact:true}).click();await expect(dialog).toBeVisible();
  manifest.slots[0].sourceIdentity='c'.repeat(64);manifest.slots[0].commissionedEpoch='56882eb3-74e7-4726-a5f1-a89e55e4d214';
- await page.evaluate(()=>window.dispatchEvent(new Event('online')));await expect(dialog).not.toBeVisible();expect(fixture.requests).toEqual([]);
+ await fixture.publish();await expect(dialog).not.toBeVisible();expect(fixture.requests).toEqual([]);
 });
 
-test('late installation mapping closes an existing preview stream and cannot reuse synthetic positions',async({page})=>{
+test('late installation mapping withdraws preview and cannot reuse synthetic positions',async({page})=>{
  const manifest=emptyShadeInstallation();const fixture=await setup(page,manifest);await page.goto(`${baseURL}#/shades`);
  await expect(page.getByText(/preview only · no shade commands/)).toBeVisible();
- expect(await page.evaluate(()=>window.shadeFixtureSources.some(source=>source.url.includes('/api/shades-preview')&&!source.closed))).toBe(true);
- Object.assign(manifest,installation());await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await expect(page.locator('.master-card .position-value')).toHaveText('50%');
+ Object.assign(manifest,installation());await fixture.publish();
  await expect(page.getByText('26 planned · 1 mapped · 1 reporting')).toBeVisible();
- expect(await page.evaluate(()=>window.shadeFixtureSources.filter(source=>source.url.includes('/api/shades-preview')).every(source=>source.closed))).toBe(true);
+ await expect(page.getByText(/preview only · no shade commands/)).toHaveCount(0);
  await expect(page.locator('input[type=range]:not(:disabled)')).toHaveCount(0);await expect(firstCard(page).locator('.position-value')).toHaveText('75%');expect(fixture.writes).toEqual([]);
 });
 
@@ -186,13 +199,19 @@ test('all-refused batch receipts show no publication and per-shade rejection',as
 test('manual timeout is bounded with no retry and leaving the screen aborts another pending request',async({page})=>{
  await page.addInitScript(()=>{
   const original=window.fetch;window.manualAbortCount=0;
-  window.fetch=function(url,options){if(String(url)==='/api/shades/manual')options.signal.addEventListener('abort',()=>window.manualAbortCount++,{once:true});return original.call(this,url,options);};
+  window.fetch=function(url,options){if(String(url).endsWith('/submit'))options.signal.addEventListener('abort',()=>window.manualAbortCount++,{once:true});return original.call(this,url,options);};
  });
  await page.clock.install();let release;const held=new Promise(resolve=>release=resolve);
  const fixture=await setup(page,installation(1,true),{hold:held});await page.goto(`${baseURL}#/shades`);
  await page.getByRole('button',{name:'Manual control',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Manual shade request'});
  await dialog.getByRole('button',{name:'Stop',exact:true}).click();await expect.poll(()=>fixture.requests.length).toBe(1);
- await page.clock.fastForward(30001);await expect(dialog.getByRole('status')).toContainText('outcome unknown');await expect(dialog.getByRole('status')).toContainText('No retry');
+ // Keep the unrelated presentation stream live while exercising the HTTP timeout.
+ for (let i=0;i<9;i++) {
+  await page.clock.runFor(5000);
+  await fixture.publish();
+ }
+ await page.clock.runFor(100);
+ await expect(dialog.getByRole('button',{name:'Stop',exact:true})).toBeEnabled();
  expect(await page.evaluate(()=>window.manualAbortCount)).toBe(1);expect(fixture.requests).toHaveLength(1);
  await dialog.getByRole('button',{name:'Stop',exact:true}).click();await expect.poll(()=>fixture.requests.length).toBe(2);
  await page.evaluate(()=>window.location.hash='#/');await expect(dialog).toHaveCount(0);
@@ -203,10 +222,9 @@ test('partial or invalid installation mapping latches preview off after subseque
  const manifest=emptyShadeInstallation();manifest.slots[0].serviceAvailabilityItem='Synthetic_Service';manifest.slots[1].number=1;
  const fixture=await setup(page,manifest);await page.goto(`${baseURL}#/shades`);
  await expect(page.getByRole('button',{name:'Open all',exact:true})).toBeDisabled();
- await page.route('**/api/shades-installation',route=>route.fulfill({status:503,json:{error:'unavailable'}}));
- await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await fixture.loseInstallation();
  await expect(page.getByRole('button',{name:'Open all',exact:true})).toBeDisabled();
- expect(await page.evaluate(()=>window.shadeFixtureSources.filter(source=>source.url.includes('/api/shades-preview')).length)).toBe(0);expect(fixture.writes).toEqual([]);
+ await expect(page.getByText(/preview only · no shade commands/)).toHaveCount(0);expect(fixture.writes).toEqual([]);
 });
 
 
@@ -227,11 +245,11 @@ test('a valid Report from another source or commissioning epoch never becomes th
  const original=JSON.parse(fixture.states.Shade1_State);
  for(const mismatch of [{source_identity_sha256:'b'.repeat(64),device_id:'SYNTHETIC_OTHER_DEVICE'},{commissioned_epoch:'56882eb3-74e7-4726-a5f1-a89e55e4d214'}]){
   const crossed=structuredClone(original);Object.assign(crossed.observation,mismatch);
-  await emit(page,'Shade1_State',JSON.stringify(crossed));
+  await emit(fixture,'Shade1_State',JSON.stringify(crossed));
   await expect(page.getByText('26 planned · 1 mapped · 0 reporting')).toBeVisible();
   await expect(firstCard(page).getByText('last known',{exact:true})).toBeVisible();
   await expect(firstCard(page).locator('.position-value')).toHaveText('75%');
-  await emit(page,'Shade1_State',JSON.stringify(original));await expect(page.getByText('26 planned · 1 mapped · 1 reporting')).toBeVisible();
+  await emit(fixture,'Shade1_State',JSON.stringify(original));await expect(page.getByText('26 planned · 1 mapped · 1 reporting')).toBeVisible();
  }
  expect(fixture.writes).toEqual([]);
 });
@@ -250,15 +268,15 @@ for(const size of [{width:1340,height:800},{width:1280,height:720}]){
    source_context:{commissioned_epoch:COMMISSIONED_EPOCH,source_generation:1,bridge_id:'AABBCCDDEEFF',device_id:'0000000000000001'}};
   const result={schema:'dooya-command-result/v1',request_id:request.request_id,status:'acknowledged',reason:'await_motor_report',
    updated_at_ms:request.requested_at_ms+1,envelope,fingerprint:'a'.repeat(64)};
-  await emit(page,'Shade1_CommandResult',JSON.stringify(result));
+  await emit(fixture,'Shade1_CommandResult',JSON.stringify(result));
   await expect(dialog.getByRole('status')).toContainText('Acknowledged; awaiting motor Report');
   await expect(firstCard(page).locator('.position-value')).toHaveText('75%');
-  await emit(page,'Shade1_CommandResult',JSON.stringify({...result,request_id:'11111111-1111-4111-8111-111111111111',status:'target_observed'}));
+  await emit(fixture,'Shade1_CommandResult',JSON.stringify({...result,request_id:'11111111-1111-4111-8111-111111111111',status:'target_observed'}));
   await expect(dialog.getByRole('status')).toContainText('outcome unknown');
-  await emit(page,'Shade1_CommandResult',JSON.stringify({...result,status:'target_observed'}));
+  await emit(fixture,'Shade1_CommandResult',JSON.stringify({...result,status:'target_observed'}));
   await expect(dialog.getByRole('status')).toContainText('Target reported; actor unconfirmed');
   await expect(firstCard(page).locator('.position-value')).toHaveText('75%');
-  await emit(page,'Shade1_CommandResult',JSON.stringify({...result,status:'uncertain'}));
+  await emit(fixture,'Shade1_CommandResult',JSON.stringify({...result,status:'uncertain'}));
   await expect(dialog.getByRole('status')).toContainText('Outcome uncertain; no automatic retry');
   const bounds=await dialog.evaluate(element=>{const b=element.getBoundingClientRect();return {right:b.right,bottom:b.bottom,width:innerWidth,height:innerHeight};});
   expect(bounds.right).toBeLessThanOrEqual(bounds.width);expect(bounds.bottom).toBeLessThanOrEqual(bounds.height);

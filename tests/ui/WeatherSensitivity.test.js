@@ -2,12 +2,30 @@
 import {afterEach,beforeEach,it,expect,vi} from 'vitest';
 import {render,cleanup,fireEvent,waitFor} from '@testing-library/svelte';
 vi.mock('svelte',async()=>import('../../node_modules/svelte/src/index-client.js'));
-vi.mock('../../src/lib/household/observationClient.js',()=>({loadWeatherSensitivity:vi.fn()}));
-import {loadWeatherSensitivity} from '../../src/lib/household/observationClient.js';
+const { stop } = vi.hoisted(() => ({ stop: vi.fn() }));
+vi.mock('../../src/lib/presentation/state.js', async () => {
+  const { writable } = await import('svelte/store');
+  const scope = writable({ snapshot: null });
+  return { presentationScope: () => ({
+    set: scope.set,
+    subscribe(listener) {
+      const unsubscribe = scope.subscribe(listener);
+      return () => { unsubscribe(); stop(); };
+    },
+  }) };
+});
+import { presentationScope } from '../../src/lib/presentation/state.js';
+import { prepareWeatherSensitivity } from '../../src/server/presentation/weatherSensitivity.js';
 import WeatherSensitivity from '../../src/lib/ui/WeatherSensitivity.svelte';
-import {sensitivity,nowMs} from '../fixtures/weather-sensitivity.js';
-beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(nowMs);loadWeatherSensitivity.mockResolvedValue(JSON.stringify(sensitivity()));});
-afterEach(()=>{cleanup();vi.useRealTimers();vi.clearAllMocks();});
+import { sensitivity, nowMs } from '../fixtures/weather-sensitivity.js';
+
+const scope = presentationScope('weather-sensitivity');
+function publish(report = sensitivity()) {
+  scope.set({ snapshot: prepareWeatherSensitivity(JSON.stringify(report), { nowMs }) });
+}
+beforeEach(() => { stop.mockClear(); publish(); });
+afterEach(() => { cleanup(); scope.set({ snapshot: null }); });
+
 it('starts collapsed and reveals the three quantities and hourly thermal trajectory',async()=>{
  const {container,getByText,getByLabelText}=render(WeatherSensitivity);await waitFor(()=>expect(getByText('10.00 kWh')).toBeTruthy());
  const detail=container.querySelector('details');expect(detail.open).toBe(false);await fireEvent.click(container.querySelector('summary')); // native details keyboard/click covered by browser
@@ -17,11 +35,14 @@ it('starts collapsed and reveals the three quantities and hourly thermal traject
  await fireEvent.input(getByLabelText('Sensitivity forecast hour'),{target:{value:'1'}});expect(container.textContent).toContain('70.0°F');
 });
 it('keeps absence and expired reports unavailable without invented zero readings',async()=>{
- const v=sensitivity();v.valid_until='2026-10-23T17:18:00Z';loadWeatherSensitivity.mockResolvedValue(JSON.stringify(v));
+ const v=sensitivity();v.valid_until='2026-10-23T17:18:00Z';publish(v);
  const {container,getByText}=render(WeatherSensitivity);await waitFor(()=>expect(getByText('Weather sensitivity unavailable')).toBeTruthy());expect(container.querySelector('table')).toBeNull();expect(container.textContent).not.toContain('0.00 kWh');
 });
-it('cancels pending reads on teardown and uses only the fixed read-only loader',()=>{
- let signal;loadWeatherSensitivity.mockImplementation(s=>{signal=s;return new Promise(()=>{});});const {unmount}=render(WeatherSensitivity);expect(signal.aborted).toBe(false);unmount();expect(signal.aborted).toBe(true);expect(loadWeatherSensitivity).toHaveBeenCalledTimes(1);
+it('releases its prepared subscription on teardown', () => {
+  const { unmount } = render(WeatherSensitivity);
+  expect(stop).not.toHaveBeenCalled();
+  unmount();
+  expect(stop).toHaveBeenCalledOnce();
 });
 it('shows the frozen scenario interval without backdating case issuance to the household origin',async()=>{
  const {container,getByText}=render(WeatherSensitivity);await waitFor(()=>expect(getByText('10.00 kWh')).toBeTruthy());

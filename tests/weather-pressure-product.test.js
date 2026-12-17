@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { stationPresentation } from '../src/lib/weather/stationPresentation.js';
 import { pressureProduct } from '../src/lib/weather/pressureProduct.js';
-import { buildHistoryOption } from '../src/lib/charts/options.js';
+import { prepareHistoryChart } from '../src/server/presentation/historyChart.js';
 
 const now = Date.parse('2026-10-24T12:00:00Z');
 const legacyItem = 'AmbientWeatherWS2902A_WeatherDataWs2902a_PressureRelative';
@@ -14,9 +14,9 @@ function report() {
 const selected = states => pressureProduct(stationPresentation(states, { nowMs: now }), states);
 
 describe('selected station pressure product', () => {
-  it('retains the declared legacy relative quantity without numerical correction', () => {
+  it('keeps the legacy history identity without promoting an unverified current value', () => {
     expect(selected({ [legacyItem]: '30.12 inHg' })).toEqual({
-      item: legacyItem, value: '30.12 inHg', label: 'Relative pressure', chartTitle: 'Relative pressure (legacy)',
+      item: legacyItem, value: null, label: 'Relative pressure', chartTitle: 'Relative pressure (legacy)',
     });
   });
   it('uses qualified absolute pressure with the corresponding chart identity', () => {
@@ -31,12 +31,12 @@ describe('selected station pressure product', () => {
     const states = { [legacyItem]: '30.12' };
     if (mode === 'v2') states.WeatherStation_Quality_JSON = JSON.stringify(report());
     const product = selected(states);
-    const option = buildHistoryOption({ series: [{ name: product.item, label: product.chartTitle }],
-      pointsPerSeries: [[{ time: now - 60000, state: product.value }]], nowMs: now, widthPx: 800 });
-    const series = option.series[0];
+    const prepared = prepareHistoryChart({ series: [{ name: product.item, label: product.chartTitle }],
+      pointsPerSeries: [[{ time: now - 60000, state: value + ' inHg' }]], nowMs: now, widthPx: 800 });
+    const series = prepared.option.series[0];
     expect(series.name).toBe(label);
     expect(series.data[0][2]).toBe(value);
-    expect(option.tooltip.formatter([{ seriesName: series.name, data: series.data[0] }])).toContain(`${label}: ${value}`);
+    expect(prepared.tooltipRows[0][0].html).toContain(`${label}: ${value}`);
   });
   it.each(['malformed', 'null', 'undefined', 'stale-report', 'stale-field'])('keeps %s v2 unavailable with its absolute identity', damage => {
     const value = report();

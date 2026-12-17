@@ -1,3 +1,5 @@
+import {selectedDailyPv} from '../energy/selectedDailyPv.js';
+import {parseHouseholdState,HOUSEHOLD_STATE_MAX_BYTES} from './state.js';
 import { parseCalibratedEnergy, parseCalibratedPerformance } from './calibratedEnergy.js';
 import { parsePvPerformance } from '../energy/pvPerformance.js';
 import { parseDailyPvPotential } from '../energy/dailyPvPotential.js';
@@ -50,13 +52,44 @@ export async function readObservation(path, nowMs, validate = parseHouseholdObse
       || !same(parent, await stat(dirname(path))) || await realpath(path) !== path) throw new Error('unavailable');
     if(onBytes)onBytes(bytes.subarray(0,length));
     const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length));
-    if (!validate(raw, { nowMs })) throw new Error('unavailable');
+    if (!await validate(raw, { nowMs })) throw new Error('unavailable');
     return raw;
   } finally { await handle.close(); }
 }
 
+// Shared read path for HTTP observations and server-owned presentation. Receipt
+// checks bind the exact bytes just read; presentation never bypasses custody.
+export async function readWeatherSupplement({ kind, path, nowMs, read = readObservation }) {
+  const contract = {
+    sensitivity: [parseWeatherSensitivity, MAX_SENSITIVITY_BYTES],
+    capabilities: [parseWeatherCapabilities, MAX_CAPABILITY_BYTES],
+    production: [parseProductionWeather, MAX_PRODUCTION_BYTES],
+    rain: [parseRainShadow, MAX_RAIN_BYTES],
+    marginal: [parseWeatherMarginals, MAX_MARGINAL_BYTES],
+  }[kind];
+  if (!contract) throw Error('Unknown weather supplement');
+  let cacheBytesSha256 = null;
+  const raw = await read(path, nowMs, (raw, options) => contract[0](raw, options).state === 'ready', contract[1], bytes => { cacheBytesSha256 = createHash('sha256').update(bytes).digest('hex'); });
+  const view = contract[0](raw, { nowMs });
+  if (kind === 'sensitivity') {
+    const receipt = resolve(dirname(path), 'scenario-reports', 'view-' + view.reportSha256 + '.json');
+    await read(receipt, nowMs, (receipt, options) => validateSensitivityReceipt(receipt, { view, cacheBytesSha256, ...options }), MAX_SENSITIVITY_RECEIPT_BYTES);
+  } else if (kind === 'rain') {
+    const receipt = resolve(dirname(path), 'rain-emissions', 'view-' + view.reportSha256 + '.json');
+    await read(receipt, nowMs, (emission, options) => validateRainEmission(emission, { view, cacheBytesSha256, ...options }), MAX_RAIN_EMISSION_BYTES);
+  } else if (kind === 'marginal') {
+    const receipt = resolve(dirname(path), 'marginal-emissions', view.issueSha256 + '.json');
+    await read(receipt, nowMs, (emission, options) => validateMarginalEmission(emission, { view, cacheBytesSha256, ...options }), MAX_MARGINAL_EMISSION_BYTES);
+  } else if (kind === 'production') {
+    const receipt = resolve(dirname(path), 'production-views', 'view-' + view.reportSha256 + '.json');
+    await read(receipt, nowMs, (receipt, options) => validateProductionViewReceipt(receipt, { view, cacheBytesSha256, ...options }), MAX_PRODUCTION_RECEIPT_BYTES);
+  }
+  return raw;
+}
+
 /** Fixed file transport only: no receipt replay, model execution or command path. */
 export function householdObservationPlugin({
+  householdStatePath = resolve(homedir(), '.local/state/household-intel/shared-state/current.json'),
   cachePath = process.env.HOUSEHOLD_OBSERVATION_CACHE || resolve(homedir(), '.local/state/household-intel/observation.json'),
   chronologicalCachePath = resolve(homedir(), '.local/state/household-intel/chronological-summary.json'),
   batteryCachePath = resolve(homedir(), '.local/state/household-intel/battery-performance.json'),
@@ -74,12 +107,37 @@ export function householdObservationPlugin({
   weatherRainPath = resolve(homedir(), '.local/state/earthship-weather/shadow/google-local-v2/rain-candidates.json'),
   weatherMarginalsPath = resolve(homedir(), '.local/state/earthship-weather/shadow/google-local-v2/marginal-candidates.json'),
   weatherCapabilitiesPath = resolve(homedir(), '.local/state/earthship-weather/shadow/google-local-v2/weather-capabilities.json'),
+  sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true',
+  sharedStateReader = null,
   now = Date.now,
 } = {}) {
+  let dailyPv = null;
+  async function readDailyPv() {
+    let state;
+    if (sharedStateReader) {
+      state = await sharedStateReader.read();
+    } else {
+      await readObservation(householdStatePath, now(), async (raw, options) => {
+        state = await parseHouseholdState(raw, options);
+        return state;
+      }, HOUSEHOLD_STATE_MAX_BYTES);
+    }
+    const at = now();
+    if (at < Date.parse(state.published_at)) throw Error('unavailable');
+    if (dailyPv?.stateId === state.state_id && dailyPv.projectedAt <= at && at < dailyPv.expires) {
+      return dailyPv.body;
+    }
+    dailyPv = null;
+    const view = selectedDailyPv(state, { nowMs: at });
+    if (!view) throw Error('unavailable');
+    dailyPv = { stateId: state.state_id, projectedAt: at, expires: Date.parse(view.validUntil), body: JSON.stringify(view) };
+    return dailyPv.body;
+  }
   const attach = server => { server.middlewares.use(async (req, res, next) => {
     let url;
     try { url = new URL(req.url || '/', 'http://localhost'); } catch { return next(); }
     const route = {
+      '/api/household-state': [householdStatePath, parseHouseholdState, HOUSEHOLD_STATE_MAX_BYTES],
       '/api/weather-sensitivity': [weatherSensitivityPath, (raw,options)=>parseWeatherSensitivity(raw,options).state==='ready', MAX_SENSITIVITY_BYTES],
       '/api/weather-production': [weatherProductionPath, (raw,options)=>parseProductionWeather(raw,options).state==='ready', MAX_PRODUCTION_BYTES],
       '/api/weather-rain-shadow': [weatherRainPath, (raw,options)=>parseRainShadow(raw,options).state==='ready', MAX_RAIN_BYTES],
@@ -105,28 +163,17 @@ export function householdObservationPlugin({
     if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); res.writeHead(405).end('{"status":"unavailable"}'); return; }
     if (url.search) { res.writeHead(400).end('{"status":"unavailable"}'); return; }
     try {
-      const at=now();let cacheBytesSha256=null;
-      const raw = await readObservation(route[0], at, route[1], route[2],['/api/weather-marginals','/api/weather-rain-shadow','/api/weather-production','/api/weather-sensitivity'].includes(url.pathname)?bytes=>{cacheBytesSha256=createHash('sha256').update(bytes).digest('hex')}:null);
-      if(url.pathname==='/api/weather-rain-shadow'){
-        const view=parseRainShadow(raw,{nowMs:at});
-        const receipt=resolve(dirname(weatherRainPath),'rain-emissions','view-'+view.reportSha256+'.json');
-        await readObservation(receipt,at,(emission,options)=>validateRainEmission(emission,{view,cacheBytesSha256,...options}),MAX_RAIN_EMISSION_BYTES);
+      if (url.pathname === '/api/daily-pv-potential' && sharedStateEnabled) {
+        const body = await readDailyPv();
+        res.writeHead(200).end(body); return;
       }
-      if(url.pathname==='/api/weather-marginals'){
-        const view=parseWeatherMarginals(raw,{nowMs:at});
-        const receipt=resolve(dirname(weatherMarginalsPath),'marginal-emissions',view.issueSha256+'.json');
-        await readObservation(receipt,at,(emission,options)=>validateMarginalEmission(emission,{view,cacheBytesSha256,...options}),MAX_MARGINAL_EMISSION_BYTES);
+      const at = now();
+      const supplementKind = { '/api/weather-sensitivity': 'sensitivity', '/api/weather-capabilities': 'capabilities', '/api/weather-production': 'production', '/api/weather-rain-shadow': 'rain', '/api/weather-marginals': 'marginal' }[url.pathname];
+      if (supplementKind) {
+        const raw = await readWeatherSupplement({ kind: supplementKind, path: route[0], nowMs: at });
+        res.writeHead(200).end(raw); return;
       }
-      if(url.pathname==='/api/weather-production'){
-        const view=parseProductionWeather(raw,{nowMs:at});
-        const receipt=resolve(dirname(weatherProductionPath),'production-views','view-'+view.reportSha256+'.json');
-        await readObservation(receipt,at,(receipt,options)=>validateProductionViewReceipt(receipt,{view,cacheBytesSha256,...options}),MAX_PRODUCTION_RECEIPT_BYTES);
-      }
-      if(url.pathname==='/api/weather-sensitivity'){
-        const view=parseWeatherSensitivity(raw,{nowMs:at});
-        const receipt=resolve(dirname(weatherSensitivityPath),'scenario-reports','view-'+view.reportSha256+'.json');
-        await readObservation(receipt,at,(receipt,options)=>validateSensitivityReceipt(receipt,{view,cacheBytesSha256,...options}),MAX_SENSITIVITY_RECEIPT_BYTES);
-      }
+      const raw = await readObservation(route[0], at, route[1], route[2]);
       res.writeHead(200).end(raw);
     }
     catch { if (!res.headersSent) res.writeHead(503); res.end('{"status":"unavailable"}'); }

@@ -1,14 +1,7 @@
 <script>
-  import { onDestroy, onMount } from 'svelte';
-  import { items, itemUpdateEvidence, thingStatuses, connection } from '../openhab/store.js';
-  import { nativeSeasonLabel } from '../weather/astroPresentation.js';
-
-  let now = $state(Date.now());
-  let refreshTimer;
-  const label = $derived(nativeSeasonLabel({ states:$items, evidence:$itemUpdateEvidence,
-    now:Math.max(now, Date.now()), connected:$connection === 'live', sunOnline:$thingStatuses['astro:sun:local']?.status === 'ONLINE' }));
-  onMount(() => { refreshTimer = setInterval(() => { now = Date.now(); }, 30_000); });
-  onDestroy(() => { clearInterval(refreshTimer); });
+  import { presentationScope } from '../presentation/state.js';
+  const astronomy = presentationScope('astronomy');
+  const label = $derived($astronomy.snapshot?.data?.seasonLabel ?? 'Season unavailable');
 </script>
 
 <div class="sm-row sm-season" role="status" aria-live="polite" title={label}>{label}</div>

@@ -230,3 +230,17 @@ protected before final workflow publication. Nine existing modules differing fro
 the live release remain untouched; the chart retains existing precipitation and
 time labels. Exact writable validation copies isolate fixture writes from main.
 Native runtime39 remains separately deployed; it is not ported into main.
+
+
+## Calibrated namespace repair, November14
+
+Keep all existing archive policies unchanged. Add a separately selected8GiB,
+32768-entry aggregate policy with20000 forecast entries and four-slot admission
+reserve. Packages/owners/outcomes retain10000-entry directory ceilings. Existing
+forecast readers gain the same finite20000 scan support, without changing their
+filtering, ordering, selected populations, source clocks or numerical work.
+Current measured namespace is13894 entries/2572761611bytes with about1.288TB
+free disk. This provides bounded operational headroom while the original full
+archive ownership/lifecycle work remains required; it is not collection authority
+or a sustainable-retention completion claim. Qualification must cover publisher,
+confirmation, candidate discovery and the actual installed scorer package together.

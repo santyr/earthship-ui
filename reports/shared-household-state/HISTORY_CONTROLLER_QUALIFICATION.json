@@ -1,0 +1,36 @@
+{
+  "schema": "earthship-history-controller-qualification/v1",
+  "evidence_root": "/home/sat/earthship-ui/artifacts/shared-history-cost-20261103.local",
+  "evidence": {
+    "history.pstats": "e019db212939d1a1773cdba46257987a0db03893b3fba5dcf5f1d82e9563f10f",
+    "NATIVE_HISTORY_DIAGNOSIS_DETAIL.json": "a4d45e89178e94b3d6a42edc40d4d850d385fb6d837c7cdeb6e8fa4c65a1f8ea",
+    "validation-reuse/NATIVE_HISTORY_DIAGNOSIS_DETAIL.json": "006996ed196a0ae697a5dc1714fc6e1e4bafdad5889df8ead0a5cccc0aaa5ae4",
+    "validation-reuse/NATIVE_HISTORY_PROOF_DETAIL.json": "91418c55f87a1eccafc4906965d54fa8ffa4218ce69ef5d0721b83c40eeef953",
+    "cold-controller-tests.log": "07852999317e9f120e6f2c27338dbbad9124c892e1f52dd9481b7ccb9092731f",
+    "cold-controller-tests-corrected.log": "7b66812508d835c5558c3931846f1b7d96800163dbe49adc95627d5ed196cd08",
+    "cold-audit/NATIVE_HISTORY_DIAGNOSIS_DETAIL.json": "41a42060fc1f2c31da69e3e90db34f7bed56d1c72cd44d055dbd133ea2401bcb",
+    "cold-audit/NATIVE_HISTORY_PROOF_DETAIL.json": "710ceb9b7b9e251f9c48805b78859bdb5489d0c2a13aeb880754cd66c313008a",
+    "CONTROLLER_PREFLIGHT.json": "5c13794e1a9b169956d0edf2bbfc372520b84bb9656c393b3919e4d4f91dd8fa",
+    "CONTROLLER_SELECTION.json": "9a600763f145da7e247ff0b3e3bb4583ade0f54e8ed0b63a85c416df0bf39717"
+  },
+  "controller": {
+    "checked_at": "2026-11-03T14:43:20.525677+00:00",
+    "previous_revision": "f1ea6c67968ed2e9bcac585ce4d15eef498fc175",
+    "selected_controller_revision": "f2f619983a4978a3c4327b802ee82a888d905b06",
+    "selected_model_unchanged": true,
+    "production_writer_and_registry_unchanged": true,
+    "main_index_unchanged": true,
+    "source_files_changed": [
+      "openhab/scripts/household_native_history.py",
+      "openhab/scripts/test_native_history_retirement.py"
+    ],
+    "service_state": "failed",
+    "service_pid": "0",
+    "scheduled_timer_unchanged": true,
+    "manual_training_started": false,
+    "activation_attempted": false
+  },
+  "history_deadline_seconds": 30,
+  "normal_retraining_success_proven": false,
+  "full_shared_state_plan_complete": false
+}

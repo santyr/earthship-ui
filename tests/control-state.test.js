@@ -37,7 +37,7 @@ describe('deriveControlState', () => {
     expect(state.valueLabel).not.toBe('OFF');
   });
 
-  it('defaults an otherwise healthy virtual policy to maintenance/read-only', () => {
+  it('inherits the build mode when the context omits it and defaults to read-only in an unconfigured build', () => {
     const state = deriveControlState(CONTROL_CATALOG.circadian, {
       connection: 'live',
       items: {
@@ -46,14 +46,18 @@ describe('deriveControlState', () => {
       },
     });
 
+    // Compare with the requested build, independently of the control's mode resolver.
+    const enabled = ['safe-compat', 'full'].includes(process.env.RELEASE_MODE);
     expect(state).toMatchObject({
-      enabled: false,
+      phase: 'confirmed',
+      enabled,
       value: 'OFF',
-      reason: 'Maintenance release — commands unavailable',
+      valueLabel: 'OFF',
+      reason: enabled ? '' : 'Maintenance release — commands unavailable',
     });
   });
 
-  it.each(['maintenance', 'unknown', 'development'])('fails virtual policy closed in release mode %s', (releaseMode) => {
+  it.each(['maintenance', 'unknown', 'development', null, ''])('fails virtual policy closed in release mode %s', (releaseMode) => {
     const state = deriveControlState(CONTROL_CATALOG.circadian, {
       connection: 'live',
       releaseMode,
@@ -86,12 +90,12 @@ describe('deriveControlState', () => {
   });
 
   it('requires explicit provider health for a physical binary control', () => {
-    const item = CONTROL_CATALOG.living1.stateItem;
-    const unknownHealth = deriveControlState(CONTROL_CATALOG.living1, {
+    const item = CONTROL_CATALOG.skylights.stateItem;
+    const unknownHealth = deriveControlState(CONTROL_CATALOG.skylights, {
       ...live,
       items: { [item]: 'OFF' },
     });
-    const online = deriveControlState(CONTROL_CATALOG.living1, {
+    const online = deriveControlState(CONTROL_CATALOG.skylights, {
       ...live,
       items: { [item]: 'OFF' },
       providerOnline: { [item]: { status: 'ONLINE' } },
@@ -110,15 +114,15 @@ describe('deriveControlState', () => {
   });
 
   it('accepts only a structured ONLINE Thing status for a physical binary', () => {
-    const item = CONTROL_CATALOG.living1.stateItem;
-    const online = deriveControlState(CONTROL_CATALOG.living1, {
+    const item = CONTROL_CATALOG.skylights.stateItem;
+    const online = deriveControlState(CONTROL_CATALOG.skylights, {
       ...live,
       items: { [item]: 'OFF' },
       providerOnline: {
         [item]: { status: 'ONLINE', statusDetail: 'NONE' },
       },
     });
-    const offline = deriveControlState(CONTROL_CATALOG.living1, {
+    const offline = deriveControlState(CONTROL_CATALOG.skylights, {
       ...live,
       items: { [item]: 'OFF' },
       providerOnline: {

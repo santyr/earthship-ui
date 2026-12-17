@@ -127,3 +127,44 @@ def test_actual_composite_publication_near_term_vocabulary_reaches_thermal(servi
  actual={instant(p['at']):p['tempF'] for d in shown['days'] for p in d['hours']}
  assert all(p['temp_f']==actual[instant(p['at'])] for p in value['points'])
  source.verify_bindings(value,guard=lambda:None)
+
+
+def test_compact_selection_binds_every_source_and_never_reuses_a_missing_blob(context_case,tmp_path):
+ from hashlib import sha256
+ from household.weather_blob_storage import encode_production_issue
+ from household_production_point_reuse import job_production_points
+ source,args,state,body,_,_=context_case
+ inline=source.collect_context(**args)
+ shared=tmp_path/'shared'
+ folder=shared/'weather-blobs'
+ folder.mkdir(parents=True,mode=0o700)
+ descriptor,blobs=encode_production_issue(body)
+ path=state.root/'production-issues'/(body['issue_sha256']+'.json')
+ path.write_bytes(descriptor)
+ for pin,raw in blobs.items():
+  p=folder/(pin+'.json');p.write_bytes(raw);p.chmod(0o600)
+ selected=dict(inline['selection'],schema='earthship-thermal-weather-selection/v3',production_issue_blob_store=str(shared))
+ selected.pop('selection_sha256')
+ selected['selection_sha256']=identity(selected)
+ args['selection'].write_bytes(canonical(selected))
+ with job_production_points(lambda:None) as cache:
+  compact=source.collect_context(**args)
+  assert compact['points']==inline['points'] and compact['mode']=='confirmed_production_temperature'
+  refs=compact['originals']
+  assert [(ref['path'],ref['sha256']) for ref in refs[3:]]==[(str(folder/(pin+'.json')),sha256(blobs[pin]).hexdigest()) for pin in sorted(blobs)]
+  source.verify_bindings(compact,guard=lambda:None)
+  assert not cache.entries
+  truncated=deepcopy(compact)
+  truncated['originals'].pop()
+  truncated.pop('context_sha256');truncated['context_sha256']=identity(truncated)
+  with pytest.raises(ValueError,match='blob references differ'):
+   source.verify_bindings(truncated,guard=lambda:None)
+  missing=Path(refs[3]['path'])
+  # Same decompressed input, different bytes at the frozen path.
+  missing.write_bytes(missing.read_bytes()+b'\n')
+  with pytest.raises(ValueError,match='blob references differ'):
+   source.verify_bindings(compact,guard=lambda:None)
+  missing.unlink()
+  with pytest.raises(FileNotFoundError):source.verify_bindings(compact,guard=lambda:None)
+  unavailable=source.collect_context(**args)
+  assert unavailable['mode']=='native_raw_fallback' and unavailable['points']==[]

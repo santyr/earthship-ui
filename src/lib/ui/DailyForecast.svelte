@@ -1,37 +1,7 @@
 <script>
-  import { dailyPvRaw, dailyPvClock } from '../energy/dailyPvState.js';
-  import { parseDailyPvPotential, dailyPvForDate } from '../energy/dailyPvPotential.js';
-  const dailyPv = $derived(parseDailyPvPotential($dailyPvRaw, { nowMs: $dailyPvClock }));
-  import OhIcon from './OhIcon.svelte';
+  import ForecastConditionIcon from './ForecastConditionIcon.svelte';
   import { colors } from './tokens.js';
-  import { rainAmountText } from '../openhab/values.js';
-  import { forecastCondition } from '../weather/presentation.js';
-
   let { days = [], variant = 'home', onselect = () => {} } = $props();
-
-  const value = (raw, suffix = '') => (
-    typeof raw === 'number' && Number.isFinite(raw) ? `${Math.round(raw)}${suffix}` : '—'
-  );
-
-  function pvTitle(pv) {
-    if (dailyPv?.schema === 'earthship-daily-pv-potential/v4') {
-      const adjusted = ['native_components_only', 'mixed_native_and_raw_fallback'].includes(pv.calibrationScope);
-      return 'Experimental native solar components; ' + (adjusted ? 'electrical adjustment on native segments only; raw fallback segments unchanged. ' : 'raw component or total-only fallback. ')
-        + 'Provisional array DC potential before battery acceptance and demand limits; ' + pv.fromAt + ' through ' + pv.throughAt + '.';
-    }
-    return `${pv.calibrationScope && pv.calibrationScope !== 'none' ? dailyPv?.schema === 'earthship-daily-pv-potential/v3' ? 'Provisional, empirically adjusted in supported solar positions; ' : 'Provisional, empirically adjusted over the next 24 hours; ' : 'Provisional ' }array DC potential before battery acceptance and demand limits; ${pv.fromAt} through ${pv.throughAt}.`;
-  }
-
-  const accessibleName = (day) => [
-    day.label,
-    ...(dailyPvForDate(dailyPv, day.date) ? [`PV potential ${dailyPvForDate(dailyPv, day.date).potentialKwh.toFixed(1)} kilowatt hours`] : []),
-    forecastCondition({ ...day.summary, isDay: true, hours: day.hours ?? [] }).label,
-    day.summary.temperatureScope === 'remaining' ? 'remaining hours' : 'full day',
-    `high ${value(day.summary.highF, ' degrees')}`,
-    `low ${value(day.summary.lowF, ' degrees')}`,
-    day.summary.precipPct !== null ? `precipitation ${value(day.summary.precipPct, ' percent')}` : `precipitation ${rainAmountText(day.summary.precipSumIn) ?? (day.summary.precipSumIn === 0 ? '0.00 inches' : 'unavailable')}`,
-    ...(day.summary.precipitationScope === 'remaining' ? ['precipitation covers remaining complete hours'] : []),
-  ].join(', ');
 </script>
 
 <div class="daily-forecast" data-forecast-variant={variant}>
@@ -39,31 +9,32 @@
     <div class="forecast-empty" role="status">Forecast unavailable</div>
   {/if}
   {#each days as day, index (`${day.date ?? 'legacy'}-${day.label}-${index}`)}
-    {@const condition = forecastCondition({ ...day.summary, isDay: true, hours: day.hours ?? [] })}
-    {@const pv = dailyPvForDate(dailyPv, day.date)}
+    {@const condition = day.condition}
+    {@const wind = day.wind}
+    {@const rain = day.rain}
     <button
       type="button"
       class="forecast-day"
       class:emphasized={index < 2}
       data-forecast-day={day.date ?? ''}
-      aria-label={accessibleName(day)}
-      onclick={() => onselect(day)}
+      aria-label={day.ariaLabel}
+      onclick={() => onselect({ date: day.date, label: day.label, detailScope: day.detailScope ?? null })}
     >
       <span class="day-label">{day.label}</span>
-      <span class="day-icon" title={condition.label} data-condition-basis={condition.basis}><OhIcon icon={condition.icon} size="1.2rem" color={condition.color ?? 'currentColor'} /></span>
+      <span class="day-icon" title={condition.label} data-condition-basis={condition.basis}><ForecastConditionIcon {condition} /></span>
       <span class="day-hilo">
-        {value(day.summary.highF, '°')} / {value(day.summary.lowF, '°')}
-        {#if variant !== 'home' && day.summary.temperatureScope === 'remaining'}<small class="range-note">remaining</small>{/if}
+        {day.temperatureLabel}
+        {#if variant !== 'home' && day.temperatureNote}<small class="range-note">{day.temperatureNote}</small>{/if}
       </span>
       <span class="day-meta">
-        {#if day.summary.precipPct !== null}<span>{value(day.summary.precipPct, '%')}</span>{/if}
-        {#if rainAmountText(day.summary.precipSumIn)}
-          <span data-testid="day-rain-amount" style="color: {colors.rain}">{rainAmountText(day.summary.precipSumIn)}</span>
+        {#if wind}<span class="day-wind" title={wind.title}>{wind.text}</span>{/if}
+        {#if rain.probability}<span>{rain.probability}</span>{/if}
+        {#if rain.amount}
+          <span data-testid="day-rain-amount" style="color: {colors.rain}">{rain.amount}</span>
         {/if}
-        {#if day.summary.precipPct === null && !rainAmountText(day.summary.precipSumIn)}<span>{day.summary.precipSumIn === 0 ? '0.00″' : 'Rain unavailable'}</span>{/if}
-        {#if variant !== 'home' && day.summary.precipitationScope === 'remaining'}<small class="range-note" title={`Rain forecast from ${day.summary.precipitationFromAt} through ${day.summary.precipitationThroughAt}`}>remaining</small>{/if}
-        {#if pv}<span aria-hidden="true"> · </span><span data-testid="daily-pv-potential" title={pvTitle(pv)}>PV {pv.potentialKwh.toFixed(1)} kWh</span>
-        {:else if day.summary.pvKwh !== null}<span aria-hidden="true"> · </span><span>PV {value(day.summary.pvKwh, ' kWh')}</span>{/if}
+        {#if rain.unavailable}<span>Rain unavailable</span>{/if}
+        {#if variant !== 'home' && day.precipitationNote}<small class="range-note" title={day.precipitationTitle}>{day.precipitationNote}</small>{/if}
+        {#if day.pvLabel}{#if rain.visible}<span aria-hidden="true"> · </span>{/if}<span data-testid={day.pvTitle ? 'daily-pv-potential' : undefined} title={day.pvTitle ?? undefined}>{day.pvLabel}</span>{/if}
       </span>
     </button>
   {/each}
@@ -166,6 +137,7 @@
   .day-hilo {
     color: #e6edf3;
     font-size: 0.8rem;
+    line-height: 1.05;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     white-space: nowrap;
@@ -180,8 +152,11 @@
   .day-meta {
     color: #94a3b8;
     font-size: 0.58rem;
+    line-height: 1.05;
     white-space: nowrap;
   }
+  .day-wind { display: block; color: #cbd5e1; }
+  .day-meta .range-note { display: inline; margin-left: .2rem; }
 
   .daily-forecast[data-forecast-variant='weather'] .day-meta {
     font-size: 0.66rem;

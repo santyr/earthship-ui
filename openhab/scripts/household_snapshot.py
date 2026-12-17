@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Read local original inputs and replay a snapshot; output JSON only to stdout."""
 import argparse
+import ast
 from datetime import datetime, timezone
+from functools import lru_cache
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -17,6 +19,9 @@ VALIDATORS = ('pv_day_evidence.py','weather_temperature_sources.py','weather_tem
               'weather_temperature_evidence.py','weather_temperature_config.py','weather_temperature_history.py',
               'thermal_model/temperature_history.py',
               'thermal_model/schema.py')
+SOURCE_ROOTS=(*VALIDATORS,'household/__init__.py','household/power_capture.py','household/sensor_observations.py',
+    'household_snapshot.py','household_capture.py','household_plan.py',
+    'household_pipeline.py','household_outcomes.py','hourly_temperature_runtime.py')
 
 
 def _read(path,maximum,*,private=False):
@@ -31,10 +36,63 @@ def _read(path,maximum,*,private=False):
     finally:os.close(fd)
 
 
+@lru_cache(maxsize=64)
+def _literal_imports(raw, filename, package):
+    # Cache the parse of exact bytes only. The caller still reads every source
+    # and resolves every dependency against the current filesystem.
+    imports = []
+    for node in ast.walk(ast.parse(raw, filename=filename)):
+        if isinstance(node, ast.Import):
+            imports.extend((alias.name, True) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            prefix = package[:len(package)-node.level+1] if node.level else ()
+            name = '.'.join(prefix + ((node.module,) if node.module else ()))
+            imports.append((name, True))
+            imports.extend((name+'.'+alias.name, False) for alias in node.names)
+    return tuple(imports)
+
+
+def _household_source_paths(roots,*,scripts,max_sources=128):
+    """Literal package-import closure, without executing any inspected source.
+
+    Entry points and external/native sources retain their explicit validators.
+    Unrelated archive/scenario modules are not dependencies of a base snapshot.
+    """
+    if type(max_sources) is not int or not 1<=max_sources<=176:
+        raise ValueError('bounded household source limit required')
+    scripts=Path(scripts);pending=[scripts/name for name in roots];found=set()
+    def module_path(name):
+        base=scripts.joinpath(*name.split('.'))
+        if (base/'__init__.py').is_file():return base/'__init__.py'
+        if base.with_suffix('.py').is_file():return base.with_suffix('.py')
+        return None
+    def add(name,*,required=False):
+        if name!='household' and not name.startswith('household.'):return
+        path=module_path(name)
+        if path is None:
+            if required:raise ValueError('literal household source dependency missing: '+name)
+            return
+        pending.append(path)
+        # Python executes parent package initializers before a child module.
+        for i in range(1,len(name.split('.'))):
+            parent=module_path('.'.join(name.split('.')[:i]))
+            if parent is not None:pending.append(parent)
+    while pending:
+        path=pending.pop()
+        if path in found:continue
+        if len(found)>=max_sources:raise ValueError('bounded snapshot source closure exhausted')
+        if not path.is_relative_to(scripts):raise ValueError('fixed source namespace required')
+        imports=_literal_imports(_read(path,262144),str(path),path.relative_to(scripts).with_suffix('').parts[:-1])
+        found.add(path)
+        for name,required in imports:
+            add(name,required=required)
+    return sorted(found)
+
+
 def runtime_manifest():
     import earthship_energy.bms_evidence as bms
     paths={('openhab/scripts/'+name):SCRIPTS/name for name in VALIDATORS}
-    paths.update({str(path.relative_to(ROOT)):path for path in (SCRIPTS/'household').glob('*.py')})
+    paths.update({str(path.relative_to(ROOT)):path for path in _household_source_paths(SOURCE_ROOTS,scripts=SCRIPTS)})
     paths['openhab/scripts/household_snapshot.py']=Path(__file__).resolve()
     paths['openhab/scripts/household_capture.py']=SCRIPTS/'household_capture.py'
     paths['openhab/scripts/hourly_temperature_runtime.py']=SCRIPTS/'hourly_temperature_runtime.py'

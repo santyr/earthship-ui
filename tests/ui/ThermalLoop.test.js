@@ -7,12 +7,24 @@ vi.mock('svelte', async () => import(
 ));
 
 import ThermalLoop from '../../src/lib/ui/ThermalLoop.svelte';
+import { prepareEarthshipObservations } from '../../src/server/presentation/earthshipObservations.js';
+
+function renderLoop({ mass, room, wall, outdoor }) {
+  const { loop } = prepareEarthshipObservations({
+    AmbientWeatherWS2902A_WH31E_193_Temperature: mass,
+    AmbientWeatherWS2902A_IndoorSensor_Temperature: room,
+    Shelly_HT1_Indoor_Temperature: wall,
+    AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature: outdoor,
+  });
+  return render(ThermalLoop, { presentation: loop });
+}
+
 
 afterEach(cleanup);
 
 describe('ThermalLoop north-to-outdoor layout', () => {
   it('orders all four live temperatures and points outward loss toward Outdoor', () => {
-    const { container } = render(ThermalLoop, {
+    const { container } = renderLoop({
       mass: 80,
       room: 70,
       wall: 60,
@@ -35,8 +47,15 @@ describe('ThermalLoop north-to-outdoor layout', () => {
     expect(arrows[2].getAttribute('marker-end')).toBe('url(#tl-head-blue)');
   });
 
+  it('leaves the arrowhead absent without paired measurements', () => {
+    const { container } = renderLoop({ room: 70 });
+    const arrows = [...container.querySelectorAll('.loop-svg > line')];
+    expect(arrows).toHaveLength(3);
+    expect(arrows.every(arrow => !arrow.hasAttribute('marker-end'))).toBe(true);
+  });
+
   it('reverses all three arrows when room, wall, and Outdoor are progressively warmer', () => {
-    const { container } = render(ThermalLoop, {
+    const { container } = renderLoop({
       mass: 60,
       room: 70,
       wall: 80,

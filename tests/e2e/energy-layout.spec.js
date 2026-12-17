@@ -1,3 +1,10 @@
+import { prepareEnergyForecast } from '../../src/server/presentation/energyForecast.js';
+import { prepareLegacyPvOutlook } from '../../src/server/presentation/pvOutlook.js';
+import { parseForecast10Day } from '../../src/lib/weather/forecastDetail.js';
+import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { prepareEnergyLive } from '../../src/server/presentation/energyLive.js';
+import { prepareEnergyAnalytics } from '../../src/server/presentation/energyAnalytics.js';
+import { prepareHistoryChart } from '../../src/server/presentation/historyChart.js';
 import { resolve } from 'node:path';
 import { expect, test } from './fixture-test.js';
 import { energyForecastFixture } from '../fixtures/energyForecast.js';
@@ -50,28 +57,12 @@ test.afterAll(async () => {
   await server?.close();
 });
 
-async function openEnergyFixture(page, target, analytics = energyAnalyticsFixture(), states = {}) {
+async function openEnergyFixture(page, target, analytics = energyAnalyticsFixture(), states = {}, energyForecast = null) {
   const historyRequests = [];
-  const socObservedAt = (await page.evaluate(() => Date.now())) - 2_000;
+  const nowMs = await page.evaluate(() => Date.now());
+  const socObservedAt = nowMs - 2_000;
   await page.setViewportSize({ width: target.width, height: target.height });
-  await page.addInitScript(() => {
-    class FixtureEventSource {
-      constructor() {
-        setTimeout(() => this.onopen?.({ type: 'open' }), 0);
-      }
-      close() {}
-    }
-    Object.defineProperty(window, 'EventSource', {
-      configurable: true,
-      writable: true,
-      value: FixtureEventSource,
-    });
-  });
-  await page.route('**/config.json', (route) => route.fulfill({
-    json: { openhabUrl: '/fixture-openhab', apiToken: 'fixture-only', staleBannerSeconds: 90 },
-  }));
-  await page.route('**/fixture-openhab/rest/items?*', (route) => route.fulfill({
-    json: Object.entries({ ...STATES,
+  const sourceItems = { ...STATES,
       BMS_SOC_Evidence_JSON: JSON.stringify({
         version: 1, streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
         recordedAt: socObservedAt + 1_000, status: 'valid', reason: 'ok',
@@ -89,21 +80,33 @@ async function openEnergyFixture(page, target, analytics = energyAnalyticsFixtur
             observedAt: socObservedAt, validUntil: socObservedAt + 120_000, value: 29800 },
         },
       }),
-      ...states, Energy_Analytics_JSON: JSON.stringify(analytics) })
-      .map(([name, state]) => ({ name, state, type: 'String' })),
-  }));
-  await page.route('**/fixture-openhab/rest/things', route => route.fulfill({ json: [] }));
-  await page.route('**/fixture-openhab/rest/persistence/items/**', async (route) => {
+      ...states,
+  };
+  await installPreparedStream(page, {
+    'energy-live': { energy: prepareEnergyLive(sourceItems, nowMs).data },
+    'energy-analytics': prepareEnergyAnalytics({ raw: JSON.stringify(analytics) }, { nowMs }).data,
+    'energy-forecast': energyForecast ? prepareEnergyForecast(JSON.stringify(energyForecast), { sharedStateEnabled: false, nowMs })?.data ?? null : null,
+    'forecast-daily': { energyOutlook: prepareLegacyPvOutlook(parseForecast10Day(sourceItems.Forecast_10Day_JSON, { nowMs }), { nowMs }) },
+  });
+  await page.route('**/api/charts/v1/inline?*', async route => {
     const url = new URL(route.request().url());
     historyRequests.push(url);
+    const chart = url.searchParams.get('chart');
+    const hours = Number(url.searchParams.get('hours'));
+    const width = Number(url.searchParams.get('width'));
     const now = await page.evaluate(() => Date.now());
+    const item = chart === 'energy-battery' ? 'BMS_SOC' : 'MPPT60_Power';
+    const data = prepareHistoryChart({
+      nowMs: now, widthPx: width,
+      series: [{ name: item, label: chart === 'energy-battery' ? 'SoC' : 'PV' }],
+      pointsPerSeries: [Array.from({ length: 48 }, (_, index) => ({
+        time: now - (47 - index) * hours * 3600000 / 47, state: 50 + index / 2,
+      }))],
+    });
     return route.fulfill({
-      json: {
-        data: Array.from({ length: 48 }, (_, index) => ({
-          time: now - (47 - index) * 30 * 60_000,
-          state: String(50 + index / 2),
-        })),
-      },
+      headers: { 'X-Earthship-Chart-Lease-Ms': '30000' },
+      json: { schema: 'earthship-inline-history/v1', chart, hours, width,
+        displayId: 'a'.repeat(64), data: { ...data, state: 'ready' } },
     });
   });
 
@@ -203,18 +206,19 @@ test('Energy does not revive a retired morning PV forecast', async ({ page }) =>
 
 test('Energy uses current curtailment energy without a legacy prediction and expires it', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-09-24T07:00:00-06:00') });
-  await page.route('**/api/household-energy-observation', route => route.fulfill({
-    json: energyForecastFixture('2026-09-24T06:59:00-06:00'),
-  }));
+  const forecast = energyForecastFixture('2026-09-24T06:59:00-06:00');
   await openEnergyFixture(page, TARGETS[0], energyAnalyticsFixture(), {
     Predicted_Curtailment_Hours: '0', Predicted_SoC_Trough_Tomorrow: '52',
     Forecast_Prediction_Receipt_JSON: 'UNDEF',
-  });
+  }, forecast);
   await expect(page.locator('.curtail-value')).toHaveText('3.0 kWh');
   await expect(page.locator('.curtail-cell .tile-label')).toHaveText('Predicted Curtailment · Next 24 Hours');
   await expect(page.locator('.curtail-note')).toHaveText('Current-load estimate · uncalibrated');
   await expect(page.locator('.curtail-bar-fill')).toHaveAttribute('style', /width: 25%/);
-  await page.clock.fastForward('15:00');
+  const expiredAt = Date.parse(forecast.valid_until);
+  const expired = prepareEnergyForecast(JSON.stringify(forecast), { sharedStateEnabled: false, nowMs: expiredAt });
+  expect(expired).toBeNull();
+  await publishPreparedScope(page, 'energy-forecast', null);
   await expect(page.locator('.curtail-value')).toHaveText('Unavailable');
   await expect(page.locator('.curtail-bar-fill')).toHaveAttribute('style', /width: 0%/);
 });
@@ -299,10 +303,8 @@ test('Energy period selection issues a fresh 4-hour history range', async ({ pag
   await expect.poll(() => historyRequests.length).toBeGreaterThan(requestCount);
   await expect(hero.getByRole('button', { name: '4h', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
-  const latest = historyRequests.at(-1);
-  const start = Date.parse(latest.searchParams.get('starttime'));
-  const end = Date.parse(latest.searchParams.get('endtime'));
-  expect(end - start).toBe(4 * 60 * 60 * 1000);
+  await expect.poll(() => historyRequests.some(url =>
+    url.searchParams.get('chart') === 'energy-battery' && url.searchParams.get('hours') === '4')).toBe(true);
 });
 
 test('Lenovo Energy shows dated observed and earlier estimated EFC without horizontal overflow', async ({ page }) => {
@@ -364,6 +366,11 @@ test('Energy renders legacy battery cycle evidence as unavailable', async ({ pag
     .toHaveText('Unavailable');
 });
 
+async function publishAnalyticsAt(page, analytics, nowMs) {
+  const { data } = prepareEnergyAnalytics({ raw: JSON.stringify(analytics) }, { nowMs });
+  await publishPreparedScope(page, 'energy-analytics', data);
+}
+
 test('analytics v5 keeps scoped potentials and expires them without a new Item', async ({ page }, testInfo) => {
   const { analyticsV5Fixture, GENERATED_AT_MS } = await import('../fixtures/analyticsV5.js');
   const analytics = analyticsV5Fixture();
@@ -378,11 +385,11 @@ test('analytics v5 keeps scoped potentials and expires them without a new Item',
   await expect(panel.getByText('Modeled captured PV next 24 hours', { exact: true })).toBeVisible();
   await expect(panel.getByText('Experimental component estimate — physical calibration unqualified')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('analytics-v5-current.png') });
-  await page.clock.fastForward(14 * 60_000);
+  await publishAnalyticsAt(page, analytics, GENERATED_AT_MS + 15 * 60_000);
   await expect(panel.getByText('PV potential next 24 hours', { exact: true })).toHaveCount(0);
   await expect(panel.getByText('Modeled captured PV next 24 hours', { exact: true })).toHaveCount(0);
   await expect(panel.getByText('PV potential remaining today', { exact: true })).toBeVisible();
-  await page.clock.fastForward(90_000);
+  await publishAnalyticsAt(page, analytics, GENERATED_AT_MS + 16.5 * 60_000);
   await expect(panel.getByText('PV potential remaining today', { exact: true })).toHaveCount(0);
   await expect(panel.getByText('12.5 kWh', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -400,7 +407,7 @@ test('analytics retained Item does not relabel prior-day PV after Denver midnigh
   const tomorrow=panel.getByText('PV potential tomorrow (full day)',{exact:true}).locator('..').locator('dd');
   await expect(remaining).toHaveText('4.0 kWh');
   await expect(tomorrow).toHaveText('12.0 kWh');
-  await page.clock.fastForward(6*60000);
+  await publishAnalyticsAt(page, analytics, Date.parse(analytics.generatedAt) + 6 * 60_000);
   await expect(remaining).toHaveText('Unavailable');
   await expect(tomorrow).toHaveText('Unavailable');
   await expect(panel.getByText('PV potential next 24 hours',{exact:true}).locator('..').locator('dd')).toHaveText('15.0 kWh');

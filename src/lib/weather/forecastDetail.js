@@ -77,7 +77,7 @@ function normalizeHour(raw, date, production = false) {
     throw new TypeError('hour timestamp must include an offset');
   }
   const atMs = Date.parse(raw.at);
-  if (!Number.isFinite(atMs) || raw.at.slice(0, 10) !== date) {
+  if (!Number.isFinite(atMs) || localDateAt(atMs, HOUSEHOLD_TIMEZONE) !== date) {
     throw new TypeError('hour timestamp must belong to its day');
   }
   return Object.freeze({
@@ -242,14 +242,7 @@ export function parseLegacyDailyForecast(raw) {
 }
 
 export function localDateAt(nowMs, timezone) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(nowMs);
-  const value = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
-  return `${value.year}-${value.month}-${value.day}`;
+  return localTimestamp(nowMs, timezone).slice(0, 10);
 }
 
 export function todayPvForecastKwh(result, { nowMs = Date.now() } = {}) {
@@ -280,11 +273,18 @@ export function forecastDaysFromToday(result, { nowMs = Date.now() } = {}) {
 
 const HOUR_MS = 3_600_000;
 
-function localTimestamp(atMs, timezone) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+function timestampFormatter(timeZone) {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'longOffset',
-  }).formatToParts(atMs).map(({ type, value }) => [type, value]));
+  });
+}
+
+// A single reusable formatter for the validated household zone. Never cache by input.
+const householdClock = timestampFormatter(HOUSEHOLD_TIMEZONE);
+function localTimestamp(atMs, timezone) {
+  const clock = timezone === HOUSEHOLD_TIMEZONE ? householdClock : timestampFormatter(timezone);
+  const parts = Object.fromEntries(clock.formatToParts(atMs).map(({ type, value }) => [type, value]));
   const offset = parts.timeZoneName.replace('GMT', '') || 'Z';
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}${offset}`;
 }
@@ -314,7 +314,10 @@ function forecastSlots(hours, startMs, count, timezone) {
 
 /** Repeated fall-back hours retain separate positions and distinct offset labels. */
 export function forecastHourLabels(hours, { compact = false } = {}) {
-  const labels = hours.map(({ at }) => {
+  // Native joins retain their source timestamp. Labels use the same household
+  // wall clock for real targets, including UTC inputs, and for missing slots.
+  const local = hours.map(({ at }) => localTimestamp(Date.parse(at), HOUSEHOLD_TIMEZONE));
+  const labels = local.map(at => {
     const hour = Number(at.slice(11, 13));
     return compact ? `${hour % 12 || 12}${hour < 12 ? 'a' : 'p'}`
       : `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
@@ -322,7 +325,7 @@ export function forecastHourLabels(hours, { compact = false } = {}) {
   const counts = new Map();
   for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
   return labels.map((label, index) => counts.get(label) > 1
-    ? `${label} UTC${hours[index].at.endsWith('Z') ? '+00:00' : hours[index].at.slice(-6)}` : label);
+    ? `${label} UTC${local[index].endsWith('Z') ? '+00:00' : local[index].slice(-6)}` : label);
 }
 
 export function hourlyForecastFromDetail(result, { nowMs = Date.now() } = {}) {
@@ -341,6 +344,9 @@ export function hourlyForecastFromDetail(result, { nowMs = Date.now() } = {}) {
     p: hour.precipPct,
     a: hour.precipIn,
     r: hour.radiationWm2,
+    windMph: hour.windMph,
+    windStatistic: hour.windStatistic,
+    nativeWindMph: hour.nativeWindMph,
     w: hour.weatherCode,
     c: hour.cloudPct,
     ...(hour.missing ? { missing: true } : {}),

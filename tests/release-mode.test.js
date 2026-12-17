@@ -63,8 +63,8 @@ describe('release mode safety gate', () => {
 
   it.each([
     ['maintenance', []],
-    ['safe-compat', ['living1', 'living2', 'living3', 'circadian']],
-    ['full', ['living1', 'living2', 'living3', 'circadian']],
+    ['safe-compat', ['skylights', 'circadian', 'feederOverride']],
+    ['full', ['skylights', 'circadian', 'feederOverride']],
   ])('permits only currently implemented direct controls in %s', (mode, allowedIds) => {
     const actual = Object.entries(CONTROL_CATALOG)
       .filter(([, control]) => isDirectControlAllowed(control, mode))

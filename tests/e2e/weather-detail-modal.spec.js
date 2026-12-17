@@ -1,5 +1,9 @@
 import { expect, test } from './fixture-test.js';
 import { createServer } from './fixture-server.js';
+import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { prepareForecastWithDetails } from '../../src/server/presentation/forecastDetails.js';
+import { prepareTerrainDaylight } from '../../src/server/presentation/terrain.js';
+import { prepareAstronomy } from '../../src/server/presentation/astronomy.js';
 
 const TARGETS = [
   { name: 'm9-1340x800', width: 1340, height: 800 },
@@ -39,55 +43,6 @@ function forecastDetail() {
   });
 }
 
-const STATES = {
-  AmbientWeatherWS2902A_ApparentTemperature: '67.1',
-  AmbientWeatherWS2902A_IndoorSensor_RelativeHumidity: '33',
-  AmbientWeatherWS2902A_IndoorSensor_Temperature: '69.1',
-  AmbientWeatherWS2902A_PressureTrend: 'Steady',
-  AmbientWeatherWS2902A_RainFallDay: '0.12',
-  AmbientWeatherWS2902A_RainFallHourlyRate: '0',
-  AmbientWeatherWS2902A_RainFallWeek: '1.72',
-  AmbientWeatherWS2902A_WeatherDataWs2902a_PressureRelative: '30.12',
-  AmbientWeatherWS2902A_WeatherDataWs2902a_RelativeHumidity: '31',
-  AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature: '68.2',
-  AmbientWeatherWS2902A_UVIndex: '2',
-  AmbientWeatherWS2902A_WH31E_193_Temperature: '66.8',
-  AmbientWeatherWS2902A_WindDirection: '180',
-  AmbientWeatherWS2902A_WindGust: '27',
-  AmbientWeatherWS2902A_WindSpeed: '12',
-  BMS_SOC: '62',
-  ConextGateway_ACPowerValue: '576',
-  Current_US_AQI: '42',
-  DCData_Current: '-4.2',
-  DCData_Voltage: '52',
-  Forecast_10Day_JSON: forecastDetail(),
-  Forecast_AQI: 'REFRESH',
-  Forecast_Daily_JSON: JSON.stringify(Array.from({ length: 7 }, (_, index) => ({
-    d: index === 0 ? 'Today' : `Day ${index + 1}`,
-    hi: 72 + index,
-    lo: 42 + index,
-    p: index * 8,
-    pv: 4.5 + index,
-    w: 1,
-  }))),
-  Forecast_Hourly_JSON: JSON.stringify(Array.from({ length: 14 }, (_, index) => ({
-    h: `${index + 8}:00`,
-    t: 62 + index,
-    p: index * 3,
-    r: index * 20,
-    w: 1,
-  }))),
-  MPPT60_EnergyFromPV_Today: '5.2',
-  MPPT60_PV_Power: '410',
-  SkyConditionIcon: 'iconify:bi:sun-fill',
-};
-
-const ITEMS = Object.entries(STATES).map(([name, state]) => ({
-  name,
-  state,
-  type: 'String',
-}));
-
 let server;
 let baseURL;
 
@@ -105,7 +60,7 @@ test.afterAll(async () => {
   await server?.close();
 });
 
-async function openFixture(page, route, target, detail = null) {
+async function openFixture(page, route, target, {detail = forecastDetail(), terrain = null, nowMs = Date.parse('2026-07-18T13:00:00-06:00')} = {}) {
   const consoleErrors = [];
   const pageErrors = [];
   page.on('console', (message) => {
@@ -113,49 +68,19 @@ async function openFixture(page, route, target, detail = null) {
     // The common fixture deliberately returns 503 for these optional reports.
     // Keep unexpected asset failures and JavaScript console errors observable.
     const pathname = new URL(message.location().url || '/', baseURL).pathname;
-    const unavailableReport = ['/api/daily-pv-potential', '/api/household-energy-observation', '/api/terrain-daylight', '/api/weather-capabilities'].includes(pathname);
+    const unavailableReport = ['/api/household-advice-presentation', '/api/charts/v1/inline'].includes(pathname);
     if (unavailableReport && message.text() === 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)') return;
     consoleErrors.push({ message: message.text(), url: message.location().url });
   });
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
   await page.setViewportSize({ width: target.width, height: target.height });
-  await page.addInitScript(() => {
-    class FixtureEventSource {
-      constructor() {
-        setTimeout(() => this.onopen?.({ type: 'open' }), 0);
-      }
-      close() {}
-    }
-    Object.defineProperty(window, 'EventSource', {
-      configurable: true,
-      writable: true,
-      value: FixtureEventSource,
-    });
+  const forecast = prepareForecastWithDetails({core:{detailRaw:detail,acquiredAt:nowMs}}, {sharedStateEnabled:false,nowMs});
+  await installPreparedStream(page,{
+    ...forecast.scopes, 'forecast-daily':forecast.data, 'forecast-hourly':forecast.hourlyData,
+    'terrain-daylight':prepareTerrainDaylight(JSON.stringify(terrain),{nowMs})?.data??null,
+    astronomy:prepareAstronomy({states:{},evidence:{},sunOnline:false,moonOnline:false,connected:false},{nowMs})?.data??null,
   });
-  await page.route('**/config.json', (request) => request.fulfill({
-    json: {
-      openhabUrl: '/fixture-openhab',
-      apiToken: 'fixture-only',
-      staleBannerSeconds: 90,
-    },
-  }));
-  await page.route('**/fixture-openhab/rest/items?*', (request) => request.fulfill({
-    json: detail ? ITEMS.map(item => item.name === 'Forecast_10Day_JSON' ? {...item,state:detail} : item) : ITEMS,
-  }));
-  await page.route('**/fixture-openhab/rest/things', route => route.fulfill({ json: [] }));
-  await page.route('**/fixture-openhab/rest/persistence/items/**', (request) => {
-    const now = Date.now();
-    return request.fulfill({
-      json: {
-        data: Array.from({ length: 24 }, (_, index) => ({
-          time: now - (23 - index) * 15 * 60_000,
-          state: String(50 + index / 2),
-        })),
-      },
-    });
-  });
-
   await page.goto(`${baseURL}#/${route}`, { waitUntil: 'domcontentloaded' });
   await page.locator(`.${route}-grid`).waitFor();
   return { consoleErrors, pageErrors };
@@ -225,7 +150,7 @@ for (const target of TARGETS) {
           if(index===3&&h<14)day.hours[h].precipIn=0.3/25.4;
         }
       }
-      const errors=await openFixture(page,route,target,JSON.stringify(detail));
+      const errors=await openFixture(page,route,target,{detail:JSON.stringify(detail)});
       const days=page.locator('[data-forecast-day]');await expect(days).toHaveCount(10);
       await expect(days.nth(1).locator('.day-icon')).toHaveAttribute('title',/^Mostly sunny/);
       await expect(days.nth(2).locator('.day-icon')).toHaveAttribute('title',/^Partly cloudy/);
@@ -245,13 +170,13 @@ for (const target of TARGETS) {
   test(`Home displays terrain direct sun and expires it at local midnight at ${target.name}`,async({page})=>{
     await page.clock.install({time:new Date('2026-07-18T13:00:00-06:00')});
     const report={schema:'earthship-terrain-daylight/v1',method:'native-five-minute-terrain-endpoint-mask/v1',day:'2026-07-18',timezone:'America/Denver',calculatedAt:'2026-07-18T18:00:00Z',dayStartAt:'2026-07-18T06:00:00Z',validUntil:'2026-07-19T06:00:00Z',geometryAvailableAt:'2026-07-17T18:00:00Z',geometrySha256:'a'.repeat(64),horizonSha256:'b'.repeat(64),sourceRuntimeSha256:'c'.repeat(64),daySeconds:86400,terrainSunlightSeconds:32400,unobstructedSunlightSeconds:39600,firstSunAt:'2026-07-18T14:00:00Z',lastSunAt:'2026-07-18T23:00:00Z',resolutionSeconds:300,confidence:'unvalidated_map_estimate',physical_calibration_qualified:false,automatic_actuation:false};
-    await page.route('**/api/terrain-daylight',route=>route.fulfill({json:report}));
-    const errors=await openFixture(page,'home',target);
+    const errors=await openFixture(page,'home',target,{terrain:report});
     const sunlight=page.getByTestId('terrain-daylight');
     await expect(sunlight).toHaveText('direct sun ~9h 0m');
     await expect(sunlight).toHaveAttribute('title',/local terrain.*five-minute resolution.*Astronomical daylight/);
     await expect(page.locator('.sm-times')).toHaveText('↑8:00a ↓5:00p');
-    await page.clock.fastForward(11*3600000);
+    const midnight = Date.parse(report.validUntil);
+    await publishPreparedScope(page,'terrain-daylight',prepareTerrainDaylight(JSON.stringify(report),{nowMs:midnight})?.data??null);
     await expect(sunlight).toHaveText('direct sun —');
     await expect(page.locator('.sm-times')).toHaveText('↑— ↓—');
     expect(errors.pageErrors).toEqual([]);expect(errors.consoleErrors).toEqual([]);
@@ -267,7 +192,7 @@ for (const target of TARGETS) {
     const day = detail.days[1];
     day.hours.push({ ...day.hours[0], at: '2026-07-19T19:00:00-06:00', tempF: 99 });
     day.hours.splice(3, 1); // Missing 10 AM must not pull 7 PM into the window.
-    const errors = await openFixture(page, 'weather', target, JSON.stringify(detail));
+    const errors = await openFixture(page, 'weather', target, {detail:JSON.stringify(detail),nowMs:Date.parse(detail.generatedAt)});
     await page.locator('[data-forecast-day="2026-07-19"]').click();
     const dialog = page.getByRole('dialog', { name: /Today forecast/i });
     await expect(dialog).toBeVisible();

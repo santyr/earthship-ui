@@ -14,7 +14,7 @@ def test_production_retained_runner_loads_reviewed_sibling_and_closed_reader():
     coordinator=api()
     helper=Path(coordinator.__file__).resolve().with_name('household_retained_native_score.py')
     # Frozen exact source authority for the explicit-reader implementation.
-    assert sha256(helper.read_bytes()).hexdigest()=='8391c0b5159277a087cc68231254a1837b1f5279d9817cdda12eba2f9308458d'
+    assert sha256(helper.read_bytes()).hexdigest()=='76e0d054ef71ef4f8b2a2b0b33a3a7e8d4eed0adc758c72ce768116f21891676'
     module=coordinator.production_retained_runner()
     assert Path(module.__file__).resolve()==helper
     assert Path(module.run.__code__.co_filename).resolve()==helper
