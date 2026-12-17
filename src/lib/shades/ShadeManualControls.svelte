@@ -1,85 +1,36 @@
 <script>
   import { onDestroy } from 'svelte';
-  import { manualResultPresentation, manualShadeRequest, manualShadeTargets } from './installation.js';
-  import { manualOutcomePresentation } from './manualResult.js';
-  import { items } from '../openhab/store.js';
-  let { installation, available = false } = $props();
-  const targets = $derived(available ? manualShadeTargets(installation) : []);
-  const context = $derived(JSON.stringify(installation));
+  import { presentationScope } from '../presentation/state.js';
+  import { createManualShadeTransport } from './manualTransport.js';
+  const screen = presentationScope('shades');
+  const manual = createManualShadeTransport();
+  const targets = $derived($screen.snapshot?.data?.manualTargets ?? []);
+  const context = $derived(JSON.stringify(targets));
   let dialog;
   let targetId = $state('');
   let openPercent = $state();
-  let sending = $state(false);
-  let inFlightCommand = $state(null);
-  let message = $state('');
-  let resultRows = $state([]);
-  let acceptedResult = $state(null);
-  const adapterResult = $derived(acceptedResult ? manualOutcomePresentation(acceptedResult.response,acceptedResult.request,
-    acceptedResult.slots,$items,acceptedResult.contexts) : null);
-  const resultMessage = $derived(adapterResult?.summary ?? message);
-  const displayedRows = $derived(adapterResult?.rows ?? resultRows);
+  let percentInput = $state();
+  let percentValid = $state(false);
   let dialogContext = '';
-  let controller;
-  let timer;
-  let mounted = true;
-  const target = $derived(targets.find(row=>row.id===targetId));
-  const percentValid = $derived(Number.isInteger(openPercent) && openPercent>=0 && openPercent<=100
-    && target?.slots.every(slot=>slot.percentage));
-  const supports = command => Boolean(target?.slots.length && target.slots.every(slot=>slot.operations.includes(command)));
-
-  function cancel() {
-    controller?.abort(); controller=null; clearTimeout(timer); sending=false;acceptedResult=null;
-    dialog?.close();
-  }
-  $effect(()=>{ if (context !== dialogContext || !available) cancel(); });
-  onDestroy(()=>{mounted=false;cancel();});
-
+  const target = $derived(targets.find(row => row.id === targetId));
+  const sending = $derived($manual.busy);
+  const inFlightCommand = $derived($manual.command);
+  const resultMessage = $derived($manual.snapshot?.data?.summary ?? $manual.message);
+  const displayedRows = $derived($manual.snapshot?.data?.rows ?? []);
+  // Native form validity uses server-prepared constraints. The request owner
+  // remains authoritative for submitted values and commissioned capabilities.
+  $effect(() => { openPercent; target?.percentageInput; percentValid = Boolean(target?.percentage && target?.percentageInput && percentInput?.validity.valid); });
+  const supports = command => target?.operations.includes(command) ?? false;
+  function cancel() { manual.reset(); dialog?.close(); }
+  $effect(() => { if (context !== dialogContext) cancel(); });
+  onDestroy(() => { manual.close(); dialog?.close(); });
   function open() {
     if (!targets.length || sending) return;
-    targetId=targets.find(row=>row.individual)?.id ?? targets[0].id;
-    openPercent=undefined;message='';resultRows=[];acceptedResult=null;dialogContext=context;
+    targetId = targets.find(row => row.individual)?.id ?? targets[0].id;
+    openPercent = undefined; manual.reset(); dialogContext = context;
     dialog.showModal();
   }
-
-  async function send(command) {
-    if (!mounted || !available || dialogContext!==context || !target) return;
-    if (sending) {
-      if (command!=='STOP' || inFlightCommand==='STOP') return;
-      controller?.abort(); clearTimeout(timer);
-    }
-    let body;
-    try { body=manualShadeRequest(target,command,{requestId:crypto.randomUUID(),requestedAtMs:Date.now()}); }
-    catch { message='This operation is unavailable for the selected shades.';return; }
-    const selected=target.slots.map(slot=>({number:slot.number,resultItem:slot.resultItem??null,
-      commissionedEpoch:slot.commissionedEpoch,adapterShadeId:slot.adapterShadeId??null}));
-    const contexts=Object.fromEntries(target.slots.map(slot=>{
-      let health;try{health=JSON.parse($items[slot.serviceStateItem]);}catch{/* optional diagnostic context unavailable */}
-      return [slot.number,health?.schema_version===2&&typeof health.adapter_session_id==='string'
-        &&Number.isSafeInteger(health.source_generation)&&health.source_generation>=0
-        ?{adapterSession:health.adapter_session_id,sourceGeneration:health.source_generation}:{}];
-    }));
-    controller=new AbortController();
-    const request=controller; sending=true;inFlightCommand=body.command;message='Sending manual request…';resultRows=[];acceptedResult=null;
-    const deadline=setTimeout(()=>request.abort(),30_000);
-    timer=deadline;
-    try {
-      const response=await fetch('/api/shades/manual',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(body),signal:request.signal,cache:'no-store'});
-      const data=await response.json().catch(()=>null);
-      if (!mounted || request!==controller || request.signal.aborted || dialogContext!==context) return;
-      if (response.status===401) {message='Manual authentication required.';return;}
-      if (!response.ok) {message='Manual request was not accepted. Check current installation and permissions.';return;}
-      const presentation=manualResultPresentation(data,body);
-      message=presentation.summary;resultRows=presentation.rows;
-      acceptedResult={response:data,request:body,slots:selected,contexts};
-    } catch {
-      if (mounted && request===controller && dialogContext===context)
-        message=request.signal.aborted ? 'Request timed out or cancelled · outcome unknown. No retry was sent.' : 'Request failed · outcome unknown. No retry was sent.';
-    } finally {
-      clearTimeout(deadline);
-      if (mounted && request===controller) {sending=false;inFlightCommand=null;}
-    }
-  }
+  function send(command) { if (target && dialogContext === context) void manual.submit(target, command); }
 </script>
 
 {#if targets.length}
@@ -92,14 +43,14 @@
   <select id="shade-manual-target" bind:value={targetId} disabled={sending}>
     {#each targets as choice (choice.id)}<option value={choice.id}>{choice.label}</option>{/each}
   </select>
-  <p class="members">{target?.slots.length ?? 0} eligible · uncommissioned and unreleased slots excluded</p>
+  <p class="members">{target?.countLabel ?? 'Unavailable'}</p>
   <div class="operations">
     <button type="button" disabled={sending || !supports('UP')} onclick={()=>send('UP')}>Open</button>
     <button type="button" disabled={sending || !supports('DOWN')} onclick={()=>send('DOWN')}>Close</button>
     <button type="button" disabled={(sending && inFlightCommand==='STOP') || !supports('STOP')} onclick={()=>send('STOP')}>Stop</button>
   </div>
   <label for="shade-manual-percent">Percent open</label>
-  <input id="shade-manual-percent" type="number" min="0" max="100" step="1" inputmode="numeric" bind:value={openPercent} disabled={sending || !target?.slots.every(slot=>slot.percentage)} />
+  <input id="shade-manual-percent" type="number" min={target?.percentageInput?.min} max={target?.percentageInput?.max} step={target?.percentageInput?.step} required={target?.percentageInput?.required ?? false} inputmode="numeric" bind:value={openPercent} bind:this={percentInput} disabled={sending || !target?.percentage} />
   <button type="button" class="percent-submit" disabled={sending || !percentValid} onclick={()=>send({openPercent})}>Request percentage</button>
   {#if resultMessage}<p role="status" class="result">{resultMessage}</p>{/if}
   {#if displayedRows.length}<ul aria-label="Per-shade request results">{#each displayedRows as row}<li>Shade {row.slot}: {row.label}</li>{/each}</ul>{/if}

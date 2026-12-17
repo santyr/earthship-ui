@@ -9,7 +9,9 @@ export function observeElementSize(element, onSize, {
   let timer;
   let pending;
   let delivered;
+  let active = true;
   const observer = new ResizeObserverImpl((entries) => {
+    if (!active) return;
     const rect = entries[0]?.contentRect;
     if (!rect) return;
     pending = { width: rect.width, height: rect.height };
@@ -27,6 +29,7 @@ export function observeElementSize(element, onSize, {
   });
   observer.observe(element);
   return () => {
+    active = false;
     clearTimeout(timer);
     observer.disconnect();
   };

@@ -27,6 +27,41 @@ def test_stages_all_five_files_without_reloading_or_starting_units(tmp_path,monk
         assert target.stat().st_mode&0o777==0o600
 
 
+def test_shared_predecessor_is_verified_once_at_each_file_boundary(tmp_path, monkeypatch):
+    from collections import Counter
+
+    module, out, _, _, previous = setup(tmp_path, monkeypatch)
+    checks = Counter()
+    replacements = 0
+    verify = module.deploy.verify_handoff_baseline
+    replace = module.deploy._replace_owned
+    create = module._create
+
+    def verify_previous(path, **options):
+        if path == previous and replacements:
+            checks[replacements] += 1
+        return verify(path, **options)
+
+    def replace_file(*args):
+        nonlocal replacements
+        result = replace(*args)
+        replacements += 1
+        return result
+
+    def create_file(*args):
+        nonlocal replacements
+        result = create(*args)
+        replacements += 1
+        return result
+
+    monkeypatch.setattr(module.deploy, 'verify_handoff_baseline', verify_previous)
+    monkeypatch.setattr(module.deploy, '_replace_owned', replace_file)
+    monkeypatch.setattr(module, '_create', create_file)
+    result = module._install_files(out, guard=lambda: None)
+    assert result['status'] == 'native_unit_files_installed'
+    assert checks == {boundary: 1 for boundary in range(1, replacements + 1)}
+
+
 def test_failure_restores_only_our_exact_changes(tmp_path,monkeypatch):
     module,out,base,family,previous=setup(tmp_path,monkeypatch)
     targets=[base/'thermal-provisional-forecast.service.d'/'zzzz-household-cycle.conf',base/'thermal-provisional-score.service.d'/'zzzz-household-score.conf']

@@ -44,7 +44,7 @@ def capture_suffix(value):
 
 
 SEGMENTED_BINDING_SOURCE_SHA256='bedde3bb5dba4587be8759a924aa95b9f096bfb5c012415253835d59c3534dc5'
-SEGMENTED_CODEC_SOURCE_SHA256='86106647f7f826f70a19d5fcb7ff51979f4c8e99b913be61ad7acff821ff9215'
+SEGMENTED_CODEC_SOURCE_SHA256='a077721aff2a299582f760599d46e5445c23a7e477bee62738b31349440573fb'
 
 
 def _segmented_helpers(runtime=None):
@@ -138,7 +138,7 @@ def _numeric(candidate,inputs,geometry,*,issue,available,published,check_budget,
     phases,initial=_temperatures(inputs['origin_temperatures'],inputs['current'],issued_at=issue,published_at=published,version=2)
     if phases!=candidate['fit']['sensor_epochs']:raise ValueError('native provisional sensor phase differs')
     profile=fit_profile(candidate['fit'])
-    actions=_origin_actions(inputs['action_snapshot'],issue,allow_removed=profile['joint'])
+    actions=_origin_actions(inputs['action_snapshot'],issue,allow_removed=profile['joint'], weather_only=profile.get('weather_only',False))
     forcings=_forecast_forcing(inputs['forecast'],issue,available,actions)
     if type(geometry) is not NativeGeometrySeries:
         raise ValueError('original immutable native forecast geometry required')

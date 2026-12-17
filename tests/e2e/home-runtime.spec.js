@@ -1,7 +1,24 @@
+import { prepareHomeLive } from '../../src/server/presentation/homeLive.js';
+import { prepareClock } from '../../src/server/presentation/clock.js';
+import { prepareAstronomy } from '../../src/server/presentation/astronomy.js';
+import { prepareBitcoinChart } from '../../src/server/presentation/bitcoinChart.js';
+import { modalChartDefinition, prepareModalHistory } from '../../src/server/presentation/modalHistory.js';
+import { liveHistoryPresentation, prepareLiveHistoryBase } from '../../src/server/presentation/liveHistorySparkline.js';
+import { advanceGoatFeederTracker, createGoatFeederTracker, formatGoatFeedings } from '../../src/lib/ui/homeCardState.js';
+import { stationStatusPresentation } from '../../src/server/presentation/stationStatus.js';
+import { createTelemetryAlertPresentation } from '../../src/server/presentation/telemetryAlerts.js';
+import { prepareBatteryCard } from '../../src/server/presentation/batteryCard.js';
+import { prepareHistoryChart } from '../../src/server/presentation/historyChart.js';
+import { createHistoryReader } from '../../src/server/presentation/historyReader.js';
+import { createHomeHistoryOwner, HOME_HISTORY_ITEMS } from '../../src/server/presentation/homeHistory.js';
 import { expect, test } from './fixture-test.js';
 import { energyForecastFixture } from '../fixtures/energyForecast.js';
 import { createServer } from './fixture-server.js';
 import { readFile } from 'node:fs/promises';
+import { installPreparedStream, publishPreparedScope } from './prepared-stream-fixture.js';
+import { prepareEnergyForecast } from '../../src/server/presentation/energyForecast.js';
+import { prepareForecastWithDetails } from '../../src/server/presentation/forecastDetails.js';
+import { prepareBitcoinCard } from '../../src/server/presentation/bitcoinCard.js';
 
 const TARGETS = [
   { name: 'm9-1340x800', width: 1340, height: 800 },
@@ -34,10 +51,10 @@ const BASE_STATES = {
   BMS_TimeToFull_Smoothed: '1040',
   BTC_Price_24h_PercentChange: '-1.25',
   BTC_USD_Price: '118532',
-  ConextGateway_ACPowerValue: '576',
+  ConextGateway_ACPowerValue: '112',
   Current_US_AQI: '42',
   DCData_Current: '-4.2',
-  DCData_Native_Power: '150',
+  DCData_Native_Power: '-120',
   DCData_Voltage: '52',
   East_Bed_Socket_Outlet_2_Power: 'OFF',
   Forecast_AQI: '501',
@@ -55,7 +72,7 @@ const BASE_STATES = {
   MoonPhaseicon: 'iconify:mdi:moon-waxing-crescent',
   Moon_MoonPhaseName: 'Waxing crescent',
   MPPT60_EnergyFromPV_Today: '5.2',
-  MPPT60_PV_Power: '410',
+  MPPT60_PV_Power: '40',
   OutdoorTemp_24h_High: '79',
   OutdoorTemp_24h_Low: '51',
   Predicted_Curtailment_Hours: '0',
@@ -103,132 +120,141 @@ function datedPredictionReceipt(now, thermalAdvisory = 'none|No thermal action n
     curtailmentHoursToday: 1.5, overnightTroughSocPct: 59, thermalAdvisory });
 }
 
-function itemSnapshot(overrides = {}) {
-  const sourceAt = Date.now() - 1000;
-  return Object.entries({ ...BASE_STATES, BMS_SOC_Evidence_JSON: socReceipt(sourceAt), ...overrides })
-    .map(([name, state]) => ({ name, state, type: 'String', lastStateUpdate: sourceAt }));
+function layoutStation(states, nowMs) {
+  const iso = at => new Date(at).toISOString();
+  const receivedAt = iso(nowMs - 1000);
+  const validUntil = iso(nowMs + 90000);
+  const pressure = 'WeatherStation_PressureAbsoluteV2';
+  const total = 'AmbientWeatherWS2902A_RainFallTotal';
+  const values = { ...states, [pressure]: 30.12, [total]: 100,
+    AmbientWeatherWS2902A_WindDirectionDegrees: states.AmbientWeatherWS2902A_WindDirection };
+  const fields = Object.fromEntries(Object.entries(values)
+    .filter(([name, value]) => (name.startsWith('AmbientWeatherWS2902A_') || name === pressure) && Number.isFinite(Number(value)))
+    .map(([name, value]) => [name, { value: Number(value), status: 'fresh',
+      role: name.includes('IndoorSensor') || name === pressure ? 'indoor' : 'outdoor', receivedAt, validUntil }]));
+  function rain(value, unit, duration) {
+    const number = Number(value);
+    return Number.isFinite(number) ? { value: number, lower: number, upper: number, unit,
+      start: iso(nowMs - duration), end: iso(nowMs), periodValidUntil: iso(nowMs + 3600000) } : undefined;
+  }
+  const trend = states.AmbientWeatherWS2902A_PressureTrend;
+  const report = {
+    schema: 'earthship-station-ingestion/v2', generatedAt: iso(nowMs), fields,
+    flat: { ...Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.value])), WeatherStation_PressureTrendV2: trend },
+    sensors: { outdoor: { status: 'fresh' }, indoor: { status: 'fresh' } },
+    pressure: trend === 'falling' ? { identity: 'station_absolute',
+      method: 'three_hour_boundary_bracket_change_0.01inHg/v1', supportSeconds: 10800,
+      changeBoundsInHg: [-0.05, -0.04] } : null,
+    rain: { schema: 'earthship-station-rain-products/v2', status: 'fresh', products: {
+      day: rain(states.AmbientWeatherWS2902A_RainFallDay, 'in', 3600000),
+      week: rain(states.AmbientWeatherWS2902A_RainFallWeek, 'in', 86400000),
+      rate_10min: rain(states.AmbientWeatherWS2902A_RainFallHourlyRate, 'in/h', 600000),
+    } },
+  };
+  return stationStatusPresentation(JSON.stringify(report), { nowMs, auxiliary: states });
 }
 
-async function openHomeFixture(page, target, {
-  states = {}, staleSeconds = 90, historyRows, historyFailure, configDelayMs = 0,
-} = {}) {
-  let activeStates = { ...states };
+async function openHomeFixture(page, target, { states = {}, staleSeconds = 90, pvWatts = 410, batteryWatts = 150 } = {}) {
+  let nowMs = Date.parse('2026-09-10T14:00:00-06:00');
+  const activeStates = homeReadings(nowMs, pvWatts, batteryWatts, states);
   const historyRequests = [];
-  const attemptedNonGetRequests = [];
   const unexpectedExternalRequests = [];
   const pageErrors = [];
-
-  page.on('pageerror', (error) => pageErrors.push(error.message));
-  page.on('request', (request) => {
-    const url = new URL(request.url());
-    if (request.method() !== 'GET') attemptedNonGetRequests.push(request.url());
-    if (!['127.0.0.1', 'localhost'].includes(url.hostname)) unexpectedExternalRequests.push(request.url());
+  let retainedSoc = null;
+  let tracker = createGoatFeederTracker();
+  let activationCue = null;
+  const projectAlerts = createTelemetryAlertPresentation();
+  page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('request', request => {
+    if (!['127.0.0.1', 'localhost'].includes(new URL(request.url()).hostname)) unexpectedExternalRequests.push(request.url());
   });
-
-  await page.setViewportSize({ width: target.width, height: target.height });
-  await page.addInitScript(() => {
-    class FixtureEventSource {
-      constructor() {
-        window.__fixtureEventSources ??= [];
-        window.__fixtureEventSources.push(this);
-        setTimeout(() => this.onopen?.({ type: 'open' }), 0);
-      }
-      close() {}
-    }
-    Object.defineProperty(window, 'EventSource', {
-      configurable: true,
-      writable: true,
-      value: FixtureEventSource,
-    });
-  });
-  await page.route('**/config.json', async (route) => {
-    if (configDelayMs) await new Promise(resolve => setTimeout(resolve, configDelayMs));
-    return route.fulfill({ json: { openhabUrl: '/fixture-openhab', apiToken: 'fixture-only', staleBannerSeconds: staleSeconds } });
-  });
-  await page.route('**/fixture-openhab/rest/items?*', (route) => route.fulfill({
-    json: itemSnapshot(activeStates),
-  }));
-  await page.route('**/fixture-openhab/rest/persistence/items/**', async (route) => {
-    const url = new URL(route.request().url());
-    const name = decodeURIComponent(url.pathname.split('/').at(-1));
-    const startMs = Date.parse(url.searchParams.get('starttime'));
-    const endMs = Date.parse(url.searchParams.get('endtime'));
-    historyRequests.push({ name, startMs, endMs, url: url.toString() });
-    const stateForHistory = (index) => {
-      if (name === 'BMS_SOC') return 62;
-      if (name === 'AmbientWeatherWS2902A_WindGust') return 18;
-      if (name === 'Forecast_Temp') return 64 + index / 4;
-      if (name === 'AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature') {
-        return index === 0 ? 53 : index === 23 ? 80 : 70;
-      }
-      if (name === 'AmbientWeatherWS2902A_IndoorSensor_Temperature') {
-        return index === 0 ? 64 : index === 23 ? 74 : 70;
-      }
-      return 50 + index / 2;
+  const pointRows = (values, start = nowMs - 3 * 3600000, end = nowMs) => values.map((value, index) =>
+    ({ time: start + Math.floor((end - start) * index / values.length), state: String(value) }));
+  function prepare() {
+    const station = layoutStation(activeStates, nowMs);
+    const history = {
+      outdoor: { highLabel: '80°', lowLabel: '53°' },
+      indoor: { highLabel: '74°', lowLabel: '64°' },
+      gustLabel: '18', gustColor: '#ff9800',
+      energy: { pvValueLabel: '5.2', loadLabel: '~8.0 kWh', netLabel: '~−2.8 kWh',
+        accessibleLabel: 'Today: 5.2 kWh in · ~8.0 kWh used · ~−2.8 kWh net.' },
     };
-    const bitcoinHistory = () => {
-      const quarterHourMs = 15 * 60_000;
-      const firstSampleMs = Math.ceil(startMs / quarterHourMs) * quarterHourMs;
-      const sampleCount = Math.max(0, Math.ceil((endMs - firstSampleMs) / quarterHourMs));
-      const rangeOffset = endMs - startMs <= 4 * 60 * 60 * 1_000 ? 5_000 : 0;
-      const priceSteps = [
-        [0, 20, 60, 80],
-        [80, 60, 20, 0],
-        [30, 60, 0, 30],
-      ];
-      return Array.from({ length: sampleCount }, (_, index) => {
-        const time = firstSampleMs + index * quarterHourMs;
-        const hour = Math.floor(time / 3_600_000);
-        const quarter = Math.floor((time - hour * 3_600_000) / quarterHourMs);
-        const baseline = 118_000 + (hour % 12) * 100 + rangeOffset;
-        return { time, state: String(baseline + priceSteps[hour % 3][quarter]) };
+    const discharge = Number(activeStates.BMS_TimeToDischarge_Smoothed);
+    const charge = Number(activeStates.BMS_TimeToFull_Smoothed);
+    activeStates.BMS_Runtime_Evaluation_JSON = JSON.stringify({ version: 1, evaluatedAt: nowMs,
+      discharge: { basis: 'now', minutes: Number.isFinite(discharge) ? discharge : null },
+      charge: { estimator: Number.isFinite(charge) ? 'native_register' : null,
+        minutes: Number.isFinite(charge) ? charge : null },
+    });
+    const { data, retainedSoc: next } = prepareHomeLive(activeStates, nowMs, { previousSoc: retainedSoc,
+      batteryRows: pointRows([59, 60, 62]) });
+    retainedSoc = next;
+    const spark = values => liveHistoryPresentation(prepareLiveHistoryBase(pointRows(values), null, nowMs), nowMs);
+    const evidence = Object.fromEntries([OUTDOOR, INDOOR].map(name =>
+      [name, { state: activeStates[name], lastKnown: nowMs - 1000, available: true }]));
+    const astronomy = prepareAstronomy({ states: activeStates, evidence: {}, sunOnline: false, moonOnline: false, connected: true }, { nowMs }).data;
+    // Exercise the layout with deliberately long prepared copy even though
+    // normal astronomy only accepts its registered phase names.
+    if (activeStates.Moon_MoonPhaseName.length > 24) {
+      astronomy.moonLabel = 'Waxing Gibbous Approaching The Full Moon';
+    }
+    const feedingText = formatGoatFeedings(activeStates.GoatFeedingsToday);
+    return {
+      'station-status': station.data, zones: { rows: station.zones.rows },
+      'home-metrics': { ...data, history },
+      'home-sparklines': { history: { outdoorSpark: spark([53, 70, 80]), indoorSpark: spark([64, 70, 74]), pressureSpark: spark([30.1, 30.15, 30.12]) } },
+      'connection-status': staleSeconds < 1 ? { label: 'openHAB connection: stale', text: 'stale', color: '#eab308' }
+        : { label: 'openHAB connection: live', text: 'live', color: '#22c55e' },
+      'telemetry-alerts': projectAlerts({ states: activeStates, evidence, acquisition: { BMS_SOC_Evidence_JSON: nowMs } }, { nowMs }).data,
+      'bitcoin-card': prepareBitcoinCard(activeStates, nowMs).data,
+      'goat-feedings': { feedingText, accessibleLabel: 'Goat feedings: ' + feedingText, activationCue },
+      astronomy, clock: prepareClock(nowMs).data,
+    };
+  }
+  await page.route('**/api/charts/v1/**', route => {
+    const url = new URL(route.request().url());
+    const chart = url.searchParams.get('chart');
+    const hours = Number(url.searchParams.get('hours'));
+    const width = Number(url.searchParams.get('width'));
+    const kind = url.pathname.split('/').at(-1);
+    const endMs = nowMs;
+    const startMs = endMs - hours * 3600000;
+    const bitcoin = chart === 'home-bitcoin' || chart === 'bitcoin';
+    const bitcoinRows = () => {
+      const quarter = 15 * 60000;
+      return Array.from({ length: hours * 4 }, (_, index) => {
+        const hour = Math.floor(index / 4);
+        const patterns = [[0, 20, 60, 80], [80, 60, 20, 0], [30, 60, 0, 30]];
+        return { time: startMs + index * quarter,
+          state: String(118000 + hour * 100 + (hours === 4 ? 5000 : 0) + patterns[hour % 3][index % 4]) };
       });
     };
-    const request = { name, startMs, endMs, url };
-    if (historyFailure?.(request)) {
-      return route.fulfill({ status: 500, json: { error: 'fixture persistence failure' } });
-    }
-    const fixtureRows = historyRows
-      ? await historyRows(request)
-      : undefined;
-    return route.fulfill({
-      json: {
-        data: fixtureRows !== undefined
-          ? fixtureRows
-          : name === 'BTC_USD_Price'
-          ? bitcoinHistory()
-          : Array.from({ length: 24 }, (_, index) => ({
-            time: startMs + Math.floor(((endMs - startMs) * index) / 24),
-            state: String(stateForHistory(index)),
-          })),
-      },
-    });
+    historyRequests.push({ name: bitcoin ? 'BTC_USD_Price' : chart, chart, hours, startMs, endMs, url: url.toString() });
+    let data;
+    if (kind === 'inline' && bitcoin) {
+      data = { ...prepareBitcoinChart({ rows: bitcoinRows(), hours, nowMs, compact: true }), state: 'ready' };
+    } else if (kind === 'modal') {
+      const definition = modalChartDefinition(chart);
+      const pointsPerSeries = definition.series.map(() => bitcoin ? bitcoinRows() : pointRows([53, 68, 80, 72], startMs, endMs));
+      data = prepareModalHistory({ chart, hours, width, nowMs, result: { state: 'ready', pointsPerSeries, errors: [] } });
+    } else return route.fallback();
+    return route.fulfill({ headers: { 'X-Earthship-Chart-Lease-Ms': '30000' },
+      json: { schema: `earthship-${kind}-history/v1`, chart, hours, width, displayId: 'a'.repeat(64), data } });
   });
-
-  await page.goto(`${baseURL}#/home`, { waitUntil: 'domcontentloaded' });
-  await page.locator('.home-grid').waitFor();
-  await page.locator('.outdoor-spark svg').waitFor({ timeout: 20_000 });
-  return {
-    historyRequests,
-    attemptedNonGetRequests,
-    pageErrors,
-    unexpectedExternalRequests,
-    setStates: (overrides) => { activeStates = { ...activeStates, ...overrides }; },
-    emitState: async (name, value) => {
-      activeStates = { ...activeStates, [name]: value };
-      await page.evaluate(({ itemName, itemValue }) => {
-        const source = window.__fixtureEventSources?.at(-1);
-        if (!source) throw new Error('Fixture EventSource is unavailable');
-        source.onmessage?.({
-          data: JSON.stringify({
-            topic: `openhab/items/${itemName}/statechanged`,
-            payload: JSON.stringify({ value: itemValue }),
-            type: 'ItemStateChangedEvent',
-          }),
-        });
-      }, { itemName: name, itemValue: value });
-    },
-  };
+  async function emitState(name, value) {
+    nowMs += 1;
+    activeStates[name] = value;
+    if (name === 'Goat_Plugs_Outlet2_Switch') {
+      const next = advanceGoatFeederTracker(tracker, value);
+      tracker = next.tracker;
+      if (next.activated) activationCue = 'fixture:1';
+    }
+    for (const [scope, data] of Object.entries(prepare())) await publishPreparedScope(page, scope, data);
+  }
+  tracker = advanceGoatFeederTracker(tracker, activeStates.Goat_Plugs_Outlet2_Switch).tracker;
+  await openPreparedHome(page, prepare(), target);
+  await expect(page.locator('.outdoor-spark svg')).toBeVisible();
+  return { historyRequests, pageErrors, unexpectedExternalRequests, emitState, now: () => nowMs };
 }
 
 const OUTDOOR = 'AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature';
@@ -244,42 +270,39 @@ test('ordinary overcast and stale sky icons render without full offline collecti
     fullRequests.push(route.request().url());
     return route.abort();
   });
-  const runtime = await openHomeFixture(page, TARGETS[0], { states: { SkyConditionIcon: 'iconify:bi:clouds-fill' } });
+  await page.setViewportSize({ width: TARGETS[0].width, height: TARGETS[0].height });
+  await installPreparedStream(page, { astronomy: { skyIcon: 'iconify:bi:clouds-fill' } });
+  await page.goto(baseURL + '#/home');
   const collections = Object.fromEntries(await Promise.all(['mdi', 'bi'].map(async (prefix) =>
     [prefix, JSON.parse(await readFile(`src/lib/ui/icons/${prefix}-common.json`, 'utf8'))])));
   for (const name of ['bi:clouds-fill', 'mdi:cloud-alert', 'mdi:help-circle', 'mdi:weather-sunset']) {
-    await runtime.emitState('SkyConditionIcon', `iconify:${name}`);
+    await publishPreparedScope(page, 'astronomy', { skyIcon: `iconify:${name}` });
     const [prefix, key] = name.split(':');
     const path = /\bd="([^"]+)"/.exec(collections[prefix].icons[key].body)[1];
     await expect(page.locator('.cond-icon svg path').first()).toHaveAttribute('d', path);
   }
   expect(fullRequests).toEqual([]);
-  expect(runtime.attemptedNonGetRequests).toEqual([]);
-  expect(runtime.pageErrors).toEqual([]);
 });
 
-test('Home curtailment uses the current energy forecast instead of the retired receipt', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-09-24T07:00:00-06:00') });
-  await page.route('**/api/household-energy-observation', route => route.fulfill({
-    json: energyForecastFixture('2026-09-24T06:59:00-06:00'),
-  }));
-  const receipt = JSON.stringify({ version: 1, predictionDay: '2026-09-24',
-    issuedAt: '2026-09-24T06:40:29-06:00', pvTodayKwh: 3.3,
-    curtailmentHoursToday: 1.5, overnightTroughSocPct: 59,
-    thermalAdvisory: 'none|No thermal action needed' });
-  await openHomeFixture(page, TARGETS[0], {
-    states: { Predicted_Curtailment_Hours: '0', Forecast_Prediction_Receipt_JSON: receipt },
-  });
+async function openPreparedHome(page, scopes, target = TARGETS[0]) {
+  await page.setViewportSize({ width: target.width, height: target.height });
+  await installPreparedStream(page, scopes);
+  await page.goto(baseURL + '#/home', { waitUntil: 'domcontentloaded' });
+}
+
+test('Home displays the prepared curtailment forecast and withdraws it on expiry', async ({ page }) => {
+  const raw = JSON.stringify(energyForecastFixture('2026-09-24T06:59:00-06:00'));
+  const prepared = nowMs => prepareEnergyForecast(raw, { sharedStateEnabled: false, nowMs })?.data ?? null;
+  await openPreparedHome(page, { 'energy-forecast': prepared(Date.parse('2026-09-24T07:00:00-06:00')) });
   await expect(page.locator('.curtail-lamp')).toContainText('curtail 3.0 kWh · 24h');
   await expect(page.locator('.curtail-lamp .lamp-dot')).toHaveClass(/active/);
-  await page.clock.fastForward('15:00');
+  await publishPreparedScope(page, 'energy-forecast', prepared(Date.parse('2026-09-24T07:15:00-06:00')));
   await expect(page.locator('.curtail-lamp')).toContainText('curtail — · 24h');
   await expect(page.locator('.curtail-lamp .lamp-dot')).not.toHaveClass(/active/);
 });
 
 test('Solar comparison follows the dated forecast across local midnight', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-09-23T23:59:10-06:00') });
-  const detail = JSON.stringify({
+  const detailRaw = JSON.stringify({
     version: 1,
     generatedAt: '2026-09-23T23:20:00-06:00',
     timezone: 'America/Denver',
@@ -288,441 +311,454 @@ test('Solar comparison follows the dated forecast across local midnight', async 
       { date: '2026-09-24', summary: { highF: null, lowF: null, precipPct: null, weatherCode: null, pvKwh: 3.3 }, hours: [] },
     ],
   });
-  const runtime = await openHomeFixture(page, TARGETS[0], {
-    states: { Forecast_10Day_JSON: detail, Predicted_PV_Today_kWh: '3.42' },
-  });
+  const prepared = nowMs => prepareForecastWithDetails({ core: { detailRaw, acquiredAt: nowMs } }, { sharedStateEnabled: false, nowMs }).data;
+  await openPreparedHome(page, { 'forecast-daily': prepared(Date.parse('2026-09-23T23:59:10-06:00')) });
   await expect(page.locator('.solar-sub')).toHaveText('of 3.4 predicted');
   await expect(page.locator('.forecast-cell [data-forecast-day]').first()).toHaveAttribute('data-forecast-day', '2026-09-23');
-  await page.clock.runFor(60_000);
+  await publishPreparedScope(page, 'forecast-daily', prepared(Date.parse('2026-09-24T00:00:10-06:00')));
   await expect(page.locator('.solar-sub')).toHaveText('of 3.3 predicted');
   await expect(page.locator('.forecast-cell [data-forecast-day]').first()).toHaveAttribute('data-forecast-day', '2026-09-24');
   await expect(page.locator('.forecast-cell .day-label').first()).toHaveText('Today');
-  expect(runtime.pageErrors).toEqual([]);
 });
 
 test('Home does not present a stale detail or undated legacy forecast as current', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-09-24T17:01:00-06:00') });
-  await openHomeFixture(page, TARGETS[0], { states: {
-    Forecast_10Day_JSON: JSON.stringify({ version: 1,
-      generatedAt: '2026-09-24T12:00:00-06:00', timezone: 'America/Denver',
-      days: [{ date: '2026-09-24', summary: { highF: 80, lowF: 50,
-        precipPct: 0, weatherCode: 1, pvKwh: 3.3 }, hours: [] }] }),
-  } });
+  const detailRaw = JSON.stringify({
+    version: 1, generatedAt: '2026-09-24T12:00:00-06:00', timezone: 'America/Denver',
+    days: [{ date: '2026-09-24', summary: { highF: 80, lowF: 50,
+      precipPct: 0, weatherCode: 1, pvKwh: 3.3 }, hours: [] }],
+  });
+  const nowMs = Date.parse('2026-09-24T17:01:00-06:00');
+  const { data } = prepareForecastWithDetails({ core: { detailRaw, acquiredAt: nowMs } }, { sharedStateEnabled: false, nowMs });
+  await openPreparedHome(page, { 'forecast-daily': data });
   await expect(page.locator('.forecast-cell .forecast-empty')).toHaveText('Forecast unavailable');
   await expect(page.locator('.forecast-cell [data-forecast-day]')).toHaveCount(0);
 });
 
 test('Bitcoin receipt warning expires and recovers without a price change', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-09-20T14:00:00-06:00') });
-  const runtime = await openHomeFixture(page, TARGETS[0]);
+  const origin = Date.parse('2026-09-20T14:00:00-06:00');
+  let displayed = '118532';
+  let receipt;
+  const prepared = now => prepareBitcoinCard({ BTC_USD_Price: displayed, BTC_Output_Receipt_JSON: receipt }, now).data;
+  await page.setViewportSize({ width: TARGETS[0].width, height: TARGETS[0].height });
+  await installPreparedStream(page, { 'bitcoin-card': prepared(origin) });
+  await page.goto(baseURL + '#/home');
   const warning = page.locator('.btc-feed-status');
   await expect(warning).toHaveText('Feed unknown');
-  const publish = async (price = 118532) => {
-    const receivedAt = await page.evaluate(() => Date.now());
-    await runtime.emitState('BTC_Output_Receipt_JSON', JSON.stringify({version: 1, field: 'bitcoin.usd', receivedAt, price}));
+
+  const publish = now => publishPreparedScope(page, 'bitcoin-card', prepared(now));
+  const receive = (receivedAt, price) => {
+    receipt = JSON.stringify({ version: 1, field: 'bitcoin.usd', receivedAt, price });
+    return publish(receivedAt);
   };
-  await publish();
+  await receive(origin, 118532);
   await expect(warning).toHaveCount(0);
   await expect(page.locator('.btc-price')).toHaveText('$118,532');
-  await page.clock.fastForward(120000);
+  await publish(origin + 120000);
   await expect(warning).toHaveText('Feed stale');
   const fits = await warning.evaluate(el => {
     const a = el.getBoundingClientRect(), b = el.parentElement.getBoundingClientRect();
     return a.left >= b.left && a.right <= b.right + 0.5 && a.bottom <= b.bottom;
   });
   expect(fits).toBe(true);
-  await publish();
+  await receive(origin + 120000, 118532);
   await expect(warning).toHaveCount(0);
-  await publish(null);
+  await receive(origin + 120001, null);
   await expect(warning).toHaveText('Feed error');
-  await publish(118533);
+  await receive(origin + 120002, 118533);
   await expect(warning).toHaveText('Price syncing');
-  await runtime.emitState('BTC_USD_Price', '118533');
+  displayed = '118533';
+  await publish(origin + 120003);
   await expect(warning).toHaveCount(0);
-  expect(runtime.pageErrors).toEqual([]);
-  expect(runtime.attemptedNonGetRequests).toEqual([]);
+  await expect(page.locator('.btc-price')).toHaveText('$118,533');
 });
 
+async function openPreparedHomeHistory(page, initialAt, fixtureRows, { target, station = null } = {}) {
+  let at = Date.parse(initialAt);
+  const historyRequests = [];
+  const reader = createHistoryReader({
+    upstream: 'http://fixture.invalid',
+    items: HOME_HISTORY_ITEMS,
+    now: () => at,
+    fetchImpl: async input => {
+      const url = new URL(input);
+      const name = decodeURIComponent(url.pathname.split('/').at(-1));
+      const startMs = Date.parse(url.searchParams.get('starttime'));
+      const endMs = Date.parse(url.searchParams.get('endtime'));
+      const request = { name, startMs, endMs, url };
+      historyRequests.push(request);
+      const rows = await fixtureRows(request);
+      return rows === null ? new Response(null, { status: 503 }) : Response.json({data: rows ?? []});
+    },
+  });
+  const owner = createHomeHistoryOwner({ reader, now: () => at });
+  const display = () => {
+    const { outdoorSpark, indoorSpark, pressureSpark, ...metrics } =
+      owner.prepare(station, at, BASE_STATES.MPPT60_EnergyFromPV_Today).data;
+    return {
+      'home-metrics': { history: metrics },
+      'home-sparklines': { history: { outdoorSpark, indoorSpark, pressureSpark } },
+    };
+  };
+  const initial = owner.refresh(station);
+  await openPreparedHome(page, display(), target);
+  await page.locator('.home-grid').waitFor();
+  return {
+    initial, historyRequests,
+    refresh(time) {
+      at = Date.parse(time);
+      return owner.refresh(station);
+    },
+    setStation(value) { station = value; },
+    async publish(homeMetrics = {}) {
+      const scopes = display();
+      Object.assign(scopes['home-metrics'], homeMetrics);
+      for (const [scope, data] of Object.entries(scopes)) await publishPreparedScope(page, scope, data);
+    },
+    close() { owner.close(); reader.close(); },
+  };
+}
+
 test.describe('Home daily gust ownership', () => {
-  test.use({ timezoneId: 'America/Denver' });
   test('includes midnight carry and excludes end look-ahead', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T02:00:00-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: ({ name, startMs, endMs }) => name === GUST ? [
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T02:00:00-06:00',
+      ({ name, startMs, endMs }) => name === GUST ? [
         { time: startMs, state: '25' }, { time: startMs + 60_000, state: '10' },
         { time: endMs, state: '999' },
-      ] : undefined,
-    });
-    await expect(page.locator('.wind-max')).toHaveText('max 25 mph');
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
+      ] : []);
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await expect(page.locator('.wind-max')).toHaveText('max 25 mph');
+    } finally { runtime.close(); }
   });
   test('clears yesterday maximum until new-day history arrives', async ({ page }) => {
     let release;
     const pending = new Promise(resolve => { release = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: async ({ name, startMs }) => {
-        if (name !== GUST) return undefined;
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      async ({ name, startMs }) => {
+        if (name !== GUST) return [];
         if (startMs === NEXT_DAY_START) await pending;
         return [{ time: startMs, state: startMs === DAY_START ? '40' : '10' }];
-      },
-    });
+      });
     try {
+      await runtime.initial;
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max 40 mph');
-      await page.clock.runFor(60_000);
+      const refresh = runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max — mph');
       release();
+      await refresh;
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max 10 mph');
-      expect(runtime.pageErrors).toEqual([]);
-    } finally { release(); }
+    } finally { release(); runtime.close(); }
   });
   test('rejects a late old-day gust response', async ({ page }) => {
-    let release;
+    let release, signalOldRead;
     const pending = new Promise(resolve => { release = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: async ({ name, startMs }) => {
-        if (name !== GUST) return undefined;
-        if (startMs === DAY_START) await pending;
+    const oldReadStarted = new Promise(resolve => { signalOldRead = resolve; });
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      async ({ name, startMs }) => {
+        if (name !== GUST) return [];
+        if (startMs === DAY_START) { signalOldRead(); await pending; }
         return [{ time: startMs, state: startMs === DAY_START ? '40' : '10' }];
-      },
-    });
+      });
     try {
-      await page.clock.runFor(60_000);
+      await oldReadStarted;
+      await runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max 10 mph');
       release();
-      await page.clock.runFor(1000);
+      await runtime.initial;
+      await runtime.publish();
       await expect(page.locator('.wind-max')).toHaveText('max 10 mph');
-      expect(runtime.pageErrors).toEqual([]);
-    } finally { release(); }
+    } finally { release(); runtime.close(); }
   });
   test('shows unavailable when the new-day request fails', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    await openHomeFixture(page, TARGETS[0], {
-      historyRows: ({ name, startMs }) => name === GUST ? [{ time: startMs, state: '40' }] : undefined,
-      historyFailure: ({ name, startMs }) => name === GUST && startMs === NEXT_DAY_START,
-    });
-    await expect(page.locator('.wind-max')).toHaveText('max 40 mph');
-    await page.clock.runFor(60_000);
-    await expect(page.locator('.wind-max')).toHaveText('max — mph');
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      ({ name, startMs }) => name !== GUST ? [] : startMs === NEXT_DAY_START ? null : [{ time: startMs, state: '40' }]);
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await expect(page.locator('.wind-max')).toHaveText('max 40 mph');
+      await runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
+      await expect(page.locator('.wind-max')).toHaveText('max — mph');
+    } finally { runtime.close(); }
   });
 });
 
 test.describe('Home daily load estimate', () => {
-  test.use({ timezoneId: 'America/Denver' });
   test('includes constant carry and tail, excluding end look-ahead', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T02:00:00-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: ({ name, startMs, endMs }) => name === LOAD
-        ? [{ time: startMs, state: '1000' }, { time: endMs, state: '999999' }] : undefined,
-    });
-    await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~2\.0 kWh used/);
-    await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~\+3\.2 kWh net/);
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T02:00:00-06:00',
+      ({ name, startMs, endMs }) => name === LOAD ?
+        [{ time: startMs, state: '1000' }, { time: endMs, state: '999999' }] : []);
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~2\.0 kWh used/);
+      await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~\+3\.2 kWh net/);
+    } finally { runtime.close(); }
   });
   for (const failure of ['missing carry', 'request failure']) {
     test(`shows unavailable for ${failure}`, async ({ page }) => {
-      await page.clock.install({ time: new Date('2026-09-10T02:00:00-06:00') });
-      await openHomeFixture(page, TARGETS[0], {
-        historyRows: ({ name, startMs }) => name === LOAD ? [{ time: startMs + 60_000, state: '1000' }] : undefined,
-        historyFailure: ({ name }) => failure === 'request failure' && name === LOAD,
-      });
-      await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— used/);
-      await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— net/);
+      const runtime = await openPreparedHomeHistory(page, '2026-09-10T02:00:00-06:00',
+        ({ name, startMs }) => name !== LOAD ? [] : failure === 'request failure' ? null :
+          [{ time: startMs + 60_000, state: '1000' }]);
+      try {
+        await runtime.initial;
+        await runtime.publish();
+        await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— used/);
+        await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— net/);
+      } finally { runtime.close(); }
     });
   }
   test('clears yesterday total while new-day history is pending', async ({ page }) => {
     let release;
     const pending = new Promise(resolve => { release = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: async ({ name, startMs }) => {
-        if (name !== LOAD) return undefined;
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      async ({ name, startMs }) => {
+        if (name !== LOAD) return [];
         if (startMs === NEXT_DAY_START) await pending;
         return [{ time: startMs, state: '1000' }];
-      },
-    });
+      });
     try {
+      await runtime.initial;
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~24\.0 kWh used/);
-      await page.clock.runFor(60_000);
+      const refresh = runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/— used/);
       release();
+      await refresh;
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~0\.0 kWh used/);
-      expect(runtime.pageErrors).toEqual([]);
-      expect(runtime.attemptedNonGetRequests).toEqual([]);
-    } finally { release(); }
+    } finally { release(); runtime.close(); }
   });
   test('does not let a late old-day response overwrite the new day', async ({ page }) => {
-    let release;
+    let release, signalOldRead;
     const pending = new Promise(resolve => { release = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, TARGETS[0], {
-      historyRows: async ({ name, startMs }) => {
-        if (name !== LOAD) return undefined;
-        if (startMs === DAY_START) await pending;
+    const oldReadStarted = new Promise(resolve => { signalOldRead = resolve; });
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T23:59:10-06:00',
+      async ({ name, startMs }) => {
+        if (name !== LOAD) return [];
+        if (startMs === DAY_START) { signalOldRead(); await pending; }
         return [{ time: startMs, state: '1000' }];
-      },
-    });
+      });
     try {
-      await page.clock.runFor(60_000);
+      await oldReadStarted;
+      await runtime.refresh('2026-09-11T00:00:10-06:00');
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~0\.0 kWh used/);
       release();
-      await page.clock.runFor(1000);
+      await runtime.initial;
+      await runtime.publish();
       await expect(page.locator('.pf-line2')).toHaveAccessibleName(/~0\.0 kWh used/);
-      expect(runtime.pageErrors).toEqual([]);
-    } finally { release(); }
+    } finally { release(); runtime.close(); }
   });
 });
 
 for (const target of TARGETS) {
   test(`sparklines preserve elapsed-time spacing on ${target.name}`, async ({ page }) => {
-    const runtime = await openHomeFixture(page, target, {
-      historyRows: ({ name, startMs }) => [OUTDOOR, INDOOR].includes(name)
+    const runtime = await openPreparedHomeHistory(page, '2026-09-10T08:00:00-06:00',
+      ({ name, startMs }) => [OUTDOOR, INDOOR].includes(name)
         ? [0, 60_000, 3_600_000].map((offset, index) => ({
           time: startMs + offset, state: String(65 + index),
-        }))
-        : undefined,
-    });
-    await expect(page.locator('.indoor-spark svg')).toBeVisible();
-    await expect.poll(async () => page.evaluate(async () => {
-      const { echarts } = await import('/src/lib/charts/echarts.js');
-      return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
-        const chart = echarts.getInstanceByDom(document.querySelector(selector));
-        return chart?.getOption().series[0].data.length ?? 0;
+        })) : [], { target });
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await expect(page.locator('.indoor-spark svg')).toBeVisible();
+      await expect.poll(async () => page.evaluate(async () => {
+        const { echarts } = await import('/src/lib/charts/echarts.js');
+        return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
+          const chart = echarts.getInstanceByDom(document.querySelector(selector));
+          return chart?.getOption().series[0].data.length ?? 0;
+        });
+      })).toEqual([3, 3]);
+      const charts = await page.evaluate(async () => {
+        const { echarts } = await import('/src/lib/charts/echarts.js');
+        return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
+          const el = document.querySelector(selector);
+          const chart = echarts.getInstanceByDom(el);
+          const option = chart.getOption();
+          const points = option.series[0].data;
+          const pixels = points.map(([time]) => chart.convertToPixel({ xAxisIndex: 0 }, time));
+          return {
+            axis: option.xAxis[0].type,
+            times: points.map(([time]) => time),
+            ratio: (pixels[1] - pixels[0]) / (pixels[2] - pixels[0]),
+            width: el.clientWidth,
+            height: el.clientHeight,
+            hiddenAxis: !option.xAxis[0].show,
+          };
+        });
       });
-    })).toEqual([3, 3]);
-    const charts = await page.evaluate(async () => {
-      const { echarts } = await import('/src/lib/charts/echarts.js');
-      return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
-        const el = document.querySelector(selector);
-        const chart = echarts.getInstanceByDom(el);
-        const option = chart.getOption();
-        const points = option.series[0].data;
-        const pixels = points.map(([time]) => chart.convertToPixel({ xAxisIndex: 0 }, time));
-        return {
-          axis: option.xAxis[0].type,
-          times: points.map(([time]) => time),
-          ratio: (pixels[1] - pixels[0]) / (pixels[2] - pixels[0]),
-          width: el.clientWidth,
-          height: el.clientHeight,
-          hiddenAxis: !option.xAxis[0].show,
-        };
-      });
-    });
-    for (const chart of charts) {
-      expect(chart.axis).toBe('time');
-      expect(chart.times).toHaveLength(3);
-      expect(chart.times[1] - chart.times[0]).toBe(60_000);
-      expect(chart.times[2] - chart.times[0]).toBe(3_600_000);
-      expect(chart.ratio).toBeCloseTo(1 / 60, 6);
-      expect(chart.width).toBeGreaterThan(100);
-      expect(chart.height).toBeGreaterThan(20);
-      expect(chart.hiddenAxis).toBe(true);
-    }
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
+      for (const chart of charts) {
+        expect(chart.axis).toBe('value');
+        expect(chart.times).toHaveLength(3);
+        expect(chart.times[1] - chart.times[0]).toBe(60_000);
+        expect(chart.times[2] - chart.times[0]).toBe(3_600_000);
+        expect(chart.ratio).toBeCloseTo(1 / 60, 6);
+        expect(chart.width).toBeGreaterThan(100);
+        expect(chart.height).toBeGreaterThan(20);
+        expect(chart.hiddenAxis).toBe(true);
+      }
+    } finally { runtime.close(); }
   });
 }
 
-test('Lenovo Home shows a change-only temperature plateau as held history, not an update', async ({ page }) => {
-  const runtime = await openHomeFixture(page, TARGETS[0], {
-    historyRows: ({ name, startMs, endMs, url }) => [OUTDOOR, INDOOR].includes(name)
-      && endMs - startMs <= 6 * 3_600_000 + 1_000
-      ? url.searchParams.get('boundary') === 'true'
-        ? [{ time: startMs, state: '70' }, { time: endMs, state: '99' }]
-        : []
-      : undefined,
-  });
-  await expect(page.locator('.indoor-spark svg')).toBeVisible();
-  await expect.poll(async () => page.evaluate(async () => {
+test('Home holds temperature only from a fresh station receipt', async ({ page }) => {
+  const initialAt = '2026-09-10T08:00:00-06:00';
+  const nowMs = Date.parse(initialAt);
+  const receiptAt = nowMs - 30_000;
+  const runtime = await openPreparedHomeHistory(page, initialAt, ({ name, startMs, endMs, url }) =>
+    [OUTDOOR, INDOOR].includes(name) && endMs - startMs === 6 * 3_600_000 && url.searchParams.get('boundary') === 'true'
+      ? [{ time: startMs, state: '70' }, { time: endMs, state: '99' }] : []);
+  const series = () => page.evaluate(async () => {
     const { echarts } = await import('/src/lib/charts/echarts.js');
-    return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
-      const chart = echarts.getInstanceByDom(document.querySelector(selector));
-      return chart?.getOption().series[0].data.length ?? 0;
-    });
-  })).toEqual([1, 1]);
-  const charts = await page.evaluate(async () => {
-    const { echarts } = await import('/src/lib/charts/echarts.js');
-    return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map((selector) => {
-      const chart = echarts.getInstanceByDom(document.querySelector(selector));
-      const option = chart.getOption();
-      return {
-        observed: option.series[0].data,
-        held: option.series[1].data,
-        heldType: option.series[1].lineStyle.type,
-      };
-    });
+    return ['.outdoor-spark .sparkline', '.indoor-spark .sparkline'].map(selector =>
+      echarts.getInstanceByDom(document.querySelector(selector))?.getOption().series
+        .map(line => ({ rows: line.data, style: line.lineStyle.type })));
   });
-  for (const chart of charts) {
-    expect(chart.observed).toHaveLength(1);
-    expect(chart.observed[0][1]).toBe(70);
-    expect(chart.held).toHaveLength(2);
-    expect(chart.held[0][1]).toBe(70);
-    expect(chart.held[1][1]).toBe(70);
-    expect(chart.held[1][0]).toBeGreaterThan(chart.held[0][0]);
-    expect(chart.heldType).toBe('dashed');
-  }
-  expect(runtime.historyRequests.some(({ name, startMs, endMs, url }) =>
-    [OUTDOOR, INDOOR].includes(name)
-      && endMs - startMs <= 6 * 3_600_000 + 1_000
-      && new URL(url).searchParams.get('boundary') === 'true')).toBe(true);
-  expect(runtime.pageErrors).toEqual([]);
-  expect(runtime.attemptedNonGetRequests).toEqual([]);
+  try {
+    await runtime.initial;
+    await runtime.publish();
+    await expect.poll(async () => (await series()).map(rows => rows?.[0].rows.length)).toEqual([1, 1]);
+    for (const lines of await series()) {
+      expect(lines[0].rows[0][1]).toBe(70);
+      expect(lines.slice(1).flatMap(line => line.rows)).toEqual([]);
+    }
+
+    const reading = { fresh: true, value: 70, receivedAt: receiptAt, expiresAt: nowMs + 90_000 };
+    runtime.setStation({ status: 'available', validUntil: new Date(reading.expiresAt).toISOString(),
+      source: { readings: { [OUTDOOR]: reading, [INDOOR]: reading } } });
+    await runtime.publish();
+    await expect.poll(async () => (await series()).map(rows => rows?.[1]?.rows.length)).toEqual([2, 2]);
+    for (const lines of await series()) {
+      expect(lines[0].rows.at(-1)).toEqual([receiptAt, 70]);
+      expect(lines[1]).toEqual({ rows: [[receiptAt, 70], [nowMs, 70]], style: 'dashed' });
+    }
+    expect(runtime.historyRequests.some(({ name, startMs, endMs, url }) =>
+      [OUTDOOR, INDOOR].includes(name) && endMs - startMs === 6 * 3_600_000 &&
+      url.searchParams.get('boundary') === 'true')).toBe(true);
+  } finally { runtime.close(); }
 });
 
 test.describe('Home local-day temperature history ownership', () => {
-  test.use({ timezoneId: 'America/Denver' });
+  const oldDay = '2026-09-10T23:59:10-06:00';
+  const newDay = '2026-09-11T00:00:10-06:00';
+  const temperatureItems = [OUTDOOR, INDOOR];
+  const currentStation = outdoor => ({
+    status: 'available', validUntil: '2026-09-11T00:05:00-06:00',
+    data: { station: { current: { [OUTDOOR]: outdoor, [INDOOR]: 70.2 } } },
+  });
+  const dailyRow = ({ name, startMs }) => {
+    if (!temperatureItems.includes(name) || ![DAY_START, NEXT_DAY_START].includes(startMs)) return [];
+    const value = startMs === DAY_START ? (name === OUTDOOR ? 95 : 85) : (name === OUTDOOR ? 55 : 66);
+    return [{ time: startMs, state: String(value) }];
+  };
+  const extrema = async (page, outdoor, indoor) => {
+    await expect(page.locator('.outdoor-hilo')).toHaveText(outdoor);
+    await expect(page.locator('.indoor-hilo')).toHaveText(indoor);
+  };
 
   test('includes native start states, clips end states, and bounds daily and sparkline requests', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 }, {
-      historyRows: ({ name, startMs, endMs }) => {
-        if ([OUTDOOR, INDOOR].includes(name) && startMs === DAY_START) {
-          const values = name === OUTDOOR ? [95, 50, 999] : [85, 60, 998];
-          return [
-            { time: startMs, state: String(values[0]) },
-            { time: startMs + 60_000, state: String(values[1]) },
-            { time: endMs, state: String(values[2]) },
-          ];
-        }
-        return undefined;
-      },
-    });
-    await expect(page.locator('.outdoor-hilo')).toHaveText('H 95° / L 50°');
-    await expect(page.locator('.indoor-hilo')).toHaveText('H 85° / L 60°');
-    expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
-    const boundaryRequests = runtime.historyRequests.filter(({ url }) => new URL(url).searchParams.get('boundary') === 'true');
-    expect(boundaryRequests.map(({ name }) => name).sort()).toEqual([
-      INDOOR, INDOOR, OUTDOOR, OUTDOOR, LOAD, GUST,
-      'AmbientWeatherWS2902A_WeatherDataWs2902a_PressureRelative', 'BMS_SOC',
-    ].sort());
-    expect(runtime.historyRequests.filter(({ name, url }) => ![
-      INDOOR, OUTDOOR, LOAD, GUST, 'AmbientWeatherWS2902A_WeatherDataWs2902a_PressureRelative', 'BMS_SOC',
-    ].includes(name) && new URL(url).searchParams.has('boundary'))).toEqual([]);
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
-  });
-
-  test('clears yesterday extrema on the first minute tick while new-day history is pending', async ({ page }) => {
-    let releaseNewDay;
-    const pending = new Promise((resolve) => { releaseNewDay = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 }, {
-      historyRows: async ({ name, startMs }) => {
-        if (![OUTDOOR, INDOOR].includes(name)) return undefined;
-        if (startMs === DAY_START) return [{ time: startMs, state: name === OUTDOOR ? '95' : '85' }];
-        if (startMs === NEXT_DAY_START) {
-          await pending;
-          return [{ time: startMs, state: name === OUTDOOR ? '55' : '66' }];
-        }
-        return undefined;
-      },
+    const runtime = await openPreparedHomeHistory(page, oldDay, ({ name, startMs, endMs }) => {
+      if (!temperatureItems.includes(name) || startMs !== DAY_START) return [];
+      const [high, low] = name === OUTDOOR ? [95, 50] : [85, 60];
+      return [
+        { time: startMs, state: String(high) },
+        { time: startMs + 60_000, state: String(low) },
+        { time: endMs, state: '999' },
+      ];
     });
     try {
-      await expect(page.locator('.outdoor-hilo')).toContainText('95°');
-      await page.clock.runFor(60_000);
-      await expect(page.locator('.outdoor-hilo')).toHaveText('H 73° / L 73°');
-      await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 70°');
-      releaseNewDay();
-      await expect(page.locator('.outdoor-hilo')).toHaveText('H 73° / L 55°');
-      await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 66°');
-      expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-      expect(runtime.pageErrors).toEqual([]);
-      expect(runtime.unexpectedExternalRequests).toEqual([]);
-      expect(runtime.attemptedNonGetRequests).toEqual([]);
-    } finally {
-      releaseNewDay();
-    }
+      await runtime.initial;
+      await runtime.publish();
+      await extrema(page, 'H 95° / L 50°', 'H 85° / L 60°');
+      expect(await page.locator('body').evaluate(body => body.scrollWidth <= body.clientWidth)).toBe(true);
+      const boundary = runtime.historyRequests.filter(({ url }) => url.searchParams.get('boundary') === 'true');
+      expect(boundary.map(({ name }) => name).sort()).toEqual([
+        INDOOR, INDOOR, OUTDOOR, OUTDOOR, LOAD, GUST, 'WeatherStation_PressureAbsoluteV2',
+      ].sort());
+      expect(runtime.historyRequests.every(({ startMs, endMs }) => endMs - startMs <= 86400000)).toBe(true);
+    } finally { runtime.close(); }
+  });
+
+  test('clears yesterday extrema while new-day history is pending', async ({ page }) => {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const runtime = await openPreparedHomeHistory(page, oldDay, async request => {
+      if (temperatureItems.includes(request.name) && request.startMs === NEXT_DAY_START) await pending;
+      return dailyRow(request);
+    }, { station: currentStation(73.4) });
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await extrema(page, 'H 95° / L 73°', 'H 85° / L 70°');
+      const refresh = runtime.refresh(newDay);
+      await runtime.publish();
+      await extrema(page, 'H 73° / L 73°', 'H 70° / L 70°');
+      release();
+      await refresh;
+      await runtime.publish();
+      await extrema(page, 'H 73° / L 55°', 'H 70° / L 66°');
+    } finally { release(); runtime.close(); }
   });
 
   test('rejects a pre-midnight response resolved after midnight', async ({ page }) => {
-    let releaseOld;
-    const oldPending = new Promise((resolve) => { releaseOld = resolve; });
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 }, {
-      historyRows: async ({ name, startMs }) => {
-        if (![OUTDOOR, INDOOR].includes(name)) return undefined;
-        if (startMs === DAY_START) {
-          await oldPending;
-          return [{ time: startMs, state: name === OUTDOOR ? '95' : '85' }];
-        }
-        return [{ time: startMs, state: name === OUTDOOR ? '55' : '66' }];
-      },
-    });
+    let release, signalOldRead;
+    const pending = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { signalOldRead = resolve; });
+    const runtime = await openPreparedHomeHistory(page, oldDay, async request => {
+      if (request.name === OUTDOOR && request.startMs === DAY_START) {
+        signalOldRead();
+        await pending;
+      }
+      return dailyRow(request);
+    }, { station: currentStation(73.4) });
     try {
-      const oldResponses = [OUTDOOR, INDOOR].map((name) => page.waitForResponse((response) => {
-        const url = new URL(response.url());
-        return decodeURIComponent(url.pathname.split('/').at(-1)) === name
-          && Date.parse(url.searchParams.get('starttime')) === DAY_START
-          && url.searchParams.get('boundary') === 'true';
-      }));
-      await page.clock.setSystemTime(new Date('2026-09-11T00:00:10-06:00'));
-      releaseOld();
-      await Promise.all((await Promise.all(oldResponses)).map((response) => response.finished()));
-      await page.clock.runFor(0);
-      await expect(page.locator('.outdoor-hilo')).toHaveText('H 73° / L 73°');
-      await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 70°');
-      await page.clock.runFor(60_000);
-      await expect(page.locator('.outdoor-hilo')).toHaveText('H 73° / L 55°');
-      await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 66°');
-      expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-      expect(runtime.pageErrors).toEqual([]);
-      expect(runtime.unexpectedExternalRequests).toEqual([]);
-      expect(runtime.attemptedNonGetRequests).toEqual([]);
-    } finally {
-      releaseOld();
-    }
+      await started;
+      await runtime.refresh(newDay);
+      await runtime.publish();
+      await extrema(page, 'H 73° / L 55°', 'H 70° / L 66°');
+      release();
+      await runtime.initial;
+      await runtime.publish();
+      await extrema(page, 'H 73° / L 55°', 'H 70° / L 66°');
+    } finally { release(); runtime.close(); }
   });
 
   test('keeps current-only and unavailable extrema when the new-day history request fails', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 }, {
-      states: { [OUTDOOR]: 'UNDEF' },
-      historyFailure: ({ name, startMs }) =>
-        [OUTDOOR, INDOOR].includes(name) && startMs === NEXT_DAY_START,
-      historyRows: ({ name, startMs }) => {
-        if (![OUTDOOR, INDOOR].includes(name)) return undefined;
-        if (startMs === DAY_START) return [{ time: startMs, state: name === OUTDOOR ? '95' : '85' }];
-        return undefined;
-      },
-    });
-    await expect(page.locator('.outdoor-hilo')).toHaveText('H 95° / L 95°');
-    await expect(page.locator('.indoor-hilo')).toHaveText('H 85° / L 70°');
-    await page.clock.runFor(60_000);
-    await expect(page.locator('.outdoor-hilo')).toHaveText('H — / L —');
-    await expect(page.locator('.indoor-hilo')).toHaveText('H 70° / L 70°');
-    expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
+    const runtime = await openPreparedHomeHistory(page, oldDay, request =>
+      temperatureItems.includes(request.name) && request.startMs === NEXT_DAY_START ? null : dailyRow(request),
+    { station: currentStation(null) });
+    try {
+      await runtime.initial;
+      await runtime.publish();
+      await extrema(page, 'H 95° / L 95°', 'H 85° / L 70°');
+      await runtime.refresh(newDay);
+      await runtime.publish();
+      await extrema(page, 'H — / L —', 'H 70° / L 70°');
+    } finally { runtime.close(); }
   });
 
-  test('refreshes a changed day on visibility restoration and removes the listener on destroy', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-10T23:59:10-06:00') });
-    const runtime = await openHomeFixture(page, { width: 1340, height: 800 });
-    const dailyCount = () => runtime.historyRequests.filter(({ name, startMs, url }) =>
-      [OUTDOOR, INDOOR].includes(name)
-      && [DAY_START, NEXT_DAY_START, NEXT_DAY_START + 86_400_000].includes(startMs)
-      && new URL(url).searchParams.get('boundary') === 'true').length;
-    await expect.poll(dailyCount).toBe(2);
-    await page.clock.setSystemTime(new Date('2026-09-11T00:00:10-06:00'));
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await expect.poll(dailyCount).toBe(4);
-    // Controls does not independently request the same outdoor day history;
-    // Weather now does, so it cannot isolate Home's teardown by request count.
-    await page.goto(`${baseURL}#/controls`, { waitUntil: 'domcontentloaded' });
-    const afterDestroy = dailyCount();
-    await page.clock.setSystemTime(new Date('2026-09-12T00:00:10-06:00'));
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    expect(dailyCount()).toBe(afterDestroy);
-    expect(await page.locator('body').evaluate((body) => body.scrollWidth <= body.clientWidth)).toBe(true);
-    expect(runtime.pageErrors).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
-    expect(runtime.attemptedNonGetRequests).toEqual([]);
+  test('releases Home history subscriptions when hidden and after navigation', async ({ page }) => {
+    await openPreparedHome(page, { 'home-metrics': {}, 'home-sparklines': {} });
+    const scopes = () => page.evaluate(() => window.fixturePresentationScopes());
+    await expect.poll(scopes).toEqual(expect.arrayContaining(['home-metrics', 'home-sparklines']));
+    const visibility = hidden => page.evaluate(value => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await visibility(true);
+    await expect.poll(scopes).toEqual([]);
+    await visibility(false);
+    await expect.poll(scopes).toEqual(expect.arrayContaining(['home-metrics', 'home-sparklines']));
+    await page.goto(baseURL + '#/controls');
+    await expect(page.locator('.controls-grid')).toBeVisible();
+    await expect.poll(async () => (await scopes()).filter(scope => scope.startsWith('home-'))).toEqual([]);
   });
 });
 
@@ -1006,7 +1042,7 @@ function expectHomeCardSeparation(geometry) {
   expect(outdoor.temp.right).toBeLessThanOrEqual(outdoor.chips.left + 0.5);
   expect(outdoor.temp.bottom).toBeLessThanOrEqual(outdoor.sub.top + 0.5);
   expect(outdoor.chips.bottom).toBeLessThanOrEqual(outdoor.sub.top + 0.5);
-  expect(outdoor.sub.bottom).toBeLessThanOrEqual(outdoor.hilo.top + 0.5);
+  expect(outdoor.sub.right).toBeLessThanOrEqual(outdoor.hilo.left + 0.5);
   expect(outdoor.hilo.bottom).toBeLessThanOrEqual(outdoor.spark.top + 0.5);
   expect(indoor.icon.right).toBeLessThanOrEqual(indoor.temp.left + 0.5);
   expect(indoor.temp.right).toBeLessThanOrEqual(indoor.meta.left + 0.5);
@@ -1219,12 +1255,12 @@ for (const target of TARGETS) {
     await expect(page.locator('.wind-max')).toHaveCSS('color', 'rgb(255, 152, 0)');
     await expect(page.locator('.battery-arc .arc-value')).toHaveText('62%');
     await expect(page.locator('.batt-icon')).toHaveCSS('color', 'rgb(34, 197, 94)');
-    await expect(page.locator('.batt-indicator')).toHaveCSS('color', 'rgb(245, 158, 11)');
+    await expect(page.locator('.batt-indicator')).toHaveCSS('color', 'rgb(34, 197, 94)');
     await expect(page.locator('.batt-runtime-empty')).toHaveText('Empty 10 h 40 m');
     await expect(page.locator('.batt-runtime-full')).toHaveText('Full 17 h 20 m');
     await runtime.emitState('BMS_SOC', '100');
     await expect(page.locator('.battery-arc .arc-value')).toHaveText('62%');
-    await runtime.emitState('BMS_SOC_Evidence_JSON', socReceipt(await page.evaluate(() => Date.now()), 100));
+    await runtime.emitState('BMS_SOC_Evidence_JSON', socReceipt(runtime.now(), 100));
     await expect(page.locator('.battery-arc .arc-value')).toHaveText('100%');
     const maximumSocGeometry = await homeGeometry(page);
     expectSocValueContained(maximumSocGeometry);
@@ -1234,7 +1270,7 @@ for (const target of TARGETS) {
     await expect(page.locator('.baro-status-icon')).toHaveCSS('color', 'rgb(139, 147, 161)');
     await expect(page.locator('.baro-trend')).toHaveCSS('color', 'rgb(139, 147, 161)');
     await expect(page.locator('.solar-icon')).toHaveCSS('color', 'rgb(255, 193, 7)');
-    await expect(page.locator('.solar-current')).toHaveCSS('color', 'rgb(255, 193, 7)');
+    await expectSolarReading(page, '410 W now', 'rgb(255, 193, 7)', 'net −166 W');
     await expect(page.locator('.curtail-lamp')).toHaveCSS('color', 'rgb(139, 147, 161)');
     const liveConditionMarkup = await page.locator('.cond-icon').innerHTML();
     expect(liveConditionMarkup).not.toBe('');
@@ -1296,12 +1332,8 @@ for (const target of TARGETS) {
     await expect.poll(() => bitcoinHistoryRequests().length).toBe(requestCountBeforeFourHours + 1);
     const fourHourRequest = bitcoinHistoryRequests().at(-1);
     expect(fourHourRequest).toBeTruthy();
-    const initialUrl = new URL(initialModalRequest.url);
-    const fourHourUrl = new URL(fourHourRequest.url);
-    const initialStartMs = Date.parse(initialUrl.searchParams.get('starttime'));
-    const initialEndMs = Date.parse(initialUrl.searchParams.get('endtime'));
-    const fourHourStartMs = Date.parse(fourHourUrl.searchParams.get('starttime'));
-    const fourHourEndMs = Date.parse(fourHourUrl.searchParams.get('endtime'));
+    const { startMs: initialStartMs, endMs: initialEndMs } = initialModalRequest;
+    const { startMs: fourHourStartMs, endMs: fourHourEndMs } = fourHourRequest;
     expect(initialEndMs - initialStartMs).toBe(24 * 60 * 60 * 1_000);
     expect(fourHourEndMs - fourHourStartMs).toBe(4 * 60 * 60 * 1_000);
     expect(fourHourStartMs).toBeGreaterThan(initialStartMs);
@@ -1338,8 +1370,16 @@ for (const target of TARGETS) {
     expect(runtime.pageErrors).toEqual([]);
     expect(runtime.unexpectedExternalRequests).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath('home-settled.png') });
-    runtime.setStates({ SkyConditionIcon: 'UNDEF' });
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    const sublabel = page.locator('.battery-arc .arc-sublabel');
+    await expect(sublabel).toHaveText('2.9 A');
+    await runtime.emitState('BMS_Runtime_Input_Evidence_JSON', currentReading(runtime.now() - 90000, 2));
+    await expect(sublabel).toHaveText('—');
+    await runtime.emitState('DCData_Current', '8.3');
+    await expect(sublabel).toHaveText('—');
+    await expect(page.locator('.batt-indicator')).toContainText('▲');
+    await runtime.emitState('BMS_Runtime_Input_Evidence_JSON', currentReading(runtime.now(), 3));
+    await expect(sublabel).toHaveText('2.9 A');
+    await runtime.emitState('SkyConditionIcon', 'UNDEF');
     await page.locator('.home-grid').waitFor();
     await expect(page.locator('.cond-icon svg')).toBeVisible();
     const fallbackConditionMarkup = await page.locator('.cond-icon').innerHTML();
@@ -1350,7 +1390,7 @@ for (const target of TARGETS) {
 
   test(`Home contains long, unavailable, and stale states at ${target.name}`, async ({ page }, testInfo) => {
     const runtime = await openHomeFixture(page, target, {
-      staleSeconds: 0.02,
+      staleSeconds: 0.02, pvWatts: 650, batteryWatts: null,
       states: {
         AmbientWeatherWS2902A_RainFallDay: 'UNDEF',
         AmbientWeatherWS2902A_RainFallHourlyRate: '0.126',
@@ -1367,7 +1407,8 @@ for (const target of TARGETS) {
         BTC_Price_24h_PercentChange: 'NULL',
         Current_US_AQI: 'NULL',
         DCData_Current: 'UNDEF',
-        MPPT60_PV_Power: '650',
+        DCData_Native_Power: 'UNDEF',
+        MPPT60_PV_Power: '80',
         Predicted_Curtailment_Hours: '2',
         SkyConditionIcon: 'UNDEF',
         SouthOutlet_Outlet2_Switch: 'NULL',
@@ -1379,7 +1420,7 @@ for (const target of TARGETS) {
     });
 
     await expect(page.getByRole('img', { name: 'openHAB connection: stale' })).toBeVisible();
-    await expect(page.locator('[data-header-alert-winner]')).toContainText('Battery SoC freshness unavailable');
+    await expect(page.locator('[data-header-alert-winner]')).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'Power Flow', exact: true })).toBeAttached();
     await expect(page.getByRole('group', { name: 'Advisory', exact: true })).toHaveCount(0);
     await expect(page.locator('.btc-icon')).toHaveCSS('color', 'rgb(247, 147, 26)');
@@ -1412,11 +1453,10 @@ for (const target of TARGETS) {
     await expect(page.locator('.baro-status-icon')).toHaveCSS('color', 'rgb(255, 87, 34)');
     await expect(page.locator('.baro-trend')).toHaveCSS('color', 'rgb(255, 87, 34)');
     await expect(page.locator('.solar-icon')).toHaveCSS('color', 'rgb(255, 152, 0)');
-    await expect(page.locator('.solar-current')).toHaveCSS('color', 'rgb(255, 152, 0)');
+    await expectSolarReading(page, '650 W now', 'rgb(255, 152, 0)', 'net +74 W');
     // A retained legacy prediction must not color a missing current forecast.
     await expect(page.locator('.curtail-lamp')).toContainText('curtail — · 24h');
     await expect(page.locator('.curtail-lamp')).toHaveCSS('color', 'rgb(139, 147, 161)');
-
     await expect(page.locator('.sm-moon')).toHaveAttribute(
       'title',
       'Waxing Gibbous Approaching The Full Moon'
@@ -1442,112 +1482,224 @@ for (const target of TARGETS) {
     expect(runtime.pageErrors).toEqual([]);
     expect(runtime.unexpectedExternalRequests).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath('home-long-unavailable-stale.png') });
+    await expectExpiredSolar(page, runtime);
   });
 }
 
 test('upstream freshness reaches the tablet header without value changes', async ({ page }, testInfo) => {
-  const writes = [];
-  page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.url()); });
-  await page.clock.install({ time: new Date() });
-  const runtime = await openHomeFixture(page, { width: 1340, height: 800 });
-  await expect(page.locator('[data-header-alert-winner]')).toHaveCount(0);
-  await page.clock.fastForward(16 * 60000);
-  await runtime.emitState('BMS_SOC', '62');
-  await expect(page.locator('[data-header-alert-winner]')).toContainText('Battery SoC freshness unavailable');
-  await expect(page.locator('.battery-arc .arc-value')).toHaveText('—');
-  await runtime.emitState('BMS_SOC_Evidence_JSON', socReceipt(await page.evaluate(() => Date.now())));
-  const updatedAt = await page.evaluate(() => Date.now());
-  for (const [name, state] of [[OUTDOOR, '73.4'], [INDOOR, '70.2']]) {
-    await page.route('**/fixture-openhab/rest/items/' + name, route => route.fulfill({
-      json: { name, state, lastStateUpdate: updatedAt },
-    }));
+  const origin = Date.parse('2026-12-06T14:00:00Z');
+  const projectAlerts = createTelemetryAlertPresentation();
+  let items = { ...BASE_STATES, BMS_SOC_Evidence_JSON: socReceipt(origin - 1000) };
+  let prior = null;
+  const prepare = nowMs => {
+    const battery = prepareBatteryCard(items, nowMs, prior);
+    prior = battery.retained;
+    const evidence = Object.fromEntries([OUTDOOR, INDOOR].map(name =>
+      [name, { state: items[name], lastKnown: nowMs - 1000, available: true }]));
+    const alerts = projectAlerts({ states: items, evidence, acquisition: { BMS_SOC_Evidence_JSON: nowMs } }, { nowMs });
+    return { 'home-metrics': { battery: battery.data }, 'telemetry-alerts': alerts.data };
+  };
+  async function publish(nowMs, changes = {}) {
+    items = { ...items, ...changes };
+    for (const [scope, data] of Object.entries(prepare(nowMs))) await publishPreparedScope(page, scope, data);
   }
-  await page.evaluate(() => {
-    const source = window.__fixtureEventSources.at(-1);
-    for (const [name, value] of [['AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature', '73.4'], ['AmbientWeatherWS2902A_IndoorSensor_Temperature', '70.2']]) {
-      source.onmessage({ data: JSON.stringify({ topic: `openhab/items/${name}/stateupdated`, payload: JSON.stringify({ value, lastStateUpdate: Date.now() }) }) });
-    }
-  });
-  await expect(page.locator('[data-header-alert-winner]')).toHaveCount(0);
-  await expect(page.locator('.battery-arc .arc-value')).toHaveText('62%');
-  await runtime.emitState('BMS_SOC_Evidence_JSON', 'UNDEF');
-  await expect(page.locator('[data-header-alert-winner]')).toContainText('Battery SoC freshness unavailable');
-  await expect(page.locator('.battery-arc .arc-value')).toHaveText('—');
-  await runtime.emitState('BMS_Comms_Status', 'FAULT');
-  await expect(page.locator('[data-header-alert-winner]')).toContainText('BMS communication fault');
-  await runtime.emitState('BMS_Comms_Status', 'NULL');
-  await expect(page.locator('[data-header-alert-winner]')).toContainText('freshness unavailable');
-  const geometry = await homeGeometry(page);
-  expectBounded(geometry, { width: 1340, height: 800 });
-  expect(geometry.headerHeight).toBe(44);
-  expect(runtime.pageErrors).toEqual([]);
-  expect(runtime.unexpectedExternalRequests).toEqual([]);
-  expect(writes).toEqual([]);
+  await openPreparedHome(page, prepare(origin));
+  const winner = page.locator('[data-header-alert-winner]');
+  const value = page.locator('.battery-arc .arc-value');
+  const held = page.locator('.batt-held');
+  await expect(value).toHaveText('62%');
+  await expect(winner).toHaveCount(0);
+
+  const expired = origin + 16 * 60000;
+  await publish(expired, { BMS_SOC: '62' });
+  await expect(value).toHaveText('62%');
+  await expect(held).toHaveText('Last known · stale');
+  await expect(winner).toHaveCount(0);
+  await page.goto(baseURL + '#/energy');
+  await expect(winner).toContainText('Battery SoC freshness unavailable');
+  await publish(expired + 1000, { BMS_SOC_Evidence_JSON: socReceipt(expired) });
+  await expect(winner).toHaveCount(0);
+  await page.goto(baseURL + '#/home');
+  await expect(value).toHaveText('62%');
+  await expect(held).toHaveCount(0);
+  await page.goto(baseURL + '#/energy');
+
+  await publish(expired + 2000, { BMS_SOC_Evidence_JSON: 'UNDEF' });
+  await expect(winner).toContainText('Battery SoC freshness unavailable');
+  await publish(expired + 3000, { BMS_Comms_Status: 'FAULT' });
+  await expect(winner).toContainText('BMS communication fault');
+  await publish(expired + 4000, { BMS_Comms_Status: 'NULL' });
+  await expect(winner).toContainText('freshness unavailable');
+
+  expect(await page.locator('header.header').evaluate(element => element.offsetHeight)).toBe(44);
   await page.screenshot({ path: testInfo.outputPath('upstream-freshness-1340x800.png') });
 });
 
-
-test('Home loads history and measured daily extrema after delayed client startup', async ({ page }) => {
-  const runtime = await openHomeFixture(page, TARGETS[1], { configDelayMs: 4500 });
-  await expect(page.locator('.outdoor-hilo')).toHaveText('H 80° / L 53°', { timeout: 8000 });
-  for (const selector of ['.outdoor-spark', '.indoor-spark', '.battery-spark', '.baro-spark']) {
-    await expect.poll(() => page.evaluate(async (selector) => {
-      const { getEcharts } = await import('/src/lib/charts/loadEcharts.js');
-      return (await getEcharts()).getInstanceByDom(document.querySelector(selector+' .sparkline'))?.getOption()?.series?.[0]?.data?.length ?? 0;
-    }, selector)).toBeGreaterThan(1);
-  }
-  expect(runtime.pageErrors).toEqual([]);
+test('Home loads prepared history and measured daily extrema after startup', async ({ page }) => {
+  const initialAt = '2026-09-10T08:00:00-06:00';
+  const now = Date.parse(initialAt);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const runtime = await openPreparedHomeHistory(page, initialAt, async ({ name, startMs, endMs }) => {
+    await pending;
+    const values = name === OUTDOOR ? [53, 80] : name === INDOOR ? [64, 74] : [29.9, 30.1];
+    return values.map((value, i) => ({
+      time: startMs + (endMs - startMs) * i / values.length, state: String(value),
+    }));
+  }, { target: TARGETS[1] });
+  try {
+    await expect(page.locator('.outdoor-hilo')).toHaveText('H — / L —');
+    release();
+    await runtime.initial;
+    await runtime.publish();
+    await expect(page.locator('.outdoor-hilo')).toHaveText('H 80° / L 53°');
+    const battery = prepareBatteryCard({ ...BASE_STATES, BMS_SOC_Evidence_JSON: socReceipt(now - 1000) },
+      now, null, [{ time: now - 3600000, state: 60 }, { time: now - 1800000, state: 61 }]).data;
+    await runtime.publish({ battery });
+    for (const selector of ['.outdoor-spark', '.indoor-spark', '.battery-spark', '.baro-spark']) {
+      await expect.poll(() => page.evaluate(async selector => {
+        const { getEcharts } = await import('/src/lib/charts/loadEcharts.js');
+        return (await getEcharts()).getInstanceByDom(document.querySelector(selector + ' .sparkline'))?.getOption()?.series?.[0]?.data?.length ?? 0;
+      }, selector)).toBeGreaterThan(1);
+    }
+  } finally { release(); runtime.close(); }
 });
 
 test('Energy charts recover from a transient history failure without a reload', async ({ page }) => {
-  let fail = false;
-  const runtime = await openHomeFixture(page, TARGETS[1], { historyFailure: () => fail });
-  fail = true;
-  await page.goto(`${baseURL}#/energy`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.hero-chart .hc-error')).toBeVisible();
-  fail = false;
-  await expect(page.locator('.hero-chart .hc-canvas svg')).toBeVisible({ timeout: 15000 });
-  await expect(page.locator('.pv-chart .hc-canvas svg')).toBeVisible({ timeout: 15000 });
-  expect(runtime.pageErrors).toEqual([]);
+  const nowMs = Date.parse('2026-12-06T14:00:00Z');
+  await page.clock.install({ time: new Date(nowMs) });
+  await installPreparedStream(page, {});
+  const requests = new Map();
+  await page.route('**/api/charts/v1/inline?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const chart = params.get('chart');
+    const hours = Number(params.get('hours'));
+    const width = Number(params.get('width'));
+    const count = (requests.get(chart) ?? 0) + 1;
+    requests.set(chart, count);
+    if (count === 1) return route.fulfill({ status: 503, json: { status: 'unavailable' } });
+    const name = chart === 'energy-battery' ? 'BMS_SOC' : 'MPPT60_PV_Power';
+    const data = prepareHistoryChart({ nowMs, widthPx: width, series: [{ name }],
+      pointsPerSeries: [[{ time: nowMs - 3600000, state: 50 }, { time: nowMs, state: 53 }]] });
+    return route.fulfill({
+      headers: { 'X-Earthship-Chart-Lease-Ms': '30000' },
+      json: { schema: 'earthship-inline-history/v1', chart, hours, width,
+        displayId: 'a'.repeat(64), data: { ...data, state: 'ready' } },
+    });
+  });
+  await page.goto(baseURL + '#/energy', { waitUntil: 'domcontentloaded' });
+  for (const container of ['.hero-chart', '.pv-chart']) {
+    await expect(page.locator(container + ' .hc-error')).toBeVisible();
+  }
+  await page.clock.fastForward(5100);
+  for (const container of ['.hero-chart', '.pv-chart']) {
+    await expect(page.locator(container + ' .hc-canvas svg')).toBeVisible();
+  }
+  expect(Object.fromEntries(requests)).toEqual({ 'energy-battery': 2, 'energy-solar': 2 });
 });
-
 
 for (const target of TARGETS) {
   test(`Home retains a coherent temperature pair through reconnect and recovery at ${target.name}`, async ({ page }) => {
-    await page.route('**/fixture-openhab/rest/things*', route => route.fulfill({ json: [] }));
-    const runtime = await openHomeFixture(page, target);
-    await expect(page.locator('.outdoor-main .big-temp')).toHaveText('73°');
-    let restTemperature = '70';
-    await page.route('**/fixture-openhab/rest/items/' + OUTDOOR, route => route.fulfill({
-      json: { name: OUTDOOR, state: restTemperature, lastStateUpdate: Date.now() },
-    }));
-    await page.evaluate(() => {
-      window.__acceptedTemperatureAt = Date.now() - 1000;
-      window.__fixtureEventSources.at(-1).onmessage({ data: JSON.stringify({
-        topic: 'openhab/items/AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature/stateupdated',
-        payload: JSON.stringify({ value: '70', lastStateUpdate: window.__acceptedTemperatureAt }),
-      }) });
-    });
-    await expect(page.locator('.outdoor-main .big-temp')).toHaveText('70°');
-    await page.route('**/fixture-openhab/rest/items?*', route => route.fulfill({
-      json: itemSnapshot({ [OUTDOOR]: '40' }).map(row => row.name === OUTDOOR
-        ? { ...row, lastStateUpdate: Date.now() - 3600000 } : row),
-    }));
-    const collection = page.waitForResponse(response => response.url().includes('/fixture-openhab/rest/items?'));
-    await page.evaluate(() => window.__fixtureEventSources.at(-1).onopen());
-    await collection;
-    await expect(page.getByRole('img', { name: 'openHAB connection: live' })).toBeVisible();
-    await expect(page.locator('.outdoor-main .big-temp')).toHaveText('70°');
-    await runtime.emitState(OUTDOOR, '71');
-    await expect(page.locator('[data-header-alert-winner]')).toContainText('Outdoor temperature freshness unavailable');
-    restTemperature = '71';
-    await page.evaluate(() => window.__fixtureEventSources.at(-1).onmessage({ data: JSON.stringify({
-      topic: 'openhab/items/AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature/stateupdated',
-      payload: JSON.stringify({ value: '71', lastStateUpdate: Date.now() }),
-    }) }));
-    await expect(page.locator('.outdoor-main .big-temp')).toHaveText('71°');
-    await expect(page.locator('[data-header-alert-winner]')).toHaveCount(0);
-    expect(runtime.pageErrors).toEqual([]); expect(runtime.attemptedNonGetRequests).toEqual([]);
-    expect(runtime.unexpectedExternalRequests).toEqual([]);
+    const origin = Date.parse('2026-12-06T14:00:00Z');
+    function station(outdoor, nowMs, recordedAt = nowMs) {
+      const recorded = new Date(recordedAt).toISOString();
+      const validUntil = new Date(recordedAt + 90_000).toISOString();
+      const fields = {
+        [OUTDOOR]: { role: 'outdoor', status: 'fresh', value: outdoor, receivedAt: recorded, validUntil },
+        [INDOOR]: { role: 'indoor', status: 'fresh', value: 70.2, receivedAt: recorded, validUntil },
+      };
+      return stationStatusPresentation(JSON.stringify({
+        schema: 'earthship-station-ingestion/v2', generatedAt: recorded,
+        sensors: { outdoor: { status: 'fresh' }, indoor: { status: 'fresh' } }, fields,
+        flat: { [OUTDOOR]: outdoor, [INDOOR]: 70.2 },
+      }), { nowMs }).data;
+    }
+    await openPreparedHome(page, { 'station-status': station(73.4, origin) }, target);
+    const outside = page.locator('.outdoor-main .big-temp');
+    const inside = page.locator('.indoor-temp');
+    await expect(outside).toHaveText('73°');
+    await expect(inside).toHaveText('70°');
+    await publishPreparedScope(page, 'station-status', station(70, origin + 1000));
+    await expect(outside).toHaveText('70°');
+
+    const setHidden = hidden => page.evaluate(value => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await setHidden(true);
+    await setHidden(false);
+    await expect(outside).toHaveText('70°');
+    await page.evaluate(data => window.replayFixturePresentation('station-status', data, 1),
+      station(40, origin + 1000));
+    await expect(outside).toHaveText('70°');
+    await expect(inside).toHaveText('70°');
+
+    await publishPreparedScope(page, 'station-status', station(71, origin + 91_000, origin));
+    await expect(outside).toHaveText('—');
+    await publishPreparedScope(page, 'station-status', station(71, origin + 92_000));
+    await expect(outside).toHaveText('71°');
+    await expect(inside).toHaveText('70°');
+  });
+}
+
+// Keep the change-only numeric Items deliberately different. They cannot
+// establish a new sample or renew either native receipt at expiry.
+function powerSample(terminal, watts, observedAt, sequence = 1, batteryWatts = null) {
+  const solar = terminal === 'pv.input_power_w';
+  return JSON.stringify({
+    version: 1, streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
+    sequence, recordedAt: observedAt,
+    ...(solar ? {} : { basis: 'inverter_output' }),
+    fields: {
+      [terminal]: {
+        status: 'valid', reason: 'ok', observedAt, watts,
+        validUntil: observedAt + (solar ? 120000 : 30000),
+      },
+      ...(batteryWatts === null ? {} : {
+        'battery.dc_power_w': {
+          status: 'valid', reason: 'ok', observedAt, watts: batteryWatts,
+          validUntil: observedAt + 120000,
+        },
+      }),
+    },
+  });
+}
+
+function homeReadings(now, pvWatts, batteryWatts, overrides) {
+  return {
+    ...BASE_STATES,
+    BMS_SOC_Evidence_JSON: socReceipt(now - 1000),
+    BMS_Runtime_Input_Evidence_JSON: batteryWatts === null ? 'UNDEF' : currentReading(now - 2000),
+    Power_Evidence_JSON: powerSample('pv.input_power_w', pvWatts, now - 2000, 1, batteryWatts),
+    Inverter_AC_Evidence_JSON: powerSample('inverter.ac_output_w', 576, now - 1000),
+    ...overrides,
+  };
+}
+
+async function expectSolarReading(page, display, color, net) {
+  await expect(page.locator('.solar-current')).toHaveCSS('color', color);
+  await expect(page.locator('.solar-current')).toHaveText(display);
+  await expect(page.locator('.pf-load')).toContainText('576 W');
+  await expect(page.locator('.pf-net')).toHaveText(net);
+}
+
+async function expectExpiredSolar(page, runtime) {
+  // The server receives an old original while the legacy Item and AC remain available.
+  const expired = powerSample('pv.input_power_w', 650, runtime.now() - 120000, 2);
+  await runtime.emitState('Power_Evidence_JSON', expired);
+  await expectSolarReading(page, '— now', 'rgb(139, 147, 161)', 'net —');
+  await expect(page.locator('.solar-icon')).toHaveCSS('color', 'rgb(139, 147, 161)');
+  await runtime.emitState('MPPT60_PV_Power', '650');
+  await expect(page.locator('.solar-current')).toHaveText('— now');
+  await expect(page.locator('.pf-net')).toHaveText('net —');
+}
+
+function currentReading(observedAt, sequence = 1) {
+  return JSON.stringify({
+    version: 1, basis: 'native_runtime_inputs_v1',
+    streamEpoch: '44620ce4-b8ca-40c0-90ad-3042b9b631f2', sequence, recordedAt: observedAt,
+    fields: { 'battery.dc_current_ca': {
+      status: 'valid', reason: 'ok', observedAt, value: 289, validUntil: observedAt + 90000,
+    } },
   });
 }

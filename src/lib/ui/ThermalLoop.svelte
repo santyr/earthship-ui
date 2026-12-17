@@ -1,56 +1,11 @@
 <script>
-  // Passive thermal loop diagram — four zones (North Mass -> Room Air ->
-  // South Wall -> Outdoor) with live temps and delta-driven flow arrows. Pure
-  // SVG, no
-  // chart library (same pattern as Arc/CompassRose). NULL-safe throughout:
-  // any zone temp may be missing and the arrows/labels degrade to neutral
-  // gray rather than throwing.
-  //
-  // Sign convention (shared with the Thermal Mass card in Earthship.svelte):
-  // the first two deltas are computed as "into room" positive —
-  //   mass-room arrow: delta = mass - room (>0 => mass discharges into room)
-  //   wall-room arrow: delta = wall - room (>0 => solar wall warms room)
-  // Amber means inward gain and blue means heat leaving the room. The envelope
-  // arrow uses delta = wall - outdoor: positive points outward (blue loss),
-  // negative points inward (amber gain). Every arrow therefore points from the
-  // warmer live temperature toward the cooler one.
-  let {
-    mass = null,
-    room = null,
-    wall = null,
-    outdoor = null,
-    onZoneClick = null,
-  } = $props();
-
-  const FLAT_EPS = 0.3; // °F — below this, treat as no net flow
-  const MAX_SWING = 12; // °F — delta magnitude that maxes out arrow size
-
-  const deltaMR = $derived(mass === null || room === null ? null : mass - room);
-  const deltaWR = $derived(wall === null || room === null ? null : wall - room);
-  const deltaWO = $derived(wall === null || outdoor === null ? null : wall - outdoor);
-
-  function arrowInfo(delta, positiveColor = '#f59e0b', negativeColor = '#3b82f6') {
-    if (delta === null || Math.abs(delta) < FLAT_EPS) {
-      return { dir: 0, mag: 0, color: '#374151', marker: null };
-    }
-    const dir = delta > 0 ? 1 : -1;
-    const mag = Math.max(0.15, Math.min(1, Math.abs(delta) / MAX_SWING));
-    const color = dir === 1 ? positiveColor : negativeColor;
-    const marker = color === '#f59e0b' ? 'url(#tl-head-amber)' : 'url(#tl-head-blue)';
-    return { dir, mag, color, marker };
-  }
-
-  // Mass is left of the room, so positive into-room flow points right.
-  const arrow1 = $derived(arrowInfo(deltaMR));
-  // The south wall is right of the room, so positive into-room flow points left.
-  const arrow2 = $derived(arrowInfo(deltaWR));
-  // Wall warmer than outdoors means outward loss: rightward and blue. Outdoor
-  // warmer than wall means inward gain: leftward and amber.
-  const arrow3 = $derived(arrowInfo(deltaWO, '#3b82f6', '#f59e0b'));
-
-  function fmtDeg(v) {
-    return v === null || v === undefined ? '—' : `${Math.round(v)}°`;
-  }
+  // Domain labels, directions, magnitudes and colors are prepared by the server.
+  // Only SVG positioning and keyboard interactions remain here.
+  let { presentation = null, onZoneClick = null } = $props();
+  const neutral = { dir: 0, mag: 0, color: '#374151', marker: null };
+  const arrow1 = $derived(presentation?.arrows?.[0] ?? neutral);
+  const arrow2 = $derived(presentation?.arrows?.[1] ?? neutral);
+  const arrow3 = $derived(presentation?.arrows?.[2] ?? neutral);
 
   function handleZoneKey(e) {
     if (!onZoneClick) return;
@@ -158,7 +113,7 @@
     >
       <rect x="8" y="30" width="150" height="130" rx="14" fill="#161b24" stroke="#1c2230" stroke-width="1.5" />
       <text x="83" y="52" text-anchor="middle" class="zone-label">North Mass</text>
-      <text x="83" y="98" text-anchor="middle" class="zone-temp" style="fill: #c2703d">{fmtDeg(mass)}</text>
+      <text x="83" y="98" text-anchor="middle" class="zone-temp" style="fill: #c2703d">{presentation?.massLabel ?? '—'}</text>
       <text x="83" y="120" text-anchor="middle" class="zone-sub">thermal storage</text>
     </g>
 
@@ -174,7 +129,7 @@
     >
       <rect x="218" y="30" width="150" height="130" rx="14" fill="#161b24" stroke="#1c2230" stroke-width="1.5" />
       <text x="293" y="52" text-anchor="middle" class="zone-label">Room Air</text>
-      <text x="293" y="98" text-anchor="middle" class="zone-temp" style="fill: #e6edf3">{fmtDeg(room)}</text>
+      <text x="293" y="98" text-anchor="middle" class="zone-temp" style="fill: #e6edf3">{presentation?.roomLabel ?? '—'}</text>
       <text x="293" y="120" text-anchor="middle" class="zone-sub">living space</text>
     </g>
 
@@ -190,7 +145,7 @@
     >
       <rect x="428" y="30" width="150" height="130" rx="14" fill="#161b24" stroke="#1c2230" stroke-width="1.5" />
       <text x="503" y="52" text-anchor="middle" class="zone-label">South Wall</text>
-      <text x="503" y="98" text-anchor="middle" class="zone-temp" style="fill: #f59e0b">{fmtDeg(wall)}</text>
+      <text x="503" y="98" text-anchor="middle" class="zone-temp" style="fill: #f59e0b">{presentation?.wallLabel ?? '—'}</text>
       <text x="503" y="120" text-anchor="middle" class="zone-sub">solar wall</text>
     </g>
 
@@ -206,7 +161,7 @@
     >
       <rect x="638" y="30" width="150" height="130" rx="14" fill="#161b24" stroke="#1c2230" stroke-width="1.5" />
       <text x="713" y="52" text-anchor="middle" class="zone-label">Outdoor</text>
-      <text x="713" y="98" text-anchor="middle" class="zone-temp" style="fill: #38bdf8">{fmtDeg(outdoor)}</text>
+      <text x="713" y="98" text-anchor="middle" class="zone-temp" style="fill: #38bdf8">{presentation?.outdoorLabel ?? '—'}</text>
       <text x="713" y="120" text-anchor="middle" class="zone-sub">ambient air</text>
     </g>
   </svg>

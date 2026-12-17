@@ -8,6 +8,60 @@ from pathlib import Path
 import pytest
 
 
+@pytest.mark.parametrize('failure',['admission','cancel','dead','timer','target','source','definition','lock','manager'])
+def test_prearm_leaf_failure_is_durable_and_never_restarts_foreign_state(tmp_path,failure):
+    script='''from pathlib import Path
+import subprocess,sys,json
+import household_native_lifecycle as life
+from household_job_budget import AdmissionDeferred
+from test_native_activation_reservation import manager_fixture
+from test_native_activation_manager_fixture import configure
+owner=subprocess.Popen([sys.executable,'-B','-c','import time;time.sleep(60)'])
+try:
+ root,targets=manager_fixture(Path(sys.argv[1]),owner);configure(root)
+ helper=root/'source.py';helper.write_bytes(b'original');helper.chmod(0o600)
+ request=root/'reservation/request.json';data=life.read(request)
+ data['sources'][str(helper)]=life.fingerprint(helper);life.save(request,data)
+ timer_raw=(root/'timers.json').read_bytes()
+ def fail(*a,**kw):
+  if sys.argv[2]=='cancel':raise KeyboardInterrupt()
+  raise AdmissionDeferred('synthetic read-only leaf admission refusal')
+ life._verify_family=fail
+ if sys.argv[2]=='dead':
+  owner.terminate();owner.wait(timeout=5);life.watch(root/'reservation')
+ else:
+  try:life.watch(root/'reservation')
+  except (AdmissionDeferred,KeyboardInterrupt):pass
+  else:raise AssertionError('prearm failure was not preserved')
+ status=root/'reservation/status.json';assert status.exists(),'prearm failure must leave a durable receipt'
+ record=life.read(status);assert record['phase']=='preparing' and not record['paused']
+ assert (root/'timers.json').read_bytes()==timer_raw
+ damage=sys.argv[2]
+ if damage=='timer':
+  rows=life.read(root/'timers.json');rows[life.SCORE]['InactiveEnterTimestampMonotonic']='99';life.save(root/'timers.json',rows)
+ elif damage=='target':
+  path=Path(next(iter(record['old_targets'])));path.write_bytes(b'concurrent operator change')
+ elif damage=='source':helper.write_bytes(b'changed')
+ elif damage=='definition':(root/'units/thermal-provisional-forecast.timer').write_bytes(b'changed base timer')
+ elif damage=='lock':
+  path=Path(data['shared_lock']);path.rename(root/'previous.lock');path.write_bytes(b'');path.chmod(0o600)
+ elif damage=='manager':life.verify_manager_domain=lambda data:{'different_manager':True}
+ damaged=damage in ('timer','target','source','definition','lock','manager')
+ before=(root/'timers.json').read_bytes()
+ try:life.recover(root/'reservation')
+ except (ValueError,OSError):assert damaged
+ else:assert not damaged
+ assert (root/'timers.json').read_bytes()==before,'recovery must not start or stop any timer'
+ result=life.read(status)
+ assert result['phase']==('reconciliation_required' if damaged else 'restored')
+ if not damaged:assert result['prearm_unchanged'] is True and life._finished_attempt(root/'reservation')
+finally:
+ if owner.poll() is None:owner.terminate();owner.wait(timeout=5)
+'''
+    result=subprocess.run([sys.executable,'-B','-c',script,str(tmp_path),failure],capture_output=True,text=True,timeout=15)
+    assert result.returncode==0,result.stderr
+
+
 def test_original_window_starvation_and_prepackage_drain():
     from datetime import datetime,timedelta,timezone
     from household_native_training import wait_for_handoff_window
@@ -146,9 +200,31 @@ def wait_phase(root,phase):
     end=time.monotonic()+8
     while time.monotonic()<end:
         path=root/'reservation/status.json'
-        if path.exists() and life.read(path)['phase']==phase:return life.read(path)
+        try:
+            record=life.read(path) if path.exists() else None
+        except ValueError as error:
+            if str(error) not in ('runtime source changed','runtime source changed while reading'):raise
+            record=None  # The manager atomically replaced its status during this poll.
+        if record is not None and record['phase']==phase:return record
         time.sleep(.02)
     raise AssertionError('external owner missed phase '+phase)
+
+
+@pytest.mark.parametrize('reason',['runtime source changed','runtime source changed while reading','unexpected corruption'])
+def test_phase_poll_retries_only_atomic_status_replacement(tmp_path,monkeypatch,reason):
+    import household_native_lifecycle as life
+    path=tmp_path/'reservation/status.json';path.parent.mkdir(mode=0o700);path.write_bytes(b'private fixture')
+    calls=[]
+    def read(path):
+        calls.append(True)
+        if len(calls)==1:raise ValueError(reason)
+        return {'phase':'quiesced'}
+    monkeypatch.setattr(life,'read',read)
+    if reason=='unexpected corruption':
+        with pytest.raises(ValueError,match=reason):wait_phase(tmp_path,'quiesced')
+        assert len(calls)==1
+    else:
+        assert wait_phase(tmp_path,'quiesced')=={'phase':'quiesced'} and len(calls)==2
 
 
 @pytest.mark.parametrize('files',['old','new','mixed','absent'])
@@ -281,7 +357,8 @@ def test_external_owner_start_is_charged_to_existing_shared_admission(monkeypatc
     monkeypatch.setattr(pool,'available_memory',lambda:available[0])
     monkeypatch.setattr(pool,'check_host_pressure',lambda:None)
     monkeypatch.setattr(pool,'read_pool',lambda p:dict(pool_limit_bytes=6*1024**3,pool_used_bytes=0,jobs={}))
-    monkeypatch.setattr(pool,'_counter',lambda p:0 if p.name=='memory.swap.max' else 256*1024**2)
+    counters = {'memory.swap.max': 0, 'memory.max': life.VERIFICATION_MEMORY, 'pids.max': life.VERIFICATION_TASKS}
+    monkeypatch.setattr(pool, '_counter', lambda path: counters[path.name])
     def systemctl(*args):
         if args[0]=='show':return f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/earthship.slice/earthship-work.slice'
         calls.append(args)
@@ -339,7 +416,11 @@ def reservation_constructor_fixture(tmp_path,monkeypatch):
     monkeypatch.setattr(training,'effective_selection',lambda:previous)
     monkeypatch.setattr(deploy,'verify_stage',lambda *a,**kw:{'service_file':str(tmp_path/'units/thermal-provisional-forecast.service')})
     monkeypatch.setattr(life,'source_snapshot',lambda repo:{str(Path(life.__file__)):life.fingerprint(Path(life.__file__))})
-    monkeypatch.setattr(deploy,'_systemctl',lambda *a:'0')
+    def systemctl(*args):
+        if args[0] == 'show' and args[1] in (*life.OBSERVATION_SERVICES, *life.OBSERVATION_TRIGGERS):
+            return 'LoadState=not-found\nActiveState=inactive\n'
+        return '0'
+    monkeypatch.setattr(deploy, '_systemctl', systemctl)
     def started(unit,**kwargs):
         if 'before_start' in kwargs:kwargs['before_start']()
         nonce=unit.split('@')[1].removesuffix('.service')
@@ -479,3 +560,70 @@ life.recover(root/'reservation')
     finally:
         for child in (owner,manager):
             if child is not None and child.poll() is None:child.kill();child.wait()
+
+
+def test_admitted_launch_callback_precedes_durable_dispatch_marker_and_manager_start(tmp_path, monkeypatch):
+    life, _, state, previous, start = reservation_constructor_fixture(tmp_path, monkeypatch)
+    trace = []
+
+    def charge_attempt():
+        folder, = (state/'activation-reservations').iterdir()
+        assert life.read(folder/'request.json')['start_attempted'] is False
+        trace.append('charge')
+
+    def start_admitted(unit, *, before_start, check_pending):
+        assert callable(check_pending)
+        assert not trace
+        before_start()
+        folder, = (state/'activation-reservations').iterdir()
+        assert life.read(folder/'request.json')['start_attempted'] is True
+        trace.append('dispatch')
+        start(unit)
+
+    monkeypatch.setattr(life, 'start_owner', start_admitted)
+    reservation = life.Reservation(state, tmp_path/'run', previous, guard=lambda:None, before_launch=charge_attempt)
+    assert life.read(reservation.status)['phase'] == 'reserved'
+    assert trace == ['charge', 'dispatch']
+
+
+def test_parent_release_preserves_attached_child_handoff(tmp_path):
+    import household_native_lifecycle as life
+
+    parent = life.Reservation.__new__(life.Reservation)
+    parent.request = tmp_path / "request.json"
+    parent.status = tmp_path / "status.json"
+    parent.data = {
+        "nonce": "a" * 32,
+        "manage_observations": True,
+        "phase": "reserve",
+        "family": None,
+        "handoff_deadline": None,
+        "observation_schedule": None,
+    }
+    child = dict(parent.data, phase="handoff", family="/native/new/family",
+                 handoff_deadline=time.monotonic() + 15,
+                 observation_schedule={"path": "/native/new/observation-schedule.json", "sha256": "b" * 64})
+    life.save(parent.request, child)
+    life.save(parent.status, {"phase": "restored"})
+
+    parent.close()
+
+    assert life.read(parent.request) == dict(child, phase="release")
+    assert parent.data == dict(child, phase="release")
+
+
+def test_parent_release_refuses_changed_request_owner(tmp_path):
+    import household_native_lifecycle as life
+
+    parent = life.Reservation.__new__(life.Reservation)
+    parent.request = tmp_path / "request.json"
+    parent.status = tmp_path / "status.json"
+    parent.data = {"nonce": "a" * 32, "phase": "reserve"}
+    foreign = dict(parent.data, nonce="b" * 32)
+    life.save(parent.request, foreign)
+    life.save(parent.status, {"phase": "restored"})
+
+    with pytest.raises(ValueError, match="reservation owner record changed"):
+        parent.close()
+
+    assert life.read(parent.request) == foreign

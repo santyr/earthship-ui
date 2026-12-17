@@ -14,7 +14,8 @@ export const test = base.extend({
     const feedbackAllowed = testInfo.file.endsWith('/decision-support.spec.js');
     const allowedPost = request => request.method() === 'POST' && (
       (previewAllowed && new URL(request.url()).pathname === '/api/shades-preview') ||
-      (feedbackAllowed && new URL(request.url()).pathname === '/api/household-advice-feedback'));
+      (feedbackAllowed && ['/api/household-advice-interactions/prepare',
+        '/api/household-advice-interactions/submit'].includes(new URL(request.url()).pathname)));
     async function guard(target) {
       const watch = page => page.on('pageerror', error => errors.push(error.message));
       target.pages().forEach(watch);
@@ -37,6 +38,7 @@ export const test = base.extend({
           return route.abort('blockedbyclient');
         }
         if (previewAllowed && /^\/api\/shades-preview(?:\/events)?$/.test(url.pathname)) return route.continue();
+        if (previewAllowed && request.method() === 'GET' && url.pathname.startsWith('/api/presentation/v1/')) return route.continue();
         // Retained runtime advice overlays receive explicit unavailable documents;
         // these are read-only fixtures, never private cache or household data.
         if (['/api/household-advice','/api/household-advice-feedback','/api/household-advice-state','/api/household-advice-context','/api/household-shade-observations'].includes(url.pathname)) {

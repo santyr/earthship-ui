@@ -3,6 +3,7 @@ import {
   CONTROL_CATALOG,
   DIRECT_COMMAND_ITEMS,
   UNSAFE_DIRECT_COMMAND_ITEMS,
+  TICKET_ONLY_COMMAND_ITEMS,
   activationModeFor,
   commandTargetFor,
   validateControlCatalog,
@@ -16,13 +17,12 @@ describe('control catalog', () => {
         [control.label, control.kind, control.stateItem],
       ]),
     )).toEqual({
-      living1: ['Living Room 1', 'binary', 'living_room_1_Switch'],
-      living2: ['Living Room 2', 'binary', 'living_room_2_Switch'],
-      living3: ['Living Room 3', 'binary', 'LED_living_room_1_Switch'],
+      skylights: ['Skylights (all 3)', 'binary', 'LivingRoom_Skylights_Switch'],
       circadian: ['Circadian', 'binary-policy', 'LivingRoomCircadian_Enable'],
       dishwasher: ['Dishwasher', 'owned-binary', 'Dish_Washer_Power'],
       shureflo: ['Cistern Pump', 'owned-binary', 'ShurefloPump_Power'],
       goatCam: ['Goat Cam', 'owned-binary', 'Goat_Plugs_Outlet1_Switch'],
+      feederOverride: ['Feeder Override', 'binary-policy', 'FeederOverride'],
       feedOnce: ['Feed once', 'action', 'Goat_Plugs_Outlet2_Switch'],
       circulation: ['Request circulation', 'safety-request', 'SouthOutlet_Outlet2_Switch'],
       override: ['Night Load Override', 'policy-status', 'OverrideSwitch'],
@@ -35,9 +35,7 @@ describe('control catalog', () => {
         .filter(([, control]) => control.providerThingUid)
         .map(([id, control]) => [id, control.providerThingUid]),
     )).toEqual({
-      living1: 'tplinksmarthome:kl125:E7FA31',
-      living2: 'tplinksmarthome:kl125:E62B6D',
-      living3: 'tplinksmarthome:kl125:E7CAD9',
+      skylights: 'nanoleaf:controller:0AD943B5EF9A',
       dishwasher: 'tplinksmarthome:hs103:a34b4957dc',
       shureflo: 'tplinksmarthome:hs103:08482dd378',
       goatCam: 'tplinksmarthome:ep40:3cb500a208',
@@ -47,21 +45,16 @@ describe('control catalog', () => {
   });
 
   it('uses tap activation only for direct living-room lights', () => {
-    expect(CONTROL_CATALOG.living1.activationMode).toBe('tap');
-    expect(CONTROL_CATALOG.living2.activationMode).toBe('tap');
-    expect(CONTROL_CATALOG.living3.activationMode).toBe('tap');
-
     expect(Object.fromEntries(
       Object.entries(CONTROL_CATALOG)
         .map(([id, control]) => [id, activationModeFor(control)]),
     )).toEqual({
-      living1: 'tap',
-      living2: 'tap',
-      living3: 'tap',
+      skylights: 'tap',
       circadian: 'hold',
       dishwasher: 'hold',
       shureflo: 'hold',
       goatCam: 'hold',
+      feederOverride: 'hold',
       feedOnce: 'hold',
       circulation: 'hold',
       override: 'hold',
@@ -79,13 +72,12 @@ describe('control catalog', () => {
     ]));
 
     expect(DIRECT_COMMAND_ITEMS).toEqual([
-      'living_room_1_Switch',
-      'living_room_2_Switch',
-      'LED_living_room_1_Switch',
+      'LivingRoom_Skylights_Switch',
       'LivingRoomCircadian_Enable',
+      'FeederOverride',
     ]);
-    expect(DIRECT_COMMAND_ITEMS)
-      .not.toEqual(expect.arrayContaining(UNSAFE_DIRECT_COMMAND_ITEMS));
+    expect(TICKET_ONLY_COMMAND_ITEMS).toEqual(['FeederOverride']);
+    expect(DIRECT_COMMAND_ITEMS.filter(item => UNSAFE_DIRECT_COMMAND_ITEMS.includes(item))).toEqual([]);
 
     for (const control of Object.values(CONTROL_CATALOG)) {
       const target = commandTargetFor(control);

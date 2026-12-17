@@ -1,0 +1,159 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { prepareHouseholdAdvice, householdAdviceSource, householdAdviceHeaderSource } from '../src/server/presentation/householdAdvice.js'
+
+const issued = '2026-12-13T06:30:15Z'
+const now = Date.parse(issued)
+const deadline = '2026-12-13T06:45:15Z'
+function sample() {
+  const refs = { bundle_id: 'a'.repeat(64), input_snapshot_id: 'b'.repeat(64),
+    valid_until: deadline, scenario_id: 'baseline' }
+  return {
+    published_at: issued, forecast: { ...refs },
+    advisories: {
+      ...refs, schema: 'earthship-household-advisory/v1', advisory_id: 'c'.repeat(64),
+      policy_id: 'd'.repeat(64), automatic_actuation: false, evaluated_at: issued,
+      reasons: ['pending_energy_policy', 'retained_baseline_comfort_comparison', 'thermal_action_effects_unqualified'],
+      suggestions: [{ text: 'Indoor temperature may fall.', domains: ['thermal'] }],
+      outlook: { status: 'unavailable', reason: 'reserve_policy_unset', minimum_soc_pct: 84.61,
+        minimum_at: '2026-12-13T14:30:15Z', valid_until: deadline, first_cutoff_at: null,
+        improvement_started_at: null, improvement_issues: [], last_valid_status: null, last_valid_issue_id: null },
+    },
+  }
+}
+
+test('distinguish a missing reserve target from a missing forecast and retain domain boundaries', () => {
+  const state = sample()
+  const before = structuredClone(state)
+  const { views, energyOutlook, nextEvaluationAt } = prepareHouseholdAdvice(state, now)
+  assert.equal(energyOutlook.status, 'unavailable')
+  assert.match(energyOutlook.label, /no approved reserve target/)
+  assert.match(energyOutlook.minimumLabel, /84\.6%.*MST/)
+  assert.equal(views.all.text, views.thermal.text)
+  assert.equal(views.energy.text, 'Energy advice pending policy approval')
+  assert.equal(views.shades.text, 'Shade effects unqualified')
+  assert.equal(views.ventilation.text, 'Ventilation effects unqualified')
+  assert.match(views.all.reasonsLabel, /baseline forecast/)
+  assert.match(views.all.reasonsLabel, /have not been verified/)
+  assert.equal(views.all.scenarioLabel, 'Baseline forecast · advice only')
+  assert.doesNotMatch(JSON.stringify(views), /_/)
+  assert.equal(nextEvaluationAt, Date.parse(deadline))
+  assert.deepEqual(state, before)
+  state.advisories.outlook.minimum_soc_pct = null
+  assert.equal(prepareHouseholdAdvice(state, now).energyOutlook.label, 'Outlook unavailable')
+})
+
+test('hold the prior warning until recovery and keep critical measured warnings distinct', () => {
+  const state = sample()
+  const outlook = state.advisories.outlook
+  for (const status of ['cutoff_risk', 'conserve', 'plan_ahead']) {
+    Object.assign(outlook, { status, reason: 'deescalation_pending' })
+    const result = prepareHouseholdAdvice(state, now).energyOutlook
+    assert.equal(result.status, status)
+    assert.match(result.label, /waiting for sustained improvement/)
+  }
+  Object.assign(outlook, { status: 'actual_critical', reason: 'fresh_measured_critical' })
+  assert.equal(prepareHouseholdAdvice(state, now).energyOutlook.label, 'Critical measured battery reserve')
+})
+
+test('expiry, withdrawn advice and wrong bundle clear all explanations and minima', () => {
+  for (const mode of ['expiry', 'withdrawn', 'mismatch']) {
+    const state = sample()
+    if (mode === 'withdrawn') state.applicability = { products: { advisories: { available: false } } }
+    if (mode === 'mismatch') state.forecast.bundle_id = 'e'.repeat(64)
+    const result = prepareHouseholdAdvice(state, mode === 'expiry' ? Date.parse(deadline) : now)
+    assert.equal(result.energyOutlook.minimumLabel, null)
+    assert.equal(result.energyOutlook.label, 'Outlook unavailable')
+    for (const view of Object.values(result.views)) {
+      assert.equal(view.available, false)
+      assert.equal(view.reasonsLabel + view.scenarioLabel, '')
+    }
+  }
+})
+
+test('unknown reason identifiers and proposed scenario IDs stay out of public labels', () => {
+  const state = sample()
+  state.advisories.reasons = Array(32).fill('other_internal_reason')
+  state.forecast.scenario_id = state.advisories.scenario_id = 'internal_scenario'
+  const { views } = prepareHouseholdAdvice(state, now)
+  assert.equal(views.all.reasonsLabel, 'Additional guidance is unavailable.')
+  assert.equal(views.all.scenarioLabel, 'Proposed scenario · advice only')
+  state.advisories.scenario_id = null
+  assert.equal(prepareHouseholdAdvice(state, now).views.energy.scenarioLabel, 'Advice only')
+})
+
+test('explain battery forecast limitations independently of thermal suggestions and reserve approval', () => {
+  for (const [reason, pattern] of [
+    ['ambiguous_storage_forecast', /multiple battery forecasts/i],
+    ['storage_scope_mismatch', /battery forecast.*incompatible/i],
+    ['storage_forecast_unavailable', /battery forecast is unavailable/i],
+    ['storage_forecast_outside_window', /battery forecast is outside/i],
+  ]) {
+    const state = sample()
+    state.advisories.reasons.push(reason)
+    Object.assign(state.advisories.outlook, { minimum_soc_pct: null, minimum_at: null })
+    const { views, energyOutlook } = prepareHouseholdAdvice(state, now)
+    assert.match(views.energy.text, pattern)
+    assert.match(views.energy.reasonsLabel, pattern)
+    assert.match(views.energy.reasonsLabel, /policy approval/)
+    assert.match(energyOutlook.label, pattern)
+    assert.equal(energyOutlook.minimumLabel, null)
+    assert.equal(views.all.text, 'Indoor temperature may fall.')
+    assert.equal(views.thermal.text, views.all.text)
+    assert.doesNotMatch(JSON.stringify(prepareHouseholdAdvice(state, Date.parse(deadline))), pattern)
+  }
+})
+
+test('current battery configuration withdrawal withholds earlier suggestions and explains why', () => {
+  const state = sample()
+  state.applicability = { products: { advisories: { available: false, reason: 'bank_configuration_changed_or_unbound' } } }
+  const result = prepareHouseholdAdvice(state, now)
+  assert.equal(result.views.all.available, false)
+  assert.match(result.views.all.text, /current battery configuration/)
+  assert.match(result.energyOutlook.label, /current battery configuration/)
+  assert.doesNotMatch(JSON.stringify(result), /Indoor temperature|84\.6/)
+  assert.equal(prepareHouseholdAdvice(state, Date.parse(deadline)).views.all.text, 'Awaiting fresh evidence')
+})
+
+test('a storage limitation cannot override a fresh measured warning', () => {
+  const state = sample()
+  state.advisories.reasons = ['storage_forecast_unavailable', 'fresh_measured_critical_precedes_scenarios']
+  state.advisories.suggestions = [{text: 'Preserve essential loads.', domains: ['energy']}]
+  Object.assign(state.advisories.outlook, {status: 'actual_critical', reason: 'fresh_measured_critical',
+    minimum_at: null, minimum_soc_pct: null})
+  const result = prepareHouseholdAdvice(state, now)
+  assert.equal(result.energyOutlook.label, 'Critical measured battery reserve')
+  assert.equal(result.views.energy.text, 'Preserve essential loads.')
+  assert.match(result.views.energy.reasonsLabel, /battery forecast is unavailable/i)
+})
+
+test('unknown, expired and future withdrawal contexts keep the ordinary fallback', () => {
+  for (const [reason, time] of [['internal_status', now], ['bank_configuration_changed_or_unbound', now - 1],
+    ['bank_configuration_changed_or_unbound', Date.parse(deadline)]]) {
+    const state = sample()
+    state.applicability = { products: { advisories: { available: false, reason } } }
+    const result = prepareHouseholdAdvice(state, time)
+    assert.equal(result.views.all.text, 'Awaiting fresh evidence')
+    assert.equal(result.energyOutlook.label, 'Outlook unavailable')
+  }
+})
+
+test('header and detail transport follow withdrawal and expiry without exporting old suggestions', () => {
+  const state = sample()
+  state.applicability = { products: { advisories: { available: false, reason: 'bank_configuration_changed_or_unbound' } } }
+  let at = now
+  const source = { read(scope) {
+    assert.equal(scope, 'thermal-model')
+    const current = prepareHouseholdAdvice(state, at)
+    return JSON.stringify({ scope, validUntil: deadline, data: { sharedAdvice: current.views, unrelated: 'unused' },
+      provenance: current.provenance })
+  } }
+  const details = householdAdviceSource(source), header = householdAdviceHeaderSource(source)
+  for (at of [now, Date.parse(deadline)]) {
+    const wire = details.read(), summary = header.read()
+    assert.doesNotMatch(wire + summary, /Indoor temperature|unused|bank_configuration_changed_or_unbound/)
+    assert.equal(JSON.parse(wire).data.sharedAdvice.all.text, JSON.parse(summary).data.text)
+    assert.equal(JSON.parse(wire).validUntil, deadline)
+    assert.match(JSON.parse(summary).data.text, at === now ? /battery configuration/ : /Awaiting fresh evidence/)
+  }
+})

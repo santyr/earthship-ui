@@ -53,6 +53,77 @@ class MonitoringTests(unittest.TestCase):
         import json
         self.assertEqual(json.loads((self.state.root/'weather-performance.json').read_text()),report)
         self.assertEqual(len(report['temperature']['pair_manifest']),2)
+    def test_receiver_wind_borrows_only_unused_budget_and_reports_its_attempts(self):
+        import json
+        calls=[]
+        def receiver(*,available):
+            calls.append(available)
+            return dict(status='captured',requests=6)
+        def corrections(**kwargs):
+            return dict(observations_attempted=kwargs['limit']-1)
+        self.run_monitor(receiver_wind=receiver,read_corrections=corrections)
+        self.assertEqual(calls,[])
+        self.run_monitor(apply=True,receiver_wind=receiver,read_corrections=corrections,
+                         wind_http_attempts=lambda:6*len(calls))
+        self.assertEqual(calls,[1])
+        operations=json.loads((self.state.root/'operations.json').read_bytes())
+        accounting=operations['evaluation']['observation_accounting']
+        self.assertEqual(accounting['receiver_wind']['requests'],6)
+        self.assertEqual(accounting['openhab_wind_history_http_attempts'],6)
+
+    def test_receiver_can_finish_after_27_numeric_attempts_without_relabeling_the_score(self):
+        import json
+        count=[27]
+        def capture(*,available):
+            self.assertGreaterEqual(available,1)
+            count[0]+=6
+            return dict(status='captured',requests=6)
+        report=self.run_monitor(apply=True,receiver_wind=capture,wind_http_attempts=lambda:count[0],
+            read_corrections=lambda **_:dict(observations_attempted=0))
+        evaluation=json.loads((self.state.root/'operations.json').read_text())['evaluation']
+        accounting=evaluation['observation_accounting']
+        self.assertEqual(accounting['openhab_wind_history_http_attempts'],33)
+        self.assertEqual(accounting['ordinary_wind_http_attempts'],27)
+        self.assertEqual(accounting['receiver_wind_http_attempts'],6)
+        self.assertEqual(evaluation['source_report_sha256'],report['report_sha256'])
+        self.assertNotIn('receiver_wind',report)
+
+    def test_wind_limits_apply_to_each_phase_even_if_total_still_fits(self):
+        for before,after in ((33,33),(1,8),(2,1),(32,39),(1,True)):
+            with self.subTest(before=before,after=after):
+                counter=Mock(side_effect=[before,after])
+                with self.assertRaisesRegex(ValueError,'wind history HTTP'):
+                    self.run_monitor(apply=True,wind_http_attempts=counter,
+                        read_corrections=lambda **_:dict(observations_attempted=0),
+                        receiver_wind=lambda **_:dict(status='deferred',requests=0))
+
+    def test_interrupted_receiver_still_counts_partial_http_attempts(self):
+        import json
+        def interrupted(**kwargs):
+            raise ValueError('station response unavailable')
+        self.run_monitor(apply=True,wind_http_attempts=Mock(side_effect=[32,35]),
+            receiver_wind=interrupted,read_corrections=lambda **_:dict(observations_attempted=0))
+        costs=json.loads((self.state.root/'operations.json').read_text())['evaluation']['observation_accounting']
+        self.assertEqual(costs['receiver_wind']['status'],'unavailable')
+        self.assertEqual(costs['receiver_wind_http_attempts'],3)
+        self.assertEqual(costs['openhab_wind_history_http_attempts'],35)
+
+    def test_applied_operations_counts_wind_http_attempts_without_altering_score_report(self):
+        import json
+        attempts=Mock(return_value=3)
+        self.run_monitor(wind_http_attempts=attempts)
+        attempts.assert_not_called()
+
+        report=self.run_monitor(apply=True,wind_http_attempts=attempts)
+        attempts.assert_called_once_with()
+        operations=json.loads((self.state.root/'operations.json').read_text())
+        accounting=operations['evaluation']['observation_accounting']
+        self.assertEqual(accounting['openhab_wind_history_http_attempts'],3)
+        self.assertIsNone(accounting['sql_query_count'])
+        self.assertEqual(accounting['sql_query_count_status'],'not_observed_at_this_boundary')
+        self.assertEqual(operations['evaluation']['source_report_sha256'],report['report_sha256'])
+        self.assertNotIn('openhab_wind_history_http_attempts',report)
+
     def test_missing_original_is_a_named_dependency_not_whole_monitor_failure(self):
         path=next((self.state.root/'issues').glob('*.json'));path.unlink()
         report=self.run_monitor(apply=True)
@@ -339,3 +410,16 @@ class MonitoringTests(unittest.TestCase):
         for error in (TimeoutError('deadline'),MemoryError('memory')):
             with self.subTest(error=type(error).__name__),self.assertRaises(type(error)):
                 self.run_monitor(read_production=Mock(side_effect=error))
+
+    def test_compact_production_report_has_own_identity_and_preserves_completion(self):
+        from weather_learning.contracts import identity
+        source=dict(schema='earthship-production-weather-performance/v1',status='applied',generated_at=T.isoformat(),completed_at=(T+timedelta(seconds=30)).isoformat(),observations_attempted=0,details={'not_in_compact_report':True},shared_weather={'observations_attempted':0})
+        source['report_sha256']=identity(source)
+        report=self.run_monitor(read_production=lambda **kw:source)
+        compact=report['production_models']
+        self.assertEqual(compact['completed_at'],source['completed_at'])
+        self.assertEqual(compact['generated_at'],source['generated_at'])
+        self.assertEqual(compact['source_report_sha256'],source['report_sha256'])
+        self.assertNotIn('details',compact)
+        self.assertEqual(compact['report_sha256'],identity({k:v for k,v in compact.items() if k!='report_sha256'}))
+        self.assertNotEqual(compact['report_sha256'],source['report_sha256'])

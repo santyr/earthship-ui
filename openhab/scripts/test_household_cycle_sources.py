@@ -19,6 +19,31 @@ def test_owned_configuration_preserves_original_parameters_and_explicit_cache(tm
     assert api().load_cycle_settings(path)==original
     assert json.loads(path.read_text())==original
 
+def test_source_intake_configuration_is_explicit_versioned_and_closed(tmp_path):
+    original=config(tmp_path);original.update(schema='earthship-household-cycle-config/v2',
+        source_handoff_store=str(tmp_path/'private/source-handoff'))
+    path=tmp_path/'cycle.json';path.write_text(json.dumps(original));path.chmod(0o600)
+    assert api().load_cycle_settings(path)==original
+    for changed in (dict(original,schema='earthship-household-cycle-config/v1'),
+            {k:v for k,v in original.items() if k!='source_handoff_store'},
+            dict(original,source_handoff_store='relative/store'),
+            dict(original,source_handoff_store=original['observation_cache']),
+            dict(original,source_handoff_store=str(tmp_path/'other-owner/source-handoff')),
+            dict(original,schema=[])):
+        path.write_text(json.dumps(changed))
+        with pytest.raises(ValueError):api().load_cycle_settings(path)
+
+def test_source_storage_policy_is_explicit_and_versioned(tmp_path):
+    value=config(tmp_path);value.update(schema='earthship-household-cycle-config/v3',
+        source_handoff_store=str(tmp_path/'private/source-handoff'),
+        source_handoff_storage=dict(encoding='gzip',maximum_store_bytes=1024**3))
+    path=tmp_path/'cycle.json';path.write_text(json.dumps(value));path.chmod(0o600)
+    assert api().load_cycle_settings(path)==value
+    for policy in ({'encoding':'gzip','maximum_store_bytes':True},{'encoding':'gzip','maximum_store_bytes':2*1024**3+1},
+            {'encoding':'gzip','maximum_store_bytes':1024**3,'delete':True}):
+        path.write_text(json.dumps(dict(value,source_handoff_storage=policy)))
+        with pytest.raises(ValueError):api().load_cycle_settings(path)
+
 @pytest.mark.parametrize('damage',['schema','extra','digest','relative','mode','symlink'])
 def test_unsafe_configuration_refuses_before_any_live_collection(damage,tmp_path):
     original=config(tmp_path)
@@ -64,6 +89,7 @@ def collector_fixture(tmp_path,monkeypatch,*,metric_raw=None,load_topology_raw=N
     raw={'BMS_SOC_Evidence_JSON':evidence(),
          'MPPT60_PV_Day_Evidence_JSON':json.dumps(receipt(NOW-timedelta(seconds=2),1)),
          'Power_Evidence_JSON':source()['raw'],'Inverter_AC_Evidence_JSON':source('inverter_ac')['raw']}
+    raw.update(ChargerStatus='Float',MPPT60_Native_ChargerStatusCode='773',Schneider_ChargerStatus_LastUpdate=NOW.isoformat())
     connections=[]
     class EnergyConnection(Connection):
         def execute(self,query,params=None):
@@ -100,7 +126,8 @@ def test_real_collector_compiles_exact_sources_with_unknown_native_fields(tmp_pa
     assert receipt['snapshot']['domains']['energy']['inverter_output_w']['value']==1000
     assert receipt['snapshot']['domains']['thermal']['air_temperature']['value'] is None
     assert result['owner_bindings']['before']['Inverter_AC_Evidence_JSON']['raw']==raw['Inverter_AC_Evidence_JSON']
-    assert len(calls)==8 and all(c.closed for c in connections)
+    assert len(calls)==12 and all(c.closed for c in connections)
+    assert receipt['snapshot']['domains']['energy']['charger_phase']['value']=='float'
     assert all(c.session=={'readonly':True,'autocommit':False,'isolation_level':'REPEATABLE READ'} for c in connections)
     assert result['automatic_actuation'] is False
 

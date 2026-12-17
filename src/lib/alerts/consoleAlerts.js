@@ -134,7 +134,7 @@ export function projectConsoleAlerts({ connection = 'connecting', items = {}, st
     alerts.push(baseAlert({
       id: `telemetry-stale:${name}`,
       severity: stale.severity === 'critical' ? 'critical' : 'warning',
-      shortText: `${label} ${stale.unavailable ? 'freshness unavailable' : 'stale'}`,
+      shortText: clean(stale.shortText) || `${label} ${stale.unavailable ? 'freshness unavailable' : 'stale'}`,
       fullText: clean(stale.fullText) || `${label} telemetry is stale.`,
       route: stale.route ?? null, dedupeKey: `telemetry:stale:${name}`,
       priorityKey: 'telemetry-stale', transitionAt: Number(stale.transitionAt),

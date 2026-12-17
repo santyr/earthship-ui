@@ -49,3 +49,28 @@ Runtime work remains open until its actual deployed behavior is verified.
 
 - Archive this OpenSpec change only after all tracked tasks are proven complete.
 - Keep original failures and source-specific receipts available after archive.
+
+## Scoped shared-archive capacity recovery, November 14
+
+- [ ] Verify the actual 32769-entry weather-blob refusal and resource margins; preserve current model, runtime selection, originals and all resource/equipment controls.
+- [ ] Qualify explicit storage enumeration65536, aggregate131072 and supported32GiB byte ceiling while retaining default/planner16384 and default byte budgets. Test actual old-limit crossing and new finite-bound refusal.
+- [ ] Prepare a same-model paired native/writer release from exact deployed aca08a0 sources, preserving all historical dispatch references and private non-runtime configuration, compatible readers, compute limits and exact rollback.
+- [ ] Activate only after original release gates; separately verify scheduled capture/writer/publication, prepared forecasts and browser behavior. No archive collection is authorized.
+
+The source candidate is isolated in shared-archive-headroom-20261114. Production
+remains unchanged. Source capability changes do not select installed quotas; the
+original private configuration remains16GiB until a qualified paired selection.
+
+
+## Calibrated forecast namespace recovery, November 14
+
+The preceding shared archive repair31d6f8b is now deployed and naturally verified;
+see the primary completion worktree's archive-capacity-recovery-20261114.local.
+This candidate preserves that deployed source and addresses the separate
+calibrated forecasts directory:9997 entries exhaust its10000 ceiling with four
+reserved slots; total2.57GB remains below the4GiB quota.
+
+- [ ] Add an explicit bounded8GiB/32768 aggregate policy permitting20000 forecast entries; preserve legacy and prior recovery admission behavior, other directory bounds, originals and compute limits.
+- [ ] Qualify all affected emission, confirmation and multiday-discovery readers at the shared20000 forecast ceiling, including actual old-limit crossing, finite refusal, unchanged ordering/source clocks, and failure guards.
+- [ ] Prepare coherent native/writer/scorer packages and original history/rollback gates; never select a wider writer with older10000-entry readers.
+- [ ] Activate only after source/cold/reader/coordinator gates and verify natural multiday retention plus ordinary forecast and UI continuity. Archive collection and new model selection are not authorized by this repair.

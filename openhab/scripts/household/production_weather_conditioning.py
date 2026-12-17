@@ -14,6 +14,20 @@ SELECTION_FIELDS={'schema','state_directory','source_sensor_epoch','available_at
 POINT_FIELDS={'at','temp_f','mode','model_sha256','procedure_sha256','source_sha256','profile'}
 
 
+def selection_fields(selected):
+    if selected.get('schema')=='earthship-thermal-weather-selection/v2':
+        return SELECTION_FIELDS
+    if selected.get('schema')=='earthship-thermal-weather-selection/v3':
+        shared=selected.get('production_issue_blob_store')
+        owner=selected.get('state_directory')
+        if isinstance(owner,str) and isinstance(shared,str) and 1<=len(shared)<=1024:
+            root=PurePosixPath(owner);path=PurePosixPath(shared)
+            if (path.is_absolute() and str(path)==shared and '..' not in path.parts and
+                    path!=root and path not in root.parents and root not in path.parents):
+                return SELECTION_FIELDS|{'production_issue_blob_store'}
+    raise ValueError('original production thermal store selection required')
+
+
 def validate_context(value,*,issue,available,forecast=None,sensor_epoch=None):
     if (not isinstance(value,dict) or set(value)!=FIELDS or value['schema']!=SCHEMA or
         value['context_sha256']!=identity({k:v for k,v in value.items() if k!='context_sha256'}) or len(canonical(value))>32768 or
@@ -25,7 +39,7 @@ def validate_context(value,*,issue,available,forecast=None,sensor_epoch=None):
     if not isinstance(value['source_sensor_epoch'],str) or not 1<=len(value['source_sensor_epoch'])<=128 or sensor_epoch is not None and sensor_epoch!=value['source_sensor_epoch']:
         raise ValueError('original physical outdoor sensor phase required')
     selected=value['selection']
-    if (not isinstance(selected,dict) or set(selected)!=SELECTION_FIELDS or selected.get('schema')!='earthship-thermal-weather-selection/v2' or selected['automatic_actuation'] is not False or
+    if (not isinstance(selected,dict) or set(selected)!=selection_fields(selected) or selected['automatic_actuation'] is not False or
         selected['selection_sha256']!=identity({k:v for k,v in selected.items() if k!='selection_sha256'}) or
         selected['runtime_sha256']!=identity(value['runtime_manifest']) or instant(selected['available_at'])>instant(value['prepared_at'])):
         raise ValueError('original production thermal owner required')
@@ -53,7 +67,7 @@ def validate_context(value,*,issue,available,forecast=None,sensor_epoch=None):
         return value
     if (value['mode']!='confirmed_production_temperature' or value['reason'] is not None or selected['source_sensor_epoch']!=value['source_sensor_epoch'] or
         not instant(value['production_published_at'])<=instant(value['prepared_at'])<=available<=issue<instant(value['production_valid_until']) or
-        not isinstance(value['originals'],list) or len(value['originals'])!=3):
+        not isinstance(value['originals'],list) or not 3<=len(value['originals'])<=(64 if 'production_issue_blob_store' in selected else 3)):
         raise ValueError('original available production thermal points required')
     for k in ('production_issue_sha256','production_emission_sha256'):digest(value[k])
     for ref in value['originals']:
@@ -61,6 +75,15 @@ def validate_context(value,*,issue,available,forecast=None,sensor_epoch=None):
             type(ref['maximum']) is not int or not 1<=ref['maximum']<=16*1024**2):
             raise ValueError('closed original thermal publication reference required')
         digest(ref['sha256'])
+    if len(value['originals'])>3:
+        directory=PurePosixPath(selected['production_issue_blob_store'])/'weather-blobs'
+        paths=[ref['path'] for ref in value['originals'][3:]]
+        if paths!=sorted(set(paths)):raise ValueError('unique ordered original weather blobs required')
+        for name in paths:
+            path=PurePosixPath(name)
+            if path.parent!=directory or str(path)!=name or path.suffix!='.json':
+                raise ValueError('original selected thermal weather blob path required')
+            digest(path.stem)
     points=value['points']
     if not isinstance(points,list) or [instant(p['at']) for p in points]!=[at for at in times if at>issue]:
         raise ValueError('exact original future thermal temperature points required')

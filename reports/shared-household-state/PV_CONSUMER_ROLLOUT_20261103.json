@@ -1,0 +1,115 @@
+{
+  "schema": "earthship-pv-consumer-rollout/v1",
+  "source_revision": "28c10a52b6f919726151b8219e9333b853cd21a8",
+  "activation": {
+    "selected_at": "2026-11-03T15:34:37.249527+00:00",
+    "source_revision": "28c10a52b6f919726151b8219e9333b853cd21a8",
+    "release": "/home/sat/earthship-ui/artifacts/shared-pv-consumer-20261103.local/release-28c10a52b6f9",
+    "previous_release": "/home/sat/earthship-ui/artifacts/shared-daily-score-rollout-20261101.local/literal-custody/release-57c7b88d6d60",
+    "service_started_manually": false,
+    "timer_active": true,
+    "scorer_allocation_mib": 768,
+    "previous_preferred_mib": 512,
+    "shared_pool_changed": false,
+    "task_and_time_limits_unchanged": true,
+    "registry_unchanged": true,
+    "original_checkout_index_sha256": "96eaefdcca2b03f751aa9561e0edc88edebda403a7c63ac1cf322a007a92aa09",
+    "models_changed": false,
+    "original_scores_rewritten": false,
+    "natural_verification_pending": true,
+    "automatic_actuation": false
+  },
+  "qualification": {
+    "checked_at": "2026-11-03T15:34:08.742564+00:00",
+    "production_changed": false,
+    "status": "passed",
+    "result": {
+      "window_start": "2026-11-03T14:00:00+00:00",
+      "window_end": "2026-11-03T15:00:00+00:00",
+      "selected_score_policy_sha256": "715fb48501f6e0db6a5d13b49ff4ac76c4ac19335b382e15a6370e9663a1b012",
+      "score_from": "2026-11-01T09:00:00+00:00",
+      "automatic_actuation": false,
+      "status": "scored",
+      "score_sha256": "7966d4379f1284952e4e47ad2b830b19f522233b75b8a6c1bf79a65a44630d8a",
+      "eligible_bins": 12,
+      "candidate_mae_w": 224.81047506240532,
+      "performance": "pv_performance_published",
+      "checked_at": "2026-11-03T15:34:17.968594+00:00"
+    },
+    "resources": {
+      "memory.max": "805306368",
+      "memory.peak": "518201344",
+      "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+      "pids.max": "24",
+      "pids.peak": "1",
+      "pids.events": "max 0",
+      "cpu.stat": "usage_usec 8756898\nuser_usec 8167998\nsystem_usec 588899\nnice_usec 8210000\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0"
+    },
+    "previous_counters": [
+      {
+        "oom_kill": 23
+      },
+      {
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      }
+    ],
+    "host_oom_kill": [
+      "oom_kill 23"
+    ],
+    "generic_admission": {
+      "forecast_valid_until": "2026-11-03T14:30:15+00:00",
+      "selected": false,
+      "input_schema": null
+    },
+    "seconds": 9.507281244033948
+  },
+  "tests": {
+    "passed": 46,
+    "seconds": 1.86
+  },
+  "natural_operation_verified": false,
+  "artifacts": [
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-pv-consumer-20261103.local/PACKAGE.json",
+      "sha256": "0f1691514f1e3ef6f37489361267f3483ab37ccd8f642a32a1e1b97d4f5c7528"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-pv-consumer-20261103.local/CANDIDATE_PV_QUALIFICATION.json",
+      "sha256": "6090e9d5543a29fdebae8ecd4b697d7a1c41940deac94728d11be8a4b375b1cb"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-pv-consumer-20261103.local/CANDIDATE_FULL_PV_QUALIFICATION.json",
+      "sha256": "d8a5a7f3be7badd4456f713d45eec497f52d323cb4045b303254196dfc54f075"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-pv-consumer-20261103.local/ACTIVATION.json",
+      "sha256": "2700fd8641678f0106b82222d0a1596069f7e2fa128b429d4b03c996893ceec8"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-pv-consumer-20261103.local/tests.log",
+      "sha256": "3286d4eddfe46f919825e4cb28ec95bc921d5dea7576583c294e57d5dc224c1d"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-pv-consumer-20261103.local/prior-selected.conf",
+      "sha256": "a801f19a9b4853a3189e6db93e0a5678eeee8a1b6a3d487c3aea0ef6b8ef4732"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-pv-consumer-20261103.local/selected.conf",
+      "sha256": "99a17ee307debd8c9124711b199d264d9ef829acb260decc7b50bb60377d874e"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-consumer-audit-20261103.local/INSTALLED_PV_PIPELINE_DIAGNOSIS.json",
+      "sha256": "b170ed9454bc9526a7284f95a25952ae371003995f6fd284fb5728c5bf307cb2"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-consumer-audit-20261103.local/INSTALLED_PV_RESOURCE_DIAGNOSIS.json",
+      "sha256": "776f3042f65550eb89b9db4ecd2b3fffd961f708b0e37bacc8f28a3a2b917ed3"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-consumer-audit-20261103.local/failed-production-scope.log",
+      "sha256": "a7310ab729b40ff5bfae87fa72ec66a13662c54f484ec2934e00fb5801307a60"
+    }
+  ]
+}

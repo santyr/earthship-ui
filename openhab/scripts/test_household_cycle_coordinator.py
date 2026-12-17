@@ -99,17 +99,23 @@ def test_lazy_backend_uses_the_actual_publisher_issue_archive(tmp_path,monkeypat
     import household_cycle as cycle
     import native_thermal_live as publisher
     settings,_,clock,_=fixture(tmp_path,monkeypatch)
-    calls=[];original={'input':'unchanged'}
+    calls=[];original={'input':'unchanged'};transport=object()
     class Parent:
-        def __init__(self,value,*,shared_lock_guard):calls.append(('created',value,shared_lock_guard))
+        def __init__(self,value,*,shared_lock_guard):self.transport=transport;calls.append(('created',value,shared_lock_guard))
         def collect(self,**kw):calls.append(('collect',kw));return original
         def verify_unchanged(self):calls.append(('verified',))
         def put(self,*args,**kw):calls.append(('put',args,kw))
-        def persisted(self,*args,**kw):return ('receipt',args,kw)
+        def persisted(self,*args,**kw):pytest.fail('legacy backend receipt delegation')
     def factory(value,*,evidence_directory,guard):
         return Parent({**value,'evidence_directory':str(evidence_directory)},shared_lock_guard=guard)
     monkeypatch.setattr(publisher,'make_forecast_backend',factory)
     guard=lambda:None
+    import household_cycle_sources as sources
+    def receipt(actual_transport,value,item,state,*,since,until,guard):
+        assert actual_transport is transport and value==settings
+        assert (item,state)==('item','state') and since==clock[0] and until>=since
+        calls.append(('utc-receipt',guard));return 'qualified-utc-receipt'
+    monkeypatch.setattr(sources,'read_utc_thermal_receipt',receipt)
     backend=cycle.LazyForecastBackend(settings,guard=guard)
     assert calls==[]
     issue=clock[0]
@@ -117,5 +123,6 @@ def test_lazy_backend_uses_the_actual_publisher_issue_archive(tmp_path,monkeypat
     assert calls[0][1]['evidence_directory']==str(publisher.delivery_directory(settings,issue))
     assert calls[0][2] is guard
     backend.verify_unchanged();assert calls[-1]==('verified',)
-    assert backend.persisted('item','state',since=issue)==('receipt',('item','state'),{'since':issue})
+    assert backend.persisted('item','state',since=issue)=='qualified-utc-receipt'
+    assert calls[-1]==('utc-receipt',guard)
     with pytest.raises(ValueError):backend.collect(issue=issue,known_at=issue)

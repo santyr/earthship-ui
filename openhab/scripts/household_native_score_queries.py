@@ -9,8 +9,39 @@ from thermal_model.forcing_capture import _canonical
 from astro_geometry import _instant
 import native_thermal_live as native
 
+UTC_RECEIPT_SOURCE_SHA256='94dc9674a463e2ba1f9c09f456aa619d8651dd0819e836ef321dd02201cd0c94'
+_utc_sources=None
+
+
+def _utc_receipt_reader():
+    """Load this operational adapter even inside a retained numerical archive."""
+    from pathlib import Path
+    from hashlib import sha256
+    import importlib.util
+    from thermal_model.origin_capture import _source_bytes
+    global _utc_sources
+    path=Path(__file__).absolute().with_name('household_cycle_sources.py')
+    if sha256(_source_bytes(path,maximum=262144)).hexdigest()!=UTC_RECEIPT_SOURCE_SHA256:
+        raise ValueError('original UTC receipt adapter source differs')
+    if _utc_sources is None or Path(_utc_sources.__file__).absolute()!=path:
+        spec=importlib.util.spec_from_file_location('_earthship_score_utc_receipts',path)
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);_utc_sources=module
+    return _utc_sources.read_utc_thermal_receipt
+
 
 class EndpointWindowScoreReader(native.NativeScoreReader):
+    def publication(self,receipt):
+        from thermal_model.installed_shade_published_origin import NUMERIC_ITEM,PUBLICATION_ITEM,_receipt
+        if not isinstance(receipt,dict) or receipt.get('item') not in (NUMERIC_ITEM,PUBLICATION_ITEM):
+            raise ValueError('fixed original telemetry receipt required')
+        _,at=_receipt(receipt,receipt['item'])
+        if at>datetime.now(timezone.utc):raise ValueError('future original telemetry receipt refused')
+        self._acquisition_check()
+        result=_utc_receipt_reader()(self.transport,self.settings,receipt['item'],receipt['state'],
+            since=at-timedelta(seconds=1),until=at+timedelta(seconds=1),guard=self._acquisition_check)
+        if _canonical(result)!=_canonical(receipt):raise ValueError('original persisted publication receipt differs')
+        self._acquisition_check();return result
+
     def native(self,targets,*,assessed_at,sensor_epoch):
         from hourly_temperature_runtime import read_db_config
         from weather_temperature_config import load_temperature_receiver_configuration

@@ -1,5 +1,6 @@
 """Original weather and operator context; forecasts are not measured sources."""
 from dataclasses import dataclass,asdict
+from functools import cached_property
 from copy import deepcopy
 from hashlib import sha256
 import base64,binascii,zlib
@@ -104,11 +105,14 @@ def _original(value):
         code_revision=model['snapshot']['code_revision'],config_revision=identity(policy),**policy)
     if canonical(snapshot.to_dict())!=canonical(model['snapshot']):
         raise ValueError('prepared snapshot differs from original sensor evidence')
+    weather_only=False
     allow_removed=False
     if native:
         from native_thermal_artifact import fit_profile
-        allow_removed=fit_profile(candidate['fit'])['joint']
-    actions=_origin_actions(capture['inputs']['action_snapshot'],issue,allow_removed=allow_removed)
+        profile=fit_profile(candidate['fit'])
+        allow_removed=profile['joint']
+        weather_only=profile.get('weather_only',False)
+    actions=_origin_actions(capture['inputs']['action_snapshot'],issue,allow_removed=allow_removed,weather_only=weather_only)
     if canonical(actions)!=canonical(model['actions']):raise ValueError('original operator context differs')
     forcings=_forecast_forcing(capture['inputs']['forecast'],issue,available,actions)
     if canonical([asdict(row) for row in forcings])!=canonical(model['forcings']):raise ValueError('original weather forcing differs')
@@ -124,7 +128,8 @@ class PreparedWeatherContext:
         if not isinstance(self.content,bytes) or len(self.content)>MAX_GOOGLE_BYTES:raise ValueError('bounded immutable weather context required')
         value=loads(self.content)
         if len(self.content)>_context_limit(value):raise ValueError('bounded immutable weather context required')
-        _original(value)
+        prepared,_=_original(value)
+        object.__setattr__(self,'prepared',prepared)
 
     def to_dict(self):return loads(self.content)
 
@@ -132,7 +137,7 @@ class PreparedWeatherContext:
     def original_capture(self):
         value=self.to_dict();return _decode_original(value['original_capture'],maximum=_context_limit(value))
 
-    @property
+    @cached_property
     def prepared(self):return PreparedProjection(canonical(self.to_dict()['prepared_thermal']))
 
 

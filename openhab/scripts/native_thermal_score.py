@@ -7,7 +7,8 @@ from astro_geometry import _instant
 from native_thermal_model import RULE
 from native_joint_shade import RULE as JOINT_RULE
 from native_irradiance_shade import RULE as IRRADIANCE_RULE
-MODEL_RULES=(RULE,JOINT_RULE,IRRADIANCE_RULE)
+from hallway_curves import RULE as CURVE_RULE
+MODEL_RULES=(RULE,JOINT_RULE,IRRADIANCE_RULE,CURVE_RULE)
 from native_thermal_forecast import validate_capture,publication,digest
 from thermal_model.forcing_capture import _canonical
 from thermal_model.graduation_policy import _sha

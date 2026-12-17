@@ -1,0 +1,263 @@
+# Charger-stage inputs in energy modeling
+
+The existing `ChargerStatus` Item, validated against
+`MPPT60_Native_ChargerStatusCode`, enters the existing household collector. Its
+freshness comes from `Schneider_ChargerStatus_LastUpdate`. No new collector,
+timer, device command or OpenHAB producer is added.
+
+## Source contract and clocks
+
+`earthship-household-power-inputs/v2` adds a bounded original `charger_source`.
+The original v1 construction and replay stay unchanged. The current collector
+reads freshness stamp, label, native code and freshness stamp again through its
+existing fixed Item reader and ten-second total budget. Matching label/code and
+a stable stamp establish a coherent derived context, not an atomic device
+measurement. Known mappings come from the actual installed status mapper;
+unknown codes, mismatches, changing/future/stale stamps or unavailable Items
+withhold this context while preserving independent power and PV sources.
+
+The initial supported native codes are 768–776, with each mapped stage retained
+separately. `Float`, `No Float`, `Absorption`, `Bulk`, disabled and protection/
+equalization states are not collapsed into one charging flag. The original
+freshness stamp plus 120 seconds sets expiry. Later reads cannot extend it.
+Acquisition completion dates the new interpretation. It is explicitly a
+`derived_estimate` under
+`energy/charge_controller/phase/source_update_context`; that clock is not a
+device measurement time or a retrospectively confirmed phase-transition time.
+Mapping identity is a source/mapping epoch, and physical hardware epoch remains
+unknown. The existing history owner can retain it with its actual ingestion
+availability and derived classification.
+
+## Actual computation paths
+
+Native current-power persistence, raw-PV nominal storage, learned-load storage,
+original component input preparation and the selected component storage graph
+consume the retained phase. The model output contains an identified-source
+`charge_context` with its original stage, freshness/availability, acceptance
+regime and scope. Phase changes invalidate storage dependencies while independent
+PV and load computations are reused. Missing stage remains an explicit local
+reason. Source-only APIs and numerical defaults for original v1 inputs remain
+unchanged.
+
+This is an initial-condition/applicability input, not a forecast that the same
+charger stage persists for the whole horizon. The existing trajectory remains
+a conditional nominal-capacity calculation. Finishing acceptance/taper rates,
+recoverable capacity and time to completion have not been calibrated by this
+change. Float or absorption cannot set BMS SoC, enlarge bank capacity or imply
+completed charge; completion stays unknown and ETA stays null. Charge-aware
+candidate evaluation and selection remain S14 work, not a passing source flag.
+
+## Source and acquisition verification
+
+The integration source passed 94 acquisition/context/graph checks and a further
+92 energy, persistence, original-producer, component-publication and shared-history
+checks. The focused native authority passed 93 checks, with only the typed shared
+journal test excluded because those publisher modules live in the integration
+authority. Its first audit exposed older component projection/owner modules;
+these were reconciled to the already tested common graph, and the full focused
+check passed without removing the four failed graph assertions.
+
+The existing collector acquired a real Float context in 0.293 seconds at
+2026-10-31T23:08:04 UTC under its original ten-second budget. The original source
+stamp was 23:08:02.619 UTC, actual context availability 23:08:04.837177 UTC and
+expiry 23:10:02.619 UTC. Pure source replay and the typed derived field agreed.
+Original raw acquisition and exact source hashes are retained privately in
+`artifacts/shared-charge-context-20261031.local/10dc7503991787bc7f22769d67791f414f06f2744b33f803aaf23df3661d1a4a.live-acquisition.json`.
+
+This acquisition check did not publish an operational forecast. Native and
+component source activation, natural phase-bearing forecast/state/history
+readback, normal scoring and retraining-source continuity must be verified
+separately. Original model artifacts, fit clocks and numerical runtime remain
+the activation baseline; retain all prior producer and score-dispatch entries.
+
+## Source rollout, 2026-10-31
+
+The native family selected source `97aac95b1ba103eca6ecc5c5240360db576cc6c9`
+through the existing reservation, qualification and handoff transaction. The
+deployment pin is
+`cece31a79f4a332378087c93565be690c54f89f43cd4262fcb297706fa4a5f90`.
+The package has 480 sources under its existing 480-source bound. It retains
+the exact fitted model, numerical runtime, original verification receipt and
+forecast configuration bytes, and preserves all 31 previous score stages.
+
+The component/shared-state owner selected source
+`bc6a09a64de4c19d83d624f048601cd36329bbf0`. Its component profile changes only
+the executing runtime identity; the selected PV model and all existing
+resource arguments remain unchanged. All 24 previous calibrated replay
+authorities remain registered, alongside this new authority. The existing
+Home UI release `d89a60c` remains selected.
+
+Normal daily retraining now imports the focused charger source authority. Its
+configuration, cadence, command arguments and resource properties are unchanged;
+this rollout did not invoke training or activate a new numerical fit. All three
+original native forecast/geometry/scoring timers remain active. The natural
+23:22:56 UTC native score and 23:23:05 geometry run succeeded after activation.
+
+The first shared-worker publication was verified at 23:21:01 UTC against its
+original selected receipt: nine forecast products, exact SoC trajectory, matching
+history references, registered replay source and HTTP 200 from the served state
+API. This origin predates native source activation and does not by itself prove
+phase-bearing publication. The subsequent natural forecast check is recorded
+separately below when available. Private immutable deployment and readback
+artifacts are under `artifacts/shared-charge-context-20261031.local/`.
+
+The first natural phase-bearing origin was **23:25:15 UTC**, checked at
+23:25:43 UTC. Its Float source update was 23:25:01.853 UTC, actual interpretation
+availability 23:25:08.376260 UTC and original expiry 23:27:01.853 UTC. Raw nominal
+storage, native learned-load storage and all three selected component storage
+hypotheses contained the identical source-bound context. The shared typed
+derived field, immutable history fact and served HTTP 200 API agreed. Native
+forecast and component publication both completed successfully. The proof is
+`PHASE_LIVE_VERIFICATION.json` in the private rollout directory. Completion
+remains unknown, ETA null, and acceptance-model qualification false.
+
+Following that publication, normal calibrated scoring ran at 23:25:58–23:26:14
+UTC and native scoring at 23:26:00–23:26:08 UTC; both exited zero with service
+result success. `NATURAL_SERVICES_READBACK.txt` retains these observations.
+No equipment action or new training invocation was performed. This completes
+the phase-source rollout, not the S14 acceptance/taper experiment or the full
+shared-state plan.
+
+
+## Charge-history semantic repair (source only)
+
+The separate episode-context helper previously discarded six native stages
+(not charging, overcharge, equalize, no float, constant VI and disabled), even
+though the operational acquisition/model-context path already retained them.
+It now preserves all nine native stages plus its original idle/fault generic
+contexts. Terminal power still determines direction independently; no stage
+establishes completion, capacity or ETA.
+
+The helper also skipped unqualified, invalid or changed-epoch intermediate
+history rows while keeping a previous valid state. That could incorrectly infer
+a first-100% transition across an evidence discontinuity. Such rows now break
+the corresponding transition chain. The new regression cases failed before the
+fix. The supported bounded run passed 30 checks plus nine subtests in 4.47
+seconds, covering existing acquisition and actual model inputs as well as the
+history repair. Initial direct test commands used the unsupported system Python
+and omitted Solar_PV imports; the complete supported run passed without changing
+limits or removing cases. This does not qualify unseen history gaps or charge
+completion, and it does not change installed native/model sources.
+
+Home/Energy's current runtime formatter already renders nonpositive values as
+an unavailable dash. The installed runtime producer's full zero-sentinel and
+finishing-stage policy still requires source review before changing those Items.
+
+
+## Terminal-power shared history binding (source only)
+
+The existing expanded collector already retains `battery_power_w` from qualified
+terminal DC evidence, but the typed legacy adapter omitted it. The adapter now
+maps this original to `energy/battery_bank/dc_power/terminal` in watts as a
+measurement. It preserves signed value, original source digest, event clock,
+availability and expiry. Unknown physical hardware epoch stays unknown; the
+power stream epoch cannot become evidence of bank capacity or configuration.
+The existing snapshot-fact ingestion path retains this field without another
+collector or scheduling owner.
+
+The complete affected adapter/charge/contract/history run passed 58 checks plus
+nine subtests in 0.74 seconds. Its first new history fixture omitted the API's
+required ingestion-availability argument; this was corrected without changing
+production behavior. A read-only adapter check on an actual completed native
+cycle returned the original -236 W measurement and matching provenance. It did
+not acquire sensors, publish state, ingest retrospective facts or renew expiry.
+Evidence: `artifacts/shared-terminal-power-20261101.local/CURRENT_ADAPTER.json`.
+Immutable source selection and natural history readback remain pending; charge
+episode reconstruction still needs a qualified gap/interval/epoch policy.
+
+
+## Combined terminal-power/result-owner source selection
+
+Immutable 2f0aed9b463f9f2ce8ac9c84eb674173a2f0a950 passed the combined 84-check
+plus nine-subtest run in 1.30 seconds under the original resource wrapper.
+Its runtime-only component profile preserves the fitted model and physical
+configuration. A private shadow publication from the natural 01:20:15 issue
+matched all nine numerical products against the same-origin operational state;
+terminal-power history and original weather custody passed, and the existing
+result file included measured archive headroom. An initial expired-opportunity
+command correctly returned awaiting_fresh_origin; it is not counted as a passing
+publication. The subsequent single admitted shadow run completed normally.
+
+At 01:21:43 UTC the idle existing worker selected this source. All 27 previous
+replay roots remain registered, and the path watcher is active. The original
+resource limits, models, UI and weather selection are preserved. Evidence is
+in `artifacts/shared-power-health-20261101.local/`: PROFILE_VERIFICATION.json,
+SHADOW_RUN.json, SHADOW_VERIFICATION.json and WORKER_ACTIVATION.json. Natural
+operational terminal-power/history/result readback remains pending; source
+selection is not proof of the next scheduled publication or mature outcomes.
+
+
+## Explicit charge-window accounting (source only)
+
+`reconcile_charge_window` adds a separate versioned accounting path while
+preserving the original interval-accounting API. It requires a mature requested
+window, known-at cutoff, terminal stream epoch, bounded interval length and
+original source identities. Only explicitly qualified terminal interval means
+contribute. Point samples, unknown/changed epochs, late availability and
+out-of-window intervals are excluded with reasons; leading/trailing gaps are
+retained. Empty supported evidence produces null energy, not a zero-use claim.
+Partial sums are explicitly scoped to supported intervals, not the full censored
+window. Overlapping or invalid finite intervals are refused.
+
+Milestones remain original references, not proof of charge completion or
+recoverable capacity. Ten focused window/context checks pass, including signed
+energy conservation, missing data, qualification/epoch/cutoff exclusions,
+leading/trailing gaps and overlap refusal. This function has no collector or
+operational caller yet. An interval-mean evidence adapter and actual diagnostic
+report remain required; the newly retained terminal point samples alone do not
+establish measured interval means or capacity qualification.
+
+
+## Existing held-power authority adapter (source only)
+
+`reconcile_charge_receipts` reuses Solar_PV's actual `parse_power_evidence`,
+`build_power_intervals` and `account_power_intervals`. These intervals are
+qualified evidence-bounded held readings, explicitly not measured interval means.
+Original expiry, sequence/invalid-row barriers and activation cutoff stay with
+the existing authority. The adapter applies a known-at cutoff, refuses pooling
+relevant terminal epochs, retains original receipt hashes and identifies its
+three source runtime files. Missing support returns null energy; partial totals
+are scoped to supported intervals and cannot qualify recoverable capacity.
+
+The final stable-source run passed 32 checks plus nine subtests in 0.39 seconds
+under the original resource wrapper. Initial fixture cutover was later than its
+own original publication; the existing authority correctly withheld that source.
+The fixture was corrected to place its synthetic activation before publication,
+without changing the authority or weakening cutoff behavior. This adapter is
+source-only and performs no database/sensor reads, publication or numerical model
+activation. Actual retained receipt-window acquisition with proven activation
+and epoch remains required for a physical diagnostic.
+
+
+The selected 2f0aed9 worker completed its natural 01:25:15 issue at 01:26:10 UTC
+with service Result=success. Actual shared state, immutable history and the
+existing last-result report agreed: terminal power -171 W remained a measurement
+with unknown hardware epoch, its matching original history fact was retained,
+archive health reported within quota, and weather retention was CONFIRMED.
+`artifacts/shared-power-health-20261101.local/LIVE_VERIFICATION.json` binds the
+state/source/emission IDs and original field clocks. This closes the pending
+natural adapter/result-owner readback, not scientific charge qualification,
+source reversal or the full shared-state plan.
+
+
+## Actual retained terminal-window diagnostic
+
+Using the configured read-only power account and one REPEATABLE READ snapshot,
+the completed 2026-11-01 01:00–01:15 UTC window retained 557 original receipts
+(including bounded boundary context). The actual configured activation cutoff
+is 2026-09-20T15:18:58.261099Z, also recorded in the existing EFC operations
+record. The single relevant source epoch came from parsed original receipts,
+not an assumed bank identity. Acquisition used the unchanged bounded wrapper,
+read-only transaction, five-second statement timeout and closed connection.
+
+The existing interval authority supported 899.949 of 900 seconds. Terminal
+charge was 0 kWh and discharge 0.0664646567 kWh over supported intervals. The
+remaining 0.051-second gap is retained as censorship; it was not rounded into
+complete coverage or filled with zero power. This is retrospective acquisition
+with actual known-at, not proof the new shared fields existed at the old issue.
+A second no-database calculation reproduced exact report bytes and identity
+f7a0952f4b9b8fd884f455ebe543e845a3899d4b085e985120dafb7f5aa58a52.
+Private ORIGINALS.json, DIAGNOSTIC.json and REPLAY.json are under
+`artifacts/shared-charge-window-20261101.local/`. This single discharging window
+is not a full charge cycle, saturation/absorption/completion diagnostic,
+recoverable-capacity measurement or S04/S14 acceptance.

@@ -107,8 +107,16 @@ def _resource_preflight():
 def _configured_model(settings,candidate):
     if settings.get('schema') in GOOGLE_SCHEMAS:
         from native_thermal_artifact import IRRADIANCE_SCHEMA
-        if candidate.get('schema')!=IRRADIANCE_SCHEMA:
-            raise ValueError('Google production requires the preserved irradiance model family')
+        from hallway_curves import CANDIDATE_SCHEMA, FIT_SCHEMA, RULE, solar_feature_contract
+        if candidate.get('schema') == CANDIDATE_SCHEMA:
+            fit = candidate.get('fit', {})
+            if (not isinstance(fit, dict) or fit.get('schema') != FIT_SCHEMA or
+                    fit.get('model_rule') != RULE or fit.get('solar_feature') != solar_feature_contract() or
+                    fit.get('automatic_actuation') is not False or fit.get('graduated') is not False or
+                    fit.get('release_authorized') is not False):
+                raise ValueError('explicit passive hallway model required')
+        elif candidate.get('schema')!=IRRADIANCE_SCHEMA:
+            raise ValueError('Google production requires a registered irradiance model family')
 
 
 def _serving_settings(model,settings,*,assessed_at,guard):

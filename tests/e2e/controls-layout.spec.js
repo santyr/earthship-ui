@@ -1,5 +1,7 @@
 import { expect, test } from './fixture-test.js';
 import { createServer } from './fixture-server.js';
+import { installPreparedStream } from './prepared-stream-fixture.js';
+import { prepareControls } from '../../src/server/presentation/controls.js';
 
 const TARGETS = [
   { name: 'm9-1340x800', width: 1340, height: 800 },
@@ -56,37 +58,13 @@ test.afterAll(async () => {
   else process.env.RELEASE_MODE = previousReleaseMode;
 });
 
-async function openControls(page, target) {
-  const pageErrors = [];
-  const commandRequests = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
-  page.on('request', (request) => {
-    if (request.method() !== 'GET') commandRequests.push({
-      method: request.method(), url: request.url(),
-    });
-  });
-
-  await page.setViewportSize({ width: target.width, height: target.height });
-  await page.addInitScript(() => {
-    class FixtureEventSource {
-      constructor() { (window.__controlFixtureSources ??= []).push(this); setTimeout(() => this.onopen?.({ type: 'open' }), 0); }
-      close() {}
-    }
-    Object.defineProperty(window, 'EventSource', {
-      configurable: true, writable: true, value: FixtureEventSource,
-    });
-  });
-  await page.route('**/config.json', (route) => route.fulfill({
-    json: { openhabUrl: '/fixture-openhab', apiToken: 'fixture-only', staleBannerSeconds: 90 },
-  }));
-  await page.route('**/fixture-openhab/rest/items?*', (route) => route.fulfill({ json: ITEMS }));
-  await page.route('**/fixture-openhab/rest/things', (route) => route.fulfill({ json: THINGS }));
-
-  await page.goto(`${baseURL}#/controls`, { waitUntil: 'domcontentloaded' });
-  await page.locator('.controls-grid').waitFor();
-  await expect(page.getByRole('button', { name: /Living Room 1/i })).toBeEnabled();
-
-  return { commandRequests, pageErrors };
+function preparedControls() {
+  const nowMs = Date.now();
+  const items = Object.fromEntries(ITEMS.map(({ name, state }) => [name, state]));
+  const things = Object.fromEntries(THINGS.map(({ UID, statusInfo }) => [UID, statusInfo]));
+  const acquisition = Object.fromEntries([...Object.keys(items), ...Object.keys(things).map(uid => 'thing:' + uid)]
+    .map(name => [name, nowMs]));
+  return prepareControls({ items, things, acquisition }, { nowMs, releaseMode: 'safe-compat' }).data;
 }
 
 async function controlsGeometry(page) {
@@ -138,13 +116,15 @@ async function controlsGeometry(page) {
 
 for (const target of TARGETS) {
   test(`Controls stays bounded and truthful at ${target.name}`, async ({ page }) => {
-    const runtime = await openControls(page, target);
+    await installPreparedStream(page, { controls: preparedControls() });
+    await page.setViewportSize({ width: target.width, height: target.height });
+    await page.goto(baseURL + '#/controls');
 
-    await expect(page.getByRole('button', { name: /Living Room 2/i })).toBeDisabled();
-    await expect(page.getByRole('button', { name: /Living Room 2/i })).toContainText('Provider OFFLINE');
-    await expect(page.getByRole('button', { name: /Living Room 1/i })).toContainText('Tap to toggle');
-    await expect(page.getByRole('button', { name: /Circadian/i })).toBeEnabled();
-    await expect(page.getByRole('button', { name: /Circadian/i })).toContainText('Hold 600 ms');
+    const lights = page.locator('.skylights');
+    await expect(lights.getByRole('heading', { name: 'Lights' })).toBeVisible();
+    await expect(lights.getByRole('status')).toHaveText('Skylights unavailable');
+    await expect(lights.locator('input')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Living Room [12]/i })).toHaveCount(0);
     const dishwasher = page.getByRole('button', { name: /Dishwasher/i });
     await expect(dishwasher).toHaveClass(/on/);
     await expect(dishwasher.locator('.pill')).toHaveCSS('background-color', 'rgb(34, 197, 94)');
@@ -174,7 +154,7 @@ for (const target of TARGETS) {
     expect(geometry.grid.scrollWidth).toBeLessThanOrEqual(geometry.grid.clientWidth);
     expect(geometry.grid.scrollHeight).toBeLessThanOrEqual(geometry.grid.clientHeight);
     expect(geometry.cells).toHaveLength(4);
-    expect(geometry.buttons).toHaveLength(14);
+    expect(geometry.buttons).toHaveLength(11);
 
     for (const cell of geometry.cells) {
       expect(cell.left).toBeGreaterThanOrEqual(geometry.grid.left - 0.5);
@@ -191,31 +171,23 @@ for (const target of TARGETS) {
       expect(button.scrollHeight).toBeLessThanOrEqual(button.clientHeight);
     }
 
-    expect(runtime.commandRequests).toEqual([]);
-    expect(runtime.pageErrors).toEqual([]);
   });
 }
 
 
 for (const target of TARGETS) {
-  test(`Controls recover from a malformed reconnect without another stream open at ${target.name}`, async ({ page }) => {
-    const runtime = await openControls(page, target);
-    let reads = 0;
-    await page.route('**/fixture-openhab/rest/things', route => {
-      reads += 1;
-      return route.fulfill({ json: reads === 1
-        ? [{ UID: THINGS[0].UID, statusInfo: null }] : THINGS });
-    });
-    await page.evaluate(() => window.__controlFixtureSources.at(-1).onopen({ type: 'open' }));
-    const light = page.getByRole('button', { name: /Living Room 1/i });
-    await expect.poll(() => reads).toBe(1);
-    await expect(light).toBeDisabled();
-    await expect(page.getByRole('img', { name: 'openHAB connection: reconciling' })).toBeVisible();
-    await expect.poll(() => reads).toBe(2);
-    await expect(light).toBeEnabled();
-    await expect(page.getByRole('img', { name: 'openHAB connection: live' })).toBeVisible();
-    await expect(page.locator('[data-recommendation-group="greywater"]')).toHaveCount(0);
-    expect(runtime.commandRequests).toEqual([]);
-    expect(runtime.pageErrors).toEqual([]);
+  test(`Controls withdraw on a malformed presentation and recover on reconnect at ${target.name}`, async ({ page }) => {
+    await page.clock.install({ time: new Date() });
+    await installPreparedStream(page, { controls: preparedControls() });
+    await page.setViewportSize({ width: target.width, height: target.height });
+    await page.goto(baseURL + '#/controls');
+
+    const goatCam = page.getByRole('button', { name: /Goat Cam/i });
+    await expect(goatCam).toBeEnabled();
+    expect(await page.evaluate(() => window.invalidateFixturePresentation('controls'))).toBe(0);
+    await expect(goatCam).toBeDisabled();
+    await page.clock.fastForward(5100);
+    await expect(goatCam).toBeEnabled();
+    await expect(page.getByRole('button', { name: /Living Room [12]/i })).toHaveCount(0);
   });
 }

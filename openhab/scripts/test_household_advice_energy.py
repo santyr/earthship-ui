@@ -15,7 +15,7 @@ def energy_case():
     p=policy();p['energy']['loads']=[dict(id='dishwasher',devices=['dishwasher'],approved_discretionary=True,essential=False,
       power_w=1000.,duration_minutes=60,baseline_start=origin.isoformat(),deadline=(origin+timedelta(hours=4)).isoformat(),interruptible=False,profile_basis='operator_declared')]
     rows=[dict(at=(origin+timedelta(hours=i+1)).isoformat(),mean_ac_w=1100. if i==0 else 100.,ac_kwh=1.1 if i==0 else .1) for i in range(24)]
-    forecast=dict(schema='earthship-ac-load-forecast/v1',model_rule=RULE,status='projected',origin=origin.isoformat(),model_sha256='a'*64,total_ac_kwh=3.4,trajectory=rows)
+    forecast=dict(schema='earthship-ac-load-forecast/v1',horizon_hours=24,model_rule=RULE,status='projected',origin=origin.isoformat(),model_sha256='a'*64,total_ac_kwh=3.4,trajectory=rows)
     forecast['forecast_sha256']=identity(forecast)
     steps=[dict(start=(origin+timedelta(hours=i)).isoformat(),end=(origin+timedelta(hours=i+1)).isoformat(),potential_pv_kwh=0. if i==0 else 2.) for i in range(24)]
     snap=snapshot();inputs=dict(snapshot_id=snap.snapshot_id,source_ref='d'*64,available_at=NOW.isoformat(),valid_until=(NOW+timedelta(seconds=100)).isoformat(),steps=steps,

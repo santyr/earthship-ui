@@ -2,30 +2,35 @@
   import { onDestroy, tick } from 'svelte';
   import { currentRoute } from '../../routes.js';
   import { getEcharts } from '../charts/loadEcharts.js';
-  import { items } from '../openhab/store.js';
-  import { buildWeatherDetailOption } from '../weather/detailChart.js';
-  import { parseWeatherCapabilities, temperatureCapabilityAt } from '../weather/capabilityForecast.js';
-  import { weatherCapabilityRaw, weatherCapabilityClock } from '../weather/capabilityState.js';
-  import {
-    FORECAST_DETAIL_HOURS,
-    parseForecast10Day,
-    selectForecastWindow,
-    forecastHourLabels,
-  } from '../weather/forecastDetail.js';
-  import {
-    closeWeatherDetail,
-    weatherDetailStore,
-  } from '../weather/detailStore.js';
-  import { rainAmountText } from '../openhab/values.js';
-  import OhIcon from './OhIcon.svelte';
+  import { weatherDetailRenderOption } from '../charts/preparedWeatherDetail.js';
+  import { presentationScope } from '../presentation/state.js';
+  import { closeWeatherDetail, weatherDetailStore } from '../weather/detailStore.js';
+  import ForecastConditionIcon from './ForecastConditionIcon.svelte';
   import AtmosphericContext from './AtmosphericContext.svelte';
   import ProductionForecastDetails from './ProductionForecastDetails.svelte';
   import ForecastShadowDetails from './ForecastShadowDetails.svelte';
-  let shadowDetailsOpen=$state(false);
-  $effect(()=>{if(!$weatherDetailStore.open)shadowDetailsOpen=false;});
   import { observeElementSize } from './observeElementSize.js';
   import { colors } from './tokens.js';
-  import { forecastCondition, forecastDisplayDay } from '../weather/presentation.js';
+  let shadowDetailsOpen = $state(false);
+  let detailState = $state.raw(null), verificationState = $state.raw(null);
+  const detail = $derived(detailState?.snapshot?.data?.date === $weatherDetailStore.date ? detailState.snapshot.data : null);
+  const verification = $derived(verificationState?.snapshot?.data?.date === $weatherDetailStore.date ? verificationState.snapshot.data : null);
+  const summary = $derived(detail?.summary ?? null);
+  const warnings = $derived(detail?.warnings ?? []);
+  const description = $derived(detail?.description ?? 'No hourly forecast periods are available.');
+  const hourSignature = $derived(detail?.chartId ?? '');
+  $effect(() => {
+    const state = $weatherDetailStore;
+    detailState = null;
+    if (!state.open || !/^forecast-detail-[0-9]$/.test(state.detailScope ?? '')) return;
+    return presentationScope(state.detailScope).subscribe(value => { detailState = value; });
+  });
+  $effect(() => {
+    verificationState = null;
+    if (!$weatherDetailStore.open || !shadowDetailsOpen || !detail?.verificationScope) return;
+    return presentationScope(detail.verificationScope).subscribe(value => { verificationState = value; });
+  });
+  $effect(() => { if (!$weatherDetailStore.open) shadowDetailsOpen = false; });
 
   const TITLE_ID = 'weather-detail-modal-title';
   const DESCRIPTION_ID = 'weather-detail-modal-description';
@@ -33,93 +38,18 @@
   let panelEl = $state();
   let closeEl = $state();
   let chartEl = $state();
-  let chart;
+  let chart, chartRequest;
+  let chartError = $state(false);
   let stopObserving = () => {};
   let observedOpenId = 0;
   let observedHourSignature = '';
-  let restoredOpenId = 0;
   let routeAtOpen = null;
   let chartGeneration = 0;
   let bodyLocked = false;
   let priorBodyOverflow = '';
   let latestWidthPx = 0;
-  let wallClock = $state(Date.now());
-
-  $effect(() => {
-    if (!$weatherDetailStore.open) return;
-    wallClock = Date.now();
-    const timer = setInterval(() => { wallClock = Date.now(); }, 1000);
-    return () => clearInterval(timer);
-  });
-
-  // Item updates may arrive between ticks; validate against their actual receipt
-  // time while the timer also ages unchanged forecasts and rolling windows.
-  const forecastNowMs = () => Math.max(wallClock, Date.now());
-
-  const forecast = $derived(parseForecast10Day(
-    $items.Forecast_10Day_JSON,
-    { nowMs: forecastNowMs() },
-  ));
-  const selectedDay = $derived(
-    (() => { const day = forecast.days.find(({ date }) => date === $weatherDetailStore.date);
-      return day ? forecastDisplayDay(day, { nowMs: forecastNowMs(), timezone: forecast.timezone }) : null; })(),
-  );
-  const selectedCondition = $derived(forecastCondition({ ...selectedDay?.summary, isDay: true, hours: selectedDay?.hours ?? [] }));
-  const capabilities = $derived(parseWeatherCapabilities($weatherCapabilityRaw, { nowMs: $weatherCapabilityClock }));
-  const selectedWindow = $derived(
-    selectedDay
-      ? selectForecastWindow(forecast, selectedDay.date, {
-        nowMs: forecastNowMs(),
-      })
-      : { mode: 'unavailable', hours: [], slots: [], expectedHours: FORECAST_DETAIL_HOURS, missingHours: FORECAST_DETAIL_HOURS },
-  );
-  const slotLabels = $derived(forecastHourLabels(selectedWindow.slots));
-  const hourSignature = $derived(
-    selectedWindow.slots.map((hour) => [
-      hour.at,
-      hour.tempF,
-      hour.precipPct,
-      hour.radiationWm2,
-      hour.windMph,
-      hour.weatherCode, hour.cloudPct, hour.precipIn, hour.isDay,
-    ].join(':')).join('|') + `|${capabilities.state}:${capabilities.reportSha256}`,
-  );
-  const nativeSources = $derived([...new Map(selectedWindow.hours.flatMap(hour => {
-    const native = temperatureCapabilityAt(capabilities, hour.at);
-    return native ? [[native.source.snapshot_sha256, native.source]] : [];
-  })).values()]);
-  const hasNativeRange = $derived(selectedWindow.hours.some(hour => temperatureCapabilityAt(capabilities, hour.at)?.rangeStatus === 'available'));
-
-  const warnings = $derived([
-    forecast.status === 'stale' ? 'Forecast data may be stale' : '',
-    selectedDay && selectedWindow.missingHours > 0
-      ? `${selectedWindow.hours.length} of ${FORECAST_DETAIL_HOURS} hours available`
-      : '',
-  ].filter(Boolean));
-  const summaryText = $derived(selectedDay ? [
-    selectedCondition.label,
-    `high ${metric(selectedDay.summary.highF, ' degrees')}`,
-    `low ${metric(selectedDay.summary.lowF, ' degrees')}`,
-    selectedDay.summary.precipPct !== null ? `precipitation ${metric(selectedDay.summary.precipPct, ' percent')}`
-      : `precipitation ${rainAmountText(selectedDay.summary.precipSumIn) ?? (selectedDay.summary.precipSumIn === 0 ? '0 inches' : 'unavailable')}`,
-    ...(selectedDay.summary.precipitationScope === 'remaining' ? ['precipitation covers remaining complete hours'] : []),
-    ...(selectedDay.summary.temperatureScope === 'remaining' ? ['temperature range covers remaining hours'] : []),
-    ...(selectedDay.summary.pvKwh === null ? [] : [`modeled PV ${metric(selectedDay.summary.pvKwh, ' kilowatt-hours')}`]),
-  ].join(', ') : 'Hourly detail unavailable');
-  const description = $derived(
-    `${$weatherDetailStore.label || 'Selected day'} forecast. ${summaryText}. `
-    + (selectedDay
-      ? `${selectedWindow.hours.length} of ${FORECAST_DETAIL_HOURS} hourly periods shown.`
-      : 'No hourly forecast periods are available.'),
-  );
-
-  function metric(value, suffix = '') {
-    return typeof value === 'number' && Number.isFinite(value)
-      ? `${Math.round(value)}${suffix}`
-      : 'unavailable';
-  }
-
   function disposeChart() {
+    chartRequest?.abort(); chartRequest = null; chartError = false;
     stopObserving();
     stopObserving = () => {};
     chart?.dispose();
@@ -143,11 +73,8 @@
   function renderChart(widthPx) {
     if (!chart || widthPx <= 0) return;
     latestWidthPx = widthPx;
-    chart.setOption(buildWeatherDetailOption({
-      hours: selectedWindow.slots,
-      widthPx,
-      capabilities,
-    }), true);
+    if (!detail?.chart) return;
+    chart.setOption(weatherDetailRenderOption(detail.chart, widthPx), true);
     chart.resize();
   }
 
@@ -159,31 +86,31 @@
       || $weatherDetailStore.openId !== openId
       || observedHourSignature !== signature
       || !chartEl
-      || selectedWindow.hours.length === 0) return;
-    const echarts = await getEcharts();
-    if (generation !== chartGeneration
-      || !$weatherDetailStore.open
-      || $weatherDetailStore.openId !== openId
-      || !chartEl) return;
-    chart = echarts.init(chartEl, null, { renderer: 'svg' });
-    renderChart(chartEl.clientWidth || chartEl.parentElement?.clientWidth || 900);
-    stopObserving = observeElementSize(chartEl, ({ width }) => {
-      if (width > 0 && Math.abs(width - latestWidthPx) >= 8) renderChart(width);
-      else chart?.resize();
-    });
+      || !detail?.chart) return;
+    const request = new AbortController(); chartRequest = request;
+    try {
+      const echarts = await getEcharts({ signal: request.signal });
+      if (generation !== chartGeneration || request.signal.aborted
+        || !$weatherDetailStore.open || $weatherDetailStore.openId !== openId || !chartEl) return;
+      chart = echarts.init(chartEl, null, { renderer: 'svg' });
+      renderChart(chartEl.clientWidth || chartEl.parentElement?.clientWidth || 900);
+      stopObserving = observeElementSize(chartEl, ({ width }) => {
+        if (width > 0 && Math.abs(width - latestWidthPx) >= 8) renderChart(width);
+        else chart?.resize();
+      });
+    } catch {
+      if (generation === chartGeneration && !request.signal.aborted && $weatherDetailStore.open) {
+        disposeChart(); chartError = true;
+      }
+    } finally { if (chartRequest === request) chartRequest = null; }
   }
 
-  function finishClose(state) {
+  function finishClose() {
     chartGeneration += 1;
     disposeChart();
     restoreBody();
     routeAtOpen = null;
     observedHourSignature = '';
-    if (state.openId && restoredOpenId !== state.openId) {
-      restoredOpenId = state.openId;
-      const opener = state.opener;
-      tick().then(() => opener?.isConnected && opener.focus?.());
-    }
   }
 
   $effect(() => {
@@ -207,7 +134,7 @@
       observedHourSignature = signature;
       initializeChart(state.openId, signature);
     } else if (!state.open) {
-      finishClose(state);
+      finishClose();
     }
   });
 
@@ -246,7 +173,6 @@
     disposeChart();
     restoreBody();
     if (state.open) {
-      state.opener?.isConnected && state.opener.focus?.();
       closeWeatherDetail();
     }
   });
@@ -259,6 +185,8 @@
     <div
       bind:this={panelEl}
       class="weather-detail-panel"
+      data-bundle-id={detailState?.snapshot?.provenance?.bundleId}
+      data-weather-id={detailState?.snapshot?.provenance?.weatherId}
       role="dialog"
       aria-modal="true"
       aria-labelledby={TITLE_ID}
@@ -268,24 +196,24 @@
     >
       <header class="weather-detail-header">
         <div class="weather-detail-heading">
-          <h2 id={TITLE_ID}>{$weatherDetailStore.label || 'Selected day'} Forecast</h2>
-          {#if selectedDay}
+          <h2 id={TITLE_ID}>{detail?.title ?? `${$weatherDetailStore.label || 'Selected day'} Forecast`}</h2>
+          {#if detailState?.snapshot?.status === 'stale' && detail}
+            <div class="retained-forecast" role="status" title={detail.lastForecastTitle}>{detail.lastForecastLabel}</div>
+          {/if}
+          {#if summary}
             <p class="weather-detail-summary">
-              <OhIcon
-                icon={selectedCondition.icon}
-                size="1.15rem"
-                color={selectedCondition.color ?? 'currentColor'}
-              />
-              <span>{selectedCondition.label}</span>
-              <span>{metric(selectedDay.summary.highF, '°')} / {metric(selectedDay.summary.lowF, '°')}{selectedDay.summary.temperatureScope === 'remaining' ? ' · remaining hours' : ''}</span>
-              <span>
-                {#if selectedDay.summary.precipPct !== null}{metric(selectedDay.summary.precipPct, '%')} precip{/if}
-                {#if rainAmountText(selectedDay.summary.precipSumIn)}
-                  <span data-testid="modal-day-rain-amount" style="color: {colors.rain}">{rainAmountText(selectedDay.summary.precipSumIn)}</span>
-                {:else if selectedDay.summary.precipPct === null}<span>{selectedDay.summary.precipSumIn === 0 ? '0.00″ precipitation' : 'Precipitation unavailable'}</span>{/if}
-                {#if selectedDay.summary.precipitationScope === 'remaining'}<span title={`From ${selectedDay.summary.precipitationFromAt} through ${selectedDay.summary.precipitationThroughAt}`}> · remaining full hours</span>{/if}
-              </span>
-              {#if selectedDay.summary.pvKwh !== null}<span>PV {metric(selectedDay.summary.pvKwh, ' kWh')}</span>{/if}
+              <ForecastConditionIcon condition={summary.condition} size="1.15rem" />
+              <span>{summary.condition.label}</span>
+              <span>{summary.temperatureLabel}</span>
+              {#if summary.wind}<span title={summary.wind.title}>{summary.wind.text}</span>{/if}
+              {#if summary.rain.visible}<span>
+                {#if summary.rain.probability}{summary.rain.probability} precip{/if}
+                {#if summary.rain.amount}
+                  <span data-testid="modal-day-rain-amount" style="color: {colors.rain}">{summary.rain.amount}</span>
+                {:else if summary.rain.unavailable}<span>Precipitation unavailable</span>{/if}
+                {#if summary.precipitationNote}<span title={summary.precipitationTitle}>{summary.precipitationNote}</span>{/if}
+              </span>{/if}
+              {#if summary.pvLabel}<span>{summary.pvLabel}</span>{/if}
             </p>
           {/if}
         </div>
@@ -305,62 +233,48 @@
           {#if index > 0}<span aria-hidden="true"> · </span>{/if}
           <span>{warning}</span>
         {/each}
-        {#if forecast.productionModel?.status === 'RAW_FALLBACK'}
-          <div class="native-legend"><span>Production forecast · raw fallback</span></div>
-        {/if}
-        {#if nativeSources.length && !hasNativeRange}
-          <div class="native-legend"><span>WeatherNext raw mean; percentile range unavailable</span></div>
-        {/if}
-        <AtmosphericContext product={capabilities} hours={selectedWindow.hours} nowMs={$weatherCapabilityClock} timezone={forecast.timezone} />
-        <details class="forecast-verification" ontoggle={event=>shadowDetailsOpen=event.currentTarget.open}>
-          <summary>{forecast.productionModel?'Production forecast ranges · experimental':'Local forecast comparisons · experimental'}</summary>
+        {#if detail?.rawFallbackLabel}<div class="native-legend"><span>{detail.rawFallbackLabel}</span></div>{/if}
+        {#if detail?.nativeRangeLabel}<div class="native-legend"><span>{detail.nativeRangeLabel}</span></div>{/if}
+        <AtmosphericContext presentation={detail?.atmosphere ?? null} />
+        <details class="forecast-verification" ontoggle={event => shadowDetailsOpen = event.currentTarget.open}>
+          <summary>{detail?.verificationLabel ?? 'Forecast comparisons unavailable'}</summary>
           {#if shadowDetailsOpen}
-            {#if forecast.productionModel}<ProductionForecastDetails issueSha256={forecast.productionModel.issueSha256} timezone={forecast.timezone} hours={selectedWindow.hours} />
-            {:else}<ForecastShadowDetails timezone={forecast.timezone} />{/if}
+            {#if verification?.kind === 'production'}<ProductionForecastDetails presentation={verification.presentation} />
+            {:else if verification?.kind === 'shadow'}<ForecastShadowDetails presentation={verification.presentation} />
+            {:else}<p role="status">Forecast comparisons unavailable</p>{/if}
           {/if}
         </details>
       </div>
 
-      {#if !selectedDay}
+      {#if !summary}
         <div class="weather-detail-unavailable">Hourly detail unavailable</div>
       {:else}
         <div class="weather-detail-content">
           <div class="weather-detail-hours">
-            {#each selectedWindow.slots as hour, index (hour.at)}
-              {@const condition = forecastCondition(hour)}
-              {@const native = temperatureCapabilityAt(capabilities, hour.at)}
+            {#each detail.hours as hour (hour.at)}
               <div
                 class="weather-detail-hour"
                 data-testid={hour.missing ? "weather-detail-gap" : "weather-detail-hour"}
-                aria-label={`${slotLabels[index]}, ${hour.missing ? 'Forecast unavailable' : condition.label}`}
+                aria-label={hour.ariaLabel}
               >
-                <span class="hour-time">{slotLabels[index]}</span>
+                <span class="hour-time">{hour.label}</span>
                 {#if hour.missing}<span>Unavailable</span>{:else}
-                <OhIcon
-                  icon={condition.icon}
-                  size="1.2rem"
-                  color={condition.color ?? 'currentColor'}
-                />
-                <span class="hour-temp">{metric(hour.tempF, '°')}</span>
-                {#if native}
-                  {#if native.rangeStatus === 'available'}
-                    <span class="hour-range">{metric(native.p10F, '°')}–{metric(native.p90F, '°')}</span>
-                  {:else}<span class="hour-range">Raw range unavailable</span>{/if}
-                  {#if native.p50F !== null}<span class="hour-range">Raw median: {metric(native.p50F, '°')}</span>{/if}
-                {/if}
-                {#if hour.precipPct !== null}<span class="hour-precip">{metric(hour.precipPct, '%')}</span>{/if}
-                {#if hour.cloudPct !== null}<span class="hour-cloud">{metric(hour.cloudPct, '% cloud')}</span>{/if}
-                {#if rainAmountText(hour.precipIn)}
-                  <span class="hour-rain" data-testid="modal-hour-rain-amount" style="color: {colors.rain}">{rainAmountText(hour.precipIn)}</span>
-                {/if}
-                <span class="hour-radiation">{metric(hour.radiationWm2, ' W/m²')}</span>
-                <span class="hour-wind" title={hour.windStatistic === 'local_hour_mean' ? `Local station hourly mean; native instantaneous wind ${metric(hour.nativeWindMph, ' mph')}` : hour.windStatistic === 'native_instantaneous' ? 'Native instantaneous wind; local hourly mean unavailable' : undefined}>{metric(hour.windMph, ' mph')}</span>
+                <ForecastConditionIcon condition={hour.condition} />
+                <span class="hour-temp">{hour.temperatureLabel}</span>
+                {#if hour.rangeLabel}<span class="hour-range">{hour.rangeLabel}</span>{/if}
+                {#if hour.medianLabel}<span class="hour-range">{hour.medianLabel}</span>{/if}
+                {#if hour.precipitationLabel}<span class="hour-precip">{hour.precipitationLabel}</span>{/if}
+                {#if hour.cloudLabel}<span class="hour-cloud">{hour.cloudLabel}</span>{/if}
+                {#if hour.rainLabel}<span class="hour-rain" data-testid="modal-hour-rain-amount" style="color: {colors.rain}">{hour.rainLabel}</span>{/if}
+                <span class="hour-radiation">{hour.radiationLabel}</span>
+                <span class="hour-wind" title={hour.windTitle ?? undefined}>{hour.windLabel}</span>
                 {/if}
               </div>
             {/each}
           </div>
-          {#if selectedWindow.hours.length > 0}
-            <div bind:this={chartEl} class="weather-detail-chart" aria-hidden="true"></div>
+          {#if detail.chart}
+            {#if chartError}<div class="weather-detail-unavailable" role="status">Chart unavailable</div>{/if}
+            <div bind:this={chartEl} class="weather-detail-chart" aria-hidden="true" hidden={chartError}></div>
           {:else}
             <div class="weather-detail-unavailable">Hourly detail unavailable</div>
           {/if}
@@ -405,6 +319,7 @@
     gap: 0.75rem;
   }
 
+  .retained-forecast { color: #fbbf24; font-size: .75rem; }
   .forecast-verification {text-align:left;border-top:1px solid #273244;margin:.2rem 0;color:#cbd5e1;font-size:.73rem;}
   .forecast-verification summary {cursor:pointer;min-height:2.75rem;align-content:center;color:#93c5fd;}
   .forecast-verification summary:focus-visible {outline:2px solid #a78bfa;outline-offset:1px;}

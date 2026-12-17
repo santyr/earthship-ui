@@ -47,7 +47,7 @@ class CycleGuard:
 
 
 @contextmanager
-def publication_temperature_reads(guard):
+def publication_temperature_reads(guard,*,reuse_job=False):
     """Share exact pure decoding within this held-lock, bounded worker only."""
     from pathlib import Path
     from hashlib import sha256
@@ -57,13 +57,15 @@ def publication_temperature_reads(guard):
     if (Path(helper.__file__).absolute()!=path or
             sha256(_policy_source_bytes(path)).hexdigest()!=REPORT_REPLAY_HELPER_SHA256):
         raise ValueError('publication temperature helper source differs')
-    with helper.job_temperature_reads(guard):
+    if type(reuse_job) is not bool:raise ValueError('explicit original temperature reuse scope required')
+    scope=helper._temperature_reads(guard,reuse_job=True) if reuse_job else helper.job_temperature_reads(guard)
+    with scope:
         yield
         if sha256(_policy_source_bytes(path)).hexdigest()!=REPORT_REPLAY_HELPER_SHA256:
             raise ValueError('publication temperature helper changed')
 
 
-PRODUCTION_POINT_REUSE_SHA256='f80bab39fe9b9b7443aa37cd58ce5312a7a600864547685678fde72f15362554'
+PRODUCTION_POINT_REUSE_SHA256='97ec170747c0b2d3ee53d3c1729181b60ea6bd00a07dee0c0f70fe62f91dcab7'
 
 
 @contextmanager
@@ -85,18 +87,38 @@ def publication_production_reads(guard):
 
 class ObservingBackend:
     def __init__(self,parent,*,collector,guard,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic,
-                 sleep=time.sleep,near_issue=False):
+                 sleep=time.sleep,near_issue=False,collect_on_failure=False):
         self.parent=parent;self.collector=collector;self.guard=guard
         self.clock=clock;self.monotonic=monotonic;self.sleep=sleep;self.near_issue=near_issue
+        if type(collect_on_failure) is not bool:raise ValueError('explicit source failure collection mode required')
+        self.collect_on_failure=collect_on_failure;self._source_issue=None
+        self.on_collected=None;self.source_handoff=None
         self.collection=dict(status='unavailable',reason='not_collected')
 
     def __getattr__(self,name):
         return getattr(self.parent,name)
 
     def collect(self,*,issue,known_at):
-        # Parent exceptions are authoritative forecast failures, not observer
-        # failures. Do not catch or replace its exact original input object.
-        inputs=self.parent.collect(issue=issue,known_at=known_at)
+        try:
+            inputs=self.parent.collect(issue=issue,known_at=known_at)
+        except Exception:
+            if self.collect_on_failure:
+                try:self._collect_sources(issue=issue)
+                except Exception:self.collection=dict(status='unavailable',reason='source_collection_failed')
+            raise  # Source-only observation never masks the original forecast failure.
+        self._collect_sources(issue=issue)
+        return inputs
+
+    def collect_without_forecast(self,*,issue):
+        if not self.collect_on_failure:raise ValueError('explicit source-only collection mode required')
+        self._collect_sources(issue=issue)
+
+    def _collect_sources(self,*,issue):
+        if self.collect_on_failure:
+            if self._source_issue is not None:
+                if self._source_issue!=utc(issue):raise ValueError('one original source opportunity required')
+                return
+            self._source_issue=utc(issue)
         issue=utc(issue);now=utc(self.clock())
         if self.near_issue:
             # Native acquisition is fast under the production CPU profile.
@@ -115,11 +137,11 @@ class ObservingBackend:
                         raise ValueError('household waiting clock changed')
             except Exception:
                 self.collection=dict(status='unavailable',reason='source_collection_failed')
-                return inputs
+                return
         budget=min(MAX_COLLECTION_SECONDS,(issue-ISSUE_MARGIN-now).total_seconds())
         if not math.isfinite(budget) or budget<=0:
             self.collection=dict(status='unavailable',reason='insufficient_preissue_budget')
-            return inputs
+            return
         deadline=self.monotonic()+budget
         def remaining():
             # The collector checks its explicit guard at each source access.
@@ -145,10 +167,14 @@ class ObservingBackend:
             self.collection=dict(status='unavailable',reason='source_collection_timed_out')
         except Exception:
             self.collection=dict(status='unavailable',reason='source_collection_failed')
-        return inputs
+        if self.collection.get('status')=='collected' and self.on_collected is not None:
+            try:self.source_handoff=self.on_collected()
+            except Exception:
+                self.source_handoff=dict(status='unavailable',reason='source_handoff_retention_refused',automatic_actuation=False)
+        return
 
 
-def derive_cycle(*,originals,capture,receipts,thermal,weather,parameter_record,runtime_manifest,code_revision,now):
+def derive_cycle(*,originals,capture,receipts,thermal,weather,parameter_record,runtime_manifest,code_revision,now,guard=lambda:None):
     """One same-issue snapshot and pure plan; no live reads or transport."""
     from household.control_contracts import instant
     from household.thermal_model import PreparedProjection
@@ -266,7 +292,7 @@ def derive_cycle(*,originals,capture,receipts,thermal,weather,parameter_record,r
             raise ValueError('energy metric source arrived after frozen collection')
         persistence['energy_persistence_source']=source
     record=seal_pipeline(snapshot=snapshot,registry=registry,energy_inputs=energy,thermal_inputs=thermal,
-        thermal_runtime=thermal.to_dict()['executing_runtime'],coordination=coordination,config=preferences,now=now,runtime_manifest=runtime_manifest,**persistence)
+        thermal_runtime=thermal.to_dict()['executing_runtime'],coordination=coordination,config=preferences,now=now,runtime_manifest=runtime_manifest,guard=guard,**persistence)
     if record['output']['projections']['thermal']['output']!=capture['output']:
         raise ValueError('original thermal output changed')
     if replay_pipeline(record,runtime_manifest=runtime_manifest,thermal_runtime=thermal.to_dict()['executing_runtime'])!=record:
@@ -376,7 +402,7 @@ def load_cycle_delivery(publication,*,issue,guard,runtime=None,expected_artifact
 
 def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,code_revision,
                    evidence_directory,observation_cache,guard,clock=lambda:datetime.now(timezone.utc),
-                   runtime=None,expected_artifact_sha256=None,expected_capture_sha256=None,serving_model=None):
+                   runtime=None,expected_artifact_sha256=None,expected_capture_sha256=None,serving_model=None,shared_state_store=None):
     """Use verified original archives before any model or cache publication.
 
     The caller owns the forecast lock and the configuration/runtime guard.
@@ -410,7 +436,7 @@ def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,co
         thermal,weather=prepare_cycle_contexts(capture,code_revision=code_revision)
     record=derive_cycle(originals=collection['originals'],capture=capture,receipts=receipts,
         thermal=thermal,weather=weather,parameter_record=parameter_record,runtime_manifest=runtime_manifest,
-        code_revision=code_revision,now=clock())
+        code_revision=code_revision,now=clock(),guard=guard)
     verify_source_closure(record,runtime_manifest);guard()
     unchanged=archived['verify_unchanged']
     unchanged()
@@ -429,7 +455,7 @@ def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,co
         unchanged()
         energy=seal_energy_forecast(plan_receipt=record,system_source=collection['originals']['pv_system_source'],
             horizon_source=collection['originals']['solar_horizon_source'],topology_source=collection['originals']['load_topology_source'],
-            now=clock(),runtime_manifest=forecast_runtime_manifest())
+            now=clock(),runtime_manifest=forecast_runtime_manifest(),guard=guard)
         unchanged()
         _retain_original(evidence_directory,energy,'.household-energy-forecast-v1.json',ENERGY_BYTES)
     profiled_status=None
@@ -440,7 +466,7 @@ def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,co
             source=collection['originals']['ac_load_source']
             profiled=seal_profiled_forecast(energy_receipt=energy,plan_receipt=record,load_source=source,now=clock(),
                 runtime_manifest=profiled_runtime_manifest(),energy_runtime_manifest=forecast_runtime_manifest(),
-                load_runtime_manifest={} if source is None else load_runtime())
+                load_runtime_manifest={} if source is None else load_runtime(),guard=guard)
             unchanged()
             _retain_original(evidence_directory,profiled,'.household-profiled-energy-v1.json',262144)
             profiled_status='retained'
@@ -493,6 +519,11 @@ def complete_cycle(*,publication,collection,parameter_record,runtime_manifest,co
             directory=Path(observation_cache).parent,now=clock(),guard=unchanged,thermal_capture=capture)['status']
     except Exception:
         result['advice_status']='unavailable'
+    if shared_state_store is not None:
+        from household.state_cycle import publish_cycle_shadow
+        unchanged()
+        shared=publish_cycle_shadow(record=record,energy=locals().get('energy'),store=shared_state_store,guard=unchanged,now=clock().isoformat())
+        result['shared_state_shadow_id']=shared['state_id']
     return result
 
 
@@ -505,6 +536,12 @@ class LazyForecastBackend:
         if self.parent is None:raise ValueError('original forecast collection has not started')
         return getattr(self.parent,name)
 
+    def persisted(self,item,state,*,since):
+        if self.parent is None:raise ValueError('original forecast collection has not started')
+        from household_cycle_sources import read_utc_thermal_receipt
+        return read_utc_thermal_receipt(self.parent.transport,self.settings,item,state,
+            since=since,until=datetime.now(timezone.utc),guard=self.guard)
+
     def collect(self,*,issue,known_at):
         from thermal_model.native_operational_io import delivery_directory
         from native_thermal_live import GOOGLE_SCHEMAS,make_forecast_backend
@@ -515,15 +552,15 @@ class LazyForecastBackend:
         return self.parent.collect(issue=issue,known_at=known_at)
 
 
-def run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deployment_sha256=None):
+def run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deployment_sha256=None,source_handoff_store=None):
     from contextlib import nullcontext
     from household_cycle_resources import publication_native_policy
     with publication_native_policy() if deployment_sha256 is not None else nullcontext():
         return _run_cycle(config_path,code_revision=code_revision,forecast_config=forecast_config,
-            stage=stage,deployment_sha256=deployment_sha256)
+            stage=stage,deployment_sha256=deployment_sha256,source_handoff_store=source_handoff_store)
 
 
-def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deployment_sha256=None):
+def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deployment_sha256=None,source_handoff_store=None):
     """Own the original lock; household preparation cannot suppress forecasts.
 
     Production passes the original forecast configuration independently of the
@@ -534,6 +571,7 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
     # a fresh budget after the thermal publication has completed.
     deadline=time.monotonic()+85
     import os,re
+    from datetime import datetime,timezone
     from pathlib import Path
     from hashlib import sha256
     from household_cycle_sources import load_cycle_settings,CycleSourceCollector
@@ -578,13 +616,20 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                 configuration=load_cycle_settings(config_path);config_original=_private_file(config_path,8192)
                 if loads(config_original[0])!=configuration or Path(configuration['forecast_config'])!=forecast_path:
                     raise ValueError('original household configuration differs')
+                configured_store=configuration.get('source_handoff_store')
+                if configured_store is not None:
+                    if source_handoff_store is not None and Path(source_handoff_store)!=Path(configured_store):
+                        raise ValueError('source intake selection differs from original cycle configuration')
+                    source_handoff_store=Path(configured_store)
                 parameter_path=Path(configuration['retained_energy_parameters']);parameter_original=_private_file(parameter_path,262144)
                 if sha256(parameter_original[0]).hexdigest()!=configuration['parameters_sha256']:
                     raise ValueError('retained original parameter digest differs')
                 parameters=loads(parameter_original[0])
                 _directory(Path(configuration['evidence_directory']));_directory(Path(configuration['observation_cache']).parent)
                 root=Path(__file__).resolve().parent
-                own={root/name:_read(root/name,262144) for name in ('household_cycle.py','household_cycle_sources.py','household_cycle_deadline.py','household_cycle_pressure.py','household_cycle_resources.py','household_observation.py')}
+                owned_names=('household_cycle.py','household_cycle_sources.py','household_cycle_deadline.py','household_cycle_pressure.py','household_cycle_resources.py','household_observation.py')
+                if source_handoff_store is not None:owned_names+=('household/source_handoff.py',)
+                own={root/name:_read(root/name,262144) for name in owned_names}
                 def guard():
                     forecast_guard()
                     if (_private_file(config_path,8192)!=config_original or _private_file(parameter_path,262144)!=parameter_original or
@@ -602,7 +647,28 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                 if not ready:raise ValueError('household source preparation unavailable')
                 return collector(**request)
             observer_guard=guard if ready else forecast_guard
-            backend=ObservingBackend(LazyForecastBackend(settings,guard=forecast_guard),collector=collect,guard=observer_guard,near_issue=True)
+            backend=ObservingBackend(LazyForecastBackend(settings,guard=forecast_guard),collector=collect,guard=observer_guard,near_issue=True,collect_on_failure=source_handoff_store is not None)
+            source_issue=None
+            if source_handoff_store is not None:
+                from native_thermal_live import _next_issue,_clock
+                source_issue=_next_issue(_clock())
+            def source_update():
+                if source_handoff_store is None or not ready:return None
+                if backend.source_handoff is not None:return backend.source_handoff
+                try:
+                    if stage is None or deployment_sha256 is None:raise ValueError('selected original source producer required')
+                    if backend._source_issue is None:
+                        backend.collect_without_forecast(issue=source_issue)
+                        if backend.source_handoff is not None:return backend.source_handoff
+                    from household.source_handoff import retain_collection
+                    backend.source_handoff=retain_collection(backend.collection,
+                        producer={'stage':str(stage),'deployment_sha256':deployment_sha256},
+                        code_revision=code_revision,runtime_manifest=collector.runtime,store=source_handoff_store,
+                        guard=guard,clock_now=backend.clock,storage=configuration.get('source_handoff_storage'))
+                except Exception:
+                    backend.source_handoff={'status':'unavailable','reason':'source_handoff_retention_refused','automatic_actuation':False}
+                return backend.source_handoff
+            if source_handoff_store is not None:backend.on_collected=source_update
             serving_model=None
             try:
                 if receipt_profile:
@@ -621,8 +687,11 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                         # defer without transport or renewing any original clock.
                         _serving_settings(serving_model,settings,assessed_at=_clock(),guard=forecast_guard)
                         forecast_guard()
-                        return dict(status='deferred',reason='native_geometry_not_prepared',
+                        result=dict(status='deferred',reason='native_geometry_not_prepared',
                             delivery_verified=False,automatic_actuation=False)
+                        update=source_update()
+                        if update is not None:result['source_handoff']=update
+                        return result
                     published=publish_cycle(settings,guard=forecast_guard,backend=backend,serving_model=serving_model)
                 else:
                     published=publish_cycle(settings,guard=forecast_guard,backend=backend)
@@ -630,13 +699,20 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
                 from household_forecast_score import serving_failure
                 diagnostic=serving_failure(error,phase='publication')
                 try:
-                    result=withdraw(settings,guard=forecast_guard)
-                    return dict(status='withheld_and_withdrawn',delivery_verified=result.get('delivery_verified',False),automatic_actuation=False,**diagnostic)
+                    withdrawn=withdraw(settings,guard=forecast_guard)
+                    result=dict(status='withheld_and_withdrawn',delivery_verified=withdrawn.get('delivery_verified',False),automatic_actuation=False,**diagnostic)
                 except Exception as withdrawal:
-                    return dict(status='withheld',delivery_verified=False,automatic_actuation=False,**diagnostic,
+                    result=dict(status='withheld',delivery_verified=False,automatic_actuation=False,**diagnostic,
                         withdrawal_failure=serving_failure(withdrawal,phase='withdrawal'))
+                update=source_update()
+                if update is not None:result['source_handoff']=update
+                return result
             result=dict(status=published['status'],delivery_verified=published.get('delivery_verified',False),automatic_actuation=False)
-            if published['status']!='published':return result
+            if backend.source_handoff is not None:result['source_handoff']=backend.source_handoff
+            if published['status']!='published':
+                update=source_update()
+                if update is not None:result['source_handoff']=update
+                return result
             if not ready:
                 result['observation']=dict(status='observation_unavailable',reason='source_preparation_unavailable',automatic_actuation=False)
                 return result
@@ -652,21 +728,92 @@ def _run_cycle(config_path,*,code_revision,forecast_config=None,stage=None,deplo
             return result
 
 
+def collect_source_points(config_path,*,forecast_config,code_revision,stage,deployment_sha256,points_path,issue,
+                          clock=lambda:datetime.now(timezone.utc)):
+    """Original selected-stage physical acquisition for the common coordinator.
+
+    No native forecast, model fit, publication or Item command occurs here.
+    The whole operation, including admission and final custody checks, shares
+    the original ten-second physical collection allowance.
+    """
+    started=time.monotonic();deadline=started+MAX_COLLECTION_SECONDS
+    from pathlib import Path
+    from household_observation import _private_file
+    from household_cycle_deploy import verify_stage
+    from household_cycle_sources import load_cycle_settings,CycleSourceCollector,collect_retained_physical_points
+    from household_cycle_resources import publication_resource_preflight
+    from household_cycle_pressure import PublicationHeadroom
+    from native_thermal_live import load_settings
+    from thermal_model.native_operational_io import _next_issue
+    stage=Path(stage);config_path=Path(config_path);forecast_config=Path(forecast_config);issue=utc(issue)
+    if (Path(__file__).resolve()!=stage/'sources/openhab/scripts/household_cycle.py' or
+            config_path!=stage/'cycle.json'):
+        raise ValueError('original selected-stage physical driver required')
+    def remaining():
+        left=deadline-time.monotonic()
+        if not 0<left<=MAX_COLLECTION_SECONDS:raise ValueError('original physical collection deadline exceeded')
+        return left
+    with observation_deadline(remaining()):
+        publication_resource_preflight();pressure=PublicationHeadroom();pressure.check()
+        record=verify_stage(stage,expected_deployment_sha256=deployment_sha256)
+        if record['code_revision']!=code_revision:raise ValueError('original selected-stage revision required')
+        original=_private_file(config_path,8192);cycle=load_cycle_settings(config_path)
+        if Path(cycle['forecast_config'])!=forecast_config:raise ValueError('original selected forecast configuration required')
+        forecast_original=_private_file(forecast_config,8192);settings=load_settings(forecast_config)
+        if _next_issue(clock())!=issue:raise ValueError('current original physical collection issue required')
+        def check():
+            remaining();pressure.check()
+            if clock()>=issue:raise ValueError('original physical collection arrived after issue')
+            if (_private_file(config_path,8192)!=original or _private_file(forecast_config,8192)!=forecast_original):
+                raise ValueError('original physical collection configuration changed')
+            return remaining()
+        check()
+        collector=CycleSourceCollector(token_file=settings['token_file'],openhab_base=settings['openhab_base'],
+            code_revision=code_revision,clock=clock)
+        sources=collect_retained_physical_points(collector=collector,points_path=points_path,issue=issue,remaining=check,guard=check)
+        check();verify_stage(stage,expected_deployment_sha256=deployment_sha256);check()
+        result=dict(sources=sources,producer=dict(stage=str(stage),deployment_sha256=deployment_sha256),code_revision=code_revision,
+            collector_module=str(Path(__file__).resolve().with_name('household_cycle_sources.py')),
+            shared_current_point_queries=0,retained_history_points_reused=True,
+            source_scope='current physical points only; no thermal prediction',seconds=time.monotonic()-started)
+        if len(canonical(result))>MAX_SOURCE_BYTES:raise ValueError('bounded original physical capture reply required')
+        check()
+        return result
+
+
 def main(argv=None):
     import argparse,json,sys
     from pathlib import Path
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',required=True,type=Path);parser.add_argument('--code-revision',required=True)
     parser.add_argument('--forecast-config',required=True,type=Path)
-    parser.add_argument('--stage',type=Path);parser.add_argument('--deployment-sha256')
+    parser.add_argument('--stage',type=Path);parser.add_argument('--deployment-sha256');parser.add_argument('--source-handoff-store',type=Path)
+    parser.add_argument('--source-points',type=Path);parser.add_argument('--source-issue')
+    parser.add_argument('--shared-common-capture-config',type=Path);parser.add_argument('--shared-common-capture-sha256')
     args=parser.parse_args(argv)
     try:
+        if args.shared_common_capture_config is not None or args.shared_common_capture_sha256 is not None:
+            if (args.shared_common_capture_config is None or args.shared_common_capture_sha256 is None or args.stage is None or
+                    args.deployment_sha256 is None or args.source_points is not None or args.source_issue is not None):
+                raise ValueError('complete separate common capture invocation required')
+            from household_native_common_capture import run as capture
+            result=capture(args.shared_common_capture_config,args.shared_common_capture_sha256,stage=args.stage,
+                deployment_sha256=args.deployment_sha256,cycle_config=args.config,forecast_config=args.forecast_config,code_revision=args.code_revision)
+            print(canonical(result).decode())
+            return 0 if result['status'] in ('common_forecast_inputs_captured','common_forecast_inputs_already_captured','common_capture_superseded') else 1
+        if args.source_points is not None or args.source_issue is not None:
+            if args.source_points is None or args.source_issue is None or args.stage is None or args.deployment_sha256 is None or args.source_handoff_store is not None:
+                raise ValueError('complete selected physical source invocation required')
+            result=collect_source_points(args.config,forecast_config=args.forecast_config,code_revision=args.code_revision,
+                stage=args.stage,deployment_sha256=args.deployment_sha256,points_path=args.source_points,
+                issue=datetime.fromisoformat(args.source_issue))
+            print(canonical(result).decode());return 0
         selected={} if args.stage is None and args.deployment_sha256 is None else dict(stage=args.stage,deployment_sha256=args.deployment_sha256)
-        result=run_cycle(args.config,code_revision=args.code_revision,forecast_config=args.forecast_config,**selected)
+        result=run_cycle(args.config,code_revision=args.code_revision,forecast_config=args.forecast_config,source_handoff_store=args.source_handoff_store,**selected)
     except BlockingIOError as error:
         from household_forecast_score import serving_failure
         print(json.dumps(dict(status='busy',delivery_verified=False,automatic_actuation=False,**serving_failure(error,phase='cycle_admission'))));return 75
-    except Exception as error:
+    except (Exception, ObservationDeadline) as error:
         from household_forecast_score import serving_failure
         print(json.dumps(dict(status='cycle_refused',delivery_verified=False,automatic_actuation=False,**serving_failure(error,phase='cycle_admission'))),file=sys.stderr);return 1
     print(json.dumps(result,sort_keys=True))

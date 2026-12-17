@@ -128,3 +128,15 @@ def test_accuracy_exposes_the_policy_and_does_not_reuse_another_policy_samples(t
  assert report['calibration_policy_sha256']==POLICY_SHA256
  other=deepcopy(origin);other['cohort']['calibration_policy_sha256']='f'*64;other['cohort_id']=identity(other['cohort'])
  assert performance([sample],origin=other,generated_at=args['assessed_at'])['by_horizon']['1']['soc']['count']==0
+
+
+def test_original_watts_use_covered_seconds_to_produce_kwh(tmp_path,monkeypatch,originals):
+    api,args=context(tmp_path,monkeypatch,originals);score=api(**args)
+    origin=score['inputs']['origin'];load=score['output']['by_horizon']['1']['load']
+    assert load['status']=='scored' and load['covered_seconds']==3600
+    for name,field in [('learned_ac','load_mean_ac_w'),('current_ac','current_load_w')]:
+        watts=origin['by_horizon']['1'][field]
+        # Independent SI conversion: W * s / (1000 W/kW * 3600 s/h).
+        expected_kwh=watts*load['covered_seconds']/(1000*3600)
+        assert load['predictions_kwh'][name]==pytest.approx(expected_kwh)
+        assert load['errors_kwh'][name]==pytest.approx(expected_kwh-load['actual_known_ac_kwh'])

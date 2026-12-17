@@ -1,0 +1,121 @@
+{
+  "schema": "earthship-shared-thermal-scoring-qualification/v1",
+  "source_revision": "e7ce92e284676d084aa79aca4505a8125b416211",
+  "thermal": {
+    "checked_at": "2026-11-03T16:02:37.490785+00:00",
+    "seconds": 45.714641986065544,
+    "state_id": "4737798cff66882ab17e0b3ac89c3ed0f35690ed07325fb4f10b9afaa9816ec6",
+    "origin_id": "eb4a92015eef946ae8f6848680fa32f57411d360c841876e4747ac3c2b6337a4",
+    "score_sha256": "933f562216feb0e910eaf7e8509790b156573707d7eb16ffc0debb3960effe27",
+    "query_containers": 8,
+    "output": {
+      "actual_air_f": 66.92,
+      "automatic_actuation": false,
+      "causal_benefit_qualified": false,
+      "cohort_id": "2c772e1d4a2b7cf1c14a2cc9f1594534a7d659f6bd3bf37bd285b572c76574cb",
+      "errors_f": {
+        "model": 0.739923886118433,
+        "persistence": -1.4399999999999977,
+        "recent_cycle": -1.6200000000000045
+      },
+      "forecast_population": "confirmed_shared_independent_thermal/v1",
+      "horizon_hours": 1,
+      "physical_calibration_qualified": false,
+      "predictions_f": {
+        "model": 67.65992388611843,
+        "persistence": 65.48,
+        "recent_cycle": 65.3
+      },
+      "recent_cycle": {
+        "evidence_sha256": "1d5076ff3626da14ca1b9fb49f41dd164d535c561ed8204ae037d072bfacfb86",
+        "exclusions": {},
+        "policy": {
+          "clock_policy": "unique_local_clocks_equal_elapsed_duration",
+          "estimator": "current_plus_median_prior_same_clock_changes",
+          "lookback_days": 31,
+          "required_cycles": 7,
+          "timezone": "America/Denver"
+        },
+        "prediction_f": 65.3,
+        "qualified_cycles": 7,
+        "selected_lag_days": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "status": "available"
+      },
+      "target_at": "2026-11-03T15:15:15+00:00"
+    },
+    "exact_replay_verified": true,
+    "original_forecast_bytes_preserved": true,
+    "production_changed": false,
+    "automatic_actuation": false
+  },
+  "natural_pv": {
+    "checked_at": "2026-11-03T15:59:48.528899+00:00",
+    "source_revision": "28c10a52b6f919726151b8219e9333b853cd21a8",
+    "status": "natural_scheduled_score_verified",
+    "service_result": "success",
+    "score_sha256": "5314deaf565d1116c45e6b901f99d62b9740e3c6d70f771f947c0d2a11f532a4",
+    "score_file_sha256": "3b6285f375eb8f79a4072aca292b91f8774b7a7ed68dbce6390d1fddefb0e616",
+    "eligible_bins": 12,
+    "performance_published": true,
+    "child_scope": "earthship-job-02e3fd15b879428eacb0ad49ef7e63d5.scope",
+    "journal_peak_mib": 642.2,
+    "allocation_mib": 768,
+    "sqlite_binding_verified": true,
+    "original_score_replay_verified": true,
+    "source_queries": 0,
+    "production_bytes_preserved": true,
+    "automatic_actuation": false
+  },
+  "tests": {
+    "passed": 9,
+    "seconds": 44.55
+  },
+  "thermal_production_selected": false,
+  "thermal_schedule_and_retention_integration_complete": false,
+  "artifacts": [
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-thermal-score-20261103.local/PACKAGE.json",
+      "sha256": "7c0219fdbfb82aec90ab00b030aad54d4f7f0f7af6cc848c77801695498457bd"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-thermal-score-20261103.local/tests.log",
+      "sha256": "28a85173a453f5ade3640a5fcc4d8ee09481ca628093ba0b4f24d1d9dac846af"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-thermal-score-20261103.local/NATURAL_PV_VERIFICATION.json",
+      "sha256": "5aa05f056aac4a4f490cd8b8c4ef0dd0c52e92cc97324a797990fc820cf6e8f8"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-thermal-score-20261103.local/pv-service-after.txt",
+      "sha256": "530989ed5356355a74d3120e2087975e4b6ddd7424bd2e8a5eaddac0b23bba29"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-thermal-score-20261103.local/pv-success-scope.log",
+      "sha256": "8acf6eea5bcff5b38543dfe62d9d732507e7eb6505082ef2177998cb22e9b834"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-thermal-score-20261103.local/ACTUAL_THERMAL_QUALIFICATION.json",
+      "sha256": "caa9b6fb9ca0046f5f4f375a43dbe547c087bcd8a679adef993edbc7919a3200"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-thermal-score-20261103.local/ACTUAL_THERMAL_OUTCOME.json",
+      "sha256": "83c4814470c8142de4df4575b562431ef8b68fc2815ea052c03c7ce30e53dc0a"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-thermal-score-20261103.local/actual-qualification.log",
+      "sha256": "7c2b8405283fadd8dade27e4e7ea36d1a2e5801c7d6dc30b18730460698ac8e4"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-thermal-score-20261103.local/qualify-actual-thermal.py",
+      "sha256": "67cb35aa33ca23ee226ac1bd220daed4ad0373cf11ccf83dee4cf5efb84a539f"
+    }
+  ]
+}

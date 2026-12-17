@@ -3,18 +3,29 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import { tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('svelte', async () => import('../../node_modules/svelte/src/index-client.js'));
-vi.mock('echarts', () => ({ init: vi.fn(() => ({ dispose: vi.fn(), resize: vi.fn(), setOption: vi.fn() })) }));
+const scopes = vi.hoisted(() => new Map());
+vi.mock('../../src/lib/presentation/state.js', async () => {
+  const { writable } = await import('svelte/store');
+  return { presentationScope(name) {
+    if (!scopes.has(name)) scopes.set(name, writable({ snapshot: null }));
+    return scopes.get(name);
+  } };
+});
 import Weather from '../../src/screens/Weather.svelte';
-import { items, connection } from '../../src/lib/openhab/store.js';
 import fixture from '../fixtures/weathernext-shadow-v2.json';
-afterEach(() => { cleanup(); items.set({}); connection.set('connecting'); vi.useRealTimers(); });
-it('shows the read-only comparison when shadow Items arrive after initial load', async () => {
-  vi.useFakeTimers(); vi.setSystemTime(new Date('2026-01-01T00:31:00Z'));
-  items.set({ Forecast_Hourly_JSON:'[]', Forecast_Daily_JSON:'[]' }); connection.set('live');
+import { COMPARISON_ITEMS, prepareForecastComparison } from '../../src/server/presentation/forecastComparison.js';
+
+afterEach(() => { cleanup(); scopes.clear(); });
+it('shows a read-only comparison when the prepared projection arrives after initial load', async () => {
   render(Weather);
-  expect(screen.queryByRole('button', { name:/Local correction/ })).toBeNull();
-  const raw=JSON.stringify(fixture);
-  items.set({ Forecast_Hourly_JSON:'[]', Forecast_Daily_JSON:'[]', Forecast_Provider_Status_JSON:raw, Forecast_Comparison_JSON:raw, Forecast_Local_Shadow_JSON:raw });
+  const status = { status: 'ready', heading: '10-Day Forecast', showComparison: true };
+  scopes.get('forecast-daily').set({ snapshot: { data: { status, days: [] } } });
+  expect(screen.queryByRole('button', { name: /Local correction/ })).toBeNull();
+
+  const raw = JSON.stringify(fixture);
+  const states = Object.fromEntries(COMPARISON_ITEMS.map(item => [item, raw]));
+  const snapshot = prepareForecastComparison(states, { nowMs: Date.parse('2026-01-01T00:31:00Z') });
+  scopes.get('forecast-comparison').set({ snapshot });
   await tick();
   await fireEvent.click(screen.getByRole('button', { name:/Local correction/ }));
   const dialog=screen.getByRole('dialog');

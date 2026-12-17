@@ -12,7 +12,7 @@ NATIVE_ROLES={'air_temperature':'air','mass_temperature':'mass','outdoor_tempera
 
 
 def collect_inputs(*,epochs,policy,receipt_reader,native_reader,
-                   clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+                   clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic,native_cutoff=None):
     """Freeze independently declared epochs, gather bounded originals, then assess.
 
     Readers receive a total deadline, not a renewed per-source allowance. A missing
@@ -26,6 +26,12 @@ def collect_inputs(*,epochs,policy,receipt_reader,native_reader,
     policy=loads(canonical(policy))
     started=utc(clock());deadline=monotonic()+15.0
     build_snapshot([],as_of=started,created_at=started,code_revision='0'*40,config_revision=identity(policy),**policy)
+    # The original packet already records its own target/assessment clocks.
+    # Reuse an explicitly earlier query without pretending it observed the
+    # later power window. The original decoder assesses its age/expiry anew.
+    native_at=started if native_cutoff is None else utc(native_cutoff)
+    if not timedelta(0)<=started-native_at<=timedelta(seconds=min(60,policy['max_skew_seconds'])):
+        raise ValueError('bounded causal original native cutoff required')
     if any(role not in policy['max_age_seconds'] for role in epochs):raise ValueError('collected role lacks age policy')
     def remaining():
         value=deadline-monotonic()
@@ -48,11 +54,11 @@ def collect_inputs(*,epochs,policy,receipt_reader,native_reader,
             from weather_temperature_evidence import TemperaturePolicy
             from weather_temperature_sources import replay_temperature_source
             stream,model,sensor_id=STREAMS[NATIVE_ROLES[role]]
-            request=dict(stream=stream,policy=TemperaturePolicy(model,sensor_id,**POLICY),sensor_epoch=epochs[role],targets=[started],assessed_at=started)
+            request=dict(stream=stream,policy=TemperaturePolicy(model,sensor_id,**POLICY),sensor_epoch=epochs[role],targets=[native_at],assessed_at=native_at)
             packet=native_reader(remaining_timeout=remaining,**request)
             replay_temperature_source(packet)
             if (packet['stream']!=stream or packet['sensor_epoch']!=epochs[role] or packet['policy']!=dict(model=model,sensor_id=sensor_id,**POLICY)
-                or packet['targets']!=[started.isoformat()] or packet['assessed_at']!=started.isoformat()):
+                or packet['targets']!=[native_at.isoformat()] or packet['assessed_at']!=native_at.isoformat()):
                 raise ValueError('original native query binding differs')
             raw=canonical(packet).decode();kind='native_temperature';source_identity='Weather_Temperature_Evidence_JSON:'+stream;persisted=None
         if raw is not None and len(raw.encode())>MAX_BYTES:raise ValueError('original source byte budget exceeded')

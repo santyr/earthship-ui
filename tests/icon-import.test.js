@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
+import { forecastCondition } from '../src/lib/weather/presentation.js';
 import { wmoIcon } from '../src/lib/ui/wmo.js';
 
 async function commonIcons() {
@@ -33,6 +34,20 @@ describe('offline icon package boundary', () => {
     }
     expect([...names].filter((name) => name.startsWith('mdi:moon-'))).toHaveLength(8);
     expect([...names].filter((name) => !known.has(name))).toEqual([]);
+  });
+
+  it('has the missing-SoC and mixed daylight glyphs in the small collection', async () => {
+    const condition = forecastCondition({ hours: [1, 85, 40, 100].map((cloudPct, i) => ({
+      cloudPct, isDay: true, at: new Date(Date.UTC(2026, 11, 14, 15 + i)).toISOString(), precipIn: i < 2 ? 0.03 : 0,
+    })) });
+    expect(condition.basis).toBe('daylight-mixed');
+    const small = JSON.parse(await readFile('src/lib/ui/icons/mdi-common.json', 'utf8'));
+    const full = JSON.parse(await readFile('node_modules/@iconify-json/mdi/icons.json', 'utf8'));
+    for (const icon of ['mdi:battery-unknown', condition.icon]) {
+      const name = icon.slice(4);
+      expect(small.icons[name]?.body, name).toBeTruthy();
+      expect(small.icons[name]).toEqual(full.icons[name]);
+    }
   });
 
   it('uses the supported offline subpackage instead of a brittle dist subpath', async () => {

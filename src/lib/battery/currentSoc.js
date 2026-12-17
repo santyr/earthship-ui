@@ -8,3 +8,12 @@ export function freshCurrentSoc(items, nowMs = Date.now()) {
       || normalizedDevicePresent(items?.BMS_DevicePresent) !== true) return null;
   return atomicSocFreshness(items?.BMS_SOC_Evidence_JSON, nowMs)?.soc ?? null;
 }
+
+// Presentation-only memory. Never substitute this held reading into alerts,
+// forecasts or source freshness checks, and never extend its original expiry.
+export function retainSocReading(previous, items, nowMs = Date.now()) {
+  if (freshCurrentSoc(items, nowMs) === null) return previous;
+  const reading = atomicSocFreshness(items.BMS_SOC_Evidence_JSON, nowMs);
+  if (previous && reading.recordedAt <= previous.recordedAt) return previous;
+  return reading;
+}

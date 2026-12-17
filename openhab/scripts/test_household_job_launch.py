@@ -5,6 +5,46 @@ from household_job_budget import GiB,MiB,AdmissionDeferred
 from test_household_job_pool import pool
 
 
+def test_refusal_reports_original_sample_without_resampling_or_spawning(tmp_path,capsys):
+    import json
+    import pytest
+    from household_job_launch import launch_job
+    root,child=pool(tmp_path)
+    samples=iter([3*GiB,99*GiB])
+    def forbidden(*args,**kwargs):raise AssertionError('refused job must not spawn')
+    with pytest.raises(AdmissionDeferred,match='insufficient shared RAM headroom'):
+        launch_job(['/usr/bin/true','private-command-value'],pool_path=root,
+            lock_path=tmp_path/'gate.lock',minimum_bytes=256*MiB,
+            preferred_bytes=512*MiB,reserve_bytes=3*GiB,
+            available=lambda:next(samples),spawn=forbidden,health=lambda:None)
+    raw=capsys.readouterr().err
+    report=json.loads(raw)
+    assert report['event']=='household_job_admission_deferred'
+    assert report['available_bytes']==3*GiB and next(samples)==99*GiB
+    assert report['reserve_bytes']==3*GiB
+    assert report['minimum_bytes']==256*MiB
+    assert report['preferred_bytes']==512*MiB
+    assert report['pool_used_bytes']==int((root/'memory.current').read_text())
+    assert report['pool_limit_bytes']==int((root/'memory.max').read_text())
+    assert report['jobs']=={child.name:dict(
+        used_bytes=int((child/'memory.current').read_text()),
+        limit_bytes=int((child/'memory.max').read_text()))}
+    assert 'private-command-value' not in raw
+
+
+def test_failed_refusal_reporting_does_not_replace_admission_error(tmp_path,monkeypatch):
+    import pytest
+    import household_job_launch as module
+    root,_=pool(tmp_path)
+    def broken(*args,**kwargs):raise BrokenPipeError('closed diagnostic pipe')
+    monkeypatch.setattr(module,'print',broken,raising=False)
+    with pytest.raises(AdmissionDeferred,match='insufficient shared RAM headroom'):
+        module.launch_job(['/usr/bin/true'],pool_path=root,
+            lock_path=tmp_path/'gate.lock',minimum_bytes=256*MiB,
+            preferred_bytes=512*MiB,reserve_bytes=3*GiB,
+            available=lambda:3*GiB,health=lambda:None)
+
+
 def test_second_launcher_counts_first_scope_before_allocating(tmp_path):
     from household_job_launch import launch_job
     root,child=pool(tmp_path)
@@ -78,12 +118,43 @@ def test_pressure_refusal_stops_only_the_scope_created_by_this_launcher(tmp_path
     def health():
         checks.append(1)
         if len(checks)>1:raise AdmissionDeferred('sustained pressure')
-    with pytest.raises(AdmissionDeferred):
+    with pytest.raises(AdmissionDeferred) as failure:
         launch_job(['/usr/bin/true'],pool_path=root,lock_path=tmp_path/'gate.lock',
             minimum_bytes=256*MiB,preferred_bytes=512*MiB,reserve_bytes=3*GiB,
             available=lambda:8*GiB,spawn=spawn,health=health,stop=stopped.append)
     assert stopped==owned and len(stopped)==1
+    assert failure.value.authorized_scope == owned[0]
     assert other.name not in stopped and other.exists()
+
+
+def test_launcher_logs_original_pressure_sample_and_terminal_status(tmp_path, monkeypatch, capsys):
+    import json
+    import pytest
+    import household_job_run as runner
+    from household_job_pool import check_host_pressure
+
+    pressure = tmp_path / 'pressure'
+    pressure.write_text('some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n'
+                        'full avg10=1.32 avg60=0.00 avg300=0.00 total=132000\n')
+    scope = 'earthship-job-' + 'a' * 32 + '.scope'
+
+    def launch(*args, **kwargs):
+        with pytest.raises(AdmissionDeferred) as caught:
+            check_host_pressure(pressure, available=lambda: pytest.fail('must not resample RAM'))
+        caught.value.authorized_scope = scope
+        raise caught.value
+
+    uid = runner.os.getuid()
+    monkeypatch.setattr(runner.subprocess, 'check_output', lambda *a, **kw:
+                        f'/user.slice/user-{uid}.slice/user@{uid}.service/earthship.slice/{runner.POOL_NAME}')
+    monkeypatch.setattr(runner.signal, 'signal', lambda *args: None)
+    monkeypatch.setattr(runner.sys, 'argv', ['run-household-job', '--', '/usr/bin/true'])
+    monkeypatch.setattr(runner, 'launch_job', launch)
+    assert runner.main() == 75
+    line, _ = capsys.readouterr().err.splitlines()
+    assert json.loads(line) == dict(event='household_job_deferred', phase='running',
+        reason='host_memory_pressure', scope=scope,
+        measurement=dict(metric='psi_full_avg10_pct', value=1.32, threshold=1.0))
 
 
 def test_unconfirmed_scope_is_stopped_before_gate_can_be_reused(tmp_path,monkeypatch):

@@ -35,6 +35,17 @@ def read_forecast(path):
     return value,energy,plan,(path,raw,original)
 
 
+def compatible_profiled_header(path,*,forecast_runtime,load_runtime):
+    """Reject unselected runtimes before paging their larger original plans.
+
+    The original full reader and replay remain mandatory for every admitted
+    candidate. Content-addressed bytes make a changing header a hard refusal.
+    """
+    path=Path(path);raw=_private_file(path,262144);value=loads(raw[0])
+    if path.name!=sha256(raw[0]).hexdigest()+SUFFIX:raise ValueError('original profiled forecast filename differs')
+    return value['runtime_manifest']==forecast_runtime and value['load_runtime_manifest']==load_runtime
+
+
 def unchanged(original):
     path,raw,energy_original=original
     if _private_file(path,262144)!=raw:raise ValueError('original profiled forecast changed')
@@ -113,7 +124,9 @@ def run(*,stage,historical,guard,deadline,clock=lambda:datetime.now(timezone.utc
     # An unavailable newest origin does not revoke earlier issued predictions.
     if cohort is None:
         for ref in sorted(refs.values(),key=lambda r:r['issued_at'],reverse=True):
-            check();saved,saved_energy,saved_plan,original=read_forecast(Path(ref['forecast_path']))
+            check()
+            if not compatible_profiled_header(Path(ref['forecast_path']),forecast_runtime=fr,load_runtime=lr):continue
+            saved,saved_energy,saved_plan,original=read_forecast(Path(ref['forecast_path']))
             if saved['runtime_manifest']!=fr or saved['load_runtime_manifest']!=lr or saved_energy['runtime_manifest']!=er:continue
             if saved['receipt_sha256']!=ref['forecast_receipt_sha256'] or sha256(original[1][0]).hexdigest()!=ref['forecast_sha256']:raise ValueError('original sampled profile forecast differs')
             replay_profiled_forecast(saved,energy_receipt=saved_energy,plan_receipt=saved_plan,runtime_manifest=fr,energy_runtime_manifest=er,load_runtime_manifest=lr)
@@ -123,7 +136,9 @@ def run(*,stage,historical,guard,deadline,clock=lambda:datetime.now(timezone.utc
                 cohort=candidate;break
     if cohort is None:
         for path in sorted(paths,key=lambda p:p.stat().st_mtime,reverse=True):
-            check();saved,saved_energy,saved_plan,original=read_forecast(path)
+            check()
+            if not compatible_profiled_header(path,forecast_runtime=fr,load_runtime=lr):continue
+            saved,saved_energy,saved_plan,original=read_forecast(path)
             if saved['runtime_manifest']!=fr or saved['load_runtime_manifest']!=lr or saved_energy['runtime_manifest']!=er:continue
             replay_profiled_forecast(saved,energy_receipt=saved_energy,plan_receipt=saved_plan,runtime_manifest=fr,energy_runtime_manifest=er,load_runtime_manifest=lr)
             candidate=cohort_for_profiled(saved,saved_energy,saved_plan);unchanged(original)
@@ -133,6 +148,7 @@ def run(*,stage,historical,guard,deadline,clock=lambda:datetime.now(timezone.utc
     for path in paths:
         check();hint=datetime.fromtimestamp(path.stat().st_mtime,timezone.utc).replace(minute=0,second=0,microsecond=0).isoformat()
         if hint in refs:continue
+        if not compatible_profiled_header(path,forecast_runtime=fr,load_runtime=lr):continue
         saved,saved_energy,saved_plan,original=read_forecast(path);issued=instant(saved['output']['issued_at']);hour=issued.replace(minute=0,second=0,microsecond=0).isoformat()
         if hour in refs or not now-timedelta(days=7)<=issued<=now or saved['runtime_manifest']!=fr or saved['load_runtime_manifest']!=lr or saved_energy['runtime_manifest']!=er:continue
         replay_profiled_forecast(saved,energy_receipt=saved_energy,plan_receipt=saved_plan,runtime_manifest=fr,energy_runtime_manifest=er,load_runtime_manifest=lr)

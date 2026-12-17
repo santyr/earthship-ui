@@ -23,7 +23,7 @@ function pngDimensions(buffer) {
 describe('README documentation', () => {
   const readme = readFileSync(README_URL, 'utf8');
 
-  it('describes the implemented five-screen console', () => {
+  it('describes the implemented household console', () => {
     expect(readme).toContain('**Status:** implemented and running');
     expect(readme).toContain('## Screenshots');
   });
@@ -42,7 +42,10 @@ describe('README documentation', () => {
     expect(readme).toContain('systemctl --user restart earthship-ui.service');
     expect(readme).toContain('systemctl --user status earthship-ui.service --no-pager -l');
     expect(readme).toContain('journalctl --user -u earthship-ui.service -n 100 --no-pager');
-    expect(readme).toContain('http://127.0.0.1:5190/src/App.svelte');
+    expect(readme).toContain('http://127.0.0.1:5190/\n');
+    expect(readme).toContain('for route in /@vite/client /src/App.svelte; do');
+    expect(readme).toContain('= 404 || exit 1');
+    expect(readme).toContain('use the guarded release selector and its paired rollback');
     expect(readme).toContain('branch switches, fast-forwards, or other tree-wide checkout changes');
   });
 });

@@ -64,6 +64,33 @@ def test_driver_owns_original_lock_and_keeps_private_paths_off_report(tmp_path,m
     assert b'private-delivery' not in canonical(result)
     assert 'withdrawn' not in calls
 
+def test_versioned_configuration_preserves_intake_across_family_commands(tmp_path,monkeypatch):
+    from household.codec import loads
+    import native_thermal_live as forecast
+    cycle,config,_,calls=setup(tmp_path,monkeypatch)
+    value=loads(config.read_bytes());store=tmp_path/'source-handoff'
+    value.update(schema='earthship-household-cycle-config/v2',source_handoff_store=str(store))
+    config.write_bytes(canonical(value))
+    def publish(settings,*,guard,backend):
+        guard();assert backend.collect_on_failure is True
+        calls.append('configured_intake')
+        return dict(status='deferred',delivery_verified=False)
+    monkeypatch.setattr(forecast,'publish_cycle',publish)
+    result=cycle.run_cycle(config,code_revision='e'*40,forecast_config=tmp_path/'forecast.json')
+    assert result['status']=='deferred' and 'configured_intake' in calls
+    assert not store.exists()
+
+def test_conflicting_intake_cli_cannot_replace_the_persisted_owner(tmp_path,monkeypatch):
+    from household.codec import loads
+    cycle,config,_,calls=setup(tmp_path,monkeypatch)
+    value=loads(config.read_bytes());store=tmp_path/'source-handoff';other=tmp_path/'other-handoff'
+    value.update(schema='earthship-household-cycle-config/v2',source_handoff_store=str(store))
+    config.write_bytes(canonical(value))
+    result=cycle.run_cycle(config,code_revision='e'*40,forecast_config=tmp_path/'forecast.json',source_handoff_store=other)
+    assert result['status']=='published' and result['delivery_verified'] is True
+    assert result['observation']['status']=='observation_unavailable'
+    assert 'collector_ready' not in calls and not store.exists() and not other.exists()
+
 
 def test_changed_retained_parameters_withhold_only_observation(tmp_path,monkeypatch):
     cycle,config,params,calls=setup(tmp_path,monkeypatch)

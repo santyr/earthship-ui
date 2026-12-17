@@ -339,7 +339,16 @@ def retained_retry_case(tmp_path,monkeypatch):
     immutable={path:path.read_bytes() for path in run.rglob('*') if path.is_file()}
     history_verify=deploy.verify_stage
     records={str(stage):record}
-    monkeypatch.setattr(deploy,'verify_stage',lambda path,**kwargs:records[str(path)] if str(path) in records else history_verify(path,**kwargs))
+    import household_native_install as install
+    # The fake service tree contains no observation units. Keep real capture
+    # and absence checks, with manager replies scoped to this test namespace.
+    monkeypatch.setattr(install,'_effective_state',lambda name:dict(LoadState='not-found',ActiveState='inactive'))
+    def staged(path,**kwargs):
+        if str(path) in records:
+            return records[str(path)]
+        checked=history_verify(path,**kwargs)
+        return dict(checked,service_file=str(tmp_path/'service_file'))
+    monkeypatch.setattr(deploy,'verify_stage',staged)
     monkeypatch.setattr(family,'verify',lambda path,**kwargs:dict(deployment_sha256=pin))
     monkeypatch.setattr(scorer,'read_score_dispatch',lambda path,**kwargs:dict(historical=case.refs[:2] if Path(path)==Path(previous['stage']) else case.refs[1:]))
     monkeypatch.setattr(serving,'load_serving_selection',lambda path,**kwargs:selection)
@@ -374,7 +383,10 @@ def retained_retry_case(tmp_path,monkeypatch):
     monkeypatch.setattr(training,'selected_family_interpreter',lambda *args,**kwargs:{'path':'/private/python3.12','sha256':'f'*64})
     owners=[]
     class Reservation:
-        def __init__(self,state,run,previous,*,guard):self.check=guard;owners.append(run)
+        def __init__(self,state,run,previous,*,guard,before_launch):
+            before_launch()
+            self.check=guard
+            owners.append(run)
     monkeypatch.setattr(lifecycle,'Reservation',Reservation)
     class Clock(datetime):
         @classmethod
@@ -383,6 +395,31 @@ def retained_retry_case(tmp_path,monkeypatch):
     return SimpleNamespace(
         history=case,backend=backend,run=run,selection=selection,previous=previous,cutoff=cutoff,checkpoint=checkpoint,
         immutable=immutable,candidate=candidate,candidate_path=candidate_path,receipt=receipt,numerical=numerical,owners=owners,git=git,record=record)
+
+
+@pytest.mark.parametrize('packed',[False,True])
+def test_retained_retry_keeps_the_current_owners_source_intake(tmp_path,monkeypatch,packed):
+    import json
+    import household_cycle_deploy as deploy
+    import household_native_training as training
+    case=retained_retry_case(tmp_path,monkeypatch)
+    path=Path(case.previous['stage'])/'cycle.json';cycle=json.loads(path.read_bytes())
+    store=tmp_path/'source-handoff'
+    cycle.update(schema='earthship-household-cycle-config/v2',source_handoff_store=str(store))
+    policy=dict(encoding='gzip',maximum_store_bytes=1024**3)
+    if packed:cycle.update(schema='earthship-household-cycle-config/v3',source_handoff_storage=policy)
+    training.save(path,cycle)
+    configured=path.read_bytes()
+    stage=deploy.stage_deployment;captured=[]
+    def capture(**kwargs):captured.append(kwargs);return stage(**kwargs)
+    monkeypatch.setattr(deploy,'stage_deployment',capture)
+    case.history.advance();selection=case.backend.retry_selection(case.cutoff,case.previous)
+    assert captured[0]['source_handoff_store']==store
+    assert captured[0].get('source_handoff_storage')==(policy if packed else None)
+    assert selection['artifact_sha256']==case.selection['artifact_sha256']
+    assert path.read_bytes()==configured
+    assert json.loads(path.read_bytes())==cycle and not store.exists()
+    assert all(p.read_bytes()==raw for p,raw in case.immutable.items())
 
 
 def test_retained_retry_repackages_normal_index_advance_without_refitting_or_rewriting_originals(tmp_path,monkeypatch):
@@ -485,3 +522,97 @@ def test_standalone_retry_binds_requested_original_then_activates_derived_candid
     assert module.main(['--activate',str(original)])==0
     assert backend.calls==[('activate',{'stage':str(derived/'final')},backend.current())]
     assert json.loads(capsys.readouterr().out)['status']=='native_family_activated'
+
+
+@pytest.mark.parametrize('reason',[
+    'another job is being admitted','insufficient shared RAM headroom',
+    'sustained host memory pressure','emergency host RAM reserve reached',
+])
+def test_admission_deferral_preserves_only_fixed_operator_reason(reason):
+    from household_job_budget import AdmissionDeferred
+    assert daily().failure_details(AdmissionDeferred(reason))=={'error':'AdmissionDeferred','reason':reason}
+
+
+def test_admission_deferral_does_not_expose_unregistered_exception_text():
+    from household_job_budget import AdmissionDeferred
+    assert daily().failure_details(AdmissionDeferred('private unexpected detail'))=={
+        'error':'AdmissionDeferred','reason':'native_refresh_failed'}
+
+
+@pytest.mark.parametrize('reason',[
+    'effective role CPU budget differs',
+    'effective native service definition differs',
+    'effective native timer definition differs',
+    'prepared geometry handoff window elapsed',
+    'installation source or family changed',
+    'final history directory membership changed',
+    'final history dependency changed',
+    'final history directory changed',
+    'final absent history dependency changed',
+    'daily training coverage must advance',
+])
+def test_fixed_activation_validation_reason_survives_child_boundary(reason):
+    import subprocess
+    module=daily()
+    failure=module.failure_details(ValueError(reason))
+    assert failure=={'error':'ValueError','reason':reason}
+    parent=subprocess.CalledProcessError(1,['private-command'])
+    parent.native_primary_failure=failure
+    assert module.failure_details(parent)==failure
+
+
+@pytest.mark.parametrize('reason',[
+    'effective native service definition differs: private-command secret',
+    '/private/path token=secret',
+    'final history directory changed: sample detail',
+    'effective native timer definition differs\nprivate payload',
+    'x'*10000,
+])
+def test_activation_validation_reason_requires_exact_registered_literal(reason):
+    module=daily()
+    assert module.failure_details(ValueError(reason))=={
+        'error':'ValueError','reason':'native_refresh_failed'}
+    import subprocess
+    parent=subprocess.CalledProcessError(1,['private-command'])
+    parent.native_primary_failure={'error':'ValueError','reason':reason}
+    assert module.failure_details(parent)=={
+        'error':'CalledProcessError','reason':'native_refresh_failed'}
+
+
+@pytest.mark.parametrize('dispatch_started', [False, True])
+def test_retained_retry_spends_at_the_admitted_launch_boundary(tmp_path, monkeypatch, dispatch_started):
+    import json
+    import household_native_lifecycle as lifecycle
+    from household_job_budget import AdmissionDeferred
+
+    case = retained_retry_case(tmp_path, monkeypatch)
+    case.history.advance()
+    checkpoint = case.backend.state / 'activation-retry.json'
+    original = checkpoint.read_bytes()
+    start_owner = lifecycle.Reservation
+
+    def stop_before_success(*args, before_launch, **kwargs):
+        assert checkpoint.read_bytes() == original
+        if dispatch_started:
+            before_launch()
+            raise TimeoutError('start outcome unknown')
+        raise AdmissionDeferred('insufficient shared RAM headroom')
+
+    monkeypatch.setattr(lifecycle, 'Reservation', stop_before_success)
+    with pytest.raises(TimeoutError if dispatch_started else AdmissionDeferred):
+        case.backend.retry_selection(case.cutoff, case.previous)
+    assert not case.owners and not case.numerical
+    assert all(path.read_bytes() == raw for path, raw in case.immutable.items())
+
+    monkeypatch.setattr(lifecycle, 'Reservation', start_owner)
+    if dispatch_started:
+        assert json.loads(checkpoint.read_bytes()) == dict(case.checkpoint, attempts=2)
+        with pytest.raises(ValueError, match='exhausted'):
+            case.backend.retry_selection(case.cutoff, case.previous)
+        return
+
+    assert checkpoint.read_bytes() == original
+    selection = case.backend.retry_selection(case.cutoff, case.previous)
+    assert selection['artifact_sha256'] == case.selection['artifact_sha256']
+    assert selection['trained_through'] == case.selection['trained_through']
+    assert json.loads(checkpoint.read_bytes()) == dict(case.checkpoint, attempts=2)

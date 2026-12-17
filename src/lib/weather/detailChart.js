@@ -20,7 +20,8 @@ function tooltipFormatter(params, precipitation, nativeHours, hours) {
   return [
     `<strong>${label}</strong>`,
     `Temperature: ${display(values.Temperature, '°F')}`,
-    `Precipitation: ${precipitation.format(values.Precipitation)}`,
+    ...((precipitation.probability ? values.Precipitation > 0 : values.Precipitation >= 0.01)
+      ? [`Precipitation: ${precipitation.format(values.Precipitation)}`] : []),
     `Radiation: ${display(values.Radiation, ' W/m²')}`,
     hour?.windStatistic === 'native_instantaneous'
       ? `Native instantaneous wind: ${display(values['Native wind'], ' mph')}`
@@ -129,7 +130,7 @@ export function buildWeatherDetailOption({ hours = [], widthPx = 900, capabiliti
         name: 'Precipitation',
         type: 'bar',
         yAxisIndex: 1,
-        data: precipitation.values,
+        data: precipitation.displayValues,
         itemStyle: { color: '#38bdf8', opacity: 0.55 },
       },
       {
