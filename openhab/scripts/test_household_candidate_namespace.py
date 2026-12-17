@@ -56,5 +56,12 @@ def test_namespace_protects_unsampled_originals_and_rejects_detached_proof(sched
 
 def test_namespace_entry_budget_is_enforced(scheduled,monkeypatch):
     import household.state_archive_schedule as roots
-    args,data,calls=scheduled;monkeypatch.setattr(roots,'MAX_OBJECTS',1)
+    args,data,calls=scheduled
+    monkeypatch.setattr(roots,'reader_entry_limit',lambda name:1 if name=='forecasts' else pytest.fail(name))
     with pytest.raises(ValueError,match='entry budget'):bind_candidate_namespace(owner_store=args['owner_store'])
+
+
+def test_namespace_graph_budget_is_independent(scheduled,monkeypatch):
+    import household.state_archive_schedule as roots
+    args,data,calls=scheduled;monkeypatch.setattr(roots,'MAX_OBJECTS',1)
+    with pytest.raises(ValueError,match='graph budget'):bind_candidate_namespace(owner_store=args['owner_store'])

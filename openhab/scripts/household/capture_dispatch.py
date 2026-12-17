@@ -47,9 +47,9 @@ def dispatch(argv,*,launch=_launch):
     worker=Path(__file__).resolve().parents[1]/'component_household_worker.py'
     child=[a for a in argv if a!=FLAG]+['--shared-common-request-checkpoint',request['checkpoint_sha256']]
     # Reserve 384 MiB for forecast publication, which peaked at 301 MiB. No admission
-    # refusal, child failure or unknown outcome starts another attempt here.
+    # second spawn is allowed. The launcher waits only before first admission.
     command=['--production','--minimum-mib','384','--preferred-mib','768','--tasks','24','--seconds','90',
-        '--',sys.executable,str(worker),*child]
+        '--admission-wait-seconds','10','--',sys.executable,str(worker),*child]
     status=launch(command)
     if type(status) is not int:raise ValueError('original launcher terminal status required')
     return dict(status='common_dispatch_attempt_finished',request=request,exit_code=status,
