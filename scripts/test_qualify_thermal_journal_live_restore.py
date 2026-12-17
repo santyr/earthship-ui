@@ -83,6 +83,8 @@ def test_restore_refuses_non_disposable_targets_before_any_subprocess(monkeypatc
 def test_real_archive_restore_requires_exact_selected_schema(database, tmp_path, monkeypatch,
                                                             source_schema, selected):
     """Both databases are disposable; fixture rows are never household evidence."""
+    from journal_test_clients import use_disposable_clients
+    use_disposable_clients(restore, monkeypatch)
     now = datetime(2026, 9, 30, 12, tzinfo=timezone.utc)
     assert restore.journal.ActionJournal(database.admin_dsn).append(ActionEvent(
         'fixture-vent', 'fixture-receipt', now, now, 'vent', 'closed', 'manual_dm', 1.0))
