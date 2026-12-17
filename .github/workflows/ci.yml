@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # The journal rehearsal uses PostgreSQL 16 clients from Noble's archive.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       OPENBLAS_NUM_THREADS: "1"
