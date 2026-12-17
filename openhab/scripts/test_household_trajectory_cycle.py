@@ -29,3 +29,20 @@ def test_new_shadow_domain_retains_an_original_or_isolates_failure_without_chang
         assert receipt['output']['plan_receipt']['plan']['selected_intent_ids']==[]
         assert receipt['output']['energy_projection']['basis']=='constant_load_pv'
         assert paths[0].stat().st_mode&0o777==0o600
+
+
+@pytest.mark.parametrize('module', ['household_trajectory_plan', 'household_legacy_trajectory_plan'])
+def test_trajectory_preserves_both_original_runtime_manifests(module):
+    from importlib import import_module
+    planner = import_module(module)
+    manifest = planner.trajectory_runtime_manifest()
+    _, energy, profiled = planner._runtime_parts(manifest)
+    assert energy == planner.forecast_runtime_manifest()
+    assert profiled == planner.profiled_runtime_manifest()
+    for key in ('openhab/scripts/household/forecast_compute.py',
+                'openhab/scripts/household/forecast_graph.py'):
+        assert energy[key] == profiled[key] == manifest[key]
+        incomplete = manifest.copy()
+        del incomplete[key]
+        with pytest.raises(ValueError):
+            planner._runtime_parts(incomplete)
