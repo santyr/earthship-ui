@@ -182,7 +182,7 @@ class PendingScoreTests(unittest.TestCase):
         q=self.queue();self.bootstrap(q)
         self.assertEqual(q.counts()['invalid_original'],1)
     def test_preview_refuses_public_directory_and_symlink_database(self):
-        public=self.state.root/'public';public.mkdir(mode=0o755)
+        public=self.state.root/'public';public.mkdir(mode=0o755);public.chmod(0o755)  # independent of the process umask
         with self.assertRaises(ValueError):self.queue(db_path=public/'preview.sqlite3')
         link=self.state.root/'linked.sqlite3';link.symlink_to(self.state.db)
         with self.assertRaises(OSError):self.queue(db_path=link)

@@ -739,8 +739,10 @@ def read_weather_original(root,weather):
 
 def _ordinary_archive_metadata(root,reserve,*,guard=None):
     """Read bounded ordinary names and sizes without allocating a path per entry."""
-    if type(reserve) is not int or not 0<=reserve<=MAX_OBJECTS:
+    if type(reserve) is not int or reserve<0:
         raise ValueError('bounded state archive object reserve required')
+    if reserve>MAX_OBJECTS:
+        raise ValueError('state archive object-count budget exhausted')
     root=Path(root)
     count=0
     owner=os.getuid()

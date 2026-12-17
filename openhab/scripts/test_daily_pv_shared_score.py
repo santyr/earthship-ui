@@ -145,7 +145,11 @@ def test_full_worker_retains_originals_publishes_and_replays_without_reacquisiti
     def reader(start):calls.append(start);return source,p
     args=dict(shared_state_store=shared,state_root=state,score_from=START.isoformat(),
         performance_output=tmp_path/'performance.json',clock_now=lambda:END+timedelta(minutes=6),hour_reader=reader)
+    from test_household_cycle_pressure import fixture as pressure_fixture
+    monitor,_,_,checks=pressure_fixture(tmp_path,monkeypatch)
+    monkeypatch.setattr('household_cycle_pressure.PublicationHeadroom',lambda:monitor)
     first=run(**args);assert first['status']=='scored' and calls==[START]
+    assert checks, 'publication must check resource headroom'
     second=run(**args);assert second['status']=='already_scored' and calls==[START]
     assert first['score_sha256']==second['score_sha256']
     with sqlite3.connect(state/'scores.sqlite3') as db:

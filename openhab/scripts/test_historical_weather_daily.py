@@ -118,6 +118,11 @@ def _post_bridge(tmp_path,monkeypatch):
     from test_thermal_weather_admit import bridge_fixture
     import thermal_weather_readmit_post as api
     args,kwargs,old,producer,consumer=bridge_fixture(tmp_path,monkeypatch)
+    class FixtureDateTime(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return kwargs["clock"]().astimezone(tz)
+    monkeypatch.setattr(api,"datetime",FixtureDateTime)
     serving=tmp_path/'serving-pointer.json';serving.write_bytes(args['selection'].read_bytes());serving.chmod(0o600)
     kwargs['selection']=serving
     worker=api.ROOT/'openhab/scripts/thermal_weather_readmit.py'

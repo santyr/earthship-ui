@@ -51,11 +51,19 @@ def test_registry_matches_physical_policy_without_enabling_zone_training():
     policy = json.loads((root / 'weather-temperature-policy.json').read_text())['streams']['bedroom']
     zone = registry['zones']['office_hallway']
     assert (zone['model'], zone['sensor_id']) == (policy['model'], policy['sensor_id'])
-    assert zone['location_verified'] is True
+    assert zone['role'] == 'historical_location'
+    assert zone['historical_location_verified'] is True
+    assert zone['location_verified'] is False
     assert zone['learning_enabled'] is False
     assert zone['observations_valid_from'] == '2026-09-30T23:15:00Z'
-    assert zone['stream'] == 'bedroom'  # original receipts and JDBC history retained
-    assert registry['zones']['bedroom']['item'] is None
+    assert zone['observations_valid_until'] == '2026-10-24T23:14:52Z'
+    assert zone['stream'] is None and zone['item'] is None
+    # The Mushrooms display label preserves the original Item and history.
+    stream = registry['zones']['bedroom']
+    assert stream['observations_valid_from'] == zone['observations_valid_until']
+    assert stream['stream'] == zone['historical_stream'] == 'bedroom'
+    assert stream['item'] == zone['historical_item'] == 'Bedroom_Temperature'
+    assert stream['learning_enabled'] is False
     assert registry['zones']['bathroom']['item'] is None
 
 
