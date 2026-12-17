@@ -15,8 +15,8 @@ def manifest(tmp_path):
     rendered=json.loads((Path(__file__).with_name('fixtures')/'compose.test.rendered.json').read_text().replace('@WORKTREE@',str(root)))
     containers={};images={};nonce='a'*32
     # Independent caps, identities and rendered baseline.
-    caps={'mqtt':(64,250000000,8),'postgres':(256,1000000000,24),'ingest':(192,500000000,8),
-          'openhab':(1152,2000000000,128),'redis':(64,250000000,8),'chirpstack':(192,1000000000,8),'simulator':(128,500000000,8)}
+    caps={'mqtt':(64,250000000,8),'postgres':(256,1000000000,20),'ingest':(192,500000000,8),
+          'openhab':(1152,2000000000,144),'redis':(64,250000000,8),'chirpstack':(192,1000000000,8),'simulator':(128,500000000,8)}
     for i,(service,(memory,cpu,pids)) in enumerate(caps.items(),1):
         spec=rendered['services'][service];identity=f'{i:064x}';images[spec['image']]='sha256:'+('2a8053a90d76dcdd13696f6c21ab58ad2555f59dec266cda7ba77ec80a3dd19a' if service in ('ingest','simulator') else identity)
         mounts=[]
@@ -138,7 +138,7 @@ def test_state_machine_recovers_a_partially_removed_real_adapter_inventory(manif
 def unix_directory():
     import tempfile
     # AF_UNIX paths are bounded to108bytes; own short ext4 directory, not tmpfs.
-    with tempfile.TemporaryDirectory(prefix='.es-sock-',dir='/home/sat') as name:
+    with tempfile.TemporaryDirectory(prefix='.es-sock-',dir='/tmp') as name:
         yield Path(name)
 
 
@@ -383,14 +383,14 @@ def test_openhab_memory_profile_requires_exact_kernel_limit_without_swap(tmp_pat
     identity='a'*64;relative='/system.slice/docker-'+identity+'.scope'
     cg=tmp_path/'cgroup';path=cg/relative.lstrip('/');path.mkdir(parents=True)
     proc=tmp_path/'proc';(proc/'123').mkdir(parents=True);(proc/'123/cgroup').write_text('0::'+relative+'\n')
-    for name,value in [('memory.max',memory),('memory.swap.max',swap),('pids.max','128'),('cpu.max','200000 100000'),
+    for name,value in [('memory.max',memory),('memory.swap.max',swap),('pids.max','144'),('cpu.max','200000 100000'),
         ('memory.current','1234'),('memory.peak','2345'),('pids.current','2'),('memory.events','max 0\noom 0\noom_kill 0\n'),('pids.events','max 0\n')]:
         (path/name).write_text(value)
     container={'Id':identity,'State':{'Running':True,'Pid':123}}
     if accepted:
         result=runtime.container_caps('openhab',identity,container,cgroup_root=cg,proc_root=proc)
         assert result['memory.max']=='1207959552' and result['memory.swap.max']=='0'
-        assert result['cgroup']==relative and result['pids.max']=='128'
+        assert result['cgroup']==relative and result['pids.max']=='144'
     else:
         with pytest.raises(Refused):runtime.container_caps('openhab',identity,container,cgroup_root=cg,proc_root=proc)
 
@@ -830,8 +830,8 @@ def phase_session(manifest,controller_files,tmp_path,monkeypatch):
     import subprocess
     from services.lorawan.tests import qualification_guard as guard
     from services.lorawan.tests import qualification_stack_controller as stack
-    record,proc,cg,scope=controller_files;events=[];manager={'tasks':'48'}
-    for name,value in [('memory.max','536870912'),('memory.swap.max','0'),('pids.max','48'),
+    record,proc,cg,scope=controller_files;events=[];manager={'tasks':'32'}
+    for name,value in [('memory.max','536870912'),('memory.swap.max','0'),('pids.max','32'),
                        ('cpu.max','200000 100000'),('pids.current','2')]:
         (scope/name).write_text(value)
     for name,value in [('memory.max','6442450944'),('memory.swap.max','0'),('pids.max','256'),('cpu.max','800000 100000')]:
@@ -845,7 +845,7 @@ def phase_session(manifest,controller_files,tmp_path,monkeypatch):
         return 'InvocationID='+manager.get('invocation',record['invocation'])+'\nControlGroup='+manager.get('cgroup',record['cgroup'])+'\nTasksMax='+manager['tasks']+'\n'
     def set_property(argv,**kwargs):
         assert argv[:5]==['/usr/bin/systemctl','--user','set-property','--runtime',record['unit']]
-        assert argv[5] in ('TasksMax=48','TasksMax=64') and len(argv)==6
+        assert argv[5] in ('TasksMax=32','TasksMax=60') and len(argv)==6
         tasks=argv[5].split('=')[1];events.append('manager-'+tasks)
         manager['tasks']=tasks;(scope/'pids.max').write_text(tasks)
     monkeypatch.setattr(subprocess,'check_output',show);monkeypatch.setattr(subprocess,'run',set_property)
@@ -911,14 +911,14 @@ def assert_phase_cleanup(session):
     assert all(path.endswith('?force=1&v=0') for method,path in session.daemon.calls if method=='DELETE')
 
 
-def test_closed_phase_retires_two_exact_ids_before_restoring_browser_capacity(phase_session):
+def test_closed_phase_retires_three_exact_ids_before_restoring_browser_capacity(phase_session):
     from services.lorawan.tests import qualification_stack_controller as stack
     s=phase_session
     assert s.state.state.get('workload_phase')=='python'
     stack.enter_browser_phase(s.child,s.xml,request=s.call,restore=s.restore)
     assert s.state.state['workload_phase']=='browser' and s.state.state['pending'] is None
-    assert s.events==['stop-chirpstack','stop-redis','manager-64']
-    assert len(s.daemon.containers)==7 and s.scope.joinpath('pids.max').read_text()=='64'
+    assert s.events==['stop-chirpstack','stop-redis','stop-simulator','manager-60']
+    assert len(s.daemon.containers)==7 and s.scope.joinpath('pids.max').read_text()=='60'
     assert_phase_cleanup(s)
 
 
@@ -931,7 +931,8 @@ def test_closed_phase_retires_two_exact_ids_before_restoring_browser_capacity(ph
 def test_phase_replay_skip_and_backward_requests_cannot_mutate(phase_session,phase,operation):
     s=phase_session
     if phase!='python':s.call('retire-chirpstack-for-browser')
-    if phase in ('browser-ready','browser'):s.call('retire-redis-for-browser')
+    if phase in ('redis-retired','browser-ready','browser'):s.call('retire-redis-for-browser')
+    if phase in ('browser-ready','browser'):s.call('retire-simulator-for-browser')
     if phase=='browser':s.restore();s.call('enter-browser')
     before=list(s.events)
     with pytest.raises(Refused):s.call(operation)
@@ -940,29 +941,30 @@ def test_phase_replay_skip_and_backward_requests_cannot_mutate(phase_session,pha
 
 
 @pytest.mark.parametrize('phase',['chirpstack-retired','browser-ready','browser'])
-@pytest.mark.parametrize('service',['chirpstack','redis'])
+@pytest.mark.parametrize('service',['chirpstack','redis','simulator'])
 @pytest.mark.parametrize('action',['start','restart'])
 def test_retirement_permanently_revokes_both_members(phase_session,phase,service,action):
     s=phase_session;s.call('retire-chirpstack-for-browser')
-    if phase in ('browser-ready','browser'):s.call('retire-redis-for-browser')
+    if phase in ('redis-retired','browser-ready','browser'):s.call('retire-redis-for-browser')
+    if phase in ('browser-ready','browser'):s.call('retire-simulator-for-browser')
     if phase=='browser':s.restore();s.call('enter-browser')
     before=list(s.events)
     with pytest.raises(Refused):s.handler.request({'operation':'lifecycle','manifest_sha256':'a'*64,'action':action,'service':service},(123,1000,1000))
     assert s.events==before
 
 
-@pytest.mark.parametrize('point',['before-stop-chirpstack','after-stop-chirpstack','before-stop-redis','after-stop-redis'])
+@pytest.mark.parametrize('point',['before-stop-chirpstack','after-stop-chirpstack','before-stop-redis','after-stop-redis','before-stop-simulator','after-stop-simulator'])
 def test_uncertain_stop_reply_recovers_seven_ids_without_retry(phase_session,point):
     from services.lorawan.tests import qualification_stack_controller as stack
     s=phase_session;s.fault['point']=point
     with pytest.raises(TimeoutError):stack.enter_browser_phase(s.child,s.xml,request=s.call,restore=s.restore)
-    assert 'manager-64' not in s.events
+    assert 'manager-60' not in s.events
     s.fault['point']=None
     assert_phase_cleanup(s)
     assert sum(e=='stop-chirpstack' for e in s.events)<=1 and sum(e=='stop-redis' for e in s.events)<=1
 
 
-@pytest.mark.parametrize('phase',['retiring-chirpstack','chirpstack-retired','retiring-redis','browser-ready','browser'])
+@pytest.mark.parametrize('phase',['retiring-chirpstack','chirpstack-retired','retiring-redis','redis-retired','retiring-simulator','browser-ready','browser'])
 @pytest.mark.parametrize('side',['before','after'])
 def test_each_phase_durable_write_crash_is_cleanup_only(phase_session,monkeypatch,phase,side):
     from services.lorawan.tests import qualification_guard as guard
@@ -985,22 +987,25 @@ def test_handoff_ack_and_manager_crash_never_resume_work(phase_session,point):
     s=phase_session
     def request(operation):
         answer=s.call(operation)
-        if (point=='before-ready-ack' and operation=='retire-redis-for-browser' or
+        if (point=='before-ready-ack' and operation=='retire-simulator-for-browser' or
             point=='before-browser-ack' and operation=='enter-browser'):raise TimeoutError('ack lost')
         if point=='after-browser-ack' and operation=='enter-browser':raise OSError('controller exits after ack')
         return answer
     def restore():
         if point in ('after-ready-ack','before-restore'):raise OSError('controller exits before restoration')
-        if point=='during-restore':s.manager['tasks']='64';raise OSError('manager applied before kernel readback')
+        if point=='during-restore':s.manager['tasks']='60';raise OSError('manager applied before kernel readback')
         s.restore()
         if point=='after-restore':raise OSError('controller exits after restoration')
     with pytest.raises((OSError,TimeoutError)):stack.enter_browser_phase(s.child,s.xml,request=request,restore=restore)
     assert_phase_cleanup(s)
 
 
+@pytest.mark.parametrize('service',['chirpstack','simulator'])
 @pytest.mark.parametrize('change',['running','pid','nonempty','missing','replacement'])
-def test_retirement_requires_positive_original_stopped_empty_identity(phase_session,change):
-    s=phase_session;identity=s.docker.ids['chirpstack'];original=s.docker.request
+def test_retirement_requires_positive_original_stopped_empty_identity(phase_session,service,change):
+    s=phase_session
+    if service=='simulator':s.call('retire-chirpstack-for-browser');s.call('retire-redis-for-browser')
+    identity=s.docker.ids[service];original=s.docker.request
     def request(method,path,**kwargs):
         result=original(method,path,**kwargs)
         if method=='POST':
@@ -1011,11 +1016,11 @@ def test_retirement_requires_positive_original_stopped_empty_identity(phase_sess
             if change=='replacement':s.daemon.containers[identity]['Id']='f'*64
         return result
     s.docker.request=request
-    with pytest.raises(Refused):s.call('retire-chirpstack-for-browser')
-    assert s.state.state['workload_phase']=='retiring-chirpstack' and 'manager-64' not in s.events and s.stored==[1]
+    with pytest.raises(Refused):s.call('retire-'+service+'-for-browser')
+    assert s.state.state['workload_phase']=='retiring-'+service and 'manager-60' not in s.events and s.stored==[1]
 
 
-@pytest.mark.parametrize('operation',['retire-chirpstack-for-browser','retire-redis-for-browser','enter-browser'])
+@pytest.mark.parametrize('operation',['retire-chirpstack-for-browser','retire-redis-for-browser','retire-simulator-for-browser','enter-browser'])
 def test_phase_requests_require_original_main_pid_and_qualification_mode(phase_session,operation):
     s=phase_session;process=s.proc/'124';process.mkdir()
     (process/'status').write_text('Uid:\t1000\t1000\t1000\t1000\n');(process/'cgroup').write_text('0::'+s.record['cgroup']+'\n')
@@ -1029,8 +1034,8 @@ def test_phase_requests_require_original_main_pid_and_qualification_mode(phase_s
 @pytest.mark.parametrize('change',['kernel64','manager64','memory','swap','cpu','pool','invocation','manager-cgroup','live-child'])
 def test_first_retirement_refuses_wrong_context_or_unexited_workload(phase_session,change):
     s=phase_session
-    if change=='kernel64':(s.scope/'pids.max').write_text('64')
-    elif change=='manager64':s.manager['tasks']='64'
+    if change=='kernel64':(s.scope/'pids.max').write_text('60')
+    elif change=='manager64':s.manager['tasks']='60'
     elif change=='memory':(s.scope/'memory.max').write_text('1073741824')
     elif change=='swap':(s.scope/'memory.swap.max').write_text('1')
     elif change=='cpu':(s.scope/'cpu.max').write_text('300000 100000')
@@ -1046,7 +1051,7 @@ def test_first_retirement_refuses_wrong_context_or_unexited_workload(phase_sessi
 
 @pytest.mark.parametrize('service',['mqtt','postgres','ingest','openhab'])
 def test_browser_entry_requires_all_four_remaining_dependencies(phase_session,service):
-    s=phase_session;s.call('retire-chirpstack-for-browser');s.call('retire-redis-for-browser');s.restore()
+    s=phase_session;s.call('retire-chirpstack-for-browser');s.call('retire-redis-for-browser');s.call('retire-simulator-for-browser');s.restore()
     s.daemon.containers[s.docker.ids[service]]['State']={'Running':False,'Pid':0}
     with pytest.raises(Refused):s.call('enter-browser')
     assert s.state.state['workload_phase']=='browser-ready'
@@ -1079,11 +1084,12 @@ def test_retired_cgroup_requires_both_population_and_task_zero(tmp_path,change):
     else:assert runtime.docker_cgroup_empty(identity,cgroup_root=tmp_path)==(change is None)
 
 
-@pytest.mark.parametrize('service',['chirpstack','redis'])
+@pytest.mark.parametrize('service',['chirpstack','redis','simulator'])
 def test_late_stop_reply_cannot_complete_phase_or_release_reservation(phase_session,monkeypatch,service):
     import time
     s=phase_session;clock=[100.];monkeypatch.setattr(time,'monotonic',lambda:clock[0])
-    if service=='redis':s.call('retire-chirpstack-for-browser')
+    if service in ('redis','simulator'):s.call('retire-chirpstack-for-browser')
+    if service=='simulator':s.call('retire-redis-for-browser')
     original=s.docker.request
     def delayed(method,path,**kwargs):
         value=original(method,path,**kwargs)
@@ -1091,7 +1097,7 @@ def test_late_stop_reply_cannot_complete_phase_or_release_reservation(phase_sess
         return value
     s.docker.request=delayed
     with pytest.raises(Refused):s.call('retire-'+service+'-for-browser')
-    assert s.state.state['workload_phase']=='retiring-'+service and 'manager-64' not in s.events
+    assert s.state.state['workload_phase']=='retiring-'+service and 'manager-60' not in s.events
     assert_phase_cleanup(s)
 
 
@@ -1101,10 +1107,10 @@ def test_failed_cap_restoration_never_acknowledges_browser(phase_session,monkeyp
     from services.lorawan.tests import qualification_stack_controller as stack
     s=phase_session
     def failed(argv,**kwargs):
-        assert argv[-1]=='TasksMax=64'
+        assert argv[-1]=='TasksMax=60'
         if change=='command-failed':raise subprocess.CalledProcessError(1,argv)
-        if change!='manager-not-restored':s.manager['tasks']='64'
-        if change!='kernel-not-restored':(s.scope/'pids.max').write_text('64')
+        if change!='manager-not-restored':s.manager['tasks']='60'
+        if change!='kernel-not-restored':(s.scope/'pids.max').write_text('60')
     monkeypatch.setattr(subprocess,'run',failed)
     with pytest.raises((Refused,subprocess.CalledProcessError)):stack.enter_browser_phase(s.child,s.xml,request=s.call,restore=s.restore)
     assert s.state.state['workload_phase']=='browser-ready'
@@ -1162,7 +1168,7 @@ def test_system_guardian_reads_exact_user_manager_without_inherited_bus_environm
 @pytest.mark.parametrize('action',['start','stop','restart'])
 def test_browser_pending_lifecycle_recovery_remains_cleanup_only(phase_session,action):
     from services.lorawan.tests import qualification_guard as guard
-    s=phase_session;s.call('retire-chirpstack-for-browser');s.call('retire-redis-for-browser');s.restore();s.call('enter-browser')
+    s=phase_session;s.call('retire-chirpstack-for-browser');s.call('retire-redis-for-browser');s.call('retire-simulator-for-browser');s.restore();s.call('enter-browser')
     original=s.docker.request
     def lost(method,path,**kwargs):
         if method=='POST':
@@ -1179,7 +1185,8 @@ def test_browser_pending_lifecycle_recovery_remains_cleanup_only(phase_session,a
 @pytest.mark.parametrize('phase',['chirpstack-retired','browser-ready','browser'])
 def test_continuing_phase_check_rejects_retired_reactivation(phase_session,phase):
     s=phase_session;s.call('retire-chirpstack-for-browser')
-    if phase in ('browser-ready','browser'):s.call('retire-redis-for-browser')
+    if phase in ('redis-retired','browser-ready','browser'):s.call('retire-redis-for-browser')
+    if phase in ('browser-ready','browser'):s.call('retire-simulator-for-browser')
     if phase=='browser':s.restore();s.call('enter-browser')
     s.daemon.containers[s.docker.ids['chirpstack']]['State']={'Running':True,'Pid':1234}
     with pytest.raises(Refused):s.state.check_retired()
@@ -1208,7 +1215,7 @@ def test_nested_two_eighteen_second_reads_cannot_submit_a_late_stop(phase_sessio
     assert not [call for call in s.daemon.calls if call[0]=='POST']
     assert s.state.state['pending']=={'action':'stop','service':'chirpstack'}
     assert s.state.state['workload_phase']=='retiring-chirpstack'
-    assert s.stored==[1] and len(s.daemon.containers)==7 and s.manager['tasks']=='48'
+    assert s.stored==[1] and len(s.daemon.containers)==7 and s.manager['tasks']=='32'
     s.docker.request=original;assert_phase_cleanup(s)
 
 
@@ -1231,17 +1238,17 @@ def test_phase_prechecks_consume_original_deadline(phase_session,monkeypatch,bou
         s.handler.lease_check=checked
     before=list(s.events)
     with pytest.raises(Refused):s.call('retire-redis-for-browser' if boundary=='retired' else 'retire-chirpstack-for-browser')
-    assert s.events==before and s.stored==[1] and s.manager['tasks']=='48'
+    assert s.events==before and s.stored==[1] and s.manager['tasks']=='32'
 
 
-@pytest.mark.parametrize('operation',['retire-chirpstack-for-browser','retire-redis-for-browser','enter-browser'])
+@pytest.mark.parametrize('operation',['retire-chirpstack-for-browser','retire-redis-for-browser','retire-simulator-for-browser','enter-browser'])
 @pytest.mark.parametrize('boundary',['validation','fsync','replacement'])
 def test_expiry_blocks_each_phase_promotion_and_effect(phase_session,monkeypatch,operation,boundary):
     import os,time
     from services.lorawan.tests import qualification_guard as guard
     s=phase_session
     if operation!='retire-chirpstack-for-browser':s.call('retire-chirpstack-for-browser')
-    if operation=='enter-browser':s.call('retire-redis-for-browser');s.restore()
+    if operation=='enter-browser':s.call('retire-redis-for-browser');s.call('retire-simulator-for-browser');s.restore()
     clock=[0.];monkeypatch.setattr(time,'monotonic',lambda:clock[0]);before=guard.read_private(s.receipt);events=list(s.events)
     if boundary=='validation':
         original=s.docker.validate
@@ -1294,7 +1301,7 @@ def test_expired_phase_unwinds_timer_before_positive_owned_cleanup(phase_session
         assert suffix==['quiesce']+['remove-'+i for i in ids]+['absent-'+i for i in ids]+['fdremove','barrier','count0']
         assert s.stored==[0] and not s.daemon.containers and guard.read_private(s.receipt)['phase']=='terminal'
     assert s.events.count('stop-chirpstack')==(1 if boundary in ('reply','retirement','ack') else 0)
-    assert 'stop-redis' not in s.events and 'manager-64' not in s.events
+    assert 'stop-redis' not in s.events and 'manager-60' not in s.events
     assert observed_expiry==[True]
 
 
@@ -1413,7 +1420,7 @@ def test_transport_keeps_preaccept_check_deadline_through_final_ack(phase_sessio
         def request(*args,**kwargs):value=original(*args,**kwargs);clock[0]=30.;return value
         monkeypatch.setattr(s.handler,'request',request)
     with pytest.raises(Refused):runtime.serve_request(Server(),s.handler,lease_check=check,lease_end=1800.,mode='qualification')
-    assert not sent and closed==([] if late=='check' else [True]) and s.manager['tasks']=='48'
+    assert not sent and closed==([] if late=='check' else [True]) and s.manager['tasks']=='32'
     if late!='reply':assert not s.events
 
 

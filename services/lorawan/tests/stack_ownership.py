@@ -23,7 +23,8 @@ BINDS = {
              '/mosquitto/config/mosquitto_sub': 'mosquitto_sub', '/mosquitto/data': 'mqtt_data'},
     'postgres': {'/run/secrets/postgres_admin': 'postgres_admin',
                  '/docker-entrypoint-initdb.d/10-sensors.sql': 'init.sql'},
-    'ingest': {'/run/private/ingest.json': 'ingest.json', '/run/registry.json': '@registry'},
+    'ingest': {'/run/private/ingest.json': 'ingest.json', '/run/registry.json': '@registry',
+               '/run/qualification/supervised_ingest.py': 'supervised_ingest.py'},
     'openhab': {'/openhab/conf': 'openhab', '/openhab/addons': 'addons'},
     'redis': {'/run/private/redis.conf': 'redis.conf'},
     'chirpstack': {'/etc/chirpstack': 'chirpstack'},
@@ -34,8 +35,8 @@ VOLUMES = {'postgres': {'/var/lib/postgresql/data': PROJECT + '_database'},
            'redis': {'/data': PROJECT + '_redis_data'}}
 # Hard caps include health checks, execs and the actual simulator. Docker's
 # MemorySwap equals Memory to prohibit swap; zero would mean its default.
-CAPS = {'mqtt': (64, .25, 8), 'postgres': (256, 1, 24), 'ingest': (192, .5, 8),
-        'openhab': (1152, 2, 128), 'redis': (64, .25, 8), 'chirpstack': (192, 1, 8),
+CAPS = {'mqtt': (64, .25, 8), 'postgres': (256, 1, 20), 'ingest': (192, .5, 8),
+        'openhab': (1152, 2, 144), 'redis': (64, .25, 8), 'chirpstack': (192, 1, 8),
         'simulator': (128, .5, 8)}
 RUNTIME_IMAGE = 'sha256:2a8053a90d76dcdd13696f6c21ab58ad2555f59dec266cda7ba77ec80a3dd19a'
 _bound_ids = None
@@ -60,6 +61,8 @@ def rendered_memory_bytes(value):
 
 
 def _inspect(arguments):
+    if os.environ.get('SENSOR_BROWSER_INSPECTION') == '1':
+        return _browser_inspect(arguments)
     try:
         result = subprocess.run([DOCKER, *arguments], check=True, capture_output=True,
                                 text=True, timeout=10)
@@ -68,6 +71,60 @@ def _inspect(arguments):
         return result.stdout
     except (OSError, subprocess.SubprocessError) as error:
         raise IsolationError('sensor fixture ownership inspection failed') from error
+
+
+def _browser_inspect(arguments):
+    """Read the same inspection records without spawning a Go CLI beside Chrome.
+
+    Rendered Compose is the original admitted document, guarded by the immutable
+    lease and a fresh source-byte check. Runtime objects are always read afresh.
+    Only the existing fixed read commands are translated; no lifecycle writes.
+    """
+    import time
+    from urllib.parse import quote
+    from services.lorawan.tests.qualification_guard import require, read_private
+    from services.lorawan.tests.qualification_runtime import Lease, DockerSocket, DockerBackend
+    nonce = os.environ.get('SENSOR_QUALIFICATION_NONCE', '')
+    digest = os.environ.get('SENSOR_QUALIFICATION_SHA256', '')
+    lease = Lease(Path(os.environ['SENSOR_QUALIFICATION_MANIFEST']), digest,
+                  root=ROOT.resolve(), nonce=nonce,
+                  boot_id=Path('/proc/sys/kernel/random/boot_id').read_text().strip(), clock=time.monotonic)
+    envelope = lease.verify()
+    unit = 'earthship-sensor-guard-' + nonce + '.service'
+    require(envelope['mode'] == 'qualification' and envelope['controller']['guardian_unit'] == unit)
+    stack = envelope['stack']; ids = {name:row['Id'] for name,row in stack['containers'].items()}
+    receipt_path = Path('/run') / unit.removesuffix('.service') / 'receipt.json'
+    receipt = read_private(receipt_path)
+    require(receipt['manifest_sha256'] == digest and receipt['ids'] == ids
+            and receipt['phase'] == 'armed' and receipt['workload_phase'] == 'browser'
+            and receipt['pending'] is None, 'browser inspection requires its armed phase')
+    api = DockerSocket()
+    # This also checks the exact original rendered schema, images, caps and binds.
+    DockerBackend(stack, request=api, cgroup_empty=lambda _: False).configuration()
+    prefix = ['compose', '-f', str(ROOT.resolve() / 'deploy/lorawan/compose.test.yaml'), '--profile', '*']
+    if arguments == [*prefix, 'config', '--format', 'json']:
+        value = stack['rendered']
+    elif arguments == [*prefix, 'ps', '--all', '-q', *SERVICES]:
+        value = '\n'.join(ids[name] for name in SERVICES)
+    elif arguments == ['ps', '--all', '--quiet', '--no-trunc']:
+        value = '\n'.join(row['Id'] for row in api('GET', '/containers/json?all=1'))
+    elif arguments[:1] == ['inspect'] and len(arguments) > 1:
+        require(all(re.fullmatch('[a-f0-9]{64}', identity) for identity in arguments[1:]))
+        value = [api('GET', '/containers/' + identity + '/json') for identity in arguments[1:]]
+        require(all(row is not None and row['Id'] == identity for row,identity in zip(value,arguments[1:])))
+    elif arguments[:2] == ['image','inspect'] and len(arguments) == 3:
+        require(arguments[2] in stack['images'])
+        value = [api('GET', '/images/' + quote(arguments[2], safe='') + '/json')]
+    elif arguments[:2] == ['volume','inspect'] and len(arguments) > 2:
+        require(set(arguments[2:]) <= set(stack['volumes']))
+        value = [api('GET', '/volumes/' + quote(name, safe='')) for name in arguments[2:]]
+    else:
+        raise IsolationError('unsupported browser inspection command')
+    require(lease.verify() == envelope and read_private(receipt_path) == receipt,
+            'browser inspection context changed during read')
+    raw = value if isinstance(value, str) else json.dumps(value)
+    require(len(raw.encode()) <= 1048576, 'browser inspection response too large')
+    return raw
 
 
 def _sources(root, service):
@@ -188,6 +245,35 @@ def assert_owned_stack(*, require_running=('mqtt', 'openhab')):
         raise IsolationError('sensor fixture ownership/configuration unavailable') from error
 
 
+def assert_browser_stack():
+    """Use the completed retirement phase, retaining every original ID check."""
+    import time
+    from services.lorawan.tests.qualification_guard import read_private, require
+    from services.lorawan.tests.qualification_runtime import Lease, DockerBackend, DockerSocket, docker_cgroup_empty
+    owned = assert_owned_stack(require_running=('mqtt', 'postgres', 'ingest', 'openhab'))
+    nonce = os.environ.get('SENSOR_QUALIFICATION_NONCE', '')
+    digest = os.environ.get('SENSOR_QUALIFICATION_SHA256', '')
+    lease = Lease(Path(os.environ['SENSOR_QUALIFICATION_MANIFEST']), digest,
+                  root=ROOT.resolve(), nonce=nonce,
+                  boot_id=Path('/proc/sys/kernel/random/boot_id').read_text().strip(), clock=time.monotonic)
+    envelope = lease.verify()
+    require(envelope['mode'] == 'qualification')
+    ids = {name: value['Id'] for name, value in envelope['stack']['containers'].items()}
+    require(owned == {name: ids[name] for name in SERVICES}, 'browser IDs differ from admission')
+    unit = 'earthship-sensor-guard-' + nonce + '.service'
+    require(envelope['controller']['guardian_unit'] == unit)
+    receipt_path = Path('/run') / unit.removesuffix('.service') / 'receipt.json'
+    receipt = read_private(receipt_path)
+    require(receipt['manifest_sha256'] == digest and receipt['ids'] == ids
+            and receipt['phase'] == 'armed' and receipt['workload_phase'] == 'browser'
+            and receipt['pending'] is None, 'browser retirement not acknowledged')
+    backend = DockerBackend(envelope['stack'], request=DockerSocket(), cgroup_empty=docker_cgroup_empty)
+    backend.browser_ready()
+    require(lease.verify() == envelope and read_private(receipt_path) == receipt,
+            'browser admission changed during preflight')
+    return owned
+
+
 def owned_urlopen(request, **kwargs):
     assert_owned_stack()
     url = request.full_url if isinstance(request, urllib.request.Request) else request
@@ -282,6 +368,17 @@ def run_compose(arguments, **kwargs):
     return subprocess.run(command, **kwargs)
 
 
-if __name__ == '__main__':
-    assert_owned_stack(require_running=SERVICES)
+def main(argv=None):
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--browser', action='store_true')
+    args = parser.parse_args(argv)
+    if args.browser:
+        assert_browser_stack()
+    else:
+        assert_owned_stack(require_running=SERVICES)
     print('Verified current-worktree disposable sensor stack ownership')
+
+
+if __name__ == '__main__':
+    main()

@@ -205,7 +205,7 @@ def test_lifecycle_proof_keeps_original_receipt_schema_without_phase_authority(t
     state=guard.GuardianState(receipt,manifest_digest='a'*64,docker=docker,quiesce=lambda:events.append('quiesce'),release=lambda:events.append('release'))
     state.register(docker.ids)
     assert set(guard.read_private(receipt))=={'phase','ids','pending','manifest_sha256'}
-    for operation in ('retire-chirpstack-for-browser','retire-redis-for-browser','enter-browser'):
+    for operation in ('retire-chirpstack-for-browser','retire-redis-for-browser','retire-simulator-for-browser','enter-browser'):
         with pytest.raises(guard.Refused):state.transition(operation)
     assert not docker.calls and not events
     state.cleanup()

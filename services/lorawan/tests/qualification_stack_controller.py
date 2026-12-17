@@ -42,13 +42,13 @@ def verify_controller_caps(scope,pool,mode):
 
 def prepare_python_controller(controller):
     admitted=controller.verify_context('qualification','admitted')
-    subprocess.run(['/usr/bin/systemctl','--user','set-property','--runtime',controller.record['unit'],'TasksMax=48'],check=True,timeout=5)
+    subprocess.run(['/usr/bin/systemctl','--user','set-property','--runtime',controller.record['unit'],'TasksMax=32'],check=True,timeout=5)
     return {'admitted':admitted,'python':controller.verify_context('qualification','python')}
 
 
 def restore_browser_controller(controller):
     controller.verify_context('qualification','browser-ready')
-    subprocess.run(['/usr/bin/systemctl','--user','set-property','--runtime',controller.record['unit'],'TasksMax=64'],check=True,timeout=5)
+    subprocess.run(['/usr/bin/systemctl','--user','set-property','--runtime',controller.record['unit'],'TasksMax=60'],check=True,timeout=5)
     return controller.verify_context('qualification','browser')
 
 
@@ -77,7 +77,8 @@ def enter_browser_phase(child,xml,*,request,restore):
     require(len(cases)==11 and len({(case.get('classname'),case.get('name')) for case in cases})==11 and
         all(case.get('name') and not any(case.find(tag) is not None for tag in ('failure','error','skipped')) for case in cases),'incomplete Python result')
     require(request('retire-chirpstack-for-browser')=={'workload_phase':'chirpstack-retired'})
-    require(request('retire-redis-for-browser')=={'workload_phase':'browser-ready'})
+    require(request('retire-redis-for-browser')=={'workload_phase':'redis-retired'})
+    require(request('retire-simulator-for-browser')=={'workload_phase':'browser-ready'})
     restore()
     require(request('enter-browser')=={'workload_phase':'browser'})
 
@@ -196,8 +197,8 @@ def main(argv=None):
     env=dict(os.environ,SENSOR_INTEGRATION='1',SENSOR_QUALIFICATION_NONCE=args.nonce,PYTHONDONTWRITEBYTECODE='1',
         SENSOR_TEST_PYTHON=str(PYTHON),EARTHSHIP_TEST_PYTHON=str(PYTHON),TMPDIR='/home/sat/.es-task7-tmp',
         PYTHONPATH=str(ROOT)+os.pathsep+str(WHEEL))
-    for name in ['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS','RAYON_NUM_THREADS','ROLLDOWN_WORKER_THREADS','TOKIO_WORKER_THREADS','UV_THREADPOOL_SIZE']:env[name]='1'
-    env['ROLLDOWN_MAX_BLOCKING_THREADS']='2';env.pop('NODE_OPTIONS',None)
+    for name in ['OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS','RAYON_NUM_THREADS','ROLLDOWN_WORKER_THREADS','TOKIO_WORKER_THREADS','UV_THREADPOOL_SIZE','GOMAXPROCS']:env[name]='1'
+    env['ROLLDOWN_MAX_BLOCKING_THREADS']='2';env['NODE_OPTIONS']='--v8-pool-size=1'
     env['PATH']=str(NODE.parent)+os.pathsep+env.get('PATH','')
     def command(argv):
         return subprocess.run(argv,check=True,capture_output=True,text=True,env=env,timeout=120)
@@ -288,9 +289,9 @@ def main(argv=None):
         def phase_request(operation):
             budget()
             answer=control(directory,args.nonce,digest,operation)
-            expected={'retire-chirpstack-for-browser':'chirpstack-retired','retire-redis-for-browser':'browser-ready','enter-browser':'browser'}[operation]
+            expected={'retire-chirpstack-for-browser':'chirpstack-retired','retire-redis-for-browser':'redis-retired','retire-simulator-for-browser':'browser-ready','enter-browser':'browser'}[operation]
             require(answer=={'workload_phase':expected})
-            proofs=retirement.retired(('chirpstack',) if operation=='retire-chirpstack-for-browser' else ('chirpstack','redis'))
+            proofs=retirement.retired(('chirpstack',) if operation=='retire-chirpstack-for-browser' else ('chirpstack','redis') if operation=='retire-redis-for-browser' else ('chirpstack','redis','simulator'))
             transitions.append({'operation':operation,'acknowledgement':answer,'retired':proofs,
                 'controller':actor.verify_context('qualification',expected),'manifest_sha256':digest})
             persist(directory/'browser-transition.json',transitions)

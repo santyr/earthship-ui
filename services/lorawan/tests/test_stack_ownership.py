@@ -100,8 +100,8 @@ def owned_stack(monkeypatch, tmp_path):
             'com.docker.compose.project.config_files': str(compose),
         }}, 'Mounts': mounts, 'NetworkSettings': {'Ports': ports}, 'State': {'Running': True}})
     # Independent resource fixture, including no-swap Docker semantics.
-    caps={'mqtt':(64,250000000,8),'postgres':(256,1000000000,24),'ingest':(192,500000000,8),
-          'openhab':(1152,2000000000,128),'redis':(64,250000000,8),'chirpstack':(192,1000000000,8)}
+    caps={'mqtt':(64,250000000,8),'postgres':(256,1000000000,20),'ingest':(192,500000000,8),
+          'openhab':(1152,2000000000,144),'redis':(64,250000000,8),'chirpstack':(192,1000000000,8)}
     for container in containers:
         service=container['Config']['Labels']['com.docker.compose.service'];m,c,t=caps[service]
         container['HostConfig']={'Memory':m*1024**2,'MemorySwap':m*1024**2,'NanoCpus':c,

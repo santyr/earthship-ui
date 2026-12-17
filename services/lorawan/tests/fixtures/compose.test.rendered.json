@@ -79,7 +79,11 @@
       "cap_drop": [
         "ALL"
       ],
-      "command": null,
+      "command": [
+        "python",
+        "-B",
+        "/run/qualification/supervised_ingest.py"
+      ],
       "depends_on": {
         "mqtt": {
           "condition": "service_started",
@@ -131,6 +135,13 @@
           "type": "bind",
           "source": "@WORKTREE@/deploy/lorawan/registry.simulation.json",
           "target": "/run/registry.json",
+          "read_only": true,
+          "bind": {}
+        },
+        {
+          "type": "bind",
+          "source": "@WORKTREE@/.superpowers/lorawan-private/supervised_ingest.py",
+          "target": "/run/qualification/supervised_ingest.py",
           "read_only": true,
           "bind": {}
         }
@@ -296,7 +307,7 @@
         }
       ],
       "memswap_limit": "1207959552",
-      "pids_limit": 128,
+      "pids_limit": 144,
       "restart": "no",
       "labels": {
         "org.earthship.sensor.qualification": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -354,7 +365,7 @@
       "mem_limit": "268435456",
       "memswap_limit": "268435456",
       "cpus": 1,
-      "pids_limit": 24,
+      "pids_limit": 20,
       "restart": "no",
       "labels": {
         "org.earthship.sensor.qualification": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
