@@ -1695,6 +1695,15 @@
     {"kind": "item", "id": "TEcho_1_LastSeen", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md", "state_writer": "techo_numbered_environment"},
     {"kind": "item", "id": "TEcho_1_Online", "provider": "file", "migration": "verified", "source": "items/techo-numbered.items", "destination": "/etc/openhab/items/techo-numbered.items", "receipt": "docs/operations/techo-numbered.md", "state_writer": "techo_numbered_environment"},
     {"kind": "rule", "id": "techo_numbered_environment", "provider": "file", "migration": "verified", "source": "automation/js/techo-numbered.js", "destination": "/etc/openhab/automation/js/techo-numbered.js", "receipt": "docs/operations/techo-numbered.md"},
-    {"kind": "rule", "id": "techo_numbered_startup", "provider": "file", "migration": "verified", "source": "automation/js/techo-numbered.js", "destination": "/etc/openhab/automation/js/techo-numbered.js", "receipt": "docs/operations/techo-numbered.md"}
+    {"kind": "rule", "id": "techo_numbered_startup", "provider": "file", "migration": "verified", "source": "automation/js/techo-numbered.js", "destination": "/etc/openhab/automation/js/techo-numbered.js", "receipt": "docs/operations/techo-numbered.md"},
+    {
+      "kind": "item",
+      "id": "Household_State_Projection_JSON",
+      "provider": "file",
+      "migration": "verified",
+      "source": "items/household-state-projection.items",
+      "destination": "/etc/openhab/items/household-state-projection.items",
+      "state_writer": "household-calibrated-energy.service"
+    }
   ]
 }

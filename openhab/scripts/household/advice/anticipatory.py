@@ -6,9 +6,9 @@ exists. No fictitious causal calibration or night insulation coefficient.
 """
 from dataclasses import replace
 from datetime import timedelta
-from math import cos, sin, radians
+from math import cos, sin, radians,isfinite
 from zoneinfo import ZoneInfo
-from ..codec import canonical
+from ..codec import canonical,identity
 from ..control_contracts import instant
 from ..thermal_model import PreparedProjection, _geometry, NATIVE_SCHEMAS
 from .contracts import number
@@ -75,7 +75,7 @@ def forecast_advice(context, *, snapshot, now, low, high, timezone_name, glazing
     model = NativeIrradianceShadeDynamics(tuple(value['coefficients']),geometry=geometry,expected_series_sha256=value['geometry_series_sha256'])
     def rollout(rows):
         return model.rollout(origin_at=issue,air_f=value['initial']['air'],mass_f=value['initial']['mass'],forcings=rows).states
-    baseline = rollout(forcing)
+    baseline = _retained_baseline(context,value,forcing) if 'baseline_trace' in context else rollout(forcing)
     angles = {instant(r['at']):r for cache in geometry.to_dict()['caches'] for r in cache['positions']}
     # Compare two-hour actions at now, +1h, +2h, +4h and +6h, then revert to
     # the original journal assumption. All share weather, model and mass state.
@@ -116,3 +116,20 @@ def forecast_advice(context, *, snapshot, now, low, high, timezone_name, glazing
         if choose_plan(baseline,[candidate],low,high):
             vent='Consider brief ventilation before forecast heat builds'
     return dict(action=action,reason=reason,ventilation=vent,until=issue+timedelta(seconds=120),source=value['prepared_sha256'])
+
+
+def _retained_baseline(context,value,forcing):
+    """Reuse the original DAG rollout, never interpolate hourly summaries."""
+    trace=context['baseline_trace']
+    fields={'schema','issue','prepared_sha256','artifact_sha256','runtime_sha256','projection_sha256','forcing_times','states','automatic_actuation','trace_id'}
+    if (not isinstance(trace,dict) or set(trace)!=fields or trace['schema']!='earthship-frozen-thermal-rollout-trace/v1' or
+        trace['automatic_actuation'] is not False or identity({k:v for k,v in trace.items() if k!='trace_id'})!=trace['trace_id'] or
+        any(trace[k]!=value[k] for k in ('issue','prepared_sha256','artifact_sha256','runtime_sha256')) or
+        trace['projection_sha256']!=context.get('baseline_projection_sha256') or
+        trace['forcing_times']!=[row.at.isoformat() for row in forcing] or
+        not isinstance(trace['states'],list) or len(trace['states'])!=len(forcing)):
+        raise ValueError('original matching thermal baseline trace required')
+    for row in trace['states']:
+        if not isinstance(row,list) or len(row)!=2 or any(type(n) not in (int,float) or not isfinite(n) for n in row):
+            raise ValueError('finite original thermal baseline states required')
+    return tuple(tuple(row) for row in trace['states'])

@@ -1,0 +1,230 @@
+{
+  "schema": "earthship-dispatch-and-weather-handoff-qualification/v1",
+  "weather_confirmation_source": "aff322d",
+  "three_domain_reuse_source": "b513523",
+  "dispatch": {
+    "checked_at": "2026-11-03T15:44:22.156518+00:00",
+    "state_id": "a5a4498847a0bb023a79510eeb11948062bd7d57ecb7386ed6aafe43c192f118",
+    "bundle_id": "ba33a86db07c2fe172026aec6ba2b2b4d81dd088e723e6dc5cf5c2267a7604fc",
+    "products": 9,
+    "selected_domains_available": true,
+    "actual_dispatch_exit": 0,
+    "issue": "2026-11-03T15:40:15+00:00",
+    "confirmed_at": "2026-11-03T15:41:21.148473+00:00",
+    "terminal_at": "2026-11-03T15:41:27.157268+00:00",
+    "source_deadline": "2026-11-03T15:41:27.197237+00:00",
+    "terminal_margin_seconds": 0.039969,
+    "ready_signal_consumed": true,
+    "repeated_dispatch": {
+      "status": "common_dispatch_attempt_finished",
+      "request": {
+        "status": "recovered_request",
+        "checkpoint_sha256": "5aee930046b3111e20191e046591e84f1d1c0d2c27408ce04aa3e282f39bcb8e"
+      },
+      "exit_code": 0,
+      "models_executed": null,
+      "production_states_written": null,
+      "automatic_actuation": false
+    },
+    "recovery_worker": {
+      "status": "awaiting_fresh_common_capture",
+      "models_executed": false,
+      "production_states_written": false,
+      "automatic_actuation": false,
+      "capture_dispatch": {
+        "status": "already_acknowledged"
+      },
+      "shared_archive_health": {
+        "schema": "earthship-household-archive-health/v1",
+        "evaluated_at": "2026-11-03T15:44:21.222760+00:00",
+        "status": "within_quota",
+        "sample_available": true,
+        "used_bytes": 8124269,
+        "maximum_bytes": 2147483648,
+        "remaining_bytes": 2139359379,
+        "used_objects": 40,
+        "maximum_objects": 16384,
+        "remaining_objects": 16344,
+        "disk_free_bytes": 1381554368512,
+        "disk_reserve_bytes": 33554432,
+        "disk_reserve_available": true,
+        "buckets": {
+          "shared": {
+            "objects": 2,
+            "bytes": 442
+          },
+          "objects": {
+            "objects": 2,
+            "bytes": 440851
+          },
+          "weather-originals": {
+            "objects": 1,
+            "bytes": 299374
+          },
+          "weather-blobs": {
+            "objects": 32,
+            "bytes": 7369988
+          },
+          "advice-originals": {
+            "objects": 2,
+            "bytes": 13059
+          },
+          "state-emissions": {
+            "objects": 1,
+            "bytes": 555
+          }
+        },
+        "retention_qualification": "dependency_aware_lifecycle_not_established",
+        "automatic_actuation": false
+      }
+    },
+    "scientific_archive_bytes_preserved": true,
+    "operational_changed_files": [
+      "/home/sat/earthship-ui/artifacts/shared-score-custody-20261103.local/genuine-dispatch-1540/component/last-result.json"
+    ],
+    "production_changed": false,
+    "automatic_actuation": false
+  },
+  "read_comparison": {
+    "old": {
+      "checked_at": "2026-11-03T15:47:19.303072+00:00",
+      "source_path": "/home/sat/earthship-ui/artifacts/shared-score-custody-20261103.local/release-0ffc2270d312/openhab/scripts/household/weather_originals.py",
+      "source_sha256": "36327329f4c114c6d0501d65203f4e1623fa8603fad39f9beeff8e44d737dac2",
+      "seconds": [
+        5.420372355962172,
+        3.0257493279641494,
+        2.998721522046253
+      ],
+      "cached_kinds": [
+        "thermal",
+        "weather"
+      ],
+      "cached_bytes": 3796214,
+      "originals_identical": true,
+      "all_original_bytes_preserved": true,
+      "production_changed": false
+    },
+    "new": {
+      "checked_at": "2026-11-03T15:47:33.585732+00:00",
+      "source_path": "/home/sat/earthship-ui/.worktrees/shared-household-state-20261031/openhab/scripts/household/weather_originals.py",
+      "source_sha256": "32f1e3bd2d3743c1112ef5543610d54becf6521ea608b38cc42a2c38516e685b",
+      "seconds": [
+        5.266532276989892,
+        2.6744995219632983,
+        2.695336912991479
+      ],
+      "cached_kinds": [
+        "forecast",
+        "thermal",
+        "weather"
+      ],
+      "cached_bytes": 5266301,
+      "originals_identical": true,
+      "all_original_bytes_preserved": true,
+      "production_changed": false
+    }
+  },
+  "tests": {
+    "publication_replay_weather_queue": {
+      "passed": 35,
+      "seconds": 89.77
+    },
+    "weather_confirmation_recovery": {
+      "passed": 6,
+      "seconds": 35.34
+    },
+    "input_reuse_custody": {
+      "passed": 7,
+      "seconds": 8.73
+    }
+  },
+  "production_writer_changed": false,
+  "new_candidate_full_run_pending": false,
+  "artifacts": [
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-score-custody-20261103.local/genuine-dispatch-1540/ACTUAL_DISPATCH_VERIFICATION.json",
+      "sha256": "b52a0dee7979c909ba8970ee8da09a28b66ca87652e2de479d49d33cbe2e208b"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-publication-cost-20261103.local/PROFILE_RESULT.json",
+      "sha256": "f95842e7b2d14afdeb2ee4b5f646d1408b7c13491fce855c5954c85a8b9f28e6"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-publication-cost-20261103.local/original-read-profile.txt",
+      "sha256": "904a549ad96d9b6dd17b9c9513d887160004f8cc06a0016f2eebeeb6dbd4cf7a"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-publication-cost-20261103.local/OLD_READS.json",
+      "sha256": "7a2c012a62e9e84de3d5b5b983d2202d7bbd1c66333b0e3f72b5cea9faa3bc6e"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-publication-cost-20261103.local/NEW_READS.json",
+      "sha256": "22f942d7647d1d4c9e2beb1ad55e22bb8711b40dbc8a79d40ac12f7aa7897f1a"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-weather-confirmation-20261103.local/genuine-dispatch-1550/WEATHER_DISPATCH_VERIFICATION.json",
+      "sha256": "985c36426b71c5a9719b3a2b8eed72abefbfae38564f441be99dfcaabca06bbd"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-weather-confirmation-20261103.local/PACKAGE.json",
+      "sha256": "dbf1b7ca95d33d223563659c97cc51b49e0862a4b58b2fd75f671801bcd55bed"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-weather-confirmation-20261103.local/COMPONENT_PROFILE_VERIFICATION.json",
+      "sha256": "28bf69579e50138bdb34c8f6b3b405b55bfc0e6e5a489189d595ea92109600d0"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-weather-confirmation-20261103.local/CONDITIONING_METADATA.json",
+      "sha256": "f8f5f460fa782dd04e7156a7db626f77d971cd85c44f74c771700592a704c514"
+    },
+    {
+      "path": "/home/sat/earthship-ui/artifacts/shared-weather-confirmation-20261103.local/genuine-dispatch-1550/COLD_FULL_REPLAY_VERIFICATION.json",
+      "sha256": "aeb0b6647c9fea643bc7f9f696c8207e041ea4ea5e3c11b1e5e56105984d59b4"
+    }
+  ],
+  "new_candidate": {
+    "checked_at": "2026-11-03T15:51:49.729544+00:00",
+    "state_id": "f85797a367bb12e9ae87faf615bd35f83323b1606418aa831dd39ff892738d6b",
+    "bundle_id": "c332495b60c7b8680aba697cabeb58e3edd066f1ea065d8e02e09462e47a1501",
+    "products": 9,
+    "issue": "2026-11-03T15:50:15+00:00",
+    "confirmed_at": "2026-11-03T15:51:18.226649+00:00",
+    "weather_confirmed_at": "2026-11-03T15:51:18.525635+00:00",
+    "weather_emission_id": "2856805462dbba32e0a05a6ddb6b836df5a5fbee89d3a43cf97533f83c635abf",
+    "published_weather_rows": 461,
+    "score_rows": 0,
+    "score_row_reason": "unchanged policy samples minute 30 issues only",
+    "existing_weather_queue_accepted": true,
+    "duplicate_registration_deduplicated": true,
+    "terminal_at": "2026-11-03T15:51:25.164946+00:00",
+    "source_deadline": "2026-11-03T15:51:27.185129+00:00",
+    "terminal_margin_seconds": 2.020183,
+    "ready_signal_consumed": true,
+    "scientific_archive_bytes_preserved": true,
+    "production_changed": false,
+    "automatic_actuation": false,
+    "source_revision": "a934d7a3ef38347dbff48fe159f9d8bd461cf1d9"
+  },
+  "cold_replay": {
+    "all_store_bytes_preserved": true,
+    "automatic_actuation": false,
+    "checked_at": "2026-11-03T15:52:51.366118+00:00",
+    "original_numerical_replay_verified": true,
+    "original_origin": "2026-11-03T15:50:15+00:00",
+    "production_modified": false,
+    "replay": {
+      "automatic_actuation": false,
+      "independent_cache": true,
+      "numerical_values_identical": true,
+      "original_completion_clocks_validated": true,
+      "original_energy_receipt_sha256": "4d11613b5eddb97ec663af75aedaa67678e387aa2b87ae0b266befdda51dfa72",
+      "preparation_id": "825aa2905d3d17c05fba2fcfc0e1429a942ac1812baf7191d9c5be1a6ea2d306",
+      "replay_completion_clocks_substituted": false,
+      "schema": "earthship-independent-forecast-replay/v1"
+    },
+    "schema": "earthship-genuine-full-graph-cold-replay/v1",
+    "seconds": 31.501110683078878,
+    "source_revision": "a934d7a3ef38347dbff48fe159f9d8bd461cf1d9",
+    "state_id": "f85797a367bb12e9ae87faf615bd35f83323b1606418aa831dd39ff892738d6b"
+  }
+}

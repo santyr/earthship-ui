@@ -25,6 +25,10 @@ def compare_original_model(prepared,observations,*,training_end,now,guard=lambda
         decision_at=issue.isoformat(),target_at=(issue+timedelta(hours=1)).isoformat(),training_end=None if training_end is None else utc(training_end).isoformat(),
         prepared_sha256=value['prepared_sha256'],artifact_sha256=value['artifact_sha256'],runtime_sha256=value['runtime_sha256'],
         coarse_prediction_f=None,position_prediction_f=None,position_state={},source_refs=[],causal_benefit_qualified=False,automatic_actuation=False)
+    from hallway_curves import RULE as CURVE_RULE
+    if value.get('model_rule') == CURVE_RULE:
+        result['reason']='model_has_no_shade_response'
+        return result
     if training_end is None or not utc(training_end)<issue or instant(value['snapshot']['created_at'])>now:
         result['reason']='predecision_model_training_context_required';return result
     rows={}

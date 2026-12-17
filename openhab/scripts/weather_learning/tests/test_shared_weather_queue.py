@@ -1,0 +1,89 @@
+from datetime import timedelta
+import pytest
+from test_cycle_weather_custody import custody,selected,serving,NOW
+from learning_fixtures import receipt as temperature_receipt,EPOCH
+from household.state_publication import publish_household_state
+from household.weather_originals import confirm_weather_publication
+from household.shared_weather_queue import SharedWeatherQueue,monitor_shared_weather
+from weather_learning.shadow import ShadowStore
+from weather_learning.marginal_outcomes import temperature_observation
+
+
+def setup(tmp_path,custody):
+ state,evidence=custody;root=tmp_path/'shared'
+ publish_household_state(state,store=root,expected_current_id=None,guard=lambda:None,weather_evidence=evidence)
+ emission=confirm_weather_publication(state,store=root,now=state['published_at'],guard=lambda:None,maximum_store_bytes=16*1024**2)
+ queue=SharedWeatherQueue(ShadowStore(tmp_path/'outcomes'),root);return queue,emission,state
+
+
+def test_shared_queue_reuses_existing_database_and_deduplicates_confirmations(tmp_path,custody):
+ queue,emission,state=setup(tmp_path,custody)
+ assert queue.db.name=='production-scores.sqlite3'
+ queue.register_shared(emission['emission_id'])
+ other=confirm_weather_publication(state,store=queue.shared_store,now=(NOW+timedelta(seconds=4)).isoformat(),guard=lambda:None,maximum_store_bytes=16*1024**2)
+ queue.register_shared(other['emission_id'])
+ with queue.connect() as db:
+  assert db.execute('SELECT COUNT(*) FROM shared_weather_targets').fetchone()[0]==len(emission['score_rows'])
+  assert db.execute('PRAGMA max_page_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0]<=256*1024**2
+
+
+def test_shared_monitor_scores_original_once_within_allowance(tmp_path,custody):
+ queue,emission,state=setup(tmp_path,custody);now=NOW.replace(minute=0)+timedelta(hours=1,minutes=3);calls=[]
+ def read(work,assessed):
+  calls.append(work)
+  assert work['kind']=='temperature'
+  at=__import__('datetime').datetime.fromisoformat(work['end'])
+  return temperature_observation(temperature_receipt(at,celsius=12),target=at,acquired_at=now,sensor_epoch=EPOCH,observation_policy_sha256='c'*64)
+ args=dict(now=now,observation_policy_sha256='c'*64,read_observation=read,limit=1,clock_now=lambda:now,guard=lambda:None)
+ r=monitor_shared_weather(queue,**args)
+ assert r['completed_scores']==r['new_scores']==r['observations_attempted']==1 and len(calls)==1
+ r=monitor_shared_weather(queue,**args);assert r['completed_scores']==1 and r['new_scores']==0 and r['observations_attempted']==0
+
+
+def test_zero_shared_allowance_never_reads_observations(tmp_path,custody):
+ queue,_,_=setup(tmp_path,custody)
+ r=monitor_shared_weather(queue,now=NOW+timedelta(days=1),observation_policy_sha256='c'*64,
+     read_observation=lambda *a:pytest.fail('zero allowance acquired labels'),limit=0,clock_now=lambda:NOW+timedelta(days=1),guard=lambda:None)
+ assert r['observations_attempted']==0 and r['pending']>0
+
+
+def test_recovery_skips_known_and_fills_allowance_across_wrap(tmp_path,custody,monkeypatch):
+ queue,_,_=setup(tmp_path,custody)
+ root=queue.shared_store/'weather-emissions'
+ # Use synthetic filenames only for selection; validation is separately tested.
+ for path in root.glob('*.json'):path.unlink()
+ pins=[format(i,'064x') for i in range(40)]
+ for pin in pins:(root/(pin+'.json')).write_text('{}')
+ with queue.connect() as db:
+  for pin in pins[:10]:db.execute('INSERT INTO shared_weather_emissions VALUES(?,?)',(pin,'known'))
+  db.execute('INSERT INTO shared_weather_recovery VALUES(1,?)',(pins[37]+'.json',))
+ seen=[]
+ def register(pin):
+  seen.append(pin)
+  with queue.connect() as db:db.execute('INSERT INTO shared_weather_emissions VALUES(?,?)',(pin,'new'))
+  return True
+ monkeypatch.setattr(queue,'register_shared',register)
+ report=queue.recover_shared(guard=lambda:None,limit=32)
+ assert report['inspected']==report['recovered']==30
+ assert seen==pins[38:]+pins[10:38]
+ assert queue.recover_shared(guard=lambda:None)['inspected']==0
+
+
+def test_validated_legacy_receipt_is_remembered_without_targets(tmp_path,custody,monkeypatch):
+ import household.shared_weather_queue as module
+ queue,_,_=setup(tmp_path,custody)
+ monkeypatch.setattr(module,'read_shared_weather_emission',lambda *a:({'schema':'earthship-confirmed-shared-weather-emission/v1','production_issue_id':'a'*64},None,None))
+ assert queue.register_shared('b'*64) is False
+ with queue.connect() as db:
+  assert db.execute('SELECT issue FROM shared_weather_emissions WHERE id=?',('b'*64,)).fetchone()==('a'*64,)
+  assert db.execute('SELECT COUNT(*) FROM shared_weather_targets').fetchone()[0]==0
+
+
+def test_invalid_recovery_remains_retryable(tmp_path,custody,monkeypatch):
+ queue,_,_=setup(tmp_path,custody)
+ def reject(pin):raise ValueError('invalid original')
+ monkeypatch.setattr(queue,'register_shared',reject)
+ first=queue.recover_shared(guard=lambda:None)
+ second=queue.recover_shared(guard=lambda:None)
+ assert first['invalid']==second['invalid']==1
+ assert first['recovered']==second['recovered']==0

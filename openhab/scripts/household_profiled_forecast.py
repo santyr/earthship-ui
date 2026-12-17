@@ -8,14 +8,13 @@ from household.evidence import utc
 from household.planning import _runtime_manifest
 from household_snapshot import _read
 from household_energy_forecast import replay_energy_forecast
-from household_ac_load_model import project_load
 from household_ac_load_store import verify_admitted_source
-from household_profiled_storage import simulate_profiled_storage
 
 SCHEMA='earthship-household-profiled-energy-receipt/v1'
 FIELDS={'schema','inputs','runtime_manifest','load_runtime_manifest','output','receipt_sha256'}
 INPUTS={'original_energy_receipt_sha256','original_energy_document_sha256','plan_receipt_sha256','load_source','assessed_at'}
-MODULES=('household_profiled_forecast.py','household_profiled_storage.py')
+MODULES=('household_profiled_forecast.py','household_profiled_storage.py',
+         'household/forecast_compute.py','household/forecast_graph.py')
 MAX_BYTES=262144
 
 
@@ -34,22 +33,21 @@ def forecast_cohort(forecast,energy_receipt,plan_receipt):
         profiled_runtime_sha256=identity(forecast['runtime_manifest']),load_algorithm_runtime_sha256=identity(forecast['load_runtime_manifest']),load_policy_sha256=identity(profile['policy']))
 
 
-def seal_profiled_forecast(*,energy_receipt,plan_receipt,load_source,now,runtime_manifest,energy_runtime_manifest,load_runtime_manifest):
+def seal_profiled_forecast(*,energy_receipt,plan_receipt,load_source,now,runtime_manifest,energy_runtime_manifest,load_runtime_manifest,guard=lambda:None):
     runtime=_runtime_manifest(runtime_manifest)
     if set(runtime)!={'openhab/scripts/'+name for name in MODULES}:raise ValueError('complete profiled scenario runtime required')
     energy=replay_energy_forecast(energy_receipt,plan_receipt=plan_receipt,runtime_manifest=energy_runtime_manifest)
     now=utc(now);pv=energy['output']['array_pv'];original=energy['output']['nominal_storage'];origin=instant(pv['origin'])
     if not instant(energy['inputs']['assessed_at'])<=now<=origin+timedelta(seconds=120):raise ValueError('bounded original profiled scenario issue clock required')
-    source=None;load=None;reason='load_model_unavailable'
+    source=None
     if load_source is not None:
         source=verify_admitted_source(load_source,runtime_manifest=load_runtime_manifest,as_of=origin)
-        load=project_load(source['artifact']['profile'],origin=origin,now=now)
-        reason=load['reason']
     elif load_runtime_manifest:raise ValueError('absent load source cannot bind a model runtime')
-    storage=None
-    if reason is None:
-        if original['status']!='conditional_nominal_simulation':reason='original_storage_inputs_unavailable'
-        else:storage=simulate_profiled_storage(steps=pv['steps'],initial_soc_pct=original['initial_soc_pct'],nominal_bank_kwh=original['nominal_bank_kwh'],load_forecast=load)
+    from household.forecast_compute import evaluate_profiled_cycle
+    products=evaluate_profiled_cycle(profile=None if source is None else source['artifact']['profile'],
+        pv_steps=pv.get('steps',[]),original_storage=original,origin=origin,now=now,
+        runtime_id=identity({'profiled':runtime,'load':load_runtime_manifest}),cache={},guard=guard)
+    load=products['load_forecast'];storage=products['profiled_storage']['storage'];reason=products['profiled_storage']['reason']
     value=dict(schema=SCHEMA,inputs=dict(original_energy_receipt_sha256=energy['receipt_sha256'],original_energy_document_sha256=identity(energy),
         plan_receipt_sha256=plan_receipt['receipt_sha256'],load_source=source,assessed_at=now.isoformat()),runtime_manifest=runtime,
         load_runtime_manifest=dict(load_runtime_manifest),output=dict(status='conditional_nominal_simulation' if storage is not None else 'unavailable',reason=reason,

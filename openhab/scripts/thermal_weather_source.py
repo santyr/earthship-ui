@@ -25,7 +25,8 @@ def production_conditioning_runtime():
     names=('production_thermal_source.py','household/production_weather_conditioning.py','thermal_weather_source.py',
         'household/thermal_weather_conditioning.py','household/codec.py','household/control_contracts.py',
         'weather_learning/production_emissions.py','weather_learning/production_forecast.py','weather_learning/production_scoring.py',
-        'weather_learning/contracts.py','weather_learning/provider.py','weather_source_files.py')
+        'weather_learning/contracts.py','weather_learning/provider.py','weather_source_files.py',
+        'household/weather_blob_storage.py','household/state_fields.py','household_observation.py')
     return {name:sha256(_read(SCRIPTS/name,262144,source=True)).hexdigest() for name in names}
 
 
@@ -70,7 +71,7 @@ def _midpoints(rows,issue):return [(instant(row['at'])-timedelta(minutes=30)).is
 def collect_context(*,selection,forecast,geometry,issue,sensor_epoch,guard,geometry_root=None,clock=lambda:datetime.now(timezone.utc)):
     """Read only; missing geometry is never calculated in the serving cycle."""
     guard();raw=_read(selection,16384);selected=loads(raw)
-    if selected.get('schema')=='earthship-thermal-weather-selection/v2':
+    if selected.get('schema') in ('earthship-thermal-weather-selection/v2','earthship-thermal-weather-selection/v3'):
         from production_thermal_source import collect
         return collect(selection=selection,selected=selected,forecast=forecast,geometry=geometry,issue=issue,sensor_epoch=sensor_epoch,guard=guard,clock=clock)
     if (set(selected)!=SELECTION_FIELDS or selected['schema']!='earthship-thermal-weather-selection/v1' or selected['automatic_actuation'] is not False or

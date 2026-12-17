@@ -6,7 +6,7 @@ from .capture import collect_inputs
 from .codec import canonical,loads,identity
 from .evidence import epoch,utc
 from .snapshot import build_snapshot
-from .power_snapshot import SOURCES,POWER_ROLES,_policy,MAX_BYTES
+from .power_snapshot import SOURCES,POWER_ROLES,_policy,MAX_BYTES,CHARGER_ITEMS,CHARGER_MAPPING
 
 
 def fetch_power_receipt(connection_factory,*,kind,start,end,remaining):
@@ -58,8 +58,25 @@ def fetch_power_receipt(connection_factory,*,kind,start,end,remaining):
             except Exception:raise ValueError('original power connection unavailable') from None
 
 
-def collect_power_inputs(*,base_epochs,base_policy,power_epochs,power_policy,receipt_reader,native_reader,power_reader,
-                         clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def collect_charger_source(*,reader,clock,remaining):
+    """Read existing native Items under the caller's original common deadline."""
+    remaining();requested=utc(clock());rows=[]
+    for item in CHARGER_ITEMS:
+        remaining();raw=reader(item,remaining=remaining);received=utc(clock());remaining()
+        if not isinstance(raw,str) or not 1<=len(raw)<=128:raise ValueError('bounded original charger state required')
+        rows.append(dict(item=item,raw=raw,received_at=received.isoformat()))
+    available=utc(clock());remaining()
+    value=dict(schema='earthship-native-charger-context-source/v1',requested_at=requested.isoformat(),available_at=available.isoformat(),
+        rows=rows,mapping_sha256=CHARGER_MAPPING)
+    value['source_sha256']=identity(value)
+    # Validate custody now; missing/stale/mismatched values stay local reasons.
+    from .power_snapshot import charger_context_row
+    charger_context_row(value,as_of=available)
+    return value
+
+
+def collect_power_inputs(*,base_epochs,base_policy,power_epochs,power_policy,receipt_reader,native_reader,power_reader,charger_reader=None,
+                         clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic,native_cutoff=None):
     started=utc(clock());deadline=monotonic()+15.
     if not isinstance(power_epochs,dict) or not 1<=len(power_epochs)<=2 or any(kind not in SOURCES for kind in power_epochs):
         raise ValueError('explicit fixed power source bindings required')
@@ -85,7 +102,7 @@ def collect_power_inputs(*,base_epochs,base_policy,power_epochs,power_policy,rec
         return native_reader(**request)
     remaining()
     base=collect_inputs(epochs=base_epochs,policy=base_policy,receipt_reader=bounded_receipt,native_reader=bounded_native,
-                        clock=base_clock,monotonic=monotonic)
+                        clock=base_clock,monotonic=monotonic,native_cutoff=native_cutoff)
     remaining();sources=[]
     for kind in sorted(power_epochs):
         remaining();row=power_reader(kind,started-timedelta(seconds=120),started,remaining)
@@ -98,9 +115,17 @@ def collect_power_inputs(*,base_epochs,base_policy,power_epochs,power_policy,rec
         sources.append(dict(kind=kind,source_identity=SOURCES[kind][0],expected_epoch=power_epochs[kind],
             expected_sha256=None if raw is None else sha256(raw.encode()).hexdigest(),persisted_at=persisted.isoformat(),raw=raw))
         remaining()
+    charger=None
+    if charger_reader is not None:
+        try:charger=collect_charger_source(reader=charger_reader,clock=clock,remaining=remaining)
+        except (OSError,ValueError,KeyError,TypeError,UnicodeError):
+            # Deadline failure is still authoritative below; a missing optional
+            # stage must not erase qualified PV, bank or AC observations.
+            remaining()
     finished=utc(clock());remaining()
     if finished<started or finished-started>timedelta(seconds=15):raise ValueError('common household clock changed')
     base.update(as_of=finished.isoformat(),created_at=finished.isoformat())
-    result=dict(schema='earthship-household-power-inputs/v1',base_inputs=base,power_sources=sources,power_policy=power_policy)
+    result=dict(schema='earthship-household-power-inputs/v2' if charger_reader is not None else 'earthship-household-power-inputs/v1',
+        base_inputs=base,power_sources=sources,power_policy=power_policy,**({} if charger_reader is None else {'charger_source':charger}))
     if len(canonical(result))>MAX_BYTES:raise ValueError('bounded original household inputs required')
     return result

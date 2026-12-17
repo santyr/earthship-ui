@@ -152,8 +152,24 @@ def load_publication_forecast(archive,*,decision_at,site,astro_source=None):
     This composite is a publication product, not a single-issue model input.
     """
     args=dict(decision_at=decision_at,site=site,astro_source=astro_source)
-    extended=load_production_forecast(archive,required_horizon=timedelta(hours=336),**args).to_dict()
-    near=load_production_forecast(archive,required_horizon=timedelta(hours=24),**args).to_dict()
+    extended=load_production_forecast(archive,required_horizon=timedelta(hours=336),**args)
+    near=load_production_forecast(archive,required_horizon=timedelta(hours=24),**args)
+    return combine_publication_forecasts(extended=extended,near=near)
+
+
+def combine_publication_forecasts(*,extended,near):
+    """Compose already selected profiles; never select a replacement near issue."""
+    if not all(isinstance(profile,ProviderSnapshot) for profile in (extended,near)):
+        raise ValueError('prepared original provider profiles required')
+    extended=extended.to_dict();near=near.to_dict()
+    for profile in (extended,near):
+        if (profile.get('schema')!='earthship-weathernext-provider/v1' or
+                identity({k:v for k,v in profile.items() if k!='provider_snapshot_sha256'})!=profile.get('provider_snapshot_sha256')):
+            raise ValueError('identified original provider profile required')
+    if any(extended[key]!=near[key] for key in ('decision_at','timezone','provider')):
+        raise ValueError('same decision and site timezone required')
+    if extended['required_horizon_seconds']!=336*3600 or near['required_horizon_seconds']!=24*3600:
+        raise ValueError('publication profile horizons differ')
     extended.pop('provider_snapshot_sha256')
     extended.update(schema='earthship-weathernext-publication-provider/v2',near_term=near,
         extended_status=extended['status'],extended_reason=extended['reason'])

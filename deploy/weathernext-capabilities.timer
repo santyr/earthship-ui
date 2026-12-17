@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh retained supplemental weather after publication
+[Timer]
+OnCalendar=*-*-* *:50:00 UTC
+Persistent=true
+Unit=weathernext-capabilities.service
+[Install]
+WantedBy=timers.target

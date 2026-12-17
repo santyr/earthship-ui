@@ -3,9 +3,135 @@
 This command computes private observational geometry only. It cannot fit a
 model, publish telemetry, select a model or issue a household device command.
 """
+from contextlib import ExitStack
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
 import time
+
+
+def _previous_calendar(day, previous, *, site, native, now):
+    from zoneinfo import ZoneInfo
+    from site_daylight import read_selected_calendar_window
+
+    # The next issue can cross Denver midnight. Its farthest day lies outside
+    # the incumbent reader's ten-date window and must use ordinary preparation.
+    today = now.astimezone(ZoneInfo('America/Denver')).date()
+    if not today <= datetime.fromisoformat(day).date() < today + timedelta(days=10):
+        return None
+    try:
+        window = read_selected_calendar_window([day], now, expected_site=site, expected_native_runtime=native)
+    except FileNotFoundError:
+        return None
+    if window['source']['selection'] != previous:
+        raise ValueError('incumbent calendar selection changed')
+    series, = window['series']
+    return series.to_dict()
+
+
+def prepare_calendar_cache(settings, geometry, *, library_paths, producer_sources, guard,
+                           clock=lambda:datetime.now(timezone.utc), days=10, legacy_root=None, capture=None, issue=None, previous=None):
+    """Existing geometry owner prepares calendar packets; never PV inference.
+
+    Warm/adopted days retain original native clocks. At most one missing day is
+    calculated per opportunity; the bounded ten-date window needs no new queue.
+    The caller holds the existing native lock and reserves issuance headroom.
+    """
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    from hashlib import sha256
+    import os,stat,shutil,secrets
+    from household.codec import canonical,loads,identity
+    from household_observation import _private_file
+    from thermal_model.forcing_capture import _private_directory
+    from thermal_model.runtime_bundle import _write_private,_sync_directory
+    from thermal_model.rollback import _rename_new
+    from astro_geometry import build_source
+    from astro_geometry_series import build_series_request,split_series_request,build_series,replay_series
+    from astro_geometry_worker import capture_batch
+    from site_daylight import calendar_points,calendar_name,validate_calendar,CALENDAR_SCHEMA,MAX_BYTES,MAX_FILES
+    if type(days) is not int or not 1<=days<=10:raise ValueError('bounded calendar window required')
+    root=_private_directory(Path(settings['geometry_directory']));context=geometry.descriptor()
+    site=context['site'];zone=context['timezone'];native=context['native_runtime']
+    if zone!='America/Denver':raise ValueError('configured household calendar timezone required')
+    # The timer can prepare tomorrow's first issue before local midnight.
+    # Packet acquisition and verification must still use the actual clock.
+    calendar_origin = clock() if issue is None else issue
+    if calendar_origin.utcoffset() is None:
+        raise ValueError('timezone-aware calendar issue required')
+    today = calendar_origin.astimezone(ZoneInfo(zone)).date()
+    capture=capture or capture_batch;rows=[];cold=False
+    def reserve(size):
+        count=used=0
+        with os.scandir(root) as entries:
+            for entry in entries:
+                guard();count+=1;info=entry.stat(follow_symlinks=False)
+                if (count>=MAX_FILES or not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or
+                    stat.S_IMODE(info.st_mode)!=0o600 or info.st_nlink!=1):raise ValueError('bounded owned calendar archive required')
+                used+=info.st_size
+                if used+size>2*1024**3:raise ValueError('calendar archive byte budget exhausted')
+        if shutil.disk_usage(root).free<size+32*1024**2:raise ValueError('calendar archive disk reserve exhausted')
+    for i in range(days):
+        guard();day=(today+timedelta(days=i)).isoformat()
+        name=calendar_name(day,artifact_sha256=settings['artifact_sha256'],runtime_sha256=settings['runtime_sha256'],producer_sources=producer_sources)
+        path=root/name
+        try:existing=_private_file(path,MAX_BYTES)
+        except FileNotFoundError:existing=None
+        if existing is not None:
+            value=loads(existing[0]);validate_calendar(value,day=day,artifact_sha256=settings['artifact_sha256'],
+                runtime_sha256=settings['runtime_sha256'],producer_sources=producer_sources,now=clock(),expected_native_runtime=native,expected_site=site)
+            if _private_file(path,MAX_BYTES)!=existing:raise ValueError('original calendar cache changed')
+            rows.append(dict(day=day,status='ready',custody='retained',geometry_sha256=value['geometry_sha256']));continue
+        adopted=None;legacy_path=None;packet=None
+        if legacy_root is not None:
+            legacy=Path(legacy_root)
+            if legacy.exists():
+                _private_directory(legacy)
+                key=identity(dict(day=day,site=dict(latitude=site['latitude'],longitude=site['longitude'],timezone=zone),native_runtime=native))
+                legacy_path=legacy/(key+'.geometry.json')
+                try:adopted=_private_file(legacy_path,MAX_BYTES)
+                except FileNotFoundError:pass
+                if adopted is not None:
+                    packet=loads(adopted[0])
+                    if canonical(packet)!=adopted[0]:raise ValueError('literal original calendar geometry required')
+                    request=build_series_request(calendar_points(day),requested_at=packet['request']['requested_at'],
+                        latitude=site['latitude'],longitude=site['longitude'],timezone_name=zone)
+                    series=replay_series(adopted[0],request=request,expected_series_sha256=packet['series_sha256'],expected_native_runtime=native)
+                    if series.descriptor()['site']!=site:raise ValueError('original calendar site differs')
+        if packet is None and previous is not None:
+            guard()
+            packet = _previous_calendar(day, previous, site=site, native=native, now=clock())
+        adopted_original = packet is not None
+        if packet is None:
+            if cold:
+                rows.append(dict(day=day,status='pending',custody='not_prepared',geometry_sha256=None));continue
+            guard();cold=True;request=build_series_request(calendar_points(day),requested_at=clock(),
+                latitude=site['latitude'],longitude=site['longitude'],timezone_name=zone);caches=[]
+            for chunk in split_series_request(request):
+                guard();source=build_source(chunk,observed_at=clock(),native_runtime=native,source_status='ONLINE',
+                    latitude=site['latitude'],longitude=site['longitude'],timezone_name=zone,altitude_m=site['altitude_m'])
+                caches.append(capture(chunk,source,library_paths=library_paths,scratch=root,guard=guard,clock=clock))
+            packet=build_series(request,caches,expected_native_runtime=native).to_dict()
+        body=dict(schema=CALENDAR_SCHEMA,day=day,artifact_sha256=settings['artifact_sha256'],runtime_sha256=settings['runtime_sha256'],
+            producer_sources=producer_sources,geometry=packet,geometry_sha256=packet['series_sha256'],
+            geometry_bytes_sha256=sha256(canonical(packet)).hexdigest(),prepared_at=clock().isoformat(),
+            custody_kind='adopted_original' if adopted_original else 'native_prepared')
+        value={**body,'preparation_sha256':identity(body)}
+        validate_calendar(value,day=day,artifact_sha256=settings['artifact_sha256'],runtime_sha256=settings['runtime_sha256'],
+            producer_sources=producer_sources,now=clock(),expected_native_runtime=native,expected_site=site)
+        raw=canonical(value)
+        if len(raw)>MAX_BYTES:raise ValueError('bounded native calendar preparation required')
+        guard();reserve(len(raw));temporary=root/('.calendar-geometry-'+secrets.token_hex(16));created=False
+        try:
+            _write_private(temporary,raw);created=True;guard()
+            if adopted is not None and _private_file(legacy_path,MAX_BYTES)!=adopted:raise ValueError('adopted original calendar changed')
+            _rename_new(temporary,path);created=False;_sync_directory(root)
+        finally:
+            if created:temporary.unlink()
+        guard()
+        if _private_file(path,MAX_BYTES)[0]!=raw:raise ValueError('native calendar readback differs')
+        rows.append(dict(day=day,status='ready',custody=value['custody_kind'],geometry_sha256=packet['series_sha256']))
+    return dict(status='ready' if all(r['status']=='ready' for r in rows) else 'partial',days=rows,
+        native_days_calculated=int(cold),automatic_actuation=False)
 
 
 def _library_paths(raw):
@@ -89,14 +215,15 @@ class _SourceGuard:
             raise ValueError('native preparation source directories changed during read')
 
 
-def run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def run(config,libraries,*,stage=None,deployment_sha256=None,previous=None,
+        clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic,sleep=time.sleep):
     from contextlib import nullcontext
     from household_cycle_resources import publication_native_policy
     with publication_native_policy() if deployment_sha256 is not None else nullcontext():
-        return _run(config,libraries,stage=stage,deployment_sha256=deployment_sha256,clock=clock,monotonic=monotonic)
+        return _run(config,libraries,stage=stage,deployment_sha256=deployment_sha256,previous=previous,clock=clock,monotonic=monotonic,sleep=sleep)
 
 
-def _run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datetime.now(timezone.utc),monotonic=time.monotonic):
+def _run(config,libraries,*,stage,deployment_sha256,previous,clock,monotonic,sleep):
     from native_thermal_live import load_settings,prepare_geometry,_resource_preflight
     from thermal_model.native_operational_io import _next_issue
     from thermal_model.capture_guard import SharedScoreLock
@@ -126,9 +253,28 @@ def _run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datet
         binding=verifier(stage)
         if source!=stage/'sources/openhab/scripts/household_native_geometry_prepare.py':
             raise ValueError('staged native preparer execution required')
-    with SharedScoreLock(settings['shared_lock']) as lock:
+    started=monotonic()
+    deadline=started+75
+    latest_lock_at=issue-timedelta(seconds=120)
+    with ExitStack() as stack:
+        while True:
+            if clock()>latest_lock_at:
+                raise BlockingIOError('original forecast preparation window reserved')
+            try:
+                lock=stack.enter_context(SharedScoreLock(settings['shared_lock']))
+            except BlockingIOError:
+                # Wait only for acquisition. Never wait with the lock held or
+                # retry a failure from inside geometry preparation.
+                remaining=min(started+10-monotonic(),(latest_lock_at-clock()).total_seconds())
+                if remaining<=0:
+                    raise
+                sleep(min(.25,remaining))
+                if monotonic()>=started+10:
+                    raise
+                originals.check()
+            else:
+                break
         pressure=NativeInferenceHeadroom();pressure.preflight()
-        deadline=monotonic()+75
         def guard():
             lock.verify();pressure.check()
             if monotonic()>=deadline or clock()>=issue-timedelta(seconds=35):
@@ -144,6 +290,32 @@ def _run(config,libraries,*,stage=None,deployment_sha256=None,clock=lambda:datet
                 result=prepare_geometry(settings,issue=issue,library_paths=paths,guard=guard,serving_model=model)
         else:
             result=prepare_geometry(settings,issue=issue,library_paths=paths,guard=guard)
+        if receipt_profile and monotonic()<deadline-20 and clock()<issue-timedelta(seconds=55):
+            # The original issue geometry is already complete. This optional
+            # cache cannot consume its final verification/issuance headroom.
+            optional_deadline=deadline-20
+            def calendar_guard():
+                guard()
+                if monotonic()>=optional_deadline or clock()>=issue-timedelta(seconds=55):
+                    raise TimeoutError('optional calendar preparation opportunity elapsed')
+            try:
+                import site_daylight
+                from hashlib import sha256
+                from native_thermal_live import read_geometry
+                calendar_source=Path(site_daylight.__file__).resolve()
+                source_bytes=_source_bytes(calendar_source,maximum=262144)
+                def calendar_sources_guard():
+                    calendar_guard()
+                    if _source_bytes(calendar_source,maximum=262144)!=source_bytes:raise ValueError('calendar contract source changed')
+                producer={'openhab/scripts/household_native_geometry_prepare.py':sha256(originals.original_source).hexdigest(),
+                    'openhab/scripts/site_daylight.py':sha256(source_bytes).hexdigest()}
+                geometry=read_geometry(settings,issue=issue,guard=calendar_sources_guard)
+                with publication_geometry_policy():
+                    calendar=prepare_calendar_cache(settings,geometry,library_paths=paths,producer_sources=producer,
+                        guard=calendar_sources_guard,clock=clock,issue=issue,previous=previous,legacy_root=Path.home()/'.local/state/earthship-weather/daily-pv/geometry')
+                result={**result,'calendar_geometry':calendar}
+            except (OSError,ValueError,TimeoutError,KeyError,TypeError):
+                result={**result,'calendar_geometry':{'status':'unavailable','reason':'optional_calendar_preparation_unavailable','automatic_actuation':False}}
         guard()
         if verifier is not None and verifier(stage)!=binding:
             raise ValueError('staged native preparation runtime changed')

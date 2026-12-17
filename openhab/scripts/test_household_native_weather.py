@@ -27,6 +27,21 @@ def test_native_weather_and_thermal_share_original_geometry_and_issue(tmp_path,m
     assert api().prepare_native_weather_context(c,prepared_thermal=p,**k).to_dict()==w.to_dict()
 
 
+def test_selected_production_context_reuses_native_receipt_and_acquisition_clock(tmp_path,monkeypatch,originals):
+    from household.weather_production_view import origin_contexts_from_weather
+    import psycopg2
+    c,k,p,w=made(tmp_path,monkeypatch,originals)
+    def forbidden(*args,**kwargs):pytest.fail('new sensor/database read for retained production context')
+    monkeypatch.setattr(psycopg2,'connect',forbidden)
+    contexts,known=origin_contexts_from_weather(w)
+    assert known==c['inputs_available_at']
+    value=contexts['temperature'].to_dict()
+    sampled,metadata=c['inputs']['origin_temperatures']['roles']['outdoor']['grid'][-1]
+    assert value['sampled_at']==sampled and value['acquired_at']==known and value['original']==metadata
+    again,cutoff=origin_contexts_from_weather(w)
+    assert again['temperature'].to_dict()==value and cutoff==known
+
+
 def test_native_weather_restore_project_and_pipeline_have_no_io(tmp_path,monkeypatch,originals):
     c,k,p,w=made(tmp_path,monkeypatch,originals)
     from household.weather_snapshot import bind_weather_snapshot

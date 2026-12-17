@@ -2,7 +2,7 @@
 Description=Daily PV potential after hourly Google collection
 
 [Timer]
-OnCalendar=*-*-* *:46:00
+OnCalendar=*-*-* *:46:00 UTC
 RandomizedDelaySec=15
 Persistent=true
 Unit=daily-pv-potential.service

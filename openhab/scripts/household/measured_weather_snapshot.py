@@ -48,9 +48,11 @@ class MeasuredWeatherSnapshot(EnergySourceSnapshot):
             if not isinstance(data,bytes) or len(data)>maximum:raise ValueError('bounded immutable original measured sources required')
         doc=loads(self.content)
         if doc.get('schema')!='earthship-household-snapshot/v6' or doc.get('planner_authority')!='none':raise ValueError('original measured-weather snapshot required')
-        expected=_render(loads(self.original_source),PreparedWeatherContext(self.original_weather),
+        weather=PreparedWeatherContext(self.original_weather)
+        expected=_render(loads(self.original_source),weather,
             PreparedEnergyConfiguration(self.original_energy_configuration),self.measured_weather,doc['code_revision'])
         if canonical(expected)!=self.content:raise ValueError('original measured-weather snapshot differs')
+        object.__setattr__(self,'weather',weather)
 
     @property
     def measured_weather(self):return PreparedMeasuredWeather(self.original_measured_weather)

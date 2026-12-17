@@ -1,0 +1,36 @@
+{
+  "checked_at": "2026-11-03T14:50:58.188461+00:00",
+  "seconds": 6.418689204961993,
+  "state_id": "4737798cff66882ab17e0b3ac89c3ed0f35690ed07325fb4f10b9afaa9816ec6",
+  "source_revision": "90ea8368131dcdd41a9741f60855f9e4d6974a89",
+  "result": {
+    "status": "shared_energy_outcomes_retained",
+    "forecast_population": "confirmed_shared_independent_energy/v1",
+    "sampling_policy": "first_confirmed_independent_origin_per_utc_hour/v1",
+    "sampled_origins": 1,
+    "selected_state_id": "4737798cff66882ab17e0b3ac89c3ed0f35690ed07325fb4f10b9afaa9816ec6",
+    "scored_state_id": null,
+    "source_queries": 0,
+    "deferred_source_reasons": [],
+    "automatic_actuation": false
+  },
+  "archive_files": 41,
+  "archive_bytes_unchanged": true,
+  "actual_outcomes_mature": false,
+  "production_scorer_changed": false,
+  "new_scheduler_installed": false,
+  "automatic_actuation": false,
+  "schema": "earthship-shared-energy-scheduler-qualification/v1",
+  "evidence_root": "/home/sat/earthship-ui/artifacts/shared-energy-scheduler-20261103.local",
+  "evidence": {
+    "qualify-scheduler.py": "aea88660282457ac2882c2a85c8ba187c265c0a0fbec2b031730ac58bd901205",
+    "ACTUAL_SCHEDULER_QUALIFICATION.json": "6fbe05abbf782e81774a4b62c26cef726053dc4548a480e18b2abdd5b32e52c4",
+    "actual-cli.stdout": "336f4cc1f8a74beaa91c1833a1f23fbe0128fe6a636085acbaec3cf9c66354af",
+    "actual-cli.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "owner/outcomes/shared-index.json": "b7f58cdea8bd8b516efaaced7971bf215c38447bffacffeca2ff71d55de4710d"
+  },
+  "source_regressions_passed": 35,
+  "full_plan_complete": false,
+  "performance_view_integrated": false,
+  "retention_external_roots_integrated": false
+}

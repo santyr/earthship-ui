@@ -5,11 +5,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from household.codec import canonical,loads,identity
 from household.control_contracts import instant
-from household.production_weather_conditioning import validate_context
+from household.production_weather_conditioning import validate_context,selection_fields
 from weather_learning.contracts import digest,finite
 from weather_source_files import _read
 
-SELECTION_FIELDS={'schema','state_directory','source_sensor_epoch','available_at','runtime_sha256','automatic_actuation','selection_sha256'}
 RECEIPT_FIELDS={'schema','issue_sha256','production_emission_sha256','report_sha256','cache_bytes_sha256','generated_at','published_at','valid_until','issued','automatic_actuation','receipt_sha256'}
 
 class Unavailable(ValueError):pass
@@ -28,13 +27,13 @@ def _receipt(value):
     return value
 
 
-def _points(selected,receipt,*,forecast,issue,available,epoch,site,timezone,guard):
+def _points(selected,receipt,*,forecast,issue,available,epoch,site,timezone,guard,blob_sources=None):
     from weather_learning.production_emissions import read_emission,read_issue
     from weather_learning.production_scoring import _procedure
     if selected['source_sensor_epoch']!=epoch:raise Unavailable('production_temperature_sensor_phase_mismatch')
     if not instant(receipt['published_at'])<=available<=issue<instant(receipt['valid_until']):raise Unavailable('production_temperature_expired')
-    state=SimpleNamespace(root=Path(selected['state_directory']));guard()
-    emission=read_emission(state,receipt['production_emission_sha256']);body=read_issue(state,receipt['issue_sha256']).to_dict()
+    state=SimpleNamespace(root=Path(selected['state_directory']),production_issue_blob_store=selected.get('production_issue_blob_store'));guard()
+    emission=read_emission(state,receipt['production_emission_sha256']);body=read_issue(state,receipt['issue_sha256'],blob_sources=blob_sources).to_dict()
     if emission['issue_sha256']!=receipt['issue_sha256'] or emission['published_at']!=receipt['published_at'] or body['decision_at']!=receipt['generated_at']:
         raise ValueError('original production thermal emission differs')
     if body.get('origin_contexts',{}).get('temperature',{}).get('sensor_epoch')!=epoch:raise Unavailable('production_temperature_sensor_phase_mismatch')
@@ -63,9 +62,17 @@ def _points(selected,receipt,*,forecast,issue,available,epoch,site,timezone,guar
     guard();return points
 
 
+def _curve(selected,receipt,**kwargs):
+    if 'production_issue_blob_store' not in selected:
+        return _points(selected,receipt,**kwargs),[]
+    refs={}
+    points=_points(selected,receipt,blob_sources=refs,**kwargs)
+    return points,[refs[key] for key in sorted(refs)]
+
+
 def collect(*,selection,selected,forecast,geometry,issue,sensor_epoch,guard,clock):
     from thermal_weather_source import production_conditioning_runtime
-    if (set(selected)!=SELECTION_FIELDS or selected['selection_sha256']!=identity({k:v for k,v in selected.items() if k!='selection_sha256'}) or
+    if (set(selected)!=selection_fields(selected) or selected['selection_sha256']!=identity({k:v for k,v in selected.items() if k!='selection_sha256'}) or
         selected['automatic_actuation'] is not False or selected['runtime_sha256']!=identity(production_conditioning_runtime())):
         raise ValueError('exact selected production thermal adapter required')
     root=Path(selected['state_directory'])
@@ -85,9 +92,14 @@ def collect(*,selection,selected,forecast,geometry,issue,sensor_epoch,guard,cloc
         if receipt['cache_bytes_sha256']!=sha256(raw).hexdigest() or receipt['report_sha256']!=view['report_sha256']:raise ValueError('original production cache bytes differ')
         refs=[ref,_reference(root/'production-emissions'/(receipt['production_emission_sha256']+'.json'),16*1024**2),
             _reference(root/'production-issues'/(receipt['issue_sha256']+'.json'),16*1024**2)]
-        points=_points(selected,receipt,forecast=forecast,issue=issue,available=clock(),epoch=sensor_epoch,site=value['site'],timezone=value['timezone'],guard=guard)
-        value.update(points=points,production_receipt=receipt,production_issue_sha256=receipt['issue_sha256'],production_emission_sha256=receipt['production_emission_sha256'],
+        points,parents=_curve(selected,receipt,forecast=forecast,issue=issue,available=clock(),epoch=sensor_epoch,site=value['site'],timezone=value['timezone'],guard=guard)
+        refs.extend(parents)
+        if len(refs)>64:raise Unavailable('production_temperature_reference_budget_exhausted')
+        confirmed=dict(points=points,production_receipt=receipt,production_issue_sha256=receipt['issue_sha256'],production_emission_sha256=receipt['production_emission_sha256'],
             production_published_at=receipt['published_at'],production_valid_until=receipt['valid_until'],mode='confirmed_production_temperature',reason=None,originals=refs)
+        if len(canonical(dict(value,**confirmed,context_sha256='0'*64)))>32768:
+            raise Unavailable('production_temperature_context_budget_exhausted')
+        value.update(confirmed)
     except Unavailable as error:value['reason']=str(error)
     except (OSError,ValueError,KeyError,TypeError):pass
     value['prepared_at']=clock().isoformat();value['context_sha256']=identity(value)
@@ -104,10 +116,11 @@ def verify(value,*,guard):
     if value['mode']=='native_raw_fallback':guard();return
     selected=value['selection'];receipt=_receipt(value['production_receipt']);root=Path(selected['state_directory'])
     expected=[root/'production-views'/('view-'+receipt['report_sha256']+'.json'),root/'production-emissions'/(receipt['production_emission_sha256']+'.json'),root/'production-issues'/(receipt['issue_sha256']+'.json')]
-    if [r['path'] for r in value['originals']]!=[str(p) for p in expected]:raise ValueError('original production thermal reference differs')
-    for ref in value['originals']:hash_reference(ref,guard=guard)
+    if [r['path'] for r in value['originals'][:3]]!=[str(p) for p in expected]:raise ValueError('original production thermal reference differs')
+    for ref in value['originals'][:3]:hash_reference(ref,guard=guard)
     if loads(_read(expected[0],4096))!=receipt:raise ValueError('original production thermal receipt differs')
     forecast=dict(rows=value['rows'])
-    points=_points(selected,receipt,forecast=forecast,issue=issue,available=available,epoch=value['source_sensor_epoch'],site=value['site'],timezone=value['timezone'],guard=guard)
+    points,parents=_curve(selected,receipt,forecast=forecast,issue=issue,available=available,epoch=value['source_sensor_epoch'],site=value['site'],timezone=value['timezone'],guard=guard)
+    if parents!=value['originals'][3:]:raise ValueError('original thermal weather blob references differ')
     if points!=value['points'] or any(value[k]!=receipt[r] for k,r in (('production_issue_sha256','issue_sha256'),('production_emission_sha256','production_emission_sha256'),('production_published_at','published_at'),('production_valid_until','valid_until'))):
         raise ValueError('original emitted thermal temperature curve differs')
