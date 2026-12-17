@@ -24,8 +24,8 @@ import threading
 import time
 
 SERVICES=('mqtt','postgres','ingest','openhab','redis','chirpstack','simulator')
-WORKLOAD_PHASES=('python','retiring-chirpstack','chirpstack-retired','retiring-redis','browser-ready','browser')
-PHASE_REQUESTS=('retire-chirpstack-for-browser','retire-redis-for-browser','enter-browser')
+WORKLOAD_PHASES=('python','retiring-chirpstack','chirpstack-retired','retiring-redis','redis-retired','retiring-simulator','browser-ready','browser')
+PHASE_REQUESTS=('retire-chirpstack-for-browser','retire-redis-for-browser','retire-simulator-for-browser','enter-browser')
 
 
 class Refused(RuntimeError):
@@ -201,7 +201,7 @@ class GuardianState:
                 expected={'action':'stop','service':phase.removeprefix('retiring-')} if phase.startswith('retiring-') else None
                 require(pending==expected)
             if phase=='browser' and pending is not None:
-                require(pending['service'] not in ('chirpstack','redis') and (pending['service']!='simulator' or pending['action']=='start'))
+                require(pending['service'] not in ('chirpstack','redis','simulator'))
 
     def write(self,*,deadline=None):persist(self.receipt,self.state,deadline=deadline)
 
@@ -215,7 +215,7 @@ class GuardianState:
         require(service in SERVICES and action in ('start','stop','restart') and not (service=='simulator' and action!='start'))
         if self.mode=='qualification':
             phase=self.state['workload_phase']
-            require(phase=='python' or phase=='browser' and service not in ('chirpstack','redis'),'retirement revokes lifecycle authority')
+            require(phase=='python' or phase=='browser' and service not in ('chirpstack','redis','simulator'),'retirement revokes lifecycle authority')
         self.docker.validate(self.state['ids'],running=False)
         self.state['pending']={'action':action,'service':service};self.write()
         # No parallel handler: a cleanup request cannot overtake this call.
@@ -233,17 +233,21 @@ class GuardianState:
             self.docker.browser_ready(deadline=deadline);deadline.check()
             self.state['workload_phase']='browser';self.write(deadline=deadline)
         else:
-            service='chirpstack' if operation=='retire-chirpstack-for-browser' else 'redis'
-            require(phase==('python' if service=='chirpstack' else 'chirpstack-retired'))
+            steps={
+                'retire-chirpstack-for-browser':('chirpstack','python','chirpstack-retired',('chirpstack',)),
+                'retire-redis-for-browser':('redis','chirpstack-retired','redis-retired',('chirpstack','redis')),
+                'retire-simulator-for-browser':('simulator','redis-retired','browser-ready',('chirpstack','redis','simulator')),
+            }
+            service,previous,following,retired=steps[operation]
+            require(phase==previous)
             self.docker.validate(self.state['ids'],running=False,deadline=deadline);deadline.check()
-            if service=='redis':self.docker.retired(('chirpstack',),deadline=deadline);deadline.check()
-            # Both members lose start/restart authority before the first stop.
-            deadline.check()
+            if retired[:-1]:self.docker.retired(retired[:-1],deadline=deadline);deadline.check()
+            # All retired members lose start/restart authority before any stop.
             self.state.update(workload_phase='retiring-'+service,pending={'action':'stop','service':service});self.write(deadline=deadline)
             deadline.check()
             self.docker.action('stop',self.state['ids'][service],deadline=deadline);deadline.check()
-            self.docker.retired(('chirpstack',) if service=='chirpstack' else ('chirpstack','redis'),deadline=deadline);deadline.check()
-            self.state.update(workload_phase='chirpstack-retired' if service=='chirpstack' else 'browser-ready',pending=None);self.write(deadline=deadline)
+            self.docker.retired(retired,deadline=deadline);deadline.check()
+            self.state.update(workload_phase=following,pending=None);self.write(deadline=deadline)
         deadline.check()
         return {'workload_phase':self.state['workload_phase']}
 
@@ -252,7 +256,8 @@ class GuardianState:
         check_deadline(deadline)
         phase=self.state['workload_phase'];require(phase in WORKLOAD_PHASES)
         if phase in ('chirpstack-retired','retiring-redis'):self.docker.retired(('chirpstack',),deadline=deadline)
-        elif phase in ('browser-ready','browser'):self.docker.retired(('chirpstack','redis'),deadline=deadline)
+        elif phase in ('redis-retired','retiring-simulator'):self.docker.retired(('chirpstack','redis'),deadline=deadline)
+        elif phase in ('browser-ready','browser'):self.docker.retired(('chirpstack','redis','simulator'),deadline=deadline)
         check_deadline(deadline)
 
     def cleanup(self):

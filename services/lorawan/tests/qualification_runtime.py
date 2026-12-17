@@ -138,7 +138,7 @@ class DockerBackend:
 
     def retired(self,services,*,deadline=None):
         check_deadline(deadline)
-        require(self.mode=='qualification' and services in (('chirpstack',),('chirpstack','redis')))
+        require(self.mode=='qualification' and services in (('chirpstack',),('chirpstack','redis'),('chirpstack','redis','simulator')))
         self.validate(self.ids,deadline=deadline);check_deadline(deadline)
         proofs={}
         for service in services:
@@ -151,7 +151,7 @@ class DockerBackend:
         return proofs
 
     def browser_ready(self,*,deadline=None):
-        self.retired(('chirpstack','redis'),deadline=deadline);check_deadline(deadline)
+        self.retired(('chirpstack','redis','simulator'),deadline=deadline);check_deadline(deadline)
         for service in ('mqtt','postgres','ingest','openhab'):
             value=self._request('GET','/containers/'+self.ids[service]+'/json',deadline=deadline)
             require(value is not None and value['Id']==self.ids[service] and value['State']['Running'] is True
@@ -278,7 +278,8 @@ class Controller:
             require(phase is None);tasks={'96'};memory='1073741824'
         else:
             require(phase in ('admitted',*WORKLOAD_PHASES));memory='536870912'
-            tasks={'48','64'} if phase=='browser-ready' else {'64'} if phase in ('admitted','browser') else {'48'}
+            tasks=({'32','60'} if phase=='browser-ready' else {'64'} if phase=='admitted'
+                else {'60'} if phase=='browser' else {'32'})
         manager_env=dict(os.environ,XDG_RUNTIME_DIR='/run/user/1000',DBUS_SESSION_BUS_ADDRESS='unix:path=/run/user/1000/bus')
         raw=subprocess.check_output(['/usr/bin/systemctl','--user','show','-p','InvocationID','-p','ControlGroup','-p','TasksMax',self.record['unit']],text=True,timeout=deadline.timeout(5) if deadline is not None else 5,env=manager_env)
         check_deadline(deadline)
@@ -290,7 +291,7 @@ class Controller:
         kernel=(self.scope/'pids.max').read_text().strip()
         require(manager['TasksMax'] in tasks and kernel in tasks,'controller phase task cap differs')
         # During browser-ready only, systemd may have applied one side of the
-        # fixed48->64 handoff. Both retired reservations already remain revoked.
+        # fixed32->60 handoff. Both retired reservations already remain revoked.
         if phase!='browser-ready':require(manager['TasksMax']==kernel)
         for path,expected in [(self.scope/'memory.max',memory),(self.scope/'memory.swap.max','0'),
                 (self.scope.parent/'memory.max','6442450944'),(self.scope.parent/'memory.swap.max','0'),
@@ -306,7 +307,7 @@ class Controller:
         """The main controller and its owned root launch clients alone remain."""
         check_deadline(deadline);require(self.alive());check_deadline(deadline)
         pids=(self.scope/'cgroup.procs').read_text().split()
-        require(0<len(pids)<=48 and len(set(pids))==len(pids) and all(p.isdecimal() for p in pids))
+        require(0<len(pids)<=60 and len(set(pids))==len(pids) and all(p.isdecimal() for p in pids))
         require(str(self.record['pid']) in pids)
         for pid in map(int,pids):
             require(pid==self.record['pid'] or self.process(pid)==0,'Python workload has not exited')
