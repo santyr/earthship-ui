@@ -171,9 +171,10 @@ def test_python_phase_driver_requires_each_exact_ack_before_next_effect(tmp_path
         ''.join('<testcase name="case'+str(i)+'" />' for i in range(11))+'</testsuite>')
     child=SimpleNamespace(poll=lambda:0,returncode=0)
     expected=[('retire-chirpstack-for-browser',{'workload_phase':'chirpstack-retired'}),
-              ('retire-redis-for-browser',{'workload_phase':'browser-ready'}),
+              ('retire-redis-for-browser',{'workload_phase':'redis-retired'}),
+              ('retire-simulator-for-browser',{'workload_phase':'browser-ready'}),
               ('enter-browser',{'workload_phase':'browser'})]
-    for refused in range(3):
+    for refused in range(4):
         events=[]
         def request(operation):
             index=sum(isinstance(e,tuple) for e in events);assert operation==expected[index][0]
@@ -181,7 +182,7 @@ def test_python_phase_driver_requires_each_exact_ack_before_next_effect(tmp_path
             return {'workload_phase':'python'} if index==refused else expected[index][1]
         with pytest.raises(Refused):controller.enter_browser_phase(child,xml,request=request,restore=lambda:events.append('restore'))
         assert sum(isinstance(e,tuple) for e in events)==refused+1
-        assert ('restore' in events)==(refused==2)
+        assert ('restore' in events)==(refused==3)
 
 
 def test_closed_phase_arithmetic_rejects_unretired_browser_combination():
@@ -189,9 +190,9 @@ def test_closed_phase_arithmetic_rejects_unretired_browser_combination():
     from services.lorawan.tests.stack_ownership import CAPS
     assert sum(v[0] for v in CAPS.values())+512+64==2624
     assert sum(v[1] for v in CAPS.values())+2+.5==8
-    assert sum(v[2] for v in CAPS.values())==192
-    assert 48+8+192==248 and 64+8+176==248
-    assert 64+8+192==264 and 248+8==256
+    assert sum(v[2] for v in CAPS.values())==204
+    assert 32+8+204==244 and 60+8+180==248
+    assert 60+8+204==272 and 248+8==256
     assert 6144-2624-256==3264 and 3072+2624==5696
 
 
@@ -210,13 +211,13 @@ def test_exact_admission_narrowing_completes_before_external_effects(tmp_path,mo
         assert argv==['/usr/bin/systemctl','--user','show','-p','InvocationID','-p','ControlGroup','-p','TasksMax',record['unit']]
         return 'InvocationID='+record['invocation']+'\nControlGroup='+record['cgroup']+'\nTasksMax='+tasks[0]+'\n'
     def narrow(argv,**kwargs):
-        assert argv==['/usr/bin/systemctl','--user','set-property','--runtime',record['unit'],'TasksMax=48']
+        assert argv==['/usr/bin/systemctl','--user','set-property','--runtime',record['unit'],'TasksMax=32']
         effects.append('narrow')
         if change=='set-failed':raise subprocess.CalledProcessError(1,argv)
-        if change!='kernel-not-narrowed':(scope/'pids.max').write_text('48')
-        if change!='manager-not-narrowed':tasks[0]='48'
+        if change!='kernel-not-narrowed':(scope/'pids.max').write_text('32')
+        if change!='manager-not-narrowed':tasks[0]='32'
     monkeypatch.setattr(subprocess,'check_output',show);monkeypatch.setattr(subprocess,'run',narrow)
-    if change=='wrong-admission':(scope/'pids.max').write_text('48')
+    if change=='wrong-admission':(scope/'pids.max').write_text('32')
     actor=runtime.Controller(record,proc_root=proc,cgroup_root=cg)
     def prepare():controller.prepare_python_controller(actor);effects.append('external-start')
     if change:
