@@ -109,3 +109,86 @@ def test_late_discovery_reuses_timely_original_capture_after_the_seven_day_deadl
   read=lambda *a:temperature_observation(receipt(target),target=target,acquired_at=ready,sensor_epoch=EPOCH,observation_policy_sha256='c'*64),apply=True,clock=lambda:ready)
  value=run(state,target+timedelta(days=10),read_observation=lambda *a:pytest.fail('timely original must be reused'))
  assert value['scored']==1 and value['completed_scores']==1
+
+
+@pytest.mark.parametrize('shared', [False, True])
+def test_new_scope_preserves_acquisition_and_archive_work(tmp_path, shared):
+    from household.shared_weather_queue import SharedWeatherQueue
+    queue = SharedWeatherQueue(ShadowStore(tmp_path/'state'), tmp_path/'shared')
+    prefix, key = ('shared_weather_', 'id') if shared else ('', 'key')
+    due = queue.due_shared if shared else queue.due
+    cutoff = NOW - timedelta(days=7)
+    with queue.connect() as db:
+        for n in [*range(-5, 6), 5401]:
+            target = (cutoff + timedelta(seconds=n)).isoformat()
+            db.execute(f'INSERT INTO {prefix}targets VALUES(?,?,?,?,?,?)',
+                       (str(n), 'issue', str(n), target, target, 'temperature'))
+        db.execute(f'INSERT INTO {prefix}attempts VALUES(?,?,?,?)',
+                   ('new', '1', (NOW + timedelta(hours=4)).isoformat(), 'missing_outcome'))
+        db.execute(f'INSERT INTO {prefix}attempts VALUES(?,?,?,?)',
+                   ('new', '-5', NOW.isoformat(), 'expired'))
+    order = ['0', '-4', '2', '-3'] if int(NOW.timestamp() // 3600) % 2 == 0 else ['-4', '0', '-3', '2']
+    expected = ['2', *(key for key in order if key != '2')] if shared else order
+    assert [r[0] for r in due('new', NOW, 4)] == expected
+    assert [r[0] for r in due('new', NOW, 1)] == expected[:1]
+    # The next assessment has no imminent arrival deadline and returns to
+    # the ordinary open/archival rotation for even the shortest prefix.
+    first_later = due('new', NOW + timedelta(hours=1), 4)[0]
+    assert (instant(first_later[3]) >= cutoff + timedelta(hours=1)) != (order[0] == '0')
+    assert len(due('new', NOW, 48)) == 10
+    assert due('new', NOW, 0) == []
+    with queue.connect() as db:
+        db.execute(f'DELETE FROM {prefix}targets WHERE CAST({key} AS INTEGER) < 0')
+    expected_open = ['2', '0', '3', '4'] if shared else ['0', '2', '3', '4']
+    assert [r[0] for r in due('new', NOW, 4)] == expected_open
+
+
+def test_only_exact_packed_reader_transport_reuses_its_prior_score_scope(monkeypatch):
+    from hashlib import sha256
+    from pathlib import Path
+    from household.shared_weather_queue import shared_weather_scope
+    from weather_learning import production_queue
+    from weather_learning.contracts import identity
+
+    original_read = Path.read_bytes
+    package = Path(production_queue.__file__).parent
+    packed = original_read(package / 'production_emissions.py')
+    loose = packed.replace(
+        b'        from household.weather_originals import read_weather_blob\n',
+        b'        from household_observation import _private_file\n',
+    ).replace(
+        b'            raw=read_weather_blob(store,key,16*1024**2)\n',
+        b'            raw=_private_file(path,16*1024**2)[0]\n',
+    )
+    assert sha256(loose).hexdigest() == '75d0205e1664ace728bf6ee4e93b6f7bff565490f07b665db03dacd11f206c87'
+    policy = 'a' * 64
+    def scopes():
+        legacy = identity(dict(observation_policy_sha256=policy,
+                               contract_sha256=production_queue.CONTRACT_SHA256,
+                               scoring_producer_sha256=production_queue._producer()))
+        return legacy, shared_weather_scope(policy)
+
+    # The integrated archive has newer transport code. Only an exact
+    # match to the historical allowlist may inherit the loose-reader cohort.
+    assert sha256(packed).hexdigest() == production_queue._PACKED_READER_SHA256
+    household = package.parent / 'household'
+    current = {name: sha256(original_read(household / name)).hexdigest()
+               for name in production_queue._PACKED_TRANSPORT_SHA256}
+    packed_scopes = scopes()
+    with monkeypatch.context() as original:
+        original.setattr(Path, 'read_bytes', lambda path: loose if
+                         path.name == 'production_emissions.py' else original_read(path))
+        loose_scopes = scopes()
+    assert current != production_queue._PACKED_TRANSPORT_SHA256
+    assert all(a != b for a, b in zip(packed_scopes, loose_scopes, strict=True))
+
+    # Exercise exact-match compatibility without qualifying new production pins.
+    with monkeypatch.context() as exact:
+        exact.setattr(production_queue, '_PACKED_TRANSPORT_SHA256', current)
+        assert scopes() == loose_scopes
+
+    for filename in ('production_emissions.py', 'production_scoring.py', 'weather_blob_pack.py'):
+        with monkeypatch.context() as changed:
+            changed.setattr(Path, 'read_bytes', lambda path: original_read(path) +
+                            (b'\n# changed source' if path.name == filename else b''))
+            assert all(old != new for old, new in zip(packed_scopes, scopes(), strict=True))

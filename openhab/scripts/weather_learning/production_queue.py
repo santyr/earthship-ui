@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 from datetime import timedelta
 from hashlib import sha256
-from itertools import islice
+from itertools import islice, zip_longest
 from pathlib import Path
 import json,os,shutil,sqlite3,stat,tempfile
 from household_job_budget import AdmissionDeferred
@@ -13,13 +13,39 @@ from .production_scoring import score_emitted,scoring_runtime
 from .marginal_outcomes import captured_observations,observation_key
 
 DATABASE='production-scores.sqlite3'
-MAX_DATABASE_BYTES=256*1024**2
+# Both queues share a single disk database. Its page limit is independent
+# of the SQLite cache, score cohort, observation allowance and release clocks.
+MAX_DATABASE_BYTES=768*1024**2
 CONTRACT=dict(schema='earthship-confirmed-production-evaluation-contract/v1',score_offsets=list(SCORE_OFFSETS),maximum_label_attempts=48,maturity_seconds=120,arrival_allowance_days=7,automatic_actuation=False)
 CONTRACT_SHA256=identity(CONTRACT)
 
 
+# Exact reader-only compatibility pair. The packed reader returns the same
+# validated original bytes. Score manifests always record the actual reader
+# digest; only queue scheduling and performance cohort identity are shared.
+_PACKED_READER_SHA256 = '5650909b450f0b24c35074e379e4f823472e8b003de886c2e9417019b195fbe9'
+_LOOSE_READER_SHA256 = '75d0205e1664ace728bf6ee4e93b6f7bff565490f07b665db03dacd11f206c87'
+_PACKED_TRANSPORT_SHA256 = {
+    'weather_originals.py': 'faaaf84e19befb17537e236f147ef1761f0dda6df6752706b6f3e9a7618214aa',
+    'weather_blob_pack.py': '5e1c4aaa76795054554275e605b56bfd9c424581bd1621f4cb69f89a1efa7638',
+    'weather_blob_storage.py': 'daecb692a9828b56d003070add1ffc5d2ddcc1ca43424baae2188ed060f2254c',
+    'state_storage.py': 'ed3da921c1998839a229e867c47d60d14a37764aa3bbfafbf1a295c17f2cedf2',
+}
+
+
 def _producer():
-    return identity(dict(files={name:sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in ('production_scoring.py','production_emissions.py','probabilistic.py','probabilistic_evaluation.py','marginal_outcomes.py')},runtime=scoring_runtime()))
+    names = ('production_scoring.py', 'production_emissions.py', 'probabilistic.py',
+             'probabilistic_evaluation.py', 'marginal_outcomes.py')
+    files = {name: sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in names}
+    if files['production_emissions.py'] == _PACKED_READER_SHA256:
+        household = Path(__file__).resolve().parents[1] / 'household'
+        transport = {name: sha256((household / name).read_bytes()).hexdigest()
+                     for name in _PACKED_TRANSPORT_SHA256}
+        if transport == _PACKED_TRANSPORT_SHA256:
+            files['production_emissions.py'] = _LOOSE_READER_SHA256
+        else:
+            files.update({f'household/{name}': value for name, value in transport.items()})
+    return identity(dict(files=files, runtime=scoring_runtime()))
 
 
 def _paths(root):
@@ -88,9 +114,57 @@ class ProductionQueue:
         with self.connect() as db:db.execute('INSERT OR REPLACE INTO recovery VALUES(1,?)',('' if not chosen else chosen[-1].name,))
         return dict(inspected=len(chosen),recovered=recovered,invalid=invalid)
 
-    def due(self,scope,now,limit):
+    def _due_windows(self, scope, now, limit, *, shared):
+        if type(limit) is not int or not 0 <= limit <= 48:
+            raise ValueError('bounded weather work selection required')
+        if not limit:
+            return []
+        prefix, key = ('shared_weather_', 'id') if shared else ('', 'key')
+        query = f"""
+            SELECT t.{key}, t.emission, t.row, t.target, t.start, t.kind
+            FROM {prefix}targets t
+            LEFT JOIN {prefix}scores s ON s.scope=? AND s.{key}=t.{key}
+            LEFT JOIN {prefix}attempts a ON a.scope=? AND a.{key}=t.{key}
+            WHERE s.{key} IS NULL AND t.target<=? AND (a.reason IS NULL OR a.reason!='expired')
+                AND (a.retry IS NULL OR a.retry<=?)
+        """
+        order = f' ORDER BY COALESCE(a.retry,t.target), t.target, t.{key} LIMIT ?'
+        cutoff = (now - timedelta(days=CONTRACT['arrival_allowance_days'])).isoformat()
+        maturity = (now - timedelta(seconds=CONTRACT['maturity_seconds'])).isoformat()
+        params = (scope, scope, maturity, now.isoformat(), cutoff, limit)
         with self.connect() as db:
-            return db.execute("SELECT t.key,t.emission,t.row,t.target,t.start,t.kind FROM targets t LEFT JOIN scores s ON s.scope=? AND s.key=t.key LEFT JOIN attempts a ON a.scope=? AND a.key=t.key WHERE s.key IS NULL AND t.target<=? AND (a.reason IS NULL OR a.reason!='expired') AND (a.retry IS NULL OR a.retry<=?) ORDER BY COALESCE(a.retry,t.target),t.target,t.key LIMIT ?",(scope,scope,(now-timedelta(minutes=2)).isoformat(),now.isoformat(),limit)).fetchall()
+            db.execute('BEGIN')
+            imminent = None
+            if shared:
+                # Reserve one place in the short prefix for an original label
+                # approaching its deadline within one evaluator interval.
+                imminent_end = (now - timedelta(days=CONTRACT['arrival_allowance_days'])
+                                + timedelta(minutes=30)).isoformat()
+                imminent = db.execute(query + ' AND t.target>? AND t.target<=?'
+                    ' ORDER BY t.target, t.id LIMIT 1', (*params[:-1], imminent_end)).fetchone()
+
+            def window_rows(condition):
+                window_query = query + condition
+                if not shared:
+                    return db.execute(window_query + order, params).fetchall()
+                # Give wind a turn in both windows. Retry and maturity filters
+                # still apply, with oldest eligible work first within each group.
+                wind = db.execute(window_query + " AND t.kind='wind'" + order, params).fetchall()
+                other = db.execute(window_query + " AND t.kind!='wind'" + order, params).fetchall()
+                return [row for pair in zip_longest(other, wind) for row in pair if row is not None]
+            current = window_rows(' AND t.target>=?')
+            past = window_rows(' AND t.target<?')
+        # The shared monitor can stop early when its validation slots run out.
+        # Interleave the two windows so short prefixes also serve both.
+        windows = (current, past) if int(now.timestamp() // 3600) % 2 == 0 else (past, current)
+        ordered = (row for pair in zip_longest(*windows) for row in pair if row is not None)
+        if imminent is None:
+            return list(islice(ordered, limit))
+        remaining = (row for row in ordered if row[0] != imminent[0])
+        return [imminent, *islice(remaining, limit - 1)]
+
+    def due(self,scope,now,limit):
+        return self._due_windows(scope, now, limit, shared=False)
 
     def defer(self,scope,key,now,reason):
         with self.connect() as db:db.execute('INSERT OR REPLACE INTO attempts VALUES(?,?,?,?)',(scope,key,(now+timedelta(hours=1)).isoformat(),reason))

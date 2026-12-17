@@ -2,6 +2,7 @@
 from datetime import datetime,time,timedelta
 from zoneinfo import ZoneInfo
 from household_job_budget import AdmissionDeferred
+from .monitor_wind_budget import ORDINARY_LIMIT, RECEIVER_PAGES
 from .contracts import canonical,identity,instant,digest
 from .evidence import utc
 from .performance import (score_temperature,summarize_temperature_scores,validate_temperature_score,
@@ -13,14 +14,19 @@ from .solar_shadow import solar_window_forecast,compare_solar_windows,solar_comp
 from .energy_shadow import rain_day_forecast,compare_rain_products,rain_comparison_report,_rain_source as validate_rain
 
 
+WIND_HISTORY_HTTP_LIMIT=ORDINARY_LIMIT
+
+
 def monitor_once(archive,state,*,now,site,sensor_epoch,code_revision,observation_policy_sha256,
-                 read_temperature,read_solar,read_rain,apply=False,guard=lambda:None,read_corrections=None,read_capabilities=None,read_refresh=None,read_marginals=None,read_rain_intervals=None,read_production=None):
+                 read_temperature,read_solar,read_rain,apply=False,guard=lambda:None,read_corrections=None,read_capabilities=None,read_refresh=None,read_marginals=None,read_rain_intervals=None,read_production=None,
+                 wind_http_attempts=None,receiver_wind=None):
     import tempfile
     from pathlib import Path
     if type(apply) is not bool:raise ValueError('explicit monitor publication required')
     arguments=dict(now=now,site=site,sensor_epoch=sensor_epoch,code_revision=code_revision,
         observation_policy_sha256=observation_policy_sha256,read_temperature=read_temperature,
-        read_solar=read_solar,read_rain=read_rain,apply=apply,guard=guard,read_corrections=read_corrections,read_capabilities=read_capabilities,read_refresh=read_refresh,read_marginals=read_marginals,read_rain_intervals=read_rain_intervals,read_production=read_production)
+        read_solar=read_solar,read_rain=read_rain,apply=apply,guard=guard,read_corrections=read_corrections,read_capabilities=read_capabilities,read_refresh=read_refresh,read_marginals=read_marginals,read_rain_intervals=read_rain_intervals,read_production=read_production,
+        wind_http_attempts=wind_http_attempts,receiver_wind=receiver_wind)
     context=dict(sensor_epoch=sensor_epoch,observation_policy_sha256=observation_policy_sha256,
         evaluation_version=EVALUATION_VERSION,evaluation_contract_sha256=EVALUATION_CONTRACT_SHA256)
     if apply:
@@ -33,7 +39,7 @@ def monitor_once(archive,state,*,now,site,sensor_epoch,code_revision,observation
 
 
 def _monitor_once(archive,state,*,queue,now,site,sensor_epoch,code_revision,observation_policy_sha256,
-                 read_temperature,read_solar,read_rain,apply,guard,read_corrections,read_capabilities,read_refresh,read_marginals,read_rain_intervals,read_production):
+                 read_temperature,read_solar,read_rain,apply,guard,read_corrections,read_capabilities,read_refresh,read_marginals,read_rain_intervals,read_production,wind_http_attempts,receiver_wind=None):
     now=utc(now);digest(observation_policy_sha256)
     if type(apply) is not bool:raise ValueError('explicit monitor publication required')
     names=state.training_issue_names(now-timedelta(days=7),now,sensor_epoch=sensor_epoch)
@@ -239,11 +245,42 @@ def _monitor_once(archive,state,*,queue,now,site,sensor_epoch,code_revision,obse
     report['report_sha256']=identity(report)
     if len(canonical(report))>512*1024:raise ValueError('bounded weather performance report required')
     if apply:
-        state._write(state.root/'weather-performance.json',report)
-        from .operations import persist_monitor
-        persist_monitor(archive,state,report,now=now,sensor_epoch=sensor_epoch,guard=guard,accounting=dict(
+        accounting=dict(
             native_window_queries=source_attempts,temperature_queue_labels_considered=len(due),
             capability_reserved_or_attempted=capability_attempts,refresh_reserved_or_attempted=refresh_attempts,
-            marginal_reserved_or_attempted=marginal_attempts,rain_reserved_or_attempted=rain_attempts,production_reserved_or_attempted=production_attempts,
-            sql_query_count=None,sql_query_count_status='not_observed_at_this_boundary'))
+            marginal_reserved_or_attempted=marginal_attempts,rain_reserved_or_attempted=rain_attempts,
+            production_reserved_or_attempted=production_attempts,
+            sql_query_count=None,sql_query_count_status='not_observed_at_this_boundary')
+        # The extra HTTP allowance is usable only by the final receiver
+        # acquisition. Ordinary work must still fit its original bound.
+        ordinary = wind_http_attempts() if wind_http_attempts is not None else None
+        if wind_http_attempts is not None and (type(ordinary) is not int or not 0 <= ordinary <= WIND_HISTORY_HTTP_LIMIT):
+            raise ValueError('bounded ordinary wind history HTTP attempt count required')
+        if receiver_wind is not None:
+            # This diagnostic borrows only unused observation attempts. An
+            # unknown correction count cannot be treated as unused capacity.
+            count=(corrections or {}).get('observations_attempted')
+            spare=0
+            if read_corrections is not None and type(count) is int and 0<=count<=remaining:
+                spare=remaining-count
+            guard()
+            try:
+                accounting['receiver_wind']=receiver_wind(available=spare)
+            except (TimeoutError,AdmissionDeferred,MemoryError):
+                raise
+            except Exception as error:
+                accounting['receiver_wind']=dict(status='unavailable',reason=type(error).__name__)
+            guard()
+        if wind_http_attempts is not None:
+            count = wind_http_attempts() if receiver_wind is not None else ordinary
+            allowed = RECEIVER_PAGES if receiver_wind is not None and spare else 0
+            if type(count) is not int or not ordinary <= count <= ordinary + allowed:
+                raise ValueError('bounded receiver wind history HTTP attempt count required')
+            accounting['openhab_wind_history_http_attempts'] = count
+            if receiver_wind is not None:
+                accounting['ordinary_wind_http_attempts'] = ordinary
+                accounting['receiver_wind_http_attempts'] = count - ordinary
+        state._write(state.root/'weather-performance.json',report)
+        from .operations import persist_monitor
+        persist_monitor(archive,state,report,now=now,sensor_epoch=sensor_epoch,guard=guard,accounting=accounting)
     return report
