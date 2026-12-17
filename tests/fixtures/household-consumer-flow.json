@@ -1,0 +1,53 @@
+{
+  "schema": "earthship-synthetic-consumer-flow-fixtures/v1",
+  "synthetic": true,
+  "source_execution": false,
+  "cases": [
+    {
+      "id": "identifier_rebinding",
+      "source": "throw Error('must not execute'); let name='Forecast_X'; name='Predicted_X'; items.getItem(name);",
+      "expected": {"lookups": 1, "argument_exposed": 1, "receiver_exposed": 0}
+    },
+    {
+      "id": "object_alias_mutation",
+      "source": "throw Error('must not execute'); const cfg={item:'Forecast_X'};const alias=cfg;alias.item='Predicted_X';items.getItem(cfg.item);",
+      "expected": {"lookups": 1, "argument_exposed": 1, "receiver_exposed": 0}
+    },
+    {
+      "id": "lexical_shadowing",
+      "source": "throw Error('must not execute'); const name='Forecast_X';{let name='x';name='y';}items.getItem(name);",
+      "expected": {"lookups": 1, "argument_exposed": 0, "receiver_exposed": 0}
+    },
+    {
+      "id": "helper_parameter_mutation",
+      "source": "throw Error('must not execute'); function mutate(cfg){cfg.item='Predicted_X';}const cfg={item:'Forecast_X'};mutate(cfg);items.getItem(cfg.item);",
+      "expected": {"lookups": 1, "argument_exposed": 1, "receiver_exposed": 0}
+    },
+    {
+      "id": "assignment_created_alias",
+      "source": "throw Error('must not execute'); const cfg={item:'Forecast_X'};let alias;alias=cfg;alias.item='Predicted_X';items.getItem(cfg.item);",
+      "expected": {"lookups": 1, "argument_exposed": 1, "receiver_exposed": 0}
+    },
+    {
+      "id": "default_parameter_dependency",
+      "source": "throw Error('must not execute'); let target='Forecast_X';target='Predicted_X';function read(name=target){return items.getItem(name)}read();",
+      "expected": {"lookups": 1, "argument_exposed": 1, "receiver_exposed": 0}
+    },
+    {
+      "id": "nested_call_range_and_fresh_parse",
+      "source": "throw Error('must not execute');const items=require('openhab').items;const receipt=JSON.parse(items.getItem('Evidence').state);receipt.ok=true;items.getItem('Target').postUpdate('x');",
+      "supplemental_lookup_expression": "items.getItem('Target')",
+      "expected": {"lookups": 2, "argument_exposed": 0, "receiver_exposed": 0}
+    },
+    {
+      "id": "receiver_rebinding",
+      "source": "throw Error('must not execute');const items=require('openhab').items;let registry=items;registry=other;registry.getItem('X');",
+      "expected": {"lookups": 1, "argument_exposed": 0, "receiver_exposed": 1}
+    },
+    {
+      "id": "injected_namespace_alias_write",
+      "source": "throw Error('must not execute');const registry=items;registry.getItem=custom;items.getItem('X');",
+      "expected": {"lookups": 1, "argument_exposed": 0, "receiver_exposed": 1}
+    }
+  ]
+}
