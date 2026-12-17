@@ -83,11 +83,19 @@ jobs:
           docker tag mirror.gcr.io/library/postgres:16 postgres:16
       - name: Completion regression tests
         env:
-          PYTHONPATH: ${{ github.workspace }}/openhab/scripts:${{ github.workspace }}/.ci/solar-pv/analytics/src:${{ github.workspace }}/.ci/solar-pv/analytics/tests
+          PYTHONPATH: ${{ github.workspace }}/openhab/scripts:${{ github.workspace }}/.ci/solar-pv/analytics/src:${{ github.workspace }}/.ci/solar-pv/analytics/tests:${{ github.workspace }}/openhab/scripts/weather_learning/tests
         run: python -m pytest tests/completion/ -q
+      - name: Match journal clients to the disposable PostgreSQL 16 server
+        run: |
+          if ! test -x /usr/lib/postgresql/16/bin/pg_restore; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client-16
+          fi
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
       - name: Operational tooling regression tests
         env:
-          PYTHONPATH: ${{ github.workspace }}/openhab/scripts:${{ github.workspace }}/.ci/solar-pv/analytics/src:${{ github.workspace }}/.ci/solar-pv/analytics/tests
+          PYTHONPATH: ${{ github.workspace }}/openhab/scripts:${{ github.workspace }}/.ci/solar-pv/analytics/src:${{ github.workspace }}/.ci/solar-pv/analytics/tests:${{ github.workspace }}/openhab/scripts/weather_learning/tests
         run: python -m pytest scripts/ -q
 
   openhab:
@@ -149,7 +157,7 @@ jobs:
           docker tag mirror.gcr.io/library/postgres:16 postgres:16
       - name: Existing OpenHAB Python tests (disjoint file partition)
         env:
-          PYTHONPATH: ${{ github.workspace }}/openhab/scripts:${{ github.workspace }}/.ci/solar-pv/analytics/src:${{ github.workspace }}/.ci/solar-pv/analytics/tests
+          PYTHONPATH: ${{ github.workspace }}/openhab/scripts:${{ github.workspace }}/.ci/solar-pv/analytics/src:${{ github.workspace }}/.ci/solar-pv/analytics/tests:${{ github.workspace }}/openhab/scripts/weather_learning/tests
           TEST_SHARD: ${{ matrix.shard }}
         shell: bash
         run: |

@@ -21,6 +21,8 @@ import thermal_journal_restore_transfer as worker
 @pytest.mark.parametrize('source_binding',[False,True])
 def test_real_transfer_restore_and_consumer_are_recorded_after_owned_cleanup(database,tmp_path,monkeypatch,version,source_binding):
     live=worker._live();now=datetime.now(timezone.utc)
+    from journal_test_clients import use_disposable_clients
+    use_disposable_clients(live, monkeypatch)
     live.journal.ActionJournal(database.admin_dsn).append(ActionEvent('transfer-fixture','transfer-receipt',now,now,'vent','closed','manual_dm',1.0))
     if version=='v2':
         with psycopg2.connect(database.admin_dsn) as connection:
