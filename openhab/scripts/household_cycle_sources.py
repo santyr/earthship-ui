@@ -7,16 +7,20 @@ from household_observation import _private_file
 
 CONFIG_FIELDS={'schema','forecast_config','retained_energy_parameters','parameters_sha256','evidence_directory','observation_cache'}
 PATH_FIELDS={'forecast_config','retained_energy_parameters','evidence_directory','observation_cache'}
+CONFIG_SCHEMAS={'earthship-household-cycle-config/v1':CONFIG_FIELDS,
+    'earthship-household-cycle-config/v2':CONFIG_FIELDS|{'source_handoff_store'},
+    'earthship-household-cycle-config/v3':CONFIG_FIELDS|{'source_handoff_store','source_handoff_storage'}}
 
 
 def load_cycle_settings(path):
     raw,_=_private_file(Path(path).absolute(),8192)
     value=loads(raw)
-    if set(value)!=CONFIG_FIELDS or value['schema']!='earthship-household-cycle-config/v1':
+    if (not isinstance(value,dict) or not isinstance(value.get('schema'),str)
+            or set(value)!=CONFIG_SCHEMAS.get(value['schema'])):
         raise ValueError('closed private household cycle configuration required')
     if not isinstance(value['parameters_sha256'],str) or re.fullmatch('[a-f0-9]{64}',value['parameters_sha256']) is None:
         raise ValueError('original parameter digest required')
-    for key in PATH_FIELDS:
+    for key in PATH_FIELDS|({'source_handoff_store'} if 'source_handoff_store' in value else set()):
         text=value[key]
         if not isinstance(text,str) or not 1<=len(text)<=4096:
             raise ValueError('bounded original path required')
@@ -25,11 +29,21 @@ def load_cycle_settings(path):
             raise ValueError('fixed resolved original path required')
     if value['forecast_config']==value['observation_cache'] or value['retained_energy_parameters']==value['observation_cache']:
         raise ValueError('source cannot be a publication target')
+    if 'source_handoff_store' in value:
+        store=Path(value['source_handoff_store'])
+        if (store.parent!=Path(value['observation_cache']).parent or
+                str(store) in {value[key] for key in PATH_FIELDS}):
+            raise ValueError('distinct same-owner source intake directory required')
+    if 'source_handoff_storage' in value:
+        from household.source_handoff import storage_policy
+        if value['source_handoff_storage'] is None:raise ValueError('explicit source storage policy required')
+        storage_policy(value['source_handoff_storage'])
     return value
 
 from datetime import datetime,timedelta,timezone
 from hashlib import sha256
 import math,signal,threading,urllib.request
+import time
 from household.codec import canonical
 from household.evidence import utc
 from household_capture import _connection
@@ -45,6 +59,62 @@ PRIVATE_PATHS={
     'native_db':Path('/home/sat/.config/hex/weather-temperature-db.json'),
     'native_policy':Path('/home/sat/.config/hex/weather-temperature-policy-v2.json'),
 }
+
+
+def collect_retained_physical_points(*,collector,points_path,issue,remaining,guard):
+    """Collect late physical receipts using the exact earlier raw point packets.
+
+    This is the original collector, not a forecast or another temperature query.
+    Its configured policy/epochs, original packet replay and cutoff/skew rules
+    remain authoritative. The caller owns the original observation alarm.
+    """
+    from dataclasses import asdict
+    from thermal_model.temperature_history import STREAMS
+    from weather_temperature_sources import replay_temperature_source
+    started=time.monotonic();allowance=remaining()
+    if type(allowance) not in (int,float) or not math.isfinite(allowance) or not 0<allowance<=MAX_OBSERVATION_SECONDS:
+        raise ValueError('original bounded physical collection lease required')
+    def check():
+        guard();external=remaining()
+        if type(external) not in (int,float) or not math.isfinite(external) or not 0<external<=MAX_OBSERVATION_SECONDS:
+            raise ValueError('original bounded physical collection lease required')
+        left=min(external,allowance-(time.monotonic()-started))
+        if not math.isfinite(left) or not 0<left<=MAX_OBSERVATION_SECONDS:
+            raise ValueError('original physical collection lease expired')
+        return left
+    check();path=Path(points_path);original=_private_file(path,1048576);packets=loads(original[0])
+    if not isinstance(packets,dict) or set(packets)!=set(STREAMS):
+        raise ValueError('complete original native point roles required')
+    cutoff=None;by_stream={}
+    for role,(stream,_,_) in STREAMS.items():
+        packet=packets[role];check();replay_temperature_source(packet)
+        if (packet['stream']!=stream or packet['policy']!=asdict(collector.policies[stream]) or
+                packet['sensor_epoch']!=collector.phases[stream] or len(packet['targets'])!=1 or
+                packet['targets']!=[packet['assessed_at']]):
+            raise ValueError('same original native point policy, epoch and cutoff required')
+        at=utc(datetime.fromisoformat(packet['assessed_at']))
+        if cutoff is not None and cutoff!=at:raise ValueError('one original temperature cutoff required')
+        cutoff=at;by_stream[stream]=packet
+    now=utc(collector.clock())
+    if not cutoff<=now<utc(issue) or now-cutoff>timedelta(seconds=60):
+        raise ValueError('original preissue temperature cutoff outside skew policy')
+    requested=set()
+    def native_reader(**request):
+        check()
+        if (set(request)!=set('stream policy sensor_epoch targets assessed_at remaining_timeout'.split()) or
+                request['stream'] not in by_stream or request['stream'] in requested):
+            raise ValueError('one original request per temperature role required')
+        stream=request['stream'];packet=by_stream[stream]
+        if (request['policy']!=collector.policies[stream] or request['sensor_epoch']!=packet['sensor_epoch'] or
+                request['targets']!=[cutoff] or request['assessed_at']!=cutoff):
+            raise ValueError('original retained point request differs')
+        request['remaining_timeout']();requested.add(stream)
+        return loads(canonical(packet))
+    result=collector(issue=issue,remaining=check,guard=check,native_reader=native_reader,native_cutoff=cutoff)
+    check()
+    if requested!=set(by_stream):raise ValueError('complete original physical point requests required')
+    if _private_file(path,1048576)!=original:raise ValueError('original retained physical points changed')
+    return result
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -165,8 +235,8 @@ class CycleSourceCollector:
 
     def _owner_transport(self,item,*,remaining):
         from household.capture import RECEIPT_ITEMS
-        from household.power_snapshot import SOURCES
-        if item not in {*RECEIPT_ITEMS.values(),*[row[0] for row in SOURCES.values()]}:
+        from household.power_snapshot import SOURCES,CHARGER_ITEMS
+        if item not in {*RECEIPT_ITEMS.values(),*[row[0] for row in SOURCES.values()],*CHARGER_ITEMS}:
             raise ValueError('fixed owner item required')
         raw=self._get_original('/items/'+item,maximum=8192,remaining=remaining)
         value=loads(raw)
@@ -194,7 +264,15 @@ class CycleSourceCollector:
         if len(raw)>maximum:raise ValueError('bounded owner response required')
         return raw
 
-    def __call__(self,*,issue,remaining,guard):
+    def __call__(self,*,issue,remaining,guard,native_reader=None,native_cutoff=None):
+        return self._collect(issue=utc(issue),remaining=remaining,guard=guard,
+            native_reader=native_reader,native_cutoff=native_cutoff)
+
+    def collect_observations(self,*,remaining,guard):
+        """Original physical acquisition without a forecast or fabricated issue."""
+        return self._collect(issue=None,remaining=remaining,guard=guard,observation_only=True)
+
+    def _collect(self,*,issue,remaining,guard,native_reader=None,native_cutoff=None,observation_only=False):
         from household.capture import RECEIPT_ITEMS,NATIVE_ROLES,fetch_receipt
         from household.power_capture import collect_power_inputs,fetch_power_receipt
         from household.power_snapshot import SOURCES,POWER_ROLES,compile_power_inputs,replay_power_snapshot
@@ -206,20 +284,32 @@ class CycleSourceCollector:
         from earthship_energy.bms_evidence import parse_evidence
         from pv_day_evidence import parse_pv_receipt
         from household_snapshot import _read
-        started=utc(self.clock());issue=utc(issue)
+        started=utc(self.clock())
         def check():
             guard();value=remaining()
             if type(value) not in (int,float) or not math.isfinite(value) or not 0<value<=MAX_OBSERVATION_SECONDS:
                 raise ValueError('external issue budget unavailable')
-            if utc(self.clock())>=issue:raise ValueError('original sources arrived after issue')
+            if observation_only:
+                if not started<=utc(self.clock())<started+timedelta(seconds=MAX_OBSERVATION_SECONDS):
+                    raise ValueError('original observation collection clock exceeded')
+            elif utc(self.clock())>=issue:raise ValueError('original sources arrived after issue')
             return value
+        def read_native(**request):
+            timeout=request['remaining_timeout']
+            bounded=lambda:min(check(),timeout())
+            if native_reader is not None:
+                result=native_reader(**{**request,'remaining_timeout':bounded})
+                bounded();return result
+            return fetch_temperature_source(lambda:self.native(remaining=bounded),
+                **{**request,'remaining_timeout':bounded})
         check();before={};after={}
         from household_ac_load_store import read_current,AC_LOAD_ROOT
         ac_load_source=None
-        try:
-            ac_load_source=read_current(AC_LOAD_ROOT,assessed_at=utc(self.clock()),guard=check)
-        except (OSError,ValueError):
-            pass
+        if not observation_only:
+            try:
+                ac_load_source=read_current(AC_LOAD_ROOT,assessed_at=utc(self.clock()),guard=check)
+            except (OSError,ValueError):
+                pass
         check()
         # The daily forecast state/receipt is retired. New plans bind their
         # Google/PV scenario directly to the same frozen source snapshot.
@@ -245,20 +335,31 @@ class CycleSourceCollector:
             base_epochs[role]=self.phases[stream]
         power_epochs={kind:expected[item] for kind,(item,_) in SOURCES.items()}
         configuration=collect_configuration(clock=self.clock,remaining=check)
-        measured=collect_measured_weather(clock=self.clock,remaining=check,source_getter=self._measured_http)
+        measured=None if observation_only else collect_measured_weather(clock=self.clock,remaining=check,source_getter=self._measured_http)
         base_policy=dict(requirements={'battery_display':['battery_soc'],'thermal_forecast':list(NATIVE_ROLES),'pv_day_display':['pv_day_wh']},
             max_age_seconds={role:120 for role in base_epochs},max_skew_seconds=60)
         power_policy=dict(requirements={'current_energy':['battery_soc',*POWER_ROLES],'full_energy':['usable_battery_kwh','physical_bank_epoch','estimated_load_w']},
             max_age_seconds={role:30 if role=='inverter_output_w' else 120 for role in POWER_ROLES},max_skew_seconds=60)
         bundle=collect_power_inputs(base_epochs=base_epochs,base_policy=base_policy,power_epochs=power_epochs,power_policy=power_policy,
             receipt_reader=lambda role,start,end,inner:fetch_receipt(lambda:self.energy(remaining=lambda:min(check(),inner())),role=role,start=start,end=end,remaining=lambda:min(check(),inner())),
-            native_reader=lambda **request:fetch_temperature_source(lambda:self.native(remaining=lambda:min(check(),request['remaining_timeout']())),**{**request,'remaining_timeout':lambda:min(check(),request['remaining_timeout']())}),
-            power_reader=lambda kind,start,end,inner:fetch_power_receipt(self.energy,kind=kind,start=start,end=end,remaining=lambda:min(check(),inner())),clock=self.clock)
+            native_reader=read_native,
+            power_reader=lambda kind,start,end,inner:fetch_power_receipt(self.energy,kind=kind,start=start,end=end,remaining=lambda:min(check(),inner())),
+            charger_reader=lambda item,remaining:self.owner_reader(item,remaining=lambda:min(check(),remaining())),clock=self.clock,
+            native_cutoff=native_cutoff)
         if owners(after)!=expected:raise ValueError('original owner epoch changed')
         self.verify_unchanged(check)
         receipt=compile_power_inputs(bundle,managed=loads(self.registry['managed']),ownership=loads(self.registry['ownership']),
             code_revision=self.code_revision,runtime_manifest=self.runtime)
         if replay_power_snapshot(receipt,runtime_manifest=self.runtime)!=receipt:raise ValueError('original source replay differs')
+        if observation_only:
+            check();self.verify_unchanged(check);finished=utc(self.clock())
+            if not started<=finished<started+timedelta(seconds=MAX_OBSERVATION_SECONDS):
+                raise ValueError('original observation collection clock changed')
+            result=dict(schema='earthship-household-observation-sources/v1',captured_at=finished.isoformat(),
+                power_receipt=receipt,energy_configuration=configuration.to_dict(),
+                owner_bindings=dict(before=before,after=after),automatic_actuation=False)
+            if len(canonical(result))>1048576:raise ValueError('bounded original observation sources required')
+            check();return result
         from household.owner_sources import ENDPOINT,coordination_from_rules
         from household.capabilities import CapabilityRegistry
         owner_source=None
@@ -291,3 +392,57 @@ class CycleSourceCollector:
             owner_bindings=dict(before=before,after=after),automatic_actuation=False)
         if len(canonical(result))>1048576:raise ValueError('bounded cycle source originals required')
         check();return result
+
+
+def read_utc_thermal_receipt(transport,settings,item,state,*,since,until,guard,connection_factory=None):
+    """Original fixed-table UTC receipt; no inference or publication authority.
+
+    This cycle adapter leaves the fitted model's immutable I/O runtime intact.
+    JDBC REST's offset-free local bounds cannot distinguish the early DST fold.
+    All original window, row, byte, request and retry limits remain unchanged.
+    """
+    from datetime import datetime,timedelta,timezone
+    from thermal_model.installed_shade_live_inputs import TelemetryTransport,MAX_RESPONSE_BYTES,MAX_TOTAL_BYTES
+    from thermal_model.forcing_capture import _canonical
+    from thermal_model.graduation_policy import _utc
+    from thermal_model.replay_budget import remaining_budget,check_shared_budget
+    from hourly_temperature_runtime import read_db_config
+    tables={'Thermal_OriginalForecast_JSON':('item0665',665),'Thermal_Model_JSON':('item0610',610)}
+    if not isinstance(transport,TelemetryTransport) or item not in tables or not isinstance(state,str) or len(state.encode())>=16384:
+        raise ValueError('fixed bounded thermal receipt required')
+    since,until=map(_utc,(since,until));start=since.replace(microsecond=since.microsecond//1000*1000)
+    if not start<=until or until-start>timedelta(minutes=2):raise ValueError('bounded actual publication receipt interval required')
+    guard();timeout=remaining_budget(min(transport.budget.begin(),transport.budget.remaining()));guard()
+    path=Path(settings['native_db_config']);before=_private_file(path,4096)
+    config=read_db_config(str(path))
+    if _private_file(path,4096)!=before:raise ValueError('receipt reader configuration changed')
+    if connection_factory is None:
+        from psycopg2 import connect
+        connection_factory=connect
+    seconds=max(1,min(3,int(timeout)))
+    connection=connection_factory(**config,connect_timeout=seconds,application_name='earthship_native_receipt',
+        options='-c default_transaction_read_only=on -c timezone=UTC -c statement_timeout='+str(seconds*1000))
+    try:
+        connection.set_session(readonly=True,isolation_level='REPEATABLE READ',autocommit=False)
+        table,identifier=tables[item]
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT time,value FROM '+table+' WHERE time >= %s::timestamptz AND time <= %s::timestamptz '
+                'AND EXISTS (SELECT 1 FROM items WHERE itemid='+str(identifier)+' AND itemname=%s) ORDER BY time ASC LIMIT 33',(start,until,item))
+            original=cursor.fetchmany(33)
+        if len(original)>32:raise ValueError('bounded actual persisted rows required')
+        rows=[];epoch=datetime(1970,1,1,tzinfo=timezone.utc)
+        for at,value in original:
+            at=_utc(at)
+            if not start<=at<=until or not isinstance(value,str) or len(value.encode())>=16384:raise ValueError('bounded original UTC publication required')
+            delta=at-epoch;milliseconds=delta.days*86400000+delta.seconds*1000+delta.microseconds//1000
+            rows.append(dict(time=milliseconds,state=value))
+        size=len(_canonical(dict(data=rows)));transport.total+=size
+        if size>MAX_RESPONSE_BYTES or transport.total>MAX_TOTAL_BYTES:raise ValueError('bounded telemetry response required')
+        expected=loads(state);selected=[dict(item=item,**r) for r in rows if _canonical(loads(r['state']))==_canonical(expected)]
+        check_shared_budget();transport.budget.remaining();guard()
+        if _private_file(path,4096)!=before:raise ValueError('receipt reader configuration changed')
+        if len(selected)!=1:raise ValueError('one exact actual persisted publication required')
+        return selected[0]
+    finally:
+        try:connection.rollback()
+        finally:connection.close()

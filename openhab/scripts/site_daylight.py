@@ -12,6 +12,7 @@ import json
 import os
 import stat
 import sys
+import subprocess
 import time as timing
 
 from astro_geometry_series import replay_series, SERIES_FIELDS
@@ -23,6 +24,151 @@ ZONE = 'America/Denver'
 MAX_BYTES = 524288
 MAX_FILES = 8192
 RESOLUTION = 300
+CALENDAR_SCHEMA = 'earthship-native-calendar-geometry/v1'
+CALENDAR_SOURCES = ('openhab/scripts/household_native_geometry_prepare.py',
+                    'openhab/scripts/site_daylight.py')
+CALENDAR_FIELDS = {'schema','day','artifact_sha256','runtime_sha256','producer_sources',
+    'geometry','geometry_sha256','geometry_bytes_sha256','prepared_at','custody_kind','preparation_sha256'}
+
+
+def calendar_name(day, *, artifact_sha256, runtime_sha256, producer_sources):
+    """One deterministic owner namespace, independent of PV model inference."""
+    import re
+    from datetime import date
+    if date.fromisoformat(day).isoformat()!=day:
+        raise ValueError('canonical local calendar date required')
+    if (not isinstance(producer_sources,dict) or set(producer_sources)!=set(CALENDAR_SOURCES) or
+        any(not isinstance(v,str) or not re.fullmatch('[0-9a-f]{64}',v)
+            for v in (artifact_sha256,runtime_sha256,*producer_sources.values()))):
+        raise ValueError('original model and calendar producer pins required')
+    pin=identity(dict(artifact_sha256=artifact_sha256,runtime_sha256=runtime_sha256,
+        producer_sources=producer_sources))
+    return day+'-'+pin+'.native-calendar-geometry-v1.json'
+
+
+def calendar_points(day, *, timezone_name=ZONE):
+    """Exact preceding-bin endpoints, including 23- and 25-hour local days."""
+    from datetime import date
+    zone=ZoneInfo(timezone_name);date_=date.fromisoformat(day)
+    a=datetime.combine(date_,time(),zone).astimezone(timezone.utc)
+    z=datetime.combine(date_+timedelta(days=1),time(),zone).astimezone(timezone.utc)
+    return [a+timedelta(seconds=RESOLUTION*i) for i in range(1,int((z-a).total_seconds())//RESOLUTION+1)]
+
+
+def validate_calendar(value, *, day, artifact_sha256, runtime_sha256, producer_sources, now,
+                      expected_native_runtime=None, expected_site=None):
+    """Pure original replay; this must never invoke a native calculator."""
+    from hashlib import sha256
+    calendar_name(day,artifact_sha256=artifact_sha256,runtime_sha256=runtime_sha256,producer_sources=producer_sources)
+    if (not isinstance(value,dict) or set(value)!=CALENDAR_FIELDS or value['schema']!=CALENDAR_SCHEMA or
+        value['day']!=day or value['artifact_sha256']!=artifact_sha256 or value['runtime_sha256']!=runtime_sha256 or
+        value['producer_sources']!=producer_sources or value['custody_kind'] not in ('adopted_original','native_prepared') or
+        value['preparation_sha256']!=identity({k:v for k,v in value.items() if k!='preparation_sha256'})):
+        raise ValueError('original native calendar preparation binding differs')
+    packet=value['geometry'];raw=canonical(packet)
+    if len(canonical(value))>MAX_BYTES or value['geometry_bytes_sha256']!=sha256(raw).hexdigest():
+        raise ValueError('original bounded native calendar bytes required')
+    series=replay_series(raw,request=packet['request'],expected_series_sha256=value['geometry_sha256'],
+        expected_native_runtime=packet['native_runtime'] if expected_native_runtime is None else expected_native_runtime)
+    descriptor=series.descriptor()
+    if (descriptor['timezone']!=ZONE or packet['request']['instants']!=[v.isoformat() for v in calendar_points(day)] or
+        expected_site is not None and descriptor['site']!=expected_site or
+        not datetime.fromisoformat(descriptor['available_at'])<=datetime.fromisoformat(value['prepared_at'])<=_utc(now)):
+        raise ValueError('complete original available native calendar required')
+    return series
+
+
+def _read_selected_calendar(days, now, *, selection_reader=None, expected_site=None, expected_native_runtime=None, project=None):
+    """Resolve actual selected configuration without model verification/inference.
+
+    Only fixed service selection and its pinned deployment/cycle/configuration
+    bytes determine the native cache directory. No cache fallback or acquisition.
+    """
+    import subprocess,re
+    from hashlib import sha256
+    now=_utc(now);deadline=timing.monotonic()+8
+    today=now.astimezone(ZoneInfo(ZONE)).date()
+    supported={(today+timedelta(days=i)).isoformat() for i in range(10)}
+    if (not isinstance(days,list) or not 1<=len(days)<=10 or any(not isinstance(day,str) or day not in supported for day in days) or days!=sorted(set(days))):
+        raise ValueError('bounded ordered current native calendar dates required')
+    def guard():
+        if timing.monotonic()>=deadline:raise TimeoutError('selected daylight replay deadline exceeded')
+    def actual_selection():
+        raw=subprocess.check_output(['/usr/bin/systemctl','--user','show',
+            'thermal-provisional-forecast.service','-p','ExecStart','--value'],text=True,timeout=2)
+        matches=re.findall(r'--stage ([^\s;]+) --deployment-sha256 ([0-9a-f]{64})(?=\s|;)',raw)
+        if len(matches)!=1:raise ValueError('one selected native geometry owner required')
+        return matches[0]
+    selection_reader=selection_reader or actual_selection
+    selected=selection_reader();stage,pin=selected
+    if not isinstance(pin,str) or not re.fullmatch('[0-9a-f]{64}',pin):raise ValueError('original deployment pin required')
+    opened=[];originals=[]
+    def read(path,maximum,private=True):
+        path=Path(path);fd=_directory(path.parent,private=private);opened.append((path.parent,fd,_signature(os.fstat(fd))))
+        raw,signature=_read(fd,path.name,private=private,maximum=maximum,guard=guard)
+        originals.append((fd,path.name,signature));return raw
+    try:
+        deployment_raw=read(Path(stage)/'deployment.json',262144)
+        if sha256(deployment_raw).hexdigest()!=pin:raise ValueError('selected geometry deployment differs')
+        deployment=loads(deployment_raw)
+        if (deployment.get('schema')!='earthship-household-cycle-deployment/v3' or
+            deployment.get('stage')!=str(Path(stage)) or deployment.get('automatic_actuation') is not False):
+            raise ValueError('selected observational native stage required')
+        cycle_raw=read(Path(stage)/'cycle.json',262144)
+        if sha256(cycle_raw).hexdigest()!=deployment['cycle_sha256']:raise ValueError('selected geometry cycle differs')
+        cycle=loads(cycle_raw)
+        if cycle.get('schema') not in ('earthship-household-cycle-config/v1','earthship-household-cycle-config/v2','earthship-household-cycle-config/v3'):raise ValueError('selected native cycle required')
+        config_raw=read(cycle['forecast_config'],8192)
+        if sha256(config_raw).hexdigest()!=deployment['original_bindings'].get(cycle['forecast_config']):raise ValueError('selected geometry configuration differs')
+        config=loads(config_raw)
+        if any(config[k]!=deployment[k] for k in ('artifact_sha256','runtime_sha256')):
+            raise ValueError('selected calendar model differs')
+        producer={name:deployment['source_manifest'][name] for name in CALENDAR_SOURCES}
+        series=[];references=[]
+        for day in days:
+            name=calendar_name(day,artifact_sha256=config['artifact_sha256'],runtime_sha256=config['runtime_sha256'],producer_sources=producer)
+            path=Path(config['geometry_directory'])/name;raw=read(path,MAX_BYTES);value=loads(raw)
+            item=validate_calendar(value,day=day,artifact_sha256=config['artifact_sha256'],runtime_sha256=config['runtime_sha256'],
+                producer_sources=producer,now=now,expected_site=expected_site,expected_native_runtime=expected_native_runtime)
+            series.append(item)
+            references.append(dict(day=day,path=str(path),original_file_sha256=sha256(raw).hexdigest(),
+                preparation_sha256=value['preparation_sha256'],geometry_sha256=value['geometry_sha256'],
+                geometry_bytes_sha256=value['geometry_bytes_sha256'],requested_at=value['geometry']['request']['requested_at'],
+                available_at=item.descriptor()['available_at'],prepared_at=value['prepared_at']))
+        body=dict(schema='earthship-selected-native-calendar-input/v1',requested_at=now.isoformat(),
+            selection=dict(stage=str(stage),deployment_sha256=pin),cycle_sha256=deployment['cycle_sha256'],
+            config_path=cycle['forecast_config'],config_sha256=sha256(config_raw).hexdigest(),
+            artifact_sha256=config['artifact_sha256'],runtime_sha256=config['runtime_sha256'],
+            producer_sources=producer,packets=references,automatic_actuation=False)
+        window=dict(series=tuple(series),source={**body,'source_id':identity(body)})
+        report=window if project is None else project(window,read)
+        guard()
+        for fd,name,signature in originals:_unchanged(fd,name,signature)
+        for parent,fd,signature in opened:
+            if _signature(os.stat(parent,follow_symlinks=False))!=signature or _signature(os.fstat(fd))!=signature:
+                raise ValueError('selected calendar input directory changed')
+        if selection_reader()!=selected:raise ValueError('selected native geometry owner changed')
+        guard();return report
+    finally:
+        for _,fd,_ in opened:os.close(fd)
+
+
+def read_selected_calendar_window(days, now, *, selection_reader=None, expected_site=None, expected_native_runtime=None):
+    """Freeze up to ten original calendar packets; no acquisition or fallback.
+
+    requested_at is the selection cutoff, not renewed packet availability.
+    The consuming acquisition owner records actual receipt time independently.
+    """
+    return _read_selected_calendar(days,now,selection_reader=selection_reader,
+        expected_site=expected_site,expected_native_runtime=expected_native_runtime)
+
+
+def read_selected_day(horizon_path, now, *, selection_reader=None):
+    """Project one day while rechecking the same selection and all input bytes."""
+    day=_utc(now).astimezone(ZoneInfo(ZONE)).date().isoformat()
+    def project(window,read):
+        return project_day(canonical(window['series'][0].to_dict()),read(horizon_path,16384,False),now)
+    return _read_selected_calendar([day],now,selection_reader=selection_reader,project=project)
 
 
 def _utc(now):
@@ -221,13 +367,15 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv=None, *, clock=lambda: datetime.now(timezone.utc)):
     parser = _Parser(description='Read retained terrain daylight estimate')
-    parser.add_argument('--geometry-root', type=Path,
-        default=Path.home()/'.local/state/earthship-weather/daily-pv/geometry')
+    parser.add_argument('--geometry-root', type=Path)
+    parser.add_argument('--native-owner',action='store_true')
     parser.add_argument('--horizon', type=Path, default=ROOT/'openhab/household-solar-horizon.json')
     try:
         args = parser.parse_args(argv)
-        report = read_day(args.geometry_root, args.horizon, clock())
-    except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        if args.native_owner and args.geometry_root is not None:raise ValueError('one geometry owner required')
+        report = read_selected_day(args.horizon,clock()) if args.native_owner else read_day(
+            args.geometry_root or Path.home()/'.local/state/earthship-weather/daily-pv/geometry', args.horizon, clock())
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError, subprocess.SubprocessError):
         print('{"status":"unavailable"}')
         print('Terrain daylight unavailable.', file=sys.stderr)
         return 1
