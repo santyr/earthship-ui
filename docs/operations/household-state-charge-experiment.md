@@ -142,3 +142,28 @@ events or BMS outcomes as historical forecast inputs. For hourly errors,
 separate hours spanning a transition from hours entirely in one recorded
 phase. Assigning a whole hour to the final observed phase can misclassify
 the energy before the transition.
+
+### Prospective controller capture comparisons
+
+The offline `scripts/capture_trial.py` function accepts the frozen
+fraction, first and last evening dates, and a mapping of each evening to
+either an exclusion reason or three ordered morning-hour comparisons.
+Bind the original issue, availability and date selection, verify bank,
+stream and topology continuity and intersect the three meter histories
+before scoring. Do not reselect an earlier issue when the selected one
+has missing inputs. Keep unresolved dates pending until the observation
+window closes. Freeze the input packet identities with the output.
+
+Each comparison includes original forecast captured, rejected and
+potential energy in kWh, measured controller output in kWh over the
+intersection, and supported seconds. The scorer checks energy conservation
+and requires 99% common coverage. It prorates each hourly estimate over
+the covered seconds, leaving measured energy unchanged. The candidate
+credits the predeclared fraction of forecast rejected energy to controller
+capture only. No resulting energy is added to the battery.
+
+Report the original, candidate and potential comparator together with
+excluded counts, affected days, worse days and maximum hourly errors.
+These statistics cannot establish physical acceptance, future performance,
+or eligibility for selection. Run the unit suite with
+`python -m pytest scripts/test_capture_trial.py`.
