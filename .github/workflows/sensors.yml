@@ -24,10 +24,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install pytest==8.3.5
-      - run: PYTHONPATH=.:openhab/scripts python -m pytest services/lorawan/tests openhab/scripts/test_household_sensor_observations.py
+      # The real guardian requires UID 1000 and verifies ownership of the
+      # private fixture directory. Hosted runner identities vary. Use the
+      # expected identity only inside this disposable unit-test container.
+      - name: Run sensor contracts under the fixture owner
+        run: |
+          set -euo pipefail
+          docker build -t earthship-sensor-contracts - <<'DOCKERFILE'
+          FROM python:3.12-slim
+          RUN python -m pip install --no-cache-dir pytest==8.3.5
+          USER 1000:1000
+          WORKDIR /source
+          DOCKERFILE
+          docker run --rm --network none \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+            -e HOME=/tmp -e USER=fixture -e PYTHONDONTWRITEBYTECODE=1 \
+            -e PYTHONPATH=.:openhab/scripts earthship-sensor-contracts \
+            python -m pytest -p no:cacheprovider services/lorawan/tests openhab/scripts/test_household_sensor_observations.py
   software-path:
     runs-on: ubuntu-latest
     timeout-minutes: 20
