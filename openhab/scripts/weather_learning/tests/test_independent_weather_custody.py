@@ -215,14 +215,22 @@ def test_real_clock_preissue_retention_is_readonly_after_capture(tmp_path,cycle)
     bad=deepcopy(reference);bad['blob_signature'][-1]+=1
     bad['receipt_id']=identity({k:v for k,v in bad.items() if k!='receipt_id'})
     with pytest.raises(ValueError,match='file changed'):read_weather_inputs(store,bad)
-    calls=[0]
-    def late():
-        calls[0]+=1
-        return datetime.now(timezone.utc) if calls[0]<4 else origin+timedelta(seconds=1)
+    # Expire on the actual write boundary. Lock acquisition and quota
+    # accounting may consult the clock any number of times before that.
+    expired=origin+timedelta(seconds=1)
+    early_store=tmp_path/'already-expired'
     with pytest.raises(ValueError,match='opportunity elapsed'):
-        retain_weather_inputs(frozen,store=tmp_path/'late-retention',clock_now=late,guard=lambda:None)
-    assert read_current(tmp_path/'late-retention') is None
-    assert len(list((tmp_path/'late-retention'/'weather-blobs').glob('*.json')))==1
+        retain_weather_inputs(frozen,store=early_store,clock_now=lambda:expired,guard=lambda:None)
+    assert not early_store.exists()
+    late_store=tmp_path/'late-retention'
+    blob=late_store/'weather-blobs'/(reference['blob_sha256']+'.json')
+    def late():
+        return expired if blob.exists() else datetime.now(timezone.utc)
+    with pytest.raises(ValueError,match='opportunity elapsed'):
+        retain_weather_inputs(frozen,store=late_store,clock_now=late,guard=lambda:None)
+    assert read_current(late_store) is None
+    assert list(blob.parent.glob('*.json'))==[blob]
+    assert blob.read_bytes()==(store/'weather-blobs'/blob.name).read_bytes()
 
 
 def test_nested_custody_and_context_errors_remain_declared_refusals(independent):
