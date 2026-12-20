@@ -1,16 +1,22 @@
 <script>
+  import { SHARED_STATE_ENABLED } from '../household/stateModeFlag.js';
+  import HouseholdAdvice from './HouseholdAdvice.svelte';
   import RecommendationPreview from './RecommendationPreview.svelte';
   import Tile from './Tile.svelte';
   import ThermalModelPlot from './ThermalModelPlot.svelte';
 
-  let { presentation: result = null } = $props();
+  let { presentation: result = null, advice = null } = $props();
   const unavailable = $derived(result?.unavailable ?? true);
 </script>
 
 <div class="thermal-model-card" data-state={result?.state || 'unavailable'} data-bundle-id={result?.bundleId}>
   <Tile label="Thermal Model" accent="#a78bfa" fill clip padding="0.65rem 0.75rem">
     <div class="card-body">
-      <RecommendationPreview group="ventilation" />
+      {#if SHARED_STATE_ENABLED}
+        <HouseholdAdvice prepared={advice} />
+      {:else}
+        <RecommendationPreview group="ventilation" />
+      {/if}
       <div class="status-row">
         <span class="shadow-badge">{result?.badge || 'SHADOW'}</span>
         <span class:stale={result?.state === 'stale'} class="freshness">{result?.freshnessLabel ?? 'Output unavailable'}</span>

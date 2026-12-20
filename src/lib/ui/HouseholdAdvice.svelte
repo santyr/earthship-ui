@@ -1,6 +1,6 @@
 <script>
  import { presentationScope } from '../presentation/state.js';
- let {scope=null,header=false,tiny=false,compact=false}=$props();
+ let {prepared,scope=null,header=false,tiny=false,compact=false}=$props();
  const idle = { subscribe(listener) { listener({ connection:'idle', snapshot:null }); return () => {}; } };
  const summary = presentationScope('household-advice-header');
  const details = presentationScope('household-advice');
@@ -9,11 +9,12 @@
  const summaryView = $derived(header ? summary : idle);
  const useSummary = $derived(header && $summaryView.connection !== 'unsupported');
  $effect(() => {
-  if (useSummary && !opened) { detailSnapshot = null; return; }
+  // A parent snapshot owns this view, including its explicit unavailable (null) state.
+  if (prepared !== undefined || (useSummary && !opened)) { detailSnapshot = null; return; }
   return details.subscribe(value => { detailSnapshot = value.snapshot; });
  });
  const id=$props.id();
- const advice=$derived(detailSnapshot?.data?.sharedAdvice?.[scope ?? 'all']);
+ const advice=$derived(prepared !== undefined ? prepared : detailSnapshot?.data?.sharedAdvice?.[scope ?? 'all']);
  const text=$derived((useSummary ? $summaryView.snapshot?.data?.text : advice?.text) || 'Awaiting fresh evidence');
 </script>
 <button class="household-advice" class:header class:tiny class:compact popovertarget={id}>{text}</button>

@@ -71,7 +71,7 @@
   </div>
 
   <div class="cell thermal-model-cell">
-    <ThermalModelCard presentation={thermal?.card ?? null} />
+    <ThermalModelCard presentation={thermal?.card ?? null} advice={thermal?.sharedAdvice?.thermal ?? null} />
   </div>
 
   <div class="cell loop-cell">
