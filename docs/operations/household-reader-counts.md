@@ -1,13 +1,13 @@
 # Checking forecast compatibility readers
 
-The production UI process emits an `earthship_reader_counts_v1` JSON event
+The production UI process emits an `earthship_reader_counts_v2` JSON event
 to its existing journal after one minute, hourly thereafter and at orderly
 shutdown. No new HTTP endpoint, service or browser subscription is required.
 
 Inspect a bounded period of the local journal with
 
     journalctl --user -u earthship-ui.service --since '24 hours ago' -o json --no-pager |
-      jq -c '(.MESSAGE | fromjson?) as $r | select($r.event == "earthship_reader_counts_v1") | {invocation: ._SYSTEMD_INVOCATION_ID, elapsed: $r.elapsedMs, final: $r.final, totals: $r.totals}'
+      jq -c '(.MESSAGE | fromjson?) as $r | select($r.event == "earthship_reader_counts_v1" or $r.event == "earthship_reader_counts_v2") | {invocation: ._SYSTEMD_INVOCATION_ID, elapsed: $r.elapsedMs, final: $r.final, totals: $r.totals}'
 
 Totals are cumulative for the process. For each invocation use its last
 sample or subtract two samples for a specific interval. Never sum successive
@@ -37,7 +37,7 @@ journal and output on the host. Use a fixed end time for a repeatable review.
 
     set -o pipefail
     journalctl --user -u earthship-ui.service --since '7 days ago' --until now \
-      --grep earthship_reader_counts_v1 --no-pager -o json \
+      --grep 'earthship_reader_counts_v[12]' --no-pager -o json \
       --output-fields=MESSAGE,_BOOT_ID,_PID,_SYSTEMD_INVOCATION_ID,_SYSTEMD_USER_UNIT |
       node scripts/review-reader-counts.mjs
 
@@ -63,3 +63,13 @@ shutdown, unsafe sums, lines over 16 KiB or more than 8192 samples. For
 longer reviews partition by whole invocation. Never add totals from two
 windows containing the same invocation. No result establishes permission
 to remove a reader or stop a writer.
+
+
+Version 2 counts seven additional observation routes. The chronological
+summary, captured PV and battery performance, weather capabilities,
+marginals, rain shadow and sensitivity keys cover only v2 invocations.
+The report omits those keys when the input contains only v1 events.
+Use `supplementalObservedMs` for the paired sample duration of these seven
+routes, and check each invocation's event version. One v2 startup sample
+gives cumulative totals but no paired duration. Update journal filters
+to include both versions when comparing across the release.

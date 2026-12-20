@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createReaderCounts } from '../src/server/readerCounts.js'
@@ -56,4 +57,18 @@ test('cumulative snapshots include idle time, detach on close and do not mutate 
   assert.equal(reports.length, 3)
   assert.equal(reports[2].totals.dailyPv.loopback, 1)
   assert.equal(pending.size, 0)
+})
+
+test('each observation route is counted separately, including supplemental weather and scoring', () => {
+  const source = readFileSync(new URL('../src/lib/household/observationServer.js', import.meta.url), 'utf8')
+  const routes = [...source.matchAll(/['"](\/api\/[a-z-]+)['"]\s*:\s*\[/g)].map(match => match[1])
+  assert.equal(routes.length, 18)
+  const { read, tick, reports, counts } = fixture()
+  for (const route of routes) read(route, '::1')
+  tick()
+  const rows = Object.values(reports[0].totals)
+  assert.equal(rows.filter(r => r.loopback === 1).length, routes.length)
+  assert.equal(reports[0].event, 'earthship_reader_counts_v2')
+  assert.ok(JSON.stringify(reports[0]).length < 4096)
+  counts.close()
 })

@@ -27,7 +27,11 @@ function fields(value, expected) {
 
 export function review(rows) {
   const latestTotals = emptyTotals(), betweenSnapshots = emptyTotals()
-  const keys = Object.keys(latestTotals)
+  const additional = ['batteryPerformance', 'capturedPvPerformance', 'chronological',
+    'weatherCapabilities', 'weatherMarginals', 'weatherRainShadow', 'weatherSensitivity']
+  const current = Object.keys(latestTotals)
+  const original = current.filter(key => !additional.includes(key))
+  let hasCurrent = false, supplementalObservedMs = 0
   const processes = new Map()
   let observedMs = 0, samples = 0
   for (const row of rows) {
@@ -38,14 +42,19 @@ export function review(rows) {
     const at = new Date(stamp(row.__REALTIME_TIMESTAMP) / 1000).toISOString()
     const value = JSON.parse(row.MESSAGE)
     fields(value, ['event', 'elapsedMs', 'final', 'totals'])
-    check(value.event === 'earthship_reader_counts_v1' && typeof value.final === 'boolean')
+    const extended = value.event === 'earthship_reader_counts_v2'
+    check((extended || value.event === 'earthship_reader_counts_v1') && typeof value.final === 'boolean')
+    const keys = extended ? current : original
+    if (extended) hasCurrent = true
     const elapsed = integer(value.elapsedMs)
     fields(value.totals, keys)
     const prev = processes.get(id)
     if (prev) {
-      check(!prev.summary.final && prev.boot === row._BOOT_ID && prev.pid === pid &&
+      check(prev.summary.event === value.event && !prev.summary.final && prev.boot === row._BOOT_ID && prev.pid === pid &&
         monotonic >= prev.monotonic && elapsed >= prev.summary.lastElapsedMs)
-      observedMs = integer(observedMs + (elapsed - prev.summary.lastElapsedMs))
+      const span = elapsed - prev.summary.lastElapsedMs
+      observedMs = integer(observedMs + span)
+      if (extended) supplementalObservedMs += span
     }
     for (const key of keys) {
       const peers = Object.keys(latestTotals[key])
@@ -57,13 +66,17 @@ export function review(rows) {
         if (prev) betweenSnapshots[key][peer] = integer(betweenSnapshots[key][peer] + delta)
       }
     }
-    const summary = prev?.summary ?? { id, firstAt: at, firstElapsedMs: elapsed, samples: 0 }
+    const summary = prev?.summary ?? { id, event: value.event, firstAt: at, firstElapsedMs: elapsed, samples: 0 }
     summary.samples++
     Object.assign(summary, { lastAt: at, lastElapsedMs: elapsed, final: value.final })
     processes.set(id, { summary, boot: row._BOOT_ID, pid, monotonic, totals: value.totals })
   }
   check(samples > 0)
-  return { samples, observedMs, invocations: Array.from(processes.values(), p => p.summary),
+  if (!hasCurrent) for (const key of additional) {
+    delete latestTotals[key]
+    delete betweenSnapshots[key]
+  }
+  return { samples, observedMs, supplementalObservedMs, invocations: Array.from(processes.values(), p => p.summary),
     latestTotals, betweenSnapshots }
 }
 

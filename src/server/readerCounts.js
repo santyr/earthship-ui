@@ -1,6 +1,13 @@
 // A request can show that a compatibility route is still targeted. It cannot
 // identify a client behind a proxy or prove the client consumed the response.
 const routes = new Map([
+  ['/api/household-battery-performance', 'batteryPerformance'],
+  ['/api/household-captured-pv-performance', 'capturedPvPerformance'],
+  ['/api/household-chronological-summary', 'chronological'],
+  ['/api/weather-capabilities', 'weatherCapabilities'],
+  ['/api/weather-marginals', 'weatherMarginals'],
+  ['/api/weather-rain-shadow', 'weatherRainShadow'],
+  ['/api/weather-sensitivity', 'weatherSensitivity'],
   ['/api/household-state', 'state'],
   ['/api/household-observation', 'observation'],
   ['/api/household-energy-observation', 'energy'],
@@ -46,7 +53,7 @@ export function createReaderCounts({
   }
   function report() {
     try {
-      emit({ event: 'earthship_reader_counts_v1', elapsedMs: Math.floor(now() - started),
+      emit({ event: 'earthship_reader_counts_v2', elapsedMs: Math.floor(now() - started),
         final: closed, totals: structuredClone(totals) })
     } catch { /* Diagnostics must not interrupt serving or shutdown. */ }
   }

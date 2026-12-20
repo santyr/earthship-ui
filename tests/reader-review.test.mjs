@@ -64,3 +64,23 @@ test('filtered journal input spans chunks and fails closed on damaged or oversiz
     assert.doesNotMatch(result.stderr, /private/)
   }
 })
+
+test('earlier journals never imply zero requests to unmeasured routes', () => {
+  const legacy = (time) => {
+    const entry = row('a', time, 1)
+    const msg = JSON.parse(entry.MESSAGE)
+    msg.event = 'earthship_reader_counts_v1'
+    for (const key of ['batteryPerformance','capturedPvPerformance','chronological',
+      'weatherCapabilities','weatherMarginals','weatherRainShadow','weatherSensitivity']) delete msg.totals[key]
+    return { ...entry, MESSAGE: JSON.stringify(msg) }
+  }
+  const old = [legacy(1),legacy(5)]
+  const prior = review(old)
+  assert.equal(prior.latestTotals.weatherSensitivity, undefined)
+  const combined = review([...old,row('b',1,1),row('b',3,2)])
+  assert.equal(combined.observedMs, 6)
+  assert.equal(combined.supplementalObservedMs, 2)
+  assert.equal(combined.latestTotals.weatherSensitivity.other, 0)
+  assert.equal(combined.latestTotals.energy.other, 3)
+  assert.throws(() => review([...old,row('a',6,2)]))
+})
