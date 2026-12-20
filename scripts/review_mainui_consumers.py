@@ -31,7 +31,10 @@ def inventory(groups, names):
                 raise ValueError('invalid component identity')
             refs, children = set(), set()
             expressions = 0
-            for value in _strings(record):
+            # A registered UID may itself start with "widget:". Only the root
+            # identity is metadata. Nested parameters can still name a widget.
+            definition = {k: v for k, v in record.items() if k != 'uid'}
+            for value in _strings(definition):
                 refs.update(known.intersection(re.findall(r'[A-Za-z0-9_]+', value)))
                 if value.startswith('widget:'):
                     children.add(value.removeprefix('widget:'))

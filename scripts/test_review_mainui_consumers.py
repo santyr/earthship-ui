@@ -30,6 +30,21 @@ class TestInventory(unittest.TestCase):
         self.assertEqual(row['direct'], [])
         self.assertFalse(result['complete_external_inventory'])
 
+    def test_root_identifier_is_not_a_widget_invocation(self):
+        groups = dict(page=[dict(uid='widget:page', component='widget:widget:panel')],
+                      widget=[dict(uid='widget:panel', config={'item': 'Weather'})])
+        page, widget = inventory(groups, ['Weather'])['components']
+        self.assertEqual(page['via_widgets'], ['Weather'])
+        self.assertEqual(page['widget_refs'], 1)
+        self.assertEqual(widget['widget_refs'], 0)
+        self.assertEqual(widget['unresolved_widgets'], 0)
+
+    def test_nested_uid_parameter_remains_a_candidate(self):
+        groups = dict(page=[dict(uid='page', config={'uid': 'widget:missing'})],
+                      widget=[])
+        page, = inventory(groups, [])['components']
+        self.assertEqual(page['unresolved_widgets'], 1)
+
     def test_duplicate(self):
         with self.assertRaises(ValueError):
             inventory(dict(page=[{'uid':'p'}]*2, widget=[]), [])
