@@ -756,10 +756,24 @@ def test_service_manifest_mode_mismatch_retains_custody_before_effects_and_recov
     if inherited is not None:assert 'barrier' in events  # Original recovered OFD remains held.
 
 
+@pytest.fixture
+def recovery_transport(unix_directory,monkeypatch):
+    # The recovery backend is a fixture. Keep real socket ownership checks
+    # without requiring the host Docker daemon in a contract test.
+    import os,socket
+    from functools import partial
+    path=unix_directory/'recovery.sock'
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
+        server.bind(str(path))
+        path.chmod(0o600)
+        monkeypatch.setattr(runtime,'DockerSocket',partial(runtime.DockerSocket,path,owner=os.getuid()))
+        yield
+
+
 @pytest.mark.parametrize('mode',['qualification','lifecycle-proof'])
 @pytest.mark.parametrize('failure',[None,'context','manifest'])
 def test_recovery_rechecks_bound_mode_and_context_before_fdstore_release(
-        manifest,tmp_path,guardian_mode_context,monkeypatch,mode,failure):
+        manifest,tmp_path,guardian_mode_context,monkeypatch,mode,failure,recovery_transport):
     import os,subprocess
     from types import SimpleNamespace
     from services.lorawan.tests import qualification_guard as protocol,stack_ownership
