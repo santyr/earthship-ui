@@ -77,9 +77,10 @@ test('default middleware owners mount in production without injected replacement
   const dir = await mkdtemp(join(tmpdir(), 'earthship-runtime-owners-')); t.after(() => rm(dir, { recursive: true, force: true }))
   const html = '<main>Owner parity fixture</main>'
   await writeFile(join(dir, 'index.html'), html); await writeFile(join(dir, 'build-identity.json'), JSON.stringify(buildIdentity('maintenance', html)))
-  let upstreamPosts = 0
+  let upstreamPosts = 0, analyticsReads = 0
   const upstream = createServer((req, res) => {
     if (req.method === 'POST') upstreamPosts++
+    if (req.url === '/rest/items/Energy_Analytics_JSON') analyticsReads++
     if (req.url === '/rest/items/LivingRoom_Skylights_Presentation_JSON') {
       const now = Date.now()
       res.setHeader('Content-Type','application/json')
@@ -137,6 +138,8 @@ test('default middleware owners mount in production without injected replacement
   const shade = await get(runtime.server, '/api/presentation/v1/shades')
   assert.equal(JSON.parse(shade.body).epoch, stream.packets[1].epoch)
   assert.equal((await get(runtime.server, '/api/shades-installation')).status, 200)
+  for (let i = 0; i < 100 && !analyticsReads; i++) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(analyticsReads, 1, 'acquire analytics during the first poll even when startup saturates the reader')
   stream.req.destroy()
   await runtime.close()
   assert.equal(runtime.presentations.statistics.subscribers, 0)

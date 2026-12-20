@@ -119,7 +119,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   const analytics = createEnergyForecastProducer({ snapshots, scope: 'energy-analytics', sharedStateEnabled, projectPresentation: prepareEnergyAnalytics,
     reader: { async read() {
       let raw = null, state = null
-      try { raw = (await reader.read('Energy_Analytics_JSON')).state } catch {}
+      try { raw = (await reader.read('Energy_Analytics_JSON', { waitForCapacity: true })).state } catch {}
       if (sharedStateEnabled) try { state = await coreReader.read() } catch {}
       return { raw, state }
     } },
