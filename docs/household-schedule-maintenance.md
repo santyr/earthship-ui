@@ -23,3 +23,13 @@ Disable future invocations with
     systemctl --user disable --now household-schedule-maintenance.timer
 
 Let any running transaction finish. The pending file identifies an unresolved attempt. Never clear it merely to retry. Compare the retained forward intent, index before and after, archive membership and terminal result. If committed, verify both retained reports and reconcile the pending marker before resuming. An inverse must use the original owner's return operation, verify the same scorer and all references, reserve capacity for 64 restored entries and retain intervening scores. Never copy a saved index over the current one. The wrapper stops for review at 512 retained attempt directories or below 1 GiB of free disk. Preserve evidence outside the active attempts directory when rotating it.
+
+## Reading and reproducing the schedule
+
+The scheduler reads both the original v1 active index and v2 indexes with archived pages. Use `household.multiday_schedule.audit_schedule_capacity(owner_store)` for a read-only count of **active** issues. To count archived issues, also open each selected page by its shard and digest. A successful index read alone says nothing about the availability of individual reports or the original inputs.
+
+When the original forecast receipts have been packed, pass both `--multiday-receipt-selection` and `--multiday-receipt-selection-sha256` to the shared scorer with `--shared-state-store` and `--multiday-candidates`. Use the pair bound to the selected writer and scorer. A missing loose receipt does not establish data loss. Verify the selected pack and the marker, then replay the original forecast with its own source package. Never regenerate the historical prediction with a newer model.
+
+A busy shared scorer can reuse already observed packets for the exact target time. A missing packet leaves that target pending. Discovery considers the writer’s hourly offer and continues the cursor scan within the four-marker budget. A second retained score requires at least 28 seconds remaining and cannot issue source queries. Archive maintenance and scoring share the outcomes lock. A busy lock defers optional candidate scoring while preserving the primary result.
+
+A runtime rollback after the first rollover requires a v2-capable scorer and the matching receipt selection. Switching back to a reader that only understands v1 would strand the archived references. Retain the previous qualified runtime until the replacement has passed replay against the selected archive.

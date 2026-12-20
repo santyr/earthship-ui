@@ -92,6 +92,34 @@ def read_score(store,row):
     return score
 
 
+def retained_source_packets(*, owner_store, shared_store, target, now, guard):
+    """Find original packets using at most one index and four shared scores."""
+    outcomes = Path(owner_store) / 'outcomes'
+    rows = _index(outcomes / 'shared-index.json', Path(shared_store), now)['origins']
+    hour, endpoint = None, None
+    for lead in HORIZONS:
+        guard()
+        origin_hour = (target - timedelta(hours=lead)).replace(minute=0, second=0, microsecond=0)
+        row = rows.get(origin_hour.isoformat())
+        if row is None or row['score_file_sha256'] is None:
+            continue
+        key = str(lead)
+        if clock(row['issued_at']) + timedelta(hours=lead) != target:
+            continue
+        inputs = read_score(outcomes, row)['inputs']
+        prediction = inputs['forecast_origin']['origin']['by_horizon'][key]
+        if clock(prediction['target_at']) != target or clock(inputs['assessed_at']) > now:
+            continue
+        packet = inputs['hour_sources'].get(key)
+        if packet is not None and (hour is None or clock(packet['received_at']) < clock(hour['received_at'])):
+            hour = packet
+        packet = inputs['endpoint_sources'].get(key)
+        if packet is not None and (endpoint is None or clock(packet['received_at']) < clock(endpoint['received_at'])):
+            endpoint = packet
+    guard()
+    return hour, endpoint
+
+
 def run(*,owner_store,shared_store,clock_now,guard,reserve,hour_reader,endpoint_reader,view=None):
     """Callbacks retain the owner's read-only source and resource contracts."""
     owner_store=directory(Path(owner_store));outcomes=directory(owner_store/'outcomes')

@@ -77,3 +77,25 @@ def test_source_limit_counts_six_companion_files(monkeypatch,local_sources,kind)
     else:
         with pytest.raises(ValueError,match='source closure required'):
             capture()
+
+
+def test_retained_dispatch_scores_the_original_forecaster_when_installed_code_differs(tmp_path,monkeypatch):
+    import household.multiday_outcomes as outcomes
+
+    args=case(tmp_path)
+    monkeypatch.setattr(outcomes,'evaluate_multiday_energy',
+        lambda **options:pytest.fail('current forecaster was used to score a retained receipt'))
+    result=seal_retained_outcomes(**args)
+    assert result['score']['output']['by_horizon']['6']['soc']['status']=='scored'
+    assert replay_retained_outcomes(result,scratch=args['scratch'])==result
+
+
+def test_retained_dispatch_rejects_a_replay_for_a_different_receipt(tmp_path,monkeypatch):
+    import household.multiday_outcome_dispatch as dispatch
+
+    args=case(tmp_path)
+    original=dispatch.replay_retained_candidate
+    monkeypatch.setattr(dispatch,'replay_retained_candidate',
+        lambda **options:dict(original(**options),receipt_id='f'*64))
+    with pytest.raises(ValueError,match='original retained forecast replay binding differs'):
+        seal_retained_outcomes(**args)

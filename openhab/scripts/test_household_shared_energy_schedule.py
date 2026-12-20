@@ -8,7 +8,7 @@ from test_household_shared_energy_outcomes import published,observations
 from household.codec import canonical
 from household.state_fields import clock
 from household_native_training import directory,save
-from household.shared_energy_schedule import run,read_score
+from household.shared_energy_schedule import run,read_score,retained_source_packets
 
 
 def setup(case,monkeypatch,tmp_path):
@@ -42,6 +42,13 @@ def test_original_selection_maturity_queries_retention_and_no_duplicate_read(ene
     assert score['output']['by_horizon']['1']['soc']['status']=='scored'
     assert score['output']['by_horizon']['1']['load']['actual_known_ac_kwh']==pytest.approx(1)
     report=json.loads(args['view'].read_bytes())
+    target = clock(source['origin']['by_horizon']['1']['target_at'])
+    lookup = dict(owner_store=owner, shared_store=energy_case.c.store,
+                  now=obs['assessed_at'], guard=lambda:None)
+    assert retained_source_packets(target=target, **lookup) == (obs['hour_sources']['1'], obs['endpoint_sources']['1'])
+    assert retained_source_packets(target=target + timedelta(seconds=1), **lookup) == (None, None)
+    assert retained_source_packets(target=target, **{**lookup, 'now': clock(source['publication_confirmed_at'])}) == (None, None)
+    assert len(calls) == 2
     assert report['forecast_population']==source['forecast_population']
     assert report['by_horizon']['1']['soc']['count']==report['by_horizon']['1']['soc']['attempted_count']==1
     assert report['by_horizon']['1']['load']['mae_kwh']['learned_ac']==pytest.approx(score['output']['by_horizon']['1']['load']['absolute_errors_kwh']['learned_ac'])

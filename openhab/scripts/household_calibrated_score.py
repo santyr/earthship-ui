@@ -109,9 +109,11 @@ def _read_sample(store,ref):
     return value
 
 
-def run(*,state,view,multiday_candidates=False,shared_state_store=None,clock=lambda:datetime.now(timezone.utc)):
+def run(*,state,view,multiday_candidates=False,shared_state_store=None,receipt_selection=None,clock=lambda:datetime.now(timezone.utc)):
+    if receipt_selection is not None and (shared_state_store is None or multiday_candidates is not True):
+        raise ValueError('packed receipts require shared multiday scoring')
     if shared_state_store is not None:
-        return _run_shared(state=state,view=view,shared_store=shared_state_store,multiday_candidates=multiday_candidates,clock=clock)
+        return _run_shared(state=state,view=view,shared_store=shared_state_store,multiday_candidates=multiday_candidates,clock=clock,receipt_selection=receipt_selection)
     from household_cycle_pressure import PublicationHeadroom
     from household_forecast_score import read_score_dispatch
     if type(multiday_candidates) is not bool:raise ValueError('explicit candidate outcome mode required')
@@ -225,13 +227,16 @@ def _publish_reporting(*,state,index_path,index,view,report,guard):
     if _private_file(index_path,1048576)[0]!=index_raw or _private_file(view,32768)[0]!=report_raw:raise ValueError('calibrated reporting readback differs')
 
 
-def _candidate_work(*,state,clock,guard,deadline,source_reads):
-    if source_reads:return {'status':'deferred_existing_source_window','source_queries':0,'automatic_actuation':False}
+SECOND_RETAINED_PASS_MIN_SECONDS=28
+
+
+def _candidate_work(*,state,clock,guard,deadline,source_reads,shared_store=None,receipt_selection=None):
+    if source_reads and shared_store is None:return {'status':'deferred_existing_source_window','source_queries':0,'automatic_actuation':False}
     elif deadline-time.monotonic()<25:return {'status':'deferred_existing_deadline','source_queries':0,'automatic_actuation':False}
     else:
         try:
             import sys
-            from household.multiday_schedule import run as schedule_candidates
+            from household.multiday_schedule import discover, run as schedule_candidates
             from household_capture import _connection
             from household_battery_source import fetch_endpoint
             from household_ac_load_window import capture_hour
@@ -242,12 +247,51 @@ def _candidate_work(*,state,clock,guard,deadline,source_reads):
                 if left<1:raise TimeoutError('candidate source opportunity elapsed')
                 return left
             scratch=directory(Path.home()/'.cache/earthship-multiday-outcomes')
+            options = dict(owner_store=state,scratch=scratch,interpreter=sys.executable,clock_now=clock,
+                guard=guard,remaining=candidate_remaining,reserve=lambda size:capacity(state,size,guard=guard,write_buckets=('outcomes','packages')),
+                capture_hour=capture_hour,fetch_endpoint=fetch_endpoint,collect_configuration=collect_configuration)
+            if receipt_selection is not None:
+                from household.calibrated_receipt_selection import ReceiptSelection
+                path,pin=receipt_selection
+                candidate_remaining()
+                options['receipt_selection']=ReceiptSelection(path,manifest_sha256=pin,owner_store=state)
+                candidate_remaining()
+            if shared_store is not None:
+                from household.shared_energy_schedule import retained_source_packets
+                def retained_packets(target):
+                    return retained_source_packets(owner_store=state, shared_store=shared_store,
+                                                   target=target, now=clock(), guard=guard)
+                # Both passes run within the same worker lock. Cache only the
+                # pending requirement, never an original report or its packets.
+                retained_options = dict(options, connect=None, retained_packets=retained_packets,
+                                        scan_ready_retained=bool(source_reads), verified_pending={})
+                reused = schedule_candidates(**retained_options)
+                if source_reads or reused['status'] != 'deferred_existing_source_window':
+                    # Finish retained scoring first. The bounded discovery pass
+                    # cannot acquire measurements or change its saved report.
+                    try:
+                        candidate_remaining()
+                        reused['discovery'] = discover(owner_store=state, guard=candidate_remaining, reserve=options['reserve'],
+                            receipt_selection=options.get('receipt_selection'))
+                    except Exception as error:
+                        reused['discovery'] = dict(status='deferred', reason=type(error).__name__)
+                        return reused
+                    if (reused['status'] == 'candidate_outcome_retained'
+                            and deadline-time.monotonic() >= SECOND_RETAINED_PASS_MIN_SECONDS):
+                        try:
+                            guard()
+                            reused['second_retained'] = schedule_candidates(**retained_options)
+                        except Exception as error:
+                            reused['second_retained'] = dict(status='deferred_candidate_outcome',
+                                                             reason=type(error).__name__)
+                    return reused
+                if deadline-time.monotonic()<25:
+                    return {'status':'deferred_existing_deadline','source_queries':0,'automatic_actuation':False}
             connect=_connection(str(Path.home()/'.config/hex/energy-power-reader.jdbc'),'energy_power_reader')
-            return schedule_candidates(owner_store=state,scratch=scratch,interpreter=sys.executable,clock_now=clock,guard=guard,remaining=candidate_remaining,
-                reserve=lambda size:capacity(state,size,guard=guard,write_buckets=('outcomes','packages')),connect=connect,capture_hour=capture_hour,fetch_endpoint=fetch_endpoint,collect_configuration=collect_configuration)
+            return schedule_candidates(**options, connect=connect)
         except Exception as error:return {'status':'deferred_candidate_outcome','reason':type(error).__name__,'automatic_actuation':False}
 
-def _run_shared(*,state,view,shared_store,multiday_candidates,clock):
+def _run_shared(*,state,view,shared_store,multiday_candidates,clock,receipt_selection=None):
     from household.shared_energy_schedule import run as shared_schedule
     from household_cycle_pressure import PublicationHeadroom
     from component_household_worker import capacity
@@ -272,7 +316,15 @@ def _run_shared(*,state,view,shared_store,multiday_candidates,clock):
         reserve=lambda size:capacity(state,size,guard=guard,write_buckets=('outcomes',)),
         hour_reader=lambda **kw:capture_hour(connect=connection,clock=clock,remaining=remaining,**kw),
         endpoint_reader=lambda **kw:fetch_endpoint(lambda:connection(remaining=remaining),remaining=remaining,clock=clock,**kw))
-    if multiday_candidates:result['multiday_candidates']=_candidate_work(state=state,clock=clock,guard=guard,deadline=deadline,source_reads=result['source_queries'])
+    if multiday_candidates:
+        try:
+            with collector_lock(state/'outcomes'/'worker.lock'):
+                result['multiday_candidates'] = _candidate_work(
+                    state=state, clock=clock, guard=guard, deadline=deadline,
+                    source_reads=result['source_queries'], shared_store=shared_store, receipt_selection=receipt_selection)
+        except BlockingIOError:
+            result['multiday_candidates'] = dict(status='deferred_candidate_outcome',
+                                                reason='BlockingIOError', automatic_actuation=False)
     return result
 
 
@@ -280,10 +332,17 @@ def main(argv=None):
     from household.packed_archive_rollover import add_publication_selection_arguments, selected_packed_read
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy');p.add_argument('--view',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy-performance.json');p.add_argument('--multiday-candidates',action='store_true');p.add_argument('--shared-state-store',type=Path)
     add_publication_selection_arguments(p)
+    p.add_argument('--multiday-receipt-selection',type=Path)
+    p.add_argument('--multiday-receipt-selection-sha256')
     a=p.parse_args(argv);os.umask(0o077)
+    if (a.multiday_receipt_selection is None)!=(a.multiday_receipt_selection_sha256 is None):
+        p.error('paired receipt selection path and digest required')
+    receipt_selection=(a.multiday_receipt_selection,a.multiday_receipt_selection_sha256) if a.multiday_receipt_selection is not None else None
+    if receipt_selection is not None and (a.shared_state_store is None or not a.multiday_candidates):
+        p.error('packed receipts require shared multiday scoring')
     try:
         with selected_packed_read(a.shared_state_store,a.shared_archive_journal,intent_sha256=a.shared_archive_intent_sha256):
-            result=run(state=a.state,view=a.view,multiday_candidates=a.multiday_candidates,shared_state_store=a.shared_state_store)
+            result=run(state=a.state,view=a.view,multiday_candidates=a.multiday_candidates,shared_state_store=a.shared_state_store,receipt_selection=receipt_selection)
         save(a.state/'last-score-result.json',dict(result,checked_at=datetime.now(timezone.utc).isoformat()))
         print(json.dumps(result),flush=True);return 0
     except Exception as error:

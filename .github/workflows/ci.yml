@@ -103,7 +103,8 @@ jobs:
   openhab:
     name: OpenHAB tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Two shards reached 93% at 45 minutes before packed replay coverage.
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:

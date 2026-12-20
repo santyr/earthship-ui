@@ -2,7 +2,7 @@
 from pathlib import Path
 from hashlib import sha256
 from .codec import canonical,loads,identity
-from .multiday_schedule import SCHEMA,_original,MARKER
+from .multiday_schedule import INDEX_NAME, MAX_INDEX_BYTES, _original, _parse_index, _read_archive_page
 from .state_archive_multiday import bind_multiday_candidates,bind_multiday_score
 from .state_archive_runtime import RuntimeFiles
 from .state_archive_catalog import MAX_TOTAL
@@ -17,20 +17,37 @@ def bind_candidate_schedule(*,owner_store,index_sha256,now,guard=lambda:None):
     """Close exactly the pinned index, not all retained or live consumer roots."""
     at=clock(now);owner=Path(owner_store)
     if not owner.is_absolute() or owner.resolve()!=owner:raise ValueError('resolved original candidate owner required')
-    path=owner/'outcomes/multiday-index.json';files=RuntimeFiles(guard)
-    node=files.add(path,index_sha256,role='candidate_schedule_control',maximum=1048576,private=True)
-    raw=_private_file(path,1048576)[0]
+    path=owner/'outcomes'/INDEX_NAME;files=RuntimeFiles(guard)
+    node=files.add(path,index_sha256,role='candidate_schedule_control',maximum=MAX_INDEX_BYTES,private=True)
+    raw=_private_file(path,MAX_INDEX_BYTES)[0]
     if sha256(raw).hexdigest()!=index_sha256:raise ValueError('original schedule bytes differ')
-    index=loads(raw)
-    if (canonical(index)!=raw or set(index)!={'schema','cursor','origins'} or index['schema']!=SCHEMA
-            or not isinstance(index['origins'],dict) or len(index['origins'])>512
-            or index['cursor'] is not None and (not isinstance(index['cursor'],str) or not MARKER.fullmatch(index['cursor']))):
+    index=_parse_index(raw)
+    if canonical(index)!=raw:
         raise ValueError('bounded original candidate schedule required')
     rows={node['id']:node};children=[];resolved={};total=node['bytes']
-    for key,ref in index['origins'].items():
-        guard();marker,receipt,origin,previous=_original(owner,ref,guard)
+    def references():
+        nonlocal total
+        for key, ref in index['origins'].items():
+            yield key, ref, None
+        for shard, pin in index.get('archive', {}).items():
+            guard()
+            page, entries = _read_archive_page(owner, shard, pin)
+            page_node = files.add(page,pin,role='candidate_schedule_archived_page',maximum=MAX_INDEX_BYTES,private=True)
+            rows[page_node['id']] = page_node
+            total += page_node['bytes']
+            children.append(page_node['id'])
+            for row in entries.values():
+                yield row['retention_id'], row['reference'], row['report_id']
+
+    for key,ref,archived_report in references():
+        guard()
+        if key in resolved:
+            raise ValueError('duplicate active or archived candidate schedule root')
+        marker,_,_,previous=_original(owner,ref,guard)
         if key!=marker['retention_id']:raise ValueError('original schedule retention identity differs')
         if previous is not None and clock(previous['score']['inputs']['assessed_at'])>at:raise ValueError('future candidate outcome refused')
+        if archived_report is not None and (previous is None or previous['report_id'] != archived_report):
+            raise ValueError('original archived candidate score differs')
         proof=(bind_multiday_candidates(owner_store=owner,markers=[dict(path=ref['marker_path'],bytes_sha256=ref['marker_sha256'])],guard=guard)
             if previous is None else bind_multiday_score(owner_store=owner,report_path=ref['report_path'],report_sha256=ref['report_sha256'],guard=guard))
         children.extend(x for roots in proof['roots'].values() for x in roots)

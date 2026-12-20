@@ -60,6 +60,11 @@ def protected_multiday_plan(binding,*,now,guard=lambda:None):
 
 def bind_multiday_score(*,owner_store,report_path,report_sha256,guard=lambda:None):
     """Bind one frozen report, original candidate and original scoring sources."""
+    return _bind_multiday_score(owner_store=owner_store,report_path=report_path,report_sha256=report_sha256,
+        guard=guard,bind_candidates=bind_multiday_candidates)
+
+
+def _bind_multiday_score(*,owner_store,report_path,report_sha256,guard,bind_candidates):
     from hashlib import sha256
     from io import BytesIO
     import gzip
@@ -77,7 +82,7 @@ def bind_multiday_score(*,owner_store,report_path,report_sha256,guard=lambda:Non
             or score.get('score_id')!=identity({k:v for k,v in score.items() if k!='score_id'})
             or inputs['owner_store']!=str(owner) or report.get('promotion_allowed') is not False or report.get('automatic_actuation') is not False):
         raise ValueError('original retained candidate score binding required')
-    candidate=bind_multiday_candidates(owner_store=owner,markers=[dict(path=inputs['marker_path'],bytes_sha256=inputs['marker_sha256'])],guard=guard)
+    candidate=bind_candidates(owner_store=owner,markers=[dict(path=inputs['marker_path'],bytes_sha256=inputs['marker_sha256'])],guard=guard)
     original=candidate['resolved'][inputs['marker_path']]
     if (report['retention_id']!=original['retention_id'] or score['inputs']['candidate_id']!=original['candidate_id']
             or score['inputs']['state_id']!=original['state_id'] or score['inputs']['availability']['source_ref']!=inputs['marker_sha256']):
