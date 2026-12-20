@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { parseHouseholdState } from '../src/lib/household/state.js'
 import { createForecastProducer } from '../src/server/presentation/forecastProducer.js'
+import { createTelemetryAlertProducer, createTelemetryAlertReader } from '../src/server/presentation/telemetryAlerts.js'
 import { prepareForecastWithDetails } from '../src/server/presentation/forecastDetails.js'
 import { createPresentationSnapshots } from '../src/server/presentation/snapshots.js'
 import { createPresentationHttp } from '../src/server/presentation/http.js'
@@ -726,4 +727,95 @@ test('default subscriber capacity releases every partial forecast subscription a
     assert.equal(http.statistics.streams, 0)
     assert.equal(http.statistics.heartbeatActive, false)
   } finally { http.close(); snapshots.close() }
+})
+
+test('critical measured header events survive stalled, failed and recovered forecast publication', async () => {
+  let at = Date.parse('2026-01-16T09:31:00Z')
+  const raw = await readFile(new URL('./fixtures/shared-state-fitted-weather-compact.json', import.meta.url), 'utf8')
+  const core = await parseHouseholdState(raw, { nowMs: at })
+  const timers = new Set()
+  const options = { now: () => at, schedule(fn) { timers.add(fn); return fn }, cancel(fn) { timers.delete(fn) } }
+  const snapshots = createPresentationSnapshots(options)
+  const header = 'telemetry-alerts', daily = 'forecast-daily'
+  const http = createPresentationHttp({ snapshots, scopes: [header, daily] })
+  let soc = 13, comms = 'OK', device = '1'
+  const reader = createTelemetryAlertReader({ now: options.now, itemReader: {
+    async read(name) {
+      const state = {
+        BMS_Comms_Status: comms, BMS_DevicePresent: device,
+        BMS_SOC_Evidence_JSON: JSON.stringify({
+          version: 1, streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
+          observedAt: at, recordedAt: at, scaleObservedAt: at, validUntil: at + 120000,
+          status: 'valid', reason: 'ok', soc,
+        }),
+      }[name] ?? 'NULL'
+      return { acquiredAt: at, state }
+    },
+  } })
+  const alerts = createTelemetryAlertProducer({ ...options, reader, snapshots })
+  let fail, calls = 0
+  const forecast = createForecastProducer({ ...options, snapshots,
+    reader: { read() {
+      if (++calls === 2) return new Promise((resolve, reject) => { fail = reject })
+      return { core }
+    } },
+    projectPresentation: (input, opts) => prepareForecastWithDetails(input, { ...opts, sharedStateEnabled: true }),
+  })
+  const stream = new Response()
+  const read = scope => JSON.parse(snapshots.read(scope))
+  const expectCritical = id => {
+    const wire = JSON.parse(stream.chunks.at(-1).split('data: ')[1])
+    assert.deepEqual(wire, read(header))
+    assert.equal(wire.status, 'available')
+    for (const projection of [wire.data.full, wire.data.withoutFreshness]) {
+      assert.equal(projection.winner.id, id)
+      assert.equal(projection.winner.severity, 'critical')
+    }
+  }
+  try {
+    http.middleware({ method: 'GET', url: '/api/presentation/v1/telemetry-alerts/events' }, stream)
+    await Promise.all([forecast.start(), alerts.start()])
+    assert.equal(read(daily).status, 'available')
+    assert.notEqual(read(header).data.full.winner?.id, 'battery-soc-critical')
+    const stalled = forecast.refresh()
+    await Promise.resolve()
+    assert.equal(typeof fail, 'function')
+    at += 1000
+    soc = 12
+    await alerts.refresh()
+    expectCritical('battery-soc-critical')
+    assert.equal(read(header).provenance.socRecordedAt, at)
+    const critical = snapshots.read(header)
+    fail(Error('publisher unavailable'))
+    await stalled
+    assert.equal(read(daily).status, 'unavailable')
+    assert.equal(snapshots.read(header), critical)
+    at += 1000
+    comms = 'FAULT'
+    await alerts.refresh()
+    expectCritical('battery-comms-critical')
+    at += 1000
+    comms = 'OK'
+    device = '0'
+    await alerts.refresh()
+    expectCritical('battery-device-critical')
+    await forecast.refresh()
+    assert.equal(read(daily).status, 'available')
+    expectCritical('battery-device-critical')
+    at += 1000
+    device = '1'
+    soc = 13
+    await alerts.refresh()
+    assert.doesNotMatch(snapshots.read(header), /battery-(device|comms|soc)-critical/)
+    assert.equal(calls, 3)
+  } finally {
+    stream.destroy()
+    http.close()
+    alerts.close()
+    reader.close()
+    forecast.close()
+    assert.equal(snapshots.statistics.subscribers, 0)
+    snapshots.close()
+    assert.equal(timers.size, 0)
+  }
 })
