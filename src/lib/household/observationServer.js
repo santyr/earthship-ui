@@ -173,7 +173,15 @@ export function householdObservationPlugin({
         const raw = await readWeatherSupplement({ kind: supplementKind, path: route[0], nowMs: at });
         res.writeHead(200).end(raw); return;
       }
-      const raw = await readObservation(route[0], at, route[1], route[2]);
+      // Preserve original report bytes, including expired reports used for inspection.
+      // Only expose a deadline decision when the selected parser actually made one.
+      let expired;
+      const raw = await readObservation(route[0], at, async (body, options) => {
+        const parsed = await route[1](body, options);
+        expired = parsed?.expired;
+        return parsed;
+      }, route[2]);
+      if (typeof expired === 'boolean') res.setHeader('X-Earthship-Expired', String(expired));
       res.writeHead(200).end(raw);
     }
     catch { if (!res.headersSent) res.writeHead(503); res.end('{"status":"unavailable"}'); }
