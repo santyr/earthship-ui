@@ -65,3 +65,35 @@ def test_namespace_graph_budget_is_independent(scheduled,monkeypatch):
     import household.state_archive_schedule as roots
     args,data,calls=scheduled;monkeypatch.setattr(roots,'MAX_OBJECTS',1)
     with pytest.raises(ValueError,match='graph budget'):bind_candidate_namespace(owner_store=args['owner_store'])
+
+
+def test_namespace_protects_packed_unsampled_receipt_and_refuses_missing_marker(scheduled,tmp_path):
+    from hashlib import sha256
+    from household.calibrated_multiday_pack import write_receipt_pack
+    from household.calibrated_receipt_selection import write_receipt_selection
+    from household.codec import loads
+    from household.state_archive_schedule import protected_candidate_namespace_plan
+
+    args,data,calls=scheduled
+    owner=args['owner_store']
+    original=bind_candidate_namespace(owner_store=owner)
+    marker=owner/'forecasts'/original['marker_names'][0]
+    receipt=Path(loads(marker.read_bytes())['receipt_path'])
+    packed=tmp_path/'pack'
+    result=write_receipt_pack(owner_store=owner,directory=packed,markers=[
+        dict(path=str(marker),bytes_sha256=sha256(marker.read_bytes()).hexdigest())])
+    selected=tmp_path/'selection'
+    info=write_receipt_selection(owner_store=owner,path=selected,packs=[
+        dict(directory=str(packed),manifest_sha256=result['manifest_sha256'])])
+    receipt.rename(tmp_path/'saved')
+    options=dict(owner_store=owner,receipt_selection=dict(path=str(selected),sha256=info['manifest_sha256']))
+    proof=bind_candidate_namespace(**options)
+    assert proof['resolved']==original['resolved']
+    assert proof['receipt_selection_id']==info['selection_id']
+    plan=protected_candidate_namespace_plan(proof,now=data['assessed_at'].isoformat())
+    assert len(plan['retained'])==len(proof['objects'])
+    assert not plan['collection_candidates'] and not plan['execution_authorized']
+    assert not calls
+    marker.rename(tmp_path/'moved')
+    with pytest.raises(ValueError,match='packed marker missing'):
+        bind_candidate_namespace(**options)

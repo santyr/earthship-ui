@@ -1,12 +1,15 @@
 """Private, lossless custody copies of explicitly pinned multiday receipts."""
 from hashlib import sha256
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 
 from .codec import canonical, identity, loads
 from .multiday_receipt import MAX_BYTES, validate_retention
-from .state_archive_multiday import bind_multiday_candidates
+from .multiday_replay import _replay_candidate_bytes, _replay_score_bytes
+from .state_archive_multiday import _bind_multiday_score, bind_multiday_candidates
 from .state_storage import _write_new, read_private_file, require_private_directory, signature
 from .weather_blob_pack import WeatherBlobPack, write_pack
 from .weather_blob_storage import _original_blob
@@ -18,6 +21,18 @@ MAX_MANIFEST_BYTES = 256 * 1024
 MAX_RECEIPTS = 32
 MAX_ORIGINAL_BYTES = 32 * 1024**2
 _RECEIPT_NAME = re.compile(r'([a-f0-9]{64})\.multiday-energy-v[12]\.json')
+_VALIDATED_CANDIDATES = ContextVar('validated_packed_multiday_candidates', default=None)
+_MAX_VALIDATED_CANDIDATES = 512
+
+
+@contextmanager
+def retained_candidate_validations():
+    """Reuse pure validation only after reopening and verifying the originals."""
+    token = _VALIDATED_CANDIDATES.set(set())
+    try:
+        yield
+    finally:
+        _VALIDATED_CANDIDATES.reset(token)
 
 
 def _digest(raw):
@@ -181,8 +196,13 @@ def _open_packed_candidate(*, directory, manifest_sha256, original_path, guard):
         raise ValueError('retained candidate marker differs')
     package_path = Path(marker['runtime_source_path'])
     package_raw = original(package_path, 16 * 1024**2)
-    package = loads(package_raw)
-    validate_retention(marker, receipt=loads(receipt_raw), package=package, store=owner)
+    key = (owner, marker_ref['bytes_sha256'], _receipt_pin(Path(original_path), owner),
+           companions[str(package_path)]['bytes_sha256'])
+    validated = _VALIDATED_CANDIDATES.get()
+    if validated is None or key not in validated:
+        validate_retention(marker, receipt=loads(receipt_raw), package=loads(package_raw), store=owner)
+        if validated is not None and len(validated) < _MAX_VALIDATED_CANDIDATES:
+            validated.add(key)
 
     def verify_custody():
         if (_read_packed_receipt(**options) != (receipt_raw, binding)
@@ -190,20 +210,19 @@ def _open_packed_candidate(*, directory, manifest_sha256, original_path, guard):
                 or original(package_path, 16 * 1024**2) != package_raw):
             raise ValueError('retained packed candidate custody changed')
 
-    return receipt_raw, binding, marker, package, verify_custody
+    return receipt_raw, binding, marker, package_raw, verify_custody
 
 
 def replay_packed_candidate(*, directory, manifest_sha256, original_path, interpreter,
                             scratch, timeout_seconds=15, guard=lambda: None):
     """Replay through the archived runtime while the receipt comes from the pack."""
-    from .multiday_replay import _replay_candidate_bytes
     if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 20:
         raise ValueError('bounded retained replay deadline required')
     workspace = _absolute(scratch)
     require_private_directory(workspace)
-    receipt_raw, binding, marker, package, verify_custody = _open_packed_candidate(
+    receipt_raw, binding, marker, package_raw, verify_custody = _open_packed_candidate(
         directory=directory, manifest_sha256=manifest_sha256, original_path=original_path, guard=guard)
-    return _replay_candidate_bytes(receipt_raw=receipt_raw, package=package, marker=marker,
+    return _replay_candidate_bytes(receipt_raw=receipt_raw, package=loads(package_raw), marker=marker,
         binding=binding, interpreter=interpreter, workspace=workspace, timeout_seconds=timeout_seconds,
         guard=guard, verify_custody=verify_custody)
 
@@ -211,8 +230,6 @@ def replay_packed_candidate(*, directory, manifest_sha256, original_path, interp
 def replay_packed_score(*, directory, manifest_sha256, original_path, report_path, report_sha256,
                         interpreter, scratch, timeout_seconds=20, guard=lambda: None):
     """Reproduce an archived score with its candidate supplied from the pack."""
-    from .multiday_replay import _replay_score_bytes
-    from .state_archive_multiday import _bind_multiday_score
     receipt_raw, candidate, _, _, verify_custody = _open_packed_candidate(
         directory=directory, manifest_sha256=manifest_sha256, original_path=original_path, guard=guard)
 

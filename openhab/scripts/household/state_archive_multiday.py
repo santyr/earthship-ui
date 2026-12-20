@@ -64,7 +64,7 @@ def bind_multiday_score(*,owner_store,report_path,report_sha256,guard=lambda:Non
         guard=guard,bind_candidates=bind_multiday_candidates)
 
 
-def _bind_multiday_score(*,owner_store,report_path,report_sha256,guard,bind_candidates):
+def _bind_multiday_score(*,owner_store,report_path,report_sha256,guard,bind_candidates,verified_sources=None):
     from hashlib import sha256
     from io import BytesIO
     import gzip
@@ -88,7 +88,27 @@ def _bind_multiday_score(*,owner_store,report_path,report_sha256,guard,bind_cand
             or score['inputs']['state_id']!=original['state_id'] or score['inputs']['availability']['source_ref']!=inputs['marker_sha256']):
         raise ValueError('original candidate score parent differs')
     manifest=report['dispatch_runtime_manifest'];source_path=owner/'packages'/(identity(manifest)+'.multiday-outcome-source-v1.json')
-    source_raw=_private_file(source_path,16*1024**2)[0];package=loads(source_raw)
+    source_raw=_private_file(source_path,16*1024**2)[0]
+    source_pin=sha256(source_raw).hexdigest()
+    # Always reopen the original. Only skip parsing and validating identical
+    # source text against an identical manifest within this schedule walk.
+    key=(source_pin,identity(manifest))
+    if verified_sources is None or key not in verified_sources:
+        _verify_score_source(source_raw,manifest)
+        if verified_sources is not None and len(verified_sources)<128:
+            verified_sources.add(key)
+    source=files.add(source_path,source_pin,role='original_multiday_outcome_sources',maximum=16*1024**2,private=True)
+    node['dependencies']=sorted({source['id'],*candidate['roots']['pending_outcome']});files.verify()
+    objects=[*candidate['objects'],*files.rows.values()]
+    result=dict(schema='earthship-multiday-outcome-root-binding/v1',owner_store=str(owner),report_path=str(path),report_sha256=report_sha256,
+        report_id=report['report_id'],objects=objects,roots={'score':[node['id']]},total_bytes=sum(row['bytes'] for row in objects),
+        numerical_replay_executed=False,namespace_inventory_complete=False,lifecycle_qualified=False,execution_authorized=False,automatic_actuation=False)
+    result['binding_id']=identity(result);return loads(canonical(result))
+
+
+def _verify_score_source(source_raw,manifest):
+    from hashlib import sha256
+    package=loads(source_raw)
     if (set(package)!={'schema','runtime_manifest','sources'} or package['schema'] not in ('earthship-multiday-outcome-runtime/v1','earthship-multiday-outcome-runtime/v2')
             or canonical(package)!=source_raw or package['runtime_manifest']!=manifest or len(package['sources'])>1000
             or not {name for name in manifest if not name.startswith('runtime/')}<=set(package['sources'])):
@@ -100,13 +120,6 @@ def _bind_multiday_score(*,owner_store,report_path,report_sha256,guard,bind_cand
     if package['schema']=='earthship-multiday-outcome-runtime/v2':
         if identity(pins)!=manifest.get('runtime/execution-source-bundle'):raise ValueError('complete score execution source differs')
     elif set(pins)!={name for name in manifest if not name.startswith('runtime/')} or len(pins)>128:raise ValueError('original v1 score source closure differs')
-    source=files.add(source_path,sha256(source_raw).hexdigest(),role='original_multiday_outcome_sources',maximum=16*1024**2,private=True)
-    node['dependencies']=sorted({source['id'],*candidate['roots']['pending_outcome']});files.verify()
-    objects=[*candidate['objects'],*files.rows.values()]
-    result=dict(schema='earthship-multiday-outcome-root-binding/v1',owner_store=str(owner),report_path=str(path),report_sha256=report_sha256,
-        report_id=report['report_id'],objects=objects,roots={'score':[node['id']]},total_bytes=sum(row['bytes'] for row in objects),
-        numerical_replay_executed=False,namespace_inventory_complete=False,lifecycle_qualified=False,execution_authorized=False,automatic_actuation=False)
-    result['binding_id']=identity(result);return loads(canonical(result))
 
 
 def protected_multiday_score_plan(binding,*,now,guard=lambda:None):

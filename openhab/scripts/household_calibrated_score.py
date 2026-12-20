@@ -317,8 +317,9 @@ def _run_shared(*,state,view,shared_store,multiday_candidates,clock,receipt_sele
         hour_reader=lambda **kw:capture_hour(connect=connection,clock=clock,remaining=remaining,**kw),
         endpoint_reader=lambda **kw:fetch_endpoint(lambda:connection(remaining=remaining),remaining=remaining,clock=clock,**kw))
     if multiday_candidates:
+        from household.calibrated_multiday_pack import retained_candidate_validations
         try:
-            with collector_lock(state/'outcomes'/'worker.lock'):
+            with collector_lock(state/'outcomes'/'worker.lock'), retained_candidate_validations():
                 result['multiday_candidates'] = _candidate_work(
                     state=state, clock=clock, guard=guard, deadline=deadline,
                     source_reads=result['source_queries'], shared_store=shared_store, receipt_selection=receipt_selection)

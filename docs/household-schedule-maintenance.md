@@ -33,3 +33,25 @@ When the original forecast receipts have been packed, pass both `--multiday-rece
 A busy shared scorer can reuse already observed packets for the exact target time. A missing packet leaves that target pending. Discovery considers the writer’s hourly offer and continues the cursor scan within the four-marker budget. A second retained score requires at least 28 seconds remaining and cannot issue source queries. Archive maintenance and scoring share the outcomes lock. A busy lock defers optional candidate scoring while preserving the primary result.
 
 A runtime rollback after the first rollover requires a v2-capable scorer and the matching receipt selection. Switching back to a reader that only understands v1 would strand the archived references. Retain the previous qualified runtime until the replacement has passed replay against the selected archive.
+
+## Read-only retention check
+
+Use the selected scorer’s interpreter, companion imports and owner directory. Keep the output private because the report contains original paths. First run the capacity check and record its `index_sha256`. The second command must read the same checkpoint. Supply the receipt selection and its digest from the paired release. Omit both selection arguments only for a loose-only archive.
+
+```sh
+umask 077
+"$python" -B openhab/scripts/household_state_audit.py \
+    --candidate-schedule-store "$owner"
+"$python" -B openhab/scripts/household_state_audit.py \
+    --candidate-schedule-store "$owner" \
+    --candidate-schedule-index-sha256 "$index_sha256" \
+    --candidate-schedule-receipt-selection "$selection" \
+    --candidate-schedule-receipt-selection-sha256 "$selection_sha256" \
+    --retention-seconds 180
+```
+
+The pinned check defaults to 150 seconds. The example allows the maximum 180 seconds. The capacity check reads only the index.
+
+The check includes the active index, selected archive pages, original markers, packed or loose receipts, retained reports and their source packages. Compare the resolved count with active plus archived membership. Every object must be retained and the collection candidate list must be empty. If the scorer changes the checkpoint during traversal, discard that attempt and start again with a new pin between runs. Never stop publication to hold the index still.
+
+This inspection covers scheduled issues. The candidate namespace can also contain unsampled markers. The separate `bind_candidate_namespace` reader accepts the same selection as a dictionary with `path` and `sha256`. Neither result authorizes deletion, changes equipment, or measures numerical forecast quality.

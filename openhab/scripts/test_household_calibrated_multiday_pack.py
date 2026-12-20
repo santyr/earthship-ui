@@ -185,3 +185,39 @@ def test_shared_busy_cycle_reuses_packets_with_selected_receipt(scheduled, tmp_p
     assert outcome['source_packets_reused']==2 and outcome['source_queries']==0
     assert outcome['receipt_selection_id']==info['selection_id']
     assert calls==[('soc', 1)] and not original.exists()
+
+
+def test_candidate_validation_is_reused_only_within_scope_and_reopens_custody(evidence, tmp_path, monkeypatch):
+    from household import calibrated_multiday_pack as pack_api
+    from household.calibrated_receipt_selection import ReceiptSelection, write_receipt_selection
+
+    owner, marker_path, marker = evidence
+    marker_pin = sha256(marker_path.read_bytes()).hexdigest()
+    directory = tmp_path / 'pack'
+    packed = write_receipt_pack(owner_store=owner,
+        markers=[dict(path=str(marker_path), bytes_sha256=marker_pin)], directory=directory)
+    selection_path = tmp_path / 'selected.json'
+    selected = write_receipt_selection(owner_store=owner, path=selection_path,
+        packs=[dict(directory=str(directory), manifest_sha256=packed['manifest_sha256'])])
+    reader = ReceiptSelection(selection_path, manifest_sha256=selected['manifest_sha256'], owner_store=owner)
+    original = pack_api.validate_retention
+    calls = []
+
+    def validate(*args, **kwargs):
+        calls.append(True)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(pack_api, 'validate_retention', validate)
+    with pack_api.retained_candidate_validations():
+        first = reader.read_candidate(owner, marker_path, marker_pin, lambda: None)
+        second = reader.read_candidate(owner, marker_path, marker_pin, lambda: None)
+        assert first[:2] == second[:2]
+        assert len(calls) == 1
+    with pack_api.retained_candidate_validations():
+        reader.read_candidate(owner, marker_path, marker_pin, lambda: None)
+        assert len(calls) == 2
+        package = Path(marker['runtime_source_path'])
+        package.write_bytes(package.read_bytes() + b'\n')
+        with pytest.raises(ValueError, match='retained replay companion changed'):
+            reader.read_candidate(owner, marker_path, marker_pin, lambda: None)
+        assert len(calls) == 2

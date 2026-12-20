@@ -182,7 +182,7 @@ class ReceiptSelection:
             return None
         if marker_sha256 != route['marker_sha256']:
             raise ValueError('original marker does not match the selected receipt route')
-        receipt_raw, binding, marker, package, verify_pack = _open_packed_candidate(
+        receipt_raw, binding, marker, package_raw, verify_pack = _open_packed_candidate(
             **self._packs[route['pack']], original_path=self.owner/'forecasts'/route['receipt'], guard=guard)
         if binding['markers'] != [{'path': str(marker_path), 'bytes_sha256': marker_sha256}]:
             raise ValueError('selected packed receipt has a different original marker')
@@ -194,7 +194,7 @@ class ReceiptSelection:
 
         def replay(*, interpreter, scratch, timeout_seconds):
             from .multiday_replay import _replay_candidate_bytes
-            return _replay_candidate_bytes(receipt_raw=receipt_raw, package=package, marker=marker,
+            return _replay_candidate_bytes(receipt_raw=receipt_raw, package=loads(package_raw), marker=marker,
                 binding=binding, interpreter=interpreter, workspace=scratch, timeout_seconds=timeout_seconds,
                 guard=guard, verify_custody=verify_custody)
 

@@ -76,7 +76,56 @@ def main(argv=None):
     p.add_argument('--history-membership-sha256')
     p.add_argument('--confirmed-health', type=Path)
     p.add_argument('--retained-state-id')
+    p.add_argument('--candidate-schedule-store', type=Path, help='read-only multiday schedule capacity or pinned retention graph')
+    p.add_argument('--candidate-schedule-index-sha256')
+    p.add_argument('--candidate-schedule-receipt-selection', type=Path)
+    p.add_argument('--candidate-schedule-receipt-selection-sha256')
+    p.add_argument('--retention-seconds',type=int,help='deadline for pinned candidate schedule inspection (default 150s, maximum 180s)')
     a=p.parse_args(argv);os.umask(0o077)
+    schedule_options = {'candidate_schedule_store', 'candidate_schedule_index_sha256',
+                        'candidate_schedule_receipt_selection', 'candidate_schedule_receipt_selection_sha256'}
+    if a.retention_seconds is not None or any(getattr(a, key) is not None for key in schedule_options):
+        from household.state_fields import DIGEST
+
+        if a.candidate_schedule_store is None:
+            p.error('candidate schedule owner store required')
+        allowed = schedule_options | ({'retention_seconds'} if a.candidate_schedule_index_sha256 is not None else set())
+        if any(value is not None and value is not False for key, value in vars(a).items() if key not in allowed):
+            p.error('candidate schedule inspection is separate from other audit modes')
+        selection_path = a.candidate_schedule_receipt_selection
+        selection_pin = a.candidate_schedule_receipt_selection_sha256
+        index_pin = a.candidate_schedule_index_sha256
+        if ((selection_path is None) != (selection_pin is None)
+                or (selection_pin is not None and (index_pin is None or not DIGEST.fullmatch(selection_pin)))):
+            p.error('pinned index and paired receipt selection required')
+        if index_pin is not None:
+            if not DIGEST.fullmatch(index_pin):
+                p.error('candidate schedule index must have a lowercase SHA-256 pin')
+            seconds = 150 if a.retention_seconds is None else a.retention_seconds
+            if not 1 <= seconds <= 180:
+                p.error('bounded candidate schedule inspection deadline required')
+            from time import monotonic
+            from household.state_archive_schedule import inspect_candidate_schedule
+
+            deadline = monotonic() + seconds
+
+            def guard():
+                if monotonic() >= deadline:
+                    raise TimeoutError('candidate schedule retention inspection deadline')
+
+            selection = None if selection_path is None else dict(path=str(selection_path), sha256=selection_pin)
+            report = inspect_candidate_schedule(owner_store=a.candidate_schedule_store, index_sha256=index_pin,
+                                                now=datetime.now(timezone.utc).isoformat(),
+                                                receipt_selection=selection, guard=guard)
+            print(canonical(report).decode())
+            return 0
+        from household.multiday_schedule import audit_schedule_capacity
+
+        report = audit_schedule_capacity(a.candidate_schedule_store)
+        report.update(schema='earthship-multiday-candidate-schedule-capacity/v1',
+                      evaluated_at=datetime.now(timezone.utc).isoformat(), automatic_actuation=False)
+        print(canonical(report).decode())
+        return 0
     if a.retained_state_id is not None and a.confirmed_health is None:
         p.error('retained state id requires confirmed health')
     if a.confirmed_health is not None:
