@@ -1,0 +1,125 @@
+"""Read-only summary of verified multiday outcome batches, with no selection authority."""
+import argparse
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+import json
+from math import ceil, isfinite
+from pathlib import Path
+from statistics import mean
+
+LEADS = (24, 48, 72)
+
+
+def stamp(text):
+    value = datetime.fromisoformat(text.replace('Z', '+00:00'))
+    if value.utcoffset() is None:
+        raise ValueError('offset timestamp required')
+    return value.astimezone(timezone.utc)
+
+
+def read_part(path, digest):
+    with path.open('rb') as stream:
+        raw = stream.read(16 * 1024**2 + 1)
+    if len(raw) > 16 * 1024**2 or sha256(raw).hexdigest() != digest:
+        raise ValueError('batch size or digest differs')
+    return json.loads(raw)
+
+
+def ordered(parts, pin):
+    rows = []
+    total = None
+    for part in parts:
+        if total is None:
+            total = part['total']
+        if (part['pin'] != pin or part['total'] != total or type(total) is not int
+                or not 1 <= total <= 4096 or part['lo'] != len(rows)
+                or not len(rows) < part['hi'] <= total
+                or len(part['details']) != part['hi'] - len(rows)):
+            raise ValueError('inconsistent schedule batch')
+        rows.extend(part['details'])
+    if not rows or len(rows) != total or len({stamp(r['origin']) for r in rows}) != total:
+        raise ValueError('incomplete or repeated forecast origins')
+    if [r['key'] for r in rows] != sorted({r['key'] for r in rows}):
+        raise ValueError('expected unique ordered schedule identities')
+    return sorted(rows, key=lambda r: stamp(r['origin']))
+
+
+def metrics(samples):
+    if not samples:
+        return None
+    error = [x['multiday_nominal'] for x in samples]
+    hold = [x['hold_initial_soc'] for x in samples]
+
+    def p90(values):
+        return sorted(map(abs, values))[ceil(.90 * len(values)) - 1]
+
+    return dict(n=len(samples), mae=mean(map(abs, error)), bias=mean(error),
+                hold_mae=mean(map(abs, hold)), p90=p90(error), hold_p90=p90(hold),
+                worse_than_hold=sum(abs(a) > abs(b) for a, b in zip(error, hold, strict=True)),
+                minimum_observed=min(x['actual'] for x in samples))
+
+
+def review(rows, at):
+    # Select the first issue after each complete elapsed window before testing
+    # outcome coverage. A shared endpoint is still an overlap.
+    targets = {}
+    panels = {}
+    for hours in LEADS:
+        pairs, disjoint, recent = [], [], []
+        missing = Counter()
+        previous_end = None
+        selected = mature = 0
+        for row in rows:
+            origin = stamp(row['origin'])
+            target = origin + timedelta(hours=hours)
+            point = row['scores'].get(str(hours), {})
+            scored = point.get('soc') == 'scored'
+            if scored and not target <= stamp(row['assessed']) <= at:
+                raise ValueError('outcome outside assessment window')
+            if target > at:
+                continue
+            mature += 1
+            keep = previous_end is None or origin > previous_end
+            if keep:
+                selected += 1
+                previous_end = target
+            if not scored:
+                missing[point.get('soc_reason') or point.get('soc', 'no_report')] += 1
+                continue
+            actual = point['actual']
+            if (any(type(x) not in (int, float) or not isfinite(x) or not 0 <= x <= 100
+                    for x in (actual, point['forecast'], row['initial']))
+                    or point['forecast'] - actual != point['multiday_nominal']
+                    or row['initial'] - actual != point['hold_initial_soc']):
+                raise ValueError('paired charge errors differ')
+            if target in targets and targets[target]['actual'] != actual:
+                raise ValueError('conflicting battery observations at one target')
+            targets[target] = point  # ascending leads retain the longest scored lead
+            pairs.append(point)
+            if keep:
+                disjoint.append(point)
+            if target > at - timedelta(days=7):
+                recent.append(point)
+        panels[str(hours)] = dict(mature=mature, missing=dict(missing), all=metrics(pairs),
+                                  disjoint_selected=selected, disjoint=metrics(disjoint),
+                                  last_seven_days=metrics(recent))
+    return dict(schema='multiday-score-review/v1', by_lead=panels, longest=metrics(list(targets.values())),
+                origins=len(rows), cohorts=len({r['cohort'] for r in rows if 'cohort' in r}),
+                promotion_allowed=False, automatic_actuation=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--schedule-sha256', required=True)
+    parser.add_argument('--at', required=True)
+    parser.add_argument('--part', action='append', nargs=2, metavar=('FILE', 'SHA256'), required=True)
+    args = parser.parse_args()
+    pin = dict(at=args.at, digest=args.schedule_sha256)
+    parts = (read_part(Path(name), digest) for name, digest in args.part)
+    result = review(ordered(parts, pin), stamp(args.at))
+    print(json.dumps(dict(result, pin=pin), sort_keys=True, allow_nan=False))
+
+
+if __name__ == '__main__':
+    main()
