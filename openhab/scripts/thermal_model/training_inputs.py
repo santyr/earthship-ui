@@ -93,7 +93,7 @@ def restore_training_inputs_v2(record):
     return _restore_inputs(record,version=2)
 
 
-def _restore_inputs(record,*,version):
+def _restore_inputs(record,*,version,validate_only=False):
     if (not isinstance(record,dict) or set(record)!=FIELDS or record['schema']!=(SENSOR_SCHEMA if version==2 else SCHEMA) or
             record['normalization']!=NORMALIZATION or any(record[key] is not False for key in FLAGS) or
             len(_canonical(record))>MAX_BYTES or
@@ -104,20 +104,29 @@ def _restore_inputs(record,*,version):
     _window(start,end,captured)
     series=record['series_by_role'];total=0
     if not isinstance(series,dict) or set(series)!=set(ITEMS):raise ValueError('complete original series required')
-    for rows in series.values():
+    raw={}
+    for role,rows in series.items():
         if not isinstance(rows,list):raise ValueError('original series list required')
         total+=len(rows)
         if total>MAX_SERIES_POINTS:raise ValueError('series count exceeds bound')
+        points=[]
         for row in rows:
-            if not isinstance(row,list) or len(row)!=2 or not start<=_utc(row[0])<end or _measurement(row[1])!=row[1]:
+            if not isinstance(row,list) or len(row)!=2:
                 raise ValueError('bounded normalized original measurement required')
+            at=_utc(row[0])
+            if not start<=at<end or _measurement(row[1])!=row[1]:
+                raise ValueError('bounded normalized original measurement required')
+            points.append((at,row[1]))
+        raw[role]=tuple(points)
     for name,kind in (('events',ActionEvent),('modes',ModeEvent)):
         if not isinstance(record[name],list) or len(record[name])>MAX_EVENTS:raise ValueError('bounded original journal events required')
         for value in record[name]:
             event=_event(value,kind)
             if event.received_at>captured or event.effective_at>captured:raise ValueError('future journal input unavailable at capture')
-    value=deepcopy(record);reader=_Series(value);journal=_Journal(value)
-    raw={role:reader(item,start,end) for role,item in ITEMS.items()}
+    # Only escaping readers need an independent copy. The validation path
+    # keeps all readers local and still checks the complete source grids.
+    value=record if validate_only else deepcopy(record)
+    reader=_Series(value);journal=_Journal(value)
     events=journal.effective_events(start,end);modes=journal.effective_modes(start,end)
     samples=build_samples(raw,events,modes,start,end)
     if dataset_manifest(samples,events,modes)!=record['dataset_manifest']:
@@ -131,9 +140,10 @@ def _restore_inputs(record,*,version):
     cutover=_utc(record['temperature_evidence']['cutover'])
     for role in STREAMS:
         native=[[at,None if receipt is None else receipt['temperatureF']] for at,receipt in record['temperature_grids'][role]]
-        actual=[[ _utc(at).isoformat(),value] for at,value in record['series_by_role'][role] if _utc(at)>=cutover]
+        actual=[[at.isoformat(),value] for at,value in raw[role] if at>=cutover]
         expected=[[_utc(at).isoformat(),value] for at,value in native]
         if actual!=expected:raise ValueError('raw temperatures differ from original native receipts')
+    if validate_only:return None
     return SimpleNamespace(start=start,end=end,series_reader=reader,journal=journal,samples=samples)
 
 
@@ -169,7 +179,7 @@ def _capture_inputs(*,start,end,series_reader,journal,clock,revision_reader,site
         temperature_evidence=series_reader.evidence_manifest(),temperature_grids=series_reader.temperature_grids(),
         dataset_manifest=dataset_manifest(samples,events,modes),**{key:False for key in FLAGS})
     body['snapshot_sha256']=_digest(body)
-    _restore_inputs(body,version=version)
+    _restore_inputs(body,version=version,validate_only=True)
     return body
 
 
@@ -187,7 +197,7 @@ def _read_inputs(path,*,maximum_bytes,version):
     if path.lstat().st_size>maximum_bytes:raise ValueError('training input snapshot exceeds bound')
     def reject(_):raise ValueError('nonfinite training input document')
     record=json.loads(_owned_bytes(path,maximum_bytes),object_pairs_hook=_object,parse_constant=reject)
-    _restore_inputs(record,version=version)
+    _restore_inputs(record,version=version,validate_only=True)
     if path.name!=record['snapshot_sha256']+'.training-inputs-v'+str(version)+'.json':raise ValueError('training snapshot address differs')
     return record
 
@@ -201,7 +211,7 @@ def write_training_inputs_v2(directory,record):
 
 
 def _write_inputs(directory,record,*,version):
-    _restore_inputs(record,version=version);root=_private_directory(Path(directory));raw=_canonical(record)
+    _restore_inputs(record,version=version,validate_only=True);root=_private_directory(Path(directory));raw=_canonical(record)
     target=root/(record['snapshot_sha256']+'.training-inputs-v'+str(version)+'.json')
     if target.exists():
         if _read_inputs(target,maximum_bytes=MAX_BYTES,version=version)!=record:raise ValueError('original snapshot differs')

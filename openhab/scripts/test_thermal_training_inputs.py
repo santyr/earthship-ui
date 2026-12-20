@@ -176,3 +176,38 @@ def test_mixed_legacy_native_cutover_and_mode_fields_are_preserved():
         assert len(record['temperature_grids'][role])==2
     assert restored.journal.effective_modes(data['start'],data['end'])==tuple(data['journal'].effective_modes(data['start'],data['end']))
     assert record['release_authorized'] is False
+
+
+def test_validation_borrows_snapshot_but_restored_reader_is_independent(monkeypatch, tmp_path):
+    api = module()
+    data = inputs()
+    record = api.capture_training_inputs(**data)
+    before = deepcopy(record)
+    copies = []
+
+    def track(value):
+        if isinstance(value, dict) and 'snapshot_sha256' in value:
+            copies.append(value['snapshot_sha256'])
+        return deepcopy(value)
+
+    monkeypatch.setattr(api, 'deepcopy', track)
+    path = api.write_training_inputs(tmp_path, record)
+    assert api.read_training_inputs(path) == record == before
+    assert copies == []
+    restored = api.restore_training_inputs(record)
+    assert copies == [record['snapshot_sha256']]
+    record['series_by_role']['air'][0][1] += 1
+    record['temperature_grids']['air'].clear()
+    air = restored.series_reader(THERMAL_ITEMS['air'], data['start'], data['end'])
+    assert air[0][1] == before['series_by_role']['air'][0][1]
+    assert restored.series_reader.temperature_grids() == before['temperature_grids']
+
+
+def test_validation_rejects_edited_series_with_fresh_digest(tmp_path):
+    api = module()
+    record = api.capture_training_inputs(**inputs())
+    record['series_by_role']['air'][0][1] += 1
+    record['snapshot_sha256'] = api._digest({k:v for k,v in record.items() if k != 'snapshot_sha256'})
+    with pytest.raises(ValueError):
+        api.write_training_inputs(tmp_path, record)
+    assert not list(tmp_path.iterdir())
