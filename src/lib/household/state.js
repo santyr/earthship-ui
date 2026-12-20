@@ -121,6 +121,29 @@ export function selectHouseholdDomain(state,{domain,nowMs=Date.now()}={}){
  return Object.fromEntries(Object.entries(state.snapshot.fields).filter(([key])=>key.split('/')[0]===domain).map(([key,f])=>[key,
   Date.parse(f.valid_until)<=nowMs||nowMs-Date.parse(f.observed_at)>f.max_age_seconds*1000?{...f,value:null,status:'unavailable',reason:'expired_source'}:f]));
 }
+// The publisher clips only the last native PV step at local midnight.
+// A matching parent ID alone cannot establish that the child conserved energy.
+// Compare each step so offsetting errors cannot cancel in the day total.
+function matchesPvRemainder(parent, child) {
+ if (!parent || child.parent_ids?.length !== 1 || child.parent_ids[0] !== parent.product_id ||
+     child.origin !== parent.origin || !child.intervals.length ||
+     child.intervals.length > parent.intervals.length) return false;
+ const until = productClock(child.horizon_end);
+ if (until === null || until % 1000000n !== 0n) return false;
+ let cursor = productClock(parent.origin);
+ for (let i = 0; i < child.intervals.length; i++) {
+   const source = parent.intervals[i], row = child.intervals[i];
+   const start = productClock(source.start), end = productClock(source.end);
+   if (start === null || end === null || start !== cursor || start >= until || end <= start ||
+       !Number.isFinite(source.value) || source.value < 0 || !Number.isFinite(row.value) || row.value < 0) return false;
+   cursor = end < until ? end : until;
+   if (productClock(row.start) !== start || productClock(row.end) !== cursor) return false;
+   const expected = source.value * (Number(cursor - start) / Number(end - start));
+   // The Python issuer multiplies by elapsed seconds before dividing.
+   if (Math.abs(row.value - expected) > 8 * Number.EPSILON * expected) return false;
+ }
+ return cursor === until;
+}
 export function selectForecastProduct(state,{product,scenarioId,start,end,nowMs=Date.now()}={}){
  const b=state?.forecast;
  if(state?.applicability?.products?.[product]?.available===false)return null;
@@ -128,6 +151,8 @@ export function selectForecastProduct(state,{product,scenarioId,start,end,nowMs=
  const matches=b.products.filter(p=>p.target===product);
  if(matches.length!==1)return null;
  const p=matches[0];
+ if(product==='remaining_day_potential_pv' &&
+    !matchesPvRemainder(selectForecastProduct(state,{product:'potential_pv',scenarioId,nowMs}),p))return null;
  if(product==='reported_soc' && (p.entity_id!=='battery_bank' || p.physical_scope!=='nominal_storage' ||
     p.unit!=='percent' || p.temporal_kind!=='point'))return null;
  if(p.quality==='unavailable'||Date.parse(p.available_at)>nowMs||Date.parse(p.valid_until)<=nowMs)return null;
