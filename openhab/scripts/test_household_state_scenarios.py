@@ -47,3 +47,98 @@ class Scenarios(unittest.TestCase):
         models={name:{'model_id':name,'dependencies':['action_schedule'],'evaluate':lambda d:1} for name in ('thermal','array_pv')}
         r=evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={},scenario_specs=specs,models=models,policy={},cache={},guard=lambda:None)
         self.assertIsNone(r['shade']['joint_effect']['value'])
+
+
+class JointScheduleTests(unittest.TestCase):
+    def setUp(self):
+        self.base = dict(scenario_id='baseline', input_snapshot_id='a'*64, inputs={})
+        self.action = dict(entity_id='fan', domain='fan', start='2026-10-31T12:00:00Z',
+                           end='2026-10-31T13:00:00Z', effect_qualified=True)
+        self.change = dict(self.base, scenario_id='change', inputs={'action_schedule':[self.action]})
+        self.models = {name: dict(model_id=name, dependencies=['action_schedule'],
+                                  evaluate=lambda d: 1 if d['action_schedule'] else 2)
+                       for name in ('demand', 'thermal')}
+
+    def run_case(self, specs=None, **inputs):
+        return evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64}, selected_inputs=inputs,
+            scenario_specs=specs if specs is not None else [self.base,self.change],
+            models=self.models, policy={}, cache={}, guard=lambda:None)
+
+    def test_failed_or_missing_side_blocks_joint_benefit_in_both_directions(self):
+        for failing_baseline in (True, False):
+            for mode in ('error','null','missing'):
+                def evaluate(data):
+                    if bool(data['action_schedule']) == failing_baseline:
+                        return 72
+                    if mode == 'error':
+                        raise ValueError('unknown opening')
+                    return None
+                self.models['thermal']['evaluate'] = evaluate
+                self.models['thermal']['dependencies'] = ['action_schedule'] + (['openings'] if mode=='missing' else [])
+                with self.subTest(mode=mode, baseline=failing_baseline):
+                    result = self.run_case()
+                    self.assertEqual(result['baseline']['demand']['value'],2)
+                    self.assertEqual(set(result['change']),{'joint_effect'})
+                    self.assertIsNone(result['change']['joint_effect']['value'])
+
+    def test_same_initial_charge_context(self):
+        for spec in (self.base,self.change):
+            spec['inputs']['charge_context'] = {'phase':'absorption','completion':'unknown'}
+        with self.assertRaises(ValueError):
+            self.run_case()
+
+    def test_baseline_cannot_be_suppressed_by_spec(self):
+        self.base['unavailable_effects'] = ['fan']
+        with self.assertRaises(ValueError):
+            self.run_case()
+
+    def test_no_action_feedback_recursion(self):
+        self.change['inputs']['advice'] = {'request':'stop'}
+        self.models['demand']['dependencies'].append('advice')
+        with self.assertRaises(ValueError):
+            self.run_case()
+
+    def test_unverified_indoor_shade_link_also_blocks_selected_potential_pv(self):
+        self.action.update(domain='shade',entity_id='window')
+        self.models['potential_pv'] = dict(model_id='sun',dependencies=['thermal'],evaluate=lambda d:5)
+        self.assertIsNone(self.run_case()['change']['joint_effect']['value'])
+
+    def test_eight_scenario_bound(self):
+        specs=[self.base]+[dict(self.change,scenario_id=str(n)) for n in range(7)]
+        self.assertEqual(len(self.run_case(specs)),8)
+        with self.assertRaises(ValueError):
+            self.run_case(specs+[dict(self.change,scenario_id='ninth')])
+
+    def test_joint_effects_not_summed(self):
+        self.change['inputs']['action_schedule'].append(dict(self.action,domain='vent',entity_id='window'))
+        self.models['thermal']['evaluate']=lambda d: 76 if len(d['action_schedule'])==2 else 72
+        self.assertEqual(self.run_case()['change']['thermal']['value'],76)
+
+    def test_storage_and_flow_inputs_are_shared_across_all_scenarios(self):
+        for key in ('storage_inputs','flow_inputs','snapshot_id'):
+            self.change['inputs'][key] = {'as_of':'2026-10-31T13:00:00Z'}
+            with self.assertRaises(ValueError):
+                self.run_case()
+            del self.change['inputs'][key]
+
+    def test_explicit_unknown_opening_does_not_authorize_demand_only_savings(self):
+        self.models['thermal']['evaluate'] = lambda d: {'status':'unavailable','reason':'opening_unknown'}
+        result = self.run_case()
+        self.assertEqual(result['change']['joint_effect']['reason'],'joint_effect_unavailable')
+
+    def test_one_prescribed_fan_schedule_for_winter_summer_and_already_off(self):
+        # Synthetic adapter responses exercise routing only, not fitted effects.
+        def thermal(d):
+            key = 'fan_off' if d['action_schedule'] or not d['fan_running'] else 'fan_on'
+            return d['fixture'][key]
+        self.models['thermal'].update(dependencies=['action_schedule','fan_running','fixture'],evaluate=thermal)
+        self.models['demand'].update(dependencies=['action_schedule','fan_running','charge_context'],
+            evaluate=lambda d: [int(d['fan_running'] and not d['action_schedule']), d['charge_context']])
+        for fixture in (dict(fan_on=64,fan_off=67),dict(fan_on=78,fan_off=83)):
+            for running in (True,False):
+                charge = dict(phase='absorption',completion='incomplete')
+                result=self.run_case(fixture=fixture,fan_running=running,charge_context=charge)
+                self.assertEqual(result['baseline']['demand']['value'],[int(running),charge])
+                self.assertEqual(result['change']['demand']['value'],[0,charge])
+                self.assertEqual(result['change']['thermal']['value'],fixture['fan_off'])
+                self.assertEqual(result['baseline']['thermal']['value'],fixture['fan_on' if running else 'fan_off'])

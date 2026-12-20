@@ -67,3 +67,34 @@ separately in `RETAINED_REPLAY.json`. Continuous original policy/comparison cust
 inside the bounded operational archive, real coupled nonbaseline adapters,
 commissioning/override/safety/effect evidence and guarded source selection/natural
 readback must be completed before claiming live coordinated scenario advice.
+
+## Offline coupled comparisons
+
+The separate evaluator in `openhab/scripts/household/scenarios.py` takes
+one shared snapshot and up to eight prescribed schedules including the
+unchanged baseline. Keep charge context, flow inputs and storage inputs in
+the common selected data. An alternative cannot replace them, introduce
+an advice input or suppress the baseline. All actions for one alternative
+use a single ordered schedule. The forecast graph reuses unaffected
+numerical inputs and evaluates the combination directly.
+
+For example, a fan change requires both a demand model and a thermal
+model downstream of that schedule. Even if the schedule passes the
+initial checks, an absent, failed, null or explicitly unavailable required
+product on either side withholds the alternative. A valid numerical zero
+is still a result. `joint_effect_unqualified` indicates a missing or
+unqualified coupling before evaluation. `joint_effect_unavailable`
+indicates a required result could not support the comparison. Neither is
+zero savings. Preserve the baseline and never combine independent savings
+to replace the missing result.
+
+These checks operate on declared model dependencies. Model adapters
+remain responsible for validating physical inputs, missing observations
+and the meaning of their returned values. The evaluator cannot establish
+that a declared action effect is real. Its synthetic winter, summer,
+unfinished absorption and already-off cases test routing only. It is not
+selected for live advice, provides no equipment permissions and does not
+add shades to the fitted thermal model. Run the focused checks from the
+repository root with the project Python environment.
+
+    python3 -B -m pytest -q openhab/scripts/test_household_state_scenarios.py
