@@ -88,6 +88,9 @@ def test_namespace_protects_packed_unsampled_receipt_and_refuses_missing_marker(
     receipt.rename(tmp_path/'saved')
     options=dict(owner_store=owner,receipt_selection=dict(path=str(selected),sha256=info['manifest_sha256']))
     proof=bind_candidate_namespace(**options)
+    from household.candidate_inventory import inspect_candidate_inventory
+    report=inspect_candidate_inventory(**options,now=data['assessed_at'].isoformat())
+    assert report['packed']==1 and report['loose']==0 and report['retained']==len(proof['objects'])
     assert proof['resolved']==original['resolved']
     assert proof['receipt_selection_id']==info['selection_id']
     plan=protected_candidate_namespace_plan(proof,now=data['assessed_at'].isoformat())
@@ -97,3 +100,108 @@ def test_namespace_protects_packed_unsampled_receipt_and_refuses_missing_marker(
     marker.rename(tmp_path/'moved')
     with pytest.raises(ValueError,match='packed marker missing'):
         bind_candidate_namespace(**options)
+
+
+def test_inventory_tracks_arrivals_without_claiming_live_coverage(scheduled,monkeypatch):
+    from household import candidate_inventory as inventory
+    args,data,calls=scheduled
+    owner=args['owner_store']
+    original=inventory._candidate_batches
+
+    def adding(*args):
+        yield from original(*args)
+        marker=owner/'forecasts'/('b'*64+'.multiday-retention-v2.json')
+        marker.write_bytes(b'{}')
+
+    monkeypatch.setattr(inventory,'_candidate_batches',adding)
+    report=inventory.inspect_candidate_inventory(owner_store=owner,now=data['assessed_at'].isoformat())
+    assert report['markers']==report['loose']==report['later_markers']==1
+    assert report['physical_files']==report['retained']==3
+    assert not report['namespace_unchanged'] and not report['execution_authorized']
+    assert not report['collection_candidates'] and not calls
+
+
+def test_inventory_rejects_changed_dependency(scheduled,monkeypatch):
+    from household import candidate_inventory as inventory
+    args,data,_=scheduled
+    original=inventory._candidate_batches
+
+    def changing(*args):
+        for proof in original(*args):
+            yield proof
+            source,=(row for row in proof['objects'] if 'original_multiday_numerical_sources' in row['roles'])
+            Path(source['path']).write_bytes(b'{}')
+
+    monkeypatch.setattr(inventory,'_candidate_batches',changing)
+    with pytest.raises(ValueError,match='dependency changed'):
+        inventory.inspect_candidate_inventory(owner_store=args['owner_store'],now=data['assessed_at'].isoformat())
+
+
+def test_inventory_cli_is_separate_and_requires_both_selection_fields(tmp_path,capsys):
+    from household_state_audit import main
+    from household.codec import loads
+    (tmp_path/'forecasts').mkdir(mode=0o700)
+    options=['--candidate-inventory-store',str(tmp_path)]
+    for conflict in (['--confirmed-health',str(tmp_path)], ['--candidate-schedule-receipt-selection','unused']):
+        with pytest.raises(SystemExit):
+            main(options+conflict)
+    assert main(options)==0
+    result=loads(capsys.readouterr().out)
+    assert result['markers']==result['retained']==result['later_markers']==0
+
+
+def test_inventory_partitions_share_one_numerical_package(scheduled,monkeypatch):
+    from datetime import timedelta
+    from household import candidate_inventory as inventory
+    from household.multiday_receipt import prepare,retain
+    from household.state_fields import clock
+    import test_household_multiday_outcomes as outcomes
+    import test_household_state_horizons as forecasts
+
+    args,_,calls=scheduled
+    owner=args['owner_store']
+    origin=forecasts.ORIGIN+timedelta(hours=1)
+    monkeypatch.setattr(forecasts,'ORIGIN',origin)
+    monkeypatch.setattr(outcomes,'ORIGIN',origin)
+    data=outcomes.setup(hours=6)
+    issued=clock(data['state']['published_at'])
+    receipt=prepare(state=data['state'],load_source=data['load_source'],clock=lambda:issued)
+    retain(receipt,store=owner,clock=lambda:issued+timedelta(seconds=1),reserve=lambda _:None)
+    flat=bind_candidate_namespace(owner_store=owner)
+    original=inventory._candidate_batches
+
+    def separate(owner,names,selection,guard):
+        for name in names:
+            yield from original(owner,[name],selection,guard)
+
+    monkeypatch.setattr(inventory,'PAGE_MARKERS',1)
+    monkeypatch.setattr(inventory,'_candidate_batches',separate)
+    report=inventory.inspect_candidate_inventory(owner_store=owner,now=data['assessed_at'].isoformat())
+    assert report['partitions']==report['markers']==2
+    assert report['retained']==len(flat['objects'])==5
+    assert report['retained_bytes']==flat['total_bytes']
+    assert not calls and report['namespace_unchanged']
+
+
+def test_unmarked_original_remains_protected_and_unissued(scheduled,tmp_path,capsys):
+    from household.codec import loads
+    from household_state_audit import main
+    args,_,calls=scheduled
+    owner=args['owner_store']
+    options=['--unmarked-receipt-store',str(owner)]
+    assert main(options)==0
+    assert loads(capsys.readouterr().out)['unmarked']==0
+    marker,=(owner/'forecasts').glob('*.multiday-retention-v2.json')
+    receipt=Path(loads(marker.read_bytes())['receipt_path'])
+    marker.rename(tmp_path/'original-marker')
+    original=receipt.read_bytes()
+    assert main(options)==0
+    report=loads(capsys.readouterr().out)
+    assert report['unmarked']==report['source_packages']==1
+    assert not report['without_matching_manifest']
+    assert not report['availability_established'] and not report['execution_authorized']
+    assert report['retained']==2 and not report['collection_candidates']
+    assert not calls and not marker.exists() and receipt.read_bytes()==original
+    receipt.write_bytes(original+b'\n')
+    with pytest.raises(ValueError,match='unissued multiday receipt'):
+        main(options)

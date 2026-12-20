@@ -137,17 +137,12 @@ def inspect_candidate_schedule(*, owner_store, index_sha256, now, receipt_select
     return report
 
 
-def bind_candidate_namespace(*,owner_store,archive_policy=None,receipt_selection=None,guard=lambda:None):
-    """Inventory all current candidate markers, including unsampled originals.
-
-    An optimistic directory signature closes this particular namespace snapshot;
-    it does not cover other owner files, consumers, leases or parent archives.
-    """
+def _candidate_names(owner,archive_policy,guard):
     import os,re
     from .state_archive_catalog import signature
     from household_observation import _directory
     entry_limit=reader_entry_limit('forecasts') if archive_policy is None else reader_entry_limit('forecasts',archive_policy)
-    owner=Path(owner_store);folder=owner/'forecasts'
+    folder=owner/'forecasts'
     if not owner.is_absolute() or owner.resolve()!=owner:raise ValueError('resolved original candidate owner required')
     _directory(owner);_directory(folder);before=signature(folder);names=[]
     with os.scandir(folder) as entries:
@@ -157,7 +152,44 @@ def bind_candidate_namespace(*,owner_store,archive_policy=None,receipt_selection
             if '.multiday-retention-' in entry.name:
                 if not re.fullmatch(r'[a-f0-9]{64}\.multiday-retention-v[12]\.json',entry.name):raise ValueError('unrecognized candidate marker namespace')
                 names.append(entry.name)
-    names.sort();rows={};roots=[];resolved={};total=0
+    if signature(folder)!=before:raise ValueError('candidate namespace changed during scan')
+    return sorted(names),before,entry_limit
+
+
+def _candidate_batches(owner,names,selection,guard):
+    folder=owner/'forecasts'
+    loose_names=names
+    if selection is not None:
+        from .calibrated_pack_custody import bind_receipt_pack_roots
+        routed=set(selection._routes)
+        if not routed.issubset(names):
+            raise ValueError('original packed marker missing from namespace')
+        seen=set()
+        for ordinal in range(len(selection._packs)):
+            proof=bind_receipt_pack_roots(selection=selection,pack_ordinal=ordinal,guard=guard,include_resolved=True)
+            seen.update(Path(path).name for path in proof['resolved'])
+            yield proof
+        if seen!=routed:
+            raise ValueError('packed namespace marker coverage differs')
+        loose_names=[name for name in names if name not in routed]
+
+    for start in range(0,len(loose_names),16):
+        refs=[]
+        for name in loose_names[start:start+16]:
+            guard();path=folder/name;raw=_private_file(path,32768)[0]
+            refs.append(dict(path=str(path),bytes_sha256=sha256(raw).hexdigest()))
+        yield bind_multiday_candidates(owner_store=owner,markers=refs,guard=guard)
+
+def bind_candidate_namespace(*,owner_store,archive_policy=None,receipt_selection=None,guard=lambda:None):
+    """Inventory all current candidate markers, including unsampled originals.
+
+    An optimistic directory signature closes this particular namespace snapshot;
+    it does not cover other owner files, consumers, leases or parent archives.
+    """
+    from .state_archive_catalog import signature
+    owner=Path(owner_store);folder=owner/'forecasts'
+    names,before,entry_limit=_candidate_names(owner,archive_policy,guard)
+    rows={};roots=[];resolved={};total=0
 
     def include(proof):
         nonlocal total
@@ -171,25 +203,10 @@ def bind_candidate_namespace(*,owner_store,archive_policy=None,receipt_selection
         if len(rows)>MAX_OBJECTS or total>MAX_TOTAL:raise ValueError('candidate namespace graph budget exhausted')
 
     selection=None
-    loose_names=names
     if receipt_selection is not None:
-        from .calibrated_pack_custody import bind_receipt_pack_roots
         receipt_selection,selection=_open_receipt_selection(receipt_selection,owner)
-        routed=set(selection._routes)
-        if not routed.issubset(names):
-            raise ValueError('original packed marker missing from namespace')
-        for ordinal in range(len(selection._packs)):
-            include(bind_receipt_pack_roots(selection=selection,pack_ordinal=ordinal,guard=guard,include_resolved=True))
-        if {Path(path).name for path in resolved}!=routed:
-            raise ValueError('packed namespace marker coverage differs')
-        loose_names=[name for name in names if name not in routed]
-
-    for start in range(0,len(loose_names),16):
-        refs=[]
-        for name in loose_names[start:start+16]:
-            guard();path=folder/name;raw=_private_file(path,32768)[0]
-            refs.append(dict(path=str(path),bytes_sha256=sha256(raw).hexdigest()))
-        include(bind_multiday_candidates(owner_store=owner,markers=refs,guard=guard))
+    for proof in _candidate_batches(owner,names,selection,guard):
+        include(proof)
     files=RuntimeFiles(guard)
     for row in rows.values():
         if 'path' not in row:continue

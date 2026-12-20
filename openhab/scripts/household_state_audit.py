@@ -76,6 +76,8 @@ def main(argv=None):
     p.add_argument('--history-membership-sha256')
     p.add_argument('--confirmed-health', type=Path)
     p.add_argument('--retained-state-id')
+    p.add_argument('--unmarked-receipt-store',type=Path,help='inspect unissued receipts without an availability marker')
+    p.add_argument('--candidate-inventory-store',type=Path,help='read-only partitioned marker inventory at scan start')
     p.add_argument('--candidate-schedule-store', type=Path, help='read-only multiday schedule capacity or pinned retention graph')
     p.add_argument('--candidate-schedule-index-sha256')
     p.add_argument('--candidate-schedule-receipt-selection', type=Path)
@@ -84,6 +86,46 @@ def main(argv=None):
     a=p.parse_args(argv);os.umask(0o077)
     schedule_options = {'candidate_schedule_store', 'candidate_schedule_index_sha256',
                         'candidate_schedule_receipt_selection', 'candidate_schedule_receipt_selection_sha256'}
+    if a.unmarked_receipt_store is not None:
+        from time import monotonic
+        from household.unmarked_receipts import inspect_unmarked_receipts
+
+        if any(value is not None and value is not False for key,value in vars(a).items() if key!='unmarked_receipt_store'):
+            p.error('unmarked receipts require a separate inspection')
+        deadline = monotonic() + 120
+
+        def receipt_guard():
+            if monotonic() >= deadline:
+                raise TimeoutError('unmarked receipt inspection deadline')
+
+        report = inspect_unmarked_receipts(owner_store=a.unmarked_receipt_store,
+            now=datetime.now(timezone.utc).isoformat(),guard=receipt_guard)
+        print(canonical(report).decode())
+        return 0
+    if a.candidate_inventory_store is not None:
+        from time import monotonic
+        from household.candidate_inventory import inspect_candidate_inventory
+        from household.state_fields import DIGEST
+
+        allowed = {'candidate_inventory_store', 'candidate_schedule_receipt_selection',
+                   'candidate_schedule_receipt_selection_sha256'}
+        if any(value is not None and value is not False for key,value in vars(a).items() if key not in allowed):
+            p.error('candidate inventory is a separate inspection')
+        path = a.candidate_schedule_receipt_selection
+        pin = a.candidate_schedule_receipt_selection_sha256
+        if (path is None) != (pin is None) or (pin is not None and not DIGEST.fullmatch(pin)):
+            p.error('paired receipt selection and digest required')
+        selection = None if path is None else dict(path=str(path), sha256=pin)
+        deadline = monotonic() + 1200
+
+        def inventory_guard():
+            if monotonic() >= deadline:
+                raise TimeoutError('candidate inventory inspection deadline')
+
+        report = inspect_candidate_inventory(owner_store=a.candidate_inventory_store,
+            now=datetime.now(timezone.utc).isoformat(),receipt_selection=selection,guard=inventory_guard)
+        print(canonical(report).decode())
+        return 0
     if a.retention_seconds is not None or any(getattr(a, key) is not None for key in schedule_options):
         from household.state_fields import DIGEST
 
