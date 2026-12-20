@@ -55,3 +55,41 @@ def test_deadline_is_enforced_after_each_stage(api):
     with pytest.raises(TimeoutError):
         with profile.stage('history'):
             profile.deadline = 0
+
+
+def test_rebuild_uses_original_assessment_and_requires_identical_grid(api, monkeypatch, tmp_path):
+    snapshot, angles = tmp_path/'snapshot', tmp_path/'angles'
+    snapshot.touch()
+    angles.touch()
+    source = dict(snapshot=str(snapshot), geometry=str(angles))
+    history = dict(sources=[source], assessed_at=NOW.isoformat(), grid=[[NOW.isoformat(), 67]])
+    rebuilt = dict(history)
+
+    def collect(parts, *, assessed_at, guard):
+        assert parts == [(snapshot, angles)]
+        assert assessed_at == NOW.isoformat()
+        guard()
+        return rebuilt, ['endpoint']
+
+    monkeypatch.setattr(api.native, 'collect', collect)
+    profile = api.Profile()
+    fit = dict(model_rule=api.curves.RULE, dataset_sha256=api.native._hash(history),
+               training_end=NOW.isoformat(), endpoint_count=1)
+    assert api.training_rows(history, fit, NOW, root=tmp_path, profile=profile) == ['endpoint']
+    assert profile.stages['collect_sources']['calls'] == 1
+    rebuilt['grid'] = []
+    with pytest.raises(ValueError, match='rebuilt history'):
+        api.rebuild(history, tmp_path, profile.check)
+
+
+def test_rebuild_rejects_unbounded_or_redirected_inputs(api, tmp_path):
+    path = tmp_path/'alias'
+    path.symlink_to(tmp_path/'data')
+    (tmp_path/'data').touch()
+    guard = api.Profile().check
+    for bad in ([], None, [{}]*(api.native.MAX_PARTS+1)):
+        with pytest.raises(ValueError, match='source count'):
+            api.rebuild(dict(sources=bad), tmp_path, guard)
+    for bad in (path, tmp_path.parent, Path('relative')):
+        with pytest.raises(ValueError, match='original native source'):
+            api.rebuild(dict(sources=[dict(snapshot=str(bad))]), tmp_path, guard)

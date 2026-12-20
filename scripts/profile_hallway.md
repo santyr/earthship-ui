@@ -43,3 +43,26 @@ versus 4.41 °F with the shorter history. Mean absolute peak error was
 rolling comparison using measured weather favored the shorter history.
 That comparison cannot establish performance with forecast weather.
 Six consecutive winter days cannot establish annual accuracy.
+
+## Measuring source assembly
+
+Append `--rebuild-sources` to the command above for a full historical check.
+Mount the original native tree read-only at the recorded absolute paths.
+The profiler bounds the number of inputs using the production learner's
+limit, requires the original files inside that tree, and calls the same
+`collect` function at the original assessment time. A mismatched history
+digest aborts the run before fitting. Missing inputs are an error in this
+mode. No live openHAB request or substitute observation is made.
+
+For repeated offline experiments, the default uses the archived grid after
+checking it against the original model's dataset digest. Run the full
+check first when qualifying an archive. This shortcut does not replace
+source verification for production acceptance.
+
+On December 20, rebuilding the six original histories took 28.56 seconds
+elapsed in the collection stage. The six original fits took 1.26 seconds.
+A separate run preparing examples from the archived grids took 0.75 seconds
+for that stage. Both runs reproduced all 144 hourly predictions and
+returned identical error summaries for both models. The timings cover
+different preparation paths and exclude production scheduling, acquisition
+from live services and activation. They are not end-to-end learner timings.

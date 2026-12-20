@@ -45,14 +45,40 @@ class Profile:
         self.check()
 
 
-def training_rows(history, fit, issue):
+def rebuild(history, root, guard):
+    """Time production acquisition from frozen inputs without polling openHAB."""
+    sources = history['sources']
+    if not isinstance(sources, list) or not 1 <= len(sources) <= native.MAX_PARTS:
+        raise ValueError('invalid source count')
+    root = root.resolve(strict=True)
+
+    def source(name):
+        guard()
+        path = Path(name)
+        if (not path.is_absolute() or not path.is_relative_to(root)
+                or path.resolve(strict=True) != path or not path.is_file()):
+            raise ValueError('expected original native source')
+        return path
+
+    parts = [(source(s['snapshot']), source(s['geometry'])) for s in sources]
+    rebuilt, rows = native.collect(parts, assessed_at=history['assessed_at'], guard=guard)
+    if native._hash(rebuilt) != native._hash(history):
+        raise ValueError('rebuilt history differs')
+    return rows
+
+
+def training_rows(history, fit, issue, *, root=None, profile=None):
     if native._hash(history) != fit['dataset_sha256'] or fit['model_rule'] != curves.RULE:
         raise ValueError('hallway training data differ')
     end = _utc(fit['training_end'])
     table = {_utc(t): values for t, *values in history['grid']}
     if len(table) != len(history['grid']) or max(table) > end or end > issue:
         raise ValueError('duplicate or future training sample')
-    rows = curves.windows(table)
+    if root is None:
+        rows = curves.windows(table)
+    else:
+        with profile.stage('collect_sources'):
+            rows = rebuild(history, root, profile.check)
     if len(rows) != fit['endpoint_count']:
         raise ValueError('training support differs')
     return rows
@@ -97,8 +123,12 @@ def replay(case, observed, args, profile):
             raise ValueError('different or later model')
         fit = artifact['fit']
         history = read(root/(_sha(fit['dataset_sha256'])+'.hallway-history-v1.json'), LIMITS['dataset'])
-    with profile.stage('prepare'):
-        rows = training_rows(history, fit, issue)
+    if args.rebuild_sources:
+        rows = training_rows(history, fit, issue, root=args.native, profile=profile)
+    else:
+        with profile.stage('prepare'):
+            rows = training_rows(history, fit, issue)
+    with profile.stage('select_recent'):
         cutoff = _utc(fit['training_end']) - timedelta(days=28)
         recent = [row for row in rows if row[0] >= cutoff]
     with profile.stage('fit_original'):
@@ -139,6 +169,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('native', 'shared', 'evidence'):
         parser.add_argument('--'+key, type=Path, required=True)
+    parser.add_argument('--rebuild-sources', action='store_true',
+                        help='reassemble each history from its original native snapshots and geometry')
     args = parser.parse_args()
     profile = Profile()
     issues = read(args.evidence/'issues.json')
