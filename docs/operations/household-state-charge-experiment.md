@@ -123,3 +123,22 @@ The calculation is offline and does not grant model selection authority.
 Run the focused checks with Solar_PV analytics on PYTHONPATH.
 
     python -m pytest scripts/test_meter_intersection.py
+
+### Attribute common intervals to recorded phases
+
+Use `partition` from the same module with the three qualified interval
+sequences, the same endpoints and an ordered list of disjoint
+`(left, right, label)` tuples. Intersect retrospective charger event
+brackets with the BMS evidence intervals before supplying the labels.
+Split at every observed change. Keep unknown phase labels explicit and
+retain uncovered seconds under the returned `None` key. The input bounds
+and UTC comparisons apply even when local clocks repeat.
+
+Sum the groups for each energy field and duration and compare them to
+the unpartitioned result. Keep the measured terminal charge and discharge
+separate at reported 100% SoC. Count dates as well as seconds because
+multiple readings from one morning are dependent. Do not use later phase
+events or BMS outcomes as historical forecast inputs. For hourly errors,
+separate hours spanning a transition from hours entirely in one recorded
+phase. Assigning a whole hour to the final observed phase can misclassify
+the energy before the transition.

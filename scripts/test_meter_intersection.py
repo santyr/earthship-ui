@@ -71,3 +71,41 @@ class TestMeters(unittest.TestCase):
             self.assertAlmostEqual(result['charge_kwh'], sum(max(0, y) for _, y, _ in rows)/60000)
             self.assertAlmostEqual(result['discharge_kwh'], sum(max(0, -y) for _, y, _ in rows)/60000)
             self.assertAlmostEqual(result['ac_kwh'], sum(z for _, _, z in rows)/60000)
+
+class TestPartition(unittest.TestCase):
+    def test_preserves_unknown_and_directions(self):
+        from meter_intersection import partition
+        pv = [interval(0, 60, 1000)]
+        battery = [interval(0, 20, -300), interval(20, 60, 600)]
+        ac = [interval(5, 55, 100)]
+        labels = [(interval(10, 30, 0).start, interval(10, 30, 0).end, 'bulk'),
+                  (interval(40, 50, 0).start, interval(40, 50, 0).end, 'bulk')]
+        by = partition(pv, battery, ac, start=START, end=START+timedelta(hours=1), labels=labels)
+        self.assertEqual(by['bulk']['seconds'], 1800)
+        self.assertEqual(by[None]['seconds'], 1200)
+        self.assertAlmostEqual(by['bulk']['charge_kwh'], .2)
+        self.assertAlmostEqual(by['bulk']['discharge_kwh'], .05)
+        for key, value in evaluate(pv, battery, ac).items():
+            self.assertAlmostEqual(sum(row[key] for row in by.values()), value)
+
+    def test_reject_ambiguous_spans(self):
+        from meter_intersection import partition
+        for labels in [[(START, START, 'bulk')], [(START, START+timedelta(hours=2), 'bulk')],
+                       [(START, START+timedelta(minutes=10), 'bulk')]*2]:
+            with self.assertRaises(ValueError):
+                partition([], [], [], labels=labels, start=START, end=START+timedelta(hours=1))
+
+    def test_repeated_wall_clock_hour_and_exact_boundary(self):
+        from meter_intersection import partition
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo('America/Denver')
+        start = START.astimezone(zone)
+        end = (START+timedelta(hours=1)).astimezone(zone)
+        self.assertEqual((start.hour, end.hour, start.fold, end.fold), (1, 1, 0, 1))
+        middle = (START+timedelta(minutes=30)).astimezone(zone)
+        source = [interval(0, 30, 100), interval(30, 60, 500)]
+        groups = partition(source, source, source, start=start, end=end,
+                           labels=[(start, middle, 'a'), (middle, end, 'b')])
+        self.assertEqual(set(groups), {'a', 'b'})
+        self.assertAlmostEqual(groups['a']['charge_kwh'], .05)
+        self.assertAlmostEqual(groups['b']['charge_kwh'], .25)
