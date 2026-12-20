@@ -159,3 +159,63 @@ assumes ordinary lexical execution without outside mutation or injected
 callers. It does not enumerate external clients, other APIs, dynamic code or
 transitive consumers. There is no authorization to retire a compatibility
 path from this result.
+
+## Solar_PV analytics consumer verification
+
+At 18:58 UTC the three user timers below were enabled and active. Their
+services had finished successfully. The legacy energy-forecast-snapshot
+service and timer were absent under those exact names.
+
+| Service | Selected path and role |
+|---|---|
+| energy-current-forecast-snapshot.service | The November 4 collector selects --shared-state-store. It preserves an identified projection in PostgreSQL. |
+| energy-ui-publish.service | The November 1 reader selects --shared-forecasts. It attaches the shared projection to the v6 accounting report and publishes Energy_Analytics_JSON. |
+| energy-data-quality.service | The November 1 reader selects --shared-forecasts for its quality assessment. |
+
+The local Solar_PV checkout still contains a Forecast_10Day_JSON acquisition
+path. These installed jobs explicitly selected shared mode. The two installed
+shared_forecasts modules differ in the collector's database write barrier.
+Their analytics projection source matched the current household publisher
+byte for byte. Keep the collector barrier and both release identities for
+replay. The analytics Item still supplies accounting data to Earthship.
+The selected UI prepares the live forecast from shared state, even when the
+accounting report is older.
+
+The 18:55:03 UTC openHAB report matched the publisher reader's selected
+PostgreSQL projection at that report's generation time. Its exact bytes
+matched the analytics presentation's report digest. The presentation and
+collector agreed on state, snapshot, forecast bundle, 18:50:15 origin and
+19:05:15 expiry. This was one natural read. It does not imply these readers
+must always select the same issue across a publication boundary.
+
+### Full day of forecast origins
+
+From December 19 at 18:50:15 UTC through December 20 at 18:50:15 UTC,
+excluding the end, the retained chain covered 575 confirmed states including
+the boundary observations. The read-only SQL sample included 288 records
+with an end buffer. Each projection reproduced byte for byte from its
+confirmed original and became unavailable at its original deadline.
+
+Within the day, **all 285 distinct issued origins were captured**. There
+were 287 distinct analytics states. Two additional states carried forward
+the same bundle and expiry. None were stale at capture or captured before
+confirmation. The 90th percentile lag from state publication to database
+capture was 52.81 seconds. This measures the collector, not UI latency.
+
+| Scheduled origin in UTC with no new bundle | Observed service outcome |
+|---|---|
+| December 19 19:20:15 | Thermal forecast service exited 1. |
+| December 20 15:25:15 | The energy dispatcher finished successfully. The specific reason no new issue appeared remains unknown. |
+| December 20 17:40:15 | The job deferred under host memory pressure and exited 75. |
+
+The snapshot job completed in all three windows. The latter two windows
+carried the preceding forecast forward without adding validity. These gaps
+were already present upstream of the collector. No backfill was performed.
+
+The private HOME analytics-lineage evidence retains the hashed row
+comparison and source chain. The [offline review](../../scripts/review_analytics_lineage.py)
+operates on independently verified inputs. It distinguishes missing issues
+from missed captures and rejects broken provenance or extended expiry.
+Run its fixtures with `python3 -B scripts/test_review_analytics_lineage.py`.
+Other clients and independently configured access paths remain outside
+this review. No legacy writer was reactivated or retired.
