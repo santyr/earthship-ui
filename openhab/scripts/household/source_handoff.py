@@ -565,17 +565,25 @@ def verified_runtime(document,*,stage):
     return manifest
 
 
+def runtime_source_path(name,stage):
+    """Bind both byte checks and ongoing file checks to the replay package."""
+    if '..' in Path(name).parts:raise ValueError('original source-only runtime changed')
+    if name.startswith('openhab/'):return Path(stage)/'sources'/name
+    if name.startswith('companion/earthship_energy/'):
+        import earthship_energy
+        relative=name.removeprefix('companion/earthship_energy/')
+        if relative and Path(relative).name==relative:
+            return Path(earthship_energy.__file__).resolve().parent/relative
+    raise ValueError('unrecognized original runtime namespace')
+
+
 def verify_runtime_files(manifest,*,stage,deployment_sha256=None):
     from household_snapshot import _read
     if deployment_sha256 is not None and sha256(_private_file(Path(stage)/'deployment.json',262144)[0]).hexdigest()!=deployment_sha256:
         raise ValueError('original source producer changed during consumption')
     for name,pin in manifest.items():
-        if name.startswith('openhab/'):
-            path=Path(stage)/'sources'/name
-        elif name.startswith('companion/earthship_energy/'):
-            path=Path('/home/sat/Solar_PV/analytics/src')/name.removeprefix('companion/')
-        else:raise ValueError('unrecognized original runtime namespace')
-        if '..' in Path(name).parts or sha256(_read(path,262144)).hexdigest()!=pin:
+        path=runtime_source_path(name,stage)
+        if sha256(_read(path,262144)).hexdigest()!=pin:
             raise ValueError('original source-only runtime changed')
 
 

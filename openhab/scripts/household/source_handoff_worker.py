@@ -72,12 +72,9 @@ class _UnchangedSources:
 
 def _source_runtime_binding(runtime,selected):
     from pathlib import Path
+    from .source_handoff import runtime_source_path
     paths=[Path(selected['stage'])/'deployment.json']
-    for name in runtime:
-        if name.startswith('openhab/'):paths.append(Path(selected['stage'])/'sources'/name)
-        elif name.startswith('companion/earthship_energy/'):
-            paths.append(Path('/home/sat/Solar_PV/analytics/src')/name.removeprefix('companion/'))
-        else:raise ValueError('unrecognized original runtime namespace')
+    paths.extend(runtime_source_path(name,selected['stage']) for name in runtime)
     return _UnchangedSources(paths,lambda:verify_runtime_files(runtime,stage=selected['stage'],deployment_sha256=selected['deployment_sha256']))
 
 

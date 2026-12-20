@@ -637,3 +637,27 @@ def test_source_archive_never_replaces_existing_file(tmp_path):
     with pytest.raises(FileExistsError):
         h._archive_move(a, b)
     assert a.read_bytes() == b'old' and b.read_bytes() == b'other'
+
+
+def test_companion_verification_follows_replay_package_and_rechecks_bytes(tmp_path,monkeypatch):
+    from hashlib import sha256
+    import earthship_energy
+    from household.source_handoff import verify_runtime_files
+    from household.source_handoff_worker import _source_runtime_binding
+    package=tmp_path/'earthship_energy'
+    package.mkdir()
+    monkeypatch.setattr(earthship_energy,'__file__',str(package/'__init__.py'))
+    decoder=package/'ac_evidence.py'
+    decoder.write_bytes(b'original')
+    deployment=tmp_path/'deployment.json'
+    deployment.write_bytes(b'{}')
+    deployment.chmod(0o600)
+    runtime={'companion/earthship_energy/ac_evidence.py':sha256(decoder.read_bytes()).hexdigest()}
+    selected=dict(stage=tmp_path,deployment_sha256=sha256(deployment.read_bytes()).hexdigest())
+    binding=_source_runtime_binding(runtime,selected)
+    binding.verify()
+    decoder.write_bytes(b'modified')
+    with pytest.raises(ValueError,match='original source-only runtime changed'):
+        binding.verify()
+    with pytest.raises(ValueError,match='original source-only runtime changed'):
+        verify_runtime_files(runtime,stage=tmp_path)
