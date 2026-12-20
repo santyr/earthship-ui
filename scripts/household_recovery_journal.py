@@ -40,8 +40,7 @@ def publish(path, value):
         os.close(directory)
 
 
-def completion(path, *, binding, packet, triggers, score_only):
-    """Validate historical evidence. A receipt cannot establish current service state."""
+def _record(path):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
@@ -58,6 +57,16 @@ def completion(path, *, binding, packet, triggers, score_only):
     at = datetime.fromisoformat(record['at'])
     if at.utcoffset() is None:
         raise ValueError('missing recovery time offset')
+    if raw != encode(record):
+        raise ValueError('noncanonical recovery record')
+    return record
+
+
+def completion(path, *, binding, packet, triggers, score_only):
+    """Validate historical evidence. A receipt cannot establish current service state."""
+    record = _record(path)
+    if record is None:
+        return None
     expected = dict(binding=binding, at=record['at'], automatic_actuation=False)
     if score_only:
         expected.update(side='before', score_only=True)
@@ -67,6 +76,37 @@ def completion(path, *, binding, packet, triggers, score_only):
             raise ValueError('unknown recovery side')
         release = packet['previous' if side == 'before' else 'candidate']
         expected.update(side=side, deployment=release['deployment_sha256'], restored=list(triggers))
-    if raw != encode(expected):
+    if encode(record) != encode(expected):
         raise ValueError('receipt differs from the bound recovery')
     return record
+
+
+def recovery_phase(directory, *, binding, unit, packet, triggers):
+    """Classify one quiescent operation after supervisor and binding verification.
+
+    Never infer a completed operation from a filename. The caller still owns
+    all selection, pause, drain, alignment and live verification decisions.
+    """
+    directory = Path(directory)
+    hold = _record(directory / 'score-hold.json')
+    intent = _record(directory / 'intent.json')
+    done = completion(directory / 'finished.json', binding=binding, packet=packet,
+                      triggers=triggers, score_only=intent is None)
+    if hold is None:
+        if intent is not None or done is not None:
+            raise ValueError('missing score hold')
+        return 'idle'
+    issue = hold.get('protected_issue')
+    if (hold.get('binding') != binding or hold.get('unit') != unit
+            or not isinstance(issue, str) or datetime.fromisoformat(issue).utcoffset() is None):
+        raise ValueError('unbound score hold')
+    if intent is not None:
+        proof = intent.get('inspection')
+        if (intent.get('protected_issue') != issue or intent.get('binding') != binding
+                or not isinstance(proof, dict) or proof.get('binding') != binding
+                or proof.get('parent') != unit or encode(proof.get('previous')) != encode(packet['previous'])
+                or proof.get('next_family') != packet['candidate_family']):
+            raise ValueError('unbound recovery intent')
+    if done is not None:
+        return 'complete'
+    return 'score' if intent is None else 'full'

@@ -77,3 +77,55 @@ At 18:50:49 UTC the effective route check found one configured issuer across
 views agreed on the 18:45:15 issue with its 19:00:15 deadline. This is an
 ordinary availability check. Q30 still requires verification of the full
 reversal, original clocks and live protections across an actual handoff.
+
+## Follow-up with the user service manager
+
+Use `recovery_phase` before choosing the recovery branch in a newly
+qualified operation. Call it after verifying the supervisor, binding and
+packet, once the interrupted writer is quiescent. Pass the operation
+directory, the bound digest, the original managed service name, the
+selector packet and the ordered trigger map. Reuse the original service
+name even if an investigator is reading historical records.
+
+| Return value | Meaning |
+|---|---|
+| `idle` | No committed hold, intent or completion. Ignore pending siblings. |
+| `score` | The score hold exists. Verify the previous selection and restore the score timer. |
+| `full` | A linked intent exists. Drain triggers and check the actual selection before aligning and restoring. |
+| `complete` | The historical completion matches its required predecessors. Check current health separately. |
+
+Refuse inconsistent records. In particular, a valid completion cannot
+excuse a hold from a different unit, a different protected issue in the
+intent, or an inspection from another selection. A missing
+intent must be distinguished from a damaged file or dangling link. Keep the original
+supervisor, selection and resource checks in the caller. This helper
+does not grant permission to start a service.
+
+Eight journal tests passed with `python3 -B scripts/test_household_recovery_journal.py`.
+The retained production transaction also classified as complete in a
+read-only check. A separate HOME trial used transient user services with
+real `ExecStopPost` and a network-isolated sandbox. Its initial startup
+failed to import a module before any interruption. Supplying the release
+module paths explicitly fixed the fixture. The production dispatcher
+sets those module paths itself.
+
+Each trial killed its own Python process at one of 13 points. The sandbox
+exited 137. The manager invoked cleanup in the same service invocation.
+The existing receipt check and the new linked check each ran all 13 cases.
+The table gives counts per run.
+
+| Last step or interrupted operation | Expected result | Cases |
+|---|---|---:|
+| Before linking the score hold | No action or receipt | 1 |
+| Score hold visible, score paused, or intent still pending | Score-only restoration | 3 |
+| Intent visible, triggers paused, writer or owner exchanged | Previous selection | 4 |
+| Candidate selected, learner exchanged, triggers restored, or completion pending or linked | Candidate selection | 5 |
+
+All 26 runs ended with the expected selector bytes and eight simulated
+triggers active. Repeating recovery caused no further manager changes.
+Only the transient supervisor, forced process exit, file exchanges and
+journal operations were real. The household manager, trigger states,
+native selection and pair verification were simulated. No production
+writer was stopped. Restarting the manager itself, loss during cleanup,
+cold verification and a live reversal remain outside this test. The
+new helper still needs binding and qualification in a fresh package.
