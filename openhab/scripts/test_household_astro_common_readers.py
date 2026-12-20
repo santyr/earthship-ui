@@ -43,7 +43,7 @@ def test_original_astro_common_thermal_and_energy_reads_across_compatible_packag
 import json,sys
 from pathlib import Path
 from hashlib import sha256
-sys.path[:0]=[sys.argv[1],'/home/sat/Solar_PV/analytics/src']
+sys.path[:0]=[sys.argv[1],sys.argv[5]]
 import household.weather_originals as originals
 import household.thermal_inputs as thermal
 from household.codec import canonical
@@ -67,8 +67,10 @@ value=read_shared_energy_origin(Path(sys.argv[2]),sys.argv[3],guard=lambda:None)
 print(json.dumps(dict(canonicalSha256=sha256(canonical(value)).hexdigest(),
     originId=value['origin_id'],sourceQueries=0,forecastInferenceCalls=0)))
 '''
+    import earthship_energy
+    companion=Path(earthship_energy.__file__).resolve().parents[1]
     for label,namespace in names.items():
-        result=subprocess.run([sys.executable,'-B','-I','-c',script,str(namespace),str(c.store),state['state_id'],str(modeled_stamp)],
+        result=subprocess.run([sys.executable,'-B','-I','-c',script,str(namespace),str(c.store),state['state_id'],str(modeled_stamp),str(companion)],
             stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=25,check=True)
         actual=json.loads(result.stdout)
         assert actual['canonicalSha256']==expected_pin,(label,actual)

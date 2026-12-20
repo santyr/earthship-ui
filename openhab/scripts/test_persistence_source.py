@@ -7,7 +7,7 @@ def fixture():
     return {'serviceId': 'jdbc', 'editable': True, 'aliases': {},
             'cronStrategies': [], 'thresholdFilters': [], 'timeFilters': [],
             'equalsFilters': [], 'includeFilters': [], 'configs': [
-                {'items': ['*', '!Power_Evidence_JSON', '!Inverter_AC_Evidence_JSON',
+                {'items': ['*', '!Shade_RecommendationAutomationSession', '!Power_Evidence_JSON', '!Inverter_AC_Evidence_JSON',
                            '!MPPT60_PV_Day_Evidence_JSON', '!MPPT60_PV_Day_Observation_JSON',
                            '!Dishwasher_Switch_Observation_JSON', '!Cistern_Pump_Switch_Observation_JSON',
                            '!TPLink_Switch_Evidence_JSON', '!BMS_Aux_Evidence_JSON',

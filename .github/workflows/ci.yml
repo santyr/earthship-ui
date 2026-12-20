@@ -94,6 +94,7 @@ jobs:
           fi
           /usr/lib/postgresql/16/bin/pg_dump --version
           /usr/lib/postgresql/16/bin/pg_restore --version
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Operational tooling regression tests
         env:
           PYTHONPATH: ${{ github.workspace }}/openhab/scripts:${{ github.workspace }}/.ci/solar-pv/analytics/src:${{ github.workspace }}/.ci/solar-pv/analytics/tests:${{ github.workspace }}/openhab/scripts/weather_learning/tests
@@ -101,7 +102,7 @@ jobs:
 
   openhab:
     name: OpenHAB tests (${{ matrix.shard }}/3)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -156,6 +157,15 @@ jobs:
           # Google's public Docker Hub cache avoids shared-runner Hub limits.
           timeout 120s docker pull mirror.gcr.io/library/postgres:16
           docker tag mirror.gcr.io/library/postgres:16 postgres:16
+      - name: Match journal clients to the disposable PostgreSQL 16 server
+        run: |
+          if ! test -x /usr/lib/postgresql/16/bin/pg_restore; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client-16
+          fi
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Existing OpenHAB Python tests (disjoint file partition)
         env:
           PYTHONPATH: ${{ github.workspace }}/openhab/scripts:${{ github.workspace }}/.ci/solar-pv/analytics/src:${{ github.workspace }}/.ci/solar-pv/analytics/tests:${{ github.workspace }}/openhab/scripts/weather_learning/tests
