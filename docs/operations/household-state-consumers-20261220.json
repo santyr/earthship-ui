@@ -1,0 +1,178 @@
+{
+  "entries": [
+    {
+      "surface": "raw energy observation",
+      "role": "Historical diagnostic and receipt source. The selected cycle returns from common capture before the independent writer.",
+      "replacement": "selected shared products",
+      "gate": "trace selected native/component input dependencies and migrate actual computations before retiring publication",
+      "writer": "household_cycle.py legacy energy receipt and view",
+      "rollback": "Restore the matching cycle and legacy reader together after stopping common capture. Preserve original receipt times.",
+      "consumers": [
+        {
+          "consumer": "GET /api/household-energy-observation"
+        },
+        {
+          "consumer": "household_profiled_forecast.seal_profiled_forecast (receipt)"
+        },
+        {
+          "consumer": "household_advice.publish_cycle_advice (receipt)"
+        }
+      ],
+      "legacy_branch_disabled_at_baseline": false
+    },
+    {
+      "surface": "calibrated energy observation",
+      "role": "Legacy report retained. The selected worker consumes the shared handoff and returns before independent issuance.",
+      "replacement": "HouseholdState selected bundle",
+      "gate": "legacy UI rollback no longer needs view",
+      "writer": "component_household_worker.py",
+      "rollback": "Revert the paired component selection and UI mode with triggers drained. Retain the original component store.",
+      "consumers": [
+        {
+          "consumer": "GET /api/household-calibrated-energy-observation"
+        },
+        {
+          "consumer": "legacy storage projection"
+        }
+      ],
+      "legacy_branch_disabled_at_baseline": false
+    },
+    {
+      "surface": "daily-pv-potential.service",
+      "role": "active extended component daily PV producer; selected-native calendar reader; legacy geometry writer only in explicit reversal mode; historical original-scoring root",
+      "replacement": "Selected shared PV intervals on supported days. Retain component acquisition and terrain cache until coverage is verified.",
+      "gate": "all Item/rule consumers inventoried and migrated; extended coverage qualified",
+      "consumer_inventory_complete": false,
+      "consumers": [
+        {
+          "consumer": "daily-pv-score.service",
+          "kind": "confirmed historical forecast receipts and emissions",
+          "selection": "Legacy population before 2026-11-01T09:00:00Z and confirmed shared originals thereafter. December 13 review reproduced 23 retained hourly scores. The 08:00 UTC hour lacked a timely retained confirmation.",
+          "migration_gate": "verify natural selected scoring and original replay/eligible observations; preserve distinct legacy/new cohorts and complete publication-custody coverage"
+        },
+        {
+          "consumer": "GET /api/terrain-daylight",
+          "kind": "read-only retained geometry cache",
+          "selection": "UI explicit EARTHSHIP_UI_SOLAR_ROOT, not packaged reader",
+          "migration_gate": "establish and verify retained native full-local-day geometry writer/reader ownership including DST; retain original geometry/horizon/runtime pins"
+        },
+        {
+          "consumer": "GET /api/daily-pv-potential",
+          "kind": "existing legacy JSON view route",
+          "selection": "selected shared mode now serves v5 from the committed state; legacy cache read only in corresponding rollback mode",
+          "migration_gate": "complete external client inventory and retirement of legacy rollback branch; preserve same-bundle expiry and unsupported coverage"
+        },
+        {
+          "consumer": "GET /api/daily-pv-performance",
+          "kind": "independent historical prospective performance report",
+          "selection": "Retain the original performance cohorts and their distinct source clocks. Recheck reader versions at any future cutover.",
+          "migration_gate": "preserve separately labeled original cohort/source; current selected state is not a substitute for old scores"
+        },
+        {
+          "consumer": "dailyPvState / DailyForecast / PvPotentialAccuracy",
+          "kind": "legacy conditional or unmounted UI source",
+          "selection": "selected Home/Weather shared mode withholds independent PV and uses shared weather; source existence is not mounted-use proof",
+          "migration_gate": "preserve rollback qualification or remove conditional legacy readers only after agreed source reversal and coverage gates"
+        }
+      ],
+      "retirement_blockers": [
+        "Extended selected interval coverage remains unqualified.",
+        "Full original publication coverage remains incomplete. Neither a late confirmation nor a new forecast can replace a missing original.",
+        "Terrain daylight cache still requires its current writer.",
+        "External HTTP, dynamic/artifact consumers and full paired rollback remain unqualified."
+      ],
+      "writer": "daily_pv_worker.py",
+      "rollback": "Use the retained calendar owner and matching scorer boundary. Keep distinct original cohorts and UTC outcome hours.",
+      "legacy_branch_disabled_at_baseline": false
+    },
+    {
+      "surface": "Thermal_Model_JSON",
+      "role": "Legacy Item retained. Selected thermal-provisional-forecast.service runs the common capture branch.",
+      "replacement": "same-issue thermal products",
+      "gate": "all legacy readers migrated; native specialist retained",
+      "writer": "native_thermal_live.publish_cycle (legacy branch)",
+      "rollback": "Recover the pinned native stage and matching legacy reader only after exclusive source selection. Do not restart shadow training as an operational writer.",
+      "consumers": [
+        {
+          "consumer": "legacy thermal-model presentation reader"
+        },
+        {
+          "consumer": "thermal-model-shadow.items declaration (consumer use unknown)"
+        }
+      ],
+      "legacy_branch_disabled_at_baseline": false
+    },
+    {
+      "surface": "native cycle shared hook",
+      "role": "unselected shadow-capable hook; operational pointer belongs to selected component worker",
+      "replacement": "selected component state publisher",
+      "gate": "never assign both owners to the operational pointer",
+      "writer": "household_cycle.py publish_cycle_shadow",
+      "rollback": "Use an isolated replay store. Never target the selected production pointer.",
+      "consumers": [
+        {
+          "consumer": "isolated shadow replay only"
+        }
+      ],
+      "legacy_branch_disabled_at_baseline": true
+    },
+    {
+      "surface": "weathernext-publish.service",
+      "role": "Selected compatibility reader publishes OpenHAB views. weathernext-evaluate.service uses shared originals.",
+      "replacement": "same-state weather projection and confirmed shared-emission scoring",
+      "gate": "Retire only after external Item readers and scoring custody are accounted for and paired expiry parity is proven.",
+      "writer": "weather_publish.py with shared compatibility reader",
+      "rollback": "Drain the compatibility publisher before any paired source reversal. Retain the same source deadlines and evaluation archive.",
+      "consumers": [
+        {
+          "consumer": "forecast-json.items compatibility surface"
+        },
+        {
+          "consumer": "legacy forecast presentation reader"
+        }
+      ],
+      "legacy_branch_disabled_at_baseline": false
+    },
+    {
+      "surface": "profiled energy observation",
+      "role": "Legacy cycle branch outside the selected common capture command",
+      "replacement": "selected household demand and storage projections",
+      "gate": "Verify external consumers and historical replay before retiring the legacy branch.",
+      "writer": "household_cycle.py seal_profiled_forecast and view",
+      "rollback": "Reverse the complete paired cycle and reader selection with timers drained. Preserve original expiry and human-only policy.",
+      "consumers": [
+        {
+          "consumer": "GET /api/household-profiled-energy-observation"
+        },
+        {
+          "consumer": "trajectory shadow and cycle advice (original receipt)"
+        }
+      ],
+      "legacy_branch_disabled_at_baseline": true
+    },
+    {
+      "surface": "cycle advice",
+      "role": "Legacy cycle branch outside the selected common capture command",
+      "replacement": "same-state advisories and household-advice presentation",
+      "gate": "Verify external consumers and historical replay before retiring the legacy branch.",
+      "writer": "household_advice.publish_cycle_advice",
+      "rollback": "Reverse the complete paired cycle and reader selection with timers drained. Preserve original expiry and human-only policy.",
+      "consumers": [
+        {
+          "consumer": "legacy advice server"
+        },
+        {
+          "consumer": "legacy energy advice view"
+        }
+      ],
+      "legacy_branch_disabled_at_baseline": true
+    }
+  ],
+  "automatic_actuation": false,
+  "schema": "earthship-household-state-consumers/v1",
+  "as_of": "2026-12-20",
+  "inventory_complete": false,
+  "retirement_actions_performed": false,
+  "forecast_issuer": "household-calibrated-energy.service",
+  "selected_writer_revision": "6d7129a6a73879d04c1645138076cf2d6e9ea239"
+}
