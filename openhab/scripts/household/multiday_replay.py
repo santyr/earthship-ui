@@ -11,7 +11,10 @@ from .state_archive_multiday import bind_multiday_candidates
 from household_observation import _private_file,_directory
 from household_snapshot import _read
 
-MAX_SCRATCH=16*1024**2
+# Score replay stages both the scorer and a nested forecast. Their combined
+# reservation reached 17.33 MiB including two 4 MiB output allowances.
+MAX_FORECAST_SCRATCH=16*1024**2
+MAX_SCRATCH=2*MAX_FORECAST_SCRATCH
 CHILD=r'''
 from pathlib import Path
 from hashlib import sha256
@@ -57,7 +60,7 @@ def replay_retained_candidate(*,owner_store,marker_path,marker_sha256,interprete
     if sha256(_read(Path('/usr/share/zoneinfo/America/Denver'),262144)).hexdigest()!=manifest['runtime/America-Denver-zoneinfo']:
         raise ValueError('original replay timezone runtime differs')
     total=len(receipt_raw)+sum(len(v.encode()) for v in package['sources'].values())+4*1024**2
-    if total>MAX_SCRATCH:raise ValueError('retained replay scratch budget exhausted')
+    if total>MAX_FORECAST_SCRATCH:raise ValueError('retained replay scratch budget exhausted')
     with tempfile.TemporaryDirectory(prefix='.multiday-replay-',dir=workspace) as temporary:
         root=Path(temporary);(root/'RECEIPT.json').write_bytes(receipt_raw);(root/'RECEIPT.json').chmod(0o600)
         for name,text in package['sources'].items():
@@ -134,7 +137,7 @@ def replay_retained_score(*,owner_store,report_path,report_sha256,interpreter,sc
     forecast_package=loads(_private_file(Path(forecast_marker['runtime_source_path']),16*1024**2)[0])
     nested_size=len(forecast_raw)+sum(len(v.encode()) for v in forecast_package['sources'].values())+4*1024**2
     size=len(compressed)+sum(len(v.encode()) for v in package['sources'].values())+4*1024**2+nested_size
-    if size>MAX_SCRATCH:raise ValueError('score replay scratch budget exhausted')
+    if nested_size>MAX_FORECAST_SCRATCH or size>MAX_SCRATCH:raise ValueError('score replay scratch budget exhausted')
     with tempfile.TemporaryDirectory(prefix='.multiday-score-replay-',dir=workspace) as temporary:
         root=Path(temporary);(root/'REPORT.gz').write_bytes(compressed);(root/'REPORT.gz').chmod(0o600)
         pins={}
