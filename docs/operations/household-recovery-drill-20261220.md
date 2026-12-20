@@ -205,3 +205,55 @@ never edit a selected artifact. After a new publication, use that compatible
 companion for reversal because the preceding release lacks the new pins.
 Check confirmed replay, original deadlines and all five served projections
 after a switch. No production advice was rewritten during these checks.
+
+## Advice release following scheduled learning
+
+**Baseline.** At 19:53:26 UTC the ordinary six-hour learner completed on
+bd02c91f. The 19:55:15 issue used the new hallway artifact c093d0526b94.
+All five served scopes and the openHAB projection agreed. The installed
+selection 96def8920261 had 36 historical routes. Rebase any later switch
+on the actual current selection, including its latest scoring history.
+
+**Source and checks.** Backport bb9268f8 to the installed server and
+writer trees. UI source 030b6fc3 changed only the household advice
+presentation file in the 231-file package. The browser audit, assets,
+release mode and 89 browser source files matched. Ten label tests, loopback
+admission, service smoke checks and rendering both isolated peer records
+passed. For each writer, 73 focused tests, two subtests and nine common
+weather and thermal integration cases passed. The forward integration
+cases ran in batches after a time limit interrupted the combined run.
+Both readers replayed the retained originals and each other's isolated
+transition records. Both signed controllers verified the actual incumbent
+and their candidates. Both cold starts and ten service file comparisons
+passed. Four simulated interruption cases passed before the managed probe.
+
+**Installed.** The UI process changed at 20:11 UTC. The environment was
+preserved, with six forecast scopes verified alongside the battery and
+advice readbacks. The managed writer transaction recorded intent at
+20:21:33 UTC and restored all eight triggers at 20:23:01. The installed
+source 9a9b1869 and controller 4953c88b retained the selected model, its
+runtime, scoring routes, observation policy, shared capture and solar
+profile. The 20:20:15 forecast remained available until the follow-up
+check with its original 20:35:15 deadline. The assembly optimization in
+41f9aded belongs to the protected model runtime and was excluded.
+
+**Rollback.** Use the UI selection helper's rollback action only while its
+owned drop-in is still selected and baseline files match. For the writer,
+retain the qualified withdrawal source 5b167094 and controller 620c413c.
+Restage them against the then-current model and selector files, preserve
+all historical routes and recheck both signed controllers, cold start,
+handoff files, continuity and the guarded recovery transaction. The two
+candidates were staged from the same incumbent. The old withdrawal stage
+cannot be activated directly after the forward switch. A future release
+must retain the ability to replay both sets of records.
+
+**First post-switch issue.** At 20:25:35 UTC the presentation endpoint
+matched generation 24814 and explained the configuration change while
+the previous issue was still current. At 20:26:19 it matched generation
+24815 and replaced that explanation with the new thermal suggestion.
+Both signed readers independently reproduced both confirmed records.
+The 20:25:15 issue matched its capture, preparation and confirmation
+chain, the openHAB projection and all five forecast scopes with the
+original 20:40:15 deadline. This verifies the served response. Browser
+visibility, user acknowledgement, intervention and a live reversal
+remain unverified. No equipment command was issued.
