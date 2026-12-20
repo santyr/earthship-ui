@@ -607,11 +607,11 @@ def test_packed_scorer_opens_both_pinned_retained_helpers(tmp_path):
     import native_thermal_score as scores
 
     assert callable(scorer.production_retained_runner().run)
-    # The later hallway scorer has a new model rule and an unqualified digest.
-    # It must use full replay. Check the wrapper on its exact reviewed parent.
+    # Both the hallway rule extension and its exact parent have reviewed
+    # report and reader bodies. Other revisions still require full replay.
     raw=Path(scores.__file__).read_bytes()
     assert sha256(raw).hexdigest()=='3ae5050a4eddde11e4d53b6c6e87099490002d915d1cdfce43dc8f4180981c70'
-    assert scorer.production_report_replay(scores) is scores.reconcile_serving_source_report
+    assert scorer.production_report_replay(scores).__wrapped__ is scores.reconcile_serving_source_report
     reviewed=raw.replace(b'from hallway_curves import RULE as CURVE_RULE\n',b'').replace(
         b'IRRADIANCE_RULE,CURVE_RULE)',b'IRRADIANCE_RULE)')
     assert sha256(reviewed).hexdigest()=='ffe0a643b44d2e48d5763c4cbe9c0192f0945d1d2983f8d496389b3c40becff8'
@@ -621,6 +621,8 @@ def test_packed_scorer_opens_both_pinned_retained_helpers(tmp_path):
     prior=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(prior)
     assert scorer.production_report_replay(prior).__wrapped__ is prior.reconcile_serving_source_report
+    path.write_bytes(reviewed+b'\n# unreviewed source change\n')
+    assert scorer.production_report_replay(prior) is prior.reconcile_serving_source_report
 
 
 def test_frozen_november_score_policies_require_complete_reviewed_snapshots(reviewed_retirement_sources):
