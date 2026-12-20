@@ -6,6 +6,7 @@ from .codec import identity,canonical,loads
 # The withdrawal companion retains conflict checks and restores the earlier
 # critical report deadline. The independent alarm and source validity are unchanged.
 INCLUSIVE_AGE_DEADLINE = True
+EXPLAIN_THERMAL_TRANSITIONS = True
 
 MANDATORY_CONSTRAINTS={'protected_loads','manual_overrides','commissioning','safety_inputs','policy'}
 SEVERITY={'unavailable':0,'on_track':1,'plan_ahead':2,'conserve':3,'cutoff_risk':4,'actual_critical':5}
@@ -78,7 +79,7 @@ def _action_eligible(action, registry, policy, *, historical):
             and entity not in policy.get('protected_entities', []))
 
 
-def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False,_replay_v3=False,_inclusive_age=INCLUSIVE_AGE_DEADLINE):
+def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False,_replay_v3=False,_inclusive_age=INCLUSIVE_AGE_DEADLINE,_explain_thermal=EXPLAIN_THERMAL_TRANSITIONS):
     if type(baseline_thermal_enabled) is not bool:raise ValueError('explicit baseline advice selection required')
     if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
     policy_active=policy.get('approved') is True and (not policy.get('valid_until') or clock(now)<clock(policy['valid_until']))
@@ -157,6 +158,10 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
             advice_until=min(clock(advice_until),clock(comparison['valid_until'])).isoformat()
             reasons=['pending_energy_policy' if r=='pending_policy' else r for r in reasons]
             reasons.extend(['retained_baseline_comfort_comparison','thermal_action_effects_unqualified'])
+        elif (_explain_thermal and policy['existing_thermal_preferences'].get('enabled') is True
+              and comparison['reason'] in ('thermal_forecast_configuration_changed',
+                                           'thermal_forecast_sensor_identity_changed')):
+            reasons.append(comparison['reason'])
     # A delivery's timestamp spelling must not create an independent issue.
     # Version history conservatively: old opaque IDs cannot prove distinct UTC
     # issues under this rule, so retain severity but restart pending improvement.

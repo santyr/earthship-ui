@@ -20,9 +20,19 @@ FIELDS={'schema','state_id','state_bytes_sha256','bundle_id','input_snapshot_id'
 # The paired source forms differ by one constant in advisories.py.
 # These pins are replay identifiers. Neither a file path nor an environment
 # variable can select a policy. All other manifest entries must match exactly.
-INCLUSIVE_ADVISORIES_SHA256 = '2d7cb9c73c94e00de0aa97c18bafb90055e1ca185981d668b0bf03c1d4fd02fa'
-WITHDRAWN_ADVISORIES_SHA256 = '9607d524099f11f5d248c4bd601f0c8ff3dfbcacd17649f1776a6e98eede8cfb'
+INCLUSIVE_ADVISORIES_SHA256 = '35183cb6b816df8cb67f1777dd7c94fc62b0efd73d1946849fcf0d02a8475d32'
+WITHDRAWN_ADVISORIES_SHA256 = '0face0b8d5f727c37bcff320cd5f7246d6be132e3184cf3ca8a90de5c4612d15'
 _DEADLINE_PAIR = (INCLUSIVE_ADVISORIES_SHA256, WITHDRAWN_ADVISORIES_SHA256)
+# Withdraw explanations independently, without changing battery deadlines.
+_NO_EXPLANATIONS = '97703b8c05fa7402aba53921bdbb1a59a9ebe9faed845c1fdaefb970bc1c4c80'
+_CURRENT_COORDINATORS = (*_DEADLINE_PAIR, _NO_EXPLANATIONS)
+
+
+# Before configuration and sensor changes were explained in advice.
+_PRIOR_READER = 'ffc8f972a4368ff55621a6566cff05cd0b67d4456c47bde685479f0e465bcaa4'
+_PRIOR_INCLUSIVE_ADVISORIES_SHA256 = '2d7cb9c73c94e00de0aa97c18bafb90055e1ca185981d668b0bf03c1d4fd02fa'
+_PRIOR_WITHDRAWN_ADVISORIES_SHA256 = '9607d524099f11f5d248c4bd601f0c8ff3dfbcacd17649f1776a6e98eede8cfb'
+_PRIOR_DEADLINE_PAIR = (_PRIOR_INCLUSIVE_ADVISORIES_SHA256, _PRIOR_WITHDRAWN_ADVISORIES_SHA256)
 
 
 # The installed event-only release evaluated advice with identical policy,
@@ -59,9 +69,12 @@ def _same_advice_runtime(original, state):
     from .state_outcome_checkpoint import STATUS
 
     current = runtime_manifest()
-    if current['advisories.py'] in _DEADLINE_PAIR:
-        for peer in _DEADLINE_PAIR:
+    if current['advisories.py'] in _CURRENT_COORDINATORS:
+        for peer in _CURRENT_COORDINATORS:
             if original == {**current, 'advisories.py': peer}:
+                return True
+        for peer in _PRIOR_DEADLINE_PAIR:
+            if original == {**current, 'advisories.py': peer, 'state_advice_originals.py': _PRIOR_READER}:
                 return True
     if original in (current, {**current, **SCOPED_STORAGE_RUNTIME}, {**current, **PREVIOUS_ADVICE_RUNTIME}, {**current, **FIRST_STORAGE_RUNTIME}):
         return True
@@ -116,8 +129,10 @@ def replay_advice_original(value,*,state):
     legacy = value['runtime_manifest']['advisories.py'] == PREVIOUS_ADVICE_RUNTIME['advisories.py']
     previous_selection = value['runtime_manifest']['advisories.py'] == FIRST_STORAGE_RUNTIME['advisories.py']
     previous_scenarios = value['runtime_manifest']['advisories.py'] == SCOPED_STORAGE_RUNTIME['advisories.py']
-    inclusive_age = value['runtime_manifest']['advisories.py'] == INCLUSIVE_ADVISORIES_SHA256
-    report=coordinate_advice(_inclusive_age=inclusive_age,_replay_v1=legacy,_replay_v2=previous_selection,_replay_v3=previous_scenarios,snapshot=state['snapshot'],forecast_bundle=b,policy=policy,
+    coordinator = value['runtime_manifest']['advisories.py']
+    inclusive_age = coordinator in (_NO_EXPLANATIONS, INCLUSIVE_ADVISORIES_SHA256, _PRIOR_INCLUSIVE_ADVISORIES_SHA256)
+    report=coordinate_advice(_explain_thermal=coordinator in _DEADLINE_PAIR,
+        _inclusive_age=inclusive_age,_replay_v1=legacy,_replay_v2=previous_selection,_replay_v3=previous_scenarios,snapshot=state['snapshot'],forecast_bundle=b,policy=policy,
         candidate_scenarios=inputs['candidate_scenarios'],capability_registry=inputs['capability_registry'],
         previous_report=inputs['previous_report'],now=a['evaluated_at'],baseline_thermal_enabled=inputs['baseline_thermal_enabled'],forecast_snapshot=inputs.get('forecast_snapshot'))
     if canonical(report)!=canonical(a):raise ValueError('original advisory replay differs')

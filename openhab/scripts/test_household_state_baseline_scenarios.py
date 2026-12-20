@@ -152,3 +152,20 @@ def test_view_withdrawal_is_explicit_and_does_not_clear_critical_charge():
     assert len(result['suggestions'])==1 and result['suggestions'][0]['domains']==['energy']
     with pytest.raises(ValueError,match='selection'):
         coordinate_advice(**arguments(),candidate_scenarios=[],capability_registry={},previous_report=None,baseline_thermal_enabled='yes')
+
+
+@pytest.mark.parametrize('reason', ['thermal_forecast_configuration_changed',
+                                    'thermal_forecast_sensor_identity_changed'])
+def test_explain_thermal_transition_without_changing_advice_or_expiry(monkeypatch, reason):
+    from household import state_scenarios
+    monkeypatch.setattr(state_scenarios, 'retained_thermal_baseline',
+                        lambda **kwargs: dict(status='unavailable', reason=reason))
+    args = arguments()
+    old = coordinated({**args, '_explain_thermal': False})
+    current = coordinated({**args, "_explain_thermal": True})
+    assert reason in current['reasons'] and reason not in old['reasons']
+    assert not current['suggestions']
+    assert {k: v for k, v in current.items() if k not in ('advisory_id', 'reasons')} == {
+        k: v for k, v in old.items() if k not in ('advisory_id', 'reasons')}
+    args['policy']['existing_thermal_preferences']['enabled'] = False
+    assert reason not in coordinated(args)['reasons']

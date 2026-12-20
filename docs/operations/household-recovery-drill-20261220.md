@@ -170,3 +170,38 @@ reader that understands the new records. Keep the prior release and
 originals. A reversal requires a fresh transaction against the then-current
 selection, paired controller and matching solar profile. Preserve all
 historical scoring routes, source clocks and independent equipment policy.
+
+## Advisory continuity at the switch
+
+**Observed on HOME.** Confirmed generations 24793 and 24795 had a thermal
+suggestion. Generation 24794 used a new physical snapshot with the still
+valid 19:30:15 UTC forecast. Their code revisions differed. Replaying the
+comparison correctly withheld the suggestion. The recorded advisory gave
+only the general scenario reason. These records establish what the server
+issued. They cannot establish that someone viewed or followed the advice.
+
+**Source change.** When an enabled baseline comparison detects a different
+configuration or sensor identity, retain that reason for the presentation
+server. Leave suggestion selection, critical battery precedence, original
+expiry and equipment permissions unchanged. Older records replay with
+their original reason lists. The server derives no new explanation for
+already published records.
+
+**Offline checks.** The new reader reproduced all three original reports.
+Evaluating the same inputs as new advice changed only the reasons and
+content ID of 24794. A separate copy with explanations withdrawn reproduced
+all three reports both ways. Focused tests passed (84 Python tests and two
+subtests including the hallway profiler, 10 server label tests). The
+withdrawal tests check both manifest directions, the independent battery
+deadline, and rejection of a mixed old coordinator and new reader.
+
+**Deployment and reversal.** This change was outside the 19:33 selection.
+Qualify both signed reader builds with the matching controller and solar
+profile before enabling new publications. The explanation withdrawal build
+changes only EXPLAIN_THERMAL_TRANSITIONS to False in advisories.py, leaving
+INCLUSIVE_AGE_DEADLINE true. Verify its digest against the pinned companion
+in state_advice_originals.py. Install through a fresh paired transaction,
+never edit a selected artifact. After a new publication, use that compatible
+companion for reversal because the preceding release lacks the new pins.
+Check confirmed replay, original deadlines and all five served projections
+after a switch. No production advice was rewritten during these checks.

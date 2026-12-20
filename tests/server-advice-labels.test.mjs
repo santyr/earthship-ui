@@ -157,3 +157,24 @@ test('header and detail transport follow withdrawal and expiry without exporting
     assert.match(JSON.parse(summary).data.text, at === now ? /battery configuration/ : /Awaiting fresh evidence/)
   }
 })
+
+test('thermal transition explains the wait only during the original issue', () => {
+  for (const [code, message] of [
+    ['thermal_forecast_configuration_changed', /current configuration/],
+    ['thermal_forecast_sensor_identity_changed', /current sensor sources/],
+  ]) {
+    const state = sample()
+    state.advisories.reasons = [code]
+    state.advisories.suggestions = []
+    const { views } = prepareHouseholdAdvice(state, now)
+    assert.match(views.thermal.text, message)
+    assert.equal(views.all.text, views.thermal.text)
+    assert.equal(views.thermal.reasonsLabel, views.thermal.text)
+    assert.equal(views.energy.text, 'No current suggestion')
+    state.advisories.suggestions.push({ domains: ['energy'], text: 'Conserve' })
+    assert.equal(prepareHouseholdAdvice(state, now).views.all.text, 'Conserve')
+    const expired = prepareHouseholdAdvice(state, Date.parse(deadline)).views.thermal
+    assert.equal(expired.text, 'Awaiting fresh evidence')
+    assert.equal(expired.reasonsLabel, '')
+  }
+})

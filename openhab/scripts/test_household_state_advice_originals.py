@@ -459,6 +459,10 @@ def test_critical_original_pins_deadline_semantics_and_every_remaining_file(tmp_
     current, peer = (INCLUSIVE_ADVISORIES_SHA256, WITHDRAWN_ADVISORIES_SHA256)
     if not INCLUSIVE_AGE_DEADLINE:
         current, peer = peer, current
+    from household.advisories import EXPLAIN_THERMAL_TRANSITIONS
+    if not EXPLAIN_THERMAL_TRANSITIONS:
+        from household.state_advice_originals import _NO_EXPLANATIONS
+        current = _NO_EXPLANATIONS
     assert current != peer and receipt['runtime_manifest']['advisories.py'] == current
     assert replay_advice_original(receipt, state=state) == state['advisories']
     bound = '2026-10-31T12:01:30' + ('.000001' if INCLUSIVE_AGE_DEADLINE else '') + '+00:00'
@@ -485,3 +489,46 @@ def test_unaffected_report_can_reopen_on_only_the_matching_peer(tmp_path):
         candidate['runtime_manifest']['advisories.py'] = peer
         candidate['evidence_id'] = identity({k:v for k,v in candidate.items() if k != 'evidence_id'})
         assert replay_advice_original(candidate, state=state) == state['advisories']
+
+
+def test_prior_deadline_coordinators_require_exact_original_reader(tmp_path):
+    from household import state_advice_originals as originals
+    state, context, _, _ = made(tmp_path)
+    value = prepare_advice_original(state, policy_context=context, previous_state=None)
+    for peer in originals._PRIOR_DEADLINE_PAIR:
+        for reader in (None, originals._PRIOR_READER):
+            candidate = deepcopy(value)
+            candidate['runtime_manifest']['advisories.py'] = peer
+            if reader:
+                candidate['runtime_manifest']['state_advice_originals.py'] = reader
+            candidate['evidence_id'] = identity({k:v for k,v in candidate.items() if k != 'evidence_id'})
+            if reader:
+                assert originals.replay_advice_original(candidate, state=state) == state['advisories']
+            else:
+                with pytest.raises(ValueError, match='context/runtime differs'):
+                    originals.replay_advice_original(candidate, state=state)
+
+
+def test_thermal_withdrawal_is_independent_of_battery_deadline(tmp_path, monkeypatch):
+    from hashlib import sha256
+    from pathlib import Path
+    from household import advisories, state_advice_originals as originals
+    code = Path(advisories.__file__).read_bytes()
+    code = code.replace(b'INCLUSIVE_AGE_DEADLINE = False', b'INCLUSIVE_AGE_DEADLINE = True')
+    withdrawn = code.replace(b'EXPLAIN_THERMAL_TRANSITIONS = True', b'EXPLAIN_THERMAL_TRANSITIONS = False')
+    assert sha256(withdrawn).hexdigest() == originals._NO_EXPLANATIONS
+    state, context, _, _ = made(tmp_path)
+    value = prepare_advice_original(state, policy_context=context, previous_state=None)
+    current = {**value['runtime_manifest'], 'advisories.py': originals.INCLUSIVE_ADVISORIES_SHA256}
+    peer = {**current, 'advisories.py': originals._NO_EXPLANATIONS}
+    calls = []
+    def record(**kwargs):
+        calls.append((kwargs['_inclusive_age'], kwargs['_explain_thermal']))
+        return advisories.coordinate_advice(**kwargs)
+    monkeypatch.setattr(originals, 'coordinate_advice', record)
+    for installed, archived in [(peer, current), (current, peer)]:
+        monkeypatch.setattr(originals, 'runtime_manifest', lambda: installed)
+        candidate = {**value, 'runtime_manifest': archived}
+        candidate['evidence_id'] = identity({k:v for k,v in candidate.items() if k != 'evidence_id'})
+        assert originals.replay_advice_original(candidate, state=state) == state['advisories']
+    assert calls == [(True, True), (True, False)]

@@ -11,7 +11,12 @@ const storageReasons = new Map([
   ['storage_forecast_outside_window', 'The battery forecast is outside its validity period.'],
   ['bank_configuration_changed_or_unbound', 'The forecast could not be matched to the current battery configuration.'],
 ])
+const thermalReasons = new Map([
+  ['thermal_forecast_configuration_changed', 'Waiting for a thermal forecast with the current configuration.'],
+  ['thermal_forecast_sensor_identity_changed', 'Waiting for a thermal forecast with the current sensor sources.'],
+])
 const reasons = new Map([
+  ...thermalReasons,
   ...storageReasons,
   ['pending_policy', 'Advice awaits policy approval.'],
   ['pending_energy_policy', 'Energy advice awaits policy approval.'],
@@ -27,6 +32,10 @@ function emptyAdviceText(domain, advice) {
   if ((domain === 'all' || domain === 'energy') &&
       advice.reasons.some(reason => reason === 'pending_energy_policy' || reason === 'pending_policy')) {
     return 'Energy advice pending policy approval'
+  }
+  if (domain === 'thermal' || domain === 'all') {
+    const reason = advice.reasons.find(code => thermalReasons.has(code))
+    if (reason) return thermalReasons.get(reason)
   }
   if (advice.reasons.includes('thermal_action_effects_unqualified')) {
     if (domain === 'ventilation') return 'Ventilation effects unqualified'
