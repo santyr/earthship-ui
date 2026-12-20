@@ -498,6 +498,7 @@ def main(argv=None):
  from household.packed_archive_rollover import add_publication_selection_arguments, selected_packed_publication
  p=argparse.ArgumentParser(description=__doc__)
  add_publication_selection_arguments(p)
+ p.add_argument('--shared-dispatch-attempt',help=argparse.SUPPRESS)
  p.add_argument('--shared-dispatch-common-prepare',action='store_true',help='claim common dispatch before the original resource admission')
  p.add_argument('--shared-dispatch-observations',action='store_true',help='claim observation readiness before the original resource admission')
  p.add_argument('--state',type=Path,default=Path.home()/'.local/state/household-intel/calibrated-energy')
@@ -569,6 +570,9 @@ def main(argv=None):
    if a.shared_multiday_candidates and not a.shared_observations:
     from household.multiday_schedule import carry_hourly_offer
     checkpoint=carry_hourly_offer(a.state,checkpoint,maximum_bytes=MAX_RESULT_BYTES)
+   if a.shared_common_prepare and a.shared_common_request_checkpoint and a.shared_dispatch_attempt:
+    from household.capture_dispatch import tag_result
+    checkpoint=tag_result(checkpoint,a.shared_dispatch_attempt,maximum_bytes=MAX_RESULT_BYTES)
    save(a.state/f'{receipt_prefix}-result.json',checkpoint)
   except Exception as error:
    result=dict(result,status='PUBLISHED' if result.get('production_states_written') is True else result['status'],

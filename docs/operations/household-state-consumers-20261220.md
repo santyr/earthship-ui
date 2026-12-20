@@ -219,3 +219,38 @@ from missed captures and rejects broken provenance or extended expiry.
 Run its fixtures with `python3 -B scripts/test_review_analytics_lineage.py`.
 Other clients and independently configured access paths remain outside
 this review. No legacy writer was reactivated or retired.
+
+### Checking individual forecast attempts
+
+The checkpoint chain overlaps the confirmed state sample for 284 scheduled
+slots from December 19 at 19:10 through December 20 at 18:45 UTC inclusive.
+One slot lacked a capture (the thermal service failure). Of 283 captures,
+281 reached the prepared checkpoint. Each candidate state and bundle matched
+a confirmed publication immediately following the associated physical state.
+The check used the confirmed chain because preparation alone precedes commit.
+
+The remaining two reached preparation at 15:25:35 and 17:40:34 UTC on
+December 20. Neither has a prepared checkpoint. The preceding forecasts
+kept their original deadlines of 15:35:15 and 17:50:15 UTC respectively.
+The first worker could exit successfully after publishing physical state
+even if it failed to issue a forecast. The overwritten result cannot tell
+us which operation failed. Only the second attempt has evidence of pressure.
+
+The source change adds `worker_outcome` to the existing common dispatcher
+journal entry. Check the request digest and launcher exit first. For a zero
+exit the dispatcher reads the existing 16 KiB result only if it carries
+the current attempt identifier. The hourly offer takes priority over the
+identifier. A missing, oversized, replaced or unrecognized result leaves
+the outcome unknown. A null publication flag also leaves publication
+uncertain. Check the confirmed chain before counting an issue. The log
+includes only selected statuses, phases, exception types and reason codes.
+No additional retry, longer validity, scheduling change or model change
+is involved.
+
+The dispatcher, worker, capture storage and monitoring suites passed 139
+tests. A separate offline rehearsal passed all 29 dispatcher cases with
+HOME's existing launcher arguments. The public fixture originally expected
+an admission wait absent from HOME. Only the private test expectation was
+adjusted for that difference. This diagnostic requires a paired worker
+and dispatcher release. It was not active during the review. Roll back both
+modules together through the previous verified release if needed.

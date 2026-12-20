@@ -171,3 +171,103 @@ def test_contended_claim_is_bounded_and_never_consumes_signal(tmp_path,monkeypat
         with pytest.raises(expected):opportunity.claim_capture_ready(store=c.store,guard=guard)
         assert read_capture_ready(c.store)[0]==pin and not (c.store/REQUEST).exists()
     finally:os.close(fd)
+
+
+def test_dispatch_distinguishes_physical_success_from_forecast_failure(tmp_path, monkeypatch):
+    from household.capture_dispatch import ATTEMPT, tag_result
+    from household.codec import canonical
+    c, _, pin, argv = ready(tmp_path, monkeypatch)
+    owner = tmp_path/'owner'
+    owner.mkdir(mode=0o700)
+    path = owner/'last-result.json'
+    argv += ['--state', str(owner)]
+    attempts = []
+
+    def run(command):
+        attempt = command[command.index(ATTEMPT)+1]
+        attempts.append(attempt)
+        if len(attempts) == 1:
+            record = dict(status='source_state_published', production_states_written=True,
+                          automatic_actuation=False, forecast_reissued=False,
+                          independent_forecast_preparation=dict(
+                              status='failed_after_source_publication', reason='ValueError',
+                              failure=dict(phase='preparation', code='forecast_opportunity_expired',
+                                           frames=['private text']), forecast_published=False))
+            path.write_bytes(canonical(tag_result(record, attempt, maximum_bytes=16384)))
+            path.chmod(0o600)
+        return 0
+
+    result = dispatch(argv, launch=run)
+    assert result['exit_code'] == 0 and result['request']['checkpoint_sha256'] == pin
+    assert result['worker_outcome'] == dict(status='failed_after_source_publication',
+        phase='preparation', code='forecast_opportunity_expired', error_type='ValueError',
+        forecast_published=False)
+    assert 'private text' not in str(result)
+    # Even the same checkpoint cannot reuse another process's completion.
+    again = dispatch(argv, launch=run)
+    assert again['request']['checkpoint_sha256'] == pin and again['worker_outcome'] is None
+    assert len(set(attempts)) == 2
+
+
+def test_outcome_does_not_displace_offer_or_expose_arbitrary_fields(tmp_path):
+    from household.capture_dispatch import _outcome, tag_result
+    from household.codec import canonical
+    owner = tmp_path/'owner'
+    owner.mkdir(mode=0o700)
+    path = owner/'last-result.json'
+    attempt = 'a'*32
+    stage = dict(status='published', forecast_published=True)
+    row = dict(automatic_actuation=False, forecast_reissued=True, production_states_written=True,
+               independent_forecast_preparation=stage, hourly_candidate_offer={'example': 'unchanged'})
+    assert tag_result(row, attempt, maximum_bytes=len(canonical(row))) is row
+    assert tag_result(row, 'wrong', maximum_bytes=16384) is row
+
+    def read():
+        path.write_bytes(canonical(tag_result(row, attempt, maximum_bytes=16384)))
+        path.chmod(0o600)
+        return _outcome(owner, attempt)
+
+    assert read() == dict(status='published', forecast_published=True)
+    row['forecast_reissued'] = False
+    assert read() is None
+    stage.update(status='failed_after_source_publication', forecast_published=None,
+                 reason='private text', failure=dict(phase='private text', code='private text'))
+    assert read() == dict(status='failed_after_source_publication', forecast_published=None,
+                          phase='unknown', code='unclassified')
+    for raw in (b'{', b' ' * 16385, b'{"dispatch_attempt":"a","dispatch_attempt":"b"}'):
+        path.write_bytes(raw)
+        assert _outcome(owner, attempt) is None
+
+
+@pytest.mark.parametrize('option', ['--shared-dispatch-attempt', '--shared-dispatch-attempt=other',
+                                    '--shared-common-request-checkpoint=other'])
+def test_external_attempt_identity_rejected_before_claim(tmp_path, monkeypatch, option):
+    c, _, pin, argv = ready(tmp_path, monkeypatch)
+    with pytest.raises(ValueError):
+        dispatch([*argv, option], launch=lambda _: pytest.fail('unexpected launch'))
+    assert read_capture_ready(c.store)[0] == pin
+
+
+def test_dispatch_worker_argument_and_receipt_round_trip(tmp_path, monkeypatch):
+    import component_household_worker as worker
+    _, _, pin, argv = ready(tmp_path, monkeypatch)
+    owner = tmp_path/'owner'
+    owner.mkdir(mode=0o700)
+    argv += ['--state', str(owner), '--profile', str(tmp_path/'profile'), '--profile-sha256', 'a'*64]
+    calls = []
+
+    def publish(**kwargs):
+        calls.append(kwargs['shared_common_request_checkpoint'])
+        return dict(status='source_state_published', automatic_actuation=False,
+                    forecast_reissued=True, production_states_written=True,
+                    independent_forecast_preparation=dict(status='published', forecast_published=True))
+
+    monkeypatch.setattr(worker, 'run', publish)
+    previous = os.umask(0o077)
+    try:
+        result = dispatch(argv, launch=lambda cmd: worker.main(cmd[cmd.index('--')+3:]))
+    finally:
+        os.umask(previous)
+    assert calls == [pin]
+    assert result['exit_code'] == 0
+    assert result['worker_outcome'] == dict(status='published', forecast_published=True)
