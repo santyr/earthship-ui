@@ -1,0 +1,157 @@
+"""Offline CPU profile and paired morning replay. Never installs a fit."""
+import argparse
+from contextlib import contextmanager
+from datetime import timedelta
+import json
+from math import isfinite
+from pathlib import Path
+import resource
+from statistics import mean
+from time import monotonic, process_time
+
+import hallway_curves as curves
+import native_hallway_training as native
+from household.state_confirmation import read_confirmed_state
+from native_thermal_artifact import digest, LIMITS
+from thermal_model.graduation_policy import _utc, _sha
+
+
+def read(path, limit=1 << 20):
+    with path.open('rb') as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError('oversized evidence')
+    return json.loads(raw)
+
+
+class Profile:
+    def __init__(self):
+        self.deadline = monotonic() + 170
+        self.stages = {}
+
+    def check(self):
+        if monotonic() >= self.deadline:
+            raise TimeoutError('offline profiling deadline')
+
+    @contextmanager
+    def stage(self, name):
+        self.check()
+        wall, cpu = monotonic(), process_time()
+        yield
+        row = self.stages.setdefault(name, dict(calls=0, wall=0., cpu=0.))
+        row['calls'] += 1
+        row['wall'] += monotonic() - wall
+        row['cpu'] += process_time() - cpu
+        self.check()
+
+
+def training_rows(history, fit, issue):
+    if native._hash(history) != fit['dataset_sha256'] or fit['model_rule'] != curves.RULE:
+        raise ValueError('hallway training data differ')
+    end = _utc(fit['training_end'])
+    table = {_utc(t): values for t, *values in history['grid']}
+    if len(table) != len(history['grid']) or max(table) > end or end > issue:
+        raise ValueError('duplicate or future training sample')
+    rows = curves.windows(table)
+    if len(rows) != fit['endpoint_count']:
+        raise ValueError('training support differs')
+    return rows
+
+
+def morning_targets(issue, intervals, observed):
+    times = [issue + timedelta(hours=h) for h in range(2, 11)]
+    if [_utc(x['end']) for x in intervals[1:10]] != times:
+        raise ValueError('forecast target clocks differ')
+    return [observed.get(t.isoformat()) for t in times]
+
+
+def paired(actual, original, candidate):
+    if len(actual) != 9 or any(type(x) not in (int, float) or not isfinite(x)
+                              for seq in (actual, original, candidate) for x in seq):
+        raise ValueError('nine complete morning observations required')
+    return [dict(errors=[p-y for p, y in zip(values, actual, strict=True)],
+                 peak=max(values)-max(actual)) for values in (original, candidate)]
+
+
+def replay(case, observed, args, profile):
+    with profile.stage('read_issue'):
+        _, state = read_confirmed_state(args.shared, _sha(case['state']), guard=profile.check)
+        bundle = state['forecast']
+        issue = _utc(bundle['origin'])
+        products = {p['target']: p for p in bundle['products']}
+        air, mass = [products[k+'_temperature'] for k in ('air', 'mass')]
+        model = _sha(air['model_id'])
+        if (model != mass['model_id'] or bundle['bundle_id'] != case['bundle']
+                or bundle['origin'] != case['issue'] or len(air['intervals']) != 24):
+            raise ValueError('different forecast issue')
+        name = issue.strftime('%Y%m%dT%H%M%SZ-') + model + '.native-forecast-geometry-v1.json'
+        path, = args.native.glob('????????-*/geometry-live/' + name)
+        root = path.parent.parent
+        g = read(path, LIMITS['geometry'])['geometry']
+        geom = native.replay_series(json.dumps(g).encode(), request=g['request'],
+                                    expected_series_sha256=g['series_sha256'],
+                                    expected_native_runtime=g['native_runtime'])
+        artifact = read(root/'candidate'/(model+'.native-hallway-candidate-v1.json'))
+        if (digest(artifact, 'artifact_sha256') != model or artifact['artifact_sha256'] != model
+                or _utc(artifact['created_at']) > issue):
+            raise ValueError('different or later model')
+        fit = artifact['fit']
+        history = read(root/(_sha(fit['dataset_sha256'])+'.hallway-history-v1.json'), LIMITS['dataset'])
+    with profile.stage('prepare'):
+        rows = training_rows(history, fit, issue)
+        cutoff = _utc(fit['training_end']) - timedelta(days=28)
+        recent = [row for row in rows if row[0] >= cutoff]
+    with profile.stage('fit_original'):
+        coefficients = curves.fit(rows, deadline=profile.deadline, guard=profile.check)
+    with profile.stage('verify_original'):
+        if native.describe(history, rows, coefficients, check=profile.check) != fit:
+            raise ValueError('original fit did not reproduce')
+    with profile.stage('fit_recent'):
+        params = curves.fit(recent, deadline=profile.deadline, guard=profile.check)
+    with profile.stage('forecast'):
+        weather = []
+        for x, y in zip(products['outdoor_temperature']['intervals'],
+                        products['solar_radiation']['intervals'], strict=True):
+            if x['end'] != y['end']:
+                raise ValueError('weather clocks differ')
+            weather.append(curves.WeatherStep(_utc(x['end']), x['value'], y['value']))
+        paths = []
+        for p in (fit['coefficients'], params):
+            model = curves.NativeHallway(tuple(p), geom, g['series_sha256'])
+            result = model.rollout(origin_at=issue, air_f=air['initial_value'],
+                                   mass_f=mass['initial_value'], forcings=tuple(weather), guard=profile.check)
+            paths.append([a for a, _ in result.states[11::12]])
+        if paths[0] != [x['value'] for x in air['intervals']]:
+            raise ValueError('could not reproduce original hourly predictions')
+        actual = morning_targets(issue, air['intervals'], observed)
+        return paired(actual, paths[0][1:10], paths[1][1:10])
+
+
+
+def summarize(rows):
+    def metrics(errors):
+        return dict(n=len(errors), mae=mean(map(abs, errors)), bias=mean(errors))
+    return dict(hourly=metrics([e for row in rows for e in row['errors']]),
+                peak=metrics([row['peak'] for row in rows]))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ('native', 'shared', 'evidence'):
+        parser.add_argument('--'+key, type=Path, required=True)
+    args = parser.parse_args()
+    profile = Profile()
+    issues = read(args.evidence/'issues.json')
+    days = read(args.evidence/'comparison.json')
+    if not 1 <= len(days) <= 31 or len({row['day'] for row in days}) != len(days):
+        raise ValueError('one distinct morning per day required')
+    results = [replay(issues[str(row['day'])], row['actual'], args, profile) for row in days]
+    print(json.dumps(dict(schema='hallway-morning-replay/v1', release_authorized=False,
+                          original=summarize([r[0] for r in results]),
+                          recent_28_days=summarize([r[1] for r in results]),
+                          seconds=profile.stages, peak_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
+                     allow_nan=False))
+
+
+if __name__ == '__main__':
+    main()
