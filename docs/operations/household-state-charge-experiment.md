@@ -95,3 +95,31 @@ post-100% terminal-energy targets, independent charge/discharge/storm episodes,
 identifiable acceptance candidates and full common-feature/serving integration.
 Completion ETA stays unknown. Neither Float nor terminal charge energy becomes
 extra recoverable capacity or an automatic battery reset.
+
+## Reconcile simultaneous meter intervals offline
+
+Use `scripts/meter_intersection.py` after qualifying the AC and power
+packets with the original source policies. Verify the bank and AC topology
+and retain the original stream identifiers, receipt clocks and cutovers.
+Use the Solar_PV held-power builder for each of `pv.output_power_w`,
+`battery.dc_power_w` and `inverter.ac_output_w` with the respective power
+and AC parsers. Keep receipt barriers and expired intervals in that step.
+Do not use scalar Item history to fill gaps.
+
+Pass those three ordered interval sequences to `reconcile` in that order,
+with aware `start` and `end` one elapsed hour apart. The function accepts
+up to 6000 intervals per input, matching the larger hourly reader bound.
+It validates all three lists, intersects their half-open windows and uses
+Solar_PV accounting on the same seconds for all three meters. No common
+coverage returns `None`. Measured zero remains zero. Report coverage and
+retain each meter's independent accounting alongside the common result.
+
+The balance is controller output plus terminal discharge less terminal
+charge and inverter AC output. Retain either sign. DC loads, meter error,
+different sample clocks and conversion losses can all contribute. Do not
+derive a storage efficiency or adjust bank capacity from this difference.
+The calculation is offline and does not grant model selection authority.
+
+Run the focused checks with Solar_PV analytics on PYTHONPATH.
+
+    python -m pytest scripts/test_meter_intersection.py
