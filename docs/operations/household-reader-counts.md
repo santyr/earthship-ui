@@ -29,3 +29,37 @@ file reads, or compute invocations. A positive count calls for investigation.
 A zero count alone never authorizes withdrawal. Check the owner map, external
 dependencies, parity and rollback separately. Reverting the server release
 ends collection without modifying the underlying forecasts.
+
+## Comparing multiple UI invocations
+
+Run from the repository root with the production Node version. Keep the
+journal and output on the host. Use a fixed end time for a repeatable review.
+
+    set -o pipefail
+    journalctl --user -u earthship-ui.service --since '7 days ago' --until now \
+      --grep earthship_reader_counts_v1 --no-pager -o json \
+      --output-fields=MESSAGE,_BOOT_ID,_PID,_SYSTEMD_INVOCATION_ID,_SYSTEMD_USER_UNIT |
+      node scripts/review-reader-counts.mjs
+
+Discard output if the pipeline fails. The offline report gives each
+invocation's first and last journal timestamps, process ages, sample count
+and shutdown flag. Compare an open invocation with the live ID from
+`systemctl --user show earthship-ui.service -p InvocationID --value`.
+A different ID with no final snapshot means an unobserved tail. Check
+service history separately for invocations with no snapshots at all.
+
+* `latestTotals` adds the last cumulative count per invocation. It includes
+  requests before the journal window if a process was already running.
+* `betweenSnapshots` subtracts each process's first available snapshot.
+  A process with only one snapshot contributes nothing to this field.
+* `observedMs` sums elapsed time between first and last samples within
+  each process. It excludes restarts, initial samples and open tails.
+  It measures process time coverage, not continuous wall-clock uptime.
+  Missing intermediate reports limit timing resolution.
+
+The script refuses empty input, invalid shapes, counter or clock regression
+within a process, changed boot or PID within an invocation, records after
+shutdown, unsafe sums, lines over 16 KiB or more than 8192 samples. For
+longer reviews partition by whole invocation. Never add totals from two
+windows containing the same invocation. No result establishes permission
+to remove a reader or stop a writer.
