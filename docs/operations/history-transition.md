@@ -114,3 +114,39 @@ Recheck all bindings under writer exclusion before any managed switch.
 Discard a stale proposal if the active ledger, current state or either owner
 has advanced. A successful inspection makes no live change and needs no
 rollback. The recovery rules above still apply after an actual switch.
+
+## One prepared successor
+
+The optional operator in `scripts/maintain_history_slot.py` uses the existing
+household job launcher and catalog publisher. It takes a digest of the private
+`inputs.json` package manifest, which pins the binding, script, shared
+maintenance window helper, history verifier and maintenance module. Run
+`python3 -IB maintain_history_slot.py DIGEST` from a durable release for
+read-only qualification. Supply `--wait SECONDS` for at most six minutes
+of waiting outside the worker. The command yields to the learner, host
+pressure, forecast and scoring jobs.
+
+Provision a single empty, privately owned sibling ledger on the catalog
+filesystem with HistoryStore and install_history_capacity. Match the
+current capacity profile exactly. Bind the original catalog digest, path,
+maximum segments, profile, common capture path and digest, source revision
+and manifest identity, runtime paths, prepared successor and empty journal.
+Keep the package and journal separate. Requalify after changes to these
+bindings. Ensure the recovery release supports the full installed allowance.
+
+Only `--apply` mounts the catalog and journal writable. This accepts one
+specific predecessor. The switch becomes eligible at 3,072 remaining records
+or 4 MiB remaining in either original storage or the index. These are early
+maintenance triggers, not reduced publication limits. Checkpoint and page
+reserves of 512 and 4,096 cover over one normal day at five-minute cadence.
+The membership store must also have 32 MiB free and the filesystem must have
+128 MiB beyond the existing reserve. A separate capacity issue requires
+operator review. Rechecking both owners and the confirmed state precedes
+the catalog lock and final ledger comparison.
+
+A durable intent precedes selection. An intent without verification requires
+manual inspection of the head, checkpoint evidence and successor. A verified
+switch confirms the new catalog and resolution of the former checkpoint.
+Follow the next normal confirmed publication to establish new data flow.
+Never clear a used journal to retry. After a switch, remove the scheduled
+invocation before any reversal and follow the recovery procedure above.
