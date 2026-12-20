@@ -77,7 +77,7 @@ def _assemble_inputs(records,*,journal,clock,revision_reader,version):
     # Per-chunk events/modes are intentionally not used: corrections and carry
     # must come from one fresh full-interval journal view.
     capture=capture_training_inputs_v2 if version==2 else capture_training_inputs
-    record=capture(start=start,end=end,series_reader=reader,journal=journal,
+    record=capture(start=start,end=end,series_reader=deepcopy(reader),journal=journal,
                                   clock=lambda:captured,revision_reader=lambda:revision)
     if _sha(revision_reader())!=revision:raise ValueError('assembly code changed during collection')
     binding=dict(schema=SENSOR_SCHEMA if version==2 else SCHEMA,input_snapshot_sha256s=[value['snapshot_sha256'] for value in originals],
@@ -85,7 +85,12 @@ def _assemble_inputs(records,*,journal,clock,revision_reader,version):
         assembled_snapshot_sha256=record['snapshot_sha256'],journal_captured_at=record['captured_at'],
         start=record['start'],end=record['end'],**{key:False for key in FLAGS})
     binding['binding_sha256']=_digest(binding)
-    _verify_assembly(record,binding,originals,version=version)
+    # Reuse only this call's frozen source view. Capture received its own copy.
+    # Public verification, write and read always prepare their sources afresh.
+    _check_binding(binding, version)
+    if _utc(record['captured_at']) != captured:
+        raise ValueError('assembly capture clock changed')
+    _verify_prepared(record, binding, originals, start, end, reader, version)
     return record,binding
 
 
@@ -97,12 +102,20 @@ def verify_training_assembly_v2(record,binding,records):
     return _verify_assembly(record,binding,records,version=2)
 
 
-def _verify_assembly(record,binding,records,*,version):
+def _check_binding(binding, version):
     if (not isinstance(binding,dict) or set(binding)!=BINDING_FIELDS or binding['schema']!=(SENSOR_SCHEMA if version==2 else SCHEMA) or
             any(binding[key] is not False for key in FLAGS) or
             _digest({key:value for key,value in binding.items() if key!='binding_sha256'})!=binding['binding_sha256']):
         raise ValueError('closed original assembly binding required')
-    captured=_utc(record['captured_at']);originals,start,end,reader=_prepare(records,captured,version=version)
+
+
+def _verify_assembly(record,binding,records,*,version):
+    _check_binding(binding, version)
+    prepared = _prepare(records, _utc(record['captured_at']), version=version)
+    return _verify_prepared(record, binding, *prepared, version=version)
+
+
+def _verify_prepared(record, binding, originals, start, end, reader, version):
     (restore_training_inputs_v2 if version==2 else restore_training_inputs)(record)
     expected=dict(input_snapshot_sha256s=[value['snapshot_sha256'] for value in originals],
         measurement_collection_code_revision=originals[0]['collection_code_revision'],

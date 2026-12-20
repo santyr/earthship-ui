@@ -66,3 +66,44 @@ for that stage. Both runs reproduced all 144 hourly predictions and
 returned identical error summaries for both models. The timings cover
 different preparation paths and exclude production scheduling, acquisition
 from live services and activation. They are not end-to-end learner timings.
+
+## Scheduled learner and assembly replay, 2026-12-20
+
+**Production observation.** The 12:50 MST learner finished at 12:53:26
+and selected a new deployment. Two-second samples followed the learner
+via process ancestry and cgroups. The last sample of the main scope
+reported 129.25 CPU seconds and 617 MiB peak memory. It had no individual
+CPU quota. The shared eight-CPU pool added zero throttled periods between
+19:47:21 and 19:53:25 UTC. These values do not describe every child job.
+
+Three short-lived child scopes ran at 20% of one CPU. Their last samples
+showed throttling in 23 of 35, 172 of 185, and 284 of 284 periods, in
+start order. The separate activation owner also showed throttling at 30%.
+A pool counter alone misses these limits. Counts can omit the last two
+seconds of a scope and cannot be added to derive wall time saved. Preserve
+the resource handoff's per-worker budgets. The completed cycle gives no
+evidence of a missed deadline or a need to raise the shared allocation.
+
+**Implementation.** Reuse the validated, frozen measurements for the
+internal assembly check within one call. Provide a separate copy to the
+capture code. Keep the full-interval journal read, clock and revision
+checks, output restoration, lineage and measurement comparisons. Every
+public verification, write or read prepares its own original inputs.
+
+**Offline comparison.** Load the seven original parts in the scheduled
+run's manifest, check each hash and verify the retained v2 assembly.
+Replay its journal using the original capture clock and revision for
+both implementations. Compare canonical bytes of the resulting record
+and binding to the retained originals on every trial. With one thread
+and an 80% CPU quota, timings in old/new/new/old order were 2.2695,
+1.7672, 1.7573 and 2.2715 process CPU seconds. All four pairs matched.
+Mean assembly CPU decreased about 22% on this input. This excludes file
+loading, persistence, fitting and activation. The process high-water
+mark across the four trials was 155260 KiB. Focused assembly, input and
+command tests passed (75 tests).
+
+**Release status.** The scheduled cycle used the original implementation.
+A new installation must use its own assembly revision and retain the old
+source for replay. The fixed revision above is an offline comparison
+input only. Qualify the paired sources and rollback against the latest
+selected deployment before any switch. No live speedup has been measured.

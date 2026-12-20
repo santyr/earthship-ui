@@ -247,3 +247,32 @@ def test_pressure_aware_assembly_routes_strict_native_v2_worker(tmp_path,monkeyp
     argv,limits=calls[0]
     assert '--pressure-aware' in argv and argv[argv.index('--receipt-version')+1]=='2'
     assert limits=={'seconds':90}
+
+
+def test_reuse_confined_to_one_assembly_and_never_crosses_write_or_read(tmp_path, monkeypatch):
+    calls = []
+    prepare = assembly._prepare
+    def counted(*args, **kwargs):
+        calls.append(kwargs['version'])
+        return prepare(*args, **kwargs)
+    monkeypatch.setattr(assembly, '_prepare', counted)
+    _, records, record, binding = assembled()
+    assert calls == [2]
+    tmp_path.chmod(0o700)
+    path = assembly.write_training_assembly_v2(tmp_path, record, binding, records)
+    assert calls == [2, 2]
+    assert assembly.read_training_assembly_v2(path, record, records) == binding
+    assert calls == [2, 2, 2]
+    records[0]['series_by_role']['air'][0][1] += 1
+    with pytest.raises(ValueError):
+        assembly.read_training_assembly_v2(path, record, records)
+
+
+def test_capture_cannot_change_expected_source_view(monkeypatch):
+    capture = assembly.capture_training_inputs_v2
+    def altered(**kwargs):
+        kwargs['series_reader'].record['series_by_role']['air'][0][1] += 1
+        return capture(**kwargs)
+    monkeypatch.setattr(assembly, 'capture_training_inputs_v2', altered)
+    with pytest.raises(ValueError):
+        assembled()
