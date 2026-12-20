@@ -3,7 +3,7 @@ from .state_history import ACTION_KEYS, KINDS, THERMAL_REPORT_MAPPING
 
 def append_action_event(event,*,store,guard):return store.append_action_event(event,guard=guard)
 
-def import_operator_feedback(record,*,source_ref,store,guard):
+def import_operator_feedback(record,*,source_ref,store,guard,known_at=None,predecessor=None):
     """Existing journal timestamps are entry clocks, never physical confirmation.
 
     Caller supplies the retained original document reference. Importing an old
@@ -11,17 +11,128 @@ def import_operator_feedback(record,*,source_ref,store,guard):
     """
     from .codec import identity
     from .state_fields import clock
-    allowed={'acknowledge':'acknowledged','dismiss':'cancelled','snooze':'acknowledged','report_action_taken':'operator_reported','undo':'cancelled'}
-    if record.get('origin')!='operator' or record.get('kind') not in allowed:raise ValueError('existing operator journal record required')
+    if not isinstance(record,dict) or source_ref!=identity(record):
+        raise ValueError('retained individual operator record identity required')
+    if known_at is not None:
+        source=dict(schema=OPERATOR_SCHEMA,record=record,captured_at=known_at,predecessor=predecessor)
+        return store.append_action_event(_operator_event(source),source_original=source,guard=guard)
+    # Compatibility for abbreviated historical records only. Never lose a
+    # correction link or downgrade a full journal record to a legacy event.
+    if (predecessor is not None or record.get('kind')=='undo' or
+            set(record)!={'origin','event_id','episode_id','recommendation_id','at','kind'}):
+        raise ValueError('original operator capture time required')
+    if record.get('origin')!='operator' or record.get('kind') not in OPERATOR_KINDS:raise ValueError('existing operator journal record required')
     clock(record['at'])
-    if source_ref!=identity(record):raise ValueError('retained individual operator record identity required')
-    event=dict(schema='earthship-household-action-event/v1',event_kind=allowed[record['kind']],episode_id=record['episode_id'],
+    event=dict(schema='earthship-household-action-event/v1',event_kind=OPERATOR_KINDS[record['kind']],episode_id=record['episode_id'],
       entity_id='human_advice',event_at=record['at'],received_at=record['at'],available_at=record['at'],source_ref=source_ref,
       source_sequence=record['event_id'],recommendation_id=record['recommendation_id'],request_id=None,owner_id='operator',scenario_id=None,
       requested_value=None,confirmed_value=None,evidence_class='operator_report',reason_code=record['kind'],
       supersedes_event_id=None,mapping_epoch='operator_journal/v1')
     event['event_id']=identity(event)
     return append_action_event(event,store=store,guard=guard)
+
+OPERATOR_SCHEMA='earthship-operator-feedback-original/v1'
+OPERATOR_MAPPING='operator_journal/v2'
+OPERATOR_KINDS={'acknowledge':'acknowledged','dismiss':'cancelled','snooze':'acknowledged',
+                'report_action_taken':'operator_reported','undo':'cancelled'}
+
+
+def _operator_event(source):
+    """Reproduce a journal event from its own receipt, never physical feedback."""
+    import re
+    from datetime import timedelta
+    from .codec import identity
+    from .state_fields import DIGEST, clock
+
+    if (not isinstance(source,dict) or set(source)!={'schema','record','captured_at','predecessor'}
+            or source['schema']!=OPERATOR_SCHEMA):
+        raise ValueError('closed operator original required')
+    row=source['record']
+    if (not isinstance(row,dict) or set(row)!={'origin','event_id','report_id','recommendation_id',
+            'episode_id','kind','at','snooze_until','corrects'} or row['origin']!='operator'
+            or not isinstance(row['kind'],str) or row['kind'] not in OPERATOR_KINDS
+            or not isinstance(row['event_id'],str)
+            or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_. -]{0,79}',row['event_id'])
+            or any(not isinstance(row[k],str) or not DIGEST.fullmatch(row[k])
+                   for k in ('episode_id','recommendation_id','report_id'))):
+        raise ValueError('original operator journal record required')
+    at,known=clock(row['at']),clock(source['captured_at'])
+    if at>known:
+        raise ValueError('operator entry unavailable at capture')
+    if row['kind']=='snooze':
+        if not timedelta(0)<clock(row['snooze_until'])-at<=timedelta(days=1):
+            raise ValueError('bounded snooze required')
+    elif row['snooze_until'] is not None:
+        raise ValueError('unexpected snooze deadline')
+
+    parent=source['predecessor']
+    parent_id=None
+    if row['kind']=='undo':
+        if (not isinstance(parent,dict) or set(parent)!={'record','captured_at'}
+                or not isinstance(parent['record'],dict) or parent['record'].get('kind')=='undo'):
+            raise ValueError('one original operator response required')
+        prior=_operator_event(dict(parent,schema=OPERATOR_SCHEMA,predecessor=None))
+        if (row['corrects']!=prior['source_sequence'] or row['event_id']==row['corrects']
+                or any(row[k]!=parent['record'][k] for k in ('episode_id','recommendation_id','report_id'))
+                or at<clock(prior['event_at']) or known<clock(prior['available_at'])):
+            raise ValueError('operator undo target or clocks differ')
+        parent_id=prior['event_id']
+    elif parent is not None or row['corrects'] is not None:
+        raise ValueError('only undo can supersede operator feedback')
+
+    event=dict(schema='earthship-household-action-event/v1',event_kind=OPERATOR_KINDS[row['kind']],
+        episode_id=row['episode_id'],entity_id='human_advice',event_at=row['at'],received_at=row['at'],
+        available_at=source['captured_at'],source_ref=identity(source),source_sequence=row['event_id'],
+        recommendation_id=row['recommendation_id'],request_id=None,owner_id='operator',scenario_id=None,
+        requested_value=None,confirmed_value=None,evidence_class='operator_report',reason_code=row['kind'],
+        supersedes_event_id=parent_id,mapping_epoch=OPERATOR_MAPPING)
+    event['event_id']=identity(event)
+    return event
+
+
+def import_operator_journal(journal, *, source_ref, first_captures, writer, guard):
+    """Replay the private server journal with retained first receipt clocks.
+
+    Supply the original first capture of each row, including on retry. Validate
+    the complete document before append. Ledger writes are individually durable,
+    so interruption is recoverable by replaying the same inputs.
+    """
+    prepared=_prepare_operator_journal(journal,source_ref,first_captures,guard)
+    ids=[]
+    for start in range(0,len(prepared),32):
+        ids.extend(writer.append_action_originals(prepared[start:start+32],guard=guard))
+    return tuple(ids)
+
+
+def _prepare_operator_journal(journal,source_ref,first_captures,guard):
+    from .codec import identity
+
+    if (not isinstance(journal,dict) or set(journal)!={'schema','events'}
+            or journal['schema']!='earthship-household-advice-feedback/v1'
+            or not isinstance(journal['events'],list) or len(journal['events'])>128
+            or not isinstance(first_captures,dict) or len(first_captures)!=len(journal['events'])
+            ):
+        raise ValueError('bounded operator journal and capture receipts required')
+    prepared=[]
+    seen={}
+    for row in journal['events']:
+        guard()
+        if not isinstance(row,dict) or not isinstance(row.get('event_id'),str):
+            raise ValueError('operator entry identity required')
+        key=row['event_id']
+        if key in seen or key not in first_captures:
+            raise ValueError('one first capture per operator entry required')
+        target=row.get('corrects')
+        if target is not None and (not isinstance(target,str) or target not in seen):
+            raise ValueError('earlier operator entry required')
+        receipt=dict(record=row,captured_at=first_captures[key])
+        source=dict(receipt,schema=OPERATOR_SCHEMA,predecessor=seen.get(target))
+        prepared.append((_operator_event(source),source))
+        seen[key]=receipt
+    if source_ref!=identity(journal):
+        raise ValueError('original journal identity required')
+    return prepared
+
 
 def import_thermal_journal_action(record, *, source_ref, known_at, store, guard, predecessor=None):
     """Index a retained human report at its confirmed capture knowledge time."""

@@ -394,9 +394,11 @@ class HistoryStore:
                                 or original['mapping_epoch'] != value['mapping_epoch']
                                 or clock(value['available_at']) < clock(original['available_at'])):
                             raise ValueError('action correction must preserve entity, owner, mapping epoch and knowledge order')
-                        if (action_source is not None
-                                and loads(action_source)['record']['supersedes'] != original['source_sequence']):
-                            raise ValueError('action original correction source differs')
+                        if action_source is not None:
+                            from .action_history import OPERATOR_MAPPING
+                            field='corrects' if value['mapping_epoch']==OPERATOR_MAPPING else 'supersedes'
+                            if loads(action_source)['record'][field] != original['source_sequence']:
+                                raise ValueError('action original correction source differs')
                     source_key = _source_key(value, kind)
                     if source_key is not None:
                         prior = db.execute('SELECT event_id FROM source_keys WHERE source_key=?', (source_key,)).fetchone()
@@ -763,28 +765,31 @@ def _fact_records(facts):
 
 
 def _requires_action_source(event):
+    from .action_history import OPERATOR_MAPPING
     from .feeder_action_history import OWNER as FEEDER_OWNER, MAPPING as FEEDER_MAPPING
     from .night_load_action_history import OWNER as NIGHT_LOAD_OWNER, MAPPING as NIGHT_LOAD_MAPPING
 
-    return (event['mapping_epoch'] in (THERMAL_REPORT_MAPPING, NIGHT_LOAD_MAPPING, FEEDER_MAPPING)
+    return (event['mapping_epoch'] in (THERMAL_REPORT_MAPPING, NIGHT_LOAD_MAPPING, FEEDER_MAPPING, OPERATOR_MAPPING)
             or event['owner_id'] in ('thermal_journal', NIGHT_LOAD_OWNER, FEEDER_OWNER))
 
 
 def _validate_action_source(event, raw):
-    from .action_history import _thermal_journal_event
+    from .action_history import _thermal_journal_event, _operator_event, OPERATOR_MAPPING
     from .night_load_action_history import MAPPING as NIGHT_LOAD_MAPPING, replay_night_load_owner_receipt
 
     from .feeder_action_history import MAPPING as FEEDER_MAPPING, replay_feeder_owner_receipt
 
     mapping = event['mapping_epoch']
-    label = {NIGHT_LOAD_MAPPING: 'Night Load', FEEDER_MAPPING: 'feeder'}.get(mapping, 'thermal')
+    label = {OPERATOR_MAPPING: 'operator', NIGHT_LOAD_MAPPING: 'Night Load', FEEDER_MAPPING: 'feeder'}.get(mapping, 'thermal')
     try:
         if not 0 < len(raw) <= MAX_ACTION_ORIGINAL or sha256(raw).hexdigest() != event['source_ref']:
             raise ValueError('source bounds or digest differ')
         source = loads(raw)
         if canonical(source) != raw:
             raise ValueError('private source must be canonical')
-        if mapping == NIGHT_LOAD_MAPPING:
+        if mapping == OPERATOR_MAPPING:
+            candidates = (_operator_event(source),)
+        elif mapping == NIGHT_LOAD_MAPPING:
             candidates = replay_night_load_owner_receipt(source)
         elif mapping == FEEDER_MAPPING:
             candidates = (replay_feeder_owner_receipt(source),)

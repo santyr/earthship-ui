@@ -7,6 +7,9 @@ on:
     paths:
       - 'openhab/**'
       - 'scripts/**'
+      - 'src/lib/household/**'
+      - 'src/server/presentation/legacyAdvice*.js'
+      - 'tests/fixtures/household-advice-v1.json'
       - 'requirements*.txt'
       - '.github/workflows/household-receipt-integrity.yml'
   workflow_dispatch:
@@ -27,6 +30,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -57,6 +63,9 @@ jobs:
             openhab/scripts/test_household_evidence.py \
             openhab/scripts/test_household_forecast_score.py \
             openhab/scripts/test_household_intents.py \
+            scripts/test_operator_journal_bridge.py \
+            openhab/scripts/test_household_operator_feedback.py \
+            openhab/scripts/test_household_operator_receipts.py \
             openhab/scripts/test_household_pipeline.py \
             openhab/scripts/test_household_planning.py \
             openhab/scripts/test_household_power_flow_cycle.py \
