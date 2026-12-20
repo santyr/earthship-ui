@@ -7,14 +7,14 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
-## Installed selection
+## Earlier selection
 
 At 17:24 UTC the effective commands of 19 concrete units in the named
 service families showed one configured issuer, household-calibrated-energy.service.
 The common capture route and compatibility weather reader were selected.
 Nine expected trigger links were enabled. The separate observation capture
-and delivery triggers were parked. To repeat this read-only review on HOME
-against the recorded writer revision, run from the repository root.
+and delivery triggers were parked. The following command records the pre-switch check. It should reject the
+new revision. Use the post-switch command below for the later selection.
 
     python3 -IB scripts/check_household_authority.py --check-routes-at-revision 6d7129a6a73879d04c1645138076cf2d6e9ea239
 
@@ -34,13 +34,13 @@ matched a forecast Item. That leaves 46 outside the automatic classification.
 
 Review of the exact installed AC display, outlet, shade history, shade policy
 and numbered sensor files accounted for eight more positions in their local
-execution paths. **38 positions still lack a determination.** File-specific
+execution paths. At this stage 38 positions lacked a determination. File-specific
 findings expire on source change. Different representations of a handler
 can appear in both file and rule metadata. Counts describe positions in
 distinct source texts, not independent readers or runtime invocations.
 
-One DSL segment, one restricted file and clients outside this inventory
-remain separate gaps. Keep compatibility readers and original archives.
+The first pass excluded one DSL segment, one restricted file and clients
+outside this inventory. Keep compatibility readers and original archives.
 These results do not qualify a retirement or establish rollback readiness.
 
 ## Source checks
@@ -51,3 +51,55 @@ if the transport returned the original bytes. Projection tests also check
 unchanged expiry and observe calls to the named numerical modules. These
 fixtures exercise the source implementation. Production requires the normal
 paired release, mutual exclusion and readback verification.
+
+## After the paired switch
+
+At 18:36 UTC the effective command check again found a single configured
+forecast issuer among 19 units. Both optional observation triggers remained
+parked. The selected source revision changed. Repeat the check with
+
+    python3 -IB scripts/check_household_authority.py --check-routes-at-revision 3781994a7714740fd9a3fe9f03b3567d18fd3a3d
+
+Loopback observations at 18:35, 18:36 and 18:37 UTC matched the earlier
+36 names, 58 distinct parsed programs and 109 indirect lookup positions.
+The observer checked the selection before and after each pass, read only
+Item names/types and rule metadata, and parsed local files without executing
+their contents. The deployment digest began with 3b64695c. The findings
+below apply to direct Item references under the installed entry points.
+They do not cover transitive data dependencies or external callers.
+
+| Further review | Positions | Basis |
+|---|---:|---|
+| South outlet configuration | 5 | Own string fields of a local constant object |
+| Original T-Echo reader | 1 | Last seen and four fixed per-field observation clocks |
+| Planter fan | 1 | BMS evidence, voltage, communications, telemetry and two solar event times |
+| Night load owner | 6 | Request and result constants, override, coupling, fixed load matrices and an own-key validated device map |
+| South outlet helpers | 4 | Configuration fields and the two configured pumps selected by the local schedule |
+
+The last four rows are bound to exact program digests, name inventory,
+source groups and disjoint unresolved positions by
+[the reviewed bindings](../../scripts/check_household_rule_bindings.py).
+The five configuration accesses were verified separately in the private
+observer. None of these seventeen positions selected a listed forecast Item.
+**21 indirect JavaScript lookups remain unresolved.** The counts exclude
+the following separate checks.
+
+* The DSL body matched a single state read, a 21-case literal string table
+  and a direct update. Both identifiers existed in the live registry and
+  neither belonged to the forecast set. The observer checked the exact
+  body digest before applying the restricted grammar.
+* The one file omitted by the unprivileged observer had the exact SHA-256
+  of the 1,819-byte supervision rule generated with an empty device policy.
+  Its two reachable reads use Earthship_Sensor_View_JSON and
+  Earthship_Sensor_Service. No device iteration occurs under that policy.
+  The comparison used a checksum only and left permissions unchanged.
+
+Run the offline checks from the repository root with
+
+    PYTHONPATH=. python3 -B scripts/test_check_household_rule_bindings.py
+
+A passing fixture cannot establish current installation. Repeat the private
+observer and separately compare the supervision checksum on any change.
+The redacted December 20 rule recheck on HOME retains the observations and
+verification procedure. Keep compatibility and rollback paths while the
+other lookups and external consumers remain unverified.
