@@ -144,13 +144,16 @@ def test_writer_cannot_advance_during_verification(full):
 
 
 @pytest.mark.parametrize('changed', ['confirmation', 'current', 'config', None])
-def test_binding_at_both_ends(full, monkeypatch, changed):
+@pytest.mark.parametrize('rollover', [False, True])
+def test_binding_at_both_ends(full, monkeypatch, changed, rollover):
     import household_native_common_capture as capture
     from household import state_confirmation, state_publication
     from household.codec import identity
     from household_history_transition import inspect
 
     root, settings, state, _ = full
+    if rollover:
+        settings['history_catalog']['max_segments'] = 4
     settings['shared_state_store'] = str(root.parent)
     state.update(state_id='1'*64, generation_sequence=12)
     other = dict(state, state_id='2'*64)
@@ -163,11 +166,15 @@ def test_binding_at_both_ends(full, monkeypatch, changed):
                                            other if changed == 'confirmation' else state))
     if changed:
         with pytest.raises(ValueError, match='confirmed state differs|selection changed'):
-            inspect('config', '3'*64, guard=guard)
+            inspect('config', '3'*64, guard=guard, rollover=rollover)
     else:
-        receipt = inspect('config', '3'*64, guard=guard)
+        receipt = inspect('config', '3'*64, guard=guard, rollover=rollover)
         assert receipt.pop('proof_id') == identity(receipt)
         assert receipt['generation'] == 12
+        assert receipt['schema'] == ('earthship-history-rollover-predecessor/v1' if rollover
+                                      else 'earthship-history-predecessor/v1')
+        assert receipt['previous_limit'] == (4 if rollover else 3)
+        assert receipt['proposed_limit'] == 4
         assert not any(receipt[key] for key in (
             'activation_authorized', 'collection_authorized', 'automatic_actuation'))
 
@@ -192,3 +199,49 @@ def test_paired_capacity_preserves_both_owners(drift):
     assert capture['history_catalog'].pop('max_segments') == 3
     assert options.pop('history_max_segments') == 3
     assert candidate == capture and observation == options
+
+
+def test_existing_spare_is_distinct_from_expansion(full, tmp_path):
+    root, settings, state, marks = full
+    settings['history_catalog']['max_segments'] = 4
+    with pytest.raises(ValueError, match='full predecessor'):
+        predecessor(settings, state, guard=guard)
+    proof = predecessor(settings, state, guard=guard, rollover=True)
+    assert proof['previous_limit'] == proof['proposed_limit'] == 4
+    assert proof['used_segments'] == 3 and proof['unassigned_segments'] == 1
+    assert proof['event_count'] == 3
+    assert proof['active_history']['event_count'] == 1
+    opts = dict(max_segments=4, guard=guard)
+    successor = HistoryStore(tmp_path/'next')
+    pin = history.publish_history_catalog(
+        root, active=successor.directory, expected=proof['catalog_sha256'],
+        previous_history=proof['active_history'], **opts)
+    assert history.reverse_empty_history_catalog(root, expected=pin, **opts) == proof['catalog_sha256']
+    assert predecessor(settings, state, guard=guard, rollover=True) == proof
+    history.publish_history_catalog(root, active=successor.directory, expected=proof['catalog_sha256'],
+                                    previous_history=proof['active_history'], **opts)
+    with history.catalog_history_writer(root, **opts) as writer:
+        writer.append_facts([event(1), event(3)], guard=guard)
+        state['history'] = writer.references()
+    assert state['history']['event_count'] == 4
+    with pytest.raises(ValueError, match='spare'):
+        predecessor(settings, state, guard=guard, rollover=True)
+    with pytest.raises(ValueError, match='not empty'):
+        history.reverse_empty_history_catalog(root, expected=pin, **opts)
+
+
+@pytest.mark.parametrize('case', ['full', 'legacy', 'changed', 'stale', 'ledger'])
+def test_spare_predecessor_refuses_drift(full, case):
+    root, settings, state, marks = full
+    if case != 'full':
+        settings['history_catalog']['max_segments'] = 4
+    if case == 'legacy':
+        settings['history_catalog']['legacy_ledger'] = str(root)
+    if case == 'changed':
+        state['history']['event_count'] += 1
+    if case == 'stale':
+        state['history']['event_watermark'] = marks[0]
+    if case == 'ledger':
+        HistoryStore(root.parent/'2').append_fact(event(3))
+    with pytest.raises(ValueError):
+        predecessor(settings, state, guard=guard, rollover=True)

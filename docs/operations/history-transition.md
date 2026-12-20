@@ -85,3 +85,32 @@ open the head. Even before any write, reverse the empty catalog selection
 first if the original reversal guards still accept it. After the first
 checkpoint or event only a four-capable recovery writer may take over.
 No permission to remove history or to control equipment is conveyed.
+
+## Check an existing spare slot
+
+When the installed readers already allow another ledger, use the read-only
+command with both flags under the same household launcher and pressure guard.
+
+    household_history_transition.py CONFIG CONFIG_SHA256 --installed --rollover
+
+Mount the source and history read-only and retain access to the user systemd
+bus. Use the common capture path and digest from the currently selected
+family. This mode requires at least one retained ledger, the current active
+ledger and an unassigned slot. It keeps the installed limit and both owner
+inputs unchanged. The default expansion check continues to require a full
+allocation. The rollover result uses a separate schema and cannot authorize
+expansion, publication or deletion.
+
+Before maintenance, compare the active history references in the proof
+against a fresh capacity audit. Check the current ledger profile, index,
+checkpoint, membership, filesystem and archive budgets separately. The spare
+slot does not increase shared budgets. Rehearse on disposable copies of the
+current selection and checkpoint with read-only access to every ancestor.
+Verify empty reversal, reopening, preservation of the prior checkpoint and
+refusal to reverse after the first successor checkpoint. A copy of a single
+checkpoint does not test the duration of a full reversal inventory scan.
+
+Recheck all bindings under writer exclusion before any managed switch.
+Discard a stale proposal if the active ledger, current state or either owner
+has advanced. A successful inspection makes no live change and needs no
+rollback. The recovery rules above still apply after an actual switch.
