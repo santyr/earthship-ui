@@ -1,0 +1,10 @@
+[Unit]
+Description=Check household forecast archive headroom
+
+[Timer]
+OnActiveSec=15s
+OnUnitInactiveSec=3h7min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

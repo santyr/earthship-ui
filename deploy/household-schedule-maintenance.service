@@ -1,0 +1,17 @@
+[Unit]
+Description=Archive completed household forecast references through the selected scorer
+
+[Service]
+Type=oneshot
+Slice=earthship-work.slice
+WorkingDirectory=%h/.local/share/earthship-resource-recovery/20261220/score-maintenance
+ExecStart=/usr/bin/python3 -IB %h/.local/share/earthship-resource-recovery/20261220/score-maintenance/maintain_multiday_schedule.py %h/.local/share/earthship-resource-recovery/20261220/score-maintenance %h/.local/state/household-schedule-maintenance --apply
+TimeoutStartSec=680
+UMask=0077
+MemoryMax=512M
+MemorySwapMax=0
+TasksMax=24
+CPUQuota=100%
+Nice=15
+IOWeight=10
+IOSchedulingClass=idle

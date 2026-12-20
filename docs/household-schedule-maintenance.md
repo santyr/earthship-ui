@@ -1,0 +1,25 @@
+# Household forecast schedule maintenance
+
+The HOME scorer indexes up to 512 active hourly issues. Completed issues can move to immutable archive pages while the original reports and dependencies stay in place. The timer checks every 3 hours and 7 minutes after the previous run exits. This interval varies the start relative to five-minute forecast jobs. At 448 entries the schedule still has 64 slots for incoming and rediscovered issues. The owner accepts one batch of 64 fully assessed issues per run. The owner requires the final 72-hour target, its five-minute maturity delay and all required source packets.
+
+## Installed dependencies
+
+This wrapper requires the separately verified HOME v2 archive owner and its private deployment binding. Do not install it on a v1 reader. The package path is in the service file. Its checksum list covers the wrapper, selected scorer path and interpreter, binding, package verifier, archive planner, read-only reservation rehearsal, readiness checks, forward operation and post-write replay verifier. Keep the original HOME package and all previous attempts private. A change to the installed scorer or command requires fresh qualification before applying another batch.
+
+The systemd user service runs in earthship-work.slice with one CPU, low scheduling priority, idle I/O, 512 MiB RAM, zero worker swap and at most 24 tasks. It defers for host pressure and learner windows. The planning, rehearsal and verification processes have read-only access to the archive. The transaction uses the existing owner locks, original checks, capacity reservation and quiet deadline. It writes only archive pages, schedule state and local evidence. It does not train, acquire observations, promote a model or control equipment.
+
+## Operation and recovery
+
+Check the installed definitions and recent transaction outcome with
+
+    systemctl --user status household-schedule-maintenance.timer
+    journalctl --user -u household-schedule-maintenance.service -n 30
+    ls -lt ~/.local/state/household-schedule-maintenance
+
+For a read-only rehearsal use the installed service command without --apply under the same resource limits. It still writes private rehearsal evidence. Verify the current scorer selection and the two boundary report IDs before treating any archive operation as complete. Check the next ordinary scoring result and confirm the openHAB and Earthship projections share a fresh bundle.
+
+Disable future invocations with
+
+    systemctl --user disable --now household-schedule-maintenance.timer
+
+Let any running transaction finish. The pending file identifies an unresolved attempt. Never clear it merely to retry. Compare the retained forward intent, index before and after, archive membership and terminal result. If committed, verify both retained reports and reconcile the pending marker before resuming. An inverse must use the original owner's return operation, verify the same scorer and all references, reserve capacity for 64 restored entries and retain intervening scores. Never copy a saved index over the current one. The wrapper stops for review at 512 retained attempt directories or below 1 GiB of free disk. Preserve evidence outside the active attempts directory when rotating it.
