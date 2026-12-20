@@ -23,7 +23,7 @@ def case(tmp_path,monkeypatch):
     publish_household_state(physical,store=store,expected_current_id=None,guard=lambda:None)
     # Isolate numerical custody here; genuine independent kernels and retained
     # originals are exercised by the common weather/thermal integration tests.
-    monkeypatch.setattr('household.forecast_originals.original_bundle',lambda *a,**kw:args['forecast_bundle'])
+    monkeypatch.setattr('household.forecast_originals._identified_draft',lambda value,bundle:bundle)
     import household.state_publication as publication
     commit=publication.publish_household_state
     def publish(state,**kw):
@@ -33,7 +33,7 @@ def case(tmp_path,monkeypatch):
     def session(enabled=True):
         s=ForecastIntakePreparation(publication_owner=ForecastOpportunity(clock=lambda:now[0],guard=lambda:None),
             clock_now=lambda:now[0],baseline_advice=enabled)
-        s._qualified=SimpleNamespace(verify=lambda:None);s._prepared={};s._capture=(None,)
+        s._qualified=SimpleNamespace(verify=lambda:None);s._prepared={};s._bundle=args['forecast_bundle'];s._capture=(None,)
         s._selections=dict(weather_owner=None,component_owner=None)
         return s
     return SimpleNamespace(store=store,physical=physical,preferences=preferences,now=now,session=session,args=args)
