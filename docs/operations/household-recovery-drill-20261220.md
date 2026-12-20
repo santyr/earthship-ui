@@ -129,3 +129,44 @@ native selection and pair verification were simulated. No production
 writer was stopped. Restarting the manager itself, loss during cleanup,
 cold verification and a live reversal remain outside this test. The
 new helper still needs binding and qualification in a fresh package.
+
+## Subsequent production switch on December 20
+
+A fresh transaction used the linked journal in 6e091ca6. The previously
+described transaction remains spent. This follow-up is also complete and
+must never be replayed.
+
+**Source.** Private signed serving revision bd02c91f includes the operator
+history readers from 579cf640 and dispatch diagnostics from 5ebb582b with
+HOME's existing launcher arguments. Controller 13df56c0 preserves the
+prior controller changes. The solar runtime fingerprint includes four
+changed files, so the candidate profile binds their new digests. The fitted
+model and authorization policy stayed unchanged. The weather owner and
+all 81 protected and 21 native runtime files matched the incumbent.
+
+**Qualification.** The candidate passed 189 tests. The first staging job
+stopped when a monitored memory counter changed. Its partial files were
+excluded. A separate 640–768 MiB staging job succeeded inside the original
+admission pool. Both controller directions, cold startup, four alignment
+rehearsals, ten installed definitions, 38 historical scoring references and
+the managed preflight passed. Production budgets stayed unchanged.
+
+**Installation.** The score timer paused at 19:30:18 UTC during an ordinary
+dispatch. The 19:30:15 issue passed the pre-switch readback. The controller
+recorded intent at 19:31:33 and restored all eight triggers at 19:33:01,
+133 seconds before the next issue. The installed learner check returned
+bd02c91f. The broader 19-unit check found one forecast issuer, nine active
+trigger routes and two parked observation routes.
+
+**Live observation.** The pre-switch forecast retained its 19:45:15 expiry.
+The new dispatcher reported publication on the first scheduled attempt.
+The 19:35:15 issue matched the capture, preparation and confirmation chain,
+openHAB and the energy, storage, daily, hourly and thermal views. Each
+carried the 19:50:15 source deadline. These checks cover one ordinary issue.
+
+No live reversal, manager restart or human response import occurred.
+Before importing feedback, verify the journal origin and qualify a rollback
+reader that understands the new records. Keep the prior release and
+originals. A reversal requires a fresh transaction against the then-current
+selection, paired controller and matching solar profile. Preserve all
+historical scoring routes, source clocks and independent equipment policy.
