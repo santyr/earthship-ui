@@ -291,6 +291,22 @@ def _candidate_work(*,state,clock,guard,deadline,source_reads,shared_store=None,
             return schedule_candidates(**options, connect=connect)
         except Exception as error:return {'status':'deferred_candidate_outcome','reason':type(error).__name__,'automatic_actuation':False}
 
+def _confirmation_scan_guard(guard, deadline, *, monotonic=time.monotonic):
+    """Check the deadline per entry and sample kernel state during read-only scans."""
+    next_check = float('-inf')
+
+    def check():
+        nonlocal next_check
+        now = monotonic()
+        if now > deadline:
+            raise TimeoutError('shared outcome deadline elapsed')
+        if now >= next_check:
+            guard()
+            next_check = now + 0.05
+
+    return check
+
+
 def _run_shared(*,state,view,shared_store,multiday_candidates,clock,receipt_selection=None):
     from household.shared_energy_schedule import run as shared_schedule
     from household_cycle_pressure import PublicationHeadroom
@@ -313,6 +329,7 @@ def _run_shared(*,state,view,shared_store,multiday_candidates,clock,receipt_sele
         if connect is None:connect=_connection(str(Path.home()/'.config/hex/energy-power-reader.jdbc'),'energy_power_reader')
         return connect(**kwargs)
     result=shared_schedule(owner_store=state,view=view,shared_store=shared_store,clock_now=clock,guard=guard,
+        scan_guard=_confirmation_scan_guard(guard, deadline),
         reserve=lambda size:capacity(state,size,guard=guard,write_buckets=('outcomes',)),
         hour_reader=lambda **kw:capture_hour(connect=connection,clock=clock,remaining=remaining,**kw),
         endpoint_reader=lambda **kw:fetch_endpoint(lambda:connection(remaining=remaining),remaining=remaining,clock=clock,**kw))

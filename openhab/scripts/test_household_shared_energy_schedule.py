@@ -115,7 +115,24 @@ def test_confirmation_arriving_during_scan_is_deferred_to_next_snapshot(energy_c
     marker=json.loads((store/BUCKET/(state['state_id']+'.json')).read_bytes())
     confirmed=clock(marker['confirmed_at'])
     cutoff=confirmed-timedelta(milliseconds=1)
-    assert _candidate(store,set(),cutoff,lambda:None,lambda:confirmed) is None
+    assert _candidate(store,set(),cutoff,lambda:None,confirmation_frontier=()) is None
     with pytest.raises(ValueError,match='future'):
-        _candidate(store,set(),cutoff,lambda:None,lambda:cutoff)
-    assert _candidate(store,set(),confirmed,lambda:None,lambda:confirmed)==state['state_id']
+        _candidate(store,set(),cutoff,lambda:None)
+    assert _candidate(store,set(),confirmed,lambda:None)==state['state_id']
+
+
+def test_report_timeout_preserves_acquisition_for_retry(energy_case,monkeypatch,tmp_path):
+    from household import shared_energy_performance
+    state,source,obs,owner,store,calls,reserved,args=setup(energy_case,monkeypatch,tmp_path)
+    run(**dict(args,clock_now=lambda:clock(source['publication_confirmed_at'])))
+    before=args['view'].read_bytes()
+    def timeout(*args,**kwargs):
+        raise TimeoutError('shared outcome deadline elapsed')
+    with monkeypatch.context() as patch:
+        patch.setattr(shared_energy_performance,'performance',timeout)
+        with pytest.raises(TimeoutError):run(**args)
+    assert args['view'].read_bytes()==before
+    row=next(iter(json.loads((store/'shared-index.json').read_bytes())['origins'].values()))
+    assert read_score(store,row)['output']['by_horizon']['1']['load']['status']=='scored'
+    assert run(**args)['source_queries']==0 and len(calls)==2
+    assert json.loads(args['view'].read_bytes())['by_horizon']['1']['load']['count']==1
