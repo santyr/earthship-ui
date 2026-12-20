@@ -92,3 +92,65 @@ No runtime change or rollback is required. Future qualification needs a
 prospectively fixed evaluation policy, comparable source epochs, independent
 seasonal observations, load coverage, and evidence in the reserve ranges.
 Do not apply a constant bias correction from this sample.
+
+## Overnight discharge comparison
+
+Keep the current model. The median difference across nine complete December
+nights was 23.971 W of DC draw above AC load divided by 0.95. The experiment
+added this difference once to the storage calculation during Denver hours
+starting at 19 through 04 with zero predicted PV throughout. Its physical
+cause is unknown. No change was made to the issued AC load, bank capacity,
+charge acceptance, reserve advice or equipment.
+
+### Forecasts frozen before outcomes
+
+All three original receipts reproduced their nominal storage trajectories
+and all 18 frozen alternative endpoints exactly. The original outcome reports
+scored every endpoint. Entries show signed error in percentage points,
+issued / adjusted / hold. Times are UTC in December 2026, at 15 seconds
+past the minute. The first two issues started at 17:00 local the previous
+day and the third at 02:00 local. The primary endpoint was 12 hours.
+
+| Hours | Dec 14 00:00 | Dec 15 00:00 | Dec 16 09:00 |
+|---:|---:|---:|---:|
+| 1 | −0.280 / −0.280 / 1 | −0.280 / −0.280 / 1 | 0.192 / 0.069 / 1 |
+| 6 | 0.109 / −0.384 / 7 | 0.080 / −0.413 / 7 | 1.215 / 0.845 / 3 |
+| 12 | 1.971 / 0.739 / 14 | 1.949 / 0.717 / 14 | 0 / 0 / −13 |
+| 24 | 0.886 / 0.886 / 0 | 0.923 / 0.923 / 0 | 2.188 / 1.325 / 0 |
+| 48 | 1.100 / 1.100 / 0 | 1.162 / 1.162 / 0 | 2.449 / 1.586 / 0 |
+| 72 | 1.112 / 1.112 / 0 | 1.169 / 1.169 / 0 | 2.467 / 1.605 / 0 |
+
+Cumulative adjusted hours were 0, 4, 10, 10, 20, 30 for each evening
+start and 1, 3, 3, 10, 20, 30 for the later start. Recharge can erase a
+modeled difference. A tie does not establish a correct discharge model.
+
+### Retrospective check on later starts
+
+Using the same schedule pin above, repeat the fixed calculation on every
+enrolled issue strictly after the third start. The 68 starts overlap and
+span five reported cohorts. Two issues had no report at any lead. All other
+missing results were marked immature. No new fit or interpolation was used.
+Each paired metric uses the same observations. Values before and after the
+slash refer to issued and adjusted estimates. B/T/W counts improvements,
+ties and regressions by absolute error.
+
+| Hours | Scored | Immature | MAE | Bias | P90 absolute | Hold MAE | B/T/W |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 66 | 0 | .493/.496 | .272/.229 | 1/1 | 1.758 | 11/43/12 |
+| 6 | 64 | 2 | .896/.731 | .865/.590 | 1.614/1.076 | 7.719 | 26/29/9 |
+| 12 | 64 | 2 | 1.371/.910 | 1.371/.859 | 2.344/1.406 | 10.719 | 40/23/1 |
+| 24 | 64 | 2 | 1.518/1.070 | 1.514/1.047 | 3.025/1.793 | .313 | 33/29/2 |
+| 48 | 53 | 13 | 1.608/1.077 | 1.608/1.057 | 2.916/1.724 | .415 | 30/21/2 |
+| 72 | 31 | 35 | 1.529/.983 | 1.529/.945 | 2.935/1.721 | .677 | 17/12/2 |
+
+All three later 17:00 starts got worse after six hours (MAE .078 to
+.415) and better after twelve (1.856 to .624). Their other scored
+endpoints tied. Test time-of-night residuals against independent openHAB
+measurements before considering deployment. These overlapping winter
+samples cannot establish a safe reserve policy or year-round improvement.
+
+The offline sensitivity function accepts verified schedule rows with the
+replayed alternate percentage attached to each scored point. It rejects
+incomplete pairs and repeated issues. Receipt replay and source verification
+remain separate prerequisites. The original private inputs, replay programs,
+digests and output are retained on HOME in the December 20 overnight review.

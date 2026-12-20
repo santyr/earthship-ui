@@ -3,7 +3,7 @@ from hashlib import sha256
 import json
 import unittest
 
-from review_multiday_scores import ordered, read_part, review, stamp
+from review_multiday_scores import ordered, read_part, review, sensitivity, stamp
 
 NOW = stamp('2026-12-10T12:00:00Z')
 PIN = dict(at=NOW.isoformat(), digest='a' * 64)
@@ -20,6 +20,29 @@ def row(index, lead=24, actual=80):
 
 
 class Review(unittest.TestCase):
+    def test_sensitivity_keeps_coverage_and_adverse_results(self):
+        rows = [row(i, 12) for i in range(3)]
+        for r, value in zip(rows, (80, 77, 79)):
+            r['scores']['12']['alternate'] = value
+        rows.append(row(3, actual=None))
+        result = sensitivity(rows, 12, NOW)
+        self.assertEqual(result['missing'], {'no_report': 1})
+        self.assertEqual(result['issued']['mae'], 1)
+        self.assertEqual(result['alternate']['mae'], 4/3)
+        self.assertEqual(result['alternate']['bias'], -4/3)
+        self.assertEqual([result[k] for k in ('better', 'worse', 'tied')], [1, 1, 1])
+        with self.assertRaisesRegex(ValueError, 'repeated'):
+            sensitivity(rows + rows, 12, NOW)
+
+    def test_sensitivity_rejects_incomplete_or_premature_pairs(self):
+        for bad in (True, None, float('nan'), -1, 101):
+            r = row(0)
+            r['scores']['24']['alternate'] = bad
+            with self.assertRaisesRegex(ValueError, 'alternate'):
+                sensitivity([r], 24, NOW)
+        with self.assertRaisesRegex(ValueError, 'assessment'):
+            sensitivity([row(90)], 24, NOW)
+
     def test_partition_integrity(self):
         first = dict(total=2, pin=PIN, lo=0, hi=1, details=[row(0)])
         last = dict(first, lo=1, hi=2, details=[row(24)])

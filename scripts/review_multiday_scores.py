@@ -60,6 +60,44 @@ def metrics(samples):
                 minimum_observed=min(x['actual'] for x in samples))
 
 
+def validate_pair(row, point):
+    actual = point['actual']
+    if (any(type(x) not in (int, float) or not isfinite(x) or not 0 <= x <= 100
+            for x in (actual, point['forecast'], row['initial']))
+            or point['forecast'] - actual != point['multiday_nominal']
+            or row['initial'] - actual != point['hold_initial_soc']):
+        raise ValueError('paired charge errors differ')
+    return actual
+
+
+def sensitivity(rows, hours, at):
+    """Compare one frozen alternative with the issued forecast on identical endpoints."""
+    seen, missing = set(), Counter()
+    pairs, changes, adjusted = [], [], []
+    for row in rows:
+        origin = stamp(row['origin'])
+        if origin in seen or origin > at:
+            raise ValueError('repeated or future issue')
+        seen.add(origin)
+        point = row['scores'].get(str(hours), {})
+        if point.get('soc') != 'scored':
+            missing[point.get('soc_reason') or point.get('soc', 'no_report')] += 1
+            continue
+        if not origin + timedelta(hours=hours) <= stamp(row['assessed']) <= at:
+            raise ValueError('outcome outside assessment window')
+        actual = validate_pair(row, point)
+        value = point.get('alternate')
+        if type(value) not in (int, float) or not isfinite(value) or not 0 <= value <= 100:
+            raise ValueError('missing or invalid alternate prediction')
+        error = value - actual
+        pairs.append(point)
+        adjusted.append(dict(point, multiday_nominal=error))
+        changes.append(abs(error) - abs(point['multiday_nominal']))
+    return dict(issued=metrics(pairs), alternate=metrics(adjusted), missing=dict(missing),
+                better=sum(d < 0 for d in changes), worse=sum(d > 0 for d in changes),
+                tied=changes.count(0))
+
+
 def review(rows, at):
     # Select the first issue after each complete elapsed window before testing
     # outcome coverage. A shared endpoint is still an overlap.
@@ -87,12 +125,7 @@ def review(rows, at):
             if not scored:
                 missing[point.get('soc_reason') or point.get('soc', 'no_report')] += 1
                 continue
-            actual = point['actual']
-            if (any(type(x) not in (int, float) or not isfinite(x) or not 0 <= x <= 100
-                    for x in (actual, point['forecast'], row['initial']))
-                    or point['forecast'] - actual != point['multiday_nominal']
-                    or row['initial'] - actual != point['hold_initial_soc']):
-                raise ValueError('paired charge errors differ')
+            actual = validate_pair(row, point)
             if target in targets and targets[target]['actual'] != actual:
                 raise ValueError('conflicting battery observations at one target')
             targets[target] = point  # ascending leads retain the longest scored lead
