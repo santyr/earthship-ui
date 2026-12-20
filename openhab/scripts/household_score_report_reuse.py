@@ -13,7 +13,9 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from types import FunctionType
 
-SUPPORTED_SOURCE_SHA256='ffe0a643b44d2e48d5763c4cbe9c0192f0945d1d2983f8d496389b3c40becff8'
+# The hallway variant adds CURVE_RULE to MODEL_RULES only. Report and reader bodies are identical.
+SUPPORTED_SOURCE_SHA256='3ae5050a4eddde11e4d53b6c6e87099490002d915d1cdfce43dc8f4180981c70'
+SEGMENTED_SOURCE_SHA256='ffe0a643b44d2e48d5763c4cbe9c0192f0945d1d2983f8d496389b3c40becff8'
 LEGACY_SOURCE_SHA256='60cd7a67a914ef8d996390f60e9be398475f9a1ef08c5da011d7d279a0db0608'
 PRIOR_SOURCE_SHA256='2e4abc7c8f655bcc5f7ff839b9750816f56f08b02bd516e10c8b8c2c6aaa6dab'
 INSTALLED_SOURCE_SHA256='40199b757ec35cd80c1aa8eb857fd1e272c0242f13122b30e76d9b2e9c92b9f6'
@@ -32,7 +34,9 @@ TEMPERATURE_SOURCE_SHA256={
 MAX_TEMPERATURE_CACHE_ENTRIES=16384
 MAX_TEMPERATURE_CACHE_BYTES=8*1024*1024
 MAX_SNAPSHOT_CACHE_BYTES=16*1024*1024
-CAPTURE_SOURCE_SHA256='94bac7dbc5cbd866210ddddf8c3bbfec482e600ba0dd2a9c5b8463393267861d'
+# Weather-only action validation changed, but segmented origins use the same inventory.
+CAPTURE_SOURCE_SHA256='91c9dcb541d040c778c4449f98e9aa5b1ad9af85d643879b087877a449b91c60'
+SEGMENTED_CAPTURE_SHA256='94bac7dbc5cbd866210ddddf8c3bbfec482e600ba0dd2a9c5b8463393267861d'
 PRIOR_CAPTURE_SOURCE_SHA256='de0d87c20c11ff15f27c6474cc558c76532c628fc6cf3aa8e981deb0aaaa0d99'
 MAX_CAPTURE_CACHE_BYTES=1024*1024
 MAX_CAPTURE_CACHE_ENTRIES=64
@@ -166,7 +170,7 @@ def _capture_reads(guard):
         model_info=model_helper.lstat()
         model_identity=(model_info.st_dev,model_info.st_ino,model_info.st_mode,model_info.st_uid,model_info.st_gid,model_info.st_nlink)
         capture_source=sha256(raw).hexdigest()
-        if (capture_source not in (CAPTURE_SOURCE_SHA256,PRIOR_CAPTURE_SOURCE_SHA256) or
+        if (capture_source not in (CAPTURE_SOURCE_SHA256,SEGMENTED_CAPTURE_SHA256,PRIOR_CAPTURE_SOURCE_SHA256) or
                 sha256(model_raw).hexdigest() not in (SUPPORTED_MODEL_HELPER_SHA256,PRIOR_MODEL_HELPER_SHA256) or
                 Path(original.__code__.co_filename).absolute()!=path):
             yield;return
@@ -191,10 +195,15 @@ def _capture_reads(guard):
         try:
             weather_digest=sha256(_source_bytes(weather_path,maximum=262144)).hexdigest()
             production_digest=sha256(_source_bytes(production_path,maximum=262144)).hexdigest()
+            current_capture={**CAPTURE_WEATHER_RUNTIME,
+                'weather_learning/production_emissions.py':'5650909b450f0b24c35074e379e4f823472e8b003de886c2e9417019b195fbe9',
+                'household/weather_blob_storage.py':'8da54e318a7e40c74d09a7488ad6f6f4e874c9ca6fe0fe63ac18c0fc629868ae',
+                'household/state_fields.py':'d0e58d3cbec6e9e0baef82482c1b58b50d8de423a69a7f2cb6543072caa06d18',
+            }
             prior_inline={**INLINE_WEATHER_RUNTIME,
                 'weather_learning/provider.py':'7775f285fff7f86ff0d697ec048e9dcbd6349daf51bb4a02f9ff8c248554a40f'}
             supported_weather_runtimes=tuple(manifest for manifest in
-                (CAPTURE_WEATHER_RUNTIME,INLINE_WEATHER_RUNTIME,prior_inline)
+                (current_capture,CAPTURE_WEATHER_RUNTIME,INLINE_WEATHER_RUNTIME,prior_inline)
                 if manifest['thermal_weather_source.py']==weather_digest
                 and manifest['production_thermal_source.py']==production_digest)
         except (OSError,ValueError):supported_weather_runtimes=()
@@ -220,7 +229,7 @@ def _capture_reads(guard):
         files_code=getattr(original_files,'__code__',None)
         snapshot_code=getattr(original_snapshot,'__code__',None)
         source_codes={name:getattr(function,'__code__',None) for name,function in source_functions}
-        inventory_supported=(capture_source==CAPTURE_SOURCE_SHA256 and all(
+        inventory_supported=(capture_source in (CAPTURE_SOURCE_SHA256,SEGMENTED_CAPTURE_SHA256) and all(
             type(function) is FunctionType and function.__globals__ is forecasts.__dict__ and
             Path(function.__code__.co_filename).absolute()==path
             for function in (original_files,*(function for _,function in source_functions))))
@@ -240,6 +249,11 @@ def _capture_reads(guard):
                     context.get('runtime_manifest') not in supported_weather_runtimes or 'originals' not in context or
                     not isinstance(context.get('selection'),dict) or
                     context['selection'].get('schema')!='earthship-thermal-weather-selection/v2'):return None
+            # Packed members have logical paths. Only the full reader can
+            # resolve their custody and verify the selected pack generation.
+            if context['runtime_manifest']==current_capture:
+                from household.weather_originals import _PACKED_INPUT_CUSTODY
+                if _PACKED_INPUT_CUSTODY.get() is not None:return None
             return context['originals']
         def identity_of(selected):
             info=selected.lstat()
@@ -266,7 +280,7 @@ def _capture_reads(guard):
                     if sha256(body).hexdigest()!=pin:raise ValueError('captured weather runtime changed')
         def observe_dependencies(value,refs,check):
             observe_weather(value.get('weather_conditioning'),refs,check)
-            names=(forecasts.origin_source_files(value,check_budget=check) if capture_source==CAPTURE_SOURCE_SHA256 else
+            names=(forecasts.origin_source_files(value,check_budget=check) if capture_source in (CAPTURE_SOURCE_SHA256,SEGMENTED_CAPTURE_SHA256) else
                 value['native_origin_binding']['query_sources'].values())
             for name in names:
                 from weather_temperature_sources import MAX_CONTAINER_BYTES
@@ -735,7 +749,7 @@ def _supported(scores,report,reader):
     if any(Path(function.__code__.co_filename).resolve()!=path for function in (report,reader)):
         return False
     with path.open('rb') as source:raw=source.read(262145)
-    return len(raw)<=262144 and sha256(raw).hexdigest() in (SUPPORTED_SOURCE_SHA256,LEGACY_SOURCE_SHA256,PRIOR_SOURCE_SHA256,INSTALLED_SOURCE_SHA256)
+    return len(raw)<=262144 and sha256(raw).hexdigest() in (SUPPORTED_SOURCE_SHA256,SEGMENTED_SOURCE_SHA256,LEGACY_SOURCE_SHA256,PRIOR_SOURCE_SHA256,INSTALLED_SOURCE_SHA256)
 
 
 

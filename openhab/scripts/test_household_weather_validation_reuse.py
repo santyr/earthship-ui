@@ -83,7 +83,7 @@ def test_every_weather_field_participates_and_mutable_input_is_not_retained(tmp_
     finally:sys.setprofile(None)
 
 
-@pytest.mark.parametrize('fallback',['bytes','entries','unknown_source','unknown_function','new_inventory','foreign_context','nested'])
+@pytest.mark.parametrize('fallback',['bytes','entries','unknown_source','unknown_function','new_inventory','foreign_context','nested','packed'])
 def test_weather_subvalidation_fallback_and_context_lifetime(tmp_path,originals,monkeypatch,fallback):
     from contextvars import Context
     import household_score_report_reuse as reuse,native_thermal_score as scores,thermal_weather_source as weather
@@ -102,6 +102,13 @@ def test_weather_subvalidation_fallback_and_context_lifetime(tmp_path,originals,
             forecasts.validate_serving_capture(first,model,expected_capture_sha256=first['capture_sha256'])
             if fallback=='new_inventory':
                 with capture_source_reads():assert validate()==second
+            elif fallback=='packed':
+                from unittest.mock import Mock
+                from household.weather_blob_pack import PackedWeatherBlobIndex
+                from household.weather_originals import retained_blob_custody
+                index=Mock(spec=PackedWeatherBlobIndex)
+                index.covers.return_value=False
+                with retained_blob_custody(index):assert validate()==second
             elif fallback=='foreign_context':assert Context().run(validate)==second
             elif fallback=='nested':
                 with reuse._capture_reads(lambda:None):assert validate()==second
