@@ -5,7 +5,8 @@ never create an OpenHAB emission or renew original forecast/model clocks.
 """
 from .state_storage import OPPORTUNITY_FILES,MAX_DIRECTORY_OBJECTS
 from .state_storage import MAX_ARCHIVE_BYTES
-import base64,gzip,io,os,secrets,fcntl,stat,shutil
+import base64,gzip,io,os,secrets,stat,shutil
+from .state_storage import acquire_publication_lock
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -327,7 +328,7 @@ def retain_thermal_result(thermal,frozen,*,store,clock_now,guard,maximum_store_b
     root=Path(store);_directory(root);blobs=root/'weather-blobs';_directory(blobs)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
+        acquire_publication_lock(fd,guard=check)
         recover_pending_links(blobs,maximum=MAX_ORIGINAL);target=blobs/(pin+'.json')
         try:old=read_weather_blob_for_retention(root,pin,MAX_ORIGINAL)
         except FileNotFoundError:old=None
@@ -370,7 +371,7 @@ def _retain_input_blob(frozen,*,store,clock_now,guard,maximum_store_bytes,schema
     blobs=root/'weather-blobs';blobs.mkdir(mode=0o700,exist_ok=True);_directory(blobs)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
+        acquire_publication_lock(fd,guard=check)
         recover_pending_links(blobs,maximum=MAX_ORIGINAL)
         target=blobs/(pin+'.json')
         try:old=read_weather_blob_for_retention(root,pin,MAX_ORIGINAL)
@@ -838,7 +839,7 @@ def confirm_weather_publication(state,*,store,now,guard,maximum_store_bytes):
     root=Path(store);_directory(root);weather=state['forecast']['weather']
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);guard()
+        acquire_publication_lock(fd,guard=guard)
         current=read_current(root)
         if current!=state:raise ValueError('actual current state readback required for weather emission')
         if not clock(state['published_at'])<=clock(now)<clock(weather['valid_until']):raise ValueError('actual weather confirmation clock required')
@@ -939,7 +940,7 @@ def retain_thermal_inputs(frozen,*,store,clock_now,guard,maximum_store_bytes=16*
     directory=root/'weather-blobs';directory.mkdir(mode=0o700,exist_ok=True);_directory(directory)
     fd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
-        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);check()
+        acquire_publication_lock(fd,guard=check)
         recover_pending_links(directory,maximum=MAX_ORIGINAL)
         additional=0;new_count=0
         for digest,raw in blobs.items():
