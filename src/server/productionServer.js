@@ -1,3 +1,4 @@
+import { createReaderCounts } from './readerCounts.js'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { createTerrainDaylightReader } from '../lib/weather/terrainDaylightServer.js'
@@ -16,7 +17,7 @@ import { resolveReleaseMode } from '../lib/releaseMode.js'
 
 // Construct without listening. The release launcher owns address/port selection
 // and must verify the built release mode before opening the household listener.
-export async function createProductionServer({ distDirectory, upstream, authorization, profilePath, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, plugins: suppliedPlugins, presentationScopes = [], lastWeatherPath = suppliedPlugins ? null : resolve(homedir(), '.local/state/earthship-ui/last-weather', sharedStateEnabled ? 'shared-v1.json' : 'legacy-v1.json') }) {
+export async function createProductionServer({ emitReaderCounts, distDirectory, upstream, authorization, profilePath, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, plugins: suppliedPlugins, presentationScopes = [], lastWeatherPath = suppliedPlugins ? null : resolve(homedir(), '.local/state/earthship-ui/last-weather', sharedStateEnabled ? 'shared-v1.json' : 'legacy-v1.json') }) {
   const errors = validateControlCatalog()
   if (errors.length) throw Error('Invalid control catalog: ' + errors.join('; '))
   const root = await realpath(distDirectory)
@@ -38,12 +39,14 @@ export async function createProductionServer({ distDirectory, upstream, authoriz
   server.keepAliveTimeout = 5000
   const sockets = new Set()
   server.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)) })
+  let readers
   middlewares.use((req, res, next) => {
     let hostname
     try { hostname = new URL('http://' + req.headers.host).hostname.replace(/^\[|\]$/g, '') } catch { hostname = '' }
     if (!isIP(hostname) && !['localhost', 'ogsatoth', 'ogsatoth.local', 'ogsatoth.lan'].includes(hostname)) {
       res.statusCode = 403; res.end(); return
     }
+    readers.observe(req)
     next()
   })
   let lifecycle
@@ -54,9 +57,11 @@ export async function createProductionServer({ distDirectory, upstream, authoriz
     middlewares.use(proxy.middleware)
     middlewares.use(assets)
   } catch (error) { presentation.closeBundle(); proxy.close(); throw error }
+  readers = createReaderCounts({ emit: emitReaderCounts })
   let closing
   function close() {
     return closing ??= (async () => {
+      readers.close()
       presentation.closeBundle()
       proxy.close()
       const stopped = server.listening ? new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())) : Promise.resolve()

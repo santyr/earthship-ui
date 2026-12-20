@@ -30,13 +30,15 @@ test('production composition serves built HTML, owner endpoints, guarded Things 
   t.after(() => new Promise(resolve => { upstream.close(resolve); upstream.closeAllConnections() }))
   const origin = `http://127.0.0.1:${upstream.address().port}`
   let closed = 0
-  const runtime = await createProductionServer({ distDirectory: dir, sharedStateEnabled: false, upstream: origin, presentationScopes: ['weather'], plugins: [
+  const reports = []
+  const runtime = await createProductionServer({ emitReaderCounts: row => reports.push(row), distDirectory: dir, sharedStateEnabled: false, upstream: origin, presentationScopes: ['weather'], plugins: [
     openhabProxyGuard('maintenance', origin, null),
     { configureServer(server) { server.middlewares.use('/api/owner', (req, res) => res.end(req.url)) }, closeBundle() { closed++ } },
   ] })
   t.after(() => runtime.close()); await listen(runtime.server)
   assert.equal((await get(runtime.server, '/')).body, '<main>Production fixture</main>')
   assert.equal((await get(runtime.server, '/api/owner/events')).body, '/events')
+  await get(runtime.server, '/api/household-calibrated-energy-observation?ignored=yes')
   const things = await get(runtime.server, '/rest/things')
   assert.deepEqual(JSON.parse(things.body), [{ UID: 'thing', statusInfo: { status: 'ONLINE' } }])
   assert.equal(things.body.includes('private'), false)
@@ -65,6 +67,10 @@ test('production composition serves built HTML, owner endpoints, guarded Things 
   assert.match(await update, /source-unavailable/)
   const streamClosed = new Promise(resolve => live.res.once('close', resolve))
   await Promise.all([runtime.close(), runtime.close()]); await streamClosed
+  assert.equal(reports.length, 1)
+  assert.equal(reports[0].final, true)
+  assert.equal(reports[0].totals.calibrated.loopback, 1)
+  assert.ok(reports[0].totals.presentation.loopback >= 2)
   assert.equal(closed, 1); assert.equal(runtime.presentations.statistics.subscribers, 0)
 })
 test('default middleware owners mount in production without injected replacements', async t => {
