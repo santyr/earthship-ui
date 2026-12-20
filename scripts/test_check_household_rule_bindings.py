@@ -62,6 +62,47 @@ class Bindings(unittest.TestCase):
             for pos in offsets:
                 self.assertTrue(content.decode()[pos:].startswith('items.getItem('))
 
+    def test_review_manifest(self):
+        self.assertFalse(set(audit.HANDLERS) & set(audit.LOCAL_CALLERS))
+        self.assertEqual(sum(len(x[-1]) for x in audit.HANDLERS.values()), 8)
+        self.assertEqual(sum(map(len, audit.LOCAL_CALLERS.values())), 13)
+        self.assertEqual(len({x[2] for x in audit.HANDLERS.values()}), 7)
+
+    def test_rule_source_alignment_and_rejections(self):
+        def digest(text):
+            return sha256(text.encode()).hexdigest()
+
+        names = [audit.ASTRO] + [f'Item_{i}' for i in range(35)]
+        owner = 'hex_astro_forecast_context'
+        # The non-BMP character occupies two JavaScript code units.
+        header = "const OUTPUT = 'Astro_Forecast_Context_JSON'; // ☀🌞\n"
+        start = len(header.encode('utf-16-le')) // 2
+        callback = '()=>items.getItem(OUTPUT).postUpdate(body)'
+        source = header + callback
+        handler = ' ' * audit.PREAMBLE + callback
+        local = 'items.getItem(fixed)'
+        pos = audit.PREAMBLE + 4
+        files = [source]
+        rules = [(owner, handler), ('test', local)]
+        sites = {(digest(handler), pos), (digest(local), 0)}
+        links = {digest(handler): (digest(source), start, owner, (pos,))}
+        with patch.multiple(audit, NAMES=digest('\n'.join(sorted(names))), HANDLERS=links,
+                            LOCAL_CALLERS={digest(local): (0,)}):
+            self.assertEqual(audit.review_occurrences(names, files, rules, sites), dict(
+                mirrored=1, mirrored_forecast_writes=1, standalone_local=1, retire=False))
+            for originals, segments, remaining in [
+                (files * 2, rules, sites), ([source + ' '], rules, sites),
+                (files, rules * 2, sites), (files, rules[:1], sites),
+                (files, [('other', handler), rules[1]], sites),
+                (files, [rules[0], ('test', local + ' ')], sites),
+                (files, rules, set()),
+            ]:
+                with self.assertRaises(ValueError):
+                    audit.review_occurrences(names, originals, segments, remaining)
+            links[digest(handler)] = (digest(source), start - 1, owner, (pos,))
+            with self.assertRaisesRegex(ValueError, 'handler'):
+                audit.review_occurrences(names, files, rules, sites)
+
     def test_supervision_template(self):
         from services.lorawan.generate_openhab import generate
         config = generate(SimpleNamespace(devices={}), dict(host='', port=1, username='', password=''))

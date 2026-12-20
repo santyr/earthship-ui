@@ -81,7 +81,7 @@ source groups and disjoint unresolved positions by
 [the reviewed bindings](../../scripts/check_household_rule_bindings.py).
 The five configuration accesses were verified separately in the private
 observer. None of these seventeen positions selected a listed forecast Item.
-**21 indirect JavaScript lookups remain unresolved.** The counts exclude
+This left 21 indirect JavaScript lookups for the next review. The counts exclude
 the following separate checks.
 
 * The DSL body matched a single state read, a 21-case literal string table
@@ -102,4 +102,60 @@ A passing fixture cannot establish current installation. Repeat the private
 observer and separately compare the supervision checksum on any change.
 The redacted December 20 rule recheck on HOME retains the observations and
 verification procedure. Keep compatibility and rollback paths while the
-other lookups and external consumers remain unverified.
+external consumers remain unverified.
+
+## Direct JavaScript lookups after matching handler copies
+
+Read-only observations at 18:43:19 and 18:44:05 UTC reproduced the same
+21 remaining positions. The full local accounting is 43 finite alternatives,
+eight fragment exclusions, twelve nested helper calls, twenty individually
+reviewed positions, five constant fields, eight handler copies and thirteen
+standalone helper or table accesses. These are 109 positions across 58
+parsed bodies. All now have a finding for their observed local callers.
+
+The only forecast target identified was the existing **Astro context writer**.
+The file binds OUTPUT to Astro_Forecast_Context_JSON and posts a new value.
+The rule metadata exposes the same function again. Counting the metadata as
+another publisher would overstate the number of owners. The early literal
+reference counter alone missed this use of a constant.
+
+### Eight positions in seven file handlers
+
+Each registered UID matched the expected rule. Removing the 91 UTF-16 code
+unit preamble left a function occurring exactly once at the reviewed offset
+in the installed source. Translating each lookup back to its file position
+identified the planter fan, shade policy session, mycology outlet, six-outlet
+iteration, LoRaWAN view and service reads, Astro output and AC display.
+The six-outlet iteration uses the previously reviewed fixed names. The other
+seven positions resolved to local constants.
+
+### Thirteen positions in standalone programs
+
+The table uses source digest prefixes for lookup in LOCAL_CALLERS in
+[the verification module](../../scripts/check_household_rule_bindings.py).
+The review tracked direct calls within each body, including parameter
+forwarding, without executing installed code.
+
+| Body | Positions | Local argument sources |
+|---|---:|---|
+| 13f62105 | 2 | Literal names and the first parameter forwarded by a seven-argument helper |
+| 45dcb223 | 3 | Direct literals and the unchanged first argument of the comparison helper |
+| c36abcab | 1 | Literal arguments and both names supplied to a paired update |
+| d9221c94 | 1 | Direct literals and a single-argument wrapper |
+| e905a6fd | 2 | Literal names, constant record fields and iteration over four records populated from those fields |
+| e9143220 | 2 | Literal names and fixed prefix plus literal suffix |
+| f355f3e0 | 2 | Two own string fields across 30 rows, all 60 names registered |
+
+No reviewed standalone alternative matched a forecast name. Of 20 constant
+concatenations checked across the prefix program, 18 matched registered
+names. No conclusion about successful operation of the other two follows
+from this check.
+
+The public verifier binds these manual findings to the exact forecast set,
+source digests and call positions. It rejects absent or repeated segments.
+The private HOME rule-flow observation separately verifies the mapped file
+positions, registered names and anonymized call relationships. The method
+assumes ordinary lexical execution without outside mutation or injected
+callers. It does not enumerate external clients, other APIs, dynamic code or
+transitive consumers. There is no authorization to retire a compatibility
+path from this result.
