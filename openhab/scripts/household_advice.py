@@ -8,7 +8,7 @@ from household.codec import canonical,loads,identity
 from household.control_contracts import instant
 from household.evidence import utc
 from household.model_snapshot import restore_snapshot
-from household.advice import evaluate_advice
+from household.advice import evaluate_advice,MAX_PROJECTION_BYTES
 from household.advice.lifecycle import AdviceHistory
 from household.advice.shade_state import ShadeHistory
 from household_observation import _directory,_private_file
@@ -25,6 +25,15 @@ def runtime_manifest():
 def _optional(path,default,maximum=32768):
     if not path.exists() and not path.is_symlink():return default
     return loads(_private_file(path,maximum)[0])
+
+
+def _advisory_inputs(projections):
+    """Keep the original for evaluation and apply the same limit on replay."""
+    advisory={key:value for key,value in projections.items() if key in ('solar','flexible_energy','energy_context_error','provisional_preferences','thermal_evaluation_context','passive_solar_geometry')}
+    # An explicit missing forecast prevents fallback to non-forecast shade advice.
+    if advisory.get('thermal_evaluation_context') is not None and len(canonical(advisory))>MAX_PROJECTION_BYTES:
+        advisory['thermal_evaluation_context']=None
+    return advisory
 
 
 def publish_advice(*,snapshot,projections,directory,now,guard):
@@ -44,7 +53,7 @@ def publish_advice(*,snapshot,projections,directory,now,guard):
     state=dict(schema='earthship-household-action-state/v1',snapshot_id=snapshot.snapshot_id,declarations=operator['declarations'],shade_reports=events,shade_movements=[] if not history.exists() else ShadeHistory(history).movements()[-26:],checks=operator['checks'])
     # Transient declarations and device state are retained beside, not injected
     # into, the immutable numerical source snapshot.
-    advisory={key:value for key,value in projections.items() if key in ('solar','flexible_energy','energy_context_error','provisional_preferences','thermal_evaluation_context','passive_solar_geometry')}
+    advisory=_advisory_inputs(projections)
     report=evaluate_advice(snapshot=snapshot,projections=advisory,policy=policy,action_state=state,now=now)
     store=AdviceHistory(directory/'advice.sqlite')
     inputs=dict(snapshot=snapshot.to_dict(),projections=projections,policy=policy,action_state=state,now=now.isoformat())
@@ -76,7 +85,7 @@ def replay_retained(path,report_id):
     from household.snapshot import HouseholdSnapshot
     body=inputs['snapshot'];snapshot=HouseholdSnapshot(canonical({k:v for k,v in body.items() if k!='snapshot_id'}))
     if snapshot.snapshot_id!=body['snapshot_id']:raise ValueError('original snapshot changed')
-    advisory={key:value for key,value in inputs['projections'].items() if key in ('solar','flexible_energy','energy_context_error','provisional_preferences','thermal_evaluation_context','passive_solar_geometry')}
+    advisory=_advisory_inputs(inputs['projections'])
     result=evaluate_advice(snapshot=snapshot,projections=advisory,policy=inputs['policy'],action_state=inputs['action_state'],now=instant(inputs['now']))
     if result!=original:raise ValueError('rederived original advice differs')
     return result

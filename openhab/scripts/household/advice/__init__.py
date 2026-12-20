@@ -169,13 +169,16 @@ def _vent(report,snap,projections,policy,state,now):
     return _domain('conditional' if unknown else 'recommendation_available','bounded_cooling_window',unknown,comparison)
 
 
+MAX_PROJECTION_BYTES=524288
+
+
 def evaluate_advice(*,snapshot,projections,policy,action_state,now):
     now=utc(now)
     if not isinstance(snapshot,HouseholdSnapshot):raise ValueError('immutable household snapshot required')
     snap=snapshot.to_dict()
     if not instant(snap['created_at'])<=now or not instant(snap['as_of'])<=now:raise ValueError('snapshot unavailable at decision')
     state=_state(action_state,snapshot.snapshot_id)
-    if not isinstance(projections,dict) or len(projections)>16 or len(canonical(projections))>524288:raise ValueError('bounded projections required')
+    if not isinstance(projections,dict) or len(projections)>16 or len(canonical(projections))>MAX_PROJECTION_BYTES:raise ValueError('bounded projections required')
     p=None if policy is None else validate_policy(policy)
     until=now+timedelta(seconds=120 if p is None else p['validity_seconds'])
     r=dict(schema=SCHEMA,evaluation_version=VERSION,snapshot_id=snapshot.snapshot_id,policy_sha256=None if p is None else identity(p),evaluated_at=now.isoformat(),valid_until=until.isoformat(),timezone='America/Denver' if p is None else p['timezone'],domains={},recommendations=[],human_action_only=True,automatic_actuation=False)

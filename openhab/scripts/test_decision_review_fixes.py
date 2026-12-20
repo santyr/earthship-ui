@@ -115,6 +115,8 @@ def test_large_optional_model_context_does_not_take_down_independent_advice(tmp_
     tmp_path.chmod(0o700)
     result=household_advice.publish_advice(snapshot=snapshot(),projections={'thermal_evaluation_context':{'unsupported_payload':'x'*600000}},directory=tmp_path,now=NOW,guard=lambda:None)
     assert result['status']=='written' and result['auxiliary_status']=='unavailable'
+    replay=household_advice.replay_retained(tmp_path/'advice.sqlite',result['report_id'])
+    assert replay['report_id']==result['report_id']
 
 
 def test_unrelated_energy_policy_refresh_does_not_resurrect_shade_advice():
@@ -136,3 +138,23 @@ def test_report_precision_does_not_turn_a_nearby_stop_into_target_completion():
     row=normalize_event(m,packet(position=1.))
     assert row['position_open_pct']==99.
     assert not target_observed([row],{'shade-9':100.},now=NOW)
+
+
+def test_optional_thermal_limit_keeps_exact_boundary_and_original():
+    from household_advice import _advisory_inputs, MAX_PROJECTION_BYTES
+    value={'thermal_evaluation_context':{'trace':''}}
+    trace='x'*(MAX_PROJECTION_BYTES-len(canonical(value)))
+    value['thermal_evaluation_context']['trace']=trace
+    assert _advisory_inputs(value)==value
+    value['thermal_evaluation_context']['trace']+='x'
+    assert _advisory_inputs(value)=={'thermal_evaluation_context':None}
+    assert value['thermal_evaluation_context']['trace']==trace+'x'
+
+
+def test_oversized_required_context_still_refuses_publication(tmp_path):
+    from household_advice import publish_advice, MAX_PROJECTION_BYTES
+    tmp_path.chmod(0o700)
+    with pytest.raises(ValueError,match='bounded projections required'):
+        publish_advice(snapshot=snapshot(),projections={'solar':{'value':'x'*MAX_PROJECTION_BYTES},
+            'thermal_evaluation_context':{'trace':'optional'}},directory=tmp_path,now=NOW,guard=lambda:None)
+    assert not (tmp_path/'advice.json').exists()
