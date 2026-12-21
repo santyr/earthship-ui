@@ -29,3 +29,28 @@ The enabled natural issue at 05:10:15 UTC exited successfully at 05:11:15 UTC. I
 Sixteen reader/projection checks pass, including independently resealed mixed-bundle and renewed-advice rejection. A three-request read-only check at 05:36:51 UTC passed against the actual published Item, preserving original 05:50:15 UTC expiry. This qualifies the reader on live input; no operational consumer was rewired by that check.
 
 MainUI migration must separately prove automatic expiry when the projection Item stops updating. The official expression documentation supports JSON parsing and dayjs and describes reevaluation when referenced Item state changes: https://www.openhab.org/docs/ui/widget-expressions-variables . A date comparison alone does not establish that reevaluation occurs at expiry. No independent qualified UI clock was identified in the bounded inventory of 467 Item names/types. Do not publish a held numeric forecast as indefinitely current or substitute an unrelated measurement timestamp for its original expiry. The read-only browser preview and stalled-input expiry gate remain open.
+
+## Storage validity in the compatibility Item
+
+The Item has a bundle expiry and a separate advice expiry. It cannot
+represent an earlier deadline for the battery minimum. A reader can
+retain the same Item in silence until the bundle expires. Only include
+the minimum if the bank product remains valid for that entire period.
+The forecast keeps its original status and deadline. Independently
+applicable advice keeps its own expiry.
+
+Use the advisory selector's unique nominal battery bank, percent and
+point semantics. A complete trajectory requires a valid initial value,
+finite percentages from zero through 100 and contiguous coverage from
+the original issue through the declared horizon. Withhold storage on
+unknown explicit applicability or a missing, incompatible, delayed or
+short-lived product. Keep the v2 minimum inclusive of the initial
+sample. An absent minimum never supplies a zero or an alarm clearance.
+
+The source change was verified offline on HOME against a 2,187-byte
+openHAB readback and 18 confirmed publications spanning ten bundles.
+All matched the installed projection at the sampled original clocks and
+at expiry. Earlier expiry and invalid scope are synthetic test cases.
+The installed writer includes state_views.py in its release manifest.
+Use a qualified paired release and fresh selection checks to activate
+or withdraw the change. Never patch the installed file or reset an Item.

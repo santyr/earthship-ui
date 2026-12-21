@@ -62,3 +62,73 @@ def test_advice_expiry_does_not_erase_independently_valid_storage():
     result=read_openhab_projection(reseal(p),now=early)
     assert result['storage_available'] and not result['advice_available']
     assert result['projection']['advice']['valid_until']==early
+
+
+def storage_state(**changes):
+    from household.forecast_contracts import seal_bundle, seal_product
+
+    state = forecast_state()
+    bundle = state['forecast']
+    storage = next(p for p in bundle['products'] if p['target'] == 'reported_soc')
+    product = {k: v for k, v in storage.items() if k not in ('schema', 'product_id')}
+    product.update(changes)
+    bundle['products'][bundle['products'].index(storage)] = seal_product(product)
+    state['forecast'] = seal_bundle({k: v for k, v in bundle.items() if k not in ('schema', 'bundle_id')})
+    state['advisories'] = None
+    state['state_id'] = identity({k: v for k, v in state.items() if k != 'state_id'})
+    return state
+
+
+@pytest.mark.parametrize('changes', [
+    dict(entity_id='other_bank'), dict(physical_scope='experimental'),
+    dict(temporal_kind='interval_mean'), dict(unit='fraction'),
+    dict(available_at='2026-10-31T12:01:00Z'),
+    dict(valid_until='2026-10-31T12:10:00Z'),
+    dict(initial_value=None), dict(initial_value=-1), dict(initial_value=101), dict(intervals=[]),
+    dict(horizon_end='2026-11-01T13:00:00Z'),
+])
+def test_v2_does_not_expose_unsupported_storage_as_a_household_minimum(changes):
+    state = storage_state(**changes)
+    now = state['published_at']
+    item = openhab_projection(state, now=now, version=2)
+    assert item['valid_until'] == state['forecast']['valid_until']
+    assert all(item[k] is None for k in ('minimum_at', 'minimum_soc_pct', 'product_id'))
+    retained = read_openhab_projection(canonical(item), now='2026-10-31T12:11:00Z')
+    assert retained['available'] and not retained['storage_available']
+
+
+def test_projection_cannot_hide_a_bad_later_value_behind_a_valid_low():
+    intervals = next(p['intervals'] for p in forecast_state()['forecast']['products']
+                     if p['target'] == 'reported_soc')
+    intervals[-1]['value'] = 101
+    state = storage_state(intervals=intervals)
+    assert not openhab_projection(state, now=state['published_at'], version=2)['storage_available']
+
+
+def test_distinct_spellings_of_same_deadline_still_allow_storage():
+    state = storage_state(valid_until='2026-10-31T06:15:00-06:00')
+    item = openhab_projection(state, now=state['published_at'], version=2)
+    assert item['storage_available'] and item["minimum_soc_pct"] == 9
+
+
+@pytest.mark.parametrize('eligibility', [None, {}, {'available': False}])
+def test_explicit_but_unconfirmed_bank_applicability_withholds_minimum(eligibility):
+    state = storage_state()
+    state['applicability']['products'] = {'reported_soc': eligibility}
+    state['state_id'] = identity({k: v for k, v in state.items() if k != 'state_id'})
+    item = openhab_projection(state, now=state['published_at'], version=2)
+    assert item['status'] == 'available' and not item['storage_available']
+
+
+def test_shorter_storage_does_not_erase_independently_expiring_advice():
+    from household.advisories import coordinate_advice
+
+    state = storage_state(valid_until='2026-10-31T12:10:00Z')
+    now = state['published_at']
+    state['advisories'] = coordinate_advice(snapshot=state['snapshot'], forecast_bundle=state['forecast'],
+        policy={'approved': False}, candidate_scenarios=[], capability_registry={}, previous_report=None, now=now)
+    state['state_id'] = identity({k: v for k, v in state.items() if k != 'state_id'})
+    item = openhab_projection(state, now=now, version=2)
+    assert not item['storage_available'] and item['advice'] == state['advisories']
+    result = read_openhab_projection(canonical(item), now='2026-10-31T12:10:00Z')
+    assert result['available'] and not result['advice_available'] and not result['storage_available']
