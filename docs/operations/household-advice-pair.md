@@ -69,3 +69,39 @@ published. Revalidate the pair against the actual release directories and a
 fresh confirmed chain before switching. Keep the compatible reader on both
 sides. The current production selection has no dependency on this verifier.
 Reverting the source change removes the tool without touching HOME data.
+
+## Publishing through withdrawal in a disposable store
+
+After the read-only chain checks, rebuild a prospective withdrawal using
+the forward package as its predecessor. Preserve its historical scoring
+routes and include the forward stage itself. Verify the original model,
+configuration, common capture and observation options against that stage.
+A sibling prepared against the installed predecessor lacks this additional
+route. Its live file comparisons also predate the forward installation.
+
+Run the following test under the admitted launcher with network isolation,
+the three stage directories mounted read-only, and TMPDIR pointing to an
+empty, writable private scratch directory. Use the selected interpreter.
+Supply the external deployment SHA-256 pins from the qualification receipts.
+
+    "$py" -IB scripts/rehearse-household-advice-chain.py \
+        --installed "$installed/final" "$installed_pin" \
+        --forward "$forward/final" "$forward_pin" \
+        --withdrawal "$withdrawal/final" "$withdrawal_pin"
+
+The tool creates its own temporary store. Each process loads the pinned
+stage Python files and uses the repository's synthetic full forecast.
+The installed and forward sources each publish once. The installed reader
+must refuse the expanded receipt. Another forward process exits immediately
+before pointer replacement. Withdrawal then publishes against the previous
+confirmed head and forward resumes. A stale write must fail after every
+publication. The interrupted advice must remain readable and unconfirmed.
+Finally withdrawal verifies the full confirmed chain and must reject a
+damaged historical advice confirmation with a sound current pointer.
+
+This is a migration-specific negative control for an incompatible installed
+reader. It will fail after the compatible reader becomes the incumbent.
+The test does not install services or test equipment. Repeat the managed
+preflight with actual service files and current archive membership before
+any live withdrawal. Never install the rehearsal output or reuse an old
+selector packet.
