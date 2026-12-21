@@ -13,15 +13,8 @@ def instant(text):
     return t.astimezone(timezone.utc)
 
 
-def review(chain, rows, *, begin, end):
-    """Use ascending generation order, including one state on either side of the day."""
-    start, stop = instant(begin), instant(end)
-    if stop - start != timedelta(days=1) or not 2 <= len(chain) <= 700 or not 1 <= len(rows) <= 400:
-        raise ValueError('expected a bounded 24-hour trace')
-    if instant(chain[0]['at']) >= start or instant(chain[-1]['at']) < stop:
-        raise ValueError('incomplete observation window')
-    schedule = {start + i * STEP for i in range(288)}
-    published, projections, originals = {}, set(), {}
+def _validated_states(chain, start, stop, schedule=None):
+    published, originals = {}, {}
     previous = None
     for state in chain:
         key = state['state']
@@ -41,11 +34,24 @@ def review(chain, rows, *, begin, end):
         origin, until = instant(state['origin']), instant(state['until'])
         if origin > at or until <= origin or (state['available'] and at >= until):
             raise ValueError('invalid forecast clocks')
-        if start <= origin < stop and origin not in schedule:
+        if schedule is not None and start <= origin < stop and origin not in schedule:
             raise ValueError('off-grid forecast origin')
         pair = (state['bundle'], until)
         if published.setdefault(origin, pair) != pair:
             raise ValueError('different bundle or deadline for one origin')
+    return published, originals
+
+
+def review(chain, rows, *, begin, end):
+    """Use ascending generation order, including one state on either side of the day."""
+    start, stop = instant(begin), instant(end)
+    if stop - start != timedelta(days=1) or not 2 <= len(chain) <= 700 or not 1 <= len(rows) <= 400:
+        raise ValueError('expected a bounded 24-hour trace')
+    if instant(chain[0]['at']) >= start or instant(chain[-1]['at']) < stop:
+        raise ValueError('incomplete observation window')
+    schedule = {start + i * STEP for i in range(288)}
+    published, originals = _validated_states(chain, start, stop, schedule)
+    projections = set()
     delays = []
     origins = set()
     seen = set()
@@ -81,3 +87,39 @@ def review(chain, rows, *, begin, end):
                 unavailable_at_capture=unavailable, captured_before_confirmation=before_confirmation,
                 p90_capture_seconds=sorted(delays)[ceil(.9*len(delays))-1] if delays else None,
                 retirement_authorized=False)
+
+
+def confirmed_coverage(chain, *, begin, end):
+    """Measure validity of the latest confirmed state, independent of capture cadence.
+
+    Inputs are verified generations in sequence. Confirmation is the boundary
+    for this metric. This is not a measurement of what a particular client saw.
+    """
+    start, stop = instant(begin), instant(end)
+    if not timedelta() < stop-start <= timedelta(days=1) or not 2 <= len(chain) <= 700:
+        raise ValueError('expected a bounded confirmation window')
+    _validated_states(chain, start, stop)
+    times = [instant(row['confirmed']) for row in chain]
+    if times[0] > start or times[-1] < stop:
+        raise ValueError('incomplete confirmation window')
+    if any(a >= b for a, b in zip(times, times[1:])):
+        raise ValueError('confirmation order differs from generation order')
+    gaps = []
+    for row, left, right in zip(chain, times, times[1:]):
+        left, right = max(left, start), min(right, stop)
+        if left >= right:
+            continue
+        # A physical update may carry an old forecast with its original
+        # deadline. Neither reconfirmation nor analytics capture extends it.
+        if row['available']:
+            left = max(left, instant(row['until']))
+        if left < right:
+            if gaps and gaps[-1][1] == left:
+                gaps[-1] = (gaps[-1][0], right)
+            else:
+                gaps.append((left, right))
+    duration = sum((b-a for a, b in gaps), timedelta())
+    return dict(begin=start.isoformat(), end=stop.isoformat(),
+                unavailable_seconds=duration.total_seconds(),
+                gaps=[dict(begin=a.isoformat(), end=b.isoformat(),
+                           seconds=(b-a).total_seconds()) for a, b in gaps])

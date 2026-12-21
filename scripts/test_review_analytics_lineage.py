@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import unittest
-from review_analytics_lineage import review
+from review_analytics_lineage import confirmed_coverage, review
 
 START = datetime(2026, 12, 19, 18, 50, 15, tzinfo=timezone.utc)
 STOP = START + timedelta(days=1)
@@ -78,3 +78,45 @@ class Lineage(unittest.TestCase):
         self.chain.pop()
         with self.assertRaisesRegex(ValueError, 'incomplete'):
             self.run_check()
+
+
+class ConfirmationCoverage(unittest.TestCase):
+    def setUp(self):
+        self.chain = [state(1, -1, -5), state(2, 6, -5), state(3, 11, 10),
+                      state(4, 16, 15), state(5, 21, 20)]
+
+    def measure(self, begin=0, end=20):
+        return confirmed_coverage(self.chain, begin=t(begin), end=t(end))
+
+    def test_carry_expires_before_replacement_confirmation(self):
+        self.assertEqual(self.measure()['gaps'], [
+            dict(begin=t(10), end=t(11.1), seconds=66)])
+        self.assertEqual(self.measure(10.5, 11)['unavailable_seconds'], 30)
+
+    def test_unavailable_generation_interrupts_unexpired_bundle(self):
+        self.chain[1]['available'] = False
+        self.assertEqual(self.measure()['gaps'], [
+            dict(begin=t(6.1), end=t(11.1), seconds=300)])
+
+    def test_contiguous_gap_across_empty_physical_generation(self):
+        self.chain[2].update(available=False, bundle=None, origin=None, until=None)
+        self.assertEqual(self.measure()['gaps'], [
+            dict(begin=t(10), end=t(16.1), seconds=366)])
+
+    def test_exact_handoff_and_timezone_offset(self):
+        self.chain[2].update(at=t(10), confirmed=t(10))
+        start = START.astimezone(timezone(timedelta(hours=-7)))
+        result = confirmed_coverage(self.chain, begin=start.isoformat(), end=t(20))
+        self.assertEqual(result['gaps'], [])
+        self.assertEqual(result['unavailable_seconds'], 0)
+
+    def test_refuse_missing_edges_reordering_and_extended_validity(self):
+        for begin, end in [(-1, 20), (0, 22), (10, 10), (0, 1441)]:
+            with self.assertRaises(ValueError):
+                self.measure(begin, end)
+        self.chain[1]['confirmed'] = t(12)
+        with self.assertRaisesRegex(ValueError, 'confirmation order'):
+            self.measure()
+        self.chain[1].update(confirmed=t(6.1), until=t(16))
+        with self.assertRaisesRegex(ValueError, 'deadline'):
+            self.measure()

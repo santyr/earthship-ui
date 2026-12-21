@@ -951,8 +951,16 @@ def capture_common_opportunity(*,selected,profile_path,profile_sha256,weather_co
             session=ForecastIntakePreparation(publication_owner=publication_owner,clock_now=clock_now)
             session.adopt(captured,**selections);session.retain_capture(store=store,maximum_store_bytes=maximum_store_bytes,guard=check)
         check()
+        # Report only bounded facts observed during this acquisition. Keep
+        # diagnostics outside the frozen intake and the published forecast.
+        intake=captured[0].to_dict()
+        role=inputs.get('missing_temperature_role')
+        thermal_capture=dict(geometry_present=geometry is not None,
+            missing_temperature_role=role if role in ('air','mass','outdoor') else None,
+            inputs_retained=intake.get('thermal_retention') is not None)
         return dict(status='common_forecast_inputs_captured',issue=issue.isoformat(),handoff_id=item['document']['handoff_id'],
-            inputs_id=captured[0].to_dict()['inputs_id'],input_retention=captured[1],early_capture_seconds=early_seconds,
+            inputs_id=intake['inputs_id'],input_retention=captured[1],early_capture_seconds=early_seconds,
+            thermal_capture=thermal_capture,
             late_capture_seconds=late_seconds,thermal_capture_io=thermal_capture_io,
             models_executed=False,production_states_written=False,automatic_actuation=False)
 

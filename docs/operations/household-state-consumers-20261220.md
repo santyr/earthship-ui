@@ -302,3 +302,65 @@ an admission wait absent from HOME. Only the private test expectation was
 adjusted for that difference. This diagnostic requires a paired worker
 and dispatcher release. It was not active during the review. Roll back both
 modules together through the previous verified release if needed.
+
+## Measuring confirmed forecast coverage
+
+Use `confirmed_coverage(chain, begin=..., end=...)` in
+[scripts/review_analytics_lineage.py](../../scripts/review_analytics_lineage.py)
+on independently verified state records, in ascending generation order.
+Use the same record fields as the analytics lineage review. Include a
+confirmation at or before the start and one at or after the end. A
+window lasts at most 24 hours and includes at most 700 records.
+
+The measurement uses the most recently confirmed generation. A valid
+forecast contributes coverage only until its original deadline or the
+next confirmation, whichever comes first. A new physical generation
+can carry the same forecast but cannot extend its deadline. A generation
+with no forecast or with unavailable status interrupts coverage. Adjacent
+gaps are merged. Measure UI receipt and display behavior separately.
+
+The December 17 trace shows why both metrics matter. Two dispatches
+exited successfully for the 14:20 and 14:25 UTC slots. Confirmed states
+still carried the 14:15:15 forecast. The next two capture jobs failed.
+The previous issue expired at 14:30:15 and the replacement confirmation
+arrived at 14:41:16.977478, a gap of 661.977478 seconds. The intervening
+physical generation explicitly lacked a forecast. Six retained analytics
+rows matched their state identities, publication times and forecast origins.
+The earlier dispatcher did not retain enough information to diagnose
+the first two missing publications from exit status.
+
+In the later 24-hour trace starting December 19 at 18:50:15 UTC, all 575
+confirmed states together gave continuous coverage despite three missed
+issue slots. The December 21 interval from 01:15 to 01:35 UTC also had
+continuous coverage. These are historical measurements across different
+releases. They do not establish an improvement caused by a release.
+
+### Partial coverage
+
+For thermal coverage, use a second copy of each verified record. Require
+both the forecast and its thermal component to be available. Check that
+the two temperature products are present and share the original bundle
+deadline before using that deadline. Keep every generation, including
+physical updates and those with no thermal projection.
+
+Across 73 consecutive confirmations spanning December 20 at 23:15:15 UTC
+through December 21 at 02:16 UTC, the overall forecast stayed covered.
+Thermal coverage lapsed for 312.923 seconds. The 02:05:15 issue retained
+no thermal inputs and did not run the thermal model. During the nominal
+capture cutoff, independent openHAB history replay found no qualifying
+north-wall reading. Hallway and outdoor readings qualified. The thermal
+API retained the previous curve marked stale, withdrew advice and
+recovered with the next issue. The historical replay cannot isolate a
+radio, receiver or persistence failure.
+
+The new capture result carries a small `thermal_capture` diagnostic
+alongside the acquisition durations. Check `geometry_present`,
+`missing_temperature_role` and `inputs_retained` together. The role
+identifies the first missing current temperature encountered by the reader.
+A null role does not guarantee all receipts remained valid through
+retention. An already-captured response has no new acquisition diagnostic.
+The worker does not include raw temperature readings in this diagnostic
+or alter the intake, forecast, source validity or actuator policy.
+
+This addition requires a paired worker release. The historical incident
+predates the diagnostic. Roll back using the prior verified worker pair.

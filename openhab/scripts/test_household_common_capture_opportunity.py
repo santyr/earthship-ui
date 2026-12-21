@@ -81,12 +81,14 @@ def case(tmp_path,monkeypatch,request):
     def lease(value):
         assert value is item;events.append('lease');yield;events.append('unlease')
     monkeypatch.setattr(api,'lease',lease)
-    frozen=SimpleNamespace(to_dict=lambda:{'inputs_id':'e'*64});reference={'original':'retention'}
+    intake={'inputs_id':'e'*64}
+    frozen=SimpleNamespace(to_dict=lambda:dict(intake));reference={'original':'retention'}
     captures=[]
     def capture(value,**kw):
         kw['guard']();assert value is item
         captures.append(kw)
         if kw['thermal_sources'] is not None:
+            intake['thermal_retention']={'original':'thermal'}
             assert kw['thermal_sources']['model'] is model
             assert kw['thermal_sources']['inputs']['current']['mass']['value']==99
             assert kw['thermal_sources']['inputs']['forecast']['origin']==issue.isoformat()
@@ -113,6 +115,7 @@ def test_missing_current_mass_keeps_qualified_weather_and_physical_capture(case)
     from weather_temperature_sources import replay_temperature_source
 
     result=case.api.capture_common_opportunity(**case.args)
+    assert result['thermal_capture']==dict(geometry_present=True,missing_temperature_role='mass',inputs_retained=False)
     assert result['status']=='common_forecast_inputs_captured'
     assert result['automatic_actuation'] is False and result['models_executed'] is False
     assert result['thermal_capture_io']=={'openhab_request_attempts':0,'database_connection_attempts':2}
@@ -128,6 +131,7 @@ def test_missing_current_mass_keeps_qualified_weather_and_physical_capture(case)
 
 def test_capture_phase_detaches_original_budget_and_retains_only_inputs(case):
     result=case.api.capture_common_opportunity(**case.args)
+    assert result['thermal_capture']==dict(geometry_present=True,missing_temperature_role=None,inputs_retained=True)
     assert result['status']=='common_forecast_inputs_captured' and result['models_executed'] is False
     assert result['production_states_written'] is False and result['input_retention']=={'original':'retention'}
     assert result['thermal_capture_io']=={'openhab_request_attempts':0,'database_connection_attempts':2}
@@ -225,7 +229,7 @@ def test_existing_same_issue_never_reacquires_or_replaces_unknown_started_inputs
         return
     result=case.api.capture_common_opportunity(**case.args)
     assert result['status']=='common_forecast_inputs_already_captured'
-    assert 'thermal_capture_io' not in result
+    assert 'thermal_capture_io' not in result and 'thermal_capture' not in result
     assert result['input_retention']==checkpoint['input_retention']
     assert case.backend.calls==0 and case.events==[]
 
@@ -281,6 +285,7 @@ def test_absent_prepared_thermal_geometry_keeps_common_physical_and_forcing_capt
     monkeypatch.setattr(weather,'collect_context',lambda **kw:pytest.fail('conditioning without geometry'))
     case.args['conditioning_selection']=case.settings.parent/'selection.json'
     result=case.api.capture_common_opportunity(**case.args)
+    assert result['thermal_capture']==dict(geometry_present=False,missing_temperature_role=None,inputs_retained=False)
     assert result['status']=='common_forecast_inputs_captured' and case.backend.calls==1
     assert case.captures[0]['thermal_sources'] is None
     retained=case.captures[0]['retained_thermal']
