@@ -67,3 +67,49 @@ test('a failed SoC acquisition cannot re-enable a previous charge estimate', () 
   assert.equal(battery.fullLabel, '—')
   assert.equal(solarRuntime.fullLabel, 'Completion unknown')
 })
+
+test('a rounded SoC cannot claim a full or empty battery on any current surface', () => {
+  for (const [value, compact, detail] of [
+    [0, '0%', '0.0 %'], [0.01, '<0.1%', '<0.1 %'], [0.3, '0.3%', '0.3 %'],
+    [92.8, '93%', '92.8 %'], [99.5, '99.5%', '99.5 %'], [99.99, '<100%', '<100 %'],
+    [100, '100%', '100.0 %'],
+  ]) {
+    const input = { ...source, BMS_SOC_Evidence_JSON: soc(value) }
+    const result = prepareHomeLive(input, now, { includeSolarBattery: true })
+    const { battery, energy } = result.data
+    assert.equal(battery.value, value)
+    assert.equal(battery.valueLabel, compact)
+    assert.equal(energy.socLabel, compact)
+    assert.equal(result.solarBattery.data.soc.label, detail)
+    assert.ok(battery.chartLabel.includes('current SoC ' + compact))
+    assert.equal(battery.fullLabel, value === 100 ? 'Unknown' : '12 min')
+    const held = prepareHomeLive({}, now + 120000, { previousSoc: result.retainedSoc }).data
+    assert.equal(held.battery.valueLabel, compact)
+    assert.ok(held.battery.chartLabel.includes('last known SoC ' + compact))
+    assert.equal(held.energy.socLabel, '—')
+    assert.equal(held.battery.fullLabel, '—')
+  }
+})
+
+test('at measured 100% only fresh positive terminal watts during absorption show finishing', () => {
+  for (const [watts, direction] of [[500, 'charging'], [-500, 'discharging'], [0, 'idle'], [null, 'unavailable']]) {
+    const observedAt = now - 119500
+    const power = JSON.stringify({ version: 1, streamEpoch: epoch, recordedAt: observedAt, sequence: 31,
+      fields: { 'battery.dc_power_w': { watts, observedAt, status: 'valid', reason: 'ok', validUntil: observedAt + 120000 } } })
+    const input = { ...source, Power_Evidence_JSON: power }
+    const result = prepareHomeLive(input, now)
+    const { battery } = result.data
+    assert.equal(battery.direction.text, direction)
+    assert.equal(battery.chargerLabel, 'Absorption')
+    assert.equal(battery.fullLabel, watts === 500 ? 'Finishing' : 'Unknown')
+    assert.ok(battery.chartLabel.includes('Battery flow ' + direction))
+    assert.ok(battery.chartLabel.includes('Controller Absorption'))
+    if (watts === 500) assert.equal(result.nextEvaluationAt, now + 500)
+    for (const change of [{ ChargerStatus: 'Float' }, { ChargerStatus: 'unknown' },
+      { Schneider_ChargerStatus_LastUpdate: 'NULL' }]) {
+      assert.equal(prepareHomeLive({ ...input, ...change }, now).data.battery.fullLabel, 'Unknown')
+    }
+    assert.equal(prepareHomeLive(input, now + 500).data.battery.fullLabel, 'Unknown')
+    assert.equal(prepareHomeLive({ ...input, BMS_Comms_Status: 'FAULT' }, now).data.battery.fullLabel, '—')
+  }
+})

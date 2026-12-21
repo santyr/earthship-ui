@@ -13,6 +13,19 @@ const SOLAR_BASIS_LABELS = new Map([
   ['bms', 'BMS live · discharging'], ['now', 'Projected · current house load'], ['evening', 'Projected · overnight load'],
 ])
 
+// Keep the usual compact precision except where rounding would invent an
+// endpoint. Only an actual 100% receipt can suppress the time estimate.
+export function measuredSocLabel(value, detailed = false) {
+  if (value == null) return '—'
+  const unit = detailed ? ' %' : '%'
+  const rounded = Math.round(value)
+  if (!detailed && rounded > 0 && rounded < 100) return rounded + unit
+  const decimal = value.toFixed(1)
+  if (value > 0 && decimal === '0.0') return '<0.1' + unit
+  if (value < 100 && decimal === '100.0') return '<100' + unit
+  return (detailed || (value > 0 && value < 100) ? decimal : value) + unit
+}
+
 function readEvaluation(raw, nowMs) {
   if (typeof raw !== 'string' || Buffer.byteLength(raw) > MAX_RUNTIME_EVALUATION_BYTES) return null
   const positive = n => Number.isSafeInteger(n) && n > 0

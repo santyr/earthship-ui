@@ -5,7 +5,7 @@ import { freshBmsAuxReadings } from '../../lib/battery/auxTemperature.js'
 import { bmsHealthPresentation, normalizedComms } from '../../lib/alerts/batteryHealth.js'
 import { num, fmt, socBands } from '../../lib/openhab/values.js'
 import { parseSourceTimestamp } from '../../lib/openhab/timestamp.js'
-import { prepareBatteryRuntime } from './batteryRuntime.js'
+import { measuredSocLabel, prepareBatteryRuntime } from './batteryRuntime.js'
 export const ENERGY_LIVE_ADDITIONAL_ITEMS = ['BMS_Runtime_Basis', 'BMS_Aux_Evidence_JSON', 'BMS_Charge_Cycles', 'BMS_Capacity_Remaining_Ah', 'BMS_SOC_LastUpdate']
 
 function solarTemperatureColor(value) {
@@ -28,12 +28,12 @@ export function prepareEnergyLive(items, nowMs, runtime = prepareBatteryRuntime(
     temperature?.validUntil ?? Infinity, temperature?.publicationDeadline ?? Infinity,
     capacity?.validUntil ?? Infinity, capacity?.publicationDeadline ?? Infinity,
     solarSocClock === null ? Infinity : solarSocClock + (solarSocMinutes + 1) * 60000)
-  return { data: { socLabel: soc === null ? '—' : `${Math.round(soc)}%`, socColor: socBands(soc),
+  return { data: { socLabel: measuredSocLabel(soc), socColor: socBands(soc),
     runtimeLabel: runtime.emptyLabel, basisLabel: runtime.basisLabel,
     pvTodayLabel: pv === null ? '—' : pv.toFixed(1), temperatureLabel: fmt(temperature?.fahrenheit ?? null, '°'),
     cyclesLabel: fmt(items.BMS_Charge_Cycles), capacityLabel: fmt(items.BMS_Capacity_Remaining_Ah, ' Ah', 1), health },
     solarBattery: {
-      soc: { label: fmt(soc, ' %', 1), color: socBands(soc),
+      soc: { label: measuredSocLabel(soc, true), color: socBands(soc),
         detail: solarSocMinutes === null ? 'BMS 802 closed-loop' : `BMS 802 closed-loop · ${solarSocMinutes} min ago` },
       temperature: { label: fmt(temperature?.fahrenheit, ' °F', 1), color: solarTemperatureColor(temperature?.fahrenheit),
         detail: 'LFP window · alerts ≤36 °F / ≥113 °F' },
