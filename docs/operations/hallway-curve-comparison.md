@@ -19,3 +19,45 @@ Each fit walks back from the latest validated native snapshot toward eight weeks
 The thermal producer retains the original operator journal for provenance. Its passive heat and cooldown checks still apply. The hourly model receives only weather and native daylight after initializing room and mass temperatures. Position comparisons must remain unavailable for this model. Earlier source revisions retain their original serving and score paths.
 
 Keep the previous model, source pair, private configuration, receipts and release references available through activation. Rollback needs the previous paired selection and its original admission evidence. Recheck active service paths, current source clocks, both thermal product identities and the openHAB projection after any change.
+
+## December 20 operational check
+
+Compare only mature targets with a common recorded outcome. Use the
+original thermal outcome index and the selected scorer’s verified score
+reader. Pair the issued conditional hallway forecast with persistence and
+the stored recent-cycle estimate at that same issue. The latter adds the
+median of seven qualified earlier changes at the same local clocks to the
+current temperature, looking back up to 31 days.
+
+At 02:02 UTC on December 21 the rolling index contained 167 hourly issues
+across 30 cohorts and 27 fitted artifacts. All 625 mature targets had
+complete comparisons. The other 43 targets had yet to mature. Errors below
+are mean absolute errors in °F. Each horizon has its own denominator.
+
+| Horizon | Pairs | Issued | Persistence | Recent cycles |
+| --- | ---: | ---: | ---: | ---: |
+| 1 h | 166 | 0.473 | 1.851 | 0.221 |
+| 6 h | 161 | 0.996 | 8.950 | 0.617 |
+| 12 h | 155 | 0.911 | 11.906 | 0.842 |
+| 24 h | 143 | 1.106 | 1.016 | 1.064 |
+
+At six hours the largest overprediction rose from 3.41 °F to 3.60 °F
+with recent cycles. At 24 hours persistence had the lowest mean error.
+Overlapping winter observations give limited independent evidence. The
+newly selected evening fit had no outcomes in this sample. The learning
+evaluator reproduced the paired scores and retained the issued baseline
+at all horizons. No prospective selection policy was registered for this
+comparison.
+
+A separate check of the December 20 morning issue found the forecast
+peak 1.83 °F high. Five of the previous six morning issues had undershot
+the measured hourly peak. Across 109 matched daytime endpoints on
+December 20 the selected thermal forcing averaged 129 W/m² above the
+station radiation proxy and 2.61 °F below outdoor observations. Compare
+the radiation scales and preceding exposure on multiple independent
+dates before attributing the indoor error. Do not use later observations
+as forecast inputs or apply a fixed peak correction from this sample.
+
+These checks changed no model, thresholds or deployment. The aggregate
+results cover the issuing service across fits. Keep per-model displays
+tied to the selected artifact and its own score receipt.
