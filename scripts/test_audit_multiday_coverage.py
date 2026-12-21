@@ -48,6 +48,8 @@ class CoverageTest(unittest.TestCase):
             result = self.read()
             self.assertEqual(result['membership'], {'unscheduled': 1})
             self.assertFalse(result['issues'][0]['has_report'])
+            hint = audit.coverage(self.owner, self.start, self.end, None, lambda: None, priority=True)
+            self.assertEqual(hint, audit.identity({}) + ',' + 'a' * 64 + ':' + self.ref['marker_sha256'])
             self.assertEqual(result, self.read())
         self.assertEqual(before, self.path.read_bytes())
 
@@ -60,6 +62,8 @@ class CoverageTest(unittest.TestCase):
                 patch.object(audit.schedule, '_original', return_value=(self.marker, {}, self.start, {})):
             result = self.read()
             self.assertEqual(result['membership'], {'archived': 1})
+            self.assertEqual(audit.coverage(self.owner, self.start, self.end, None,
+                                             lambda: None, priority=True), '')
             self.assertTrue(result['issues'][0]['has_report'])
             self.index['origins'][key] = self.ref
             self.save()

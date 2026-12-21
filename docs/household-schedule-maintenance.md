@@ -102,3 +102,47 @@ When the index is full, verify the maintenance timer and its latest result.
 After capacity returns, the existing scorer can rediscover retained markers in
 cursor order. The audit never advances that cursor, queues work, changes a
 frozen comparison or supplies a missing observation.
+
+### Prioritize verified missed hourly issues
+
+A full pass through 10,766 marker names takes at least 2,692 successful
+discovery calls at four names each. At five-minute intervals that is over
+nine days. Writer offers can use one of those slots. This matters when a
+previously full index can accept work again.
+
+An optional selection can prioritize one missing hourly issue on each call.
+Run the same read-only coverage audit above with `--discovery-priority`.
+Keep its single-line output private. It contains a digest of the selected
+archive and at most 64 pairs of receipt IDs and marker digests, ordered by
+origin. An empty line means there are no omissions in the interval. Split
+a larger window and reassess between selections. Record the original audit
+and report separately from later enrollment.
+
+Only use this with a qualified scorer release that supports
+`EARTHSHIP_MULTIDAY_PRIORITY`. Supply that line as the value in the
+private scorer environment through the paired release procedure. Verify
+that the actual worker receives it. Never set the value on the writer.
+The audit does not install it. Omit it for ordinary discovery.
+
+The fresh offer goes first, then one priority check, then the ordinary
+cursor. They share four marker checks and the original active capacity.
+The priority slot does not jump the cursor. The candidate must pass the
+same original receipt, pack, freshness-at-issue and hourly eligibility
+checks. A different marker digest cannot qualify through the hint.
+Malformed selections and changed archive digests disable priority.
+An earlier entry whose bytes no longer match can consume the priority
+slot repeatedly. Reaudit if progress stops. Check report maturity and
+measurement availability separately after enrollment.
+
+Clear the private setting through the same release procedure after the
+omissions are resolved, on archive rotation or to withdraw the selection.
+Keep all subsequent index advances and original reports. Never restore an
+old schedule or retrofit the late discoveries into a frozen evaluation.
+
+Before a scorer rotation, check consumers pinned to the current command
+as well as the maintenance package. The HOME winter comparison scheduled
+through January 22, 2027 verifies the exact scorer argument vector. A new
+release path changes that vector. Preserve the pinned scorer during the
+trial. Once the trial has finished, repeat the coverage audit before
+considering any priority selection. Ordinary discovery may already have
+resolved the gap.

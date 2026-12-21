@@ -250,10 +250,12 @@ def _writer_marker_hint(owner, index):
     return offer if offer is not None and offer['retention_id'] not in index['origins'] else None
 
 
-def _enroll_marker(owner, index, name, guard, receipt_selection, *, offer=None):
+def _enroll_marker(owner, index, name, guard, receipt_selection, *, offer=None, marker_pin=None):
     guard()
     path=owner/'forecasts'/name
     raw=_private_file(path,32768)[0]
+    if marker_pin is not None and sha256(raw).hexdigest()!=marker_pin:
+        return False
     marker=loads(raw)
     if offer is not None and any(marker.get(key)!=offer.get(key)
                                  for key in ('receipt_id','candidate_id','retention_id','available_at')):
@@ -287,6 +289,26 @@ def _enroll_marker(owner, index, name, guard, receipt_selection, *, offer=None):
     return True
 
 
+def _priority_marker(index, names, offered_name):
+    """One optional audit hint. The original marker still has to qualify."""
+    value = os.environ.get('EARTHSHIP_MULTIDAY_PRIORITY', '')
+    # Archive rotation invalidates the entire list. Active references alone
+    # can then tell us which of the audited omissions still need discovery.
+    if not value or len(value) > 64 + 64 * 130:
+        return None
+    archive, *pairs = value.split(',')
+    if (not 1 <= len(pairs) <= 64 or archive != identity(index.get('archive', {}))
+            or not all(re.fullmatch(r'[0-9a-f]{64}:[0-9a-f]{64}', pair) for pair in pairs)):
+        return None
+    active = {ref.get('marker_sha256') for ref in index['origins'].values()}
+    for pair in pairs:
+        receipt, pin = pair.split(':')
+        name = receipt + '.multiday-retention-v2.json'
+        if pin not in active and name != offered_name and name in names:
+            return name, pin
+    return None
+
+
 def _discover(owner, index, guard, receipt_selection=None):
     from component_household_capacity import reader_entry_limit
 
@@ -318,10 +340,18 @@ def _discover(owner, index, guard, receipt_selection=None):
             if _enroll_marker(owner,index,name,guard,receipt_selection,offer=offer):
                 offered_name=name
             scanned=1
+    priority_name = None
+    if len(index['origins']) < MAX_ORIGINS:
+        hint = _priority_marker(index, names, offered_name)
+        if hint is not None:
+            name, pin = hint
+            if _enroll_marker(owner, index, name, guard, receipt_selection, marker_pin=pin):
+                priority_name = name
+            scanned += 1
     for name in batch:
         if scanned==4 or len(index['origins'])==MAX_ORIGINS:
             break
-        if name!=offered_name:
+        if name not in (offered_name, priority_name):
             _enroll_marker(owner,index,name,guard,receipt_selection)
             scanned += 1
         index['cursor']=name

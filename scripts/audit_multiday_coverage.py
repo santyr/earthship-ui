@@ -11,7 +11,7 @@ import time
 from component_household_capacity import forecast_entry_limit
 from household import multiday_schedule as schedule
 from household.calibrated_receipt_selection import ReceiptSelection
-from household.codec import loads
+from household.codec import identity, loads
 from household.state_fields import clock
 from household_observation import _private_file
 
@@ -46,7 +46,7 @@ def inspect_marker(owner, index, name, raw, guard, selection):
                 has_report=report is not None)
 
 
-def coverage(owner, start, end, selection, guard):
+def coverage(owner, start, end, selection, guard, *, priority=False):
     if not timedelta() < end - start <= timedelta(hours=48):
         raise ValueError('positive window up to 48 hours required')
     path = owner / 'outcomes' / schedule.INDEX_NAME
@@ -57,6 +57,7 @@ def coverage(owner, start, end, selection, guard):
     limit = forecast_entry_limit()
     inventory = {}
     rows = []
+    receipts = {}
     markers = in_window = 0
     with os.scandir(folder) as files:
         for number, entry in enumerate(files):
@@ -76,6 +77,7 @@ def coverage(owner, start, end, selection, guard):
             row = inspect_marker(owner, index, entry.name, marker, guard, selection)
             if row:
                 rows.append(row)
+                receipts[row["marker_sha256"]] = entry.name.split(".")[0]
     # Directory timestamps alone can miss changes within one clock tick.
     with os.scandir(folder) as files:
         for entry in files:
@@ -96,12 +98,19 @@ def coverage(owner, start, end, selection, guard):
     if (directory_pin(folder) != pin
             or _private_file(path, schedule.MAX_INDEX_BYTES) != (raw, signature)):
         raise ValueError('inventory or index changed during audit')
+    rows.sort(key=lambda r: (r['origin'], r['marker_sha256']))
+    if priority:
+        pairs = [receipts[r['marker_sha256']] + ':' + r['marker_sha256']
+                 for r in rows if r['membership'] == 'unscheduled']
+        if len(pairs) > 64:
+            raise ValueError('split the discovery priority window')
+        return ','.join([identity(index.get('archive', {})), *pairs]) if pairs else ''
     return dict(schema='earthship-hourly-coverage/v1', index_sha256=sha256(raw).hexdigest(),
                 available_from=start.isoformat(), available_until=end.isoformat(),
                 markers=markers, in_window=in_window, active=len(index['origins']),
                 membership=Counter(row['membership'] for row in rows),
                 distinct_origins=len({row['origin'] for row in rows}),
-                issues=sorted(rows, key=lambda r: (r['origin'], r['marker_sha256'])))
+                issues=rows)
 
 
 if __name__ == '__main__':
@@ -111,6 +120,8 @@ if __name__ == '__main__':
     parser.add_argument('end', type=clock)
     parser.add_argument('--selection')
     parser.add_argument('--selection-sha256')
+    parser.add_argument('--discovery-priority', action='store_true',
+                        help='emit a bounded private scorer hint instead of the coverage report')
     args = parser.parse_args()
     if (args.selection is None) != (args.selection_sha256 is None):
         parser.error('supply the receipt selection and its digest together')
@@ -124,4 +135,5 @@ if __name__ == '__main__':
     if args.selection is not None:
         selected = ReceiptSelection(args.selection, manifest_sha256=args.selection_sha256,
                                     owner_store=args.owner)
-    print(json.dumps(coverage(args.owner, args.start, args.end, selected, check), sort_keys=True))
+    result = coverage(args.owner, args.start, args.end, selected, check, priority=args.discovery_priority)
+    print(result if args.discovery_priority else json.dumps(result, sort_keys=True))

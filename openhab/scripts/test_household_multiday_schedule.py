@@ -552,7 +552,7 @@ def test_rollover_commit_retry_protected_roots_discovery_and_return(scheduled, m
     assert set(path.parent.glob('*.multiday-schedule-archive-v1.json')) == pages
 
 
-@pytest.mark.parametrize('offer_kind',['valid','carried','forged','legacy'])
+@pytest.mark.parametrize('offer_kind',['valid','carried','forged','legacy','priority','mismatch'])
 def test_writer_offer_preserves_the_archive_scan_and_original_identity(tmp_path,monkeypatch,offer_kind):
     from household.multiday_schedule import carry_hourly_offer, discover
     from household_native_training import save
@@ -592,12 +592,20 @@ def test_writer_offer_preserves_the_archive_scan_and_original_identity(tmp_path,
             save(checkpoint, carry_hourly_offer(owner, ordinary, maximum_bytes=16384))
         assert loads(checkpoint.read_bytes())['hourly_candidate_offer'] == offer
 
+    if offer_kind in ('priority','mismatch'):
+        # One fresh writer offer, one older omission and two ordinary markers.
+        hint = names[-2]
+        pin = sha256((owner/'forecasts'/hint).read_bytes()).hexdigest()
+        if offer_kind == 'mismatch':
+            pin = '0'*64
+        monkeypatch.setenv('EARTHSHIP_MULTIDAY_PRIORITY', identity({})+','+hint[:64]+':'+pin)
     observed=discover(owner_store=owner,guard=lambda:None,reserve=lambda _:None)
     index=loads((owner/'outcomes/multiday-index.json').read_bytes())
     expected={'valid':[*names[:3],ahead], 'carried':[*names[:3],ahead],
-              'forged':names[:3], 'legacy':names[:4]}[offer_kind]
+              'forged':names[:3], 'legacy':names[:4],
+              'priority':[*names[:2],*names[-2:]], 'mismatch':[*names[:2],ahead]}[offer_kind]
     assert observed['scanned_markers']==4 and observed['enrolled_origins']==len(expected)
-    assert index['cursor']==names[3 if offer_kind=='legacy' else 2]
+    assert index['cursor']==names[{'legacy':3,'priority':1,'mismatch':1}.get(offer_kind,2)]
     assert set(index['origins'])=={by_name[name][1]['retention_id'] for name in expected}
 
 
@@ -878,3 +886,60 @@ def test_shared_scorer_keeps_the_core_result_when_the_candidate_lock_is_busy(tmp
     assert result['multiday_candidates'] == {
         'status': 'deferred_candidate_outcome', 'reason': 'BlockingIOError', 'automatic_actuation': False}
     assert not (outcomes / 'multiday-index.json').exists()
+
+
+def test_priority_skips_current_and_enrolled_and_expires_on_archive_change(monkeypatch):
+    from household.multiday_schedule import _priority_marker
+    names = [f'{i:064x}.multiday-retention-v2.json' for i in range(3)]
+    index = dict(origins={'active': dict(marker_sha256='a'*64)})
+    hints = ','.join([identity({}), *(n[:64]+':'+c*64 for n,c in zip(names,'abc'))])
+    key = 'EARTHSHIP_MULTIDAY_PRIORITY'
+    monkeypatch.setenv(key, hints)
+    assert _priority_marker(index, names, names[1]) == (names[2], 'c'*64)
+    assert _priority_marker(index, names[:2], names[1]) is None
+    assert _priority_marker(dict(index, archive={'00':'e'*64}), names, None) is None
+    for invalid in ('', hints+',bad', hints*65, identity({})+',../invalid:'+('d'*64)):
+        monkeypatch.setenv(key, invalid)
+        assert _priority_marker(index, names, None) is None
+
+
+@pytest.mark.parametrize('priority_slot', [0, 3, 4])
+def test_priority_scan_never_jumps_or_repeats_cursor_entries(tmp_path, monkeypatch, priority_slot):
+    from household import multiday_schedule as schedule
+
+    folder = tmp_path / 'forecasts'
+    folder.mkdir()
+    names = [f'{i:064x}.multiday-retention-v2.json' for i in range(6)]
+    for name in names:
+        (folder / name).touch()
+    index = dict(cursor=None, origins={})
+    monkeypatch.setattr(schedule, '_writer_marker_hint', lambda *a: dict(receipt_id=names[5][:64]))
+    hint = names[priority_slot]
+    monkeypatch.setenv('EARTHSHIP_MULTIDAY_PRIORITY', identity({})+','+hint[:64]+':'+'c'*64)
+    calls = []
+
+    def enroll(owner, current, name, guard, selection, **kwargs):
+        calls.append(name)
+        if len(calls) == 2:
+            assert kwargs == dict(marker_pin='c'*64)
+        return True
+
+    monkeypatch.setattr(schedule, '_enroll_marker', enroll)
+    assert schedule._discover(tmp_path, index, lambda: None) == 4
+    ordinary = [n for n in names if n != hint][:2]
+    assert calls == [names[5], hint, *ordinary]
+    assert index['cursor'] == ordinary[-1]
+
+
+def test_priority_refuses_changed_marker_before_reading_receipt(tmp_path):
+    from household import multiday_schedule as schedule
+
+    folder = tmp_path / 'forecasts'
+    folder.mkdir()
+    path = folder / ('a'*64 + '.multiday-retention-v2.json')
+    path.write_bytes(b'changed')
+    path.chmod(0o600)
+    index = dict(origins={}, cursor=None)
+    assert not schedule._enroll_marker(tmp_path, index, path.name, lambda: None, None,
+                                       marker_pin=sha256(b'original').hexdigest())
+    assert index == dict(origins={}, cursor=None)
