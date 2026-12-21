@@ -89,7 +89,7 @@ def review(chain, rows, *, begin, end):
                 retirement_authorized=False)
 
 
-def confirmed_coverage(chain, *, begin, end):
+def confirmed_coverage(chain, *, begin, end, target=None):
     """Measure validity of the latest confirmed state, independent of capture cadence.
 
     Inputs are verified generations in sequence. Confirmation is the boundary
@@ -105,21 +105,91 @@ def confirmed_coverage(chain, *, begin, end):
     if any(a >= b for a, b in zip(times, times[1:])):
         raise ValueError('confirmation order differs from generation order')
     gaps = []
+
+    def missing(a, b):
+        if a >= b:
+            return
+        if gaps and gaps[-1][1] == a:
+            gaps[-1] = (gaps[-1][0], b)
+        else:
+            gaps.append((a, b))
+
     for row, left, right in zip(chain, times, times[1:]):
         left, right = max(left, start), min(right, stop)
         if left >= right:
             continue
         # A physical update may carry an old forecast with its original
         # deadline. Neither reconfirmation nor analytics capture extends it.
-        if row['available']:
-            left = max(left, instant(row['until']))
-        if left < right:
-            if gaps and gaps[-1][1] == left:
-                gaps[-1] = (gaps[-1][0], right)
-            else:
-                gaps.append((left, right))
+        if not row['available']:
+            missing(left, right)
+            continue
+        until = instant(row['until'])
+        if target is not None:
+            window = row['windows'].get(target)
+            if window is None:
+                missing(left, right)
+                continue
+            available, expires = map(instant, window)
+            if expires <= available:
+                raise ValueError('invalid product window')
+            missing(left, min(available, right))
+            left = max(left, available)
+            until = min(until, expires)
+        missing(max(left, until), right)
     duration = sum((b-a for a, b in gaps), timedelta())
     return dict(begin=start.isoformat(), end=stop.isoformat(),
                 unavailable_seconds=duration.total_seconds(),
                 gaps=[dict(begin=a.isoformat(), end=b.isoformat(),
                            seconds=(b-a).total_seconds()) for a, b in gaps])
+
+
+def product_windows(state):
+    """Extract bounded windows from a validated original, excluding ambiguous targets."""
+    from collections import Counter
+    bundle = state['forecast']
+    if bundle is None:
+        return {}
+    products = bundle['products']
+    counts = Counter(p['target'] for p in products)
+    applicability = state['applicability'].get('products', {})
+    return {p['target']: (p['available_at'], p['valid_until']) for p in products
+            if counts[p['target']] == 1 and p['quality'] != 'unavailable'
+            and applicability.get(p['target'], {}).get('available', True) is True}
+
+
+def review_confirmations(store, latest_id, *, begin, end, targets, guard):
+    """Read each confirmed original once, keeping only clocks and identities."""
+    from household.state_confirmation import read_confirmed_state
+
+    start, stop = instant(begin), instant(end)
+    if not timedelta() < stop-start <= timedelta(days=1):
+        raise ValueError('expected a bounded confirmation window')
+    if (not isinstance(targets, (list, tuple)) or not 1 <= len(targets) <= 64
+            or any(not isinstance(k, str) or not 1 <= len(k) <= 128 for k in targets)
+            or len(set(targets)) != len(targets)):
+        raise ValueError('distinct bounded product targets required')
+    chain = []
+    key = latest_id
+    for _ in range(700):
+        guard()
+        marker, state = read_confirmed_state(store, key, guard=guard)
+        bundle = state['forecast']
+        chain.append(dict(state=key, seq=state['generation_sequence'],
+                          previous=state['previous_state_id'], at=state['published_at'],
+                          confirmed=marker['confirmed_at'], bundle=marker['bundle_id'],
+                          origin=bundle and bundle['origin'], until=bundle and bundle['valid_until'],
+                          available=state['component_status']['forecast']['available'],
+                          windows=product_windows(state)))
+        if instant(marker['confirmed_at']) <= start:
+            break
+        key = state['previous_state_id']
+    else:
+        raise ValueError('confirmation chain exceeds review bound')
+    chain.reverse()
+    overall = confirmed_coverage(chain, begin=begin, end=end)
+    products = {}
+    for target in targets:
+        guard()
+        products[target] = confirmed_coverage(chain, begin=begin, end=end, target=target)
+    return dict(first=chain[0]['state'], last=latest_id, confirmations=len(chain),
+                forecast=overall, products=products)

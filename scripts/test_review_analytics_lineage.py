@@ -120,3 +120,81 @@ class ConfirmationCoverage(unittest.TestCase):
         self.chain[1].update(confirmed=t(6.1), until=t(16))
         with self.assertRaisesRegex(ValueError, 'deadline'):
             self.measure()
+
+
+class ProductCoverage(unittest.TestCase):
+    def setUp(self):
+        self.rows = [state(1, -1, -5), state(2, 4, -5), state(3, 9, 5),
+                     state(4, 14, 10), state(5, 21, 20)]
+        for row in self.rows:
+            row['windows'] = dict(air=(row['origin'], row['until']))
+
+    def measure(self):
+        from review_analytics_lineage import confirmed_coverage
+        return confirmed_coverage(self.rows, begin=t(0), end=t(20), target='air')
+
+    def test_late_product_early_expiry_and_carry(self):
+        for row in self.rows[:2]:
+            row['windows']['air'] = (t(1), t(6))
+        self.rows[2]['windows'] = {}
+        self.assertEqual(self.measure()['gaps'], [
+            dict(begin=t(0), end=t(1), seconds=60),
+            dict(begin=t(6), end=t(14.1), seconds=486)])
+        self.assertEqual(confirmed_coverage(self.rows, begin=t(0), end=t(20))['gaps'], [])
+
+    def test_product_cannot_outlive_bundle(self):
+        self.rows[2]['windows']['air'] = (t(5), t(30))
+        self.rows[3]['windows']['air'] = (t(10), t(30))
+        self.rows[3]['available'] = False
+        self.assertEqual(self.measure()['gaps'], [dict(begin=t(14.1), end=t(20), seconds=354)])
+
+    def test_product_expires_in_a_gap_between_confirmations(self):
+        self.rows[2]['confirmed'] = t(11)
+        self.rows[1]['windows']['air'] = (t(-5), t(30))
+        self.rows[0]['windows']['air'] = (t(-5), t(30))
+        self.assertEqual(self.measure()['gaps'], [dict(begin=t(10), end=t(11), seconds=60)])
+
+    def test_late_product_arriving_after_replacement_is_never_visible(self):
+        self.rows[2]['windows']['air'] = (t(16), t(19))
+        self.assertEqual(self.measure()['gaps'], [dict(begin=t(9.1), end=t(14.1), seconds=300)])
+
+    def test_duplicate_unavailable_or_inapplicable_target_is_missing(self):
+        from review_analytics_lineage import product_windows
+        product = dict(target='air', available_at=t(0), valid_until=t(9), quality='conditional')
+        state = dict(forecast=dict(products=[product]), applicability={'products': {}})
+        self.assertEqual(product_windows(state), {'air': (t(0), t(9))})
+        state['forecast']['products'].append(dict(product))
+        self.assertEqual(product_windows(state), {})
+        state['forecast']['products'].pop()
+        state['applicability']['products']['air'] = dict(available=False)
+        self.assertEqual(product_windows(state), {})
+        state['applicability']['products'].clear()
+        product['quality'] = 'unavailable'
+        self.assertEqual(product_windows(state), {})
+
+    def test_review_reads_once_per_root_and_preserves_missing_targets(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from review_analytics_lineage import review_confirmations
+        inputs = {r['state']: r for r in self.rows}
+        calls = []
+
+        def read(store, key, *, guard):
+            calls.append(key)
+            row = inputs[key]
+            marker = dict(confirmed_at=row['confirmed'], bundle_id=row['bundle'])
+            product = dict(target='air', quality='conditional', available_at=row['origin'],
+                           valid_until=row['until'])
+            bundle = dict(origin=row['origin'], valid_until=row['until'], products=[product])
+            return marker, dict(generation_sequence=row['seq'], previous_state_id=row['previous'],
+                                published_at=row['at'], forecast=bundle, applicability={},
+                                component_status={'forecast': {'available': row['available']}})
+
+        module = SimpleNamespace(read_confirmed_state=read)
+        with patch.dict('sys.modules', {'household.state_confirmation': module}):
+            result = review_confirmations('fixture', self.rows[-1]['state'], begin=t(0), end=t(20),
+                                          targets=['air', 'mass'], guard=lambda: None)
+        self.assertEqual(calls, list(reversed(inputs)))
+        self.assertEqual(result['products']['air'], result['forecast'])
+        self.assertEqual(result['products']['mass']['unavailable_seconds'], 1200)
+        self.assertEqual(result['confirmations'], len(self.rows))
