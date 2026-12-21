@@ -244,3 +244,32 @@ def test_generic_full_worker_replays_retained_outcome_without_new_queries(tmp_pa
     args=dict(shared_state_store=shared,state_root=state,score_from=START.isoformat(),clock_now=lambda:END+timedelta(minutes=6),hour_reader=reader)
     first=run(**args);assert first['status']=='scored' and len(calls)==1
     second=run(**args);assert second['score_sha256']==first['score_sha256'] and len(calls)==1
+
+
+def test_confirmation_inventory_crosses_old_limit_without_changing_selection(tmp_path,monkeypatch):
+    import daily_pv_shared_score as score
+    from household.state_confirmation import BUCKET
+    from types import SimpleNamespace
+    from contextlib import contextmanager
+    from itertools import chain,repeat
+    archive(tmp_path)
+    expected=choose_inputs(tmp_path,START,guard=lambda:None)
+    assert expected is not None
+    other=tmp_path/BUCKET
+    other.mkdir(mode=0o700,exist_ok=True)
+    scan=score.os.scandir
+    padding=23429
+    @contextmanager
+    def padded(path):
+        with scan(path) as entries:
+            yield chain(repeat(SimpleNamespace(name='.interrupted'),padding if path==other else 0),entries)
+    monkeypatch.setattr(score.os,'scandir',padded)
+    assert choose_inputs(tmp_path,START,guard=lambda:None)==expected
+    monkeypatch.setattr(score,'MAX_DIRECTORY_OBJECTS',padding)
+    monkeypatch.setattr(score,'MAX_ARCHIVE_OBJECTS',padding)
+    with pytest.raises(ValueError,match='bounded original root'):
+        choose_inputs(tmp_path,START,guard=lambda:None)
+    monkeypatch.setattr(score,'MAX_ARCHIVE_OBJECTS',padding+2)
+    padding+=1
+    with pytest.raises(ValueError,match='bounded original root'):
+        choose_inputs(tmp_path,START,guard=lambda:None)

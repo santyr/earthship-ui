@@ -7,6 +7,7 @@ import os
 import sqlite3
 import time
 from household.codec import canonical, identity, loads
+from household.state_storage import MAX_ARCHIVE_OBJECTS, MAX_DIRECTORY_OBJECTS
 from household.state_fields import clock, DIGEST
 from household.state_pv_scoring import (
     PVScoreUnavailable, read_confirmed_pv_scoring_inputs, read_confirmed_state_pv_scoring_inputs,
@@ -33,7 +34,7 @@ def choose_inputs(store, start, *, guard):
             for n, entry in enumerate(entries):
                 guard()
                 count+=1
-                if count>16384:raise ValueError('bounded original root confirmation inventory required')
+                if n>=MAX_DIRECTORY_OBJECTS or count>MAX_ARCHIVE_OBJECTS:raise ValueError('bounded original root confirmation inventory required')
                 if not entry.name.endswith('.json'):continue
                 pin=entry.name[:-5]
                 if not DIGEST.fullmatch(pin):raise ValueError('fixed original emission filename required')
@@ -61,7 +62,7 @@ def choose_inputs(store, start, *, guard):
             for n,entry in enumerate(entries):
                 guard()
                 count+=1
-                if count>16384:raise ValueError('bounded original root confirmation inventory required')
+                if n>=MAX_DIRECTORY_OBJECTS or count>MAX_ARCHIVE_OBJECTS:raise ValueError('bounded original root confirmation inventory required')
                 if not entry.name.endswith('.json'):continue
                 path=Path(entry.path);original=_private_file(path,MAX_BYTES);m=validate_marker(loads(original[0]))
                 if entry.name!=m['state_id']+'.json':raise ValueError('original state confirmation filename differs')
