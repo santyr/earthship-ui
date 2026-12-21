@@ -14,7 +14,7 @@ from test_household_state_publication import Publication
                                     80*1024**3+1,112*1024**3,112*1024**3+1,160*1024**3])
 def test_explicit_budget_keeps_defaults_and_finite_object_limit(tmp_path,maximum):
     assert MAX_ARCHIVE_BYTES==160*1024**3
-    assert MAX_OBJECTS==16384 and MAX_ARCHIVE_OBJECTS==491520
+    assert MAX_OBJECTS==16384 and MAX_ARCHIVE_OBJECTS==688128
     assert inspect.signature(publish_household_state).parameters['maximum_store_bytes'].default==16*1024**2
     state=Publication().state();now=clock(state['published_at'])+timedelta(seconds=1)
     publish_household_state(state,store=tmp_path,expected_current_id=None,guard=lambda:None,
@@ -24,7 +24,7 @@ def test_explicit_budget_keeps_defaults_and_finite_object_limit(tmp_path,maximum
     old=audit_state_archive(tmp_path,maximum_store_bytes=2*1024**3,now=now.isoformat())
     new=audit_state_archive(tmp_path,maximum_store_bytes=maximum,now=now.isoformat())
     assert old['used_bytes']==new['used_bytes'] and old['used_objects']==new['used_objects']
-    assert new['maximum_objects']==old['maximum_objects']==491520
+    assert new['maximum_objects']==old['maximum_objects']==688128
     assert new['remaining_bytes']-old['remaining_bytes']==maximum-2*1024**3
     assert read_current(tmp_path)==state
 
@@ -54,7 +54,7 @@ def test_retained_size_beyond_previous_quota_needs_explicit_allowance(tmp_path,m
 
 def test_combined_packed_and_loose_limit_counts_append_at_boundary(tmp_path):
     from household.weather_originals import _check_packed_archive_limits
-    args=dict(ordinary_objects=344064,packed_objects=147455)
+    args=dict(ordinary_objects=540672,packed_objects=147455)
     _check_packed_archive_limits(tmp_path,reserve=1,**args)
     with pytest.raises(ValueError,match='object-count budget exhausted'):
         _check_packed_archive_limits(tmp_path,reserve=2,**args)
@@ -71,7 +71,7 @@ def _metadata_padding(root,count):
     return folders
 
 
-@pytest.mark.parametrize('count',[196608,344064])
+@pytest.mark.parametrize('count',[196608,344064,491520])
 def test_publication_and_confirmation_cross_old_object_ceiling(tmp_path,count):
     folders=_metadata_padding(tmp_path,count)
     sample=next(folders[0].iterdir());before=sample.stat()
@@ -89,14 +89,14 @@ def test_publication_and_confirmation_cross_old_object_ceiling(tmp_path,count):
 
 
 def test_new_finite_object_ceiling_refuses_before_pointer(tmp_path):
-    folders=_metadata_padding(tmp_path,491520)
+    folders=_metadata_padding(tmp_path,688128)
     sample=next(folders[0].iterdir());before=sample.stat()
     state=Publication().state()
     with pytest.raises(ValueError,match='object-count budget exhausted'):
         publish_household_state(state,store=tmp_path,expected_current_id=None,
             guard=lambda:None,maximum_store_bytes=MAX_ARCHIVE_BYTES)
     assert read_current(tmp_path) is None
-    assert sum(len(list(f.iterdir())) for f in folders)==491520 and sample.read_bytes()==b''
+    assert sum(len(list(f.iterdir())) for f in folders)==688128 and sample.read_bytes()==b''
     assert sample.stat().st_mtime_ns==before.st_mtime_ns
 
 

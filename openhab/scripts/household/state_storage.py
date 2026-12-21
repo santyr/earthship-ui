@@ -9,10 +9,12 @@ from pathlib import Path
 MAX_OBJECTS=16384
 # Aggregate serving inventory only. Default enumeration and graph/planner
 # bounds stay unchanged; byte quotas and collection authority remain separate.
-MAX_ARCHIVE_OBJECTS=491520
+# At the observed December growth rate these inventory bounds leave
+# roughly 30% time margin beyond the remaining 160 GiB quota runway.
+MAX_ARCHIVE_OBJECTS=688128
 # Storage enumeration is independent of the original graph/planner limit.
 # Only archive inventory and interrupted-link recovery opt into this bound.
-MAX_DIRECTORY_OBJECTS=196608
+MAX_DIRECTORY_OBJECTS=327680
 # Supported explicit shared-archive ceiling; callers retain their existing defaults.
 # Changing the installed quota still requires an approved operational budget.
 MAX_ARCHIVE_BYTES=171798691840
@@ -120,9 +122,14 @@ def recover_pending_links(directory,*,maximum,maximum_entries=MAX_DIRECTORY_OBJE
     # The last committed name and its temporary hard link can coexist
     # briefly. Read one extra entry only for this interrupted write case.
     root = Path(directory)
-    names = list(_scan_names(root, limit + 1))
-    pending = [root / name for name in names if re.fullmatch(r'\.pending-[a-f0-9]{32}', name)]
-    overflow = len(names) > limit
+    # Finish counting before recovery. Keep only interrupted names during
+    # normal publication, even in a full weather archive.
+    count = 0
+    pending = []
+    for count, name in enumerate(_scan_names(root, limit + 1), 1):
+        if re.fullmatch(r'\.pending-[a-f0-9]{32}', name):
+            pending.append(root / name)
+    overflow = count > limit
     if overflow and len(pending) != 1:
         raise ValueError('state archive object-count budget exhausted')
     for path in pending:
@@ -137,7 +144,8 @@ def recover_pending_links(directory,*,maximum,maximum_entries=MAX_DIRECTORY_OBJE
             os.rename(path,retained)
         elif info.st_nlink==2:
             peers = []
-            for name in names:
+            # Only an interrupted hard link needs an immutable peer scan.
+            for name in _scan_names(root, limit + 1):
                 if re.fullmatch(r'[a-f0-9]{64}\.json', name):
                     candidate = root / name
                     peer = candidate.lstat()
