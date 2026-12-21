@@ -271,3 +271,31 @@ def test_dispatch_worker_argument_and_receipt_round_trip(tmp_path, monkeypatch):
     assert calls == [pin]
     assert result['exit_code'] == 0
     assert result['worker_outcome'] == dict(status='published', forecast_published=True)
+
+
+@pytest.mark.parametrize('message,code', [
+    ('publication host OOM or worker memory-limit counters changed', 'oom_or_worker_limit'),
+    ('verified publication resources required', 'resource_admission'),
+    ('publication host OOM or worker memory-limit counters changed: private', 'unclassified'),
+])
+def test_preparation_refusal_reaches_matching_dispatch_only(tmp_path, message, code):
+    from household.capture_dispatch import _outcome, tag_result
+    from household.codec import canonical
+    from household.source_handoff_worker import _preparation_failure
+
+    owner = tmp_path/'owner'
+    owner.mkdir(mode=0o700)
+    attempt = 'a'*32
+    try:
+        raise ValueError(message)
+    except ValueError as error:
+        failure = _preparation_failure(error, 'preparation')
+    assert failure['code'] == code and message not in str(failure)
+    stage = dict(status='failed_after_source_publication', reason='ValueError', failure=failure)
+    row = dict(automatic_actuation=False, independent_forecast_preparation=stage)
+    path = owner/'last-result.json'
+    path.write_bytes(canonical(tag_result(row, attempt, maximum_bytes=16384)))
+    path.chmod(0o600)
+    assert _outcome(owner, 'b'*32) is None
+    assert _outcome(owner, attempt) == dict(status=stage['status'], forecast_published=None,
+                                             phase='preparation', code=code, error_type='ValueError')

@@ -12,6 +12,7 @@ FLAG='--shared-dispatch-common-prepare'
 ATTEMPT = '--shared-dispatch-attempt'
 RESULT_LIMIT = 16 * 1024
 _REASONS = frozenset("""
+    oom_or_worker_limit resource_admission
     source_opportunity_expired forecast_opportunity_expired checkpoint_opportunity_expired
     worker_opportunity_expired thermal_source_opportunity_expired thermal_initial_receipt_expired
     thermal_execution_sources_changed thermal_node_unavailable extended_pv_support_unavailable

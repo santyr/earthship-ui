@@ -14,6 +14,8 @@ def _preparation_failure(error,phase):
     """Bounded operator diagnostics, without exception text, locals or paths."""
     from pathlib import Path
     codes={
+        'publication host OOM or worker memory-limit counters changed':'oom_or_worker_limit',
+        'verified publication resources required':'resource_admission',
         'source handoff opportunity expired or future':'source_opportunity_expired',
         'shared forecast opportunity expired or future':'forecast_opportunity_expired',
         'original forecast checkpoint opportunity elapsed or future':'checkpoint_opportunity_expired',

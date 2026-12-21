@@ -24,7 +24,11 @@ def test_new_host_oom_or_worker_memory_limit_event_stops_publication(counter,tmp
     monitor,vmstat,events,_=fixture(tmp_path,monkeypatch);monitor.check()
     if counter=='host_oom':vmstat.write_text('pswpin 100\npswpout 100\noom_kill 4\n')
     else:events.write_text('low 0\nhigh 0\n'+'\n'.join(k+' '+('1' if k==counter else '0') for k in ['max','oom','oom_kill'])+'\n')
-    with pytest.raises(ValueError):monitor.check()
+    with pytest.raises(ValueError) as refused:
+        monitor.check()
+    from household.source_handoff_worker import _preparation_failure
+    for phase in ('preparation', 'thermal_preparation'):
+        assert _preparation_failure(refused.value, phase)['code'] == 'oom_or_worker_limit'
 
 
 @pytest.mark.parametrize('bad',['missing','negative','duplicate','regressed'])
