@@ -63,3 +63,35 @@ Use `--candidate-inventory-store "$owner"` instead of the schedule store, index 
 The inventory freezes the original marker names and file signatures during a stable directory scan. It verifies original bytes in small batches and passes the dependency graph to the partitioned retention planner. A page covers at most 1,024 markers. Shared source packages count once. A changed or missing original invalidates the result. The compact report separates later arrivals from the initial population. If `namespace_unchanged` is false, rely only on the frozen population. Later markers require their own inspection. This report covers forecast inputs, while the separate schedule check covers outcome reports and archived score references.
 
 Run `"$python" -B openhab/scripts/household_state_audit.py --unmarked-receipt-store "$owner"` separately under the same archive policy. This bounded check inventories receipt files with no corresponding original marker and preserves the source packages under unknown lifecycle. It needs a stable directory during the check. A manifest match identifies possible replay inputs. It cannot establish when a forecast became available. Never infer a publication time from the receipt file, generate a missing marker retroactively or enroll an unmarked issue in scoring. Source packages also appear in other inventories, so do not add these byte totals together.
+
+## Checking for missed hourly enrollment
+
+A successful score or a count below 512 does not establish coverage of earlier
+hours. Run the following private check between scoring passes with the selected
+scorer’s scripts and companion modules on PYTHONPATH. Use the same archive
+policy as that scorer, an offline read-only mount and the existing job launcher.
+Supply offset timestamps for a closed historical interval.
+
+```sh
+umask 077
+"$python" -B scripts/audit_multiday_coverage.py "$owner" "$start" "$end" \
+  --selection "$selection" --selection-sha256 "$selection_sha256"
+```
+
+The window includes the start and excludes the end by original availability.
+It covers at most 48 hours and 1,024 in-window markers. Split dense windows.
+The scan checks its 120-second deadline between entries. The launcher provides
+the hard stop. Discard failed runs and retry a changing checkpoint during a
+quiet interval. Omit both selection arguments only for loose receipts.
+
+Each eligible issue retains its original UTC origin and marker digest. Compare
+those pairs on successive runs. An unscheduled issue passed the scorer's own
+enrollment check in memory. Active and archived issues are already enrolled.
+A report may cover only some horizons. Absence from the report can also mean
+an original became available outside the interval or failed hourly eligibility.
+Do not infer a household forecast outage from this check.
+
+When the index is full, verify the maintenance timer and its latest result.
+After capacity returns, the existing scorer can rediscover retained markers in
+cursor order. The audit never advances that cursor, queues work, changes a
+frozen comparison or supplies a missing observation.

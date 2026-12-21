@@ -1,0 +1,105 @@
+import json
+from hashlib import sha256
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+
+import audit_multiday_coverage as audit
+
+
+class CoverageTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.owner = Path(tmp.name).resolve()
+        for folder in ('forecasts', 'outcomes'):
+            (self.owner / folder).mkdir()
+        self.path = self.owner / 'outcomes' / audit.schedule.INDEX_NAME
+        self.index = dict(schema=audit.schedule.SCHEMA, cursor=None, origins={})
+        self.save()
+        self.start = audit.clock('2026-12-01T00:00:00Z')
+        self.end = self.start + audit.timedelta(hours=1)
+        self.marker = dict(retention_id='e' * 64, available_at=self.start.isoformat())
+        self.file = self.owner / 'forecasts' / ('a' * 64 + '.multiday-retention-v2.json')
+        self.raw = json.dumps(self.marker).encode()
+        self.file.write_bytes(self.raw)
+        self.file.chmod(0o600)
+        self.ref = dict(marker_path=str(self.file), marker_sha256=sha256(self.raw).hexdigest())
+
+    def save(self):
+        self.path.write_text(json.dumps(self.index))
+        self.path.chmod(0o600)
+
+    def read(self, selection=None):
+        return audit.coverage(self.owner, self.start, self.end, selection, lambda: None)
+
+    def test_full_index_still_finds_omissions_without_persisting(self):
+        self.index['origins'] = {str(i): {} for i in range(audit.schedule.MAX_ORIGINS)}
+        self.save()
+        before = self.path.read_bytes()
+
+        def enroll(owner, probe, name, guard, selection):
+            probe['origins'][self.marker['retention_id']] = self.ref
+            return True
+
+        with patch.object(audit.schedule, '_enroll_marker', enroll), patch.object(
+                audit.schedule, '_original', return_value=(self.marker, {}, self.start, None)):
+            result = self.read()
+            self.assertEqual(result['membership'], {'unscheduled': 1})
+            self.assertFalse(result['issues'][0]['has_report'])
+            self.assertEqual(result, self.read())
+        self.assertEqual(before, self.path.read_bytes())
+
+    def test_archived_and_active_are_distinct(self):
+        key = self.marker['retention_id']
+        self.index.update(schema=audit.schedule.ARCHIVED_SCHEMA, archive={'aa': 'b'*64})
+        self.save()
+        entries = {self.file.name: dict(retention_id=key, reference=self.ref)}
+        with patch.object(audit.schedule, '_read_archive_page', return_value=(None, entries)), \
+                patch.object(audit.schedule, '_original', return_value=(self.marker, {}, self.start, {})):
+            result = self.read()
+            self.assertEqual(result['membership'], {'archived': 1})
+            self.assertTrue(result['issues'][0]['has_report'])
+            self.index['origins'][key] = self.ref
+            self.save()
+            with self.assertRaisesRegex(ValueError, 'membership'):
+                self.read()
+            self.index['archive'].clear()
+            self.save()
+            self.assertEqual(self.read()['membership'], {'active': 1})
+            self.ref['marker_sha256'] = 'f'*64
+            self.save()
+            with self.assertRaisesRegex(ValueError, 'differs'):
+                self.read()
+
+    def test_end_excluded_and_checkpoint_change_refused(self):
+        self.file.write_text(json.dumps(dict(self.marker, available_at=self.end.isoformat())))
+        self.assertEqual(self.read()['in_window'], 0)
+        selection = Mock()
+        self.index['origins']['new'] = {}
+        selection.verify.side_effect = self.save
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            self.read(selection)
+
+    def test_inventory_changes_during_probe(self):
+        for change in (lambda: self.file.write_bytes(self.raw + b' '),
+                       lambda: (self.file.parent / 'later').touch()):
+            def mutate(*args):
+                change()
+
+            with patch.object(audit, 'inspect_marker', side_effect=mutate):
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    self.read()
+
+    def test_bounds(self):
+        with patch.object(audit, 'forecast_entry_limit', return_value=0):
+            with self.assertRaisesRegex(ValueError, 'capacity'):
+                self.read()
+        self.end += audit.timedelta(hours=48)
+        with self.assertRaisesRegex(ValueError, 'window'):
+            self.read()
+
+
+if __name__ == '__main__':
+    unittest.main()
