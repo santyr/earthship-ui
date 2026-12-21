@@ -113,3 +113,23 @@ test('at measured 100% only fresh positive terminal watts during absorption show
     assert.equal(prepareHomeLive({ ...input, BMS_Comms_Status: 'FAULT' }, now).data.battery.fullLabel, '—')
   }
 })
+
+test('MPPT60 transition and fault labels expire independently and never imply finishing', () => {
+  const observedAt = now - 2000
+  const power = JSON.stringify({ version: 1, streamEpoch: epoch, recordedAt: observedAt, sequence: 2,
+    fields: { 'battery.dc_power_w': { watts: 500, observedAt, status: 'valid', reason: 'ok', validUntil: observedAt + 120000 } } })
+  for (const stage of ['Qualifying AC', 'Qualifying APS', 'Engaging Charger', 'Charge Fault',
+    'Charger Suspend', 'AC Good', 'APS Good', 'AC Fault', 'Charge', 'Absorption Exit Pending',
+    'Ground Fault', 'AC Good Pending']) {
+    const inputs = { ...source, ChargerStatus: stage, Power_Evidence_JSON: power }
+    const result = prepareHomeLive(inputs, now)
+    const card = result.data.battery
+    assert.equal(card.chargerLabel, stage)
+    assert.equal(card.direction.text, 'charging')
+    assert.equal(card.fullLabel, 'Unknown')
+    assert.equal(result.nextEvaluationAt, now + 1000)
+    const expired = prepareHomeLive(inputs, now + 1000).data.battery
+    assert.equal(expired.chargerLabel, 'unavailable')
+    assert.equal(expired.direction.text, 'charging')
+  }
+})

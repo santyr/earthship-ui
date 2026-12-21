@@ -6,9 +6,12 @@ import { batteryIcon } from '../../lib/ui/homeCardState.js'
 export const OVERVIEW_DC_RECEIPT = 'BMS_Runtime_Input_Evidence_JSON'
 export const OVERVIEW_DC_RECEIPT_LIMIT = 8192
 export const OVERVIEW_CHARGER_CLOCK = 'Schneider_ChargerStatus_LastUpdate'
-// Native MPPT60 labels 768–776 from household/power_snapshot.py, plus legacy discharge.
+// Live mppt60_native_status_mapper labels 768–788 plus legacy discharge.
+// Additional states are display-only. The versioned forecast mapping is independent.
 const allowedStages = new Set(['Not Charging', 'Bulk', 'Absorption', 'Overcharge', 'Equalize', 'Float',
-  'No Float', 'Constant VI', 'Charger Disabled', 'Discharging'])
+  'No Float', 'Constant VI', 'Charger Disabled', 'Qualifying AC', 'Qualifying APS', 'Engaging Charger',
+  'Charge Fault', 'Charger Suspend', 'AC Good', 'APS Good', 'AC Fault', 'Charge', 'Absorption Exit Pending',
+  'Ground Fault', 'AC Good Pending', 'Discharging'])
 const sourceEpoch = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function readReceipt(raw, nowMs) {
