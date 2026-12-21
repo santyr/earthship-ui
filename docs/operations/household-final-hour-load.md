@@ -10,9 +10,11 @@ observations. The score and candidate IDs identify the source of the result.
 
 The AC measurement at six hours covers only hour six. Start that hour at
 the original five-hour modeled charge. Keep the selected PV intervals,
-nominal capacity and storage assumptions fixed. Substitute the measured
-hourly mean AC load using the same storage integrator. Require both scores
-and 3,600 seconds of AC coverage. Do not extrapolate from a partial hour.
+nominal capacity and storage assumptions fixed. Require both scores under
+the original meter coverage policy. Apply measured energy only for the
+covered time. For any gap keep the original mean AC load and report its
+duration and energy separately. Pass the combined hourly mean through
+the same storage integrator. Never scale the measurement to fill a gap.
 The result is retrospective and unavailable at forecast issue time.
 
 A positive load error means the household drew less than expected. A
@@ -36,3 +38,25 @@ No operator records are required to replay the meter data. Keep journal
 correlation separate and require matching recommendation identity before
 describing a response. This offline check adds no writer, schedule, live
 journal import, promotion decision or equipment authority.
+
+## Retained HOME reports
+
+For a retained forecast whose runtime differs from the scorer, use
+`diagnose_retained_load_error` with the original report, forecast receipt
+and private scratch under the report's original dispatcher. This verifies
+the archived forecast in its own runtime, reproduces the original score
+and checks the receipt digest before reading PV or load. A direct replay
+of a newer forecast with the older scoring code can correctly refuse it.
+
+On December 21 the eight most recently modified reports in a frozen HOME
+index provided 48 horizon rows. Eight first-hour AC scores were excluded
+by availability and 22 rows were immature. Eighteen paired rows covered
+14 distinct targets. Every paired hour had a 0.180–0.219 second gap.
+Requiring exactly 3,600 seconds would have discarded every pair.
+
+Mean absolute charge error was 1.14936 percentage points as issued and
+1.14895 with measured final-hour load. These overlapping rows were selected
+by report update time and inspected while developing the coverage rule.
+They cannot demonstrate forecast improvement or a response to advice.
+The index, selected keys, scripts and replay results remain private in
+`artifacts/load-actual-20261221`. No archived scores were updated.

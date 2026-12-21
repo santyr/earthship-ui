@@ -84,7 +84,14 @@ def test_equal_load_reproduces_original_and_partial_hour_is_not_extrapolated():
     final_hour(args, 100, count=119)
     partial = diagnose(args, score(args))['by_horizon']['6']
     assert partial['original']['load']['status'] == 'scored'
-    assert partial['observed_final_hour_ac'] is None and partial['reason'] == 'full_hour_required'
+    adjusted = partial['observed_final_hour_ac']
+    assert adjusted['baseline_seconds'] == 30
+    assert adjusted['baseline_kwh'] == pytest.approx(.4 / 120)
+    assert adjusted['diagnostic_ac_kwh'] == pytest.approx((119 * .1 + .4) / 120)
+    final_hour(args, 100, count=1)
+    sparse = diagnose(args, score(args))['by_horizon']['6']
+    assert sparse['original']['load']['status'] == 'insufficient_coverage'
+    assert sparse['observed_final_hour_ac'] is None
 
 
 def test_resealed_score_cannot_change_original_error():
@@ -111,3 +118,22 @@ def test_late_first_hour_only_evaluates_as_retrospective():
     first = retrospective['by_horizon']['1']
     assert first['observed_final_hour_ac']['predicted_minus_observed_load_kwh'] == pytest.approx(-.6)
     assert first['observed_final_hour_ac']['error_pct'] < first['original']['soc']['errors_pct']['multiday_nominal']
+
+
+def test_retained_dispatch_binds_exact_forecast_receipt(tmp_path):
+    from pathlib import Path
+    from household.load_conditioned_outcomes import diagnose_retained_load_error
+    from household.multiday_outcome_dispatch import seal_retained_outcomes
+    from test_household_multiday_outcome_dispatch import case
+
+    args = case(tmp_path)
+    report = seal_retained_outcomes(**args)
+    marker = json.loads(Path(args['marker_path']).read_bytes())
+    receipt = json.loads(Path(marker['receipt_path']).read_bytes())
+    result = diagnose_retained_load_error(report, receipt=receipt, scratch=args['scratch'])
+    assert result['score_id'] == report['score']['score_id']
+    assert result['by_horizon']['6']['observed_final_hour_ac'] is not None
+    receipt['candidate']['load']['trajectory'][5]['mean_ac_w'] = 200.
+    with pytest.raises(ValueError, match='retained forecast receipt differs'):
+        diagnose_retained_load_error(report, receipt=receipt, scratch=args['scratch'])
+    assert not list(args['scratch'].iterdir())
