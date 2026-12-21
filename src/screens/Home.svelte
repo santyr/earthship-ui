@@ -299,7 +299,7 @@
               <span class="batt-icon" class:charging={batteryCard?.charging ?? false} style="color: {socColor}">
                 <OhIcon icon={batteryCard?.icon ?? 'iconify:mdi:battery-unknown'} size="1.35rem" />
               </span>
-              <span class="batt-indicator" title="Solar charger status" style="color: {battIndicator.color}">{battIndicator.glyph} {batteryCard?.chargerLabel ?? 'unavailable'}</span>
+              <span class="batt-indicator" title="Solar charger status" style="color: {battIndicator.color}">{battIndicator.glyph} <span class="charger-stage" style:color={batteryCard?.chargerColor ?? '#c7cfd9'}>{batteryCard?.chargerLabel ?? 'unavailable'}</span></span>
             </div>
             <span class="batt-runtime batt-runtime-empty"><strong>Empty</strong> {batteryCard?.emptyLabel ?? '—'}</span>
             <span class="batt-runtime batt-runtime-full"><strong>Full</strong> {batteryCard?.fullLabel ?? '—'}</span>

@@ -125,6 +125,8 @@ test('MPPT60 transition and fault labels expire independently and never imply fi
     const result = prepareHomeLive(inputs, now)
     const card = result.data.battery
     assert.equal(card.chargerLabel, stage)
+    assert.equal(card.chargerColor, stage.endsWith('Fault') ? '#ef4444' : '#c7cfd9')
+    assert.equal(card.direction.color, '#22c55e')
     assert.equal(card.direction.text, 'charging')
     assert.equal(card.fullLabel, 'Unknown')
     assert.equal(result.nextEvaluationAt, now + 1000)

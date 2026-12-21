@@ -4,12 +4,14 @@ import { freshCurrentSoc, retainSocReading } from '../../lib/battery/currentSoc.
 import { atomicSocFreshness } from '../../lib/alerts/atomicSoc.js'
 import { freshSocSparkline } from '../../lib/charts/socSparkline.js'
 import { prepareHistorySeries, smoothSocDisplay } from '../../lib/charts/historyPipeline.js'
-import { batteryDirectionState, batteryIcon } from '../../lib/ui/homeCardState.js'
+import { batteryDirectionState, batteryIcon, HOME_STATE_COLORS } from '../../lib/ui/homeCardState.js'
 import { fmt, socBands } from '../../lib/openhab/values.js'
 import { HOUSEHOLD_TIMEZONE } from '../../lib/site.js'
 import { prepareSparklineExtent } from './liveHistorySparkline.js'
 import { measuredSocLabel, prepareBatteryRuntime } from './batteryRuntime.js'
 import { readPowerTerminal } from './powerEvidence.js'
+
+const chargerFaults = new Set(['Charge Fault', 'AC Fault', 'Ground Fault'])
 
 export const BATTERY_CARD_ITEMS = ['BMS_Comms_Status', 'BMS_DevicePresent', 'BMS_SOC_Evidence_JSON', 'BatteryIcon', 'Power_Evidence_JSON', OVERVIEW_DC_RECEIPT, 'ChargerStatus', 'BMS_TimeToDischarge_Smoothed', 'BMS_TimeToFull_Smoothed']
 
@@ -46,7 +48,7 @@ export function prepareBatteryCard(items, nowMs, previous = null, rows = [], run
     value, valueLabel, held, heldLabel: held ? 'Last known · stale' : null, title, color,
     chartLabel: value === null ? 'Open Battery chart; current SoC unavailable' : `Open Battery chart; ${held ? 'last known' : 'current'} SoC ${valueLabel}. Battery flow ${direction.text}. Controller ${chargerLabel}.${finishing ? ' Finishing charge, completion time unknown.' : ''}`,
     currentLabel: fmt(amps?.value, ' A', 1), icon: batteryIcon(items.BatteryIcon), direction, charging: direction.text === 'charging',
-    chargerLabel,
+    chargerLabel, chargerColor: chargerFaults.has(chargerLabel) ? HOME_STATE_COLORS.negative : '#c7cfd9',
     emptyLabel: runtime.emptyLabel, fullLabel: finishing ? 'Finishing' : runtime.fullLabel,
     spark: { displayId, points: sparkPoints, tail, xAxis, curve: 0.25, tailType: 'solid', connectNulls: true,
       title: 'Tail is a held historical value, not a fresh sensor reading' },

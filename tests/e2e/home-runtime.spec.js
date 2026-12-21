@@ -1269,6 +1269,14 @@ for (const target of TARGETS) {
     }
     await runtime.emitState('BMS_SOC_Evidence_JSON', socReceipt(runtime.now(), 100));
     await expect(page.locator('.battery-arc .arc-value')).toHaveText('100%');
+    await runtime.emitState('Schneider_ChargerStatus_LastUpdate', new Date(runtime.now()).toISOString());
+    await runtime.emitState('ChargerStatus', 'Charge Fault');
+    const stage = page.locator('.batt-indicator .charger-stage');
+    await expect(stage).toHaveText('Charge Fault');
+    await expect(stage).toHaveCSS('color', 'rgb(239, 68, 68)');
+    await expect(page.locator('.batt-indicator')).toHaveCSS('color', 'rgb(34, 197, 94)');
+    await runtime.emitState('ChargerStatus', 'Float');
+    await expect(stage).toHaveCSS('color', 'rgb(199, 207, 217)');
     const maximumSocGeometry = await homeGeometry(page);
     expectSocValueContained(maximumSocGeometry, 18.4);
     await expect(page.locator('.rain-cell .state-icon')).toHaveCSS('color', 'rgb(59, 130, 246)');
