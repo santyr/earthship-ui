@@ -80,6 +80,17 @@ def check_plan(doc, expected):
             'completed batch unavailable')
 
 
+def new_attempt(state):
+    # The owner's evidence contains absolute paths. Partition at creation so
+    # old attempts never need renaming, walking or deletion to make progress.
+    require(shutil.disk_usage(state).free >= 2**30, 'insufficient disk reserve')
+    day = state / time.strftime('attempts-%Y-%m-%d', time.gmtime())
+    day.mkdir(mode=0o700, exist_ok=True)
+    require(not day.is_symlink() and day.stat().st_dev == state.stat().st_dev,
+            'local evidence directory required')
+    return Path(tempfile.mkdtemp(prefix='batch-', dir=day))
+
+
 def maintain(package, state, apply):
     root, python, expected = verify_package(package)
     owner = Path(expected['owner_store'])
@@ -91,10 +102,7 @@ def maintain(package, state, apply):
         return f'below threshold ({count})'
     if not headroom():
         return 'deferred to host or learner'
-    require(shutil.disk_usage(state).free >= 2**30,'insufficient disk reserve')
-    attempts = list(state.glob('batch-*'))
-    require(len(attempts)<512, 'review retained archive evidence')
-    work = Path(tempfile.mkdtemp(prefix='batch-',dir=state))
+    work = new_attempt(state)
     for name in ('SELECTION.path','rollover-multiday-schedule.py'):
         shutil.copyfile(package/name,work/name)
     plan = work/'plan-attempt-1'

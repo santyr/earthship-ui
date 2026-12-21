@@ -22,7 +22,14 @@ Disable future invocations with
 
     systemctl --user disable --now household-schedule-maintenance.timer
 
-Let any running transaction finish. The pending file identifies an unresolved attempt. Never clear it merely to retry. Compare the retained forward intent, index before and after, archive membership and terminal result. If committed, verify both retained reports and reconcile the pending marker before resuming. An inverse must use the original owner's return operation, verify the same scorer and all references, reserve capacity for 64 restored entries and retain intervening scores. Never copy a saved index over the current one. The wrapper stops for review at 512 retained attempt directories or below 1 GiB of free disk. Preserve evidence outside the active attempts directory when rotating it.
+Let any running transaction finish. The pending file identifies an unresolved attempt. Never clear it merely to retry. Compare the retained forward intent, index before and after, archive membership and terminal result. If committed, verify both retained reports and reconcile the pending marker before resuming. An inverse must use the original owner's return operation, verify the same scorer and all references, reserve capacity for 64 restored entries and retain intervening scores. Never copy a saved index over the current one.
+
+New attempts live under `attempts-YYYY-MM-DD/batch-*` by UTC start date. Older
+top-level `batch-*` directories remain valid. Keep both layouts in place because
+the retained evidence records absolute paths. The lock and pending marker stay
+at the state root across midnight and wrapper changes. Starting an attempt
+requires at least 1 GiB of free disk. The number of retained directories no
+longer affects admission. The scorer still limits active origins to 512.
 
 ## Reading and reproducing the schedule
 

@@ -77,3 +77,36 @@ def test_only_verified_commit_can_clear_pending(tmp_path,monkeypatch,mode):
         job.maintain(tmp_path,state,mode!='preview')
         assert not (state/'pending').exists()
     assert len(writes)==int(mode not in ('preview','busy'))
+
+
+def test_retained_attempts_do_not_block_or_move(tmp_path, monkeypatch):
+    for number in range(512):
+        (tmp_path / f'batch-{number}').mkdir()
+    old = tmp_path / 'batch-0' / 'verified'
+    old.write_text('original evidence')
+    monkeypatch.setattr(job.shutil, 'disk_usage', lambda p: type('Disk', (), {'free': 2**30}))
+    gmtime = job.time.gmtime
+    monkeypatch.setattr(job.time, 'gmtime', lambda: gmtime(1797811199))
+    first = job.new_attempt(tmp_path)
+    second = job.new_attempt(tmp_path)
+    assert first != second and first.parent == second.parent
+    assert first.parent == tmp_path / 'attempts-2026-12-20'
+    monkeypatch.setattr(job.time, 'gmtime', lambda: gmtime(1797811200))
+    third = job.new_attempt(tmp_path)
+    assert third.parent == tmp_path / 'attempts-2026-12-21'
+    assert first.is_dir() and second.is_dir() and third.is_dir()
+    assert old.read_text() == 'original evidence'
+
+
+def test_evidence_reserve_and_local_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(job.shutil, 'disk_usage', lambda p: type('Disk', (), {'free': 2**30-1}))
+    with pytest.raises(ValueError, match='disk reserve'):
+        job.new_attempt(tmp_path)
+    assert not list(tmp_path.iterdir())
+    monkeypatch.setattr(job.shutil, 'disk_usage', lambda p: type('Disk', (), {'free': 2**30}))
+    fixed = job.time.gmtime(1797811200)
+    monkeypatch.setattr(job.time, 'gmtime', lambda: fixed)
+    day = tmp_path / 'attempts-2026-12-21'
+    day.symlink_to(tmp_path)
+    with pytest.raises(ValueError, match='local evidence'):
+        job.new_attempt(tmp_path)
