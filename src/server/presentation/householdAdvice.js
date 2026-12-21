@@ -1,6 +1,6 @@
 import { projectedSnapshotSource } from './projectedSnapshotSource.js'
-import { prepareEnergyOutlook } from './energyOutlook.js'
-import { selectHouseholdAdvice } from '../../lib/household/state.js'
+import { prepareEnergyOutlook, prepareStorageBasis } from './energyOutlook.js'
+import { selectHouseholdAdvice, selectForecastProduct } from '../../lib/household/state.js'
 
 // Only display known explanations. Report codes and unknown scenario IDs
 // are internal identifiers and do not describe a household action.
@@ -58,6 +58,10 @@ export function prepareHouseholdAdvice(state, nowMs) {
   const limitation = withdrawn ? storageReasons.get(rule.reason)
     : storageReasons.get(advice?.reasons.find(reason => storageReasons.has(reason)))
   const energyOutlook = prepareEnergyOutlook(advice)
+  const storage = advice && !limitation && energyOutlook.minimumLabel && Array.isArray(state.forecast.products)
+    ? selectForecastProduct(state, { product: 'reported_soc', scenarioId: 'baseline', nowMs }) : null
+  const basis = prepareStorageBasis(storage, state?.snapshot, nowMs)
+  energyOutlook.basisLabel = basis?.label ?? null
   if (limitation && energyOutlook.status === 'unavailable' && !energyOutlook.minimumLabel) {
     energyOutlook.label = limitation
   }
@@ -80,7 +84,7 @@ export function prepareHouseholdAdvice(state, nowMs) {
   if (Buffer.byteLength(JSON.stringify(views)) > 65536) throw Error('Advice presentation bound exceeded')
   const transitions = [state?.advisories?.evaluated_at, state?.advisories?.valid_until, state?.forecast?.valid_until]
     .map(value => Date.parse(value)).filter(value => Number.isFinite(value) && value > nowMs)
-  return { views, energyOutlook, nextEvaluationAt: Math.min(Infinity, ...transitions),
+  return { views, energyOutlook, nextEvaluationAt: Math.min(basis?.expires ?? Infinity, ...transitions),
     provenance: { ...(advice && advice.scenario_id === 'baseline' ? {
       stateId: state.state_id, bundleId: advice.bundle_id, scenarioId: advice.scenario_id,
       inputSnapshotId: advice.input_snapshot_id,

@@ -178,3 +178,76 @@ test('thermal transition explains the wait only during the original issue', () =
     assert.equal(expired.reasonsLabel, '')
   }
 })
+
+const stageKey = 'energy/charge_controller/phase/source_update_context'
+function withStorage() {
+  const state = sample()
+  const mapping = '577361e585f10acede0887829a8aa8d12ed26f5eb976c4af64d86db713e025b8'
+  state.snapshot = { fields: { [stageKey]: { key: stageKey, value: 'absorption', status: 'available',
+    kind: 'derived_estimate', unit: 'enum', value_type: 'enum', temporal_kind: 'enum_state',
+    source_id: 'ChargerStatus:validated_native_code_context', transform_version: 'charger_stage_context/v1',
+    source_epoch: mapping, mapping_epoch: mapping, observed_at: issued, available_at: issued,
+    max_age_seconds: 120, valid_until: '2026-12-13T06:31:15Z' } } }
+  state.forecast.available_at = issued
+  state.forecast.products = [{ target: 'reported_soc', entity_id: 'battery_bank', physical_scope: 'nominal_storage',
+    unit: 'percent', temporal_kind: 'point', quality: 'conditional', scenario_id: 'baseline', origin: issued,
+    available_at: issued, valid_until: deadline, horizon_end: '2026-12-14T06:30:15Z',
+    intervals: [{ end: '2026-12-14T06:30:15Z', value: 100 }],
+    uncertainty: { qualification: 'provisional', assumptions: { charge_completion_modeled: false } } }]
+  return state
+}
+
+test('reserve basis separates the forecast horizon, controller stage and charge completion', () => {
+  const state = withStorage()
+  const view = prepareHouseholdAdvice(state, now)
+  assert.match(view.energyOutlook.basisLabel, /24 hours.*Sat, 11:30 PM MST.*Sun, 11:30 PM MST/)
+  assert.match(view.energyOutlook.basisLabel, /provisional/i)
+  assert.match(view.energyOutlook.basisLabel, /Absorption.*completion unknown/i)
+  assert.doesNotMatch(view.energyOutlook.basisLabel, /0 min|fully charged/)
+  assert.equal(view.nextEvaluationAt, now + 60000)
+  const later = prepareHouseholdAdvice(state, now + 60000)
+  assert.doesNotMatch(later.energyOutlook.basisLabel, /Absorption/)
+  assert.match(later.energyOutlook.basisLabel, /stage unavailable/i)
+  assert.equal(later.energyOutlook.minimumLabel, view.energyOutlook.minimumLabel)
+  assert.equal(later.nextEvaluationAt, Date.parse(deadline))
+})
+
+test('stage requires the original mapping, evidence clocks, and a current field', () => {
+  for (const patch of [{status:'unavailable'}, {value:'unknown'}, {source_epoch:'a'.repeat(64)},
+    {mapping_epoch:'a'.repeat(64)}, {observed_at:deadline}, {available_at:deadline},
+    {observed_at:'2026-12-13T06:28:14Z'}, {valid_until:'invalid'}, {max_age_seconds:null}]) {
+    const state = withStorage()
+    Object.assign(state.snapshot.fields[stageKey], patch)
+    const result = prepareHouseholdAdvice(state, now)
+    assert.match(result.energyOutlook.basisLabel, /stage unavailable/i)
+    assert.equal(result.nextEvaluationAt, Date.parse(deadline))
+  }
+})
+
+test('expired advice and withdrawn storage never retain the previous forecast basis', () => {
+  const state = withStorage()
+  assert.equal(prepareHouseholdAdvice(state, Date.parse(deadline)).energyOutlook.basisLabel, null)
+  state.applicability = { products: { reported_soc: { available: false } } }
+  assert.equal(prepareHouseholdAdvice(state, now).energyOutlook.basisLabel, null)
+})
+
+test('all nine native stages preserve unknown completion and never infer direction', () => {
+  for (const [stage, label] of Object.entries({not_charging:'Not charging',bulk:'Bulk',absorption:'Absorption',
+    overcharge:'Overcharge',equalize:'Equalize',float:'Float',no_float:'No float',constant_vi:'Constant VI',disabled:'Disabled'})) {
+    const state = withStorage()
+    state.snapshot.fields[stageKey].value = stage
+    const { basisLabel } = prepareHouseholdAdvice(state, now).energyOutlook
+    assert.ok(basisLabel.includes(label))
+    assert.match(basisLabel,/completion unknown/)
+    assert.doesNotMatch(basisLabel,/discharging|fully charged|0 min/)
+  }
+})
+
+test('battery horizon uses elapsed time and both Denver offsets over fall-back', () => {
+  const state = withStorage()
+  const product = state.forecast.products[0]
+  product.origin = '2026-11-01T07:30:00Z'
+  product.horizon_end = product.intervals[0].end = '2026-11-02T07:30:00Z'
+  const { basisLabel } = prepareHouseholdAdvice(state, now).energyOutlook
+  assert.match(basisLabel, /24 hours.*1:30 AM MDT.*12:30 AM MST/)
+})
