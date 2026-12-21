@@ -1016,13 +1016,15 @@ function expectAlignedRightPairs(geometry) {
   }
 }
 
-function expectSocValueContained(geometry) {
+function expectSocValueContained(geometry, fontSize = 23.2) {
   const { center, value } = geometry.battery;
   expect(value.left).toBeGreaterThanOrEqual(center.left - 0.5);
   expect(value.top).toBeGreaterThanOrEqual(center.top - 0.5);
   expect(value.right).toBeLessThanOrEqual(center.right + 0.5);
   expect(value.bottom).toBeLessThanOrEqual(center.bottom + 0.5);
-  expect(geometry.fonts.socValue).toBeCloseTo(23.2, 1);
+  // The SVG track has a 40 unit radius and an 8 unit stroke in a 100 unit viewBox.
+  expect(value.width).toBeLessThan(center.width * 0.72);
+  expect(geometry.fonts.socValue).toBeCloseTo(fontSize, 1);
 }
 
 function expectPrimaryChartHeights(geometry) {
@@ -1260,10 +1262,15 @@ for (const target of TARGETS) {
     await expect(page.locator('.batt-runtime-full')).toHaveText('Full 17 h 20 m');
     await runtime.emitState('BMS_SOC', '100');
     await expect(page.locator('.battery-arc .arc-value')).toHaveText('62%');
+    for (const [soc, label] of [[99.5, '99.5%'], [99.99, '<100%']]) {
+      await runtime.emitState('BMS_SOC_Evidence_JSON', socReceipt(runtime.now(), soc));
+      await expect(page.locator('.battery-arc .arc-value')).toHaveText(label);
+      expectSocValueContained(await homeGeometry(page), 16);
+    }
     await runtime.emitState('BMS_SOC_Evidence_JSON', socReceipt(runtime.now(), 100));
     await expect(page.locator('.battery-arc .arc-value')).toHaveText('100%');
     const maximumSocGeometry = await homeGeometry(page);
-    expectSocValueContained(maximumSocGeometry);
+    expectSocValueContained(maximumSocGeometry, 18.4);
     await expect(page.locator('.rain-cell .state-icon')).toHaveCSS('color', 'rgb(59, 130, 246)');
     await expect(page.locator('.rain-cell .value')).toHaveText('9.99″ / 17,427 gal');
     await expect(page.locator('.rain-cell .footer')).toHaveText('Week 1.72″ / 3,000 gal');

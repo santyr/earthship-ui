@@ -288,7 +288,9 @@
     <Tile label="Battery" accent={socColor} hideLabel fill clip centerBody padding="0.65rem">
       <div class="battery-body">
         <div class="battery-top">
-          <div class="battery-arc" title={batteryCard?.title ?? undefined}>
+          <div class="battery-arc"
+            style:--arc-value-size={batteryCard?.valueLabel?.length >= 5 ? '1rem' : batteryCard?.valueLabel?.length === 4 ? '1.15rem' : undefined}
+            title={batteryCard?.title ?? undefined}>
             <Arc value={batteryCard?.value ?? null} valueLabel={batteryCard?.valueLabel ?? '—'} color={socColor} label="" sublabel={batteryCard?.currentLabel ?? '—'} />
           </div>
           <div class="battery-meta">
