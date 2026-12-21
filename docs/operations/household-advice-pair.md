@@ -129,3 +129,42 @@ HOME retains private evidence in the advice-chain-20261220.CYlB38Lc
 artifact directory. Use its README for custody and withdrawal instructions.
 Recompute live selections and historical scoring membership before any
 future change. The original switch and its prepared selectors are spent.
+
+## Rehearse withdrawal against a confirmed forward issue
+
+Use this additional check when the difference between writers is limited
+to explaining withheld thermal comparisons. Run on a read-only mount
+under the existing admission launcher with no network, a single numerical
+thread and the selected Python environment.
+
+    "$python" -IB scripts/check-advice-withdrawal.py \
+        --forward "$forward/final" "$forward_pin" \
+        --withdrawal "$withdrawal/final" "$withdrawal_pin" \
+        --store "$shared_store" --head "$confirmed_state_id" --count 9
+
+Use 1–12 consecutive confirmed forward publications per call. Continue
+from the returned predecessor only while it still belongs to the same
+forward release. Keep output private. Each reader verifies the actual
+state, advice, predecessor and receipt. Each writer then uses the original
+policy, snapshots, predecessor report and evaluation time. The withdrawal
+may omit only the thermal configuration or sensor identity explanation.
+It must reproduce the suggestions, energy outlook, deadlines, and every
+other reason exactly. A thermal recommendation during either transition
+fails the check.
+
+Both readers must replay the same unissued alternative, including the
+withdrawal revision and recomputed report, state and evidence identities.
+Each alternative starts independently at the actual predecessor. This
+checks a single possible withdrawal at each publication. Use the isolated
+publication rehearsal above for consecutive writes, interruption and
+recovery. Never import the alternatives into history.
+
+On December 21, HOME checked generations 25052 through 25069 across ten
+forecast bundles with the installed forward and staged withdrawal
+packages. Both readers reproduced all 18 originals and agreed on the
+18 unissued alternatives. Only generation 25052 omitted the configuration
+explanation under withdrawal. Both withheld the thermal comparison there.
+The subsequent 17 reports each retained a suggestion. A changed digest,
+the older incompatible 9a9b1869 package and a 13-record request were
+refused. No live ownership switch occurred. Private evidence is in
+advice-transition-check-20261221.
