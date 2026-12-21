@@ -24,9 +24,9 @@ INDEX_SCHEMA='earthship-shared-energy-score-index/v1'
 POLICY='first_confirmed_independent_origin_per_utc_hour/v1'
 SUFFIX='.shared-energy-outcome-v1.json.gz'
 INDEX_MAX=1048576
-# Match the bounded inventory size qualified by the daily PV reader. The
-# publication quota, score-population size and lookback clock stay independent.
-MAX_CONFIRMATION_ENTRIES=49_152
+# Count interrupted writes as well as markers. Keep the 36-hour selection
+# window, scan deadline and publication quota independent of this bound.
+MAX_CONFIRMATION_ENTRIES=98_304
 ROW_FIELDS=set('state_id origin_id cohort_id issued_at score_file_sha256 retry_after'.split())
 
 

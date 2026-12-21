@@ -141,3 +141,25 @@ def test_later_confirmation_can_win_prior_hour_and_ties_use_state_id(tmp_path, m
     monkeypatch.setattr(api, 'read_confirmed_state', read)
     frontier = tuple(sorted(api._confirmation_frontier(root, lambda: None), reverse=True))
     assert api._candidate(root, set(), NOW, lambda: None, confirmation_frontier=frontier) == 'a'*64
+
+
+def test_interrupted_entries_beyond_old_limit_do_not_hide_confirmation(tmp_path, monkeypatch):
+    from itertools import chain, repeat
+    root = directory(tmp_path/'shared')
+    bucket = directory(root/api.BUCKET)
+    marker(root, 'a'*64, NOW)
+    confirmation = bucket/('a'*64+'.json')
+
+    class Entries:
+        def __enter__(self):
+            with original(bucket) as entries:
+                real = list(entries)
+            return chain(repeat(bucket/'interrupted', 49_152), real)
+
+        def __exit__(self, *args):
+            pass
+
+    original = api.os.scandir
+    with monkeypatch.context() as patch:
+        patch.setattr(api.os, 'scandir', lambda _: Entries())
+        assert api._confirmation_frontier(root, lambda: None) == (confirmation,)
