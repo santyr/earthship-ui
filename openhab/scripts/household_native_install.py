@@ -354,7 +354,10 @@ def _uses_common_writer(family):
 
 def _wait_for_common_writer(*, guard, wait):
     """Let the previous publisher finish its projection and acknowledgement."""
-    deadline = monotonic() + 10
+    # A scheduled publisher can still be finishing its openHAB projection
+    # 30 seconds after handoff preparation. The activation and next-issue
+    # guards run on both sides of every service lookup, including the last.
+    deadline = monotonic() + 35
     waited = False
     while True:
         guard()

@@ -457,7 +457,10 @@ def test_retained_retry_refuses_invalid_owner_or_checkpoint_before_packaging(tmp
     elif damage=='missing_pin':case.checkpoint['files'].pop('score-history-window.json')
     else:kwargs['requested_run']=case.backend.state/'other-run'
     training.save(case.backend.state/'activation-retry.json',case.checkpoint)
-    with pytest.raises(ValueError):case.backend.retry_selection(case.cutoff,previous,**kwargs)
+    with pytest.raises(ValueError) as refusal:
+        case.backend.retry_selection(case.cutoff,previous,**kwargs)
+    if damage=='handoff':
+        assert daily().failure_details(refusal.value)['reason']=='begun handoff requires explicit reconciliation'
     assert case.owners==[] and case.numerical==[]
     assert json.loads((case.backend.state/'activation-retry.json').read_bytes())==case.checkpoint
 
@@ -550,6 +553,14 @@ def test_admission_deferral_does_not_expose_unregistered_exception_text():
     'final history directory changed',
     'final absent history dependency changed',
     'daily training coverage must advance',
+    'common publisher still active at thermal handoff',
+    'begun handoff requires explicit reconciliation',
+    'retained activation retry exhausted',
+    'retained activation previous selection changed',
+    'daily native refresh deadline exceeded',
+    'verified publication resources required',
+    'publication host OOM or worker memory-limit counters changed',
+    'external activation owner lost',
 ])
 def test_fixed_activation_validation_reason_survives_child_boundary(reason):
     import subprocess
@@ -566,6 +577,8 @@ def test_fixed_activation_validation_reason_survives_child_boundary(reason):
     '/private/path token=secret',
     'final history directory changed: sample detail',
     'effective native timer definition differs\nprivate payload',
+    'common publisher still active at thermal handoff: private-unit',
+    'begun handoff requires explicit reconciliation /private',
     'x'*10000,
 ])
 def test_activation_validation_reason_requires_exact_registered_literal(reason):

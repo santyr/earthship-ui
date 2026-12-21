@@ -175,7 +175,7 @@ def test_guard_failure_after_enable_undoes_preparer_before_unit_files(tmp_path,m
     assert all(value=='active' for value in current.values())
 
 
-@pytest.mark.parametrize('finish', [23.971, 25.738])
+@pytest.mark.parametrize('finish', [23.971, 25.738, 30.0, 50.75])
 def test_common_writer_finishes_before_reload(tmp_path, monkeypatch, finish):
     module,out,base,family,previous,calls,current=fixture(tmp_path,monkeypatch)
     # Simulated times from handoff creation. Validation took about 16 s.
@@ -225,7 +225,7 @@ def test_busy_publisher_preserves_original_files_without_reload(tmp_path, monkey
     monkeypatch.setattr(deploy,'_service_state',service)
     with pytest.raises(TimeoutError,match='common publisher'):
         module._reload_handoff(out,guard=lambda:None)
-    assert elapsed[0]==(10 if busy_at=='before' else 0)
+    assert elapsed[0]==(35 if busy_at=='before' else 0)
     assert ('daemon-reload',) not in calls
     assert all(v=='active' for v in current.values())
     assert before=={p:p.read_bytes() for p in base.rglob('*') if p.is_file()}
