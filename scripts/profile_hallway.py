@@ -99,6 +99,34 @@ def paired(actual, original, candidate):
                  peak=max(values)-max(actual)) for values in (original, candidate)]
 
 
+def reproduce(history, rows, fit, profile):
+    with profile.stage('fit_original'):
+        coefficients = curves.fit(rows, deadline=profile.deadline, guard=profile.check)
+    with profile.stage('verify_original'):
+        if native.describe(history, rows, coefficients, check=profile.check) != fit:
+            raise ValueError('original fit did not reproduce')
+    return coefficients
+
+
+def scheduled(native_root, run, profile):
+    """Reconstruct one retained scheduled fit without requiring a forecast issue."""
+    base = native_root.resolve(strict=True)
+    if run.parent != base or run.resolve(strict=True) != run:
+        raise ValueError('expected original native run')
+    with profile.stage('read_fit'):
+        evidence = read(run/'fit-evidence.json', LIMITS['fit_evidence'])
+        if evidence['schema'] != 'earthship-hallway-curve-evidence/v1':
+            raise ValueError('unsupported fit evidence')
+        fit = evidence['fit']
+        dataset = _sha(fit['dataset_sha256'])
+        history = read(run/(dataset+'.hallway-history-v1.json'), LIMITS['dataset'])
+    rows = training_rows(history, fit, _utc(evidence['created_at']), root=base, profile=profile)
+    reproduce(history, rows, fit, profile)
+    return dict(schema='hallway-scheduled-replay/v1', release_authorized=False,
+                dataset_sha256=dataset, endpoints=len(rows), sources=len(history['sources']),
+                seconds=profile.stages, peak_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+
+
 def replay(case, observed, args, profile):
     with profile.stage('read_issue'):
         _, state = read_confirmed_state(args.shared, _sha(case['state']), guard=profile.check)
@@ -131,11 +159,7 @@ def replay(case, observed, args, profile):
     with profile.stage('select_recent'):
         cutoff = _utc(fit['training_end']) - timedelta(days=28)
         recent = [row for row in rows if row[0] >= cutoff]
-    with profile.stage('fit_original'):
-        coefficients = curves.fit(rows, deadline=profile.deadline, guard=profile.check)
-    with profile.stage('verify_original'):
-        if native.describe(history, rows, coefficients, check=profile.check) != fit:
-            raise ValueError('original fit did not reproduce')
+    coefficients = reproduce(history, rows, fit, profile)
     with profile.stage('fit_recent'):
         params = curves.fit(recent, deadline=profile.deadline, guard=profile.check)
     with profile.stage('forecast'):
@@ -167,12 +191,21 @@ def summarize(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ('native', 'shared', 'evidence'):
-        parser.add_argument('--'+key, type=Path, required=True)
+    parser.add_argument('--native', type=Path, required=True)
+    parser.add_argument('--shared', type=Path)
+    parser.add_argument('--evidence', type=Path)
+    parser.add_argument('--scheduled-run', type=Path, help='rebuild one original native fit')
     parser.add_argument('--rebuild-sources', action='store_true',
                         help='reassemble each history from its original native snapshots and geometry')
     args = parser.parse_args()
     profile = Profile()
+    if args.scheduled_run:
+        if args.shared or args.evidence or args.rebuild_sources:
+            parser.error('--scheduled-run requires only --native and always rebuilds sources')
+        print(json.dumps(scheduled(args.native, args.scheduled_run, profile), allow_nan=False))
+        return
+    if not args.shared or not args.evidence:
+        parser.error('morning replay requires --shared and --evidence')
     issues = read(args.evidence/'issues.json')
     days = read(args.evidence/'comparison.json')
     if not 1 <= len(days) <= 31 or len({row['day'] for row in days}) != len(days):

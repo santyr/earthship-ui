@@ -107,3 +107,50 @@ A new installation must use its own assembly revision and retain the old
 source for replay. The fixed revision above is an offline comparison
 input only. Qualify the paired sources and rollback against the latest
 selected deployment before any switch. No live speedup has been measured.
+
+## Replaying a scheduled fit before a forecast is available
+
+Use the same offline environment and admission controls described above.
+Point PYTHONPATH at the specific learner source under test. Use an absolute
+path to a trusted, retained run directly under the native state directory.
+
+```sh
+EARTHSHIP_QUALIFICATION_FIT=1 "$LEARNER_PYTHON" -B scripts/profile_hallway.py \
+    --native "$NATIVE_STATE" --scheduled-run "$NATIVE_STATE/$RUN_ID"
+```
+
+This mode always reconstructs the original history from saved snapshots
+and geometry. It checks the dataset digest, original endpoint count and
+training cutoff against the recorded fit time, refits the original model
+and requires equality of the full fit description. Compare the same
+dataset digest across releases. The JSON separates reading evidence,
+collecting sources, fitting and verifying. Peak RSS covers the process
+lifetime. A match establishes reproducibility of that fit only. It
+does not verify acquisition from live sensors, forecast accuracy,
+activation or deployment. Use the morning replay for forecast comparisons.
+
+### Combined CPU changes on HOME
+
+The December 20 18:50 MST scheduled fit provided eight original assembly
+parts and seven history sources. In separate read-only processes, replay
+the installed source, combined changes (41f9aded and cbf6aa7f), combined
+changes, then installed source. Use one numerical thread and 512 MiB.
+An additional private harness checked the original parts and timed only
+assembly from loaded records, using the original clock, revision and
+journal. Both the assembled inputs and binding matched canonical bytes
+in all four runs. Scheduled replay independently recovered the same
+history digest and complete fit for 9,015 endpoints each time.
+
+| Stage | Installed mean CPU seconds | Combined mean CPU seconds |
+| --- | ---: | ---: |
+| Assembly from loaded records | 2.2904 | 1.6955 |
+| Rebuild history sources | 4.3181 | 3.9508 |
+| Fit | 0.1774 | 0.1743 |
+| Verify fit | 0.1191 | 0.1203 |
+
+Assembly and collection together saved about 0.96 CPU seconds on this
+single dataset. No GPU run was performed. The learner account lacked
+access to the Intel UHD 770 render device. Fitting is a small fraction
+of the measured work. Keep the CPU implementation and existing worker
+limits. These measurements exclude the live schedule and activation.
+The combined candidate remained offline during this check.

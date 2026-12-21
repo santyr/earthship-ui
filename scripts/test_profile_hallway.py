@@ -93,3 +93,33 @@ def test_rebuild_rejects_unbounded_or_redirected_inputs(api, tmp_path):
     for bad in (path, tmp_path.parent, Path('relative')):
         with pytest.raises(ValueError, match='original native source'):
             api.rebuild(dict(sources=[dict(snapshot=str(bad))]), tmp_path, guard)
+
+
+def test_scheduled_rebuild_requires_exact_fit(api, tmp_path, monkeypatch):
+    import json
+
+    run = tmp_path/'scheduled'
+    run.mkdir()
+    original = run/'snapshot'
+    original.touch()
+    history = dict(grid=[[NOW.isoformat(), 1]], assessed_at=NOW.isoformat(),
+                   sources=[dict(snapshot=str(original), geometry=str(original))])
+    digest = api.native._hash(history)
+    fit = dict(model_rule=api.curves.RULE, dataset_sha256=digest,
+               training_end=NOW.isoformat(), endpoint_count=1, coefficients=[1])
+    evidence = dict(schema='earthship-hallway-curve-evidence/v1', fit=fit,
+                    created_at=NOW.isoformat())
+    (run/'fit-evidence.json').write_text(json.dumps(evidence))
+    (run/(digest+'.hallway-history-v1.json')).write_text(json.dumps(history))
+    monkeypatch.setattr(api.native, 'collect', lambda *a, **k: (history, ['sample']))
+    monkeypatch.setattr(api.curves, 'fit', lambda *a, **k: [1])
+    monkeypatch.setattr(api.native, 'describe', lambda *a, **k: fit)
+    result = api.scheduled(tmp_path, run, api.Profile())
+    assert result['endpoints'] == result['sources'] == 1
+    assert result['dataset_sha256'] == digest and result['release_authorized'] is False
+    assert set(result['seconds']) == {'read_fit', 'collect_sources', 'fit_original', 'verify_original'}
+    fit['coefficients'] = [2]
+    with pytest.raises(ValueError, match='did not reproduce'):
+        api.scheduled(tmp_path, run, api.Profile())
+    with pytest.raises(ValueError, match='original native run'):
+        api.scheduled(tmp_path.parent, run, api.Profile())
