@@ -59,3 +59,64 @@ def test_mixed_or_withdrawn_selection_rejected(damage):
         units[audit.trigger_for(audit.DELIVERY)]['ActiveState'] = 'active'
     with pytest.raises(ValueError):
         audit.verify_routes(commands, units, STORE, REVISION)
+
+
+def deployment(tmp_path, **changes):
+    from hashlib import sha256
+    commands, units = selection()
+    paths = {}
+    for name in (audit.CYCLE, audit.ISSUER, audit.CAPTURE, audit.DELIVERY):
+        script = audit.selection[name][0]
+        key = 'openhab/scripts/' + script
+        path = tmp_path/'sources'/key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'# example')
+        paths[key] = sha256(path.read_bytes()).hexdigest()
+        commands[name] = commands[name].replace(script, str(path))
+    doc = dict(stage=str(tmp_path), code_revision=REVISION, source_manifest=paths,
+               automatic_actuation=False)
+    doc.update(changes)
+    raw = json.dumps(doc).encode()
+    (tmp_path/'deployment.json').write_bytes(raw)
+    pin = sha256(raw).hexdigest()
+    commands[audit.CYCLE] = commands[audit.CYCLE].replace('--stage', f'--stage {tmp_path}')
+    commands[audit.CYCLE] += ' --deployment-sha256=' + pin
+    return commands, units, pin
+
+
+def test_release_reports_only_pins_and_count(tmp_path):
+    commands, _, pin = deployment(tmp_path)
+    assert audit.verify_release(commands, REVISION, pin) == dict(deployment_sha256=pin, source_files=2)
+
+
+@pytest.mark.parametrize('case', ['cycle', 'issuer', 'capture', 'delivery', 'double_stage',
+                                  'pin', 'revision', 'file', 'manifest', 'authority', 'missing'])
+def test_same_revision_cannot_hide_different_release(tmp_path, case):
+    commands, _, pin = deployment(tmp_path, automatic_actuation=case == 'authority')
+    if case in ('cycle', 'issuer', 'capture', 'delivery'):
+        name = getattr(audit, case.upper())
+        commands[name] = commands[name].replace('/sources/', '/other/')
+    elif case == 'double_stage':
+        commands[audit.CYCLE] += ' --stage=' + str(tmp_path)
+    elif case == 'pin':
+        pin = 'd' * 64
+    elif case == 'revision':
+        commands, _, pin = deployment(tmp_path, code_revision='e' * 40)
+    elif case == 'file':
+        (tmp_path/'sources/openhab/scripts/household_cycle.py').write_text('different')
+    elif case == 'manifest':
+        (tmp_path/'deployment.json').write_text('{}')
+    elif case == 'missing':
+        commands, _, pin = deployment(tmp_path, source_manifest={})
+    with pytest.raises(ValueError):
+        audit.verify_release(commands, REVISION, pin)
+
+
+def test_recheck_rejects_switch_during_file_read(tmp_path, monkeypatch):
+    commands, units, pin = deployment(tmp_path)
+    routes = audit.verify_routes(commands, units, STORE, REVISION)
+    changed = {**commands, audit.DELIVERY: commands[audit.DELIVERY].replace('/sources/', '/other/')}
+    calls = iter([(routes, commands), (routes, changed)])
+    monkeypatch.setattr(audit, '_installed_selection', lambda revision: next(calls))
+    with pytest.raises(ValueError, match='changed during verification'):
+        audit.installed_routes(REVISION, pin)

@@ -99,7 +99,57 @@ def verify_routes(commands, units, store, revision):
                 automatic_actuation=False)
 
 
-def installed_routes(revision):
+def verify_release(commands, revision, expected):
+    """Verify the pinned HOME stage without returning private paths or argv."""
+    from hashlib import sha256
+    from pathlib import Path
+    import json
+
+    def argument(flag):
+        values = re.findall(r'(?:^|\s)' + flag + r'(?:=|\s+)([^\s;]+)', commands[CYCLE])
+        if len(values) != 1:
+            raise ValueError('one cycle argument required for ' + flag)
+        return values[0]
+
+    if not re.fullmatch('[0-9a-f]{64}', expected) or argument('--deployment-sha256') != expected:
+        raise ValueError('different deployment selection')
+    stage = Path(argument('--stage'))
+    if not stage.is_absolute() or stage.resolve() != stage:
+        raise ValueError('literal deployed stage required')
+    manifest = stage / 'deployment.json'
+    if manifest.is_symlink() or manifest.stat().st_size > 2**24:
+        raise ValueError('invalid deployment manifest')
+    raw = manifest.read_bytes()
+    if sha256(raw).hexdigest() != expected:
+        raise ValueError('different deployment manifest')
+    doc = json.loads(raw)
+    if (doc.get('code_revision') != revision or doc.get('stage') != str(stage)
+            or doc.get('automatic_actuation') is not False):
+        raise ValueError('unexpected selected deployment')
+    files = doc.get('source_manifest')
+    if not isinstance(files, dict) or not files:
+        raise ValueError('deployment needs source files')
+    root = stage / 'sources'
+    for name in (CYCLE, ISSUER, CAPTURE, DELIVERY):
+        key = 'openhab/scripts/' + selection[name][0]
+        if key not in files or commands[name].split().count(str(root / key)) != 1:
+            raise ValueError('different deployed worker: ' + name)
+    for key, pin in files.items():
+        path = root / key
+        if (not path.is_relative_to(root) or path.resolve() != path or not path.is_file()):
+            raise ValueError('invalid source path')
+        digest = sha256()
+        with path.open('rb') as stream:
+            for chunk in iter(lambda: stream.read(131072), b''):
+                digest.update(chunk)
+        if digest.hexdigest() != pin:
+            raise ValueError('deployment source differs')
+    if manifest.read_bytes() != raw:
+        raise ValueError('deployment changed during check')
+    return dict(deployment_sha256=expected, source_files=len(files))
+
+
+def _installed_selection(revision):
     from pathlib import Path
     names = sorted(set(selection) | {trigger_for(name) for name in selection})
     properties = ('Id','LoadState','UnitFileState','ActiveState','Result','Triggers','TriggeredBy','ExecStart')
@@ -116,7 +166,18 @@ def installed_routes(revision):
             commands[name] = command
         units[name] = record
     store = Path.home()/'.local/state/household-intel/shared-state'
-    return verify_routes(commands, units, str(store), revision)
+    return verify_routes(commands, units, str(store), revision), commands
+
+
+def installed_routes(revision, deployment_sha256=None):
+    routes, commands = _installed_selection(revision)
+    if deployment_sha256 is not None:
+        release = verify_release(commands, revision, deployment_sha256)
+        after, current = _installed_selection(revision)
+        if after != routes or any(current[name] != commands[name] for name in (ISSUER, CYCLE, CAPTURE, DELIVERY)):
+            raise ValueError('selected publisher changed during verification')
+        routes['publisher'] = release
+    return routes
 
 
 if __name__ == '__main__':
@@ -124,8 +185,11 @@ if __name__ == '__main__':
     import json
     parser = argparse.ArgumentParser()
     parser.add_argument('--check-routes-at-revision')
+    parser.add_argument('--check-deployment-sha256')
     args = parser.parse_args()
+    if args.check_deployment_sha256 is not None and args.check_routes_at_revision is None:
+        parser.error('deployment check requires --check-routes-at-revision')
     report = installed()
     if args.check_routes_at_revision is not None:
-        report['routes'] = installed_routes(args.check_routes_at_revision)
+        report['routes'] = installed_routes(args.check_routes_at_revision, args.check_deployment_sha256)
     print(json.dumps(report))

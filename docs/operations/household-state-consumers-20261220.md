@@ -7,14 +7,55 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
-## Current selection checked December 21 at 01:38 UTC
+## Current selection checked December 21 at 10:02 UTC
+
+The storage projection release selected writer 03402750 with deployment
+digest 568b07af. The paired deployment digest and source revision identify
+different objects. This read-only command checks both independently
+against the dated inventory.
+
+    inventory=docs/operations/household-state-consumers-20261220.json
+    python3 -IB scripts/check_household_authority.py \
+      --check-routes-at-revision "$(jq -er .selected_writer_revision "$inventory")" \
+      --check-deployment-sha256 "$(jq -er .selected_deployment_sha256 "$inventory")"
+
+The live check found one issuer among 20 named services, nine active
+trigger links and two parked links. Both parked commands, the active
+issuer and capture cycle pointed at the same source directory. All 658
+manifest files matched. The check compares the trigger inventory and
+publisher commands again after reading the files. A discrepancy warrants
+checking the paired release and activation evidence. Obtain the expected
+digest from that evidence before changing the inventory. Never copy the
+effective command into the expected selection to clear a mismatch.
+
+The production UI supplied nine consecutive v2 counter snapshots for
+the same invocation from 01:08 through 09:08 UTC. Across the eight
+hours, presentation GET attempts increased by 16,022 on loopback and nine
+elsewhere. Shared-state GET attempts increased by nine on loopback.
+The other 23 tracked keys had no increments. This window excludes the
+first minute and the time after the last snapshot. It cannot establish
+reader retirement, request success or activity outside the counted routes.
+
+The same interval crossed 191 confirmed generations (24927–25117), three
+producer revisions and 96 distinct bundles. Confirmation times and original
+product deadlines showed continuous forecast, storage, household demand,
+captured PV, potential PV and remaining-day PV coverage. The previously
+observed 02:05:15 UTC issue left a 312.923 second gap for air, mass,
+outdoor temperature and solar radiation. Generations 24949 and 24950
+reported missing thermal inputs and forcing. The separate weather detail
+remained available with its original 02:20:15 deadline. This measures
+confirmed product availability. Browser delivery and the correctness of
+the model outputs require separate checks.
+
+## Prior selection checked December 21 at 01:38 UTC
 
 The evening check found one configured shared issuer among 20 concrete
 services in the named families. Nine shared trigger links were active.
-The two optional observation triggers remained parked. Repeat the check
-against the recorded selection from the repository root.
+The two optional observation triggers remained parked. To reproduce the
+prior revision check use the historical argument below. It should fail
+after the projection switch.
 
-    python3 -IB scripts/check_household_authority.py --check-routes-at-revision "$(jq -er .selected_writer_revision docs/operations/household-state-consumers-20261220.json)"
+    python3 -IB scripts/check_household_authority.py --check-routes-at-revision 9a9b1869394ad5de19e4237c0ec0987fe3c7c875
 
 The check must agree with the approved release. On a mismatch, inspect
 the paired deployment before updating this record. The [advice transition](household-recovery-drill-20261220.md)
@@ -62,7 +103,7 @@ service families showed one configured issuer, household-calibrated-energy.servi
 The common capture route and compatibility weather reader were selected.
 Nine expected trigger links were enabled. The separate observation capture
 and delivery triggers were parked. The following command records the pre-switch check. It should reject the
-new revision. Use the current selection check above for the evening release.
+new revision. Use the dated checks above for later releases.
 
     python3 -IB scripts/check_household_authority.py --check-routes-at-revision 6d7129a6a73879d04c1645138076cf2d6e9ea239
 
