@@ -575,7 +575,7 @@ def test_no_freshness_retrofit_during_old_scenario_replay():
     assert coordinate_advice(**args,_replay_unbound=True)['suggestions']
 
 
-def test_issued_suggestion_replay_requires_original_capability_and_protected_policy(tmp_path):
+def issued_suggestion(tmp_path):
     from test_household_advice_arbitration import Arbitration
     from household.state_advice_originals import replay_advice_original
     policy_path = tmp_path / 'approved.json'
@@ -605,6 +605,12 @@ def test_issued_suggestion_replay_requires_original_capability_and_protected_pol
     guard()
     receipt = prepare_advice_original(state, policy_context=context, previous_state=None, **original)
     assert replay_advice_original(receipt, state=state) == report
+    return state, receipt
+
+
+def test_issued_suggestion_replay_requires_original_capability_and_protected_policy(tmp_path):
+    from household.state_advice_originals import replay_advice_original
+    state, receipt = issued_suggestion(tmp_path)
     for change in ('override', 'policy'):
         altered = deepcopy(receipt)
         if change == 'override':
