@@ -142,3 +142,53 @@ class JointScheduleTests(unittest.TestCase):
                 self.assertEqual(result['change']['demand']['value'],[0,charge])
                 self.assertEqual(result['change']['thermal']['value'],fixture['fan_off'])
                 self.assertEqual(result['baseline']['thermal']['value'],fixture['fan_on' if running else 'fan_off'])
+
+
+class FanScheduleTests(unittest.TestCase):
+    def test_fan_energy_thermal_schedule_same(self):
+        schedule = [{'domain':'fan','entity_id':'fan1','value':'OFF','effect_qualified':True,
+                     'start':'2026-11-01T01:00:00-06:00','end':'2026-11-01T01:00:00-07:00'}]
+        specs = [dict(scenario_id=name, input_snapshot_id='a'*64, inputs={'action_schedule': actions})
+                 for name,actions in [('baseline',[]),('fall_back_hour',schedule)]]
+        models = {name:dict(model_id=name, dependencies=['action_schedule'],
+                            evaluate=lambda inputs:inputs['action_schedule'])
+                  for name in ['demand','thermal']}
+        results=evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={},
+            scenario_specs=specs,models=models,policy={},cache={},guard=lambda:None)
+        for name in models:
+            self.assertEqual(results['fall_back_hour'][name]['value'], schedule)
+            self.assertEqual(results['baseline'][name]['value'], [])
+
+    def test_already_off_fan_preserves_interval_load_and_thermal_products(self):
+        # Synthetic baseline intervals exercise schedule composition and cache identity.
+        # A current switch reading alone cannot provide this forecast baseline.
+        hours = [f'2026-10-31T{hour}:00:00Z' for hour in (12, 13, 14, 15)]
+        original = list(zip(hours[:3], ['OFF', 'ON', 'ON']))
+        def fan_states(inputs):
+            schedule = inputs['action_schedule']
+            return [next((a['value'] for a in schedule if a['entity_id'] == 'fan1'
+                          and a['start'] <= at < a['end']), state)
+                    for at, state in inputs['original_fan_states']]
+        models = {
+            'fan_states': {'model_id': 'test-fan', 'dependencies': ['action_schedule', 'original_fan_states'],
+                           'evaluate': fan_states},
+            'demand': {'model_id': 'test-load', 'dependencies': ['fan_states'],
+                       'evaluate': lambda d: [100 + 20 * (s == 'ON') for s in d['fan_states']]},
+            'thermal': {'model_id': 'test-thermal', 'dependencies': ['fan_states'],
+                        'evaluate': lambda d: [71 - (s == 'ON') for s in d['fan_states']]},
+        }
+        def spec(name, end=None):
+            action = {'entity_id': 'fan1', 'domain': 'fan', 'value': 'OFF', 'effect_qualified': True,
+                      'start': hours[0], 'end': end}
+            return {'input_snapshot_id': 'a'*64, 'scenario_id': name,
+                    'inputs': {'action_schedule': [action] if end else []}}
+        results = evaluate_household_scenarios(snapshot={'snapshot_id': 'a'*64},
+            selected_inputs={'original_fan_states': original},
+            scenario_specs=[spec('baseline'), spec('already_off', hours[1]), spec('overlap', hours[2])],
+            policy={}, models=models, cache={}, guard=lambda: None)
+        for name in ('demand', 'thermal'):
+            self.assertEqual(results['already_off'][name], results['baseline'][name])
+        self.assertEqual(results['baseline']['demand']['value'], [100, 120, 120])
+        self.assertEqual(results['overlap']['demand']['value'], [100, 100, 120])
+        self.assertEqual(results['baseline']['thermal']['value'], [71, 70, 70])
+        self.assertEqual(results['overlap']['thermal']['value'], [71, 71, 70])
