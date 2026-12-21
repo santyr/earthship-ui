@@ -332,6 +332,7 @@ def test_event_only_runtime_replays_but_other_runtime_changes_are_refused(tmp_pa
 
     state,context,_,_=made(tmp_path)
     legacy=prepare_advice_original(state,policy_context=context,previous_state=None)
+    legacy['runtime_manifest'].pop('advice/policy.py')
     legacy['runtime_manifest'].update(EVENT_ONLY_ADVICE_RUNTIME)
     legacy['evidence_id']=identity({k:v for k,v in legacy.items() if k!='evidence_id'})
     assert replay_advice_original(legacy,state=state)==state['advisories']
@@ -360,6 +361,7 @@ def test_previous_runtime_requires_both_exact_module_hashes(tmp_path):
     original = prepare_advice_original(state, policy_context=context, previous_state=None)
     for keys in (list(PREVIOUS_ADVICE_RUNTIME), ['advisories.py'], ['state_advice_originals.py']):
         candidate = deepcopy(original)
+        candidate['runtime_manifest'].pop('advice/policy.py')
         for key in keys:
             candidate['runtime_manifest'][key] = PREVIOUS_ADVICE_RUNTIME[key]
         candidate['evidence_id'] = identity({k:v for k,v in candidate.items() if k!='evidence_id'})
@@ -376,6 +378,7 @@ def test_scoped_storage_advice_replays_only_with_exact_previous_file_set(tmp_pat
     assert not any(supplied['runtime_manifest'][k]==v for k,v in SCOPED_STORAGE_RUNTIME.items())
     for keys in (['advisories.py'], ['state_advice_originals.py'], list(SCOPED_STORAGE_RUNTIME)):
         receipt=deepcopy(supplied)
+        receipt['runtime_manifest'].pop('advice/policy.py')
         receipt['runtime_manifest'].update({k:SCOPED_STORAGE_RUNTIME[k] for k in keys})
         receipt['evidence_id']=identity({k:v for k,v in receipt.items() if k!='evidence_id'})
         if len(keys)==1:
@@ -498,6 +501,7 @@ def test_prior_deadline_coordinators_require_exact_original_reader(tmp_path):
     for peer in originals._PRIOR_DEADLINE_PAIR:
         for reader in (None, originals._PRIOR_READER):
             candidate = deepcopy(value)
+            candidate['runtime_manifest'].pop('advice/policy.py')
             candidate['runtime_manifest']['advisories.py'] = peer
             if reader:
                 candidate['runtime_manifest']['state_advice_originals.py'] = reader
@@ -532,3 +536,81 @@ def test_thermal_withdrawal_is_independent_of_battery_deadline(tmp_path, monkeyp
         candidate['evidence_id'] = identity({k:v for k,v in candidate.items() if k != 'evidence_id'})
         assert originals.replay_advice_original(candidate, state=state) == state['advisories']
     assert calls == [(True, True), (True, False)]
+
+
+def test_previous_capability_rules_require_exact_predecessor_manifest(tmp_path, monkeypatch):
+    from household import advisories, state_advice_originals as originals
+    state,context,_,_=made(tmp_path)
+    value=prepare_advice_original(state,policy_context=context,previous_state=None)
+    calls=[]
+    def record(**kwargs):
+        calls.append((kwargs['_replay_unbound'],kwargs['_inclusive_age'],kwargs['_explain_thermal']))
+        return advisories.coordinate_advice(**kwargs)
+    monkeypatch.setattr(originals,'coordinate_advice',record)
+    for peer in originals._UNBOUND_COORDINATORS:
+        for damage in ('reader','extra','changed',None):
+            candidate=deepcopy(value)
+            manifest=candidate['runtime_manifest']
+            manifest['advisories.py']=peer
+            if damage!='reader':
+                manifest['state_advice_originals.py']=originals._UNBOUND_READER
+            if damage!='extra':
+                manifest.pop('advice/policy.py')
+            if damage=='changed':
+                manifest['codec.py']='f'*64
+            candidate['evidence_id']=identity({k:v for k,v in candidate.items() if k!='evidence_id'})
+            if damage:
+                with pytest.raises(ValueError,match='context/runtime differs'):
+                    originals.replay_advice_original(candidate,state=state)
+            else:
+                assert originals.replay_advice_original(candidate,state=state)==state['advisories']
+    assert calls==[(True,True,True),(True,False,True),(True,True,False)]
+
+
+def test_no_freshness_retrofit_during_old_scenario_replay():
+    from test_household_advice_arbitration import Arbitration
+    args=Arbitration().args()
+    args['capability_registry']['fan1'].pop('available_at')
+    assert coordinate_advice(**args)['suggestions']==[]
+    assert coordinate_advice(**args,_replay_unbound=True)['suggestions']
+
+
+def test_issued_suggestion_replay_requires_original_capability_and_protected_policy(tmp_path):
+    from test_household_advice_arbitration import Arbitration
+    from household.state_advice_originals import replay_advice_original
+    policy_path = tmp_path / 'approved.json'
+    policy = dict(schema='earthship-shared-household-advice-policy/v1',
+                  approved_at='2026-10-31T10:00:00Z', valid_until='2026-10-31T13:00:00Z',
+                  approval_ref='a'*64, reserve_soc_pct=20, plan_ahead_soc_pct=30,
+                  comfort_f=None, scenario_preference=['baseline'])
+    policy['policy_id'] = identity(policy)
+    policy_path.write_bytes(canonical(policy))
+    policy_path.chmod(0o600)
+    args = arguments()
+    args['policy'], context, guard = read_effective_advice_policy_context(
+        policy_path, thermal_preferences_path=tmp_path/'absent', now=NOW)
+    fixture = Arbitration().args()
+    candidate = fixture['candidate_scenarios'][0]
+    registry = fixture['capability_registry']
+    for key in ('bundle_id', 'input_snapshot_id', 'scenario_id'):
+        candidate[key] = args['forecast_bundle'][key]
+    registry['fan1'].update(snapshot_id=args['snapshot']['snapshot_id'],
+                            valid_until='2026-10-31T12:01:30Z')
+    original = dict(candidate_scenarios=[candidate], capability_registry=registry)
+    report = coordinate_advice(**args, **original, previous_report=None)
+    assert report['suggestions'] == candidate['suggestions']
+    assert report['valid_until'] == '2026-10-31T12:01:30+00:00'
+    state = assemble_household_state(snapshot=args['snapshot'], forecast=args['forecast_bundle'],
+        advisories=report, history={}, applicability={}, previous_state=None, now=NOW)
+    guard()
+    receipt = prepare_advice_original(state, policy_context=context, previous_state=None, **original)
+    assert replay_advice_original(receipt, state=state) == report
+    for change in ('override', 'policy'):
+        altered = deepcopy(receipt)
+        if change == 'override':
+            altered['inputs']['capability_registry']['fan1']['manual_override'] = True
+        else:
+            altered['runtime_manifest'].pop('advice/policy.py')
+        altered['evidence_id'] = identity({k:v for k,v in altered.items() if k != 'evidence_id'})
+        with pytest.raises(ValueError, match='replay differs|context/runtime differs'):
+            replay_advice_original(altered, state=state)

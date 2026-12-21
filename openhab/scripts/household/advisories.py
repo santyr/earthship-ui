@@ -79,7 +79,70 @@ def _action_eligible(action, registry, policy, *, historical):
             and entity not in policy.get('protected_entities', []))
 
 
-def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False,_replay_v3=False,_inclusive_age=INCLUSIVE_AGE_DEADLINE,_explain_thermal=EXPLAIN_THERMAL_TRANSITIONS):
+def _candidate_deadline(scenario, actions, registry, snapshot, now):
+    """Check current evidence separately from the forecast's original snapshot."""
+    from .advice.policy import EXCLUDED
+    from .state_fields import DIGEST
+
+    current = snapshot.get('snapshot_id')
+    if not isinstance(current, str) or not DIGEST.fullmatch(current):
+        return None
+    if not actions or scenario.get('unavailable_effects', []) != []:
+        return None
+    # Only closed human-facing suggestions may leave this coordinator.
+    suggestions = scenario.get('suggestions')
+    if not isinstance(suggestions, list) or not 1 <= len(suggestions) <= 8:
+        return None
+    for item in suggestions:
+        if not isinstance(item, dict) or set(item) != {'text', 'domains'}:
+            return None
+        text, domains = item['text'], item['domains']
+        if not isinstance(text, str) or len(text) > 512 or not text.strip():
+            return None
+        if (not isinstance(domains, list) or not 1 <= len(domains) <= 4
+                or any(d not in ('energy', 'thermal', 'ventilation', 'shades') for d in domains)):
+            return None
+    if 'joint_effect' in scenario:
+        effect = scenario['joint_effect']
+        if not isinstance(effect, dict) or effect.get('status') != 'available' or effect.get('value') is None:
+            return None
+    t = clock(now)
+    windows = {}
+    try:
+        deadline = clock(scenario.get('valid_until'))
+        if not clock(scenario.get('available_at')) <= t < deadline:
+            return None
+        for action in actions:
+            entity = action['entity_id']
+            capability = registry[entity]
+            if (entity in EXCLUDED or capability.get('status') != 'available'
+                    or capability.get('snapshot_id') != current
+                    or capability.get('safety_inputs_complete') is not True):
+                return None
+            until = clock(capability.get('valid_until'))
+            if not clock(capability.get('available_at')) <= t < until:
+                return None
+            deadline = min(deadline, until)
+            # An untimed prescription cannot be ordered against another.
+            occupied = windows.setdefault(entity, [])
+            if 'start' not in action and 'end' not in action:
+                if occupied:
+                    return None
+                occupied.append(None)
+                continue
+            start, end = clock(action.get('start')), clock(action.get('end'))
+            if None in occupied or start >= end or end <= t:
+                return None
+            deadline = min(deadline, end)
+            if any(start < right and left < end for left, right in occupied):
+                return None
+            occupied.append((start, end))
+    except (ValueError, OverflowError):
+        return None
+    return deadline
+
+
+def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False,_replay_v3=False,_replay_unbound=False,_inclusive_age=INCLUSIVE_AGE_DEADLINE,_explain_thermal=EXPLAIN_THERMAL_TRANSITIONS):
     if type(baseline_thermal_enabled) is not bool:raise ValueError('explicit baseline advice selection required')
     if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
     policy_active=policy.get('approved') is True and (not policy.get('valid_until') or clock(now)<clock(policy['valid_until']))
@@ -87,6 +150,7 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     if not isinstance(extra,list) or len(extra)>32 or any(not isinstance(k,str) for k in extra):raise ValueError('bounded additional constraints required')
     required=MANDATORY_CONSTRAINTS|set(extra)
     suggestions=[];reasons=[];selected=None
+    selected_deadline = None
     if clock(forecast_bundle['valid_until'])<=clock(now):reasons.append('forecast_expired')
     elif not policy_active:reasons.append('pending_policy')
     else:
@@ -104,18 +168,23 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
             if not all(_action_eligible(a, capability_registry, policy, historical=historical)
                        for a in actions):
                 continue
-            if scenario.get('available_at') is None or scenario.get('valid_until') is None or not clock(scenario['available_at'])<=clock(now)<clock(scenario['valid_until']):continue
+            deadline = None
+            if not historical and not _replay_unbound:
+                deadline = _candidate_deadline(scenario, actions, capability_registry, snapshot, now)
+                if deadline is None:
+                    continue
+            elif scenario.get('available_at') is None or scenario.get('valid_until') is None or not clock(scenario['available_at'])<=clock(now)<clock(scenario['valid_until']):continue
             if scenario.get('input_snapshot_id')!=forecast_bundle['input_snapshot_id']:raise ValueError('scenario original snapshot differs')
             if scenario.get('bundle_id')!=forecast_bundle['bundle_id'] or scenario.get('scenario_id')!=forecast_bundle['scenario_id']:raise ValueError('scenario bundle differs')
-            eligible.append(scenario)
+            eligible.append((scenario, deadline))
         # Only select an explicit preference ordering. Unset priorities abstain.
         for sid in policy.get('scenario_preference',[]):
-            matches = [s for s in eligible if s['scenario_id'] == sid]
+            matches = [row for row in eligible if row[0]['scenario_id'] == sid]
             if matches:
                 if not historical and any(s != matches[0] for s in matches[1:]):
                     reasons.append('conflicting_scenario_definitions')
                 else:
-                    selected = matches[0]
+                    selected, selected_deadline = matches[0]
                 break
         if selected is None:reasons.append('no_feasible_or_preferred_scenario')
         else:suggestions=loads(canonical({'suggestions':selected.get('suggestions',[])}))['suggestions']
@@ -133,7 +202,9 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
     field=snapshot.get('fields',{}).get('energy/battery_bank/reported_soc/bms_aggregate')
     measured=None if field is None else {'value':field['value'],'fresh':field['status']=='available' and clock(field['available_at'])<=clock(now)<clock(field['valid_until']) and (clock(now)-clock(field['observed_at'])).total_seconds()<=field['max_age_seconds']}
     advice_until=forecast_bundle['valid_until'] if storage is None else min(clock(forecast_bundle['valid_until']),clock(storage['valid_until'])).isoformat()
-    if selected is not None:advice_until=min(clock(advice_until),clock(selected['valid_until'])).isoformat()
+    if selected is not None:
+        deadline = selected_deadline or clock(selected['valid_until'])
+        advice_until = min(clock(advice_until), deadline).isoformat()
     if policy_active and policy.get('valid_until'):advice_until=min(clock(advice_until),clock(policy['valid_until'])).isoformat()
     if measured and measured['fresh'] and measured['value'] is not None and measured['value']<=12:
         until = min(clock(advice_until),clock(field['valid_until']))

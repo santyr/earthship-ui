@@ -111,6 +111,7 @@ def test_first_storage_runtime_is_a_pair_not_a_mix_and_match(tmp_path):
     original=prepare_advice_original(state,policy_context=context,previous_state=None)
     for keys in (tuple(FIRST_STORAGE_RUNTIME), ('advisories.py',), ('state_advice_originals.py',)):
         value=deepcopy(original)
+        value['runtime_manifest'].pop('advice/policy.py')
         value['runtime_manifest'].update({key:FIRST_STORAGE_RUNTIME[key] for key in keys})
         value['evidence_id']=identity({k:v for k,v in value.items() if k!='evidence_id'})
         if len(keys)==2:

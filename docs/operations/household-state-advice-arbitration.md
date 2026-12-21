@@ -69,3 +69,50 @@ issue history; no operational object was changed. Evidence is retained under
 `artifacts/shared-advice-issue-20261101.local/`. This source is not selected in
 the component publisher; real scenario/capability/safety integration, deployment
 and natural outcome readback remain open.
+
+## Current capability evidence for optional suggestions
+
+This change applies to proposed human actions. The normal shared workers
+currently supply empty candidate lists. The offline scenario evaluator
+cannot commission equipment or generate a live capability registry.
+
+Check the following before supplying an alternative to the coordinator.
+
+* Keep the scenario tied to its original forecast input snapshot, bundle
+  and scenario ID. Bind each registry entry's `snapshot_id` to the current
+  observation snapshot. An older forecast may still be valid, while the
+  current operator override may have changed.
+* For every referenced entity require `status` equal to `available`,
+  `commissioned` and `safety_inputs_complete` true, and `protected` and
+  `manual_override` false. Each entry needs offset timestamps satisfying
+  `available_at <= now < valid_until`. Exclusions in the existing household
+  advice policy apply even if a supplied registry says otherwise.
+* Never infer a complete safety assessment from a missing input. The
+  descriptive control registry is insufficient. The owner must establish
+  safety evidence for the proposed action, including the relevant
+  ventilation conditions. These checks validate supplied declarations.
+  They cannot independently establish the physical conditions.
+* A proposed action still needs an explicitly qualified effect. An explicit
+  missing joint result or unavailable effect vetoes the comparison.
+  Repeated actions for one entity must have disjoint, ordered time windows.
+  Untimed actions cannot be combined with another for the same entity.
+  Advice expires at the earliest applicable evidence deadline, including
+  action ends. Reassess all conditions before considering future actions.
+* Suggestions contain only text and recognized domains. Empty actions,
+  malformed suggestions and additional payload fields cannot pass.
+  Independent measured warnings and baseline comparisons remain available.
+
+The original report manifest now includes `advice/policy.py`. Replay only
+accepts the older manifest shape under matching historical module pins.
+It reproduces the historical comparison rules for those originals.
+Changing a manual override in a retained input or deleting the new policy
+pin invalidates a new receipt even after recomputing its outer identity.
+
+Run the focused checks from the repository root in the project environment.
+
+    python3 -B -m pytest -q openhab/scripts/test_household_advice_arbitration.py openhab/scripts/test_household_state_advice_originals.py openhab/scripts/test_household_advice_source_selection.py
+
+Keep the candidate offline until the selected writer and rollback reader
+both support the expanded manifest. A previous reader cannot be assumed to
+understand a newer receipt. Test both directions before a paired switch.
+No new timer, UI command, transport or automatic action is part of this change.
