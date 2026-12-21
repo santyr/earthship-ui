@@ -336,6 +336,42 @@ describe('atomic BMS SoC evidence observer', () => {
     expect(h.posts.at(-1).status).toBe('valid');
   });
 
+  it.each(['scale', 'raw'])('publishes the recovered pair after a delayed heartbeat (%s first)', first => {
+    const h = harness(); establishValid(h);
+    const initial = h.posts.at(-1);
+    h.advance(79000); h.run();
+    const heartbeat = h.posts.at(-1);
+    expect(heartbeat.validUntil).toBe(initial.validUntil);
+    const count = h.posts.length;
+    h.advance(10000);
+    const recovered = h.now();
+    h.update(first, first === 'raw' ? '99' : '0');
+    expect(h.posts).toHaveLength(count);
+    h.advance(25);
+    if (first === 'raw') h.update('scale', '0');
+    else h.update('raw', '99');
+    expect(h.posts).toHaveLength(count + 1);
+    expect(h.posts.at(-1)).toMatchObject({
+      status: 'valid', soc: 99, streamEpoch: initial.streamEpoch,
+      observedAt: first === 'raw' ? recovered : h.now(),
+      scaleObservedAt: first === 'scale' ? recovered : h.now(),
+      recordedAt: h.now(), validUntil: recovered + 120000,
+    });
+    h.advance(5000); h.update('raw', '99'); h.update('scale', '0');
+    expect(h.posts).toHaveLength(count + 1);
+  });
+
+  it('does not refresh stale input when only one stream resumes', () => {
+    const h = harness(); establishValid(h);
+    const original = h.posts.at(-1);
+    h.advance(79000); h.run();
+    h.advance(10000); h.update('raw', '99');
+    h.advance(15000); h.update('raw', '99');
+    expect(h.posts.at(-1).validUntil).toBe(original.validUntil);
+    h.advance(16001); h.run();
+    expect(h.posts.at(-1)).toMatchObject({ status: 'unavailable', reason: 'input_stale' });
+  });
+
   it('expires old evidence and publishes valid heartbeats at 60000ms', () => {
     const h = harness(); establishValid(h); const initial = h.posts.length;
     h.advance(59999); h.run(); expect(h.posts).toHaveLength(initial);

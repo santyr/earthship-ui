@@ -148,7 +148,13 @@ const next = record();
 const previous = state.lastPublished;
 const changed = !previous || previous.status !== next.status || previous.reason !== next.reason || previous.soc !== next.soc;
 const due = next.status === 'valid' && previous && now-previous.recordedAt >= PUBLISH_MS;
-if (changed || due) {
+// A timer heartbeat during a polling interruption can retain less than
+// one publication interval of validity. Publish a recovered pair before
+// that heartbeat expires, even when the charge itself has not changed.
+const recovered = next.status === 'valid' && previous && previous.status === 'valid'
+  && previous.validUntil <= previous.recordedAt + PUBLISH_MS
+  && next.validUntil > previous.validUntil && next.validUntil > now + PUBLISH_MS;
+if (changed || due || recovered) {
   try {
     items.getItem(OUTPUT_ITEM).postUpdate(JSON.stringify(next));
     state.lastPublished = next;
