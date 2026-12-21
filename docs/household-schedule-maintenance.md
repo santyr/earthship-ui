@@ -182,3 +182,26 @@ Each call used at most four checks. No score was computed, no live index
 was updated and no priority setting was installed. Keep the prospective
 winter trial on its pinned scorer. Recheck the original cohort, archive
 digest and available capacity before considering a future selection.
+
+## Managed trigger pauses
+
+A user manager reload can fire the archive timer while the eight forecast
+triggers are paused. Install the optional 50-managed-window.conf.in drop-in
+with @RELEASE@ replaced by the durable release directory containing an
+unchanged scripts/maintenance_window.py. Verify that path before reloading.
+The condition runs before both the schedule owner and history post command.
+With the learner timer active, both retain their normal checks and budgets.
+
+A clean skip requires all eight triggers loaded and inactive, a live HOME
+job with the managed recovery command, and an existing evidence directory
+without a pending transaction. Inspect a missing or failed learner timer,
+a partial hold with the learner down, a pending transaction or a manager
+query error as a failure. The condition never starts or stops timers.
+It only samples admission. A later change to the clock is still checked
+by the owners. After resumption check the next maintenance result and
+the timer deadline. A skip does not prove rollover.
+
+To withdraw, verify the installed drop-in matches the rendered release,
+move only that file outside the unit directory during an idle window,
+reload the user manager and check the next run. Retain both maintenance
+packages, all archive evidence and the existing timer.
