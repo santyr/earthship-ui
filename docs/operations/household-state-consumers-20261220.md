@@ -7,6 +7,54 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
+## Current selection checked December 21 at 01:38 UTC
+
+The evening check found one configured shared issuer among 20 concrete
+services in the named families. Nine shared trigger links were active.
+The two optional observation triggers remained parked. Repeat the check
+against the recorded selection from the repository root.
+
+    python3 -IB scripts/check_household_authority.py --check-routes-at-revision "$(jq -er .selected_writer_revision docs/operations/household-state-consumers-20261220.json)"
+
+The check must agree with the approved release. On a mismatch, inspect
+the paired deployment before updating this record. The [advice transition](household-recovery-drill-20261220.md)
+selected writer 9a9b1869. A separate read checked all 658 files in the
+selected source manifest, the deployment digest on the capture command,
+and both effective script paths. The route check matched before and after
+that read. This evidence covers the configured selection. It does not
+establish that every external reader has migrated.
+
+The morning comparison collects evidence under a frozen protocol.
+Schedule maintenance archives completed scoring references through the
+existing owner. Both timers were active and both packages matched their
+manifests. Neither adds a shared forecast issuer. The independently
+selected UI and scoring runtimes retain their own rollback requirements.
+
+### Distinguishing capture failures from missing forecast coverage
+
+The dispatcher reported 59 successful publications in 60 five-minute
+intervals from December 20 at 20:30 UTC to December 21 at 01:30 UTC
+(end excluded). These are worker reports. Check the confirmed state
+chain separately before claiming coverage.
+
+For the 01:20 UTC interval, the thermal capture service exited with code
+1 at 01:19:32. A transient worker scope recorded a cycle refusal at the
+memory pressure check in that same second. No corresponding dispatch
+followed. The timing and cycle diagnostic link the events. The scope and
+service have separate invocation IDs. The cause of the pressure is unknown.
+
+The original 01:15:15 issue expired at 01:30:15. The next physical state
+retained that deadline. The 01:25:15 forecast was confirmed at 01:26:19,
+leaving over 235 seconds. The check compared the linked generations,
+original bytes against confirmation hashes, bundle IDs and readback flags.
+It did not reproduce model execution or observe browser availability.
+
+For another missed interval, inspect the capture service first. A worker
+diagnostic can belong to a transient job scope and be absent from the
+service journal. Match the scope and timestamp before attributing a
+refusal. Compare original deadlines with replacement confirmation times.
+Preserve missing issues and the original pressure guards.
+
 ## Earlier selection
 
 At 17:24 UTC the effective commands of 19 concrete units in the named
@@ -14,7 +62,7 @@ service families showed one configured issuer, household-calibrated-energy.servi
 The common capture route and compatibility weather reader were selected.
 Nine expected trigger links were enabled. The separate observation capture
 and delivery triggers were parked. The following command records the pre-switch check. It should reject the
-new revision. Use the post-switch command below for the later selection.
+new revision. Use the current selection check above for the evening release.
 
     python3 -IB scripts/check_household_authority.py --check-routes-at-revision 6d7129a6a73879d04c1645138076cf2d6e9ea239
 
@@ -56,7 +104,7 @@ paired release, mutual exclusion and readback verification.
 
 At 18:36 UTC the effective command check again found a single configured
 forecast issuer among 19 units. Both optional observation triggers remained
-parked. The selected source revision changed. Repeat the check with
+parked. The following command records that intermediate revision.
 
     python3 -IB scripts/check_household_authority.py --check-routes-at-revision 3781994a7714740fd9a3fe9f03b3567d18fd3a3d
 
