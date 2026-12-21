@@ -18,6 +18,15 @@ Check the installed definitions and recent transaction outcome with
 
 For a read-only rehearsal use the installed service command without --apply under the same resource limits. It still writes private rehearsal evidence. Verify the current scorer selection and the two boundary report IDs before treating any archive operation as complete. Check the next ordinary scoring result and confirm the openHAB and Earthship projections share a fresh bundle.
 
+The pending marker stays in place until the wrapper matches the two replayed
+origins and report IDs, in order, to the first and last entries of the
+committed forward intent. The initial rehearsal can have a different active
+count if another forecast arrives while the owner waits. Compare the replay
+with `plan-attempt-1/forward-intent.json` in the attempt directory and verify
+the expected owner, membership, zero replay writes and zero observation
+queries. A mismatch can occur after the archive transaction has committed.
+Preserve the marker and investigate the existing transaction before retrying.
+
 Disable future invocations with
 
     systemctl --user disable --now household-schedule-maintenance.timer

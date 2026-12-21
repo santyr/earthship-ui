@@ -80,6 +80,29 @@ def check_plan(doc, expected):
             'completed batch unavailable')
 
 
+def check_replay(intent, result, expected):
+    """Bind the owner's replay receipt to the batch selected under lock."""
+    check_plan(intent, expected)
+    plan = intent['plan']
+    require(intent['direction'] == 'forward'
+            and result['before_active'] == plan['active_origins']
+            and result['after_active'] == plan['active_origins'] - BATCH
+            and result['after_archived'] - result['before_archived'] == BATCH
+            and result.get('unchanged_existing_membership') is True
+            and result.get('production_writes') is False
+            and result.get('observation_queries') == 0,
+            'archive verification incomplete')
+    replay = result.get('report_replay')
+    require(isinstance(replay, list) and len(replay) == 2,
+            'two boundary reports required')
+    entries = plan['origins']
+    for row, original in zip(replay, (entries[0], entries[-1])):
+        require(isinstance(row, dict) and type(row.get('packed')) is bool
+                and row.get('origin') == original['origin']
+                and row.get('report_id') == original['report_id'],
+                'archive boundary replay differs from committed batch')
+
+
 def new_attempt(state):
     # The owner's evidence contains absolute paths. Partition at creation so
     # old attempts never need renaming, walking or deletion to make progress.
@@ -139,10 +162,8 @@ def maintain(package, state, apply):
     subprocess.run(['bash',package/'run-owned-forward.sh',work],cwd=work,env=env,check=True)
     readonly('verify-forward.py',work)
     result=json.loads((work/'VERIFIED-FORWARD.private.json').read_bytes())
-    require(result['before_active']-result['after_active']==BATCH
-            and result['after_archived']-result['before_archived']==BATCH
-            and result['unchanged_existing_membership'] and len(result['report_replay'])==2,
-            'archive verification incomplete')
+    intent=json.loads((plan/'forward-intent.json').read_bytes())
+    check_replay(intent, result, expected)
     pending.rename(work/'verified')
     return 'archived and replayed 64 completed references'
 

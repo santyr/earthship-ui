@@ -33,7 +33,11 @@ def test_plan_must_preserve_installed_owner_and_mature_batch():
         job.check_plan(doc,doc['binding'])
 
 
-@pytest.mark.parametrize('mode',['preview','busy','ok','interrupted','bad_readback'])
+@pytest.mark.parametrize('mode', [
+    'preview', 'busy', 'ok', 'interrupted', 'bad_readback', 'duplicate',
+    'reversed', 'wrong_report', 'wrong_origin', 'malformed', 'wrong_owner',
+    'missing_proof', 'query', 'write', 'wrong_count',
+])
 def test_only_verified_commit_can_clear_pending(tmp_path,monkeypatch,mode):
     owner=tmp_path/'owner'
     state=tmp_path/'work'
@@ -55,6 +59,14 @@ def test_only_verified_commit_can_clear_pending(tmp_path,monkeypatch,mode):
         if cmd[0]=='bash':
             assert (state/'pending').read_text()==str(cwd)
             writes.append(cmd)
+            # A new issue arrived while waiting. The committed plan supersedes
+            # the earlier rehearsal, including its active count.
+            entries = [dict(origin=f'origin-{i}', report_id=f'{i:064x}') for i in range(64)]
+            intent = dict(direction='forward', binding=expected,
+                          plan=dict(active_origins=450, origins=entries))
+            if mode == 'wrong_owner':
+                intent['binding'] = {}
+            (cwd/'plan-attempt-1/forward-intent.json').write_text(json.dumps(intent))
             if mode=='interrupted':
                 raise RuntimeError()
         else:
@@ -63,11 +75,30 @@ def test_only_verified_commit_can_clear_pending(tmp_path,monkeypatch,mode):
                 (cwd/'plan-attempt-1/plan.json').write_text(json.dumps(
                     dict(binding=expected,plan=dict(active_origins=449,origins=list(range(64))))))
             if Path(cmd[-2]).name=='verify-forward.py':
-                (cwd/'VERIFIED-FORWARD.private.json').write_text(json.dumps(dict(
-                    before_active=449,after_active=385,before_archived=320,after_archived=384,
-                    unchanged_existing_membership=mode!='bad_readback',report_replay=[1,2])))
+                intent = json.loads((cwd/'plan-attempt-1/forward-intent.json').read_bytes())
+                entries = intent['plan']['origins']
+                replay = [dict(entries[0], packed=True), dict(entries[-1], packed=False)]
+                if mode == 'duplicate':
+                    replay[1] = replay[0]
+                if mode == 'reversed':
+                    replay.reverse()
+                if mode == 'wrong_report':
+                    replay[0]['report_id'] = entries[1]['report_id']
+                if mode == 'wrong_origin':
+                    replay[-1]['origin'] = entries[1]['origin']
+                if mode == 'malformed':
+                    replay = [1, 2]
+                count = 449 if mode == 'wrong_count' else 450
+                proof = dict(before_active=count, after_active=count-64,
+                             before_archived=320, after_archived=384,
+                             unchanged_existing_membership=mode != 'bad_readback',
+                             observation_queries=int(mode == 'query'),
+                             production_writes=mode == 'write', report_replay=replay)
+                if mode == 'missing_proof':
+                    del proof['production_writes']
+                (cwd/'VERIFIED-FORWARD.private.json').write_text(json.dumps(proof))
     monkeypatch.setattr(job.subprocess,'run',run)
-    if mode in ('interrupted','bad_readback'):
+    if mode not in ('preview', 'busy', 'ok'):
         with pytest.raises((RuntimeError,ValueError)):
             job.maintain(tmp_path,state,True)
         assert (state/'pending').exists()
