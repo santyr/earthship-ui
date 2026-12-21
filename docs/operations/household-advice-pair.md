@@ -105,3 +105,27 @@ The test does not install services or test equipment. Repeat the managed
 preflight with actual service files and current archive membership before
 any live withdrawal. Never install the rehearsal output or reuse an old
 selector packet.
+
+## HOME deployment on December 20, 2026
+
+The managed switch completed at 23:23:02 MST. Serving revision ee16127f
+and controller 15dd2c50 selected the expanded receipt reader. The earlier
+16-file reader is now historical. The compatible withdrawal sources are
+d18c2c23 and controller c6089665. The configured thermal model and the
+independent scoring command remained unchanged. No equipment permissions
+changed. The release restored all eight managed triggers. The retained
+23:20:15 issue kept its original 23:35:15 expiry across the switch.
+
+At generation 25052 the presentation explained that the old thermal
+forecast had a different configuration. Generation 25053 delivered the
+23:25:15 issue. Its original capture, preparation, confirmed bundle,
+five forecast projections and openHAB agreed. Both readers reproduced
+both generations, the previous 16-file receipt and the UI transition.
+Neither generation contained an action candidate. This evidence covers
+server presentations and receipt continuity. It does not establish user
+interaction, equipment response or long-term predictive performance.
+
+HOME retains private evidence in the advice-chain-20261220.CYlB38Lc
+artifact directory. Use its README for custody and withdrawal instructions.
+Recompute live selections and historical scoring membership before any
+future change. The original switch and its prepared selectors are spent.
