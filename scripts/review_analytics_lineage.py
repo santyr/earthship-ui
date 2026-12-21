@@ -143,6 +143,46 @@ def confirmed_coverage(chain, *, begin, end, target=None):
                            seconds=(b-a).total_seconds()) for a, b in gaps])
 
 
+def confirmed_cadence(chain, *, begin, end):
+    """Partition complete five-minute slots into new, carried and unavailable time.
+
+    The caller pins the first scheduled origin. A confirmation at the next
+    boundary is already late, even if its original deadline is still ahead.
+    """
+    coverage = confirmed_coverage(chain, begin=begin, end=end)
+    start, stop = instant(begin), instant(end)
+    count, remainder = divmod(stop - start, STEP)
+    if remainder:
+        raise ValueError('complete five-minute slots required')
+    slots = [start + STEP * i for i in range(count)]
+    _validated_states(chain, start, stop, set(slots))
+    first = {}
+    current = carried = timedelta()
+    for row, successor in zip(chain, chain[1:]):
+        if not row['available']:
+            continue
+        origin = instant(row['origin'])
+        left = max(start, instant(row['confirmed']))
+        right = min(stop, instant(row['until']), instant(successor['confirmed']))
+        if left >= right:
+            continue
+        # A generation can be current only in its own slot. The remainder
+        # may cover multiple later slots, always up to the original expiry.
+        boundary = min(origin + STEP, right)
+        if origin >= start and left < boundary:
+            first.setdefault(origin, left - origin)
+            current += boundary - left
+            left = boundary
+        carried += right - left
+    unavailable = stop - start - current - carried
+    if unavailable.total_seconds() != coverage['unavailable_seconds']:
+        raise ValueError('cadence and confirmation coverage disagree')
+    return dict(slots=count, no_timely_issue=[t.isoformat() for t in slots if t not in first],
+                current_slot_seconds=current.total_seconds(), carried_seconds=carried.total_seconds(),
+                unavailable_seconds=unavailable.total_seconds(),
+                max_first_confirmation_seconds=max(first.values()).total_seconds() if first else None)
+
+
 def product_windows(state):
     """Extract bounded windows from a validated original, excluding ambiguous targets."""
     from collections import Counter
@@ -157,7 +197,7 @@ def product_windows(state):
             and applicability.get(p['target'], {}).get('available', True) is True}
 
 
-def review_confirmations(store, latest_id, *, begin, end, targets, guard):
+def review_confirmations(store, latest_id, *, begin, end, targets, guard, cadence=False):
     """Read each confirmed original once, keeping only clocks and identities."""
     from household.state_confirmation import read_confirmed_state
 
@@ -191,5 +231,9 @@ def review_confirmations(store, latest_id, *, begin, end, targets, guard):
     for target in targets:
         guard()
         products[target] = confirmed_coverage(chain, begin=begin, end=end, target=target)
-    return dict(first=chain[0]['state'], last=latest_id, confirmations=len(chain),
-                forecast=overall, products=products)
+    result = dict(first=chain[0]['state'], last=latest_id, confirmations=len(chain),
+                  forecast=overall, products=products)
+    if cadence:
+        guard()
+        result['cadence'] = confirmed_cadence(chain, begin=begin, end=end)
+    return result

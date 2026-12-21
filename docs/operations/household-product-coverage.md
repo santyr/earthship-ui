@@ -33,3 +33,24 @@ contribute no coverage. Results contain the boundary state IDs, elapsed
 unavailability and gap times. Keep exact results private on HOME. This
 measures publication coverage only. Client delivery, radio performance
 and numerical accuracy require independent evidence.
+
+## Missed issues and expired forecasts
+
+For a schedule with five minutes between issues, pass `cadence=True`.
+Set `begin` to a scheduled origin and `end` to the exclusive boundary
+after the final complete slot. Use the actual issue offset, including
+seconds. A partial interval or an off-grid origin inside it fails review.
+The default review still accepts arbitrary observation times.
+
+The `cadence` section divides elapsed seconds into three categories.
+Current-slot time starts when the first usable confirmation for that
+origin arrives. Carried time uses an earlier origin that remains valid,
+including the normal wait while a new forecast is prepared. Unavailable
+time starts on expiry or explicit withdrawal. A physical update cannot
+renew a forecast. The three durations sum to the review interval.
+
+`no_timely_issue` lists origins without a usable confirmation before the
+next slot. A late confirmation can still contribute carried time. The
+maximum first-confirmation delay includes only timely slots. Check the
+per-product gaps separately because an available bundle can lack a
+specific product. These counts alone cannot explain a missed issue.

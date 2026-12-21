@@ -194,7 +194,66 @@ class ProductCoverage(unittest.TestCase):
         with patch.dict('sys.modules', {'household.state_confirmation': module}):
             result = review_confirmations('fixture', self.rows[-1]['state'], begin=t(0), end=t(20),
                                           targets=['air', 'mass'], guard=lambda: None)
+            self.assertNotIn('cadence', result)
+            self.assertEqual(calls, list(reversed(inputs)))
+            calls.clear()
+            timed = review_confirmations('fixture', self.rows[-1]['state'], begin=t(0), end=t(20),
+                                         targets=['air', 'mass'], guard=lambda: None, cadence=True)
+        self.assertEqual(timed.pop('cadence')['no_timely_issue'], [t(0), t(15)])
+        self.assertEqual(timed, result)
         self.assertEqual(calls, list(reversed(inputs)))
         self.assertEqual(result['products']['air'], result['forecast'])
         self.assertEqual(result['products']['mass']['unavailable_seconds'], 1200)
         self.assertEqual(result['confirmations'], len(self.rows))
+
+
+class Cadence(unittest.TestCase):
+    def measure(self, rows, end=15):
+        from review_analytics_lineage import confirmed_cadence
+        return confirmed_cadence(rows, begin=t(0), end=t(end))
+
+    def test_missed_issue_covered_by_original_then_physical_refresh(self):
+        rows = [state(1, -1, -5), state(2, 1, 0), state(3, 10, 0),
+                state(4, 11, 10), state(5, 15, 10)]
+        result = self.measure(rows)
+        self.assertEqual(result['slots'], 3)
+        self.assertEqual(result['no_timely_issue'], [t(5)])
+        self.assertEqual(result['unavailable_seconds'], 0)
+        self.assertEqual(result['carried_seconds'], 432)
+        self.assertEqual(result['current_slot_seconds'], 468)
+        self.assertEqual(result['max_first_confirmation_seconds'], 66)
+
+    def test_expiry_splits_missed_slot_and_carry_is_bounded(self):
+        rows = [state(1, -1, -5), state(2, 11, 10), state(3, 15, 10)]
+        result = self.measure(rows)
+        self.assertEqual(result['no_timely_issue'], [t(0), t(5)])
+        self.assertEqual(result['carried_seconds'], 600)
+        self.assertEqual(result['unavailable_seconds'], 66)
+        self.assertEqual(result['current_slot_seconds'], 234)
+
+    def test_boundary_is_late_and_unavailable_confirmation_does_not_count(self):
+        rows = [state(1, -1, -5), state(2, 4, 0), state(3, 6, 5), state(4, 10, 10)]
+        rows[1]['confirmed'] = t(5)
+        rows[2]['available'] = False
+        result = self.measure(rows, 10)
+        self.assertEqual(result['no_timely_issue'], [t(0), t(5)])
+        self.assertIsNone(result['max_first_confirmation_seconds'])
+        self.assertEqual(result['carried_seconds'], 366)
+        self.assertEqual(result['unavailable_seconds'], 234)
+
+    def test_no_bundle_until_new_issue(self):
+        rows = [state(1, -1, -5), state(2, 1, 0), state(3, 5, 5)]
+        rows[0].update(available=False, bundle=None, origin=None, until=None)
+        result = self.measure(rows, 5)
+        self.assertEqual(result['unavailable_seconds'], 66)
+        self.assertEqual(result['carried_seconds'], 0)
+        self.assertEqual(result['no_timely_issue'], [])
+
+    def test_disallow_partial_slots_missing_edges_and_off_grid_origins(self):
+        rows = [state(1, -1, -5), state(2, 2, 1), state(3, 15, 15)]
+        with self.assertRaisesRegex(ValueError, 'off-grid'):
+            self.measure(rows)
+        with self.assertRaises(ValueError):
+            self.measure([state(1, -1, -5), state(2, 15, 15)], 12)
+        with self.assertRaises(ValueError):
+            self.measure(rows[1:])
