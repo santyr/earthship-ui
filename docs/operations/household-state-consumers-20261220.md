@@ -7,10 +7,10 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
-## Current selection checked December 21 at 10:02 UTC
+## Current selection checked December 21 at 18:23 UTC
 
-The storage projection release selected writer 03402750 with deployment
-digest 568b07af. The paired deployment digest and source revision identify
+The archive capacity release selected writer 49448278 with deployment
+digest f59793e0. The paired deployment digest and source revision identify
 different objects. This read-only command checks both independently
 against the dated inventory.
 
@@ -27,6 +27,20 @@ publisher commands again after reading the files. A discrepancy warrants
 checking the paired release and activation evidence. Obtain the expected
 digest from that evidence before changing the inventory. Never copy the
 effective command into the expected selection to clear a mismatch.
+
+The current UI process supplied 18 cumulative snapshots from December 21
+01:08 to 18:08 UTC. Presentation GET attempts increased by 34,356 on
+loopback and 40 elsewhere. Shared state received nine loopback attempts.
+Two loopback daily PV performance attempts fell in the same hourly
+interval as both recorded operator checks. The counters cannot identify
+the clients. The other 22 keys showed no increases. One daily PV potential
+attempt was already present in the first sample. Keep compatibility routes
+available pending consumer and rollback verification.
+
+## Prior selection checked December 21 at 10:02 UTC
+
+The storage projection release selected writer 03402750 with deployment
+digest 568b07af.
 
 The production UI supplied nine consecutive v2 counter snapshots for
 the same invocation from 01:08 through 09:08 UTC. Across the eight
