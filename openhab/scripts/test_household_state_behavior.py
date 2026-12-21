@@ -109,3 +109,47 @@ def test_owner_declaration_cannot_reference_a_state_before_publication():
     assert result['status'] == 'unavailable' and result['reason'] == 'declared_budget_unavailable'
     assert result['intervals'] is None
     assert run(state, assumptions, request)['status'] == 'conditional'
+
+
+def test_named_schedules_share_one_selected_budget(monkeypatch):
+    from household import demand_scenario as demand
+    state, load, assumptions, request = case()
+    before = deepcopy(state)
+    reads = []
+    select = demand.select_state_product
+
+    def observe(*args, **kwargs):
+        reads.append(kwargs['target'])
+        return select(*args, **kwargs)
+
+    monkeypatch.setattr(demand, 'select_state_product', observe)
+    shift = dict(request, kwh=0.1, rebound_start=load['intervals'][1]['start'])
+    result = demand.compare_selected_demand(state, assumptions=assumptions, cloudy_routine=[request],
+                                            extra_conservation=[shift], now=state['published_at'])
+    assert state == before and reads == ['household_demand']
+    assert result['selection_id'] == state['forecast']['selection_id']
+    assert result['input_snapshot_id'] == state['forecast']['input_snapshot_id']
+    assert result['baseline']['product_id'] == load['product_id']
+    assert result['baseline']['uncertainty'] == load['uncertainty']
+    combined = result['alternatives']['combined']
+    assert combined['hypothetical'] and combined['parent'] == 'baseline'
+    assert (combined['avoided_kwh'], combined['deferred_kwh']) == (0.2, 0.1)
+    assert combined['result']['intervals'][0]['value'] == 0.1
+    assert combined['result']['intervals'][1]['value'] == pytest.approx(load['intervals'][1]['value']+0.1)
+    assert not any(result[k] for k in ('action_effect_qualified','automatic_actuation',
+                                       'thermal_effect_qualified','storage_effect_qualified'))
+
+
+def test_two_supported_requests_can_exceed_joint_budget():
+    from household.demand_scenario import compare_selected_demand
+    state, load, assumptions, request = case()
+    args = dict(assumptions=assumptions, cloudy_routine=[request], extra_conservation=[request])
+    alternatives = compare_selected_demand(state, **args, now=state['published_at'])['alternatives']
+    for name in ('cloudy_routine', 'extra_conservation'):
+        assert alternatives[name]['result']['status'] == 'conditional'
+    combined = alternatives['combined']
+    assert combined['result']['reason'] == 'increment_exceeds_included_load'
+    assert combined['avoided_kwh'] is combined['deferred_kwh'] is None
+    expired = compare_selected_demand(state, **args, now=load['valid_until'])
+    assert expired['baseline'] is None
+    assert all(r['result']['intervals'] is None for r in expired['alternatives'].values())

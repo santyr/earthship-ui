@@ -11,11 +11,11 @@ _INITIAL = {'charge_context', 'flow_inputs', 'storage_inputs', 'snapshot_id'}
 _FEEDBACK = {'advice', 'advisory', 'recommendation', 'action_request'}
 
 
-def _affected(models):
+def _consumers(models):
     """Follow each model once, including shared ancestors in dense graphs."""
     if len(models) > 32:
         raise ValueError('bounded numerical graph required')
-    affected = {'action_schedule'}
+    consumers = {}
     remaining = set(models)
     while remaining:
         ready = {name for name in remaining if remaining.isdisjoint(models[name]['dependencies'])}
@@ -25,10 +25,39 @@ def _affected(models):
             deps = models[name]['dependencies']
             if not _FEEDBACK.isdisjoint(deps):
                 raise ValueError('advice cannot feed a prescribed scenario')
-            if not affected.isdisjoint(deps):
-                affected.add(name)
+            for dependency in deps:
+                consumers.setdefault(dependency, set()).add(name)
         remaining -= ready
+    return consumers
+
+
+def _descendants(inputs, consumers):
+    affected = set(inputs)
+    pending = list(affected)
+    while pending:
+        for name in consumers.get(pending.pop(), ()):
+            if name not in affected:
+                affected.add(name)
+                pending.append(name)
     return affected
+
+
+def _independent_products(spec, baseline, products, consumers, required):
+    # A broken coupling may omit the edge to a physically affected product.
+    # Seed those domains explicitly before following declared dependencies.
+    inputs = spec['inputs']
+    schedule = inputs['action_schedule']
+    if not schedule or any(a['domain'] not in _REQUIRED for a in schedule):
+        return {}
+    if set(spec.get('unavailable_effects', ())) - {a['entity_id'] for a in schedule}:
+        return {}
+    changed = required | {'action_schedule'}
+    for name in inputs.keys() | baseline.keys():
+        if name not in inputs or name not in baseline or canonical(inputs[name]) != canonical(baseline[name]):
+            changed.add(name)
+    affected = _descendants(changed, consumers)
+    independent = (_ARRAY | {'geometry', 'weather'}) - affected
+    return {name: loads(canonical(row)) for name, row in products.items() if name in independent}
 
 
 def _available(product):
@@ -63,7 +92,15 @@ def evaluate_household_scenarios(*, snapshot, selected_inputs, scenario_specs, m
     if 'action_schedule' in selected_inputs:
         raise ValueError('scenario owns the one prescribed action schedule')
 
-    affected = _affected(models)
+    consumers = _consumers(models)
+    affected = _descendants({'action_schedule'}, consumers)
+    comparisons = _descendants({'joint_effect'}, consumers)
+    if 'joint_effect' not in models and 'joint_effect' in consumers:
+        raise ValueError('comparison producer required')
+    if comparisons & ({'demand', 'thermal', 'weather', 'geometry'} | _ARRAY):
+        raise ValueError('comparison cannot feed the products it compares')
+    from .advice.policy import EXCLUDED
+    protected = {name.casefold() for name in EXCLUDED.union(policy.get('protected_entities', []))}
     required, withheld, qualified = {}, {}, []
     for spec in specs:
         sid = spec['scenario_id']
@@ -80,7 +117,9 @@ def evaluate_household_scenarios(*, snapshot, selected_inputs, scenario_specs, m
             if begin >= end:
                 raise ValueError('bounded action window required')
             entity = action['entity_id']
-            if entity in policy.get('protected_entities', []):
+            if not isinstance(entity, str) or not entity.strip() or entity.strip() != entity:
+                raise ValueError('explicit entity required')
+            if entity.casefold() in protected:
                 raise ValueError('protected action refused')
             windows = occupied.setdefault(entity, [])
             if any(begin < right and left < end for left, right in windows):
@@ -97,15 +136,55 @@ def evaluate_household_scenarios(*, snapshot, selected_inputs, scenario_specs, m
         else:
             qualified.append(spec)
 
-    values = evaluate_forecast_products(selected_inputs=selected_inputs,
-        initial_state={'snapshot_id': snapshot['snapshot_id']}, scenarios=qualified,
-        configuration=policy.get('configuration', {}), models=models, cache=cache, guard=guard)
-    # A valid schedule is not evidence that both sides actually evaluated.
-    # Keep the observed baseline, but never expose a one-sided comparison.
+    # Evaluate physical products before a benefit or its explanation can
+    # enter the cache. Keep the original graph cache and dependency keys.
+    configuration = policy.get('configuration', {})
+    initial = {'snapshot_id': snapshot['snapshot_id']}
+    physical = {name: model for name, model in models.items() if name not in comparisons}
+    for spec in qualified:
+        if not comparisons.isdisjoint(selected_inputs.keys() | configuration.keys() | spec['inputs'].keys()):
+            raise ValueError('comparison cannot be supplied as an input')
+    values = evaluate_forecast_products(selected_inputs=selected_inputs, initial_state=initial,
+        scenarios=qualified, configuration=configuration, models=physical, cache=cache, guard=guard)
+    baseline = values['baseline']
+    baseline_inputs = next(s['inputs'] for s in specs if s['scenario_id'] == 'baseline')
     for sid, products in values.items():
-        if any(not _available(side[name]) for name in required[sid]
-               for side in (values['baseline'], products)):
+        if any(not _available(side[name]) for name in required[sid] for side in (baseline, products)):
             withheld[sid] = 'joint_effect_unavailable'
-    for sid, reason in withheld.items():
-        values[sid] = {'joint_effect': {'status': 'unavailable', 'reason': reason, 'value': None}}
+
+    if 'joint_effect' in models:
+        joint = {'joint_effect': models['joint_effect']}
+        descendants = {k: model for k, model in models.items() if k in comparisons and k != 'joint_effect'}
+        # One unsupported fan alternative must not suppress a valid independent
+        # load comparison. Only compare products available on both sides.
+        eligible = [sid for sid in values if sid != 'baseline' and sid not in withheld]
+        for spec in sorted(qualified, key=lambda s: s['scenario_id'] != 'baseline'):
+            sid = spec['scenario_id']
+            if sid in withheld:
+                continue
+            products = values[sid]
+            if sid != 'baseline' and not _available(baseline['joint_effect']):
+                withheld[sid] = 'joint_effect_unavailable'
+                continue
+            if sid == 'baseline' and not eligible and any(
+                    not _available(products[k]) for alt in values for k in required[alt]):
+                products['joint_effect'] = dict(status='unavailable', reason='joint_effect_unavailable', value=None)
+                continue
+            for graph in (joint, descendants):
+                if not graph:
+                    continue
+                inputs = {k: v['value'] for k, v in products.items() if _available(v)}
+                products.update(evaluate_forecast_products(selected_inputs={**selected_inputs, **inputs},
+                    initial_state=initial, scenarios=[spec], configuration=configuration,
+                    models=graph, cache=cache, guard=guard)[sid])
+                if not _available(products['joint_effect']):
+                    products['joint_effect'] = dict(status='unavailable', reason='joint_effect_unavailable', value=None)
+                    break
+
+    for spec in specs:
+        sid = spec['scenario_id']
+        if sid in withheld:
+            partial = _independent_products(spec, baseline_inputs, baseline, consumers, required[sid])
+            partial['joint_effect'] = dict(status='unavailable', reason=withheld[sid], value=None)
+            values[sid] = partial
     return values

@@ -9,7 +9,7 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(calls,[{'action_schedule':[]}]);self.assertIsNone(v['shade']['joint_effect']['value']);self.assertEqual(specs,before)
     def test_baseline_and_eight_scenario_bound(self):
         with self.assertRaises(ValueError):evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},selected_inputs={},scenario_specs=[],models={},policy={},cache={},guard=lambda:None)
-    def test_unknown_coupling_keeps_baseline_but_withholds_alternative(self):
+    def test_unknown_coupling_blocks_numeric_benefit(self):
         for domain,models in [('fan',{'thermal':{'model_id':'t','dependencies':['action_schedule'],'evaluate':lambda d:72}}),
                               ('shade',{'thermal':{'model_id':'t','dependencies':[],'evaluate':lambda d:72}})]:
             specs=[{'scenario_id':'baseline','input_snapshot_id':'a'*64,'inputs':{}},
@@ -18,7 +18,7 @@ class Scenarios(unittest.TestCase):
             self.assertEqual(result['baseline']['thermal']['status'],'available')
             self.assertIsNone(result['change']['joint_effect']['value'])
 
-    def test_fan_schedule_updates_demand_and_thermal_and_reuses_array_pv(self):
+    def test_fan_off_updates_demand_and_thermal(self):
         calls=[]
         def model(name,deps,fn):
             def evaluate(value):calls.append(name);return fn(value)
@@ -80,6 +80,32 @@ class JointScheduleTests(unittest.TestCase):
                     self.assertEqual(result['baseline']['demand']['value'],2)
                     self.assertEqual(set(result['change']),{'joint_effect'})
                     self.assertIsNone(result['change']['joint_effect']['value'])
+
+    def test_unavailable_baseline_comparison_stops_explanations(self):
+        calls=[]
+        self.models['joint_effect']=dict(model_id='joint',dependencies=['demand'],
+            evaluate=lambda d:calls.append(d['demand']) or None)
+        self.models['story']=dict(model_id='story',dependencies=['joint_effect'],
+            evaluate=lambda d:self.fail('no benefit to explain'))
+        result=self.run_case([self.change,self.base])
+        self.assertEqual(calls,[2])
+        self.assertIsNone(result['change']['joint_effect']['value'])
+
+    def test_protected_outlet_cannot_become_an_exploratory_load(self):
+        self.action.update(domain='flexible_load',entity_id='southoutlet_outlet1_switch')
+        with self.assertRaisesRegex(ValueError,'protected'):
+            self.run_case()
+
+    def test_missing_fan_heat_does_not_suppress_separate_load(self):
+        self.models['thermal']['evaluate']=lambda d:None
+        self.models['joint_effect']=dict(model_id='joint',dependencies=['demand'],
+            evaluate=lambda d:d['demand'])
+        load=dict(self.action,domain='flexible_load',entity_id='workshop')
+        spec=dict(self.change,scenario_id='load',inputs={'action_schedule':[load]})
+        results=self.run_case([self.change,self.base,spec])
+        self.assertEqual(results['baseline']['joint_effect']['value'],2)
+        self.assertIsNone(results['change']['joint_effect']['value'])
+        self.assertEqual(results['load']['joint_effect']['value'],1)
 
     def test_same_initial_charge_context(self):
         for spec in (self.base,self.change):
@@ -192,3 +218,104 @@ class FanScheduleTests(unittest.TestCase):
         self.assertEqual(results['overlap']['demand']['value'], [100, 100, 120])
         self.assertEqual(results['baseline']['thermal']['value'], [71, 70, 70])
         self.assertEqual(results['overlap']['thermal']['value'], [71, 71, 70])
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_baseline_always_present(self):
+        common = {'input_snapshot_id':'a'*64, 'inputs':{}}
+        alternative = dict(common, scenario_id='conserve')
+        baseline = dict(common, scenario_id='baseline')
+        def run(specs):
+            return evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64}, selected_inputs={},
+                scenario_specs=specs, models={}, policy={}, cache={}, guard=lambda:None)
+        self.assertEqual(set(run([alternative, baseline])), {'baseline','conserve'})
+        with self.assertRaisesRegex(ValueError,'baseline'):
+            run([alternative])
+
+    def test_unknown_fan_effect_preserves_only_independent_baseline_products(self):
+        calls = []
+        def model(name, dependencies):
+            def evaluate(inputs):
+                calls.append(name)
+                return {'series': [1]}
+            return {'model_id': name, 'dependencies': dependencies, 'evaluate': evaluate}
+
+        models = {
+            'weather': model('weather', ['station']),
+            'geometry': model('geometry', ['sky']),
+            'thermal': model('thermal', ['action_schedule']),
+            'demand': model('demand', []),
+            'array_pv': model('array_pv', ['geometry']),
+            'pv': model('pv', ['demand']),
+        }
+        fan = {'entity_id': 'fan1', 'domain': 'fan', 'start': '2026-10-31T12:00:00Z',
+               'end': '2026-10-31T13:00:00Z', 'effect_qualified': False}
+        specs = [
+            {'scenario_id': 'baseline', 'input_snapshot_id': 'a'*64, 'inputs': {'sky': True}},
+            {'scenario_id': 'fan_off', 'input_snapshot_id': 'a'*64,
+             'inputs': {'sky': 1, 'action_schedule': [fan]}},
+        ]
+        result = evaluate_household_scenarios(snapshot={'snapshot_id': 'a'*64},
+            selected_inputs={'station': 'original'}, scenario_specs=specs, models=models,
+            policy={}, cache={}, guard=lambda: None)
+        partial = result['fan_off']
+        self.assertEqual(set(partial), {'weather', 'joint_effect'})
+        self.assertEqual(partial['weather'], result['baseline']['weather'])
+        self.assertIsNone(partial['joint_effect']['value'])
+        self.assertCountEqual(calls, models.keys())
+        partial['weather']['value']['series'].append(2)
+        self.assertEqual(result['baseline']['weather']['value']['series'], [1])
+
+    def test_joint_comparison_cannot_feed_the_products_it_compares(self):
+        calls = []
+        def model(name, dependencies):
+            def evaluate(inputs):
+                calls.append(name)
+                return 1
+            return {'model_id': name, 'dependencies': dependencies, 'evaluate': evaluate}
+
+        models = {
+            'weather': model('weather', []),
+            'thermal': model('thermal', ['action_schedule']),
+            'joint_effect': model('joint', ['thermal']),
+            'demand': model('demand', ['joint_effect']),
+        }
+        fan = {'domain': 'fan', 'entity_id': 'fan1', 'value': 'OFF',
+               'start': '2026-10-31T12:00:00Z', 'end': '2026-10-31T13:00:00Z',
+               'effect_qualified': True}
+        specs = [dict(scenario_id=name, input_snapshot_id='a'*64, inputs={'action_schedule': schedule})
+                 for name, schedule in [('baseline', []), ('conserve', [fan])]]
+        cache = {}
+        with self.assertRaisesRegex(ValueError, 'comparison cannot feed the products it compares'):
+            evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64}, selected_inputs={},
+                scenario_specs=specs, models=models, policy={}, cache=cache, guard=lambda: None)
+        self.assertEqual(calls, [])
+        self.assertEqual(cache, {})
+
+    def test_comparison_and_descendants_never_run_on_partial_evidence(self):
+        for missing in ('baseline', 'change'):
+            for value in (None, {'status':'unavailable'}, {'value':None}):
+                with self.subTest(missing=missing, value=value):
+                    calls=[]
+                    action=dict(entity_id='fan',domain='fan',effect_qualified=True,
+                                start='2026-10-31T12:00:00Z',end='2026-10-31T13:00:00Z')
+                    specs=[dict(scenario_id=sid,input_snapshot_id='a'*64,inputs=dict(action_schedule=actions))
+                           for sid,actions in [('change',[action]),('baseline',[])]]
+                    def compare(inputs):
+                        calls.append(inputs['demand'])
+                        return 5
+                    def thermal(inputs):
+                        return value if bool(inputs['action_schedule'])==(missing=='change') else 72
+                    models={
+                        'joint_effect':dict(model_id='j',dependencies=['demand'],evaluate=compare),
+                        'tradeoff':dict(model_id='t',dependencies=['joint_effect'],
+                                        evaluate=lambda d:calls.append('explain') or 6),
+                        'demand':dict(model_id='d',dependencies=['action_schedule'],
+                                      evaluate=lambda d:1 if d['action_schedule'] else 2),
+                        'thermal':dict(model_id='h',dependencies=['action_schedule'],evaluate=thermal),
+                        'weather':dict(model_id='w',dependencies=[],evaluate=lambda d:10)}
+                    result=evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64},
+                        selected_inputs={},scenario_specs=specs,models=models,policy={},cache={},guard=lambda:None)
+                    self.assertEqual(calls, [] if missing=='baseline' else [2,'explain'])
+                    self.assertEqual(set(result['change']),{'weather','joint_effect'})
+                    self.assertIsNone(result['change']['joint_effect']['value'])

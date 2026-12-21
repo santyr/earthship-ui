@@ -14,13 +14,26 @@ def _kwh(value):
     return Decimal(str(value))
 
 
+def _selected_demand(state, now):
+    product = select_state_product(state, target='household_demand', now=now)
+    bundle = state['forecast'] or {}
+    if (bundle.get('scenario_id') != 'baseline' or product is None or clock(product["available_at"]) > clock(now) or not product['intervals']
+            or (product['entity_id'], product['physical_scope'], product['unit'], product['temporal_kind'])
+            != ('household', 'inverter_ac_output', 'kWh', 'interval_total')):
+        return None
+    return product
+
+
 def evaluate_demand_scenario(state, *, assumptions, adjustments, now):
     """None rebound_start means foregone energy; a shift must repay the full amount."""
+    return _adjust(state, _selected_demand(state, now), assumptions, adjustments, now)
+
+
+def _adjust(state, product, assumptions, adjustments, now):
     if not isinstance(adjustments, list) or not 1 <= len(adjustments) <= 32:
         raise ValueError('one to 32 explicit adjustments required')
     if len(canonical(dict(assumptions=assumptions, adjustments=adjustments))) > 65536:
         raise ValueError('bounded what-if document required')
-    product = select_state_product(state, target='household_demand', now=now)
     body = dict(schema='earthship-conditional-demand-scenario/v1', evaluated_at=now,
                 state_id=state['state_id'], bundle_id=(state['forecast'] or {}).get('bundle_id'),
                 product_id=None if product is None else product['product_id'],
@@ -33,9 +46,7 @@ def evaluate_demand_scenario(state, *, assumptions, adjustments, now):
         report = dict(body, status='unavailable' if reason else 'conditional', reason=reason, intervals=intervals)
         return {**report, 'scenario_id':identity(report)}
 
-    if (product is None or not product['intervals'] or
-        (product['entity_id'],product['physical_scope'],product['unit'],product['temporal_kind']) !=
-        ('household','inverter_ac_output','kWh','interval_total') or state['forecast']['scenario_id'] != 'baseline'):
+    if product is None:
         return result('selected_demand_unavailable')
     if not isinstance(assumptions,dict) or assumptions.get('basis') != 'owner_declared_what_if':
         return result('declared_budget_unavailable')
@@ -79,7 +90,7 @@ def evaluate_demand_scenario(state, *, assumptions, adjustments, now):
             raise ValueError('closed incremental adjustment required')
         i = by_start.get(clock(request['start']))
         entity = request['entity']
-        if not isinstance(entity,str) or not 1<=len(entity)<=128:
+        if not isinstance(entity,str) or not 1<=len(entity)<=128 or entity.strip()!=entity:
             raise ValueError('explicit entity required')
         if entity.casefold() in protected:
             return result('protected_demand')
@@ -96,3 +107,47 @@ def evaluate_demand_scenario(state, *, assumptions, adjustments, now):
                 return result('rebound_window_unavailable')
             projected[j] += amount
     return result(None,[{**row,'value':float(value)} for row,value in zip(rows,projected,strict=True)])
+
+
+def compare_selected_demand(state, *, assumptions, cloudy_routine, extra_conservation, now):
+    """Compare independent AC load assumptions against a single retained profile.
+
+    Both lists describe only increments still present in that profile. Never
+    infer a routine from cloud cover or extend this accounting to fan effects.
+    """
+    for rows in (cloudy_routine, extra_conservation):
+        if not isinstance(rows, list):
+            raise ValueError('explicit incremental schedules required')
+    if len(cloudy_routine) + len(extra_conservation) > 32:
+        raise ValueError('combined adjustment budget exceeded')
+    product = _selected_demand(state, now)
+    bundle = state['forecast'] or {}
+    baseline = None
+    if product is not None:
+        baseline = {k: product[k] for k in ('product_id', 'model_id', 'quality', 'uncertainty',
+                                            'available_at', 'valid_until')}
+        baseline['valid_until'] = min(clock(product['valid_until']), clock(bundle['valid_until'])).isoformat()
+
+    alternatives = {}
+    for name, requests in [('cloudy_routine', cloudy_routine), ('extra_conservation', extra_conservation),
+                           ('combined', cloudy_routine + extra_conservation)]:
+        if not requests or (name == 'combined' and not (cloudy_routine and extra_conservation)):
+            continue
+        # Evaluate combined requests together so they spend each interval's
+        # declared discretionary budget once, including repeated entities.
+        result = _adjust(state, product, assumptions, requests, now)
+        avoided = deferred = None
+        if result['status'] == 'conditional':
+            avoided = sum((_kwh(r['kwh']) for r in requests if r['rebound_start'] is None), Decimal(0))
+            deferred = sum((_kwh(r['kwh']) for r in requests if r['rebound_start'] is not None), Decimal(0))
+        alternatives[name] = dict(parent='baseline', hypothetical=True, result=result,
+                                  avoided_kwh=None if avoided is None else float(avoided),
+                                  deferred_kwh=None if deferred is None else float(deferred))
+
+    body = dict(schema='earthship-selected-demand-comparison/v1', evaluated_at=now,
+                state_id=state['state_id'], bundle_id=bundle.get('bundle_id'),
+                selection_id=bundle.get('selection_id'), input_snapshot_id=bundle.get('input_snapshot_id'),
+                baseline=baseline, alternatives=alternatives, automatic_actuation=False,
+                reason=None if baseline else 'selected_demand_unavailable',
+                action_effect_qualified=False, thermal_effect_qualified=False, storage_effect_qualified=False)
+    return {**body, 'comparison_id': identity(body)}
