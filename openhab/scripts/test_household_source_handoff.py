@@ -476,6 +476,7 @@ def test_projection_uses_operational_guard_after_original_preparation_expires(tm
     assert checks==['operational']
     assert result['shared_state']['status']=='published'
     assert result['shared_state']['openhab_projection']['status']==('FAILED_AFTER_STATE_PUBLICATION' if operational_refusal else 'confirmed')
+    if operational_refusal:assert result['shared_state']['openhab_projection']['failure']['code']=='timeout'
 
 
 def test_quota_counts_preserved_control_and_interrupted_files(tmp_path):

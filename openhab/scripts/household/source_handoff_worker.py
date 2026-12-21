@@ -1238,12 +1238,9 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
                 history_store=history_store,clock_now=clock_now,guard=guard,replay_deadline=replay_deadline,capture_inputs=capture_inputs,preparation=preparation,publish_forecast=publish_forecast,
                 defer_multiday=defer_multiday,outcome_sources=outcome_sources)
         if result is not None and project_openhab:
-            from .state_projection_transport import publish_committed_projection
-            try:
-                delivery=publish_committed_projection(shared_state_store,guard=guard if delivery_guard is None else delivery_guard,
-                    clock_now=lambda:clock_now().isoformat())
-            except (OSError,ValueError,TimeoutError):
-                delivery={'status':'FAILED_AFTER_STATE_PUBLICATION','automatic_actuation':False}
+            from .state_projection_transport import attempt_committed_projection
+            delivery=attempt_committed_projection(shared_state_store,guard=guard if delivery_guard is None else delivery_guard,
+                clock_now=lambda:clock_now().isoformat())
             result['shared_state']['openhab_projection']=delivery
         if pending_multiday is not None:
             # Deliver the operational forecast before optional candidate retention

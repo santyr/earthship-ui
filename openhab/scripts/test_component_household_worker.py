@@ -406,6 +406,7 @@ def test_selected_worker_can_commit_one_shared_state_after_confirmed_emission(cy
  else:
   assert projection_calls==[result['shared_state']['state_id']]
   assert result['shared_state']['openhab_projection']['status']==('confirmed' if projection=='success' else 'FAILED_AFTER_STATE_PUBLICATION')
+  if projection=='failure':assert result['shared_state']['openhab_projection']['failure']['code']=='timeout'
  assert result['shared_state']['status']=='published'
  assert len(calls)==2 and read_current(target)['generation_sequence']==2
  assert read_current(target)['state_id']==result['shared_state']['state_id']

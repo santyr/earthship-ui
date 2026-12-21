@@ -235,11 +235,8 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
      except (OSError,ValueError,TimeoutError) as error:
       result['observation_dispatch']=dict(status='acknowledgement_failed',reason=type(error).__name__)
     if shared_openhab_projection and not shared_observation_capture:
-     from household.state_projection_transport import publish_committed_projection
-     try:
-      delivery=publish_committed_projection(shared_state_store,guard=observation_guard,clock_now=lambda:clock().isoformat())
-     except (OSError,ValueError,TimeoutError):
-      delivery=dict(status='FAILED_AFTER_STATE_PUBLICATION',automatic_actuation=False)
+     from household.state_projection_transport import attempt_committed_projection
+     delivery=attempt_committed_projection(shared_state_store,guard=observation_guard,clock_now=lambda:clock().isoformat())
      result['shared_state']['openhab_projection']=delivery
    if shared_observation_capture:
     from household.observation_ready import mark_ready
@@ -475,12 +472,9 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       shared_status.update(weather_retention_status='CONFIRMED',weather_emission_id=confirmed['emission_id'])
      except (OSError,ValueError,TimeoutError):shared_status.update(weather_retention_status='FAILED_AFTER_PUBLICATION')
     if shared_openhab_projection:
-     try:
-      from household.state_projection_transport import publish_committed_projection
-      delivery=publish_committed_projection(shared_state_store,guard=shared_guard,clock_now=lambda:clock().isoformat())
-      shared_status['openhab_projection']=delivery
-     except (OSError,ValueError,TimeoutError):
-      shared_status['openhab_projection']={'status':'FAILED_AFTER_STATE_PUBLICATION','automatic_actuation':False}
+     from household.state_projection_transport import attempt_committed_projection
+     shared_status['openhab_projection']=attempt_committed_projection(
+         shared_state_store,guard=shared_guard,clock_now=lambda:clock().isoformat())
    except (OSError,ValueError,TimeoutError):
     shared_status={'status':'unavailable','reason':'shared_state_publication_refused'}
   response=dict(result,status='component_household_published',production_states_written=True,production_retention_status='CONFIRMED',
