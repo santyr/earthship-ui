@@ -218,3 +218,7 @@ exclude the separately owned sensor integration project explicitly.
 Compose stack and its pinned Python environment from the sensor runbook. Without
 that explicit integration environment, sensor execution fails rather than silently
 skipping. Synthetic software qualification does not commission real radios.
+
+## License
+
+Original project material is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), identifier `LicenseRef-MITNC-1.0`. Third-party material remains subject to its original license and attribution notices. This change does not revoke permissions granted for previously released versions.
