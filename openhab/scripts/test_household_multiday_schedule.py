@@ -943,3 +943,37 @@ def test_priority_refuses_changed_marker_before_reading_receipt(tmp_path):
     assert not schedule._enroll_marker(tmp_path, index, path.name, lambda: None, None,
                                        marker_pin=sha256(b'original').hexdigest())
     assert index == dict(origins={}, cursor=None)
+
+
+def test_stale_priority_pin_cannot_monopolize_later_discoveries(tmp_path, monkeypatch):
+    from household import multiday_schedule as schedule
+
+    folder = tmp_path / 'forecasts'
+    folder.mkdir()
+    names = [f'{i:064x}.multiday-retention-v2.json' for i in range(24)]
+    for name in names:
+        (folder / name).touch()
+    first, second, offer = names[-3:]
+    hints = [identity({}), first[:64]+':'+'a'*64, second[:64]+':'+'b'*64]
+    monkeypatch.setenv('EARTHSHIP_MULTIDAY_PRIORITY', ','.join(hints))
+    monkeypatch.setattr(schedule, '_writer_marker_hint', lambda *a: dict(receipt_id=offer[:64]))
+    index = dict(cursor=None, origins={})
+    calls = []
+
+    def enroll(owner, current, name, guard, selection, **kwargs):
+        calls.append(name)
+        if name == first:
+            assert kwargs == {'marker_pin': 'a'*64}
+            return False
+        if name == second:
+            assert kwargs == {'marker_pin': 'b'*64}
+            current['origins']['old'] = dict(marker_sha256='b'*64)
+        return True
+
+    monkeypatch.setattr(schedule, '_enroll_marker', enroll)
+    for batch in range(3):
+        calls.clear()
+        assert schedule._discover(tmp_path, index, lambda: None) == 4
+        assert calls[0] == offer and calls[2:] == names[2*batch:2*batch+2]
+        assert index['cursor'] == calls[-1]
+    assert calls[1] == second and set(index['origins']) == {'old'}

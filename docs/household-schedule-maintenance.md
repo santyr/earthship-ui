@@ -98,6 +98,15 @@ A report may cover only some horizons. Absence from the report can also mean
 an original became available outside the interval or failed hourly eligibility.
 Do not infer a household forecast outage from this check.
 
+Add `--cursor-progress` for the v2 report. Each unscheduled issue includes
+a one-based `cursor_distance` in sorted marker names from the next ordinary
+scan, including ineligible names and wrapping around the directory. A
+distance of one is the next name. The report also counts active slots free.
+A marker arriving or disappearing can change distances. The cursor can
+pause during a full index or busy scoring period, and a fresh offer or
+priority hint can be discovered out of order. Distances are not ETAs.
+Omit this flag to retain the original v1 output.
+
 When the index is full, verify the maintenance timer and its latest result.
 After capacity returns, the existing scorer can rediscover retained markers in
 cursor order. The audit never advances that cursor, queues work, changes a
@@ -130,8 +139,10 @@ The priority slot does not jump the cursor. The candidate must pass the
 same original receipt, pack, freshness-at-issue and hourly eligibility
 checks. A different marker digest cannot qualify through the hint.
 Malformed selections and changed archive digests disable priority.
-An earlier entry whose bytes no longer match can consume the priority
-slot repeatedly. Reaudit if progress stops. Check report maturity and
+The priority choice rotates among remaining hints every four positions
+of the ordinary cursor. This allows another hint to qualify when an earlier
+digest no longer matches. No second cursor is persisted. Ordinary discovery
+still applies its own checks independently. Reaudit if progress stops. Check report maturity and
 measurement availability separately after enrollment.
 
 Clear the private setting through the same release procedure after the
@@ -146,3 +157,28 @@ release path changes that vector. Preserve the pinned scorer during the
 trial. Once the trial has finished, repeat the coverage audit before
 considering any priority selection. Ordinary discovery may already have
 resolved the gap.
+
+### HOME discovery rehearsal on December 20, 2026
+
+For the 33 hours beginning December 19 at 06:00 UTC, the late evening
+audit found 30 eligible originals, two enrolled with reports and 28
+unscheduled. The index had 108 free places. The pending markers were
+571 to 9,846 names ahead among 10,827 names. This measures discovery
+of secondary 72-hour candidates only.
+
+Independent in-memory copies of the same 404-origin index gave these
+results with the candidate code and original receipt checks. The rehearsal
+sorted hints by receipt ID to exercise a different order from the audit,
+which sorts by origin.
+
+| Discovery mode | Calls | Marker checks | Pending originals reached |
+| --- | ---: | ---: | ---: |
+| Ordinary | 36 | 144 | 0 |
+| Priority | 28 | 112 | 28 |
+| First priority digest deliberately incorrect | 34 | 136 | 27 |
+
+The mismatched hint never enrolled its candidate in this rehearsal.
+Each call used at most four checks. No score was computed, no live index
+was updated and no priority setting was installed. Keep the prospective
+winter trial on its pinned scorer. Recheck the original cohort, archive
+digest and available capacity before considering a future selection.

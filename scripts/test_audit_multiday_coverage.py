@@ -53,6 +53,24 @@ class CoverageTest(unittest.TestCase):
             self.assertEqual(result, self.read())
         self.assertEqual(before, self.path.read_bytes())
 
+    def test_cursor_distances_include_ineligible_markers_and_wrap(self):
+        for prefix in ('4', 'd', 'e'):
+            path = self.file.with_name(prefix * 64 + '.multiday-retention-v2.json')
+            path.write_text(json.dumps(dict(available_at=self.end.isoformat())))
+            path.chmod(0o600)
+        with patch.object(audit, 'inspect_marker', return_value=dict(
+                origin=self.start.isoformat(), marker_sha256=self.ref['marker_sha256'],
+                membership='unscheduled', has_report=False)):
+            for cursor, distance in ((None, 2), ('4', 1), ('8', 1), ('a', 4), ('d', 3), ('f', 2)):
+                self.index['cursor'] = cursor and cursor * 64 + '.multiday-retention-v2.json'
+                self.save()
+                result = audit.coverage(self.owner, self.start, self.end, None,
+                                        lambda: None, progress=True)
+                self.assertEqual(result['markers'], 4)
+                self.assertEqual(result['issues'][0]['cursor_distance'], distance)
+                self.assertEqual(result['active_slots_free'], audit.schedule.MAX_ORIGINS)
+                self.assertNotIn('cursor_distance', self.read()['issues'][0])
+
     def test_archived_and_active_are_distinct(self):
         key = self.marker['retention_id']
         self.index.update(schema=audit.schedule.ARCHIVED_SCHEMA, archive={'aa': 'b'*64})

@@ -1,5 +1,6 @@
 """Compare original hourly offers with a pinned schedule, without writing state."""
 import argparse
+from bisect import bisect_right
 from collections import Counter
 from datetime import timedelta
 from hashlib import sha256
@@ -46,7 +47,9 @@ def inspect_marker(owner, index, name, raw, guard, selection):
                 has_report=report is not None)
 
 
-def coverage(owner, start, end, selection, guard, *, priority=False):
+def coverage(owner, start, end, selection, guard, *, priority=False, progress=False):
+    if priority and progress:
+        raise ValueError('choose either priority or progress')
     if not timedelta() < end - start <= timedelta(hours=48):
         raise ValueError('positive window up to 48 hours required')
     path = owner / 'outcomes' / schedule.INDEX_NAME
@@ -78,6 +81,19 @@ def coverage(owner, start, end, selection, guard, *, priority=False):
             if row:
                 rows.append(row)
                 receipts[row["marker_sha256"]] = entry.name.split(".")[0]
+    if progress:
+        # Count every marker, including those outside the eligibility window.
+        # This is the deployed cursor's lexical order, not issue-time order.
+        names = sorted(name for name, signature_ in inventory.items() if signature_ is not None)
+        start_position = bisect_right(names, index['cursor']) if index['cursor'] else 0
+        for offset, row in enumerate(rows):
+            if row['membership'] == 'unscheduled':
+                name = receipts[row['marker_sha256']] + '.multiday-retention-v2.json'
+                position = bisect_right(names, name)
+                if not position or names[position - 1] != name:
+                    raise ValueError('marker missing from discovery order')
+                rows[offset] = dict(row, cursor_distance=(position - 1 - start_position) % len(names) + 1)
+        guard()
     # Directory timestamps alone can miss changes within one clock tick.
     with os.scandir(folder) as files:
         for entry in files:
@@ -105,12 +121,16 @@ def coverage(owner, start, end, selection, guard, *, priority=False):
         if len(pairs) > 64:
             raise ValueError('split the discovery priority window')
         return ','.join([identity(index.get('archive', {})), *pairs]) if pairs else ''
-    return dict(schema='earthship-hourly-coverage/v1', index_sha256=sha256(raw).hexdigest(),
+    result = dict(schema='earthship-hourly-coverage/v1', index_sha256=sha256(raw).hexdigest(),
                 available_from=start.isoformat(), available_until=end.isoformat(),
                 markers=markers, in_window=in_window, active=len(index['origins']),
                 membership=Counter(row['membership'] for row in rows),
                 distinct_origins=len({row['origin'] for row in rows}),
                 issues=rows)
+    if progress:
+        result.update(schema='earthship-hourly-coverage/v2',
+                      active_slots_free=schedule.MAX_ORIGINS-len(index['origins']))
+    return result
 
 
 if __name__ == '__main__':
@@ -120,7 +140,10 @@ if __name__ == '__main__':
     parser.add_argument('end', type=clock)
     parser.add_argument('--selection')
     parser.add_argument('--selection-sha256')
-    parser.add_argument('--discovery-priority', action='store_true',
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--cursor-progress', action='store_true',
+                      help='include marker distances and active headroom in the v2 report')
+    mode.add_argument('--discovery-priority', action='store_true',
                         help='emit a bounded private scorer hint instead of the coverage report')
     args = parser.parse_args()
     if (args.selection is None) != (args.selection_sha256 is None):
@@ -135,5 +158,6 @@ if __name__ == '__main__':
     if args.selection is not None:
         selected = ReceiptSelection(args.selection, manifest_sha256=args.selection_sha256,
                                     owner_store=args.owner)
-    result = coverage(args.owner, args.start, args.end, selected, check, priority=args.discovery_priority)
+    result = coverage(args.owner, args.start, args.end, selected, check,
+                      priority=args.discovery_priority, progress=args.cursor_progress)
     print(result if args.discovery_priority else json.dumps(result, sort_keys=True))

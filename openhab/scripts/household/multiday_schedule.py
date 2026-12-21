@@ -301,12 +301,22 @@ def _priority_marker(index, names, offered_name):
             or not all(re.fullmatch(r'[0-9a-f]{64}:[0-9a-f]{64}', pair) for pair in pairs)):
         return None
     active = {ref.get('marker_sha256') for ref in index['origins'].values()}
+    pending = []
     for pair in pairs:
         receipt, pin = pair.split(':')
         name = receipt + '.multiday-retention-v2.json'
-        if pin not in active and name != offered_name and name in names:
-            return name, pin
-    return None
+        position = bisect_right(names, name)
+        if (pin not in active and name != offered_name and position
+                and names[position - 1] == name):
+            pending.append((name, pin))
+    if not pending:
+        return None
+    # A rejected digest must not consume every future priority opportunity.
+    # Each discovery advances the ordinary cursor by at most four names.
+    # Rotate at that stride without persisting a second cursor or skipping work.
+    cursor = index.get('cursor')
+    start = bisect_right(names, cursor) if cursor else 0
+    return pending[(start // 4) % len(pending)]
 
 
 def _discover(owner, index, guard, receipt_selection=None):
