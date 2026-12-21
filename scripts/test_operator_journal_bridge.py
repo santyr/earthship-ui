@@ -62,6 +62,19 @@ def test_middleware_feedback_to_corrected_history(tmp_path):
                and v['available_at'] == moment(10) for v in early)
     assert journal.read_bytes() == original
 
+    # Also replay these middleware originals across a rollover between the
+    # response and its undo. Both catalog layouts must give identical views.
+    split = tmp_path/'split'
+    split.mkdir(mode=0o700)
+    old, active = HistoryStore(tmp_path/'old'), HistoryStore(tmp_path/'new')
+    pin = catalog.publish_history_catalog(split, active=old.directory, expected=None,
+                                          previous_history=None, **options)
+    with catalog.catalog_history_writer(split, **options) as writer:
+        receipts.replay(chain, expected=first, writer=writer, guard=guard)
+    frozen = old.references()
+    catalog.publish_history_catalog(split, active=active.directory, expected=pin,
+                                    previous_history=frozen, **options)
+
     assert submit('correction') == start
     corrected = journal.read_bytes()
     head = take(first, 190)
@@ -78,4 +91,26 @@ def test_middleware_feedback_to_corrected_history(tmp_path):
     assert visible(head, 181, 190) == visible(head, 180, 190)[1:]
     refs = ledger.action_original_references(expected_history=before, guard=guard)
     assert len(refs) == len({r['source_ref'] for r in refs}) == 5
+    assert journal.read_bytes() == corrected
+
+    with catalog.catalog_history_writer(split, **options) as writer:
+        partial = writer.references()
+        ids = receipts.replay(chain, expected=head, writer=writer, guard=guard)
+        complete = writer.references()
+        assert receipts.replay(chain, expected=head, writer=writer, guard=guard) == ids
+        assert writer.references() == complete
+    assert old.references() == frozen and frozen['event_count'] == 4
+    assert active.references()['event_count'] == 1 and len(set(ids)) == complete['event_count'] == 5
+
+    def segmented(event, known, *, capture=head, history=complete):
+        return receipts.read_responses(chain, split, expected=capture, history=history, segmented=True,
+                                       as_of=moment(event), known_at=moment(known), **options)
+
+    for event, known in [(10, 9), (0, 10), (10, 10), (60, 60), (180, 190), (181, 189), (181, 190)]:
+        assert segmented(event, known) == visible(head, event, known)
+    assert segmented(10, 10, history=partial) == early
+    with pytest.raises(ValueError, match='differs from visible receipts'):
+        segmented(190, 190, history=partial)
+    with pytest.raises(ValueError, match='operator capture head changed'):
+        segmented(190, 190, capture=first)
     assert journal.read_bytes() == corrected

@@ -76,6 +76,13 @@ undo, and an incomplete import. All five original links must resolve after
 replay even though only three responses survive the correction. There is
 no network listener or live journal access.
 
+The bridge also replays those exact captures with a catalog rollover
+between the four responses and the undo. Seven event and knowledge
+cutoffs must yield the same records as the single ledger. The earlier
+checkpoint can answer an earlier query. Combining it with a later visible
+correction must fail. Repeating the import must leave the sealed segment
+unchanged and keep just the correction in the active segment.
+
 This change adds library support. It does not enable collection. Before
 importing any HOME records, qualify the selected **and rollback** readers
 against the same captured chain and history. A legacy reader may count the
