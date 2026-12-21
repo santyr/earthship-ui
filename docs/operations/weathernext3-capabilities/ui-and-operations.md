@@ -92,3 +92,33 @@ replacement and readback evidence separately. The October 22
 and evaluation after activation, without a parallel shadow period. Existing
 shadow-format readers/receipts remain historical compatibility interfaces; their
 immutable flags must not be rewritten into production admissions.
+
+## Compare collector activity with the current household issue
+
+From a qualified project tree with the household Python environment,
+run this private read-only audit with the existing shared store and
+WeatherNext archive paths. It needs neither cloud access nor credentials.
+
+```sh
+PYTHONPATH="$PWD/openhab/scripts" "$PYTHON" -BP scripts/audit_weather_acquisition.py \
+    --store "$SHARED_STORE" --archive "$EARTHSHIP_WEATHER_ARCHIVE"
+```
+
+The command reads the sealed latest collection diagnostic and the
+confirmed current household object. It checks both again for concurrent
+changes. A changed input or failed state confirmation aborts the check.
+Inspect report_status separately from collection.status and forecast_expired.
+A stale diagnostic retains its historical measurements. Missing or
+unverified diagnostics have no collection. A failed attempt can have
+partial counters. Null counts mean unknown.
+
+For an archived source, matching_profiles lists only available profiles
+with the same original snapshot digest, parent, run, initialization and
+ingestion completion. A later collection can rediscover an old source.
+A match does not establish that the collection caused the issue or that
+the forecast is still valid. Deduplicate repeated observations by
+collection.report_sha256. Never add these counters per profile or issue.
+Requests count transport and SDK query boundaries for one collection.
+Response bytes cover the collector's measured transfers. This snapshot
+cannot establish a billing total, all retries below the SDK, independent
+backfills or how many calls belong to an individual forecast.
