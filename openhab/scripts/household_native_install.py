@@ -7,6 +7,7 @@ public activation entry point; source-backed admission remains unfinished.
 """
 import os,stat,secrets,json
 from pathlib import Path
+from time import monotonic, sleep
 from hashlib import sha256
 import household_cycle_deploy as deploy
 import household_native_family as family_api
@@ -126,8 +127,13 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard
                 raise ValueError('installation base unit or timer changed')
         if commit_guard is not None:
             commit_guard()
+    coordinated = commit_guard is not None and _uses_common_writer(selected)
     try:
         unchanged()
+        # Let qualification run concurrently with the existing publication.
+        # Drain only at the first write boundary, then revalidate the sources.
+        if coordinated and _wait_for_common_writer(guard=commit_guard, wait=True):
+            unchanged()
         roles=('forecast','score','score_timer','preparer_service','preparer_timer',
             *(['forecast_timer'] if 'forecast_timer' in record['changes'] else []),
             *(family_api.OBSERVATION_FILES if record['schema']=='earthship-native-thermal-handoff/v5' else ()))
@@ -154,6 +160,10 @@ def _install_files_transaction(output,*,guard,_undo_log,final_check,commit_guard
             if any((path.exists() or path.is_symlink()) if raw is None else deploy._bytes(path,private=True)!=raw for path,raw in verified):
                 raise ValueError('installed unit files changed')
         final_check()
+        # A publisher could have started during installation. Refuse inside
+        # the undo boundary before the manager loads any changed files.
+        if coordinated:
+            _wait_for_common_writer(guard=commit_guard, wait=False)
     except BaseException as error:
         pending=_undo(changes)
         if pending:error.add_note('Concurrent changes or changed parents preserved for roles: '+','.join(pending))
@@ -336,6 +346,27 @@ def _verify_effective_family(family,*,guard):
     if family_api.verify(family,guard=guard)!=selected:raise ValueError('native family changed during effective verification')
     return dict(status='native_effective_family_verified',deployment_sha256=selected['deployment_sha256'],
         services_inactive=True,timers_inactive=True,automatic_actuation=False)
+
+
+def _uses_common_writer(family):
+    return family.get('common_capture') is not None
+
+
+def _wait_for_common_writer(*, guard, wait):
+    """Let the previous publisher finish its projection and acknowledgement."""
+    deadline = monotonic() + 10
+    waited = False
+    while True:
+        guard()
+        state = deploy._service_state(Path('household-calibrated-energy.service'))
+        guard()
+        if state.get('ActiveState') == 'inactive' and state.get('MainPID') == '0':
+            return waited
+        remaining = deadline - monotonic()
+        if not wait or remaining <= 0:
+            raise TimeoutError('common publisher still active at thermal handoff')
+        waited = True
+        sleep(min(.25, remaining))
 
 
 def _reload_handoff(output,*,guard,_activate_preparer=False,_reservation=None):

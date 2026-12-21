@@ -173,3 +173,77 @@ def test_guard_failure_after_enable_undoes_preparer_before_unit_files(tmp_path,m
     with pytest.raises(ValueError,match='epoch expired after enable'):module._activate_handoff(out,guard=guard)
     assert len(undone)==1 and not (base/'thermal-native-geometry-prepare.timer').exists()
     assert all(value=='active' for value in current.values())
+
+
+@pytest.mark.parametrize('finish', [23.971, 25.738])
+def test_common_writer_finishes_before_reload(tmp_path, monkeypatch, finish):
+    module,out,base,family,previous,calls,current=fixture(tmp_path,monkeypatch)
+    # Simulated times from handoff creation. Validation took about 16 s.
+    # Starting a ten-second drain before that work would abort the upgrade.
+    elapsed=[0.]
+    monkeypatch.setattr(module,'_uses_common_writer',lambda family:True,raising=False)
+    monkeypatch.setattr(module,'monotonic',lambda:elapsed[0],raising=False)
+    monkeypatch.setattr(module,'sleep',lambda seconds:elapsed.__setitem__(0,elapsed[0]+seconds),raising=False)
+    verify=module.handoff_api.verify_installation
+    def validate(*args,**kwargs):
+        result=verify(*args,**kwargs)
+        elapsed[0]+=16
+        return result
+    monkeypatch.setattr(module.handoff_api,'verify_installation',validate)
+    original=deploy._service_state
+    def service(path):
+        if path.name!='household-calibrated-energy.service':
+            return original(path)
+        calls.append(('publisher',elapsed[0]))
+        if elapsed[0]<finish:
+            return dict(ActiveState='activating',MainPID='31')
+        return dict(ActiveState='inactive',MainPID='0')
+    monkeypatch.setattr(deploy,'_service_state',service)
+    module._reload_handoff(out,guard=lambda:None)
+    reads=[item for item in calls if item[0]=='publisher']
+    assert finish<=elapsed[0]<finish+.25
+    assert reads[-2:]==[('publisher',elapsed[0])]*2
+    assert calls.index(('daemon-reload',))>calls.index(reads[-1])
+    assert not any('household-calibrated-energy.service' in item for item in calls)
+
+
+@pytest.mark.parametrize('busy_at', ['before', 'commit'])
+def test_busy_publisher_preserves_original_files_without_reload(tmp_path, monkeypatch, busy_at):
+    module,out,base,family,previous,calls,current=fixture(tmp_path,monkeypatch)
+    before={p:p.read_bytes() for p in base.rglob('*') if p.is_file()}
+    elapsed=[0.]
+    monkeypatch.setattr(module,'_uses_common_writer',lambda family:True,raising=False)
+    monkeypatch.setattr(module,'monotonic',lambda:elapsed[0],raising=False)
+    monkeypatch.setattr(module,'sleep',lambda seconds:elapsed.__setitem__(0,elapsed[0]+seconds),raising=False)
+    original=deploy._service_state
+    def service(path):
+        if path.name!='household-calibrated-energy.service':
+            return original(path)
+        if busy_at=='commit' and not (base/'thermal-native-geometry-prepare.service').exists():
+            return dict(ActiveState='inactive',MainPID='0')
+        return dict(ActiveState='activating',MainPID='31')
+    monkeypatch.setattr(deploy,'_service_state',service)
+    with pytest.raises(TimeoutError,match='common publisher'):
+        module._reload_handoff(out,guard=lambda:None)
+    assert elapsed[0]==(10 if busy_at=='before' else 0)
+    assert ('daemon-reload',) not in calls
+    assert all(v=='active' for v in current.values())
+    assert before=={p:p.read_bytes() for p in base.rglob('*') if p.is_file()}
+
+
+def test_common_publisher_wait_respects_original_deadline(monkeypatch):
+    import household_native_install as module
+    assert not module._uses_common_writer({})
+    assert not module._uses_common_writer({'common_capture':None})
+    assert module._uses_common_writer({'common_capture':{'enabled':True}})
+    seen=[]
+    def guard():
+        if seen:
+            raise TimeoutError('original activation deadline')
+    def lookup(path):
+        seen.append(path.name)
+        return dict(ActiveState='inactive',MainPID='0')
+    monkeypatch.setattr(deploy,'_service_state',lookup)
+    with pytest.raises(TimeoutError,match='original activation deadline'):
+        module._wait_for_common_writer(guard=guard,wait=True)
+    assert seen==['household-calibrated-energy.service']
