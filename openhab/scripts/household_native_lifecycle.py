@@ -464,10 +464,29 @@ def _verification_pool():
     return path
 
 
+def _admit_owner_memory(*, available_bytes, pool_limit_bytes, pool_used_bytes,
+                        jobs, minimum_bytes, preferred_bytes, reserve_bytes):
+    """Tag a refusal from the original snapshot without changing admission."""
+    from household_job_budget import AdmissionDeferred, admit_memory
+    try:
+        return admit_memory(available_bytes=available_bytes, pool_limit_bytes=pool_limit_bytes,
+                            pool_used_bytes=pool_used_bytes, jobs=jobs, minimum_bytes=minimum_bytes,
+                            preferred_bytes=preferred_bytes, reserve_bytes=reserve_bytes)
+    except AdmissionDeferred as error:
+        # This owner always requests one fixed whole-MiB allocation with no child.
+        # Only the original admission function decides whether the owner can start.
+        if minimum_bytes == preferred_bytes == OWNER_MEMORY + VERIFICATION_MEMORY:
+            reserved = sum(job['limit_bytes'] for job in jobs.values())
+            used = sum(job['used_bytes'] for job in jobs.values())
+            error.host_limited = available_bytes < reserve_bytes + reserved + minimum_bytes
+            error.pool_limited = pool_limit_bytes < reserved + max(0, pool_used_bytes - used) + minimum_bytes
+        raise
+
+
 def start_owner(unit,*,before_start=lambda:None,check_pending=None):
     """Recheck a brief pool shortage before dispatch, never after an attempted start."""
     from household_job_launch import admission_gate
-    from household_job_budget import AdmissionDeferred,admit_memory
+    from household_job_budget import AdmissionDeferred
     from household_job_pool import POOL_NAME,HOST_RESERVE,available_memory,read_pool,_counter,check_host_pressure
     from household_cycle_deploy import _systemctl
     path=Path('/run/user')/str(os.getuid())/'earthship-job-admission.lock'
@@ -491,7 +510,7 @@ def start_owner(unit,*,before_start=lambda:None,check_pending=None):
                 raise AdmissionDeferred('native verification reservation still in use')
             available=available_memory()
             try:
-                admit_memory(available_bytes=available,**snapshot,
+                _admit_owner_memory(available_bytes=available,**snapshot,
                     minimum_bytes=commitment,preferred_bytes=commitment,reserve_bytes=HOST_RESERVE)
             except AdmissionDeferred as error:
                 # Wait only for pool space. Host pressure, insufficient host RAM,

@@ -1,3 +1,4 @@
+from household_native_lifecycle import _admit_owner_memory
 import pytest
 from household_job_budget import AdmissionDeferred
 
@@ -32,8 +33,8 @@ def test_normal_learner_reports_deferred_exit_without_private_worker_text(tmp_pa
     def deferred(*a, **kw):
         if cause == 'unclassified':
             raise AdmissionDeferred('private scheduler details')
-        from household_job_budget import admit_memory, MiB
-        admit_memory(available_bytes=7024*MiB, pool_limit_bytes=6144*MiB,
+        from household_job_budget import MiB
+        _admit_owner_memory(available_bytes=7024*MiB, pool_limit_bytes=6144*MiB,
                      pool_used_bytes=0, jobs={'private scheduler details': dict(used_bytes=0, limit_bytes=3456*MiB)},
                      minimum_bytes=512*MiB, preferred_bytes=512*MiB, reserve_bytes=3072*MiB)
     monkeypatch.setattr(daily,'run_daily',deferred)
@@ -53,16 +54,16 @@ def test_normal_learner_reports_deferred_exit_without_private_worker_text(tmp_pa
     (7040, 3968, None),
 ])
 def test_owner_admission_classifies_original_snapshot(available, pool, expected):
-    from household_job_budget import admit_memory, MiB
+    from household_job_budget import MiB
     from household_native_daily import admission_code
     request = dict(available_bytes=available*MiB, pool_limit_bytes=pool*MiB,
                    pool_used_bytes=0, jobs={'private': dict(used_bytes=0, limit_bytes=3456*MiB)},
                    minimum_bytes=512*MiB, preferred_bytes=512*MiB, reserve_bytes=3072*MiB)
     if expected is None:
-        assert admit_memory(**request) == 512*MiB
+        assert _admit_owner_memory(**request) == 512*MiB
         return
     with pytest.raises(AdmissionDeferred) as refused:
-        admit_memory(**request)
+        _admit_owner_memory(**request)
     assert str(refused.value) == 'insufficient shared RAM headroom'
     assert admission_code(refused.value) == expected
 
@@ -80,3 +81,18 @@ def test_owner_admission_classifies_original_snapshot(available, pool, expected)
 def test_admission_code_is_closed(reason, code):
     from household_native_daily import admission_code
     assert admission_code(AdmissionDeferred(reason)) == code
+
+
+@pytest.mark.parametrize('used,expected', [(96, None), (97, 'pool_budget')])
+def test_owner_accounts_for_parent_charges(used, expected):
+    from household_job_budget import MiB
+    from household_native_daily import admission_code
+    request = dict(available_bytes=8192*MiB, pool_limit_bytes=1024*MiB,
+                   pool_used_bytes=used*MiB, jobs={'other': dict(used_bytes=32*MiB, limit_bytes=448*MiB)},
+                   minimum_bytes=512*MiB, preferred_bytes=512*MiB, reserve_bytes=3072*MiB)
+    if expected is None:
+        assert _admit_owner_memory(**request) == 512*MiB
+        return
+    with pytest.raises(AdmissionDeferred) as refused:
+        _admit_owner_memory(**request)
+    assert admission_code(refused.value) == expected
