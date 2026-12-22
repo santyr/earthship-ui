@@ -7,17 +7,56 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
-## Current selection checked December 21 at 18:23 UTC
+## Selection checked December 22 at 05:38 UTC
 
-The archive capacity release selected writer 49448278 with deployment
-digest f59793e0. The paired deployment digest and source revision identify
-different objects. This read-only command checks both independently
-against the dated inventory.
+The receipt repair selected writer 77e237b5 and deployment 3399da3e.
+The dated inventory records the full release pins. Use the literal writer
+identifier from the installed manifest, even across a Git history rewrite.
 
     inventory=docs/operations/household-state-consumers-20261220.json
     python3 -IB scripts/check_household_authority.py \
       --check-routes-at-revision "$(jq -er .selected_writer_revision "$inventory")" \
       --check-deployment-sha256 "$(jq -er .selected_deployment_sha256 "$inventory")"
+
+The effective command check found one configured issuer in 20 named
+services. Nine active and two parked trigger links matched. Capture and
+issuer agreed on the store and the same 658 source files verified.
+This checks configuration and file identity. Delivery still requires an
+independent comparison of the confirmed archive and the openHAB projection.
+
+### After scheduled training
+
+A scheduled fit can advance the model stage while the issuer remains on
+its original deployment. If the activation receipt independently confirms
+that split, set MODEL_SHA256 from that verified receipt and check both
+pins. This example applies while the issuer still uses the recorded release.
+
+    inventory=docs/operations/household-state-consumers-20261220.json
+    python3 -IB scripts/check_household_authority.py \
+      --check-routes-at-revision "$(jq -er .selected_writer_revision "$inventory")" \
+      --check-deployment-sha256 "$MODEL_SHA256" \
+      --check-issuer-deployment-sha256 "$(jq -er .selected_deployment_sha256 "$inventory")"
+
+The two source trees must match. Stop on any mismatch and review the
+paired release and activation evidence before changing the inventory.
+Keep the issuer and observation triggers in their reviewed roles.
+
+### Consumer review at 05:37 UTC
+
+The registered Item and rule metadata matched the earlier December 21
+evening inventory on HOME. The installed night-load owner matches
+`openhab/rules/night-load-owner.js`. Its two command loops use fixed
+appliance matrices. Its device command selects an own property of a
+three-entry appliance table. All three sites are outside the 36 forecast
+names. The two installed pump and night-load programs also have seven
+helper lookups whose local callers use unrelated Items. Those seven remain
+among the 28 unresolved positions because external callers have not been
+excluded. Keep the compatibility routes and existing equipment ownership.
+
+## Prior selection checked December 21 at 18:23 UTC
+
+The archive capacity release used writer 49448278593825ccd2f782aa2d2550d85ece1641
+and deployment f59793e0c560fd092fea08d2fc72d58e4ba5bee4b5560a8e0a5a218a2073f9cc.
 
 The live check found one issuer among 20 named services, nine active
 trigger links and two parked links. Both parked commands, the active
