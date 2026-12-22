@@ -150,6 +150,28 @@ def run_daily(backend, *, now, timezone_name, cadence='daily'):
             fit_executed=retry is None,automatic_actuation=False))
 
 
+def admission_code(error):
+    """Only fixed classifications may enter the persisted learner result."""
+    if str(error) == 'insufficient shared RAM headroom':
+        host = getattr(error, 'host_limited', False) is True
+        pool = getattr(error, 'pool_limited', False) is True
+        if host and pool:
+            return 'host_and_pool_budget'
+        if host:
+            return 'host_budget'
+        if pool:
+            return 'pool_budget'
+        return 'memory_budget'
+    return {
+        'another job is being admitted': 'admission_lock',
+        'sustained host memory pressure': 'host_memory_pressure',
+        'emergency host RAM reserve reached': 'host_memory_reserve',
+        'native verification reservation still in use': 'verification_busy',
+        'measurement worker resource admission deferred': 'collection_deferred',
+        'resource_admission_deferred': 'qualification_deferred',
+    }.get(str(error), 'unclassified')
+
+
 def main(argv=None):
     import argparse
     import json
@@ -199,6 +221,8 @@ def main(argv=None):
         status = 75 if deferred else 1
         result = (dict(status='daily_native_refresh_deferred',error='AdmissionDeferred',reason='resource_admission_deferred',automatic_actuation=False)
                   if deferred else dict(status='daily_native_refresh_failed', **failure_details(error), automatic_actuation=False))
+        if deferred:
+            result['admission_code'] = admission_code(error)
         if hasattr(error,'native_cleanup_failure'):result['cleanup_failure']=error.native_cleanup_failure
         if hasattr(error,'native_failure_domain'):result['failure_domain']=error.native_failure_domain
     if status and failure_path is not None:

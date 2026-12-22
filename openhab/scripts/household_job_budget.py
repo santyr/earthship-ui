@@ -59,5 +59,10 @@ def admit_memory(*, available_bytes, pool_limit_bytes, pool_used_bytes, jobs,
     available = min(preferred_bytes,pool_room,host_room)
     allocated = available // MiB * MiB
     if allocated < minimum_bytes:
-        raise AdmissionDeferred('insufficient shared RAM headroom')
+        error = AdmissionDeferred('insufficient shared RAM headroom')
+        # Use the original counters. A later sample can miss a short overlap.
+        required = (minimum_bytes + MiB - 1) // MiB * MiB
+        error.host_limited = host_room < required
+        error.pool_limited = pool_room < required
+        raise error
     return allocated
