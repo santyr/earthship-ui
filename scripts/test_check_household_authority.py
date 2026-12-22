@@ -120,3 +120,33 @@ def test_recheck_rejects_switch_during_file_read(tmp_path, monkeypatch):
     monkeypatch.setattr(audit, '_installed_selection', lambda revision: next(calls))
     with pytest.raises(ValueError, match='changed during verification'):
         audit.installed_routes(REVISION, pin)
+
+
+def test_scheduled_fit_requires_both_pins_and_identical_sources(tmp_path):
+    commands, _, selected = deployment(tmp_path/'fit')
+    prior, _, issuer = deployment(tmp_path/'prior')
+    commands[audit.ISSUER] = prior[audit.ISSUER]
+    with pytest.raises(ValueError):
+        audit.verify_release(commands, REVISION, selected)
+    report = audit.verify_release(commands, REVISION, selected, issuer)
+    assert report == dict(deployment_sha256=selected, issuer_deployment_sha256=issuer, source_files=2)
+    with pytest.raises(ValueError):
+        audit.verify_release(commands, REVISION, selected, selected)
+    script = tmp_path/'prior/sources/openhab/scripts'/audit.selection[audit.CYCLE][0]
+    script.write_bytes(b'changed non-entry source')
+    with pytest.raises(ValueError, match='source differs'):
+        audit.verify_release(commands, REVISION, selected, issuer)
+
+
+def test_separate_issuer_cannot_add_files(tmp_path):
+    import hashlib
+    commands, _, selected = deployment(tmp_path/'fit')
+    prior, _, _ = deployment(tmp_path/'prior')
+    commands[audit.ISSUER] = prior[audit.ISSUER]
+    path = tmp_path/'prior/deployment.json'
+    doc = json.loads(path.read_bytes())
+    (tmp_path/'prior/sources/extra').write_bytes(b'')
+    doc['source_manifest']['extra'] = hashlib.sha256(b'').hexdigest()
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match='manifests differ'):
+        audit.verify_release(commands, REVISION, selected, hashlib.sha256(path.read_bytes()).hexdigest())

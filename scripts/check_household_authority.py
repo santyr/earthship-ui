@@ -99,11 +99,9 @@ def verify_routes(commands, units, store, revision):
                 automatic_actuation=False)
 
 
-def verify_release(commands, revision, expected):
+def verify_release(commands, revision, expected, issuer_pin=None):
     """Verify the pinned HOME stage without returning private paths or argv."""
-    from hashlib import sha256
     from pathlib import Path
-    import json
 
     def argument(flag):
         values = re.findall(r'(?:^|\s)' + flag + r'(?:=|\s+)([^\s;]+)', commands[CYCLE])
@@ -114,6 +112,27 @@ def verify_release(commands, revision, expected):
     if not re.fullmatch('[0-9a-f]{64}', expected) or argument('--deployment-sha256') != expected:
         raise ValueError('different deployment selection')
     stage = Path(argument('--stage'))
+    workers = (CYCLE, CAPTURE, DELIVERY)
+    if issuer_pin is None:
+        workers += (ISSUER,)
+    files = _verify_stage(stage, expected, revision, commands, workers)
+    report = dict(deployment_sha256=expected, source_files=len(files))
+    if issuer_pin is not None:
+        # A scheduled fit can move the model without replacing the issuer.
+        suffix = '/sources/openhab/scripts/' + selection[ISSUER][0]
+        paths = [arg[:-len(suffix)] for arg in commands[ISSUER].split() if arg.endswith(suffix)]
+        if len(paths) != 1 or not re.fullmatch('[0-9a-f]{64}', issuer_pin):
+            raise ValueError('one pinned issuer required')
+        issuer_files = _verify_stage(Path(paths[0]), issuer_pin, revision, commands, (ISSUER,))
+        if issuer_files != files:
+            raise ValueError('issuer and selected model source manifests differ')
+        report['issuer_deployment_sha256'] = issuer_pin
+    return report
+
+
+def _verify_stage(stage, expected, revision, commands, workers):
+    from hashlib import sha256
+    import json
     if not stage.is_absolute() or stage.resolve() != stage:
         raise ValueError('literal deployed stage required')
     manifest = stage / 'deployment.json'
@@ -130,7 +149,7 @@ def verify_release(commands, revision, expected):
     if not isinstance(files, dict) or not files:
         raise ValueError('deployment needs source files')
     root = stage / 'sources'
-    for name in (CYCLE, ISSUER, CAPTURE, DELIVERY):
+    for name in workers:
         key = 'openhab/scripts/' + selection[name][0]
         if key not in files or commands[name].split().count(str(root / key)) != 1:
             raise ValueError('different deployed worker: ' + name)
@@ -146,7 +165,8 @@ def verify_release(commands, revision, expected):
             raise ValueError('deployment source differs')
     if manifest.read_bytes() != raw:
         raise ValueError('deployment changed during check')
-    return dict(deployment_sha256=expected, source_files=len(files))
+    return files
+
 
 
 def _installed_selection(revision):
@@ -169,10 +189,12 @@ def _installed_selection(revision):
     return verify_routes(commands, units, str(store), revision), commands
 
 
-def installed_routes(revision, deployment_sha256=None):
+def installed_routes(revision, deployment_sha256=None, issuer_pin=None):
+    if issuer_pin is not None and deployment_sha256 is None:
+        raise ValueError("issuer check requires selected deployment")
     routes, commands = _installed_selection(revision)
     if deployment_sha256 is not None:
-        release = verify_release(commands, revision, deployment_sha256)
+        release = verify_release(commands, revision, deployment_sha256, issuer_pin)
         after, current = _installed_selection(revision)
         if after != routes or any(current[name] != commands[name] for name in (ISSUER, CYCLE, CAPTURE, DELIVERY)):
             raise ValueError('selected publisher changed during verification')
@@ -186,10 +208,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--check-routes-at-revision')
     parser.add_argument('--check-deployment-sha256')
+    parser.add_argument('--check-issuer-deployment-sha256',
+                        help='Also verify a separately pinned issuer with identical sources after scheduled training')
     args = parser.parse_args()
+    if args.check_issuer_deployment_sha256 is not None and args.check_deployment_sha256 is None:
+        parser.error('issuer check requires --check-deployment-sha256')
     if args.check_deployment_sha256 is not None and args.check_routes_at_revision is None:
         parser.error('deployment check requires --check-routes-at-revision')
     report = installed()
     if args.check_routes_at_revision is not None:
-        report['routes'] = installed_routes(args.check_routes_at_revision, args.check_deployment_sha256)
+        report['routes'] = installed_routes(args.check_routes_at_revision, args.check_deployment_sha256, args.check_issuer_deployment_sha256)
     print(json.dumps(report))
