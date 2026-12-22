@@ -7,7 +7,29 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
-## Selection checked December 22 at 10:24 UTC
+## Selection checked December 22 at 16:03 UTC
+
+HOME selected writer 687b2150 and deployment 86c30de7 at 16:03:05 UTC.
+The installer restored eight triggers. The 16:05:15 UTC forecast reached
+all five presentation routes. At generation 25851 the 2,142-byte openHAB
+Item matched the server projection exactly. The state and advice checks
+reached the previous release at generation 25849.
+
+The learner now records a bounded admission_code on ordinary exit 75
+deferrals. For owner memory refusals, host_budget, pool_budget and
+host_and_pool_budget describe the limits crossed at the original check.
+A collection_deferred result identifies the worker stage only. Preserve
+the original reason and retry behavior. A later memory reading cannot
+establish which limit stopped an earlier run.
+
+The shared budget source belongs to the weather runtime fingerprint.
+Keep it pinned for this release. Rollback requires a fresh managed
+transition using the earlier serving and controller pair, the then-current
+model and full scoring history. Check both controller paths, exact live
+definitions, recovery rehearsal and the weather and PV bindings before
+switching. Recheck delivery and the frozen scorer afterward.
+
+### Previous geometry release
 
 The geometry admission release selected writer b9185eb4 and deployment
 af1ee7d3 at 10:18:02 UTC. The managed installer restored eight triggers.
@@ -15,6 +37,8 @@ The next issue at 10:20:15 UTC reached all five checked presentation
 routes. At generation 25714 the 2,141-byte openHAB Item matched the
 server projection exactly. Both the state and advice replay checks
 reached generation 25712 from the prior release.
+
+### Checking the selected release
 
 The dated inventory records the full release pins. Use the literal writer
 identifier from the installed manifest, even across a Git history rewrite.
