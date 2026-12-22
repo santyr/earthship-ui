@@ -112,14 +112,15 @@ def _shared_job_pool(stage):
     return True
 
 
-def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512):
+def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512, geometry_wait=False):
     rows=raw.decode().splitlines()
     commands=[i for i,line in enumerate(rows) if line.startswith('ExecStart=') and line!='ExecStart=']
     if len(commands)!=1:raise ValueError('one shared worker command required')
     i=commands[0]
     rows[i]='ExecStart=/usr/bin/python3 '+str(scripts/'household_job_run.py')+(
         f' --production --minimum-mib {minimum_mib} --preferred-mib {preferred_mib}'
-        f' --tasks 24 --seconds {seconds} -- ')+rows[i][10:]
+        f' --tasks 24 --seconds {seconds}')+(
+        ' --admission-wait-seconds 7' if geometry_wait else '')+' -- '+rows[i][10:]
     return ('\n'.join(rows)+'\n').encode()
 
 
@@ -292,6 +293,15 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
                 scorer = scripts/'household_forecast_score.py'
                 if b'\nSCORE_MEMORY_MIB = (256, 768)\n' in b'\n'+deploy._bytes(scorer):
                     memory = {'minimum_mib': 256, 'preferred_mib': 768}
+            elif name == 'thermal-native-geometry-prepare.service':
+                # Read the sealed stage so prior families retain their exact bytes.
+                import household_cycle_deploy as deploy
+                preparer = scripts/'household_native_geometry_prepare.py'
+                if preparer.exists() and b'\nGEOMETRY_ADMISSION_WAIT_SECONDS = 7\n' in b'\n'+deploy._bytes(preparer):
+                    launcher = deploy._bytes(scripts/'household_job_run.py')
+                    if b"parser.add_argument('--admission-wait-seconds'" not in launcher:
+                        raise ValueError('staged geometry admission wait launcher required')
+                    memory['geometry_wait'] = True
             files[name]=_shared_command(files[name],scripts,seconds,**memory)
     return files
 

@@ -8,6 +8,10 @@ from datetime import datetime,timedelta,timezone
 from pathlib import Path
 import time
 
+# The timer runs 130 s before issue. Leave at least 3 of the 10 s before
+# the lock cutoff for startup. The original wall-clock checks still apply.
+GEOMETRY_ADMISSION_WAIT_SECONDS = 7
+
 
 def _previous_calendar(day, previous, *, site, native, now):
     from zoneinfo import ZoneInfo

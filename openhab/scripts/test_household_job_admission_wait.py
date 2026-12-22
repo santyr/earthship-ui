@@ -181,3 +181,28 @@ def test_cli_rejects_invalid_or_collection_wait_before_resource_access(monkeypat
     monkeypatch.setattr(module.subprocess,'check_output',forbidden)
     monkeypatch.setattr(sys,'argv',['job',*arguments,'--','/usr/bin/true'])
     assert module.main()==1
+
+
+@pytest.mark.parametrize('clears_at',[6,8])
+def test_geometry_pressure_before_lock_cutoff(clears_at):
+    from household_job_pool import HostPressureDeferred
+    clock=Clock()
+    checks=[]
+    starts=[]
+    def launch(command,*,spawn):
+        checks.append(clock())
+        if clock()<clears_at:
+            raise HostPressureDeferred('sustained host memory pressure',
+                metric='psi_full_avg10_pct',value=1.26,threshold=1.0)
+        return spawn(command)
+    def prepare():
+        return run(['geometry'],wait_seconds=7,clock=clock,sleep=clock.sleep,
+                   launch=launch,spawn=lambda cmd:starts.append((clock(),cmd)))
+    if clears_at==6:
+        prepare()
+        assert starts==[(6,['geometry'])]
+    else:
+        with pytest.raises(HostPressureDeferred):
+            prepare()
+        assert clock()==7 and not starts
+    assert checks==[0,2,4,6]

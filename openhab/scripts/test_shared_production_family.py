@@ -109,3 +109,26 @@ def test_daily_activation_uses_the_verified_family_interpreter(tmp_path,monkeypa
         return
     assert runner.activate(dict(stage=str(stage),deployment_sha256='a'*64),{})=={'status':'activated'}
     assert calls[0][0]==(ref['path'] if retained else '/usr/bin/python3')
+
+
+def test_geometry_wait_is_sealed_and_preserves_previous_family(tmp_path):
+    import household_native_family as family
+    stage,scripts=fixture(tmp_path)
+    enable(scripts)
+    name='thermal-native-geometry-prepare.service'
+    def render():
+        return family._render(stage,stage/'config.json',stage/'libraries.json',deployment_sha256='a'*64)
+    prepare=scripts/'household_native_geometry_prepare.py'
+    prepare.write_text('# prior geometry source\n')
+    launcher=scripts/'household_job_run.py'
+    launcher.write_bytes(Path(__file__).with_name(launcher.name).read_bytes())
+    old=render()
+    assert b'--admission-wait-seconds' not in old[name]
+    prepare.write_bytes(Path(__file__).with_name(prepare.name).read_bytes())
+    new=render()
+    assert new[name].count(b' --admission-wait-seconds 7 -- ')==1
+    new[name]=new[name].replace(b' --admission-wait-seconds 7',b'')
+    assert new==old
+    launcher.write_text('# old launcher without admission waiting\n')
+    with pytest.raises(ValueError,match='geometry admission'):
+        render()

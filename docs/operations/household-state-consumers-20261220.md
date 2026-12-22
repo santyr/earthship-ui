@@ -480,3 +480,26 @@ or alter the intake, forecast, source validity or actuator policy.
 
 This addition requires a paired worker release. The historical incident
 predates the diagnostic. Roll back using the prior verified worker pair.
+
+### Geometry admission and partial forecasts
+
+On December 22 at 08:03:05 UTC geometry preparation deferred before
+startup. The ten-second full memory pressure average reached 1.26%
+against the 1% threshold. The 08:05:15 UTC forecast lacked thermal
+products. Weather detail, load, storage and PV stayed available.
+The next thermal confirmation arrived 312 seconds after the first partial
+confirmation. Check the geometry service journal alongside capture results.
+A flat temperature trace alone does not establish sensor failure.
+
+New sealed preparers opt into seven seconds of pre-start admission checks
+using the existing launcher. At the regular timer offset there are ten
+seconds before the original lock cutoff. The launcher rechecks resource
+conditions after each wait and cannot replay a started worker. Late starts
+still face the original lock and issue deadlines. Sustained pressure can
+therefore still leave a thermal gap.
+
+Deploy with the verified writer and controller pair. Check that only the
+geometry command acquires the new wait argument and compare the retained
+family against its original bytes before activation. Roll back through
+the previous paired selection. Keep the timer, memory thresholds and
+equipment ownership unchanged.
