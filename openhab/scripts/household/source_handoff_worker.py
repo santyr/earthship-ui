@@ -176,6 +176,44 @@ def _root_confirmation_status(store,state,*,guard):
     except (OSError,ValueError,TimeoutError):return dict(publication_retention_status='FAILED_AFTER_PUBLICATION')
 
 
+def _confirm_delivered_forecast(result,store,*,guard,clock_now,maximum_store_bytes):
+    """Retry custody once, without rerunning preparation, publication or delivery."""
+    from .state_confirmation import confirm_committed_state
+    from .state_publication import read_current
+    shared=result['shared_state']
+    delivery=shared['openhab_projection']
+    if (shared.get('publication_retention_status')!='FAILED_AFTER_PUBLICATION'
+            or result.get('independent_forecast_preparation',{}).get('forecast_published') is not True
+            or delivery.get('status')!='confirmed'
+            or not result.get('state_id')
+            or delivery.get('state_id')!=result['state_id'] or shared.get('state_id')!=result['state_id']):
+        return
+    try:
+        guard()
+        current=read_current(store)
+        if current is None or current['state_id']!=result['state_id']:
+            shared['confirmation_retry']='superseded'
+            return
+        forecast=current['forecast']
+        if not forecast or forecast['bundle_id']!=result.get('forecast_bundle_id'):
+            shared['confirmation_retry']='different_forecast'
+            return
+        def check():
+            guard()
+            now=clock_now()
+            if not clock(current['published_at'])<=now<clock(forecast['valid_until']):
+                raise ValueError('forecast outside delivery window')
+        check()
+        marker=confirm_committed_state(store,current,clock_now=clock_now,guard=check,
+            maximum_store_bytes=maximum_store_bytes)
+    except (OSError,ValueError,TimeoutError) as error:
+        shared['confirmation_retry']=('timeout' if isinstance(error,TimeoutError) else
+            'io_error' if isinstance(error,OSError) else 'validation_refused')
+        return
+    shared.update(publication_retention_status='CONFIRMED',
+                  publication_confirmation_id=marker['confirmation_id'],confirmation_retry='confirmed')
+
+
 class ForecastIntakePreparation:
     """One existing writer opportunity over pre-issue selections and originals."""
     def __init__(self,*,publication_owner,clock_now,require_captured=False,baseline_advice=False,extended_store=None,extended_reserve=None,multiday_candidates=False,numerical_scope=None,publication_guard=None,read_retained_receipt=None,multiday_reserve=None):
@@ -1242,6 +1280,9 @@ def consume(*,store,selected,shared_state_store,producer_revision,maximum_store_
             delivery=attempt_committed_projection(shared_state_store,guard=guard if delivery_guard is None else delivery_guard,
                 clock_now=lambda:clock_now().isoformat())
             result['shared_state']['openhab_projection']=delivery
+            if delivery_guard is not None and publish_forecast:
+                _confirm_delivered_forecast(result,shared_state_store,guard=delivery_guard,
+                    clock_now=clock_now,maximum_store_bytes=maximum_store_bytes)
         if pending_multiday is not None:
             # Deliver the operational forecast before optional candidate retention
             # competes for the remainder of the same run.

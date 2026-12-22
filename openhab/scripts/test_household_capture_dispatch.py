@@ -228,6 +228,15 @@ def test_outcome_does_not_displace_offer_or_expose_arbitrary_fields(tmp_path):
         return _outcome(owner, attempt)
 
     assert read() == dict(status='published', forecast_published=True)
+    row['shared_state'] = dict(publication_retention_status='FAILED_AFTER_PUBLICATION',
+                               confirmation_retry='timeout')
+    stage['thermal_failure'] = dict(code='thermal_source_opportunity_expired', frames=['private text'])
+    assert read() == dict(status='published', forecast_published=True, confirmation_missing=True,
+                          confirmation_retry='timeout', thermal_failure='thermal_source_opportunity_expired')
+    row['shared_state'] = dict(confirmation_retry='private text')
+    stage['thermal_failure'] = dict(code=['private text'])
+    assert read() == dict(status='published', forecast_published=True, thermal_failure='unclassified')
+    del row['shared_state'], stage['thermal_failure']
     row['forecast_reissued'] = False
     assert read() is None
     stage.update(status='failed_after_source_publication', forecast_published=None,

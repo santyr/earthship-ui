@@ -58,6 +58,18 @@ def _outcome(owner, attempt):
         elif forecast is not False and forecast is not None:
             return None
         result = dict(status=status, forecast_published=forecast)
+        if status == 'published':
+            shared = checkpoint.get('shared_state')
+            if isinstance(shared, dict):
+                retry = shared.get('confirmation_retry')
+                if retry in ('confirmed', 'superseded', 'different_forecast', 'timeout', 'io_error', 'validation_refused'):
+                    result['confirmation_retry'] = retry
+                if shared.get('publication_retention_status') == 'FAILED_AFTER_PUBLICATION':
+                    result['confirmation_missing'] = True
+            thermal = stage.get('thermal_failure')
+            if isinstance(thermal, dict):
+                cause = thermal.get('code')
+                result['thermal_failure'] = cause if isinstance(cause, str) and cause in _REASONS else 'unclassified'
         if status in ('failed_after_source_publication', 'unavailable'):
             result.update(phase=phase if phase in ('qualification', 'preparation', 'publication',
                                                     'confirmation') else 'unknown',

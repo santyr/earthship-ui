@@ -352,3 +352,52 @@ def test_specialist_diagnostic_is_operator_only_and_preserves_numerical_receipt(
     assert result['independent_forecast_preparation']['forecast_published']
     assert message not in str(result) and '/private/config' not in str(result)
     assert 'thermal_failure' not in case.session.prepared
+
+
+@pytest.mark.parametrize('case', ['success','timeout','superseded','expired','wrong_delivery','budget','unconfirmed'])
+def test_delivery_can_confirm_only_current_forecast_once(energy_case,monkeypatch,case):
+    from household import state_confirmation as confirmation, state_projection_transport as transport
+    from household.state_publication import read_current
+    from household import source_handoff_worker as worker
+    c=energy_case.c
+    original=confirmation.confirm_committed_state
+    attempts=[]
+    delivered=[]
+    def intermittent(store,state,**kwargs):
+        if state['forecast'] is not None:
+            if not delivered:
+                raise TimeoutError('prior guard')
+            attempts.append(state['state_id'])
+            if case=='budget':
+                kwargs['maximum_store_bytes']=1
+        return original(store,state,**kwargs)
+    def deliver(store,**kwargs):
+        state=read_current(store)
+        delivered.append(state)
+        if case=='expired':
+            c.now[0]=datetime.fromisoformat(state['forecast']['valid_until'])
+        if case=='superseded':
+            monkeypatch.setattr('household.state_publication.read_current',lambda store:None)
+        return dict(status='superseded' if case=='unconfirmed' else 'confirmed',
+                    state_id='a'*64 if case=='wrong_delivery' else state['state_id'])
+    def guard():
+        if case=='timeout':
+            raise TimeoutError('private guard detail')
+    def with_delivery(**kwargs):
+        return worker.consume(**dict(kwargs,project_openhab=True,delivery_guard=guard))
+    monkeypatch.setattr(confirmation,'confirm_committed_state',intermittent)
+    monkeypatch.setattr(transport,'attempt_committed_projection',deliver)
+    monkeypatch.setitem(consumer.__globals__,'consume',with_delivery)
+    result=consumer(c,energy_case.session,energy_case.capture,monkeypatch,publish_forecast=True)
+    shared=result['shared_state']
+    assert len(delivered)==1 and delivered[0]==read_current(c.store)
+    assert attempts==([result['state_id']] if case in ('success','budget') else [])
+    if case=='success':
+        marker,state=confirmation.read_confirmed_state(c.store,result['state_id'],guard=lambda:None)
+        assert marker['confirmation_id']==shared['publication_confirmation_id']
+        assert state==delivered[0] and shared['publication_retention_status']=='CONFIRMED'
+        assert shared['confirmation_retry']=='confirmed'
+    else:
+        assert shared['publication_retention_status']=='FAILED_AFTER_PUBLICATION'
+        assert shared.get('confirmation_retry')==dict(timeout='timeout',superseded='superseded',
+            expired='validation_refused',budget='validation_refused').get(case)
