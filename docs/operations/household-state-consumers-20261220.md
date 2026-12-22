@@ -41,6 +41,28 @@ The two source trees must match. Stop on any mismatch and review the
 paired release and activation evidence before changing the inventory.
 Keep the issuer and observation triggers in their reviewed roles.
 
+### Reconciled consumer review, December 22 at 09:51 UTC
+
+After thermal activation, the read-only HOME review matched the earlier
+rule bodies and the same 36 forecast Item names. The model deployment
+was 33bbbeb3 and the issuer remained 3399da3e.
+
+The 28 positions in the 05:37 review include findings from the separate
+handler review below. Their source digests and UTF-16 positions form
+three disjoint sets.
+
+| Positions | Current finding |
+| ---: | --- |
+| 8 | Exact handler copies in seven rules. Matching the owner UID, source body and file offset identifies one mirrored Astro context write. Count the underlying writer once. |
+| 2 | The standalone table accesses at offsets 3782 and 4277 each select 30 distinct literal names. Neither field overlaps the forecast inventory. |
+| 18 | Eleven standalone helper positions and seven night-load and pump positions have local caller evidence only. External callers remain unverified across eight programs. |
+
+This accounts for all 28 positions under ordinary lexical execution.
+The 18 open positions are possible entry points, not observed forecast
+consumers. Keep the compatibility routes. Rule metadata cannot identify
+unseen HTTP clients or prove the absence of externally injected arguments.
+Repeat the review on any change to the names, bindings or program digests.
+
 ### Consumer review at 05:37 UTC
 
 The registered Item and rule metadata matched the earlier December 21
