@@ -7,9 +7,15 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
-## Selection checked December 22 at 05:38 UTC
+## Selection checked December 22 at 10:24 UTC
 
-The receipt repair selected writer 77e237b5 and deployment 3399da3e.
+The geometry admission release selected writer b9185eb4 and deployment
+af1ee7d3 at 10:18:02 UTC. The managed installer restored eight triggers.
+The next issue at 10:20:15 UTC reached all five checked presentation
+routes. At generation 25714 the 2,141-byte openHAB Item matched the
+server projection exactly. Both the state and advice replay checks
+reached generation 25712 from the prior release.
+
 The dated inventory records the full release pins. Use the literal writer
 identifier from the installed manifest, even across a Git history rewrite.
 
@@ -40,6 +46,13 @@ pins. This example applies while the issuer still uses the recorded release.
 The two source trees must match. Stop on any mismatch and review the
 paired release and activation evidence before changing the inventory.
 Keep the issuer and observation triggers in their reviewed roles.
+
+### Prior selection checked December 22 at 05:38 UTC
+
+The receipt repair selected writer 77e237b5 and deployment 3399da3e.
+The 08:30:15 UTC issue subsequently used thermal deployment 33bbbeb3
+while the issuer remained on 3399da3e. The two releases shared the
+same 658 source hashes.
 
 ### Reconciled consumer review, December 22 at 09:51 UTC
 
@@ -503,3 +516,22 @@ geometry command acquires the new wait argument and compare the retained
 family against its original bytes before activation. Roll back through
 the previous paired selection. Keep the timer, memory thresholds and
 equipment ownership unchanged.
+
+### Checking WeatherNext after a release
+
+Check the ingestion and publication units separately. Record their exit
+times and compare a confirmed forecast whose **origin** follows publication
+with an earlier issue. A response fetched after publication can still carry
+an earlier origin. Match the daily and hourly presentation bundle, weather
+identity and original expiry to the confirmed state.
+
+The provider snapshot identifier incorporates the local decision time.
+Compare the retained weather detail's source snapshot digest, initialization
+and ingestion times to determine whether the underlying input changed.
+Use the original weather capsule for offline numerical replay.
+
+On December 22, four issues from 10:20 through 10:50 UTC reproduced their
+retained numerical weather results. The 10:47 publisher succeeded. All
+four issues used the same upstream snapshot ingested at 08:41 UTC,
+despite four distinct provider snapshot identifiers. This verifies those
+sampled projections and leaves upstream update frequency unmeasured.

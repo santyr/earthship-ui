@@ -174,15 +174,16 @@
   "inventory_complete": false,
   "retirement_actions_performed": false,
   "forecast_issuer": "household-calibrated-energy.service",
-  "selected_writer_revision": "77e237b5645c4ba0ab01a7fa991b6c7a13be105f",
-  "selection_checked_at": "2026-12-22T05:38:46+00:00",
+  "selected_writer_revision": "b9185eb4635c30f7734604352d6a7e326a909d45",
+  "selection_checked_at": "2026-12-22T10:24:13+00:00",
   "earlier_writer_revisions": [
     "6d7129a6a73879d04c1645138076cf2d6e9ea239",
     "3781994a7714740fd9a3fe9f03b3567d18fd3a3d",
     "9a9b1869394ad5de19e4237c0ec0987fe3c7c875",
     "03402750eab6760f02e506c883efd239f41c113a",
     "49448278593825ccd2f782aa2d2550d85ece1641",
-    "1290a1644af91895cb64aa0635562c1a717cf250"
+    "1290a1644af91895cb64aa0635562c1a717cf250",
+    "77e237b5645c4ba0ab01a7fa991b6c7a13be105f"
   ],
-  "selected_deployment_sha256": "3399da3e354732eacddc656ab12de981a1eb9a4dddd1f7c1a93f6b326beba001"
+  "selected_deployment_sha256": "af1ee7d3af7a81eb50f68212e374908490c955ccaaea9da7f8be335a98e8f9df"
 }
