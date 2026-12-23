@@ -243,3 +243,71 @@ def test_serving_resource_detail_omits_foreign_exception_context():
     assert diagnostic['reason']=='resource_admission'
     assert 'resource_check' not in diagnostic
     assert 'private original input' not in repr(diagnostic)
+
+
+@pytest.mark.parametrize('shared,kind,limit', [
+    (False,'some',0.5), (False,'full',0.5), (True,'some',5.), (True,'full',1.),
+])
+def test_original_pressure_check_survives_later_recovery(tmp_path,monkeypatch,shared,kind,limit):
+    from household_forecast_score import serving_failure
+    import household_cycle_resources as resources
+    import json
+    args,_=fixture(tmp_path)
+    monkeypatch.setattr(resources,'_shared_pool_limit',lambda leaf: 512*1024**2 if shared else None)
+
+    def write(value):
+        args['pressure'].write_text(''.join(
+            f'{key} avg10={value if key==kind else 0} total=4791983\n'
+            for key in ('some','full')))
+
+    write(limit)
+    publication_resource_preflight(**args)
+    write(limit+0.01)
+    with pytest.raises(ValueError,match='^verified publication resources required$') as refused:
+        publication_resource_preflight(**args)
+    write(0)
+    diagnostic=serving_failure(refused.value,phase='cycle_admission')
+    assert diagnostic['resource_check']=='memory_pressure'
+    assert diagnostic['memory_psi']==dict(category=kind,avg10_pct=limit+0.01,limit_pct=limit)
+    report=json.dumps(diagnostic,allow_nan=False)
+    assert '4791983' not in report and str(tmp_path) not in report
+
+
+@pytest.mark.parametrize('raw',['nan','inf','-1','101','private-metadata'])
+def test_invalid_pressure_never_prints_a_measurement(tmp_path,raw):
+    from household_forecast_score import serving_failure
+    import json
+    args,_=fixture(tmp_path)
+    args['pressure'].write_text(f'some avg10={raw}\nfull avg10=0\n')
+    with pytest.raises(ValueError,match='^verified publication resources required$') as refused:
+        publication_resource_preflight(**args)
+    result=serving_failure(refused.value,phase='cycle_admission')
+    assert result['reason']=='resource_admission'
+    assert 'memory_psi' not in result
+    assert 'private-metadata' not in json.dumps(result,allow_nan=False)
+
+
+def test_separately_loaded_policy_pressure(tmp_path,monkeypatch):
+    import household_forecast_score as score
+    import importlib.util
+    import household_cycle_resources as resources
+    spec=importlib.util.spec_from_file_location('_test_policy',resources.__file__)
+    policy=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(policy)
+    monkeypatch.setattr(score,'_production_policy',policy)
+    args,_=fixture(tmp_path)
+    args['pressure'].write_text('some avg10=0\nfull avg10=2.15\n')
+    with pytest.raises(ValueError) as exc:
+        policy.publication_resource_preflight(**args)
+    assert score.serving_failure(exc.value,phase='cycle_admission')['memory_psi']==dict(
+        category='full',avg10_pct=2.15,limit_pct=0.5)
+
+
+def test_unrelated_frame_cannot_supply_pressure():
+    from household_forecast_score import _pressure_measurement
+    cells=['full']
+    threshold,average=1.,10.
+    try:
+        raise ValueError('publication memory pressure unavailable')
+    except ValueError as exc:
+        assert _pressure_measurement(exc) is None

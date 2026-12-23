@@ -596,6 +596,30 @@ def failure_site(error, *, function=None):
     return dict(source=relative,line=trace.tb_lineno)
 
 
+def _pressure_measurement(cause):
+    """Extract only the three validated PSI fields at the original refusal."""
+    import sys
+    trace=cause.__traceback__
+    if trace is None or trace.tb_next is not None:return None
+    # WeatherNext pins the guard bytes. A resample after unwinding would
+    # describe a different instant. Require the exact loaded guard code,
+    # including the scorer's separately loaded policy, before inspecting it.
+    frame=trace.tb_frame
+    modules=(sys.modules.get('household_cycle_resources'),_production_policy)
+    if not any(frame.f_code is getattr(getattr(m,'publication_resource_preflight',None),
+                                       '__code__',None) for m in modules):
+        return None
+    fields=frame.f_locals
+    cells=fields.get('cells')
+    if type(cells) is not list or not cells or type(cells[0]) is not str:return None
+    kind=cells[0]
+    average,limit=fields.get('average'),fields.get('threshold')
+    if (kind not in ('some','full') or type(average) is not float or type(limit) is not float
+            or limit not in (0.5,1.0,5.0) or not limit<average<=100):
+        return None
+    return dict(category=kind,avg10_pct=average,limit_pct=limit)
+
+
 def _publication_resource_detail(error):
     # The guard keeps its original failure as suppressed context to preserve
     # the public refusal contract. Project only fixed categories and an owned
@@ -627,7 +651,11 @@ def _publication_resource_detail(error):
     category='resource_metadata'
     if type(cause) is ValueError:
         category=checks.get(str(cause),category)
-    return dict(resource_check=category,resource_check_site=site)
+    result=dict(resource_check=category,resource_check_site=site)
+    if category=='memory_pressure':
+        sample=_pressure_measurement(cause)
+        if sample is not None:result['memory_psi']=sample
+    return result
 
 
 def serving_failure(error,*,phase):

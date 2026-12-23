@@ -679,3 +679,21 @@ unchanged. The next committed a distinct bundle. OpenHAB events for the
 two forecast origins confirmed the same bundle identities. These receipts
 cover the forward production change only. Reverse handoff evidence remains
 limited to the isolated store test. This check made no production changes.
+
+### Reading future publisher memory pressure diagnostics
+
+After a writer release containing this change is selected, retain the
+optional `memory_psi` object alongside `resource_check` for cycle refusals.
+It identifies the first failed category (`some` or `full`), the ten-second
+percentage (`avg10_pct`) and the applied threshold (`limit_pct`). A valid
+over-limit sample comes from the exact loaded resource preflight at the
+failure site. The handler reads only typed fields from that frame and
+emits no raw pressure records. Missing context, an unfamiliar guard,
+malformed data or a value outside the physical range omits the object.
+A missing sample says nothing about pressure after the event.
+
+The shared WeatherNext policy bytes, admission thresholds, refusal status
+and retry rules remain unchanged. Requalify this check if the guard's
+implementation changes. Installation requires the managed writer release
+procedure. Do not edit installed source or change the frozen comparison
+scorer to activate this diagnostic.
