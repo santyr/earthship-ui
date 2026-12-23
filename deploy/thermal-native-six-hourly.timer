@@ -2,8 +2,8 @@
 Description=Refresh native thermal learning every six local hours
 
 [Timer]
-OnCalendar=*-*-* 00,06,12,18:50:00 America/Denver
-AccuracySec=1min
+OnCalendar=*-*-* 00,06,12,18:52:30 America/Denver
+AccuracySec=1s
 Persistent=true
 Unit=thermal-native-daily.service
 

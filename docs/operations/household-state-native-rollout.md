@@ -97,3 +97,24 @@ also pass in the complete integration branch. Both normal downstream scoring
 services succeeded after activation, and serving/preparer/retraining timers
 remain active. This evidence does not claim execution of the next retraining
 run or completion of reverse-rollout qualification.
+
+### Denver learner calendar, December 23, 2026
+
+The six-hour timer targets 00:52:30, 06:52:30, 12:52:30 and 18:52:30
+in America/Denver. The 150-second shift moves the initial training work
+past the usual overlap between the five-minute energy publication and
+scoring jobs. AccuracySec limits timer coalescing. Actual dispatch still
+depends on the host and admission checks. Persistent catch-up stays on.
+
+Three of four first attempts after the diagnostic release reported
+pool_budget while both jobs were active. The four score jobs completed
+108 to 124 seconds after the old slot. The shifted schedule is a trial.
+Compare the original admission code, retry count, selected training
+cutoff, activation receipt and subsequent OpenHAB forecast. Do not infer
+the cause of a refusal from a later available-memory reading.
+
+Apply the tracked timer only while the learner is idle and outside the
+scheduled window. Preserve the startup readiness drop-in. Reload the user
+manager, check the effective next calendar event and ensure no unexpected
+learner start. Roll back with the retained pre-change timer and the same
+checks. Neither operation requires launching a training run.
