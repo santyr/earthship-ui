@@ -7,6 +7,23 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
+## Reader review through December 23 at 21:08 UTC
+
+One UI invocation reported 69 consecutive hourly samples from December 21
+01:08 UTC through December 23 21:08 UTC. All 28 previously retained records
+matched. The additional 41 hourly intervals contained 82,012 loopback and
+132 other presentation GET attempts. The other 24 counters stayed constant.
+
+Over all 68 intervals, presentation attempts rose by 136,727 on loopback
+and 197 elsewhere. Nine shared-state and two daily PV performance attempts
+on loopback occurred within the earlier window. The first snapshot already
+included a daily PV potential attempt. The server reducer and an independent
+first-to-last count agreed. The observations exclude the first minute of
+the process and activity after the last snapshot. They cannot establish
+response success, client identity or migration of occasional readers.
+Preserve compatibility routes and review the separate Item dependencies
+before disabling any writer.
+
 ## Selection checked December 22 at 16:03 UTC
 
 HOME selected writer 687b2150 and deployment 86c30de7 at 16:03:05 UTC.
