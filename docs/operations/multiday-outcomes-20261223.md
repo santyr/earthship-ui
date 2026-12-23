@@ -156,3 +156,37 @@ whether the station improves out-of-sample predictions of measured PV
 output after accounting for solar geometry and charge acceptance. Never
 use the future station observations from this comparison as issue-time
 features. No calibration coefficient was selected.
+
+## Does pre-issue station light improve the PV estimate?
+
+A retrospective comparison favored scaling the original PV estimate alone.
+**Keep the current model.** The scale depends heavily on three training
+days, and no eligible interval started at or after 14:00 MST.
+
+This separate comparison uses the previously verified 121 native five-minute
+intervals starting at or after 09:00 MST in the daily PV archive. It uses
+each original forecast issued before its target hour. The target is observed
+input power in intervals that passed the existing eligibility rules.
+These intervals exclude much of the charging day. They cannot establish
+whole-day energy, controller output during curtailment or battery accuracy.
+
+Fit through the origin on 12 intervals across November 17, 19 and 20.
+Evaluate on 109 intervals across December 2, 3, 4, 6 and 12. Both fitted
+models use ordinary least squares with equal interval weights and a zero
+floor on predictions. The second adds the last recorded station light
+proxy strictly before issue within 60 seconds. All issues had a reading.
+The persistence timestamp does not verify availability in the issuing
+process. No future station measurements entered the predictors.
+
+| Mean absolute error in watts | Native | Scaled native | Native plus light |
+| --- | ---: | ---: | ---: |
+| Equal interval weights | 733.8 | 279.1 | 685.6 |
+| Equal date weights | 766.3 | 278.7 | 845.7 |
+
+Scaling alone had the lowest error on every evaluation date. Its fitted
+factor was 0.551. Dropping one training date at a time gave factors
+from 0.503 to 0.701 and pooled errors from 263.0 to 378.3 W. The
+two-predictor fit assigned a negative coefficient to native power.
+With only three training issues, the relationship is too unstable for
+operational use. Earlier reviews had already examined these dates.
+Independent future evidence across more hours and charge states is needed.
