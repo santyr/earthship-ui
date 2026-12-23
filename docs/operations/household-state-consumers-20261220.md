@@ -559,3 +559,36 @@ retained numerical weather results. The 10:47 publisher succeeded. All
 four issues used the same upstream snapshot ingested at 08:41 UTC,
 despite four distinct provider snapshot identifiers. This verifies those
 sampled projections and leaves upstream update frequency unmeasured.
+
+### Optional offline replay timing on HOME
+
+On December 23 a replay overlapped the 08:44:18 forecast start by about
+27 seconds. The forecast missed its deadline. The previous issue had
+already failed resource verification before the replays began. The state
+chain shows 64.44 seconds from expiry to the next confirmed forecast.
+These observations establish neither causation nor browser downtime.
+
+For subsequent disposable offline replays, use the project resource launcher
+once. From the checkout, with absolute paths to the qualified interpreter,
+replay and retained input outside /tmp and /run, use the reviewed budget
+for that workload. For the retained weather projection the invocation is
+
+```sh
+/usr/bin/python3 -IB scripts/run-household-job.py \
+  --minimum-mib 512 --preferred-mib 512 --seconds 60 --tasks 24 -- \
+  /usr/bin/python3 -IB "$PWD/scripts/optional_replay_window.py" --seconds 45 -- \
+  "$qualified_python" -BP "$replay_script" "$original"
+```
+
+After admission the helper checks the work scope and user manager. It
+requires idle production workers, verified timer bindings and enough time
+for the requested run plus ten seconds before geometry preparation. It
+skips the interval from preparation through capture and reserves 15 minutes
+before and 110 minutes after learner activation. Exit 75 means deferred.
+Review current timers before another attempt. The inner limit is 75 seconds
+maximum. Keep the outer scope longer to cover startup and termination.
+
+The child has read-only host mounts, private /tmp and /run and no network.
+Record stdout outside the child. This voluntary check cannot reserve time
+against an unscheduled activation. Never use it for live jobs, deployments,
+writable tasks or nested resource launchers.
