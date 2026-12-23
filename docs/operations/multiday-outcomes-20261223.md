@@ -89,3 +89,38 @@ output omits DC loads. These measurements do not isolate weather error,
 panel conditions, controller limits, conversion losses or charge estimation.
 Check original irradiance inputs and station observations before adjusting
 calibration. This single case does not change forecast selection.
+
+## December 22 daylight check
+
+All three retained WeatherNext profiles forecast extensive cloud cover.
+Their hourly radiation means exceeded the station light proxy during the
+same daylight hours. The forecast had already identified the overcast sky.
+Cloud fraction alone does not describe how much light passes through.
+
+The comparison covers 08:00–17:00 MST, with nine hourly periods ending at
+09:00 through 17:00. These boundaries precede the battery intervals by
+15 seconds. Each archived provider radiation value matched the corresponding
+weather detail value. The table identifies each issue by its lead to the
+December 23 battery endpoint. The weighted column weights each hourly
+mean by the observed duration within that hour.
+
+| Lead | Mean cloud cover | Mean radiation W/m² | Weighted W/m² |
+| --- | ---: | ---: | ---: |
+| 24 h | 99.65% | 114.19 | 116.84 |
+| 48 h | 99.71% | 104.06 | 106.46 |
+| 72 h | 99.67% | 111.57 | 114.52 |
+
+OpenHAB JDBC history for WeatherStation_SolarProxyV2 gave a time-weighted
+estimate of **21.33 W/m²** over 87.81% of those nine hours. The station
+uses lux divided by 126.7. Integrate linearly between adjacent readings
+at most 60 seconds apart, clipping at hour boundaries. A 45-second limit
+gave 21.63 W/m² over 74.31% coverage. A 90-second limit gave 21.07 W/m²
+over 95.69%. Gaps remain unknown. The next hour lacked samples.
+
+The low station estimate agrees directionally with low controller output.
+This comparison cannot distinguish grid-to-site weather differences from
+station exposure, sensor obstruction or panel conditions. It checks the
+archived weather inputs and does not isolate the PV conversion model.
+Keep the existing forecast selection. Compare additional independent
+overcast days and reserve a chronological evaluation period before
+considering a correction. Avoid applying a fixed scale from this event.
