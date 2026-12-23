@@ -642,3 +642,29 @@ trigger exclusion, migration of external consumers, compatibility with a
 different schema, or deployment of a previous live release. Keep the
 managed preflight, paired model verification, trigger checks and actual
 OpenHAB readback in the rollback procedure.
+
+### Production evidence for the December 22 forward handoff
+
+A December 23 review matched the original intent, score hold and completion
+to one operation binding and the same systemd boot. The journal contained
+a successful stop and start for each of the eight managed triggers. Their
+common stopped interval ran from 16:01:35.248 to 16:03:05.078 UTC. No job
+event for a bound target appeared while its trigger was stopped. The
+thermal forecast and calibrated energy issuer each finished their preceding
+job before intent and began their next job after completion. Maintenance
+and activation jobs were outside this trigger set.
+
+Three consecutive stored states matched the hashes on their root readback
+receipts. Times are UTC on December 22.
+
+| Generation | Writer | Confirmed | Forecast origin | Original deadline |
+| --- | --- | --- | --- | --- |
+| 25849 | b9185eb4 | 16:01:19 | 16:00:15 | 16:15:15 |
+| 25850 | 687b2150 | 16:05:33 | 16:00:15 | 16:15:15 |
+| 25851 | 687b2150 | 16:06:19 | 16:05:15 | 16:20:15 |
+
+The first state under the new writer retained the entire prior forecast
+unchanged. The next committed a distinct bundle. OpenHAB events for the
+two forecast origins confirmed the same bundle identities. These receipts
+cover the forward production change only. Reverse handoff evidence remains
+limited to the isolated store test. This check made no production changes.
