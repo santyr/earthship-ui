@@ -585,6 +585,17 @@ already failed resource verification before the replays began. The state
 chain shows 64.44 seconds from expiry to the next confirmed forecast.
 These observations establish neither causation nor browser downtime.
 
+The original 08:39:49 MST cycle refusal retained resource_check
+`memory_pressure` at household_cycle_resources.py line 139. Preserve
+both `resource_check` and `resource_check_site` when reducing these journal
+events. The outer `resource_admission` at line 145 alone omits that detail.
+The inner check rejects nonfinite or out-of-range memory PSI avg10. It
+did not record the value or whether the some or full check failed.
+The 08:40:00 sysstat reading of 0.43% for both categories was later.
+It cannot reconstruct the triggering measurement. The second refusal
+at 08:45:15 identified the original capture deadline. Neither record
+establishes exhaustion of a worker memory limit.
+
 For subsequent disposable offline replays, use the project resource launcher
 once. From the checkout, with absolute paths to the qualified interpreter,
 replay and retained input outside /tmp and /run, use the reviewed budget
