@@ -609,3 +609,36 @@ The child has read-only host mounts, private /tmp and /run and no network.
 Record stdout outside the child. This voluntary check cannot reserve time
 against an unscheduled activation. Never use it for live jobs, deployments,
 writable tasks or nested resource launchers.
+
+### Two-release publication rehearsal, December 23
+
+The previous HOME source b9185eb4 and current serving source 687b2150
+passed a two-process store handoff in both directions. Their publication,
+storage, projection delivery and projection reader files and the full
+forecast fixture had identical hashes. Both used the retained fixture's
+original October 31 12:15 UTC expiry.
+
+Run the following child command through the optional replay procedure
+above using the qualified interpreter, a private temporary filesystem,
+read-only checkouts and no network. The observed run used 384 MiB,
+24 tasks, a 45 second scope and 30 seconds inside the replay check.
+
+    "$qualified_python" -IB "$PWD/scripts/rehearse_household_publishers.py" \
+      "$previous_checkout" "$serving_checkout" "$analytics_src"
+
+In each direction a second process tried to publish during the first
+process's pre-pointer callback. The lock refused the attempt before a
+pointer appeared. Once the first commit finished, a stale retry failed
+the predecessor check without changing the pointer. The returning
+publisher read generation one and committed generation two using the
+correct predecessor and unchanged issue. Both implementations read both
+generations through in-memory Item transport. Each accepted the projection
+one second before expiry and reported it expired at and one second after
+the deadline. No actuation permission was present.
+
+The temporary store disappears on exit. The test covers the shared
+publication protocol with a synthetic issue. It cannot establish systemd
+trigger exclusion, migration of external consumers, compatibility with a
+different schema, or deployment of a previous live release. Keep the
+managed preflight, paired model verification, trigger checks and actual
+OpenHAB readback in the rollback procedure.
