@@ -167,3 +167,36 @@ excluded counts, affected days, worse days and maximum hourly errors.
 These statistics cannot establish physical acceptance, future performance,
 or eligibility for selection. Run the unit suite with
 `python -m pytest scripts/test_capture_trial.py`.
+
+### December 23 high-charge observation
+
+On December 23, 2026 from 12:25 to 13:30 MST, the recorded controller
+phase was absorption and all three BMS readings in each of 13 consecutive
+five-minute intervals reported 100%. The battery DC meter recorded 1.0914
+kWh charge and 0.0000 kWh discharge over 3,899.742 covered seconds.
+The median interval net charging power was 979 W and the largest interval
+mean was 1,843 W. The median midpoint station light proxy was 72.79 W/m².
+
+Seven other intervals in bulk with all charge readings above 90% and at
+least one below 100% recorded 1.3882 kWh charge over 2,099.869 seconds.
+Median net charging was 2,561 W and median station proxy was 155.24 W/m².
+Light differed between these groups. Their power difference cannot
+isolate a phase effect. Both groups come from one day.
+
+The nominal storage kernel limits added energy to remaining capacity.
+At the ceiling this accounts for no further increase in nominal storage.
+The observed DC flow shows why this ceiling cannot establish zero charging
+power. Do not add the measured energy to bank capacity, infer recoverable
+energy, declare unrestricted solar production or mark charging complete.
+
+The offline function in `scripts/charge_phase_review.py` accepts one bank's
+verified ordered five-minute records, original UTC charger events and an
+assessment cutoff. Supply interval start, three SoC samples, battery coverage
+seconds, separate charge and discharge kWh and the station midpoint proxy
+or null. It uses the existing retrospective phase brackets. Intervals
+spanning an event and intervals with no closing event remain separate.
+The December 23 replay reconciled both energy totals across all 60 records
+from 09:00 to 14:00 MST. The 90% boundary is a reporting stratum here.
+All bands remain in the review. No phase from this retrospective join
+enters a forecast. Run the focused tests with the repository scripts and
+openhab/scripts directories on PYTHONPATH.
