@@ -118,3 +118,13 @@ scheduled window. Preserve the startup readiness drop-in. Reload the user
 manager, check the effective next calendar event and ensure no unexpected
 learner start. Roll back with the retained pre-change timer and the same
 checks. Neither operation requires launching a training run.
+
+Before installing a changed persistent calendar, determine its most recent
+elapsed slot in Denver time. Check both LastTriggerUSec and the user
+manager's persistent timer stamp. If either precedes that slot, a reload
+can immediately launch a catch-up even when the learner is idle. In that
+case wait until the learner records a trigger covering that slot, or arrange
+for an attended catch-up. Do not edit the stamp. The first December 23
+reload caused one catch-up at 08:42:14 MST. Both profiles were current
+and no fit ran. The original calendar was restored and the second reload
+left that trigger unchanged with the next start at 12:52:30 MST.
