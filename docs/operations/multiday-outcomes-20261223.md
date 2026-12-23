@@ -190,3 +190,43 @@ two-predictor fit assigned a negative coefficient to native power.
 With only three training issues, the relationship is too unstable for
 operational use. Earlier reviews had already examined these dates.
 Independent future evidence across more hours and charge states is needed.
+
+## Follow-up on excluded PV measurements
+
+Replay of the December 22 and 23 original daily PV score receipts covered
+all 120 five-minute intervals from 09:00 to 14:00 MST on the two dates.
+The meter, model and scoring policy matched the earlier sample. Each
+forecast was published before or at the start of its target hour. The
+measurements are controller **input** power, distinct from the earlier
+controller output comparison.
+
+On December 22 the forecast potential averaged 511 W and input averaged
+53 W, weighted by coverage. All 60 intervals lacked net battery charging.
+Of those, 54 also fell below 100 W input. Dropping the input threshold
+alone would recover zero training labels. The forecast discrepancy is
+still visible in the full measurement window.
+
+On December 23 the respective means were 3,379 W and 2,319 W. Nine intervals
+qualified, 23 failed only the output limit, 15 failed only the charge
+percentage check and 13 failed multiple checks. The nine eligible intervals
+share one 08:55:15 issue. With equal interval weighting their native MAE
+was 1,317 W and the unchanged November scale gave 196 W. This adds one
+issue, with no evidence for the unobserved generation potential of the
+excluded intervals. No fitting or runtime policy changed.
+
+### Reproducing the exclusion counts
+
+Run the offline reducer on verified private audit rows for each date.
+
+    python3 -IB scripts/review_pv_exclusions.py < date.jsonl
+
+Supply complete UTC hours with one JSON object per five-minute interval.
+Use original start and issue timestamps in `start` and `issue`, covered
+input seconds in `seconds`, potential watts in `forecast` and observed
+positive input watts in `input_w`. Supply the independently evaluated
+boolean flags `high_soc`, `low_input`, `output_limit` and `no_net_charge`
+inside `gates`. A true value identifies a failed check. Verify original
+receipts, alignment, SoC and power coverage and agreement with scorer
+eligibility before reducing. The reducer counts overlapping flags supplied
+by that audit. It cannot independently establish charging phase or qualify
+training labels. Keep raw records private.
