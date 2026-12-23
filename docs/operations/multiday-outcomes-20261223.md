@@ -49,3 +49,43 @@ its recorded cutoff. The data cannot establish performance near reserve,
 cutoff or unmet demand. Diagnose the December 23 miss against the original
 solar, load and charge trajectories before selecting any correction.
 No thermal horizon, equipment setting or operational forecast was changed.
+
+## Follow-up on the 52% endpoint
+
+The 24-hour candidate started at 80%. By 17:00:15 MST December 22 the
+battery was at 69% while the forecast had risen to 82.60%. The gap was
+already 13.60 percentage points out of the eventual 16.84. The remaining
+15 hours include the next morning. They added 3.23 points of error.
+
+The table compares **only the final 24 hours** of each retained prediction,
+from 08:00:15 MST December 22 to the same time December 23. The longer
+forecasts already had a different predicted starting state for this window.
+All energy values are kWh.
+
+| Source | Controller DC or modeled captured PV | Inverter AC output or modeled demand |
+| --- | ---: | ---: |
+| Measured | 0.383 | 4.891 |
+| 24-hour candidate | 3.831 | 5.598 |
+| 48-hour candidate | 3.777 | 5.599 |
+| 72-hour candidate | 4.107 | 5.586 |
+
+The largest measured discrepancy was solar capture. In the first nine
+hours alone the 24-hour candidate modeled 3.601 kWh against 0.270 kWh
+of recorded controller output. It also modeled 2.846 kWh of AC demand
+against 2.062 kWh at the inverter. Excess inverter output does not explain
+the missed daylight recharge.
+
+The review aligned 24 hourly intervals across frozen original trajectories
+and scored OpenHAB measurements. Overlapping observations agreed within
+the same charge, AC and bank epochs. The separate read-only OpenHAB
+Power_Evidence_JSON reconstruction used the existing controller-output
+policy with one observed stream epoch. Missing coverage totaled 6.222
+seconds for DC and 4.958 seconds for AC. The modeled AC comparison uses
+covered seconds. Modeled PV spans the full window. Missing measurements
+were left unknown.
+
+Controller output cannot establish available sunlight, and inverter AC
+output omits DC loads. These measurements do not isolate weather error,
+panel conditions, controller limits, conversion losses or charge estimation.
+Check original irradiance inputs and station observations before adjusting
+calibration. This single case does not change forecast selection.
