@@ -124,3 +124,35 @@ archived weather inputs and does not isolate the PV conversion model.
 Keep the existing forecast selection. Compare additional independent
 overcast days and reserve a chronological evaluation period before
 considering a correction. Avoid applying a fixed scale from this event.
+
+## Earlier morning forecasts
+
+The discrepancy also appeared on days with little predicted cloud.
+**All 40 earlier morning forecasts exceeded the local light proxy** over
+the observed intervals. The median daily difference was +122.83 W/m².
+A cloud-only correction would leave most of the discrepancy unexplained.
+
+The frozen schedule contained 40 forecasts issued at 08:00:15 MST from
+November 2 through December 21. Exclude December 22 because it prompted
+the comparison. Use the hourly weather detail from each retained receipt,
+with the same 08:00–17:00 station intervals and duration weights as above.
+Require at least 80% coverage of the nine hours. All 40 passed at each
+gap limit. A separate implementation reproduced the 60-second integrals.
+
+| Forecast mean cloud | Days | Median forecast minus proxy at 45 s | At 60 s | At 90 s |
+| --- | ---: | ---: | ---: | ---: |
+| At least 90% | 3 | 110.24 | 108.14 | 107.31 |
+| Below 90% | 37 | 131.16 | 130.22 | 129.23 |
+
+Differences are W/m². At 60 seconds the three high-cloud differences
+were +18.29 on November 2, +108.14 on December 2 and +111.41 on December 6.
+For the other days the median increased from +113.38 in November (22 days)
+to +146.00 in December (15 days). This is a descriptive seasonal sample.
+Hours within a day share weather and adjacent days may share conditions.
+
+The station conversion and local exposure could contribute a systematic
+offset. These data alone cannot identify absolute forecast bias. Check
+whether the station improves out-of-sample predictions of measured PV
+output after accounting for solar geometry and charge acceptance. Never
+use the future station observations from this comparison as issue-time
+features. No calibration coefficient was selected.
