@@ -23,7 +23,7 @@ const modules = {
   'src/lib/presentation/chartTransport.js','src/lib/shades/manualTransport.js','src/lib/shades/policyTransport.js','src/lib/shades/previewTransport.js'],
 };
 export const BROWSER_MODULE_ROLES = Object.freeze(Object.fromEntries(Object.entries(modules).flatMap(([role,paths])=>paths.map(path=>[path,role]))));
-export function inspectBrowserModules(ids, root) {
+export function inspectBrowserModules(ids, root, {sharedStateEnabled=false}={}) {
  const local=new Map(), forbidden=[];
  const base=root.replaceAll('\\','/').replace(/\/$/,'')+'/';
  for(const id of ids){
@@ -33,7 +33,8 @@ export function inspectBrowserModules(ids, root) {
   if(path==='index.html')continue;
   if(path.startsWith('src/')){
    const role=BROWSER_MODULE_ROLES[path];local.set(path,{path,role:role??'unclassified'});
-   if(!role)forbidden.push(path);
+   if(!role || (sharedStateEnabled && (path==='src/lib/ui/LegacyDecisionRecommendations.svelte' ||
+       path==='src/lib/household/legacyAdviceTransport.js')))forbidden.push(path);
   }
   if(/(?:^|\/)node_modules\/(?:suncalc|vite\/dist\/client)(?:\/|$)/.test(normalized)||normalized.includes('/@vite/client'))forbidden.push(id);
  }

@@ -54,7 +54,19 @@ export default defineConfig(({ mode }) => {
   const presentationSources = new Map(ownerPlugins.flatMap(plugin => [...(plugin.presentationSources ?? [])]))
   return {
     cacheDir: mode === 'test' ? '.superpowers/test-cache/vitest' : undefined,
-    plugins: [chartRenderingTransportPlugin(), svelteEventLifecyclePlugin(), ...ownerPlugins, householdPresentationPlugin({ upstream: OPENHAB, authorization: proxyAuthorization, presentationSources, releaseMode, sharedStateEnabled, terrainReader }), svelte(), buildIdentityPlugin(releaseMode, sharedStateEnabled)],
+    plugins: [sharedStateEnabled && {
+      name: 'shared-header-advice',
+      apply: 'build',
+      enforce: 'pre',
+      resolveId(id, importer) {
+        // The header passes only the header prop. Resolve its selected component
+        // before Svelte imports the compatibility transport and ticket handling.
+        if (id === './DecisionRecommendations.svelte' &&
+            importer === fileURLToPath(new URL('./src/lib/ui/Header.svelte', import.meta.url))) {
+          return fileURLToPath(new URL('./src/lib/ui/HouseholdAdvice.svelte', import.meta.url))
+        }
+      },
+    }, chartRenderingTransportPlugin(), svelteEventLifecyclePlugin(), ...ownerPlugins, householdPresentationPlugin({ upstream: OPENHAB, authorization: proxyAuthorization, presentationSources, releaseMode, sharedStateEnabled, terrainReader }), svelte(), buildIdentityPlugin(releaseMode, sharedStateEnabled)],
     define: {
       'import.meta.env.VITE_HOUSEHOLD_SHARED_STATE': JSON.stringify(sharedStateEnabled ? 'true' : 'false'),
       __EARTHSHIP_RELEASE_MODE__: JSON.stringify(releaseMode),

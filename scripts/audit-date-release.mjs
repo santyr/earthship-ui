@@ -28,7 +28,7 @@ for(const shared of ['true'])for(const releaseMode of ['safe-compat']){
   name:'audit-emitted-presentation-boundary',
   generateBundle(_options,bundle){
    const chunks=Object.values(bundle).filter(asset=>asset.type==='chunk');
-   const inspected=inspectBrowserModules([...new Set(chunks.flatMap(chunk=>Object.keys(chunk.modules)))],root);
+   const inspected=inspectBrowserModules([...new Set(chunks.flatMap(chunk=>Object.keys(chunk.modules)))],root,{sharedStateEnabled:shared==='true'});
    report={schema:'earthship-browser-build-boundary/v1',releaseMode,sharedStateEnabled:shared==='true',
     scope:'all compiler-emitted JavaScript chunks, including inactive routes and dynamic imports; source classification, not runtime profile',
     ...inspected,chunks:chunks.map(chunk=>({file:chunk.fileName,bytes:Buffer.byteLength(chunk.code),sha256:createHash('sha256').update(chunk.code).digest('hex'),modules:Object.keys(chunk.modules).map(id=>id.startsWith(root+'/')?id.slice(root.length+1):id).sort()}))};
