@@ -301,3 +301,39 @@ every row. The default continues to require exact partition bounds.
       --at 2026-12-23T22:07:03.064591+00:00 \
       --schedule-sha256 a2f332d7404c25dbdc0e87e020a81cc8c1b0b05dc7586db94e4d7b66a11b5e38 \
       --part "$AUDIT/sample.json" d9cd6d445af800c71e6e393301c8c1c54682e6ac45c37169ecea42bbb5c2ec8f
+
+## Transferring errors across versions
+
+**Keep the issued forecasts unchanged.** A retrospective adjustment
+reduced average error on some longer forecasts but introduced large
+24-hour errors. This experiment adjusted endpoint values only. It did
+not simulate battery flow or establish a forecast that conserves energy.
+
+The review verified 90 cohort records against retained report digests.
+It kept the bank epoch, nominal capacity, charge and AC measurement
+epochs, population, scenario, model rule and cutoff fixed. Missing cutoff
+values excluded 347, 294 and 229 scored endpoints at 24, 48 and 72 hours
+respectively. Of those, 206, 177 and 146 also lacked AC source epochs.
+Ignoring forecast runtime alone yielded no eligible pairs.
+Ignoring load model alone yielded 11 per lead.
+
+Allowing both versions to vary gave the following matched comparisons.
+Each issue used only same-lead errors assessed strictly before its origin.
+Group signed errors by target date in Denver, take the median per date,
+then subtract the median of those medians from the issued endpoint and
+limit the estimate to 0–100%. Each lead has a different eligible subset.
+
+| Lead | Pairs | Target dates | Issued MAE | Adjusted MAE | Issued P90 | Adjusted P90 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 h | 306 | 18 | 2.71 | 3.53 | 4.42 | 14.98 |
+| 48 h | 284 | 17 | 3.20 | 2.43 | 4.86 | 3.06 |
+| 72 h | 262 | 16 | 2.27 | 1.58 | 3.31 | 2.01 |
+
+The adjusted 24-hour estimate undershot by more than ten points on
+19 issues. All were issued December 4–5 Denver time with just one or two
+prior target dates. At 13:00:15 MST on December 5 an accurate forecast
+became an underestimate by 19.98 points. At 48 and 72 hours, the largest
+adjusted overestimates still exceeded 26 points. These overlapping,
+retrospectively selected observations cannot qualify a live correction.
+Check independent weather periods and sparse-history behavior before
+considering a new forecast model.
