@@ -265,3 +265,39 @@ leads. Cohort IDs include forecast runtime, load model, bank and source
 epochs, scenario and model rule. These results describe the forecasts
 as issued. They cannot isolate the effect of lead time for a fixed
 model or validate advice at low reserves.
+
+## Could earlier errors have informed these forecasts?
+
+For each lead, the offline review now counts scored issues by whether an
+earlier endpoint from the same recorded outcome cohort had matured and
+been assessed strictly before the issue. Same-time assessments do not
+count. The check uses the retained assessment timestamp. It cannot prove
+when an earlier version was available to a live learner.
+
+| Lead | First scored issue per cohort | Earlier issue, target still pending | Earlier target, assessment pending | Prior assessment |
+| --- | ---: | ---: | ---: | ---: |
+| 24 h | 81 | 660 | 0 | 0 |
+| 48 h | 69 | 575 | 0 | 0 |
+| 72 h | 59 | 498 | 0 | 0 |
+
+A separate timestamp check included unscored origins with known cohort
+IDs. For each scored issue, the earliest recorded origin in that cohort
+was at most 22 hours earlier. Two origins lacked cohort IDs. Even instant
+assessment at maturity would leave no previous full day of errors within
+the known cohorts. Faster scoring alone cannot address this limitation.
+
+An experiment using older model versions would need to justify transfer
+across versions and preserve measurement and bank epochs. Keep the
+current calibration unchanged. This finding applies to the multiday
+outcome panel only. It does not rule out training on openHAB history.
+
+To reproduce the timing counts from the retained verified December 23
+batch, set AUDIT to its directory. The exporter requested rows 0 through
+4095 and returned all 857 scheduled origins. The explicit slice option
+permits a requested stop beyond the population while still requiring
+every row. The default continues to require exact partition bounds.
+
+    python3 -IB scripts/review_multiday_scores.py --requested-slice \
+      --at 2026-12-23T22:07:03.064591+00:00 \
+      --schedule-sha256 a2f332d7404c25dbdc0e87e020a81cc8c1b0b05dc7586db94e4d7b66a11b5e38 \
+      --part "$AUDIT/sample.json" d9cd6d445af800c71e6e393301c8c1c54682e6ac45c37169ecea42bbb5c2ec8f

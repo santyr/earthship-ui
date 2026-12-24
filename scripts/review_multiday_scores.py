@@ -26,7 +26,7 @@ def read_part(path, digest):
     return json.loads(raw)
 
 
-def ordered(parts, pin):
+def ordered(parts, pin, *, requested_slice=False):
     rows = []
     total = None
     for part in parts:
@@ -34,8 +34,9 @@ def ordered(parts, pin):
             total = part['total']
         if (part['pin'] != pin or part['total'] != total or type(total) is not int
                 or not 1 <= total <= 4096 or part['lo'] != len(rows)
-                or not len(rows) < part['hi'] <= total
-                or len(part['details']) != part['hi'] - len(rows)):
+                or type(part['hi']) is not int or not len(rows) < min(part['hi'], total)
+                or part['hi'] > (4096 if requested_slice else total)
+                or len(part['details']) != min(part['hi'], total) - len(rows)):
             raise ValueError('inconsistent schedule batch')
         rows.extend(part['details'])
     if not rows or len(rows) != total or len({stamp(r['origin']) for r in rows}) != total:
@@ -101,12 +102,17 @@ def sensitivity(rows, hours, at):
 def review(rows, at):
     # Select the first issue after each complete elapsed window before testing
     # outcome coverage. A shared endpoint is still an overlap.
+    origins = [stamp(row['origin']) for row in rows]
+    if any(a >= b for a, b in zip(origins, origins[1:])):
+        raise ValueError('strict chronological issue order required')
     targets = {}
     panels = {}
     for hours in LEADS:
         pairs, disjoint, recent = [], [], []
         missing = Counter()
         previous_end = None
+        first_target, first_assessment = {}, {}
+        support = Counter(first_in_cohort=0, target_not_prior=0, assessment_not_prior=0, assessed_prior=0)
         selected = mature = 0
         for row in rows:
             origin = stamp(row['origin'])
@@ -126,6 +132,22 @@ def review(rows, at):
                 missing[point.get('soc_reason') or point.get('soc', 'no_report')] += 1
                 continue
             actual = validate_pair(row, point)
+            # Final archived assessments may arrive out of order. An earlier
+            # target alone does not establish that its score was available.
+            cohort = row.get('cohort')
+            if not isinstance(cohort, str) or not cohort.strip():
+                raise ValueError('scored endpoint needs a cohort')
+            if cohort not in first_target:
+                support['first_in_cohort'] += 1
+            elif first_target[cohort] >= origin:
+                support['target_not_prior'] += 1
+            elif first_assessment[cohort] >= origin:
+                support['assessment_not_prior'] += 1
+            else:
+                support['assessed_prior'] += 1
+            first_target.setdefault(cohort, target)
+            assessed = stamp(row['assessed'])
+            first_assessment[cohort] = min(assessed, first_assessment.get(cohort, assessed))
             if target in targets and targets[target]['actual'] != actual:
                 raise ValueError('conflicting battery observations at one target')
             targets[target] = point  # ascending leads retain the longest scored lead
@@ -136,7 +158,7 @@ def review(rows, at):
                 recent.append(point)
         panels[str(hours)] = dict(mature=mature, missing=dict(missing), all=metrics(pairs),
                                   disjoint_selected=selected, disjoint=metrics(disjoint),
-                                  last_seven_days=metrics(recent))
+                                  last_seven_days=metrics(recent), prior_support=dict(support))
     return dict(schema='multiday-score-review/v1', by_lead=panels, longest=metrics(list(targets.values())),
                 origins=len(rows), cohorts=len({r['cohort'] for r in rows if 'cohort' in r}),
                 promotion_allowed=False, automatic_actuation=False)
@@ -144,13 +166,15 @@ def review(rows, at):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--requested-slice', action='store_true',
+                        help='Allow a verified final batch whose requested stop exceeds the schedule size.')
     parser.add_argument('--schedule-sha256', required=True)
     parser.add_argument('--at', required=True)
     parser.add_argument('--part', action='append', nargs=2, metavar=('FILE', 'SHA256'), required=True)
     args = parser.parse_args()
     pin = dict(at=args.at, digest=args.schedule_sha256)
     parts = (read_part(Path(name), digest) for name, digest in args.part)
-    result = review(ordered(parts, pin), stamp(args.at))
+    result = review(ordered(parts, pin, requested_slice=args.requested_slice), stamp(args.at))
     print(json.dumps(dict(result, pin=pin), sort_keys=True, allow_nan=False))
 
 

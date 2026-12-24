@@ -20,6 +20,32 @@ def row(index, lead=24, actual=80):
 
 
 class Review(unittest.TestCase):
+    def test_final_requested_slice_can_extend_past_schedule(self):
+        part = dict(pin=PIN, total=2, lo=0, hi=4096, details=[row(0), row(1)])
+        self.assertEqual(len(ordered([part], PIN, requested_slice=True)), 2)
+        for change in (dict(details=[row(0)]), dict(hi=4097), dict(hi=True)):
+            with self.assertRaises(ValueError):
+                ordered([dict(part, **change)], PIN, requested_slice=True)
+
+    def test_history_must_precede_issue_within_the_same_cohort(self):
+        first = dict(row(0), assessed=row(26)['origin'])
+        rows = [first, row(24), row(25), row(26), row(27),
+                dict(row(28), cohort='other'), row(29, actual=None)]
+        result = review(rows, NOW)['by_lead']['24']['prior_support']
+        self.assertEqual(result, dict(first_in_cohort=2, target_not_prior=1,
+                                      assessment_not_prior=2, assessed_prior=1))
+        self.assertEqual(review([row(0, actual=None)], NOW)['by_lead']['24']['prior_support']
+                         ['assessed_prior'], 0)
+
+    def test_out_of_order_assessments_and_invalid_cohort(self):
+        rows = [row(0), dict(row(1), assessed=row(25)['origin']), row(26)]
+        self.assertEqual(review(rows, NOW)['by_lead']['24']['prior_support']['assessed_prior'], 1)
+        for bad in (None, '', False):
+            with self.assertRaisesRegex(ValueError, 'cohort'):
+                review([dict(row(0), cohort=bad)], NOW)
+        with self.assertRaisesRegex(ValueError, 'chronological'):
+            review(rows[::-1], NOW)
+
     def test_sensitivity_keeps_coverage_and_adverse_results(self):
         rows = [row(i, 12) for i in range(3)]
         for r, value in zip(rows, (80, 77, 79)):
