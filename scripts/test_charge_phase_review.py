@@ -43,3 +43,30 @@ def test_invalid(update):
 def test_duplicates():
     with pytest.raises(ValueError):
         review([ROW, ROW], EVENTS, END.isoformat())
+
+
+def test_retrospective_sequence_keeps_exit_pending_out_of_absorption():
+    from charge_phase_review import stage_returns
+    codes = [(T+timedelta(seconds=s), c) for s,c in [(0,769),(10,770),(70,786),(75,773)]]
+    labels = [(t+timedelta(milliseconds=31), label) for (t,_),label in zip(
+        codes, ['Bulk','Absorption','Absorption Exit Pending','Float'])]
+    row, = stage_returns(codes, labels)
+    assert row['absorption_end'] == codes[2][0].isoformat()
+    assert row['pending_seconds'] == 5
+    assert row['float_at'] == codes[3][0].isoformat()
+    assert row['max_skew_ms'] == 31
+
+
+def test_incomplete_stage_sequence_never_assumes_float():
+    from charge_phase_review import stage_returns
+    assert stage_returns([(T,769),(END,770)], [(T,'Bulk'),(END,'Absorption')]) == []
+
+
+def test_mismatched_or_unsynchronized_charger_history_refused():
+    from charge_phase_review import stage_returns
+    with pytest.raises(ValueError):
+        stage_returns([(T,770)], [(T,'Float')])
+    with pytest.raises(ValueError):
+        stage_returns([(T,769),(END,770)], [(END,'Bulk'),(END+timedelta(seconds=1),'Absorption')])
+    with pytest.raises(ValueError):
+        stage_returns([(T,769)], [])

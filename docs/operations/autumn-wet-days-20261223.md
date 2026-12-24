@@ -54,3 +54,63 @@ station records require separate provenance checks.
    recorded or backfill with mm, pin, init, ready and ingested fields.
    Keep original source digests private. Check minima separately with
    build_soc_intervals using the retained bank start and source row order.
+
+## Older counter and charger histories
+
+The September 1 through October 22 UTC openHAB JDBC query returned
+423 legacy RainFallTotal changes starting on September 14. The counter
+increased on September 24, 25, 28, 29 and 30 within the energy archive.
+Those dates provide leads for replay. The scalar history lacks the
+native rain-counter health and continuity evidence required for scoring.
+No scalar maximum or difference was substituted for qualified rain.
+
+The five dates reproduced all 1,440 five-minute summaries from the
+original 120 energy hours. Minimum observed battery percentages were
+83, 77, 80, 70 and 81 respectively. September 24 crossed two BMS
+streams with 87.04 seconds uncovered. Each other day had one stream
+and between 6.61 and 8.35 seconds uncovered. Earlier September dates
+fall outside this retained energy series.
+
+Both MPPT60_Native_ChargerStatusCode and ChargerStatus supplied 1,767
+transitions. All paired in order, with at most 242 ms between mapped
+and native timestamps. There were 44 recorded Bulk → Absorption → Float
+sequences on distinct UTC dates, including 26 in the energy archive.
+Nine included code 786, Absorption Exit Pending, for 5.106–5.248 seconds.
+The offline sequence check keeps this interval separate and preserves
+the frozen phase mapper. These change histories establish neither
+uninterrupted device health nor complete physical discharge cycles.
+
+Of 9,504 energy bins, 9,292 had qualified SoC and at least 285 seconds
+of battery DC coverage. For intervals with three reported 100% samples,
+all 88 Bulk and 82 Absorption bins showed positive net battery energy.
+Their sums were +10.368 and +7.860 kWh. The 392 Float bins summed to
+−0.908 kWh. Requiring the full interval to fit both mapped and native
+transition boundaries reproduced these counts and net totals.
+
+## Comparing similar light at reported 100%
+
+All 3,744 five-minute midpoints on October 10–22 had a station radiation
+reading under the original v2 receipt and freshness checks. The table
+shows median net battery watts and interval counts for each 100 W/m²
+band with at least three intervals in every phase. Bands include the
+lower edge and exclude the upper edge.
+
+| Station proxy W/m² | Bulk W (n) | Absorption W (n) | Float W (n) |
+| --- | ---: | ---: | ---: |
+| 200–300 | 862 (13) | 966 (4) | 3 (27) |
+| 300–400 | 1,424 (7) | 1,209 (10) | 4 (25) |
+| 400–500 | 2,365 (4) | 904 (14) | 5 (23) |
+
+A reported 100% does not imply zero acceptance. Preserve the phase and
+measured battery DC in charge evaluation. Station light at a midpoint
+cannot establish unrestricted PV potential, a full interval of exposure,
+or a causal phase effect. The replay changes no live thresholds, equipment
+settings or model qualification.
+
+For reproduction use scripts/charge_phase_review.py functions stage_returns
+and review. Pair ordered native and mapped events at their recorded clocks.
+Apply review per UTC day with battery.dc_power_w positive and negative
+energies, covered seconds and the three original SoC samples. Use
+weather_radiation_reader.select_radiation_grid with retained day sources
+and policy, original acquisition time and October 9 13:10 UTC cutover.
+Keep bins crossing stage boundaries separate.
