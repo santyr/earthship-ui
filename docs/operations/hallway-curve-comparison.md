@@ -61,3 +61,33 @@ as forecast inputs or apply a fixed peak correction from this sample.
 These checks changed no model, thresholds or deployment. The aggregate
 results cover the issuing service across fits. Keep per-model displays
 tied to the selected artifact and its own score receipt.
+
+## December 20–23 morning highs
+
+The 06:00:15 MST hallway forecasts overestimated all three comparable
+daytime highs. The original forecast and measured temperature have
+different time grids. Each forecast peak uses nine hourly endpoints
+from 08:00:15 through 16:00:15. Each measured peak uses all 109
+five-minute openHAB readings from 08:00 through 17:00 inclusive.
+These are differences between peaks, not errors at identical timestamps.
+
+| December | Forecast high °F | Measured high °F | Difference °F |
+| --- | ---: | ---: | ---: |
+| 20 | 85.31 | 83.48 | +1.83 |
+| 21 | 84.35 | Excluded | Stream changed |
+| 22 | 70.31 | 62.24 | +8.07 |
+| 23 | 79.88 | 74.48 | +5.40 |
+
+Each original issue was confirmed before expiry. Readings came from
+the immutable input snapshot of the December 23 evening fit. The hallway
+sensor identity stayed constant. On December 21 the receiver stream
+changed between the 11:25 and 11:30 readings. The other days matched
+their respective issue's hardware and stream throughout the grid.
+
+December 22 reached its measured window high at 08:00, whereas the
+forecast peaked at 15:00:15. December 23 peaked at 12:05, almost two
+hours before the forecast peak. Review solar and outdoor forcing before
+changing the response model. Earlier December highs often had errors
+in the opposite direction. Avoid a fixed offset based on these days.
+The model selected on December 23 at 18:56 MST had no role in these
+morning issues and remains provisional.
