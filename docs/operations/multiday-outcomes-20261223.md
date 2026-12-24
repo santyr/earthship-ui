@@ -680,3 +680,40 @@ The recovered, single-stream hours reached a low of 69%. The combined
 minimum stayed at 52%. The missing archive hours therefore do not supply
 observed reserve crossings. This finding is limited to the seven blocks,
 the included source streams and the covered seconds.
+
+## As-issued minima against within-hour openHAB readings
+
+The offline join reproduced all 863 pinned forecast rows and added the
+digest of each scored charge stream. It used the seven-week interval
+set above, including the 319 hours recovered from openHAB. A window
+needed a scored endpoint, a single matching stream, Item and battery
+bank throughout, measured values at each hourly clock and agreement
+with the original terminal measurement.
+
+| Lead | Matched windows | Minimum below hourly sample minimum | MAE (points) | Bias (points) | Hold MAE (points) | Largest uncovered total (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 h | 679 | 193 | 2.609 | +2.573 | 11.180 | 36.965 |
+| 48 h | 583 | 98 | 3.670 | +3.643 | 12.441 | 52.504 |
+| 72 h | 497 | 82 | 3.731 | +3.721 | 12.509 | 62.487 |
+
+Uncovered totals are rounded up to milliseconds. Each lower observed
+minimum was one point below the hourly minimum. All three groups reached
+52%. Bias is forecast minimum minus observed minimum. Hold uses the
+initial forecast charge as a constant prediction. The measured minimum
+uses the persisted opening sample, independently of that prediction.
+These overlapping windows count repeated exposure to the same events.
+
+Every matched window contained some uncovered time. There are zero
+fully covered windows. Missed dips could make the actual minima lower
+and the positive bias larger. These comparisons do not establish
+performance around either reserve threshold or authorize promotion.
+
+For offline reproduction, use the existing validated interval inputs.
+Index each hour by UTC start with `scripts/dense_minima.py` function
+`summarize`. Add `stream` to the verified receipt row as the SHA-256 hex
+digest of the original score cohort's UTF-8 soc_source_epoch. Call
+`compare` with the row, index and elapsed lead in hours. Skip unsupported
+pairs. The window begins 15 seconds into the issue hour and includes
+the terminal reading. The review independently clipped intervals using
+integer microseconds and reproduced every included minimum, hourly low,
+coverage duration and error. The live scorer and original scores are unchanged.
