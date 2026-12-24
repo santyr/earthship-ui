@@ -618,3 +618,42 @@ measurement at every elapsed hour. Verified observations from overlapping
 issues can supply intermediate readings. Duplicate observations at one
 clock must agree within an epoch. An ambiguous epoch excludes the window.
 No interpolation, current-state substitution or automatic promotion occurs.
+
+## How much did hourly sampling miss?
+
+The retained openHAB battery packets showed a lower charge between
+hourly samples in 28 of 811 comparable intervals. The largest observed
+drop below the lower of the two surrounding readings was one percentage
+point. For the block starting November 26, the observed minimum was
+76% while the hourly sample minimum was 77%.
+
+The check covered seven consecutive seven-day blocks from November 5
+03:00 UTC through December 24 03:00 UTC, end exclusive. The retained
+PV monitor archive lacked 319 of 1,176 requested hours. Another three
+hours lacked a single usable stream. The remaining 854 hours supplied
+55,296 qualified battery intervals. Missing archive hours do not establish
+that openHAB persistence itself was missing.
+
+All 168 hours of the last block were present, with 112.441 seconds of
+uncovered time. All 167 sample clocks shared with the earlier forecast
+review agreed in charge value. Both sampling methods observed a low of
+52%. This comparison cannot exclude dips during gaps or qualify reserve
+advice. It does not add measurements to the original score records.
+
+To repeat, validate each persisted energy hour using
+`weather_learning.energy_history.validate_source`. Use the original
+bank start and the persistence-ordered SoC rows, including carry-in, with
+`earthship_energy.bms_evidence.build_soc_intervals`. Split at gaps, block
+boundaries and changes of Item, bank start or stream. Exclude mixed hours.
+Call `scripts/battery_sampling.py` function `audit` with the following
+records in time order.
+
+- Supply `at` as the UTC hour, `item` as the persisted Item ID, `bank`
+  as the bank start and `source` as the validated source digest.
+- Supply `segments` as half-open start and end offsets in seconds,
+  charge percent and a stable SHA-256 digest of the stream identity.
+- For explicit gaps provide only `at` and `missing` set to true.
+
+Sampling uses second 15 of each hour. Compare consecutive covered sample
+clocks only. Keep uncovered time separate even when both clocks have
+measurements. Do not bridge gaps by interpolation.
