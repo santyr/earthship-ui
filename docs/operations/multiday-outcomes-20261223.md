@@ -519,3 +519,28 @@ endpoints alongside the per-lead metrics. With no measured pairs the
 metrics remain unavailable. An empty list of regression flags cannot
 establish qualification. The historical replay reproduced 1,783 earlier
 endpoint pairs from 316 receipts. None count toward the forward panel.
+
+### Reading active and archived schedule entries
+
+Use scripts/dc_schedule.py in the read-only offline replay window with
+the original schedule snapshot, manifest selection and owner store.
+Keep the snapshot digest and assessment clock together. Supply the
+verified absolute owner directory, original index bytes, their SHA-256,
+the corresponding ReceiptSelection, the UTC assessment datetime and
+the job deadline guard to `dc_schedule.review`. Preserve the returned
+schedule digest with the private result. Discard incomplete runs.
+
+The reader verifies the active index and archive pages, checks marker
+digests and retention identities, and excludes markers retained before
+the first eligible start. It uses the existing schedule reader for
+original receipts and reports. A changed receipt selection or duplicate
+schedule identity stops evaluation. A missing start means the exact
+issue was absent from the pinned schedule. It does not establish that
+the forecast producer failed.
+
+The December 23 schedule contained 857 entries. The frozen calendar
+returned 30 future starts. A separate historical exercise beginning
+November 25 found 19 active and five archived starts, five missing starts
+and one future start. The 101 matched historical charge endpoints agreed
+with the earlier verified schedule review. The exercise did not change
+the frozen calendar or contribute any outcome to the forward comparison.
