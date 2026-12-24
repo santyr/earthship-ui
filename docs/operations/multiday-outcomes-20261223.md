@@ -792,3 +792,35 @@ schedule assessment time. Pair each UTC origin with its dense minimum
 comparison or None. The prior endpoint report was byte-identical after
 sharing the selection routine. A separate traversal of fixed elapsed
 timestamps reproduced all 147 offset results.
+
+## Reserve threshold support reviewed December 24
+
+The first retained openHAB BMS_SOC_Evidence_JSON update in this bank
+epoch was September 10 at 21:51:32 UTC. A read-only repeatable-read
+transaction added 219 early hours and the 315 hours between October 23
+00:00 UTC and November 5 03:00 UTC. Two additional hours at the archive
+boundaries reproduced the retained intervals exactly and were counted
+only once. The October to November interval had a measured low of 62%.
+
+The combined timeline runs from September 10 at 21:00 UTC through
+December 24 at 03:00 UTC exclusive. It contains 163,196 qualified
+intervals across 2,502 hours and 15 stream changes. Coverage was 99.905%
+with 8,553.20 seconds unobserved, including 3,103.67 seconds before
+the first qualified interval. The lowest observed charge was 52%,
+first recorded December 23 at 07:15:29 MST.
+
+No observed interval reached the owner's Plan ahead boundary of 40% or
+less or the Conserve boundary below 30%. These are advisory thresholds
+for projected minima. This historical support check cannot score missed
+warnings or establish performance near either boundary. It does not rule
+out lower values during gaps. Keep the 12% measured alarm and 10% cutoff
+independent. No policy, model or horizon change follows.
+
+To reproduce, use scripts/reserve_support.py function support on consecutive
+UTC hours derived with build_soc_intervals using the original bank epoch,
+Item and stream identities. Retain empty hours explicitly and exclude
+duplicate controls. Count only half-open measured durations. An independent
+decimal summation matched coverage, minima, first minimum times, gaps and
+threshold durations for the full range, the 315-hour interval and 105
+successive blocks of up to 24 hours. The blocks are elapsed-time slices,
+not independent weather events.
