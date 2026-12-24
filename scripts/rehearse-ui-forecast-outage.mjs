@@ -52,6 +52,9 @@ const listen = s => new Promise(resolve => s.listen(0, '127.0.0.1', resolve))
 const url = s => 'http://127.0.0.1:' + s.address().port
 const scopes = ['energy-forecast', 'storage-forecast', 'shared-forecast-panels', 'thermal-model', 'forecast-daily', 'forecast-hourly']
 let browser, page
+const mode = process.argv[7]
+assert([undefined, '--browser', '--silent-stream'].includes(mode))
+const silent = mode === '--silent-stream'
 const errors = []
 const streams = new Set()
 let streamStarts = 0
@@ -60,7 +63,7 @@ try {
   app = await createProductionServer({ distDirectory: root + '/dist', releaseMode: 'safe-compat',
     sharedStateEnabled: true, householdStatePath: path, upstream: url(upstream),
     lastWeatherPath: null, emitReaderCounts: () => {} })
-  if (process.argv[7] === '--browser') {
+  if (mode) {
     app.server.prependListener('request', (req, res) => {
       if (req.headers.accept !== 'text/event-stream') return
       streamStarts++
@@ -69,7 +72,7 @@ try {
     })
   }
   await listen(app.server)
-  if (process.argv[7] === '--browser') {
+  if (mode) {
     const { chromium } = await import('playwright')
     browser = await chromium.launch({ args: ['--disable-gpu', '--disable-background-networking',
       '--disable-extensions', '--renderer-process-limit=2'] })
@@ -154,34 +157,58 @@ try {
     console.log(phase, scopes.length, 'forecast scopes, critical alert', critical, 'verified after ms', Math.round(performance.now()-began))
   }
   await check('initial', first.marker, false)
-  stage('{', Date.now(), 12)
-  await check('malformed', null, true)
-  assert(Date.parse(next.marker.confirmed_at) > Date.now())
-  stage(next.raw, Date.parse(next.marker.confirmed_at), 12)
-  await check('recovered', next.marker, true)
+  if (!silent) {
+    stage('{', Date.now(), 12)
+    await check('malformed', null, true)
+    assert(Date.parse(next.marker.confirmed_at) > Date.now())
+    stage(next.raw, Date.parse(next.marker.confirmed_at), 12)
+    await check('recovered', next.marker, true)
+  }
   if (page) {
     const starts = streamStarts
     assert.equal(streams.size, 1)
     const documentStart = await page.evaluate(() => performance.timeOrigin)
-    for (const response of streams) response.destroy()
+    const [response] = streams
+    const began = performance.now()
+    let withheld = 0
+    if (silent) {
+      // Keep the socket open while suppressing both heartbeats and updates.
+      // Only this response is affected. Reconnects use the real server.
+      response.write = (_chunk, encoding, callback) => {
+        withheld++
+        const done = typeof encoding === 'function' ? encoding : callback
+        if (done) queueMicrotask(done)
+        return true
+      }
+      assert(Date.parse(next.marker.confirmed_at) > Date.now())
+      stage(next.raw, Date.parse(next.marker.confirmed_at), 12)
+    } else response.destroy()
     await page.waitForFunction(() =>
       document.querySelector('.home-forecast .forecast-empty')?.offsetHeight > 0
       && !document.querySelector('.home-forecast button')
       && document.querySelector('[data-header-alert-winner]')?.innerText === 'Alerts unavailable',
-    null, { timeout: 4000 })
+          null, { timeout: silent ? 48000 : 4000 })
+    if (silent) {
+      const elapsed = Math.round(performance.now() - began)
+      assert(withheld > 0 && elapsed >= 43000 && elapsed < 48000)
+      assert.equal(streamStarts, starts)
+      console.log('silent stream withdrawal ms', elapsed, 'suppressed writes', withheld)
+    }
     console.log('stream interrupted, forecasts and alerts visibly unavailable')
     await page.waitForFunction(() =>
       document.querySelector('[data-header-alert-winner]')?.dataset.severity === 'critical',
-    null, { timeout: 9000 })
+      null, { timeout: 9000 })
     await check('reconnected', next.marker, true)
     assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart)
     assert.equal(streamStarts, starts + 1)
     assert.equal(streams.size, 1)
   }
-  const deadline = Date.parse(JSON.parse(next.raw).forecast.valid_until)
-  assert(deadline > Date.now())
-  stage(next.raw, deadline + 1000, 13)
-  await check('expired', null, false)
+  if (!silent) {
+    const deadline = Date.parse(JSON.parse(next.raw).forecast.valid_until)
+    assert(deadline > Date.now())
+    stage(next.raw, deadline + 1000, 13)
+    await check('expired', null, false)
+  }
 } finally {
   await browser?.close()
   await app?.close()

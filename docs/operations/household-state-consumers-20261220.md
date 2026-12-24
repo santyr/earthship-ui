@@ -803,3 +803,19 @@ labels to the daily response. The expired issue again showed ten
 stale cards with the critical alert cleared. No upstream writes occurred.
 This simulates an abrupt connection close. A silent network stall and a
 live service reversal remain separate cases.
+
+### Silent presentation stream
+
+Pass `--silent-stream` in place of `--browser` for a separate run.
+Allow time for the real 45-second browser watchdog and five-second retry.
+This mode withholds every subsequent write on one open event response
+after the initial render. During that silence the isolated server advances
+to the second confirmed forecast and a simulated critical battery reading.
+The test requires visible withdrawal before any replacement request.
+
+On December 23 at 22:57 MST, selected package 1dd82884 withheld 99 writes.
+Chromium displayed both unavailable messages after 44,994 ms. One new
+stream in the same document restored ten cards matching the second
+response and the 12% critical alert. All six HTTP scopes matched the new
+issue. No upstream writes occurred. This result covers the selected
+package under simulated silence on loopback.

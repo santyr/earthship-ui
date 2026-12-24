@@ -105,3 +105,9 @@ were the only increases across all 27 keys. In particular, the two
 advice journal GET counters had no increments over that short interval.
 The review cannot establish the identity of occasional readers or
 authorize retirement. Include all three versions in the journal filter.
+
+At 22:58 MST the first hourly sample matched the active v3 invocation.
+Across its 3,600,001 ms paired interval the presentation key gained
+1,992 loopback attempts. The other 26 keys stayed constant. Every field
+of the earlier three records matched on re-read despite different JSON
+key ordering. This observation excludes the startup minute and open tail.
