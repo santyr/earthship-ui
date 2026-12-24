@@ -92,3 +92,73 @@ def test_projection_ids_match():
     assert projection['scenario_id']==bundle['scenario_id']==storage['scenario_id']
     assert projection['product_id']==storage['product_id']
     assert projection['issued_at']==bundle['origin'] and projection['valid_until']==bundle['valid_until']
+
+
+def test_scalar_updates_not_atomic_decision():
+    """Independent compatibility values cannot replace the original Item."""
+    from datetime import datetime
+    from household.codec import canonical
+    from openhab_sanity_check import shared_forecast_problem
+
+    state = forecast_state()
+    p = openhab_projection(state, now=state['published_at'], version=2)
+    now = datetime.fromisoformat(p['evaluated_at']).timestamp()
+    assert shared_forecast_problem(canonical(p), now) is None
+    scalars = {}
+    for name in ('minimum_soc_pct', 'minimum_at', 'issued_at', 'valid_until'):
+        scalars[name] = p[name]
+        assert shared_forecast_problem(canonical(scalars), now) is not None
+        assert shared_forecast_problem(str(p[name]), now) is not None
+
+
+def test_forecast_does_not_overwrite_measured_item(monkeypatch):
+    from household import state_projection_delivery as delivery
+    state = forecast_state()
+    monkeypatch.setattr(delivery, 'read_current', lambda _: state)
+    measured = {'BMS_SOC': '41', 'BMS_SOC_Evidence_JSON': 'original', 'DCData_Current': '-7'}
+    registry = dict(measured)
+    writes = []
+
+    def update(name, raw):
+        writes.append(name)
+        registry[name] = raw
+
+    for at in (state['published_at'], state['forecast']['valid_until']):
+        delivery.deliver_openhab_projection(
+            '/unused', update_state=update, read_state=registry.get,
+            clock_now=lambda: at, guard=lambda: None)
+    assert writes == ['Household_State_Projection_JSON'] * 2
+    del registry['Household_State_Projection_JSON']
+    assert registry == measured
+
+
+def test_expired_projection_unavailable():
+    from datetime import datetime
+    from household.codec import canonical
+    from household.state_projection_reader import read_openhab_projection
+    from openhab_sanity_check import shared_forecast_problem
+    state = forecast_state()
+    p = openhab_projection(state, now=state['published_at'], version=2)
+    raw = canonical(p)
+    deadline = datetime.fromisoformat(p['valid_until']).timestamp()
+    assert shared_forecast_problem(raw, deadline - .001) is None
+    assert 'expired' in shared_forecast_problem(raw, deadline)
+    stale = read_openhab_projection(raw, now=p['valid_until'])
+    assert not any(stale[k] for k in ('available', 'storage_available', 'advice_available'))
+    assert canonical(stale['projection']) == raw
+
+
+def test_no_new_owner_permissions():
+    import pytest
+    from household.codec import canonical, identity
+    from household.state_projection_reader import read_openhab_projection
+    state = forecast_state()
+    now = state['published_at']
+    p = openhab_projection(state, now=now, version=2)
+    assert read_openhab_projection(canonical(p), now=now)['automatic_actuation'] is False
+    for addition in ({'automatic_actuation': True}, {'command': 'ON'}, {'capabilities': ['switch']}):
+        altered = {**p, **addition}
+        del altered['projection_id']
+        altered['projection_id'] = identity(altered)
+        with pytest.raises(ValueError, match='observational projection'):
+            read_openhab_projection(canonical(altered), now=now)

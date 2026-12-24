@@ -850,3 +850,28 @@ on disagreement. Do not combine fields from different generations or extend
 the original expiry. The sanity check reads the single projection. These
 sequential observations cannot establish simultaneous visibility, exclude
 unknown consumers, or explain an earlier uninstrumented route mismatch.
+
+## December 24 at 00:17 MST
+
+The installed ownership check again found a single configured issuer in
+20 units, nine active and two parked trigger links. All 658 files matched
+across the model stage (860ac902) and issuer deployment (b70c85f7).
+These digest prefixes describe deployments. Writer source remained 87847401.
+
+For 18 indirect Item lookups in eight unchanged registered actions, two
+parsers agreed on the read positions of every named function binding
+followed through direct callers. A prior name-only inspection flagged
+the owner at 13f62105 offset 2566. Its same-name method argument resolved
+to another binding. No lookup owner was directly passed as a value.
+
+Three paths involved named upstream functions passed as arguments.
+In e905a6fd at lookup 1220, four such arguments went to local function
+declarations. In fb41b431 at 8018 and 8942, two argument positions
+occurred at each of three local calls. This identifies seven receiving
+calls for further parameter review. Eight paths also passed through
+anonymous functions. Counts overlap.
+
+The observer parsed registered source without executing it. Ordinary
+script scope does not establish host isolation. All 18 paths included
+program-scope bindings. This cannot exclude external invocation or
+justify removing a compatibility Item. Equipment ownership is unchanged.
