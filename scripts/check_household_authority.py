@@ -15,18 +15,23 @@ selection = {
     CYCLE: 'household_cycle.py --stage --shared-common-capture-config --shared-common-capture-sha256'.split(),
     WEATHER: 'weather_publish.py --publish --shared-compatibility-reader-archive --shared-compatibility-reader-sha256'.split(),
     'daily-pv-potential.service': 'daily_pv_worker.py --component-publish --geometry-owner'.split(),
-    'energy-ui-publish.service': ['--shared-forecasts'],
+    'energy-current-forecast-snapshot.service': ['current-forecast-snapshot', '--shared-state-store'],
+    'energy-data-quality.service': ['data-quality', '--shared-forecasts'],
+    'energy-ui-publish.service': ['energy-ui-publish', '--shared-forecasts'],
     'daily-pv-score.service': 'daily_pv_monitor.py --shared-state-store --shared-score-from'.split(),
     'household-calibrated-score.service': 'household_calibrated_score.py --shared-state-store'.split(),
     'thermal-provisional-score.service': 'household_forecast_score.py --shared-state-store'.split(),
     'weathernext-evaluate.service': 'weather_forecast_monitor.py --shared-weather-store'.split(),
 }
 # No argument values are emitted. A new role or conflicting mode needs review.
-MODES = set('''--shared-observations --shared-dispatch-observations --shared-observation-capture
+MODES = set('''--shared-forecasts --shared-observations --shared-dispatch-observations --shared-observation-capture
 --shared-common-prepare --shared-dispatch-common-prepare --shared-common-capture
 --shared-compatibility-offer --shared-compatibility-reader-archive --shared-state-store
 --shared-openhab-projection --publish --component-publish'''.split())
 WORKERS = {word for words in selection.values() for word in words if word.endswith('.py')}
+
+
+ANALYTICS_ROLES = {tokens[0] for name, tokens in selection.items() if name.startswith('energy-')}
 
 
 def verify(commands):
@@ -34,10 +39,12 @@ def verify(commands):
         raise ValueError('incomplete HOME service inventory')
     for name, command in commands.items():
         words = re.findall(r'(?:^|[\s/])([\w-]+\.py|--[\w-]+)(?=[\s;=]|$)', command)
+        # Match the standalone CLI verb, never a lock or configuration filename.
+        words.extend(token for token in command.split() if token in ANALYTICS_ROLES)
         required = selection.get(name, [])
         if any(words.count(word) != 1 for word in required):
             raise ValueError('missing or repeated selected command token: ' + name)
-        if (set(words) - set(required)) & WORKERS:
+        if (set(words) - set(required)) & (WORKERS | ANALYTICS_ROLES):
             raise ValueError('unexpected worker: ' + name)
         if (required or '--shared-state-store' in words) and (set(words) - set(required)) & MODES:
             raise ValueError('conflicting publication mode: ' + name)
@@ -48,7 +55,8 @@ def installed():
     def query(*args):
         return subprocess.check_output(['systemctl', '--user', '--no-pager', *args], text=True, timeout=8)
     units = query('list-unit-files', '--no-legend', 'household-*.service', 'thermal-*.service',
-                  'weathernext-*.service', 'daily-pv*.service', 'energy-ui*.service')
+                  'weathernext-*.service', 'daily-pv*.service', 'energy-ui*.service',
+                  'energy-current-forecast*.service', 'energy-data-quality*.service')
     names = [row.split()[0] for row in units.splitlines() if row.strip()]
     commands = {name: query('show', name, '-p', 'ExecStart', '--value')
                 for name in names if not name.endswith('@.service')}

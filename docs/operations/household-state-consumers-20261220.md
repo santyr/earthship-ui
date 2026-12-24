@@ -875,3 +875,32 @@ The observer parsed registered source without executing it. Ordinary
 script scope does not establish host isolation. All 18 paths included
 program-scope bindings. This cannot exclude external invocation or
 justify removing a compatibility Item. Equipment ownership is unchanged.
+
+## December 24 at 00:22 MST
+
+The read-only authority check now includes the current forecast snapshot
+collector and data-quality service alongside the UI publisher. Reuse the
+after-training command above with the activation receipt for the current
+model. Expect all three Solar_PV command roles exactly once in their
+respective units, the shared store path for the collector and the
+shared-forecasts flag for the other two. A missing or conflicting role,
+different store or unexpected trigger requires review.
+
+HOME matched 22 named services, 11 active trigger links and two parked
+links. The two additional links were existing timers newly included in
+the check. Every prior link and both deployment pins matched the 00:17
+observation. The audit checks effective command tokens in the listed
+user service families. It cannot detect arbitrary wrappers or establish
+that a given job produced correct output.
+
+A separate read-only check traced the ten arguments at the seven local
+calls above. In e905a6fd the receiving function invokes its third
+parameter without arguments at offset 3784. In fb41b431 the timer
+callback invokes the probe without arguments and the failure handler
+with one reason. The retry passes both parameters back in the same
+positions at offset 7037. The repository night-load rule matched the
+registered body by SHA-256. The two parsers agreed on the named
+parameter references. None of these references supplied another Item
+selector. This closes the local parameter question only. The analysis
+cannot exclude indirect access through the host or unknown clients.
+Retain the compatibility interfaces.

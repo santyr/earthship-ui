@@ -30,7 +30,7 @@ def test_inventory_and_selected_issuer():
     result = audit.verify_routes(*selection(), STORE, REVISION)
     assert result['forecast_issuer'] == record['forecast_issuer'] == audit.ISSUER
     assert set(result['parked'].values()) == {audit.CAPTURE, audit.DELIVERY}
-    assert len(result['active']) == 9
+    assert len(result["active"]) == 11
     assert not record['automatic_actuation'] and not record['retirement_actions_performed']
     assert len({entry['surface'] for entry in record['entries']}) == 8
     for entry in record['entries']:
@@ -150,3 +150,58 @@ def test_separate_issuer_cannot_add_files(tmp_path):
     path.write_text(json.dumps(doc))
     with pytest.raises(ValueError, match='manifests differ'):
         audit.verify_release(commands, REVISION, selected, hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+@pytest.mark.parametrize('name,verb,flag', [
+    ('energy-current-forecast-snapshot.service', 'current-forecast-snapshot', '--shared-state-store'),
+    ('energy-data-quality.service', 'data-quality', '--shared-forecasts'),
+    ('energy-ui-publish.service', 'energy-ui-publish', '--shared-forecasts'),
+])
+def test_analytics_reader_requires_own_role_and_shared_mode(name, verb, flag):
+    commands, units = selection()
+    assert name in commands and verb in commands[name].split()
+    for bad in (commands[name].replace(verb, 'other-reader'),
+                commands[name].replace(flag, '--unused'),
+                commands[name] + ' --publish',
+                commands[name] + ' ' + flag,
+                commands[name] + ' --shared-common-prepare'):
+        with pytest.raises(ValueError):
+            audit.verify_routes({**commands, name: bad}, units, STORE, REVISION)
+    units[name]['TriggeredBy'] += ' extra.timer'
+    with pytest.raises(ValueError, match='trigger relationship'):
+        audit.verify_routes(commands, units, STORE, REVISION)
+
+
+def test_analytics_collector_rejects_different_store():
+    commands, units = selection()
+    key = 'energy-current-forecast-snapshot.service'
+    commands[key] = commands[key].replace(STORE, '/other')
+    with pytest.raises(ValueError, match='different selection'):
+        audit.verify_routes(commands, units, STORE, REVISION)
+
+
+def test_analytics_role_cannot_be_inferred_from_path_or_duplicated():
+    commands, _ = selection()
+    name = 'energy-data-quality.service'
+    for bad in ('/usr/bin/data-quality --shared-forecasts',
+                'other-reader --config /config/data-quality --shared-forecasts',
+                'data-quality energy-ui-publish --shared-forecasts'):
+        with pytest.raises(ValueError):
+            audit.verify({**commands, name: bad})
+    with pytest.raises(ValueError, match='unexpected worker'):
+        audit.verify({**commands, 'energy-data-quality-extra.service': commands[name]})
+
+
+def test_installed_inventory_queries_both_analytics_families(monkeypatch):
+    from fnmatch import fnmatchcase
+    commands, _ = selection()
+
+    def query(argv, **kwargs):
+        if 'list-unit-files' in argv:
+            patterns = argv[argv.index('--no-legend') + 1:]
+            return ''.join(name + ' static\n' for name in commands
+                           if any(fnmatchcase(name, p) for p in patterns))
+        return commands[argv[argv.index('show') + 1]]
+
+    monkeypatch.setattr(audit.subprocess, 'check_output', query)
+    assert audit.installed()['concrete_units'] == len(commands)
