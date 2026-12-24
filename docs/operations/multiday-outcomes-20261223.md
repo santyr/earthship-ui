@@ -657,3 +657,26 @@ records in time order.
 Sampling uses second 15 of each hour. Compare consecutive covered sample
 clocks only. Keep uncovered time separate even when both clocks have
 measurements. Do not bridge gaps by interpolation.
+
+### Rechecking the 319 absent hours in openHAB persistence
+
+All 319 hours missing from the PV monitor archive had persisted
+`BMS_SOC_Evidence_JSON` readings. An independent read of the first
+archived hour in each seven-day block reproduced all seven control
+hours exactly, including qualified segment boundaries and stream IDs.
+The database check used one read-only repeatable-read transaction, the
+original Item mapping, 120 seconds of carry-in and the same interval
+builder. The original archive and forecast scores remain unchanged.
+
+Three recovered hours crossed stream identities. Excluding these and
+the three previously excluded hours left 1,170 hours with 75,560
+qualified segments. The included hours still contained 681.9 seconds
+without coverage. Across 1,158 comparable pairs, 46 had a lower reading
+between the sample clocks. The largest observed difference remained one
+percentage point. A separate direct intersection of the time intervals
+reproduced each weekly count and minimum.
+
+The recovered, single-stream hours reached a low of 69%. The combined
+minimum stayed at 52%. The missing archive hours therefore do not supply
+observed reserve crossings. This finding is limited to the seven blocks,
+the included source streams and the covered seconds.
