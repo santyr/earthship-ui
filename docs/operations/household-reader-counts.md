@@ -1,6 +1,6 @@
 # Checking forecast compatibility readers
 
-The production UI process emits an `earthship_reader_counts_v2` JSON event
+The production UI process emits an `earthship_reader_counts_v3` JSON event
 to its existing journal after one minute, hourly thereafter and at orderly
 shutdown. No new HTTP endpoint, service or browser subscription is required.
 
@@ -37,7 +37,7 @@ journal and output on the host. Use a fixed end time for a repeatable review.
 
     set -o pipefail
     journalctl --user -u earthship-ui.service --since '7 days ago' --until now \
-      --grep 'earthship_reader_counts_v[12]' --no-pager -o json \
+      --grep 'earthship_reader_counts_v[123]' --no-pager -o json \
       --output-fields=MESSAGE,_BOOT_ID,_PID,_SYSTEMD_INVOCATION_ID,_SYSTEMD_USER_UNIT |
       node scripts/review-reader-counts.mjs
 
@@ -88,3 +88,20 @@ measured route totals changed. Advice feedback and operator state GETs
 were unmeasured. The deployed browser contains a partial advice path
 assembled at runtime, so searching built assets for literal routes alone
 cannot rule out consumers. Preserve the compatibility surfaces.
+
+## December 23 review through 22:44 MST
+
+The seven-day query included 99 samples across three v1, eight v2 and
+two v3 invocations. Twelve reported final samples. The remaining invocation
+matched the running service and had only its initial sample. Paired
+intervals covered 280,052,234 ms of process time across all versions.
+They included 156,505 loopback and 222 other presentation attempts,
+64 loopback shared-state attempts, six loopback daily PV attempts and
+two loopback daily PV performance attempts.
+
+Only the previous v3 invocation contributed paired v3 observations.
+During its 833,409 ms interval, 622 loopback presentation attempts
+were the only increases across all 27 keys. In particular, the two
+advice journal GET counters had no increments over that short interval.
+The review cannot establish the identity of occasional readers or
+authorize retirement. Include all three versions in the journal filter.
