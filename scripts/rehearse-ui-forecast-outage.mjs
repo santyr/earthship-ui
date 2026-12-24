@@ -53,11 +53,21 @@ const url = s => 'http://127.0.0.1:' + s.address().port
 const scopes = ['energy-forecast', 'storage-forecast', 'shared-forecast-panels', 'thermal-model', 'forecast-daily', 'forecast-hourly']
 let browser, page
 const errors = []
+const streams = new Set()
+let streamStarts = 0
 await listen(upstream)
 try {
   app = await createProductionServer({ distDirectory: root + '/dist', releaseMode: 'safe-compat',
     sharedStateEnabled: true, householdStatePath: path, upstream: url(upstream),
     lastWeatherPath: null, emitReaderCounts: () => {} })
+  if (process.argv[7] === '--browser') {
+    app.server.prependListener('request', (req, res) => {
+      if (req.headers.accept !== 'text/event-stream') return
+      streamStarts++
+      streams.add(res)
+      res.once('close', () => streams.delete(res))
+    })
+  }
   await listen(app.server)
   if (process.argv[7] === '--browser') {
     const { chromium } = await import('playwright')
@@ -114,18 +124,25 @@ try {
     if (page) {
       const status = daily.status
       const label = daily.data?.lastForecastLabel
-      const count = daily.data?.days?.length ?? 0
+      const days = daily.data?.days?.map(({ date, ariaLabel }) => ({ date, ariaLabel })) ?? []
+      const count = days.length
+      assert(count > 0)
+      if (!expected) {
+        assert.equal(status, 'stale')
+        assert(label?.trim())
+      }
       const winner = page.locator('[data-header-alert-winner]')
       try {
-        await page.waitForFunction(({ status, label, count, critical, title }) => {
+        await page.waitForFunction(({ status, label, days, critical, title }) => {
           const retained = document.querySelector('.home-forecast .retained-forecast')
           const cards = document.querySelectorAll('.home-forecast button')
           const alert = document.querySelector('[data-header-alert-winner]')
           return (status === 'stale' ? retained?.innerText === label && retained.offsetHeight > 0 : !retained)
-            && (count ? cards.length === count && cards[0].offsetHeight > 0
-              : document.querySelector('.home-forecast .forecast-empty')?.offsetHeight > 0)
+            && cards.length === days.length && days.every(({ date, ariaLabel }, i) =>
+              cards[i].dataset.forecastDay === date && cards[i].getAttribute('aria-label') === ariaLabel
+              && cards[i].offsetHeight > 0)
             && (critical ? alert?.title === title && alert.offsetHeight > 0 : alert?.dataset.severity !== 'critical')
-        }, { status, label, count, critical, title: alarm?.fullText }, { timeout: 4500 })
+        }, { status, label, days, critical, title: alarm?.fullText }, { timeout: 4500 })
       } catch (error) {
         console.error(phase, status, count, await page.locator('.home-forecast button').count(),
           await winner.allTextContents(), errors.slice(0, 3))
@@ -142,6 +159,25 @@ try {
   assert(Date.parse(next.marker.confirmed_at) > Date.now())
   stage(next.raw, Date.parse(next.marker.confirmed_at), 12)
   await check('recovered', next.marker, true)
+  if (page) {
+    const starts = streamStarts
+    assert.equal(streams.size, 1)
+    const documentStart = await page.evaluate(() => performance.timeOrigin)
+    for (const response of streams) response.destroy()
+    await page.waitForFunction(() =>
+      document.querySelector('.home-forecast .forecast-empty')?.offsetHeight > 0
+      && !document.querySelector('.home-forecast button')
+      && document.querySelector('[data-header-alert-winner]')?.innerText === 'Alerts unavailable',
+    null, { timeout: 4000 })
+    console.log('stream interrupted, forecasts and alerts visibly unavailable')
+    await page.waitForFunction(() =>
+      document.querySelector('[data-header-alert-winner]')?.dataset.severity === 'critical',
+    null, { timeout: 9000 })
+    await check('reconnected', next.marker, true)
+    assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart)
+    assert.equal(streamStarts, starts + 1)
+    assert.equal(streams.size, 1)
+  }
   const deadline = Date.parse(JSON.parse(next.raw).forecast.valid_until)
   assert(deadline > Date.now())
   stage(next.raw, deadline + 1000, 13)

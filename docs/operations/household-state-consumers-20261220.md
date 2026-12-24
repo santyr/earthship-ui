@@ -777,3 +777,29 @@ confirmed state and its issuance marker.
 These results cover the HTTP server and simulated telemetry. They do
 not demonstrate physical protection, live systemd reversal, browser
 behavior on failure, or operation with persisted fallback weather.
+
+### Rendering during forecast outages
+
+The separate Chromium runs at revision 9b196f75 exercised the Home screen
+on both packages with the same historical issues and synthetic battery.
+Each displayed ten daily cards throughout. Malformed input and expiry
+both showed the server's stale label. The next confirmed issue cleared
+that label. The 12% critical battery alert appeared during the malformed
+stage and remained through recovery. It cleared at 13%. Neither upstream
+received a write attempt.
+
+For browser coverage append `--browser` to the command above. Install
+the project Playwright dependency and point PLAYWRIGHT_BROWSERS_PATH at
+the existing Chromium cache before entering the private environment.
+The rehearsal uses a disposable HOME. Keep the network private and run
+one package at a time. The browser and server use a simulated issue clock.
+
+A second run on each package interrupted the single presentation stream
+after forecast recovery at 12% charge. On disconnect the Home screen
+withdrew the cards and displayed both unavailable messages. Exactly one
+replacement stream restored the ten cards and critical alert in the
+same document. Each browser check matched all card dates and accessible
+labels to the daily response. The expired issue again showed ten
+stale cards with the critical alert cleared. No upstream writes occurred.
+This simulates an abrupt connection close. A silent network stall and a
+live service reversal remain separate cases.
