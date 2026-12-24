@@ -581,3 +581,40 @@ candidate MAEs were 1.52, 1.80 and 1.68 points at 24, 48 and 72 hours,
 respectively. Hold scored 0.40, 0.70 and 0.60. Only one earlier pending
 score on a previously present issue arrived in that comparison, at 48
 hours. Neither group counts as newly elapsed target time.
+
+## Hourly charge minima through the evening assessment
+
+The 72-hour forecasts overestimated the lowest hourly charge by **4.29
+percentage points on average** across complete windows. In 340 of 349
+windows the final reading exceeded the minimum. A final reading alone
+can obscure an earlier drop.
+
+| Hours | Elapsed | Missing own score | Incomplete grid | Complete | Final above low | MAE | Bias | Hold MAE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 | 841 | 93 | 80 | 668 | 597 | 2.44 | +2.39 | 10.82 |
+| 48 | 818 | 168 | 156 | 494 | 460 | 4.11 | +3.95 | 12.78 |
+| 72 | 797 | 234 | 214 | 349 | 340 | 4.48 | +4.29 | 13.13 |
+
+Errors are in charge percentage points. Hold assumes the initial reading
+remains constant. These windows overlap and differ in coverage. The
+lowest observed hourly charge was 52% at every horizon. Shorter dips
+between readings remain unknown. Neither reserve threshold was tested
+by an observed crossing. Keep the current advice and production settings.
+
+For reproduction, use the same 863 verified schedule records. Validate
+the original candidate trajectory and each scored openHAB battery packet
+against its retained assessment clock and source epoch. Extend each
+ordered review row with the following fields before calling
+`scripts/multiday_minima.py` function `audit(rows, at)` at the UTC cutoff.
+
+- `lows` maps the strings 24, 48 and 72 to the original nominal minima
+  including initial charge. Verify each against its full trajectory.
+- `epoch` is the canonical identity of the ordered bank epoch, nominal
+  bank capacity and charge source epoch from the verified outcome cohort.
+  Use null when unavailable. Such rows cannot supply scored observations.
+
+The comparison requires the issue's own scored endpoint and a matching
+measurement at every elapsed hour. Verified observations from overlapping
+issues can supply intermediate readings. Duplicate observations at one
+clock must agree within an epoch. An ambiguous epoch excludes the window.
+No interpolation, current-state substitution or automatic promotion occurs.
