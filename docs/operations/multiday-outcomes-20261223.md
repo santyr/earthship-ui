@@ -460,3 +460,42 @@ Keep the adjustment offline. Measurement conditions and equipment
 behavior can change. These results include no measured endpoint below
 62%, and recharge to full can erase earlier differences. They cannot
 qualify a reserve recommendation or the physical source of the loss.
+
+## Fixed forward check for the DC adjustment
+
+Freeze the comparison before the first eligible issue. Use only receipts
+and outcomes already retained by the household multiday archive. This is
+an offline secondary analysis. It changes no timer, deployed scorer,
+morning comparison, household recommendation or equipment setting.
+
+* Take the 30 exact Denver starts at 08:00:15 from December 24, 2026
+  through January 22, 2027 inclusive. The issue clock is 15:00:15 UTC.
+  The last 72-hour endpoint falls on January 25. Do not substitute
+  adjacent issues, extend the sample or tune the estimate on this window.
+* Use the original marker, archive page, report and receipt checks from
+  the schedule reader. Require a fresh conditional candidate, original
+  prospective availability before each target and a verified score
+  against its source epoch. Keep the four-day measurement panel's bank,
+  AC and charge source epochs and 20.48 kWh capacity. Account separately
+  for missing starts, pending outcomes, unavailable measurements and
+  changed epochs. Stop on conflicting originals or duplicate starts.
+* Use the signed version of scripts/review_dc_forecast.py at introduction.
+  Call select on the verified issue records to preserve missing slots.
+  Call replay on the original receipt without passing measured outcomes.
+  Require exact reproduction of the issued storage path. Add the fixed
+  21.383275373198686 DC watts through the existing kernel for all 72
+  elapsed hours. Keep the original thermal, PV and load inputs.
+* Evaluate 24-hour absolute charge error first. Also report 1, 6, 12, 48
+  and 72 hours separately. Pair only measured endpoints from the same
+  issue. Compare issued, adjusted and initial-charge hold estimates with
+  the existing sensitivity reducer. Report sample counts, signed bias,
+  MAE, nearest-rank absolute P90, improvements, ties, regressions and
+  largest overestimate. Keep per-issue records, including low-charge
+  exclusions, and distinguish overlapping leads from independent evidence.
+* A lower mean alone is insufficient. Flag any deterioration in primary
+  MAE, P90 or maximum overprediction. Report secondary regressions even
+  when the primary improves. No automatic promotion follows. Missing
+  reserve observations leave reserve performance unknown.
+
+This is a fixed method for later replay. It does not establish that an
+adjusted forecast was computed or delivered at the time of issue.
