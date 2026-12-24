@@ -142,3 +142,37 @@ timestamp and chronological hours from the existing build_soc_intervals
 and battery_sampling input contract. Include the hour containing the
 terminal point. Stream changes at the endpoint count. Ignore changes
 strictly outside the window even within the same UTC hour.
+
+## Original overnight predictions reviewed December 24
+
+For September 29 through October 21 inclusive, the existing
+qualify-pre-dusk-natural-issue.py completed-night scorer recovered 18
+paired forecasts. October 10 and 19 had only the morning issue. October
+2, 20 and 21 lacked both issues. All five excluded nights had more than
+99.98% battery coverage. No forecast was reconstructed.
+
+Use each prediction day's 20:00 through next-day 11:00 America/Denver
+half-open interval. Independently intersect each retained SOC segment
+with those bounds, sum covered durations and take the minimum over
+positive intersections. All 18 recorded minima and durations matched
+the scorer to microsecond precision. Coverage ranged from 97.84% to
+99.99% rounded. Gaps could hide lower values.
+
+| Selection | Nights | Morning MAE (pp) | Pre-dusk MAE (pp) | Lower pre-dusk error |
+| --- | ---: | ---: | ---: | ---: |
+| All pairs | 18 | 13.83 | 3.17 | 17 |
+| Same source stream throughout observed intervals | 14 | 14.57 | 3.50 | 13 |
+| Witnessed Float that local day by pre-dusk issue | 15 | 12.47 | 3.07 | 14 |
+| Target overlaps a retained wet UTC day | 4 | 8.25 | 1.75 | 3 |
+
+Each night has equal weight. Selections overlap. October 1, 6, 8 and 9
+each crossed two stream epochs. The other 14 matched the issue's source
+epoch across all observed segments. Wet-day overlaps were September 30
+and October 11–13 local starts. Daily rain totals cannot establish rain
+during the target hours. The October 20 start also overlapped a wet day
+but had no pair. October 11 tied at one percentage point absolute error.
+
+This checks the archived predictions against observed minima. Later
+issues have a shorter lead time. These small overlapping samples cannot
+establish a causal gain, browser selection or readiness to promote a
+model. The prospective comparison and equipment policy remain unchanged.
