@@ -114,3 +114,31 @@ energies, covered seconds and the three original SoC samples. Use
 weather_radiation_reader.select_radiation_grid with retained day sources
 and policy, original acquisition time and October 9 13:10 UTC cutover.
 Keep bins crossing stage boundaries separate.
+
+## Following Float into the next morning
+
+For each of the 26 observed Float transitions inside the energy archive,
+follow qualified BMS readings from the native transition through 08:00
+the next America/Denver calendar day. The windows did not overlap.
+Independent clipping of 51,931 qualified segments across 792 retained
+hours reproduced the endpoints, minima, missing time and stream changes.
+
+Four windows crossed BMS stream boundaries and were excluded. Of the
+22 remaining windows, 20 reported 100% at Float, one reported 99%
+on October 4 and one had no covering opening sample on September 26.
+The following morning readings ranged from 80% to 86%, with a median
+of 84%. Each matched the lowest observed value in its window. The lowest
+case began at 100% on September 27 and reached 80% on September 28.
+
+Every retained window had some missing time, from 4.84 to 13.35 seconds.
+No unobserved reading was filled. This is a retrospective observation
+of reported charge. The 08:00 endpoint is a common comparison clock,
+not a guaranteed dawn minimum. Float does not establish a full battery,
+a capacity reset or an independent discharge cycle. No forecast was
+scored against an endpoint with a different target clock.
+
+Use scripts/float_followup.py function follow with each recorded Float
+timestamp and chronological hours from the existing build_soc_intervals
+and battery_sampling input contract. Include the hour containing the
+terminal point. Stream changes at the endpoint count. Ignore changes
+strictly outside the window even within the same UTC hour.
