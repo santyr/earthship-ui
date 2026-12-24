@@ -421,3 +421,42 @@ The estimates concern terminal power balance only. Applying a fixed
 offset to charge forecasts could double count losses in the storage
 model. Test independent dates, load dependence and end-to-end charge
 errors before selecting an adjustment.
+
+### Earlier forecast replay with a measured DC adjustment
+
+The four-day hourly median was 21.383275373198686 W. Test this as a
+constant extra DC demand in every modeled hour, including daytime.
+Use the original storage kernel and pass the additional DC watts times
+the original inverter efficiency as an equivalent input to that kernel.
+Keep the original AC forecast, PV intervals, bank, initial charge and
+efficiencies intact. This differs from the December 20 overnight-only
+experiment.
+
+All 316 earlier candidate storage trajectories reproduced exactly before
+the substitution. They share the AC, charge and bank epochs and capacity
+of the meter comparison. Only targets strictly before December 19 at
+15:00:15 UTC enter the table. The estimate comes from later dates, so
+this is a retrospective sensitivity test. It cannot establish performance
+on future issues.
+
+| Lead | Pairs | Issued MAE | Adjusted MAE | Issued P90 | Adjusted P90 | Better / tied / worse |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 h | 316 | 0.624 | 0.606 | 1.094 | 1.000 | 158 / 63 / 95 |
+| 6 h | 316 | 1.566 | 1.301 | 2.433 | 2.033 | 200 / 66 / 50 |
+| 12 h | 313 | 2.256 | 1.635 | 3.480 | 2.534 | 243 / 61 / 9 |
+| 24 h | 302 | 3.038 | 2.298 | 4.513 | 3.431 | 230 / 65 / 7 |
+| 48 h | 279 | 2.036 | 1.343 | 3.484 | 1.981 | 212 / 63 / 4 |
+| 72 h | 257 | 1.824 | 1.174 | 3.458 | 2.051 | 192 / 60 / 5 |
+
+Errors are charge percentage points. Choosing each next start strictly
+after the preceding target left 14 disjoint 24-hour windows. Ten improved
+and four tied. Mean absolute error fell from 2.642 to 2.098. Only seven
+disjoint 48-hour and five disjoint 72-hour windows remained. At 48 hours
+the worst miss stayed at 31 points. Both runs predicted 100% against 69%
+on December 3 at 11:00:15 MST. On the 242 issues whose retained assessment
+also preceded the meter window, six-hour P90 worsened from 3.300 to 3.575.
+
+Keep the adjustment offline. Measurement conditions and equipment
+behavior can change. These results include no measured endpoint below
+62%, and recharge to full can erase earlier differences. They cannot
+qualify a reserve recommendation or the physical source of the loss.
