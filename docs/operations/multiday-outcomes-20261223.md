@@ -230,3 +230,38 @@ receipts, alignment, SoC and power coverage and agreement with scorer
 eligibility before reducing. The reducer counts overlapping flags supplied
 by that audit. It cannot independently establish charging phase or qualify
 training labels. Keep raw records private.
+
+## Comparing identical target times
+
+The lower overall 72-hour error in the first table reverses when all
+three leads are evaluated against identical measurements. Keep the
+operational horizon unchanged.
+
+The 1,942 scored charge pairs cover 981 unique UTC target times. For
+each scored endpoint, add the elapsed lead to the original UTC issue
+time. Reject duplicate lead and target keys or disagreement in measured
+charge. Keep targets with all three leads. This leaves 301 targets
+across 30 Denver dates. Each row below uses the same 301 observations.
+Hold uses the initial charge from each respective forecast.
+
+| Lead | Candidate MAE | Hold MAE | Bias | Lower error than hold | Tied with hold |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 24 h | 2.0564 | 1.6744 | +2.0474 | 49 | 27 |
+| 48 h | 2.3463 | 2.8106 | +2.3400 | 66 | 23 |
+| 72 h | 2.3976 | 2.2625 | +2.3780 | 48 | 29 |
+
+Only 26 of the 301 targets had lower absolute error at 72 hours than
+at 24 hours. For the 18 common targets in the recent window defined
+above, MAE rose from 9.27 to 11.15 to 11.82 points. Hold exceeded 15
+points at each lead in that subset. The forecasts helped during those
+recent changes while still overstating available charge.
+
+The comparison uses the December 23 snapshot above. A separate SQLite
+grouping using the recorded signed errors reproduced counts, MAE, bias,
+hold errors, wins and ties computed from the original charge values.
+Overlapping targets and incomplete coverage limit generalization.
+No matched target had one identical outcome cohort ID across all three
+leads. Cohort IDs include forecast runtime, load model, bank and source
+epochs, scenario and model rule. These results describe the forecasts
+as issued. They cannot isolate the effect of lead time for a fixed
+model or validate advice at low reserves.
