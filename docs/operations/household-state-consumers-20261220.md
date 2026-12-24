@@ -713,3 +713,34 @@ and retry rules remain unchanged. Requalify this check if the guard's
 implementation changes. Installation requires the managed writer release
 procedure. Do not edit installed source or change the frozen comparison
 scorer to activate this diagnostic.
+
+### Process interruption on both sides of publication
+
+On December 23 at 22:07 MST the isolated publisher rehearsal exercised
+both directions between revisions 687b2150 and 87847401. The publication,
+storage, contract, delivery and projection reader files matched the selected
+release, and both revisions supplied the same synthetic full forecast.
+Use the earlier two-checkout rehearsal command with the updated script.
+This run used 384 MiB, 24 tasks, a 61-second launcher deadline and a
+48-second inner limit in a read-only, network-isolated scope.
+
+The rehearsal copies a committed first generation into two disposable
+stores. For the second generation it interrupts a child at each boundary.
+
+- Before replacement the child exits from the publisher checkpoint.
+  The other release must still read generation one and publish generation two.
+- After replacement the child exits immediately after the real rename,
+  before directory synchronization and readback. The other release must
+  observe generation two already committed.
+
+In all four cases retrying generation two failed the predecessor check
+without changing the pointer. The returning writer committed generation
+three. Both readers agreed on its identity and on the original October 31
+12:15 UTC deadline. The in-memory openHAB projection remained available
+one second before expiry and expired at and after it. No actuation was
+authorized. The ordinary contention and stale-writer tests also passed.
+
+This covers abrupt process termination on the tested filesystem. Power
+loss before directory synchronization, live systemd reversal and physical
+equipment behavior require separate evidence. The rehearsal leaves HOME
+services, production stores and openHAB untouched.
