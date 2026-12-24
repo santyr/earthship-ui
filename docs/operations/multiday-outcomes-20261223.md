@@ -337,3 +337,48 @@ adjusted overestimates still exceeded 26 points. These overlapping,
 retrospectively selected observations cannot qualify a live correction.
 Check independent weather periods and sparse-history behavior before
 considering a new forecast model.
+
+## Replaying the December 23 morning miss
+
+At 08:00:15 MST the battery reported 52% charge. The previous morning's
+forecast started at 80% and predicted 68.84%. The largest input discrepancy
+was solar. The forecast modeled 3.831 kWh of captured PV over the day.
+The controller recorded 0.383 kWh of output during covered time.
+
+The replay used the original nominal storage kernel, 20.48 kWh bank
+and initial charge. It used one interval per elapsed hour and the
+modeled captured PV as the baseline solar input. No interval reached
+the upper or lower storage bound. The baseline reproduced the issued
+trajectory within 0.05 charge points at every hourly endpoint.
+
+| Hourly replay inputs | Ending charge | Error in points |
+| --- | ---: | ---: |
+| Original modeled capture and AC demand | 68.88% | +16.88 |
+| Observed controller output and modeled demand | 51.68% | −0.32 |
+| Modeled capture and observed AC demand | 72.35% | +20.35 |
+| Observed controller output and AC demand | 55.50% | +3.50 |
+
+Lower observed demand partly offset the solar miss. The close result
+when only solar changed reflects that offset. The substitutions use
+future observations and cannot serve as operational predictions.
+
+### Independent battery power check
+
+The existing openHAB power reader supplied controller and battery
+evidence for the same 24 elapsed hours. Reacquired hourly controller
+totals matched the first extraction within numerical tolerance.
+Each hour had over 99% coverage. The day lacked 4.96 seconds of AC,
+6.22 seconds of controller and 5.86 seconds of battery data. The replay
+scaled each metered total by 3600 divided by covered seconds, assuming
+the same mean power over the missing seconds.
+
+The battery supplied 5.231 kWh net DC. At the model's assumed 95%
+inverter efficiency and zero DC overhead, 4.892 kWh AC less the
+contribution from 0.383 kWh controller DC implies 4.766 kWh net DC
+draw. Measured draw exceeded that estimate in every hour. The difference
+was 0.465 kWh, averaging 19.36 W with an hourly median of 20.32 W.
+
+This compares power at the battery terminals. It does not identify
+usable capacity, charging losses inside the battery, inverter idle
+consumption or a fixed correction to reported charge. Check additional
+days across load levels and operating modes before changing assumptions.
