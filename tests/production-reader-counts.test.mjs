@@ -68,7 +68,25 @@ test('each observation route is counted separately, including supplemental weath
   tick()
   const rows = Object.values(reports[0].totals)
   assert.equal(rows.filter(r => r.loopback === 1).length, routes.length)
-  assert.equal(reports[0].event, 'earthship_reader_counts_v2')
+  assert.equal(reports[0].event, 'earthship_reader_counts_v3')
   assert.ok(JSON.stringify(reports[0]).length < 4096)
+  counts.close()
+})
+
+test('every advice GET has a distinct counter and writes stay out of reader totals', () => {
+  const source = readFileSync(new URL('../src/lib/household/adviceServer.js', import.meta.url), 'utf8')
+  const paths = [...new Set(source.match(/\/api\/household-[a-z/-]+/g))]
+    .filter(path => !path.includes('-interactions/'))
+  assert.equal(paths.length, 7)
+  const { read, tick, reports, counts } = fixture()
+  for (const path of paths) {
+    read(path + '?private', '::1')
+    read(path, '::1', 'POST')
+  }
+  tick()
+  const totals = reports[0].totals
+  assert.equal(Object.values(totals).filter(x => x.loopback === 1).length, paths.length)
+  assert.equal(totals.adviceFeedback.loopback, 1)
+  assert.equal(totals.adviceState.loopback, 1)
   counts.close()
 })

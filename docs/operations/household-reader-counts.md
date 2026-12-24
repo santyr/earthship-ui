@@ -7,7 +7,7 @@ shutdown. No new HTTP endpoint, service or browser subscription is required.
 Inspect a bounded period of the local journal with
 
     journalctl --user -u earthship-ui.service --since '24 hours ago' -o json --no-pager |
-      jq -c '(.MESSAGE | fromjson?) as $r | select($r.event == "earthship_reader_counts_v1" or $r.event == "earthship_reader_counts_v2") | {invocation: ._SYSTEMD_INVOCATION_ID, elapsed: $r.elapsedMs, final: $r.final, totals: $r.totals}'
+      jq -c '(.MESSAGE | fromjson?) as $r | select($r.event == "earthship_reader_counts_v1" or $r.event == "earthship_reader_counts_v2" or $r.event == "earthship_reader_counts_v3") | {invocation: ._SYSTEMD_INVOCATION_ID, elapsed: $r.elapsedMs, final: $r.final, totals: $r.totals}'
 
 Totals are cumulative for the process. For each invocation use its last
 sample or subtract two samples for a specific interval. Never sum successive
@@ -73,3 +73,18 @@ Use `supplementalObservedMs` for the paired sample duration of these seven
 routes, and check each invocation's event version. One v2 startup sample
 gives cumulative totals but no paired duration. Update journal filters
 to include both versions when comparing across the release.
+
+Version 3 adds separate GET counters for advice feedback and operator
+state. POST interactions remain excluded. For these two routes use only
+`adviceJournalObservedMs` and v3 invocation records. Earlier versions omit
+these keys entirely when reviewed without v3 samples. A zero duration
+means no paired observations. The seven counters added in v2 continue
+to use `supplementalObservedMs` across both v2 and v3 processes.
+
+The running v2 process through December 24 at 04:08 UTC provided 76
+consecutive hourly snapshots. The last seven intervals added 13,911
+loopback and 14 other presentation attempts. None of the remaining 24
+measured route totals changed. Advice feedback and operator state GETs
+were unmeasured. The deployed browser contains a partial advice path
+assembled at runtime, so searching built assets for literal routes alone
+cannot rule out consumers. Preserve the compatibility surfaces.

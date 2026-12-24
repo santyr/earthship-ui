@@ -70,7 +70,7 @@ test('earlier journals never imply zero requests to unmeasured routes', () => {
     const entry = row('a', time, 1)
     const msg = JSON.parse(entry.MESSAGE)
     msg.event = 'earthship_reader_counts_v1'
-    for (const key of ['batteryPerformance','capturedPvPerformance','chronological',
+    for (const key of ['adviceFeedback','adviceState','batteryPerformance','capturedPvPerformance','chronological',
       'weatherCapabilities','weatherMarginals','weatherRainShadow','weatherSensitivity']) delete msg.totals[key]
     return { ...entry, MESSAGE: JSON.stringify(msg) }
   }
@@ -83,4 +83,25 @@ test('earlier journals never imply zero requests to unmeasured routes', () => {
   assert.equal(combined.latestTotals.weatherSensitivity.other, 0)
   assert.equal(combined.latestTotals.energy.other, 3)
   assert.throws(() => review([...old,row('a',6,2)]))
+})
+
+test('v2 journals leave feedback and operator state GET coverage unknown', () => {
+  const prior = [1, 5].map(time => {
+    const r = row('a', time, 1)
+    const msg = JSON.parse(r.MESSAGE)
+    msg.event = 'earthship_reader_counts_v2'
+    delete msg.totals.adviceFeedback
+    delete msg.totals.adviceState
+    return { ...r, MESSAGE: JSON.stringify(msg) }
+  })
+  assert.equal(review(prior).latestTotals.adviceFeedback, undefined)
+  const next = row('b', 9, 1)
+  const msg = JSON.parse(next.MESSAGE)
+  msg.totals.adviceState.other = 4
+  next.MESSAGE = JSON.stringify(msg)
+  const result = review([...prior, row('b', 2, 1), next])
+  assert.equal(result.adviceJournalObservedMs, 7)
+  assert.equal(result.supplementalObservedMs, 11)
+  assert.equal(result.betweenSnapshots.adviceState.other, 4)
+  assert.throws(() => review([...prior, row('a', 6, 1)]))
 })

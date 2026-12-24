@@ -23,6 +23,8 @@ const routes = new Map([
   ['/api/household-advice', 'advice'],
   ['/api/household-advice-presentation', 'advicePresentation'],
   ['/api/household-advice-events', 'adviceEvents'],
+  ['/api/household-advice-feedback', 'adviceFeedback'],
+  ['/api/household-advice-state', 'adviceState'],
   ['/api/household-advice-context', 'adviceContext'],
   ['/api/household-shade-observations', 'shadeObservations'],
 ])
@@ -53,7 +55,7 @@ export function createReaderCounts({
   }
   function report() {
     try {
-      emit({ event: 'earthship_reader_counts_v2', elapsedMs: Math.floor(now() - started),
+      emit({ event: 'earthship_reader_counts_v3', elapsedMs: Math.floor(now() - started),
         final: closed, totals: structuredClone(totals) })
     } catch { /* Diagnostics must not interrupt serving or shutdown. */ }
   }

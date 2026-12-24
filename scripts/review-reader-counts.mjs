@@ -30,7 +30,10 @@ export function review(rows) {
   const additional = ['batteryPerformance', 'capturedPvPerformance', 'chronological',
     'weatherCapabilities', 'weatherMarginals', 'weatherRainShadow', 'weatherSensitivity']
   const current = Object.keys(latestTotals)
-  const original = current.filter(key => !additional.includes(key))
+  const journals = ['adviceFeedback', 'adviceState']
+  const v2 = current.filter(key => !journals.includes(key))
+  let hasJournal = false, adviceJournalObservedMs = 0
+  const original = v2.filter(key => !additional.includes(key))
   let hasCurrent = false, supplementalObservedMs = 0
   const processes = new Map()
   let observedMs = 0, samples = 0
@@ -42,9 +45,11 @@ export function review(rows) {
     const at = new Date(stamp(row.__REALTIME_TIMESTAMP) / 1000).toISOString()
     const value = JSON.parse(row.MESSAGE)
     fields(value, ['event', 'elapsedMs', 'final', 'totals'])
-    const extended = value.event === 'earthship_reader_counts_v2'
+    const journal = value.event === 'earthship_reader_counts_v3'
+    const extended = journal || value.event === 'earthship_reader_counts_v2'
     check((extended || value.event === 'earthship_reader_counts_v1') && typeof value.final === 'boolean')
-    const keys = extended ? current : original
+    const keys = journal ? current : extended ? v2 : original
+    if (journal) hasJournal = true
     if (extended) hasCurrent = true
     const elapsed = integer(value.elapsedMs)
     fields(value.totals, keys)
@@ -55,6 +60,7 @@ export function review(rows) {
       const span = elapsed - prev.summary.lastElapsedMs
       observedMs = integer(observedMs + span)
       if (extended) supplementalObservedMs += span
+      if (journal) adviceJournalObservedMs += span
     }
     for (const key of keys) {
       const peers = Object.keys(latestTotals[key])
@@ -76,7 +82,12 @@ export function review(rows) {
     delete latestTotals[key]
     delete betweenSnapshots[key]
   }
-  return { samples, observedMs, supplementalObservedMs, invocations: Array.from(processes.values(), p => p.summary),
+  if (!hasJournal) for (const key of journals) {
+    delete latestTotals[key]
+    delete betweenSnapshots[key]
+  }
+  return { samples, observedMs, supplementalObservedMs,
+    ...(hasJournal ? { adviceJournalObservedMs } : {}), invocations: Array.from(processes.values(), p => p.summary),
     latestTotals, betweenSnapshots }
 }
 
