@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const [root, original, confirmation, successor, nextConfirmation] = process.argv.slice(2).map(x => resolve(x))
+const [root, original, confirmation, successor, nextConfirmation] = process.argv.slice(2, 7).map(x => resolve(x))
 assert(Object.values(networkInterfaces()).flat().every(entry => entry.internal))
 assert.equal(readdirSync('/tmp').length, 0)
 process.env.HOME = mkdtempSync('/tmp/forecast-outage-')
@@ -51,13 +51,38 @@ const upstream = createServer((req, res) => {
 const listen = s => new Promise(resolve => s.listen(0, '127.0.0.1', resolve))
 const url = s => 'http://127.0.0.1:' + s.address().port
 const scopes = ['energy-forecast', 'storage-forecast', 'shared-forecast-panels', 'thermal-model', 'forecast-daily', 'forecast-hourly']
+let browser, page
+const errors = []
 await listen(upstream)
 try {
   app = await createProductionServer({ distDirectory: root + '/dist', releaseMode: 'safe-compat',
     sharedStateEnabled: true, householdStatePath: path, upstream: url(upstream),
     lastWeatherPath: null, emitReaderCounts: () => {} })
   await listen(app.server)
+  if (process.argv[7] === '--browser') {
+    const { chromium } = await import('playwright')
+    browser = await chromium.launch({ args: ['--disable-gpu', '--disable-background-networking',
+      '--disable-extensions', '--renderer-process-limit=2'] })
+    page = await browser.newPage({ serviceWorkers: 'block' })
+    page.on('pageerror', error => errors.push(error.name))
+    await page.route('**/*', route => {
+      const request = route.request()
+      if (request.method() !== 'GET' || new URL(request.url()).origin !== url(app.server)) {
+        errors.push('unexpected request')
+        return route.abort()
+      }
+      return route.continue()
+    })
+    await page.addInitScript(time => {
+      let offset = time - performance.now()
+      window.alignClock = now => { offset = now - performance.now() }
+      Date.now = () => Math.floor(offset + performance.now())
+    }, Date.now())
+    await page.goto(url(app.server), { waitUntil: 'domcontentloaded', timeout: 5000 })
+  }
   async function check(phase, expected, critical) {
+    if (page) await page.evaluate(now => window.alignClock(now), Date.now())
+    let daily, alarm
     const began = performance.now()
     const until = began + 21000
     for (const scope of [...scopes, 'telemetry-alerts']) {
@@ -72,6 +97,7 @@ try {
         await delay(100)
       } while (performance.now() < until)
       if (scope === 'telemetry-alerts') {
+        alarm = view.data.full.ordered.find(a => a.id === 'battery-soc-critical')
         assert.equal(view.status, 'available')
         assert.equal(view.provenance.socReceiptSha256, hash(receipt))
         assert.equal(view.provenance.automaticActuation, false)
@@ -83,6 +109,30 @@ try {
         assert.equal(view.provenance.bundleId, expected.bundle_id)
         assert(Date.parse(view.validUntil) > Date.now())
       } else assert(['stale', 'unavailable'].includes(view.status), scope)
+      if (scope === 'forecast-daily') daily = view
+    }
+    if (page) {
+      const status = daily.status
+      const label = daily.data?.lastForecastLabel
+      const count = daily.data?.days?.length ?? 0
+      const winner = page.locator('[data-header-alert-winner]')
+      try {
+        await page.waitForFunction(({ status, label, count, critical, title }) => {
+          const retained = document.querySelector('.home-forecast .retained-forecast')
+          const cards = document.querySelectorAll('.home-forecast button')
+          const alert = document.querySelector('[data-header-alert-winner]')
+          return (status === 'stale' ? retained?.innerText === label && retained.offsetHeight > 0 : !retained)
+            && (count ? cards.length === count && cards[0].offsetHeight > 0
+              : document.querySelector('.home-forecast .forecast-empty')?.offsetHeight > 0)
+            && (critical ? alert?.title === title && alert.offsetHeight > 0 : alert?.dataset.severity !== 'critical')
+        }, { status, label, count, critical, title: alarm?.fullText }, { timeout: 4500 })
+      } catch (error) {
+        console.error(phase, status, count, await page.locator('.home-forecast button').count(),
+          await winner.allTextContents(), errors.slice(0, 3))
+        throw error
+      }
+      assert.deepEqual(errors, [])
+      console.log('browser', phase, status, count, 'cards, alert verified')
     }
     console.log(phase, scopes.length, 'forecast scopes, critical alert', critical, 'verified after ms', Math.round(performance.now()-began))
   }
@@ -97,6 +147,7 @@ try {
   stage(next.raw, deadline + 1000, 13)
   await check('expired', null, false)
 } finally {
+  await browser?.close()
   await app?.close()
   upstream.closeAllConnections()
   await new Promise(resolve => upstream.close(resolve))
