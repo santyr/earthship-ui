@@ -180,6 +180,23 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
   calls.append('consume');assert kw['preparation'].require_captured is True
   assert kw['preparation'].baseline_advice is True
   assert kw['preparation'].multiday_candidates is True
+  # Only the numerical phase may share pure decoding. A failed attempt
+  # must restore the decoder before any acknowledgement or next job.
+  import household_score_report_reuse as reuse
+  import weather_temperature_segmented_binding as binding
+  original=binding._source_operation
+  assert reuse._job_temperature_frame.get() is None
+  from contextlib import nullcontext
+  abort=phase=='expired'
+  outcome=pytest.raises(RuntimeError,match='synthetic abort') if abort else nullcontext()
+  with outcome:
+   with kw['preparation']._numerical_scope():
+    assert reuse._job_temperature_frame.get() is not None
+    assert binding._source_operation is not original
+    if abort:raise RuntimeError('synthetic abort')
+  assert binding._source_operation is original
+  assert reuse._job_temperature_frame.get() is None
+  kw['delivery_guard']()
   # A completed preparation can expire before observational delivery/ack.
   owner=kw['preparation'].publication_owner
   owner._verification_refusal=ValueError('original numerical opportunity expired')

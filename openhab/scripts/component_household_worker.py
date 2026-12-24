@@ -283,6 +283,13 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
       if ready is not None:
        outcome['capture_dispatch']=acknowledge_capture_ready(store=shared_state_store,checkpoint_sha256=ready[0],guard=delivery_guard)
       return observed(outcome)
+    @contextmanager
+    def numerical_scope():
+     from household_cycle import publication_temperature_reads
+     # The worker lock spans this invocation. Reuse only pure decoding
+     # while the source guard still checks the selected owner and deadline.
+     with owner_exclusion.numerical(guard=source_guard),publication_temperature_reads(source_guard):
+      yield
     capture_inputs=None;preparation=None
     if shared_independent_capture:
      from household.source_handoff_worker import capture_selected_inputs,ForecastIntakePreparation
@@ -290,7 +297,7 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
          extended_store=store,extended_reserve=lambda size:capacity(state,size+16384,write_buckets=('forecasts','packages'),guard=source_guard),multiday_candidates=shared_multiday_candidates,
          read_retained_receipt=retry_reader,
          multiday_reserve=lambda size,*,guard:capacity(state,size+16384,write_buckets=('forecasts','packages'),guard=guard),
-         numerical_scope=None if not shared_common_prepare else lambda:owner_exclusion.numerical(guard=source_guard),
+         numerical_scope=numerical_scope if shared_common_prepare else None,
          publication_guard=None if not shared_common_prepare else owner_exclusion.require_held)
      def capture_inputs(item):
       capture=capture_selected_inputs if preparation is None else preparation.capture
