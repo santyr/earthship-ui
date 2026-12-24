@@ -135,3 +135,19 @@ test('MPPT60 transition and fault labels expire independently and never imply fi
     assert.equal(expired.direction.text, 'charging')
   }
 })
+
+test('zero time-to-full never confirms completion on either runtime path', () => {
+  for (const level of [95, 100]) {
+    const legacy = { ...source, BMS_SOC_Evidence_JSON: soc(level), BMS_TimeToFull_Smoothed: '0' }
+    delete legacy.BMS_Runtime_Evaluation_JSON
+    const expected = level === 100 ? 'Unknown' : '—'
+    assert.equal(prepareHomeLive(legacy, now).data.battery.fullLabel, expected)
+    const receipt = JSON.parse(source.BMS_Runtime_Evaluation_JSON)
+    receipt.charge.minutes = 0
+    const { battery, solarRuntime } = prepareHomeLive({
+      ...legacy, BMS_Runtime_Evaluation_JSON: JSON.stringify(receipt),
+    }, now).data
+    assert.equal(battery.fullLabel, expected)
+    assert.match(solarRuntime.fullLabel, /completion unknown/i)
+  }
+})

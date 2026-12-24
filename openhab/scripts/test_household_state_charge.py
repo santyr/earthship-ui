@@ -77,3 +77,73 @@ class Charge(unittest.TestCase):
                 complete={**e(True),'evidence_class':'verified_completion'}
                 c=derive_charge_context(phase_evidence=e('float'),soc_evidence={**e(100),**changes},battery_power_evidence=e(0),completion_evidence=complete,now='2026-10-31T12:00:00Z')
                 self.assertEqual(c['completion'],'unknown')
+
+
+class ChargeHistory(unittest.TestCase):
+    now = '2026-10-31T12:00:00Z'
+
+    def context(self, history, **changes):
+        args = dict(phase_evidence=e('float'), soc_evidence=e(100),
+                    battery_power_evidence=e(0), history=history, now=self.now)
+        return derive_charge_context(**{**args, **changes})
+
+    def point(self, target, value, minute):
+        stamp = f'2026-10-31T11:{minute:02}:00Z'
+        return dict(e(value), target=target, observed_at=stamp, available_at=stamp)
+
+    def test_missing_input_only_withholds_its_own_milestone(self):
+        history = [self.point('phase', 'bulk', 1), self.point('reported_soc', 99, 1),
+                   self.point('phase', 'absorption', 2), self.point('reported_soc', 100, 2)]
+        soc = self.context(history, phase_evidence=None)
+        self.assertEqual(soc['first_reported_100_at'], history[3]['observed_at'])
+        self.assertIsNone(soc['absorption_transition_at'])
+        phase = self.context(history, soc_evidence=None)
+        self.assertEqual(phase['absorption_transition_at'], history[2]['observed_at'])
+        self.assertIsNone(phase['first_reported_100_at'])
+
+    def test_impossible_clock_breaks_chain_but_future_arrival_is_unseen(self):
+        for target, before, after, milestone in (
+                ('phase', 'bulk', 'absorption', 'absorption_transition_at'),
+                ('reported_soc', 99, 100, 'first_reported_100_at')):
+            with self.subTest(target=target):
+                first = self.point(target, before, 1)
+                bad = self.point(target, after, 2)
+                last = self.point(target, after, 3)
+                bad['available_at'] = first['observed_at']
+                self.assertIsNone(self.context([first, bad, last])[milestone])
+                bad['available_at'] = '2026-10-31T12:01:00Z'
+                self.assertEqual(self.context([first, bad, last])[milestone], last['observed_at'])
+
+    def test_same_instant_conflicts_cannot_create_order(self):
+        a = self.point('reported_soc', 99, 1)
+        b = dict(self.point('reported_soc', 100, 1), observed_at='2026-10-31T05:01:00-06:00')
+        for history in ([a,b], [b,a], [b,a,self.point('reported_soc', 100, 3)]):
+            self.assertIsNone(self.context(history)['first_reported_100_at'])
+        later = self.point('reported_soc', 100, 2)
+        self.assertEqual(self.context([a,a,later,later])['first_reported_100_at'], later['observed_at'])
+
+    def test_zero_ttf_not_completion(self):
+        row = dict(e(0), evidence_class='time_to_full_estimate')
+        self.assertEqual(self.context([], completion_evidence=row)['completion'], 'unknown')
+
+    def test_cloud_low_current_not_completion(self):
+        for watts in (-1, 0, 1):
+            result = self.context([], phase_evidence=e('absorption'), battery_power_evidence=e(watts))
+            self.assertEqual(result['completion'], 'unknown')
+            self.assertIsNone(result['completion_eta_minutes'])
+
+    def test_float_alone_not_capacity_test(self):
+        result = self.context([])
+        self.assertEqual(result['phase'], 'float')
+        self.assertEqual(result['capacity_inference'], 'not_supported')
+        self.assertEqual(result['completion'], 'unknown')
+
+    def test_phase_conflict_does_not_hide_later_verified_transition(self):
+        history = [self.point('phase', 'bulk', 1), self.point('phase', 'absorption', 1),
+                   self.point('phase', 'bulk', 3), self.point('phase', 'absorption', 4)]
+        result = self.context(list(reversed(history)))
+        self.assertEqual(result['absorption_transition_at'], history[3]['observed_at'])
+
+    def test_unrelated_history_does_not_require_phase(self):
+        self.assertIsNone(self.context([dict(target='ttf', value=0)], phase_evidence=None)
+                          ['absorption_transition_at'])
