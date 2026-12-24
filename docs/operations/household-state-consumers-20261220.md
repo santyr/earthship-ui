@@ -24,7 +24,23 @@ response success, client identity or migration of occasional readers.
 Preserve compatibility routes and review the separate Item dependencies
 before disabling any writer.
 
-## Selection checked December 22 at 16:03 UTC
+## Selection checked December 24 at 00:28 UTC
+
+On December 23 at 17:23 MST, HOME restored all eight managed triggers
+with writer 87847401 and deployment b70c85f7. The old writer finished
+before the switch. All eight triggers were paused together for 87.76
+seconds. Generation 26620 carried forward the exact forecast from 26619,
+including its original expiry. Generation 26621 delivered the next issue
+to all five checked presentation routes. The 2,186-byte openHAB Item
+matched the server projection exactly. Scheduled scoring succeeded.
+
+The publisher can now record the pressure category, average and limit
+at refusal. The switch preserved the model, 37 historical scoring routes
+and resource guard. A natural refusal remains to be observed. Preserve
+the earlier serving and controller pair for a fresh managed rollback.
+The external reader inventory remains incomplete.
+
+### Previous learner diagnostics release, December 22 at 16:03 UTC
 
 HOME selected writer 687b2150 and deployment 86c30de7 at 16:03:05 UTC.
 The installer restored eight triggers. The 16:05:15 UTC forecast reached
