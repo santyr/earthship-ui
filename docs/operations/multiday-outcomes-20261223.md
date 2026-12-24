@@ -499,3 +499,23 @@ morning comparison, household recommendation or equipment setting.
 
 This is a fixed method for later replay. It does not establish that an
 adjusted forecast was computed or delivered at the time of issue.
+
+### Scoring the fixed panel
+
+The offline reducer in scripts/score_dc_forecast.py takes a stream of
+records from the verified archive reader. For each exact start retain
+the UTC origin string, original receipt and original score under
+`origin`, `receipt` and `score`. Supply a null score for an enrolled issue
+without a report. Check schedule and archive pins, marker freshness,
+report custody and actual receipt selection before calling
+`evaluate(records, at)` with an aware assessment time. The reducer does
+not acquire or authenticate archive files. It verifies candidate and score
+identity, reads the original battery packet and compares its measurement
+with the retained outcome. The fixed epoch digest covers bank epoch,
+nominal capacity, AC source epoch and charge source epoch in that order.
+
+Keep the returned issue records private. Review absent starts and missing
+endpoints alongside the per-lead metrics. With no measured pairs the
+metrics remain unavailable. An empty list of regression flags cannot
+establish qualification. The historical replay reproduced 1,783 earlier
+endpoint pairs from 316 receipts. None count toward the forward panel.
