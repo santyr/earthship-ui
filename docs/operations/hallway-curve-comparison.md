@@ -91,3 +91,32 @@ changing the response model. Earlier December highs often had errors
 in the opposite direction. Avoid a fixed offset based on these days.
 The model selected on December 23 at 18:56 MST had no role in these
 morning issues and remains provisional.
+
+### December 20, 22 and 23 weather substitutions
+
+Each confirmed morning forecast reproduced all ten original hourly
+air and mass values exactly through 16:00:15 MST. The table uses the
+same high windows as above. Each substitution keeps the issued model,
+initial state, solar geometry and other inputs fixed. All highs are °F.
+
+| December | Issued | Observed outdoor only | Station sunlight only | Both | Measured |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 20 | 85.31 | 85.40 | 78.42 | 78.51 | 83.48 |
+| 22 | 70.31 | 70.24 | 64.75 | 64.69 | 62.24 |
+| 23 | 79.88 | 80.01 | 64.07 | 64.23 | 74.48 |
+
+For each issue, pair the 120 forecast steps ending at 06:05:15 through
+16:00:15 with the corresponding five-minute grid labels 15 seconds
+earlier. Outdoor readings matched the issued hardware and stream.
+Every daylight input matched the median of readings in its openHAB
+AmbientWeatherWS2902A_SolarRadiation bucket (W/m²). The model sets
+nighttime radiation to zero. Bucket labels mark the start of a five-minute
+interval, so these retrospective inputs include later observations.
+
+Outdoor temperature alone changed each peak by less than 0.14°F.
+Both substitutions reduced the December 22 overestimate from 8.07°F
+to 2.45°F. On December 23 they turned a 5.40°F overestimate into a
+10.25°F underestimate. Check station exposure, timing and how outdoor
+irradiance relates to indoor heating before adjusting solar gain.
+These three days cannot establish a general correction or isolate
+sensor bias. No training, model selection or policy changed.
