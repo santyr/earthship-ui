@@ -78,7 +78,7 @@ class HistoryCycle(unittest.TestCase):
             store=HistoryStore(d)
             for minute in list(range(0,24*60+1,60))+[30]:
                 at=(start+timedelta(minutes=minute)).isoformat()
-                raw={**receipt(),'observed_at':at,'received_at':at,'valid_until':(start+timedelta(minutes=minute,seconds=3601)).isoformat(),
+                raw={**receipt(),'observed_at':at,'received_at':at,'available_at':at,'valid_until':(start+timedelta(minutes=minute,seconds=3601)).isoformat(),
                      'source_ref':identity({'minute':minute}),'value':None if minute==30 else 1000}
                 if minute==30:raw['reason']='native_disconnected'
                 field=normalize_observation(raw,field_spec={**spec(),'key':KEY,'unit':'W','max_age_seconds':3600},available_at=at)

@@ -43,8 +43,17 @@ def normalize_observation(raw_receipt, *, field_spec, available_at):
     # relabel a different unit, entity or physical scope with the registry's
     # selected meaning. Older receipts rely on the existing explicit binding.
     _,entity,_,scope=s['key'].split('/')
-    for name,expected in (('unit',s['unit']),('entity_id',entity),('physical_scope',scope)):
-        if name in r and r[name]!=expected:raise ValueError('receipt '+name+' differs from selected field')
+    bindings = {key: s[key] for key in (
+        'key', 'unit', 'value_type', 'temporal_kind', 'transform_version',
+        'source_epoch', 'hardware_epoch', 'mapping_epoch')}
+    bindings.update(entity_id=entity, physical_scope=scope, kind=s.get('kind', 'measurement'))
+    for name, expected in bindings.items():
+        if name in r and r[name] != expected:
+            raise ValueError('receipt '+name+' differs from selected field')
+    # The adapter can learn of a receipt later, never before the receipt existed.
+    if r.get('available_at') is not None and (
+            available_at is None or clock(available_at) < clock(r['available_at'])):
+        raise ValueError('available_at precedes original source availability')
     times={k:r.get(k) for k in ('observed_at','received_at','valid_until')};times['available_at']=available_at
     for v in times.values():
         if v is not None:clock(v)
