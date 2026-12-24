@@ -8,7 +8,7 @@ import sys
 FLAGS = ('high_soc', 'low_input', 'output_limit', 'no_net_charge')
 
 
-def review(lines):
+def validated_hours(lines):
     """Read complete, already coverage-qualified UTC hours from one audit."""
     groups = {}
     for line in lines:
@@ -38,6 +38,11 @@ def review(lines):
         slots[start] = row
     if not groups or any(len(slots) != 12 for _, slots in groups.values()):
         raise ValueError('complete hours required')
+    return groups
+
+
+def review(lines):
+    groups = validated_hours(lines)
     rows = [row for _, slots in groups.values() for row in slots.values()]
     counts = Counter('+'.join(f for f in FLAGS if r['gates'][f]) or 'eligible' for r in rows)
     seconds = sum(r['seconds'] for r in rows)

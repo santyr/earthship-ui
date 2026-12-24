@@ -120,3 +120,34 @@ to 2.45°F. On December 23 they turned a 5.40°F overestimate into a
 irradiance relates to indoor heating before adjusting solar gain.
 These three days cannot establish a general correction or isolate
 sensor bias. No training, model selection or policy changed.
+
+### Independent PV input check
+
+Compare station bucket medians with measured PV input power over
+09:00–14:00 MST (end exclusive). The values below give equal weight
+to each coverage-qualified five-minute interval. The phase labels
+use retrospective openHAB controller event brackets. Intervals crossing
+an event boundary are separated from single-phase measurements.
+
+| December | Phase | Bins | Mean station W/m² | Mean PV input W | Pearson r |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 22 | Unknown throughout | 60 | 28.00 | 52.65 | 0.316 |
+| 23 | All | 60 | 96.39 | 2319.39 | 0.867 |
+| 23 | Bulk | 40 | 108.05 | 2843.88 | 0.806 |
+| 23 | Absorption | 13 | 83.44 | 1576.75 | 0.930 |
+
+The December 23 total includes two transition and five unknown bins.
+The station tracked variation in PV input even during absorption.
+December 22 had minimal generation and no matching controller brackets
+in this extract. Neither day establishes the station's absolute accuracy.
+Array orientation, curtailment and indoor solar exposure can differ.
+Avoid converting PV watts to station irradiance using these correlations.
+
+To repeat, use the analytics environment with scripts, openhab/scripts
+and Solar_PV/analytics/src on PYTHONPATH. Call
+`review_station_pv.compare(lines, daylight, events, through)` separately
+for each contiguous session. Supply verified PV exclusion audit JSON
+lines, observed daylight medians indexed by aware UTC bucket start,
+ordered (UTC datetime, native charger code) events and the ISO observation
+cutoff. Verify source identity and coverage before calling. The comparison
+includes excluded bins for diagnosis only and never selects training rows.
