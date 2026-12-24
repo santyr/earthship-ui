@@ -90,7 +90,8 @@ def test_mixed_originals_clocks_and_status_are_refused(owner_files,damage):
     with pytest.raises(ValueError):bundle(private,result,**changes)
 
 
-def test_selected_weather_and_independent_pv_share_native_parent_and_common_snapshot(owner_files,tmp_path):
+@pytest.fixture
+def selected_issue(owner_files,tmp_path):
     from learning_fixtures import full_snapshot,SITE
     from native_solar_fixtures import T
     from weather_learning.archive import Archive
@@ -105,6 +106,11 @@ def test_selected_weather_and_independent_pv_share_native_parent_and_common_snap
     view=build_weather_view(provider=provider,native_forecast=native,input_snapshot_id=public(private)['snapshot_id'],
         computed_at=(ORIGIN+timedelta(seconds=1)).isoformat(),available_at=(ORIGIN+timedelta(seconds=2)).isoformat(),
         valid_until=(ORIGIN+timedelta(minutes=15)).isoformat())
+    return private, result, view
+
+
+def test_selected_weather_and_independent_pv_share_native_parent_and_common_snapshot(selected_issue,tmp_path):
+    private, result, view = selected_issue
     forecast=bundle(private,result,weather_view=view)
     assert forecast['schema']=='earthship-forecast-bundle/v2'
     assert forecast['weather']==view and len(view['detail']['days'])==10
@@ -120,3 +126,41 @@ def test_selected_weather_and_independent_pv_share_native_parent_and_common_snap
     mixed=deepcopy(view);mixed['native_forecast_id']='f'*64;mixed['parent_ids'][0]='f'*64
     mixed['weather_id']=identity({k:v for k,v in mixed.items() if k!='weather_id'})
     with pytest.raises(ValueError):bundle(private,result,weather_view=mixed)
+
+
+def test_failed_thermal_keeps_weather_pv(selected_issue):
+    private, result, view = selected_issue
+    reference = bundle(private, result, weather_view=view)
+    failure = dict(attempted=True, available=False, reason='selected_thermal_forcing_unavailable')
+    partial = bundle(private, result, weather_view=view, thermal_status=failure)
+    assert partial['component_status']['thermal'] == dict(available=False, reason=failure['reason'])
+    assert partial['weather'] == view
+    assert partial['products'] == reference['products']
+    assert any(p['target'] == 'potential_pv' for p in partial['products'])
+
+
+def test_partial_forecast_new_release(selected_issue):
+    private, result, view = selected_issue
+    early = bundle(private, result)
+    original = canonical(early)
+    late = bundle(private, result, weather_view=view, available_at=(ORIGIN+timedelta(seconds=3)).isoformat())
+    assert early['bundle_id'] != late['bundle_id']
+    assert early['selection_id'] != late['selection_id']
+    assert early['origin'] == late['origin']
+    assert early['input_snapshot_id'] == late['input_snapshot_id']
+    assert early['valid_until'] == late['valid_until']
+    assert not early['component_status']['weather_detail']['available']
+    assert late['weather'] == view
+    assert canonical(early) == original
+
+
+def test_late_model_cannot_mutate_issue(selected_issue):
+    private, result, view = selected_issue
+    issued = bundle(private, result, weather_view=view)
+    original = canonical(issued)
+    view['detail']['days'].clear()
+    result["component"]["calibration_model_sha256"] = "f" * 64
+    result["component"]["steps"][0]["potential_pv_kwh"] = 999
+    with pytest.raises(ValueError):
+        bundle(private, result)
+    assert canonical(issued) == original
