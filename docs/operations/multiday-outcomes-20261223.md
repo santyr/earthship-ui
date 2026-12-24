@@ -753,3 +753,42 @@ microseconds. Use `window` on the same hours as the minimum review.
 Require the components to sum to the independently calculated uncovered
 time for every window. Clip at the actual issue and target clocks.
 Grouping by whole hours would count expiries beyond the target.
+
+## Minimum bias with non-overlapping windows
+
+The scheduled endpoint review and minimum review now share the same
+chronological selection. Select the first mature issue, then the first
+issue strictly after each selected window ends. Select before checking
+measurement coverage. Both endpoints are included, so two windows
+sharing one timestamp would overlap.
+
+| Lead | Selected | Matched | Overpredicted minimum | Mean bias (points) | Lowest observation |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 24 h | 43 | 35 | 34 | +2.460 | 54% |
+| 48 h | 22 | 16 | 16 | +2.028 | 62% |
+| 72 h | 16 | 10 | 9 | +1.498 | 62% |
+
+That schedule missed the lowest observed charge. To check dependence
+on starting time, anchor an hourly grid at the earliest pinned origin.
+For each lead use a stride of lead plus one elapsed hour. Evaluate each
+possible starting offset separately, retaining holes in the issue grid.
+
+| Lead | Offsets | Matched windows per offset | Bias range (points) | Offsets including 52% |
+| --- | ---: | ---: | ---: | ---: |
+| 24 h | 25 | 21–30 | +2.008 to +3.050 | 12 |
+| 48 h | 49 | 9–14 | +1.689 to +5.012 | 11 |
+| 72 h | 73 | 4–10 | +1.117 to +9.205 | 12 |
+
+All schedules overpredicted on average. The magnitude depends strongly
+on the weather periods included. Different offsets reuse outcomes and
+a storm can span multiple windows. These ranges describe sensitivity
+to sampling, without establishing independent storms or confidence
+intervals. A constant bias correction based on the first schedule would
+have weak support. Preserve the current horizon and frozen comparison.
+
+To reproduce, pass every pinned issue in order to
+`scripts/minimum_spacing.py` function `review` with the elapsed lead and
+schedule assessment time. Pair each UTC origin with its dense minimum
+comparison or None. The prior endpoint report was byte-identical after
+sharing the selection routine. A separate traversal of fixed elapsed
+timestamps reproduced all 147 offset results.

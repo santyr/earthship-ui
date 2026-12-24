@@ -99,9 +99,20 @@ def sensitivity(rows, hours, at):
                 tied=changes.count(0))
 
 
-def review(rows, at):
+def spaced_origins(origins, hours, at):
     # Select the first issue after each complete elapsed window before testing
     # outcome coverage. A shared endpoint is still an overlap.
+    if hours not in LEADS:
+        raise ValueError('unsupported lead')
+    previous_end = None
+    for origin in origins:
+        target = origin + timedelta(hours=hours)
+        if target <= at and (previous_end is None or origin > previous_end):
+            yield origin
+            previous_end = target
+
+
+def review(rows, at):
     origins = [stamp(row['origin']) for row in rows]
     if any(a >= b for a, b in zip(origins, origins[1:])):
         raise ValueError('strict chronological issue order required')
@@ -110,10 +121,10 @@ def review(rows, at):
     for hours in LEADS:
         pairs, disjoint, recent = [], [], []
         missing = Counter()
-        previous_end = None
+        chosen = set(spaced_origins(origins, hours, at))
         first_target, first_assessment = {}, {}
         support = Counter(first_in_cohort=0, target_not_prior=0, assessment_not_prior=0, assessed_prior=0)
-        selected = mature = 0
+        mature = 0
         for row in rows:
             origin = stamp(row['origin'])
             target = origin + timedelta(hours=hours)
@@ -124,10 +135,6 @@ def review(rows, at):
             if target > at:
                 continue
             mature += 1
-            keep = previous_end is None or origin > previous_end
-            if keep:
-                selected += 1
-                previous_end = target
             if not scored:
                 missing[point.get('soc_reason') or point.get('soc', 'no_report')] += 1
                 continue
@@ -152,12 +159,12 @@ def review(rows, at):
                 raise ValueError('conflicting battery observations at one target')
             targets[target] = point  # ascending leads retain the longest scored lead
             pairs.append(point)
-            if keep:
+            if origin in chosen:
                 disjoint.append(point)
             if target > at - timedelta(days=7):
                 recent.append(point)
         panels[str(hours)] = dict(mature=mature, missing=dict(missing), all=metrics(pairs),
-                                  disjoint_selected=selected, disjoint=metrics(disjoint),
+                                  disjoint_selected=len(chosen), disjoint=metrics(disjoint),
                                   last_seven_days=metrics(recent), prior_support=dict(support))
     return dict(schema='multiday-score-review/v1', by_lead=panels, longest=metrics(list(targets.values())),
                 origins=len(rows), cohorts=len({r['cohort'] for r in rows if 'cohort' in r}),
