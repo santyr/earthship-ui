@@ -1,7 +1,15 @@
 """Interval-preserving summaries; no source/model selection or resampling guesses."""
+from sys import float_info
 from math import fsum,isfinite
 from zoneinfo import ZoneInfo
 from .state_fields import clock
+
+def _energy(row):
+    value = row.get('value')
+    if type(value) not in (int, float) or not abs(value) <= float_info.max:
+        raise ValueError('finite native interval energy required')
+    return value
+
 
 def summarize_forecast(products,*,scenario_id,start,end,timezone):
     a,b=clock(start),clock(end);ZoneInfo(timezone)
@@ -13,9 +21,10 @@ def summarize_forecast(products,*,scenario_id,start,end,timezone):
     rows=[];previous=a
     for row in p['intervals']:
         x,y=clock(row['start']),clock(row['end'])
+        if x>=y:raise ValueError('positive native interval required')
         if y<=a or x>=b:continue
-        if x!=previous or x<a or y>b or type(row['value']) not in (int,float) or not isfinite(row['value']):raise ValueError('complete native interval coverage required')
-        rows.append(row['value']);previous=y
+        if x!=previous or x<a or y>b:raise ValueError('complete native interval coverage required')
+        rows.append(_energy(row));previous=y
     if previous!=b:raise ValueError('missing future intervals are not zero')
     return dict(scenario_id=scenario_id,start=start,end=end,timezone=timezone,unit=p['unit'],total=fsum(rows),interval_count=len(rows))
 
@@ -37,7 +46,10 @@ def remaining_local_day_intervals(intervals,*,origin,timezone,distribution):
         previous=b
         if a>=midnight:break
         end=min(b,midnight)
-        selected.append({'start':a.isoformat(),'end':end.isoformat(),'value':row['value']*(end-a).total_seconds()/(b-a).total_seconds()})
+        value = _energy(row) * (end-a).total_seconds() / (b-a).total_seconds()
+        if not isfinite(value):
+            raise ValueError('nonfinite clipped interval energy')
+        selected.append({'start':a.isoformat(),'end':end.isoformat(),'value':value})
     return selected
 
 def select_state_product(state,*,target,now):
