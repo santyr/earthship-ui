@@ -744,3 +744,36 @@ This covers abrupt process termination on the tested filesystem. Power
 loss before directory synchronization, live systemd reversal and physical
 equipment behavior require separate evidence. The rehearsal leaves HOME
 services, production stores and openHAB untouched.
+
+### Alarm availability through forecast failure and recovery
+
+The December 23 isolated HTTP rehearsal verified all 232 files of each
+UI package against the forward selection record. Both selected 1dd82884
+and previous 6fdf9149 passed the following sequence on their packaged Node
+binaries. Inputs were two confirmed historical issues and a synthetic
+openHAB server on private loopback.
+
+| Forecast input | Six forecast responses | Simulated charge | Critical charge alert |
+| --- | --- | ---: | --- |
+| First confirmed state | Available | 80% | Absent |
+| Malformed JSON | Stale or unavailable | 12% | Present |
+| Next confirmed state | Available | 12% | Present |
+| Same state after original expiry | Stale or unavailable | 13% | Absent |
+
+The test matched both state and bundle IDs for available forecasts. Each
+alert check required the exact fresh synthetic battery receipt digest and
+disabled actuation. Both servers closed with zero upstream write attempts.
+The test uses a 21-second check window to accommodate the independent
+15-second telemetry poll. Earlier checks with an artificial 35-second
+clock jump and a 12-second window could end before telemetry refreshed.
+
+Use separate read-only optional replay jobs with private networking and
+empty disposable /tmp for each command. Pass an absolute path for each
+confirmed state and its issuance marker.
+
+    "$release/bin/node" "$PWD/scripts/rehearse-ui-forecast-outage.mjs" \
+      "$release" "$state" "$marker" "$next_state" "$next_marker"
+
+These results cover the HTTP server and simulated telemetry. They do
+not demonstrate physical protection, live systemd reversal, browser
+behavior on failure, or operation with persisted fallback weather.
