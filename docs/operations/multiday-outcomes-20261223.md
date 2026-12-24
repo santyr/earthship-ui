@@ -717,3 +717,39 @@ pairs. The window begins 15 seconds into the issue hour and includes
 the terminal reading. The review independently clipped intervals using
 integer microseconds and reproduced every included minimum, hourly low,
 coverage duration and error. The live scorer and original scores are unchanged.
+
+## What the coverage gaps represent
+
+A fresh read-only transaction against openHAB reproduced all 75,560
+qualified intervals across the 1,170 included hours. All 74,390 gaps
+were interior to those hours. The original interval builder ends the
+previous reading at the earlier of its expiry or the next recording
+boundary. A new qualified reading starts only once persisted.
+
+Of 681.899440 uncovered seconds, 585.796440 fell between recording and
+persistence. The median delay contribution was 5.954 milliseconds.
+Seven intervals included 96.100 seconds after expiry and before the
+next recording. Another 0.003 seconds remained unclassified. These
+timestamps do not identify the underlying reason for a delayed reading.
+Keep gaps in the score evidence even when the chart bridges them.
+
+| Lead | Windows with only recording-to-persistence delays | Bias (points) | Windows with additional gaps | Bias (points) |
+| --- | ---: | ---: | ---: | ---: |
+| 24 h | 583 | +2.746 | 96 | +1.517 |
+| 48 h | 449 | +3.647 | 134 | +3.632 |
+| 72 h | 340 | +2.962 | 157 | +5.363 |
+
+The 157 longer windows overlap just five expiry events. In particular,
+34 spanning the December 21 04:01 MST expiry had a mean bias of +11.709
+points and included the 52% minimum. Excluding those windows would also
+exclude evidence about a difficult solar period. The grouping cannot
+attribute forecast error to telemetry delay. Keep the full matched set
+and the original scoring policy.
+
+For reproduction, use `scripts/battery_gap_timing.py` with adjacent
+qualified intervals in each verified single-stream hour. Store gap start
+relative to the hour, duration and the three `classify` outputs in integer
+microseconds. Use `window` on the same hours as the minimum review.
+Require the components to sum to the independently calculated uncovered
+time for every window. Clip at the actual issue and target clocks.
+Grouping by whole hours would count expiries beyond the target.
