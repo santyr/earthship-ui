@@ -544,3 +544,40 @@ November 25 found 19 active and five archived starts, five missing starts
 and one future start. The 101 matched historical charge endpoints agreed
 with the earlier verified schedule review. The exercise did not change
 the frozen calendar or contribute any outcome to the forward comparison.
+
+## Evening follow-up at 21:12 MST
+
+The verified schedule grew from 857 to 863 origins since 15:07 MST.
+All previous origins remained and their scored charge measurements,
+predictions, load errors and coverage seconds agreed. Each lead gained
+one score for an earlier pending target. These three scores are excluded
+from the table, which covers target clocks after the afternoon check
+through the evening check. MAE is in charge percentage points.
+
+| Lead | New targets | Scored | Candidate MAE | Hold MAE | Lowest observed charge |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 24 h | 6 | 6 | 1.17 | 29.50 | 93% |
+| 48 h | 5 | 5 | 1.11 | 1.20 | 93% |
+| 72 h | 6 | 5 | 1.21 | 0.60 | 94% |
+
+One 72-hour target still awaited a mature report for both charge and
+AC load. The other 16 targets had both scores. Overlapping observations
+near full charge offer little evidence about reserve behavior. Keep the
+current selection and horizon.
+
+For repeat comparisons pass both independently verified complete batches
+through `review_multiday_scores.ordered`. Use `multiday_progress.compare`
+with the earlier rows, earlier UTC cutoff, later rows and later UTC cutoff.
+It requires continuity of previously scored results and reports missing
+new charge outcomes separately. A score for an earlier target on a
+previously present issue goes into `late`. If the issue itself was absent
+from the previous schedule, its earlier targets go into `later_enrollment`.
+This describes schedule visibility only. It cannot establish when the
+original forecast was first available to a household member.
+
+The December 20 to December 23 afternoon comparison found ten such
+previously absent origins with older outcomes at each lead. Their
+candidate MAEs were 1.52, 1.80 and 1.68 points at 24, 48 and 72 hours,
+respectively. Hold scored 0.40, 0.70 and 0.60. Only one earlier pending
+score on a previously present issue arrived in that comparison, at 48
+hours. Neither group counts as newly elapsed target time.
