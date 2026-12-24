@@ -382,3 +382,42 @@ This compares power at the battery terminals. It does not identify
 usable capacity, charging losses inside the battery, inverter idle
 consumption or a fixed correction to reported charge. Check additional
 days across load levels and operating modes before changing assumptions.
+
+### Four-day meter comparison
+
+From December 19 through December 23 at 08:00:15 MST, 319 archived
+AC score records yielded 94 distinct matched hours. Repeated records
+agreed on the energy and coverage. Two of the 96 hours had no scored
+AC outcome. The matched records shared the same power, AC, charge
+and bank epochs and bank capacity. Each meter covered over 99% of
+each included hour. The final day repeats the period examined above.
+
+The difference below is net DC battery discharge plus controller output
+minus AC output divided by 0.95. Positive values mean the measured
+battery supplied more power or received less charge than implied.
+Normalize each energy total by its own covered seconds.
+
+| Conditions | Hours | Positive difference | Mean W | Median W |
+| --- | ---: | ---: | ---: | ---: |
+| All matched hours | 94 | 92 | 22.04 | 21.38 |
+| Zero controller output | 53 | 53 | 23.45 | 23.02 |
+| Net charging | 15 | 15 | 35.49 | 20.00 |
+| Net discharging | 79 | 77 | 19.48 | 21.39 |
+
+These groups overlap. Each of the four daily medians fell between
+20.31 and 21.99 W. The lowest quarter by AC load averaged 147 W of
+load and had a median difference of 26.29 W. The highest quarter
+averaged 407 W with a median difference of 14.11 W.
+
+A retrospective check used the median difference from all earlier
+days to estimate the next day's difference. On 71 hours across days
+two through four, mean absolute power error fell from 22.07 to 6.98 W.
+Repeating the procedure using only zero-output hours for estimation
+and evaluation reduced that error from 23.09 to 2.84 W on 40 hours.
+
+The test was designed after inspecting the four days. It uses meter
+event order and does not reconstruct when the records were available.
+The estimates concern terminal power balance only. Applying a fixed
+offset to charge forecasts could double count losses in the storage
+model. Test independent dates, load dependence and end-to-end charge
+errors before selecting an adjustment.
