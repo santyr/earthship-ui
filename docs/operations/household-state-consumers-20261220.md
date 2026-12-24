@@ -819,3 +819,34 @@ stream in the same document restored ten cards matching the second
 response and the 12% critical alert. All six HTTP scopes matched the new
 issue. No upstream writes occurred. This result covers the selected
 package under simulated silence on loopback.
+
+### Forecast delivery and intermediate snapshots on December 23
+
+In writer 87847401, source_handoff_worker finishes processing the intake
+before attempting openHAB delivery. A newer physical snapshot can retain
+the previous issue while the owner prepares the next forecast. The
+delivery step reads the selected state, checks it again before updating
+the observational Item, verifies exact readback and checks for supersession.
+A single intake can therefore commit more than one state before delivery.
+
+Between 17:30 and 23:07 MST, 68 forecast publication records each had
+a distinct bundle and a confirmed openHAB readback for the corresponding
+state. Matching the emission marker's confirmed_at to the delivery
+checked_at yielded 5.312 to 5.454 seconds, with a median of 5.364 seconds.
+This includes projection work and verification. It does not measure
+network latency or the time to deliver every intermediate snapshot.
+
+During five consecutive sweeps starting at 23:06:18.935 MST, seven UI
+views exposed generation 26756 and the Item still carried 26755. Both
+referenced the same unexpired forecast. Offline reconstruction from the
+confirmed objects matched the retained Item on charge minimum and time,
+product, scenario, original deadlines and advice content. The advisory
+identity and evaluation time differed. All eight reads agreed on generation
+26757 in the next two sweeps beginning at 23:06:24.003 MST.
+
+Use one complete validated projection for a decision. If comparing surfaces,
+check state identity as well as bundle identity and repeat the entire read
+on disagreement. Do not combine fields from different generations or extend
+the original expiry. The sanity check reads the single projection. These
+sequential observations cannot establish simultaneous visibility, exclude
+unknown consumers, or explain an earlier uninstrumented route mismatch.
