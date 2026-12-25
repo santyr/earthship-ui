@@ -48,6 +48,8 @@ def case(*,hours=72,initial=80.,pv=None):
         captured.append(dict(start=(ORIGIN+timedelta(hours=i)).isoformat(),end=r['at'],value=r['cumulative_modeled_captured_pv_kwh']-prior));prior=r['cumulative_modeled_captured_pv_kwh']
     capture=product(target='captured_pv',physical_scope='modeled_capture',intervals=captured,horizon_end=near['trajectory'][-1]['at'])
     bundle=state['forecast'];state['forecast']=seal_bundle({**{k:v for k,v in bundle.items() if k not in ('schema','bundle_id')},'input_snapshot_id':snapshot['snapshot_id'],'products':[potential,demand,soc,capture]})
+    state['applicability'].update(current_snapshot_id=snapshot['snapshot_id'],
+                                  forecast_input_snapshot_id=snapshot['snapshot_id'], same_snapshot=True)
     state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
     return state,dict(profile=profile,forecast=near,configuration=configuration)
 
@@ -61,6 +63,8 @@ def rebind_snapshot(state):
     snapshot=state['snapshot'];snapshot['snapshot_id']=identity({k:v for k,v in snapshot.items() if k!='snapshot_id'})
     state['forecast']['products']=[seal_product({**{k:v for k,v in p.items() if k not in ('schema','product_id')},'input_snapshot_id':snapshot['snapshot_id']}) for p in state['forecast']['products']]
     state['forecast']=seal_bundle({**{k:v for k,v in state['forecast'].items() if k not in ('schema','bundle_id')},'input_snapshot_id':snapshot['snapshot_id']})
+    state['applicability'].update(current_snapshot_id=snapshot['snapshot_id'],
+                                  forecast_input_snapshot_id=snapshot['snapshot_id'], same_snapshot=True)
     state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
 
 

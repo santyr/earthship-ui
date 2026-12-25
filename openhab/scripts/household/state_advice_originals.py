@@ -28,6 +28,23 @@ _NO_EXPLANATIONS = '548ddfc4f8c4fea870a734694f282a23ff15b4d1cee468f2fe084bdd9374
 _CURRENT_COORDINATORS = (*_DEADLINE_PAIR, _NO_EXPLANATIONS)
 
 
+# The previous reader requires its original validator.
+# Retained receipts still have to pass today's parent and replay checks.
+_PRE_BINDING_FILES = {
+    'state_contracts.py': '87657f26d19c37a665e79e7b8490d75047a83eaab4896c9dea5892e8d530cae9',
+    'state_advice_originals.py': '625068d01a3c73b51436209e46dac9dbc1fd4c8b8884041eeedbe22af23e38fb',
+}
+
+
+# Both signed release forms use the same updated advice reader. The
+# rollback form restores only the previous state validator. Never accept
+# the old reader with the new validator or a change to another file.
+_BINDING_CONTRACTS = (
+    _PRE_BINDING_FILES['state_contracts.py'],
+    'cc92604395f8dfa7000342c15bb684fdeaa379b4f32fb4516951fc85ec87b58c',
+)
+
+
 # Capability-aware receipts before case-insensitive entity conflict checks.
 _EXACT_COORDINATORS = (
     'c80b79175d55ad7132dee69e3fadbd222b5a06cc7fb22f5e9a1837b9343042df',
@@ -91,14 +108,22 @@ def _same_advice_runtime(original, state):
     current = runtime_manifest()
     if original == current:
         return True
+    if current['state_contracts.py'] not in _BINDING_CONTRACTS:
+        return False
+    for contract in _BINDING_CONTRACTS:
+        if original == {**current, 'state_contracts.py': contract}:
+            return True
+    previous = {**current, **_PRE_BINDING_FILES}
     # Historical readers never imported the protected equipment list.
-    legacy = {k:v for k,v in current.items() if k != 'advice/policy.py'}
+    legacy = {k:v for k,v in previous.items() if k != 'advice/policy.py'}
     if current['advisories.py'] in _CURRENT_COORDINATORS:
         for peer in _CURRENT_COORDINATORS:
             if original == {**current, 'advisories.py': peer}:
                 return True
+            if original == {**previous, 'advisories.py': peer}:
+                return True
         for peer in _EXACT_COORDINATORS:
-            if original == {**current, **_EXACT_FILES, 'advisories.py': peer}:
+            if original == {**previous, **_EXACT_FILES, 'advisories.py': peer}:
                 return True
         for peer in _UNBOUND_COORDINATORS:
             if original == {**legacy, 'advisories.py': peer, 'state_advice_originals.py': _UNBOUND_READER}:

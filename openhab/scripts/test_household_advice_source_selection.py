@@ -6,6 +6,9 @@ from household.advisories import coordinate_advice
 from household.forecast_contracts import seal_product,seal_bundle,validate_forecast_bundle
 
 
+PRE_BINDING_CONTRACT = '87657f26d19c37a665e79e7b8490d75047a83eaab4896c9dea5892e8d530cae9'
+
+
 def arguments(**changes):
     fixture=Path(__file__).resolve().parents[2]/'tests/fixtures/shared-state-forecast.json'
     bundle=json.loads(fixture.read_bytes())['forecast']
@@ -111,6 +114,7 @@ def test_first_storage_runtime_is_a_pair_not_a_mix_and_match(tmp_path):
     original=prepare_advice_original(state,policy_context=context,previous_state=None)
     for keys in (tuple(FIRST_STORAGE_RUNTIME), ('advisories.py',), ('state_advice_originals.py',)):
         value=deepcopy(original)
+        value['runtime_manifest']['state_contracts.py'] = PRE_BINDING_CONTRACT
         value['runtime_manifest'].pop('advice/policy.py')
         value['runtime_manifest'].update({key:FIRST_STORAGE_RUNTIME[key] for key in keys})
         value['evidence_id']=identity({k:v for k,v in value.items() if k!='evidence_id'})

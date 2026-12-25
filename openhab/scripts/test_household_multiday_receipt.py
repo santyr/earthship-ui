@@ -14,6 +14,7 @@ def newer_snapshot_state(state):
     value['snapshot']=build_household_snapshot(observations=list(old['fields'].values()),estimates=[],
         entity_registry=old['entity_registry'],operating_context=old['operating_context'],as_of=at.isoformat(),known_at=at.isoformat(),
         temporal_policy=old['temporal_policy'],code_revision=old['code_revision'],config_revision=old['config_revision']).to_dict()
+    value['applicability'].update(current_snapshot_id=value['snapshot']['snapshot_id'], same_snapshot=False)
     value['state_id']=identity({k:v for k,v in value.items() if k!='state_id'})
     return value
 

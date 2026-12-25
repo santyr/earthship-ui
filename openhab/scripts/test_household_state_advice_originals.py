@@ -11,6 +11,9 @@ from household.advisories import coordinate_advice
 from test_household_state_baseline_scenarios import arguments,NOW
 
 
+PRE_BINDING_CONTRACT = '87657f26d19c37a665e79e7b8490d75047a83eaab4896c9dea5892e8d530cae9'
+
+
 def made(tmp_path):
     path=tmp_path/'preferences.json'
     raw=b'{ "schema": "earthship-provisional-advice-preferences/v1", "enabled": true, "comfort_min_f": 70, "comfort_max_f": 76, "timezone": "America/Denver" }\n'
@@ -361,6 +364,7 @@ def test_previous_runtime_requires_both_exact_module_hashes(tmp_path):
     original = prepare_advice_original(state, policy_context=context, previous_state=None)
     for keys in (list(PREVIOUS_ADVICE_RUNTIME), ['advisories.py'], ['state_advice_originals.py']):
         candidate = deepcopy(original)
+        candidate['runtime_manifest']['state_contracts.py'] = PRE_BINDING_CONTRACT
         candidate['runtime_manifest'].pop('advice/policy.py')
         for key in keys:
             candidate['runtime_manifest'][key] = PREVIOUS_ADVICE_RUNTIME[key]
@@ -378,6 +382,7 @@ def test_scoped_storage_advice_replays_only_with_exact_previous_file_set(tmp_pat
     assert not any(supplied['runtime_manifest'][k]==v for k,v in SCOPED_STORAGE_RUNTIME.items())
     for keys in (['advisories.py'], ['state_advice_originals.py'], list(SCOPED_STORAGE_RUNTIME)):
         receipt=deepcopy(supplied)
+        receipt['runtime_manifest']['state_contracts.py'] = PRE_BINDING_CONTRACT
         receipt['runtime_manifest'].pop('advice/policy.py')
         receipt['runtime_manifest'].update({k:SCOPED_STORAGE_RUNTIME[k] for k in keys})
         receipt['evidence_id']=identity({k:v for k,v in receipt.items() if k!='evidence_id'})
@@ -501,6 +506,7 @@ def test_prior_deadline_coordinators_require_exact_original_reader(tmp_path):
     for peer in originals._PRIOR_DEADLINE_PAIR:
         for reader in (None, originals._PRIOR_READER):
             candidate = deepcopy(value)
+            candidate['runtime_manifest']['state_contracts.py'] = PRE_BINDING_CONTRACT
             candidate['runtime_manifest'].pop('advice/policy.py')
             candidate['runtime_manifest']['advisories.py'] = peer
             if reader:
@@ -551,6 +557,7 @@ def test_previous_capability_rules_require_exact_predecessor_manifest(tmp_path, 
         for damage in ('reader','extra','changed',None):
             candidate=deepcopy(value)
             manifest=candidate['runtime_manifest']
+            manifest['state_contracts.py'] = PRE_BINDING_CONTRACT
             manifest['advisories.py']=peer
             if damage!='reader':
                 manifest['state_advice_originals.py']=originals._UNBOUND_READER
@@ -616,6 +623,7 @@ def test_issued_suggestion_replay_requires_original_capability_and_protected_pol
         if change == 'override':
             altered['inputs']['capability_registry']['fan1']['manual_override'] = True
         else:
+            altered['runtime_manifest']['state_contracts.py'] = PRE_BINDING_CONTRACT
             altered['runtime_manifest'].pop('advice/policy.py')
         altered['evidence_id'] = identity({k:v for k,v in altered.items() if k != 'evidence_id'})
         with pytest.raises(ValueError, match='replay differs|context/runtime differs'):
@@ -637,6 +645,7 @@ def test_exact_name_replay_requires_matching_reader_and_policy(tmp_path, monkeyp
         for damage in (*originals._EXACT_FILES, 'codec.py', None):
             candidate = deepcopy(receipt)
             manifest = candidate['runtime_manifest']
+            manifest['state_contracts.py'] = PRE_BINDING_CONTRACT
             manifest.update(originals._EXACT_FILES)
             manifest['advisories.py'] = peer
             if damage:
@@ -658,3 +667,30 @@ def test_exact_name_replay_preserves_prior_conflict_rule():
     assert coordinate_advice(**args, _replay_exact_names=True)['suggestions']
     args['capability_registry']['fan1']['manual_override'] = True
     assert not coordinate_advice(**args, _replay_exact_names=True)['suggestions']
+
+
+def test_previous_reader_requires_previous_validator(tmp_path, monkeypatch):
+    from household import state_advice_originals as originals
+    state, context, _, _ = made(tmp_path)
+    original = prepare_advice_original(state, policy_context=context, previous_state=None)
+    current = original['runtime_manifest']
+    previous_reader = '625068d01a3c73b51436209e46dac9dbc1fd4c8b8884041eeedbe22af23e38fb'
+    strict = 'cc92604395f8dfa7000342c15bb684fdeaa379b4f32fb4516951fc85ec87b58c'
+    assert current['state_contracts.py'] in (strict, PRE_BINDING_CONTRACT)
+    previous = {**current, 'state_contracts.py': PRE_BINDING_CONTRACT,
+                'state_advice_originals.py': previous_reader}
+    forward = {**current, 'state_contracts.py': strict}
+    rollback = {**current, 'state_contracts.py': PRE_BINDING_CONTRACT}
+    for installed in (forward, rollback):
+        monkeypatch.setattr(originals, 'runtime_manifest', lambda: installed)
+        for manifest in (previous, forward, rollback,
+                         {**previous, 'state_contracts.py': strict},
+                         {**rollback, 'codec.py': 'e' * 64},
+                         {**forward, 'state_contracts.py': 'f' * 64}):
+            receipt = {**original, 'runtime_manifest': manifest}
+            receipt['evidence_id'] = identity({k:v for k,v in receipt.items() if k != 'evidence_id'})
+            if manifest in (previous, forward, rollback):
+                assert originals.replay_advice_original(receipt, state=state) == state['advisories']
+            else:
+                with pytest.raises(ValueError, match='context/runtime differs'):
+                    originals.replay_advice_original(receipt, state=state)

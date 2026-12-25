@@ -57,7 +57,7 @@ def test_coarser_steps_cannot_be_fabricated_into_five_minute_forecasts():
 @pytest.mark.parametrize('mutation', ['withdrawn', 'expired', 'corrupt', 'wrong_domain'])
 def test_original_applicability_expiry_integrity_and_domain_are_required(mutation):
     s=original()
-    if mutation=='withdrawn': s['applicability']={'products':{'potential_pv':{'available':False}}}
+    if mutation=='withdrawn': s['applicability']['products']={'potential_pv':{'available':False}}
     elif mutation=='expired': s['published_at']=s['forecast']['valid_until']
     elif mutation=='wrong_domain':
         b=s['forecast'];p=dict(b['products'][0]);p['physical_scope']='battery_dc'

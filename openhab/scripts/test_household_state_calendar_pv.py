@@ -21,7 +21,10 @@ def state_at(origin,hours,*,value=1):
     p.update(origin=origin,computed_at=computed,available_at=available,valid_until=until,horizon_end=intervals[-1]['end'],intervals=intervals)
     p=seal_product({k:v for k,v in p.items() if k not in ('schema','product_id')})
     state['forecast']=seal_bundle({**{k:v for k,v in b.items() if k not in ('schema','bundle_id','weather')},'origin':origin,'computed_at':computed,'available_at':available,'valid_until':until,'products':[p]})
-    state.update(assembled_at=available,published_at=available,advisories=None,applicability={})
+    state.update(assembled_at=available,published_at=available,advisories=None,applicability={
+        'forecast_input_snapshot_id': b['input_snapshot_id'],
+        'current_snapshot_id': state['snapshot']['snapshot_id'],
+        'same_snapshot': True})
     state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'});return state
 
 
@@ -63,7 +66,7 @@ def test_expiry_withdraws_all_numbers_without_renewing_origin_or_deadline():
 def test_local_product_withdrawal_and_real_zero_remain_distinct():
     state=state_at('2026-10-31T23:30:00+00:00',24,value=0)
     assert project(state)['days'][0]['potential_kwh']==0
-    state['applicability']={'products':{'potential_pv':{'available':False}}};state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
+    state['applicability']['products']={'potential_pv':{'available':False}};state['state_id']=identity({k:v for k,v in state.items() if k!='state_id'})
     assert project(state)['days'][0]['potential_kwh'] is None
 
 

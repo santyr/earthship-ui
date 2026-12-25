@@ -86,7 +86,7 @@ def test_valid_legacy_emissions_are_retained_but_not_requalified(tmp_path):
 
 def test_latest_withdrawn_pv_does_not_fall_back_to_an_older_forecast(tmp_path):
     s,m=archive(tmp_path)
-    s['applicability']={'products':{'potential_pv':{'available':False}}}
+    s['applicability']['products']={'potential_pv':{'available':False}}
     s['state_id']=identity({k:v for k,v in s.items() if k!='state_id'})
     m.pop('emission_id');m.update(state_id=s['state_id'],state_bytes_sha256=sha256(canonical(s)).hexdigest(),confirmed_at='2026-11-01T07:55:04+00:00');m['emission_id']=identity(m)
     for p,v in ((tmp_path/'objects'/(s['state_id']+'.json'),s),(tmp_path/'weather-emissions'/(m['emission_id']+'.json'),m)):
@@ -226,7 +226,7 @@ def test_newer_generic_withdrawal_cannot_fall_back_to_weather_root(tmp_path):
     from household.state_publication import publish_household_state
     s,m=generic_archive(tmp_path,keep_weather=True)
     newer=deepcopy(s);newer.update(previous_state_id=s['state_id'],generation_sequence=s['generation_sequence']+1)
-    newer['applicability']={'products':{'potential_pv':{'available':False}}}
+    newer['applicability']['products']={'potential_pv':{'available':False}}
     newer['state_id']=identity({k:v for k,v in newer.items() if k!='state_id'})
     publish_household_state(newer,store=tmp_path,expected_current_id=s['state_id'],guard=lambda:None,
         confirm_publication=True,clock_now=lambda:datetime.fromisoformat(m['confirmed_at'])+timedelta(seconds=1))

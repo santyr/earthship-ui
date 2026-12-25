@@ -45,6 +45,16 @@ def validate_household_state(value,*,now):
     if v['forecast'] is not None:
         from .forecast_contracts import validate_forecast_bundle
         validate_forecast_bundle(v['forecast'])
+        # A newer observation can accompany a frozen issue. Both references
+        # must describe their actual parents, even on a freshly sealed root.
+        links = v['applicability']
+        issued = v['forecast']['input_snapshot_id']
+        current = snap['snapshot_id']
+        if (not isinstance(links, dict)
+                or links.get('forecast_input_snapshot_id') != issued
+                or links.get('current_snapshot_id') != current
+                or links.get('same_snapshot') is not (issued == current)):
+            raise ValueError('forecast snapshot binding differs')
         if clock(v['forecast']['available_at'])>clock(v['published_at']):raise ValueError('state precedes forecast availability')
     if v['advisories'] is not None:
         a=v['advisories']
