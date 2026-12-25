@@ -73,3 +73,27 @@ sites. The collector also checks the returned site before storing a
 fresh snapshot. Existing originals retain their timestamps. This
 change is limited to collection. It does not authorize changing the
 configured site, station epochs or training population.
+
+## HOME rollout on December 25, 2026
+
+The collector release `4b4132da` applied the site checks from
+`79e95ecc` to HOME's pinned source. The review tool in `9a0ca5eb`
+runs offline. The release passed 104 tests including SDK coverage.
+No historical wrong-site selection was established.
+
+At 10:57 MST the user service manager loaded a source override for
+`weathernext-ingest.service` while idle. The next scheduled run at
+11:41 reused both original profiles with unchanged hashes and clocks.
+It made six requests totaling 991,098 response bytes. Neither profile
+needed a new download, so a live cache miss remains unverified.
+
+The confirmed 11:40 and 11:45 forecast issues overlapped their
+predecessors' validity. At 11:49 the five forecast presentation
+endpoints and the read-only openHAB projection agreed on the 11:45
+issue and its original deadline. This check covered HTTP responses.
+
+For rollback, verify that the source override and underlying configuration
+still match the activation record. With collection idle, reverse only
+this override using the retained selector, reload the user manager and
+verify the previous selection on the next timer run. Preserve the
+original weather archive and all published forecasts.
