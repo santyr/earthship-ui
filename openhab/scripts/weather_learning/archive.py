@@ -80,8 +80,11 @@ class Archive:
         value=validate_snapshot(json.loads(raw))
         return value|{'snapshot_sha256':name}
 
-    def completed_run(self,initialized_at,*,horizon,required,as_of):
-        """Reuse one complete original run without renewing its availability."""
+    def completed_run(self,initialized_at,*,horizon,required,as_of,site):
+        """Reuse a complete run for the same authoritative site and original clock."""
+        from .config import Site
+        if not isinstance(site,Site):raise ValueError('authoritative collection site required')
+        expected_site=dict(latitude=site.latitude,longitude=site.longitude,timezone=site.timezone)
         initialized=instant(initialized_at);as_of=as_of.astimezone(timezone.utc)
         if type(horizon) is not int or not 1<=horizon<=360 or not required:
             raise ValueError('bounded complete native run required')
@@ -93,6 +96,7 @@ class Archive:
             value=self.read(name)
             if instant(value['initialized_at'])!=initialized or instant(value['ingestion_completed_at'])>as_of:
                 raise ValueError('original run availability differs from index')
+            if value['site']!=expected_site:continue
             index={(p['variable'],p['statistic'],instant(p['valid_at'])):p['value'] for p in value['points']}
             if all(index.get((variable,statistic,initialized+timedelta(hours=hour))) is not None
                     for variable,statistic in required for hour in range(1,horizon+1)):

@@ -5,8 +5,9 @@ from unittest.mock import Mock
 from weather_learning.archive import Archive
 from weather_learning.worker import collect_once,collector_lock
 from test_archive import snapshot
+from learning_fixtures import SITE
 class WorkerTests(unittest.TestCase):
- def setUp(self):self.tmp=tempfile.TemporaryDirectory();self.archive=Archive(Path(self.tmp.name));self.reader=Mock();self.reader.discover_run.return_value={'start_time':'2026-10-18T00:00:00Z'};self.reader.fetch_points.return_value=snapshot()
+ def setUp(self):self.tmp=tempfile.TemporaryDirectory();self.archive=Archive(Path(self.tmp.name));self.reader=Mock(site=SITE);self.reader.discover_run.return_value={'start_time':'2026-10-18T00:00:00Z'};self.reader.fetch_points.return_value=snapshot()
  def tearDown(self):self.tmp.cleanup()
  def test_default_probe_has_no_archive_or_production_writes(self):
   result=collect_once(self.reader,self.archive,probe=True,free_bytes=10**9)

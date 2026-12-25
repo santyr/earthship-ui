@@ -31,7 +31,7 @@ class HourlyCollectionTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.archive=Archive(Path(self.temp.name))
-        self.reader=Mock();self.now=T+timedelta(hours=2)
+        self.reader=Mock(site=SITE);self.now=T+timedelta(hours=2)
         self.reader.discover_run.side_effect=lambda *,horizon:{'start_time':(T if horizon==360 else T+timedelta(hours=1)).isoformat()}
         self.reader.fetch_points.side_effect=lambda *,run,bands_by_grid,horizon:complete(__import__('datetime').datetime.fromisoformat(run['start_time']),horizon)
     def collect(self):return collect_once(self.reader,self.archive,probe=False,horizon=360,include_interim=True,clock=lambda:self.now,free_bytes=10**9)
@@ -102,5 +102,5 @@ class HourlyCollectionTests(unittest.TestCase):
             self.collect()
         self.assertEqual(len(list(self.archive.objects.glob('*.json'))),10000)
         first=self.archive.completed_run(T.isoformat(),horizon=360,
-            required={tuple(band.rsplit('_',1)) for bands in DEFAULT_BANDS.values() for band in bands},as_of=self.now)
+            required={tuple(band.rsplit('_',1)) for bands in DEFAULT_BANDS.values() for band in bands},as_of=self.now,site=SITE)
         self.assertEqual(first['initialized_at'],T.isoformat())

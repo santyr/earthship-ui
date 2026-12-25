@@ -25,6 +25,9 @@ def collector_lock(path):
 
 def collect_once(reader,archive,*,probe=True,horizon=360,free_bytes=None,max_archive_bytes=16*1024**3,include_interim=False,clock=lambda:datetime.now(timezone.utc),optional_profiles=()):
     from .capabilities import enabled_profiles
+    from .config import Site
+    site=getattr(reader,'site',None)
+    if not isinstance(site,Site):raise ValueError('authoritative collection site required')
     profiles=enabled_profiles(optional_profiles)[1:]
     if profiles and (probe or horizon not in (48,360)):raise ValueError('optional profiles require explicit declared collection coverage')
     if type(probe) is not bool or type(horizon) is not int or not 1<=horizon<=360:
@@ -51,11 +54,13 @@ def collect_once(reader,archive,*,probe=True,horizon=360,free_bytes=None,max_arc
             nonlocal downloaded,used
             selected_bands=bands if selected_bands is None else selected_bands
             required_fields=required if required_fields is None else required_fields
-            cached=None if probe or not use_cache else archive.completed_run(run['start_time'],horizon=hours,required=required_fields,as_of=clock())
+            cached=None if probe or not use_cache else archive.completed_run(run['start_time'],horizon=hours,required=required_fields,as_of=clock(),site=site)
             if cached is not None:return cached,cached['snapshot_sha256']
             partial=dict(allow_partial=True) if allow_partial else {}
             value=validate_snapshot(reader.fetch_points(run=run,bands_by_grid=selected_bands,horizon=hours,**partial))
             if instant(value['initialized_at'])!=instant(run['start_time']):raise ValueError('fetched native run differs from discovery')
+            if value['site']!=dict(latitude=site.latitude,longitude=site.longitude,timezone=site.timezone):
+                raise ValueError('fetched authoritative site differs')
             if validate_fetched is not None:validate_fetched(value)
             name=identity(value)
             if not probe:
