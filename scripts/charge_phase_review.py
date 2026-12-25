@@ -110,3 +110,79 @@ def stage_returns(codes, labels):
                            max_skew_ms=max(abs(codes[k][0]-labels[k][0])/timedelta(milliseconds=1)
                                            for k in range(i-1, j+1))))
     return result
+
+
+def _pair_day(rows):
+    """Match disjoint intervals by irradiance distance, then lag and start."""
+    from statistics import mean
+
+    edges = []
+    for i, (start, a) in enumerate(rows):
+        if a['phase'] != 'absorption':
+            continue
+        for j in range(i + 1, len(rows)):
+            later, b = rows[j]
+            delta = abs(a['solar'] - b['solar'])
+            if b['phase'] == 'float' and delta <= 25:
+                edges.append((delta, later - start, i, j))
+    used, pairs = set(), []
+    for _, _, i, j in sorted(edges):
+        if i not in used and j not in used:
+            pairs.append((rows[i][1], rows[j][1]))
+            used.update((i, j))
+
+    def means(key):
+        return [mean(p[i][key] for p in pairs) for i in (0, 1)] if pairs else None
+
+    return dict(n=len(pairs), battery=means('battery_w'), light=means('solar'),
+                pairs=[[a['start'], b['start']] for a, b in pairs])
+
+
+def matched_full_charge(hours, *, through):
+    """Describe terminal power at 100% within Denver days, never array potential.
+
+    Caller verifies retained scores, brackets the entire bin with charger events
+    and binds the station proxy at its midpoint. battery_w is null below 285 s
+    battery coverage. covered is controller input coverage in seconds.
+    """
+    from zoneinfo import ZoneInfo
+    from household.state_fields import DIGEST
+
+    if not 0 < len(hours) <= 24 * 31:
+        raise ValueError('bounded hourly observations required')
+    cutoff = clock(through)
+    zone = ZoneInfo('America/Denver')
+    days, scores = {}, set()
+    previous = cohort = None
+    for h in hours:
+        start = clock(h['start'])
+        end = start + timedelta(hours=1)
+        if (start.minute or start.second or start.microsecond or end > cutoff
+                or (previous is not None and start < previous) or len(h['bins']) != 12):
+            raise ValueError('complete ordered hours required')
+        previous = end
+        identity = (h['meter'], h['policy'], h['model'])
+        if (any(not isinstance(v, str) or not DIGEST.fullmatch(v) for v in (*identity, h['score']))
+                or h['score'] in scores or (cohort is not None and identity != cohort)):
+            raise ValueError('distinct scores from one cohort required')
+        cohort = identity
+        scores.add(h['score'])
+        day = days.setdefault(start.astimezone(zone).date().isoformat(), [])
+        for i, b in enumerate(h['bins']):
+            at = clock(b['start'])
+            soc, light, power, coverage = (b[k] for k in ('soc', 'solar', 'battery_w', 'covered'))
+            if (at != start + timedelta(minutes=i * 5)
+                    or not _number(coverage) or not 0 <= coverage <= 300
+                    or (light is not None and not (_number(light) and 0 <= light <= 1600))
+                    or (power is not None and not _number(power))
+                    or (soc is not None and (not isinstance(soc, list) or len(soc) != 3
+                        or not all(_number(v) and 0 <= v <= 100 for v in soc)))):
+                raise ValueError('invalid five-minute observation')
+            if (soc == [100]*3 and coverage >= 285 and power is not None
+                    and light is not None and light >= 100 and b['phase'] in ('absorption', 'float')):
+                day.append((at, b))
+    return dict(schema='earthship-reported-full-pairs/v1', through=through,
+                meter=cohort[0], policy=cohort[1], model=cohort[2], hours=len(hours),
+                score_ids=[h["score"] for h in hours],
+                days=[dict(date=d, **_pair_day(rows)) for d, rows in days.items()],
+                automatic_actuation=False, promotion_allowed=False)

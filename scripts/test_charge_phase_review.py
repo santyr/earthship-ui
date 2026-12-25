@@ -70,3 +70,74 @@ def test_mismatched_or_unsynchronized_charger_history_refused():
         stage_returns([(T,769),(END,770)], [(END,'Bulk'),(END+timedelta(seconds=1),'Absorption')])
     with pytest.raises(ValueError):
         stage_returns([(T,769)], [])
+
+
+def hour(t=T, **changes):
+    return dict(start=t.isoformat(), meter='a'*64, policy='b'*64, model='c'*64,
+                score=f'{int(t.timestamp()):064x}', bins=[
+                    dict(start=(t+timedelta(minutes=5*i)).isoformat(), soc=[100]*3,
+                         covered=300, battery_w=None, phase='unknown', solar=None)
+                    for i in range(12)]) | changes
+
+
+def test_phase_pairs_prefer_closest_light_without_reuse():
+    from charge_phase_review import matched_full_charge
+    h = hour()
+    for i, (phase, solar, watts) in enumerate([
+            ('float', 200, 0), ('absorption', 200, 900), ('absorption', 225, 500),
+            ('float', 224, -50), ('float', 175, -10)]):
+        h['bins'][i].update(phase=phase, solar=solar, battery_w=watts)
+    result = matched_full_charge([h], through=(T+timedelta(hours=1)).isoformat())
+    day, = result['days']
+    assert day['pairs'] == [[h['bins'][i]['start'], h['bins'][j]['start']] for i,j in [(2,3),(1,4)]]
+    assert day['battery'] == [700, -30]
+    assert result['automatic_actuation'] is result['promotion_allowed'] is False
+
+
+@pytest.mark.parametrize('change', [dict(covered=284), dict(solar=99), dict(solar=126),
+    dict(battery_w=None), dict(soc=[100,99,100]), dict(phase='transition')])
+def test_missing_or_unmatched_phase_has_no_estimate(change):
+    from charge_phase_review import matched_full_charge
+    h = hour()
+    h['bins'][0].update(phase='absorption', solar=100, battery_w=900)
+    h['bins'][1].update(phase='float', solar=100, battery_w=0)
+    h['bins'][1].update(change)
+    day, = matched_full_charge([h], through=(T+timedelta(hours=1)).isoformat())['days']
+    assert day['pairs'] == [] and day['battery'] is None
+
+
+@pytest.mark.parametrize('change', [dict(meter='f'*64), dict(model='f'*64),
+    dict(policy='f'*64), dict(score=hour()['score'])])
+def test_phase_pairs_require_common_cohort_and_distinct_scores(change):
+    from charge_phase_review import matched_full_charge
+    with pytest.raises(ValueError):
+        matched_full_charge([hour(), hour(T+timedelta(hours=1), **change)],
+                            through=(T+timedelta(hours=2)).isoformat())
+
+
+def test_phase_pairs_do_not_cross_denver_midnight():
+    from charge_phase_review import matched_full_charge
+    midnight = T.replace(hour=7)
+    a, b = hour(midnight-timedelta(hours=1)), hour(midnight)
+    a['bins'][-1].update(phase='absorption', solar=200, battery_w=800)
+    b['bins'][0].update(phase='float', solar=200, battery_w=50)
+    result = matched_full_charge([a, b], through=T.isoformat())
+    assert [(d['date'], d['n']) for d in result['days']] == [('2026-12-22', 0), ('2026-12-23', 0)]
+
+
+@pytest.mark.parametrize('change', [dict(covered=301), dict(solar=float('nan')),
+    dict(soc=[True,100,100]), dict(battery_w=float('inf')), dict(start=END.isoformat())])
+def test_phase_pairs_reject_invalid_observations(change):
+    from charge_phase_review import matched_full_charge
+    h = hour()
+    h['bins'][0].update(change)
+    with pytest.raises(ValueError):
+        matched_full_charge([h], through=(T+timedelta(hours=1)).isoformat())
+
+
+def test_phase_pairs_reject_open_or_partial_hours():
+    from charge_phase_review import matched_full_charge
+    with pytest.raises(ValueError):
+        matched_full_charge([hour()], through=END.isoformat())
+    with pytest.raises(ValueError):
+        matched_full_charge([hour(bins=hour()['bins'][:-1])], through=(T+timedelta(hours=1)).isoformat())
