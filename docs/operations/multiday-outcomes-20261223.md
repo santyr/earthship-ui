@@ -824,3 +824,29 @@ decimal summation matched coverage, minima, first minimum times, gaps and
 threshold durations for the full range, the 315-hour interval and 105
 successive blocks of up to 24 hours. The blocks are elapsed-time slices,
 not independent weather events.
+
+### Supplemental coverage check, December 24
+
+Call `dc_support.describe(review)` with the verified output of
+`dc_schedule.review`. Keep the original full-panel comparison and its
+predeclared decision rules. This descriptive check was added after the
+first one-hour and six-hour outcomes. It has no promotion role.
+
+For 24, 48 and 72 hours, the check reproduces each original summary before
+reporting three separate slices.
+
+* `spaced` uses the first scheduled issue and then the first issue strictly
+  after each selected target. A common endpoint counts as overlap. Select
+  from the calendar before inspecting coverage. Allow the same five-minute
+  maturity lag. At full maturity the 30 starts provide 15, 10 and 8 slots
+  respectively. A missing start stays missing. See `missing_starts` for
+  these gaps and `spaced.missing` for missing outcomes on present starts.
+  Weather systems can still span adjacent windows.
+* `reserve` includes all paired endpoints with measured charge at or below
+  40 percent. `conserve` includes the subset strictly below 30 percent.
+  Both use the full calendar and may overlap. Empty slices report null
+  metrics. These are measured endpoint diagnostics. The household advice
+  policy applies to projected minima, which these endpoints cannot verify.
+
+Use the same private evidence and offline Python environment as the
+schedule reader. Preserve the original report alongside this supplement.
