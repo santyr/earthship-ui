@@ -42,3 +42,50 @@ admission and control policies stay unchanged.
 Run the offline checks with the selected repository Python and
 `PYTHONPATH=scripts:openhab/scripts` using
 `python3 -m pytest scripts/test_charge_phase_review.py openhab/scripts/test_household_state_charge_model.py`.
+
+## H04 decision and following discharge, December 25
+
+Keep charger stage as context. The retained evidence supports showing
+positive terminal charging at an indicated 100%. It does not identify a
+taper curve, extra usable capacity or a completion time. Keep the nominal
+forecast conditional and completion time unknown. The earlier
+[phase correction](household-state-charge-experiment.md) worsened
+three of four endpoint horizons. No new model was selected.
+
+The three charge samples in each original five-minute window missed
+reported values of 99% in three Float windows. Across persisted
+intervals these dips occupied 148.52 seconds on December 14, 61.27
+on December 17 and 20.73 on December 20. Recheck each original pair
+without rematching. Require at least 285 covered seconds per member
+and 100% on every covered segment for the second row below. Missing
+seconds remain unknown. Give each date equal weight.
+
+| Sample | Pairs | Dates | Absorption / Float W | Station W/m² in the same order | Morning error (points) | 24 h low error (points) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 8 | 7 | +792 / −120 | 232 / 246 | +1.88 | +4.15 |
+| Full on all covered segments | 5 | 5 | +711 / −172 | 231 / 246 | +1.64 | +4.77 |
+
+Each evening's 18:00:15 Denver nominal forecast exceeded both the
+reported charge 12 hours later and the measured 24-hour minimum.
+The largest low error came after December 21. The forecast minimum
+was 81.55%, while charge reached 67%. Omitting that date for sensitivity
+reduces the two mean low errors to +2.42 and +2.33 points. Each window
+had 11–36 seconds of total gaps. A lower unobserved minimum would only
+increase these errors. The seven forecasts had distinct cohort IDs
+and one battery stream and bank epoch. The dates were selected for
+observed phase pairs. They cannot establish prospective skill or
+qualify a low-reserve correction.
+
+### Reproduce the join
+
+Run `scripts/charge_followup.followup(issue, day, hours)` once for
+each nonempty day returned by `matched_full_charge`. Use the corresponding
+verified original nominal multiday issue with scored 12 and 24 hour
+endpoints. Supply consecutive UTC hours in the openHAB interval format
+used by `dense_minima.summarize`, starting with the first paired hour
+and including the 24-hour endpoint hour. Keep the original meter and
+battery provenance alongside the results. Exclude failed joins explicitly.
+For power and light, use the returned start times to look up the original
+bins. Average within date before averaging dates. For forecast errors
+count each participating date once, irrespective of the number of pairs.
+The comparison runs offline and has no promotion or equipment authority.
