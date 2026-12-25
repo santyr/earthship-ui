@@ -151,3 +151,26 @@ lines, observed daylight medians indexed by aware UTC bucket start,
 ordered (UTC datetime, native charger code) events and the ISO observation
 cutoff. Verify source identity and coverage before calling. The comparison
 includes excluded bins for diagnosis only and never selects training rows.
+
+## December 24 partial coverage
+
+The 06:00:15 MST forecast peaked at 79.63 °F. The highest retained
+reading was 80.24 °F at 14:15. The forecast therefore fell at least
+0.61 °F short of the daytime grid high. The 10:45 observation was
+missing during a nine-minute gap between indoor receipts. With 108 of
+109 points available, the exact peak error remains unknown. The three
+complete days above still give a mean absolute error of 5.10 °F.
+
+Use `scripts/review_hallway_high.compare(record)` offline after verifying
+the confirmed original issue and the immutable hallway input snapshot.
+Pass offset-aware ISO timestamps for `issue`, `confirmed`, hourly
+`points` (end and value in °F) and five-minute `measurements`
+(timestamp and °F pairs). Include readings only where receipt time is
+at or before the grid time and validity extends beyond it. Set
+`sensor_matches` and `epoch_matches` from the hardware and stream
+identities of the issue and all readings. A mismatch excludes the day.
+
+Only aggregate `error_f`. When coverage is partial, the retained maximum
+is a lower bound on the complete grid maximum. Subtracting it from the
+forecast gives `error_upper_bound_f`. A positive bound leaves the error
+direction uncertain. No reading means no bound.
