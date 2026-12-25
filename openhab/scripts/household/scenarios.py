@@ -99,8 +99,8 @@ def evaluate_household_scenarios(*, snapshot, selected_inputs, scenario_specs, m
         raise ValueError('comparison producer required')
     if comparisons & ({'demand', 'thermal', 'weather', 'geometry'} | _ARRAY):
         raise ValueError('comparison cannot feed the products it compares')
-    from .advice.policy import EXCLUDED
-    protected = {name.casefold() for name in EXCLUDED.union(policy.get('protected_entities', []))}
+    from .advice.policy import protected_entity_keys
+    protected = protected_entity_keys(policy.get('protected_entities', []))
     required, withheld, qualified = {}, {}, []
     for spec in specs:
         sid = spec['scenario_id']
@@ -121,7 +121,7 @@ def evaluate_household_scenarios(*, snapshot, selected_inputs, scenario_specs, m
                 raise ValueError('explicit entity required')
             if entity.casefold() in protected:
                 raise ValueError('protected action refused')
-            windows = occupied.setdefault(entity, [])
+            windows = occupied.setdefault(entity.casefold(), [])
             if any(begin < right and left < end for left, right in windows):
                 raise ValueError('overlapping prescribed entity actions refused')
             windows.append((begin, end))

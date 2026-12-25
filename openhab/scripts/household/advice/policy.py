@@ -8,6 +8,16 @@ FIELDS={'schema','version','timezone','valid_until','comfort_min_f','comfort_max
 EXCLUDED={'greywater','feeder','shureflo','goat-cam','SouthOutlet','EastOutlet','SET_NIGHT_LOAD_OVERRIDE','SouthOutlet_Outlet2_Switch','EastOutlet_Outlet2_Switch','EastOutlet_Outlet1_Switch','SouthOutlet_Outlet1_Switch','ShurefloPump_Power','Feeder_ManualRequest','GoatCam_Power','Goat_Plugs_Outlet1_Switch','Goat_Plugs_Outlet2_Switch','OverrideSwitch','FeederOverride','NightLoadOverride_Request','NightLoadOverride_Result','GoatFeeder_ManualRequest','GoatFeeder_ManualResult','SouthOutlet_ManualRequest','EastOutlet_ManualRequest'}
 
 
+def protected_entity_keys(names):
+    """Compare exclusions conservatively without changing exact lookup IDs."""
+    if (not isinstance(names, list) or len(names) > 128
+            or any(not isinstance(n, str) or not 1 <= len(n) <= 128 or n.strip() != n
+                   for n in names)):
+        raise ValueError('explicit bounded protected entity list required')
+    return {n.casefold() for n in (*names, *EXCLUDED)}
+
+
+
 def validate_policy(value):
     closed(value,FIELDS)
     if value['schema']!='earthship-household-advice-policy/v1':raise ValueError('versioned policy required')

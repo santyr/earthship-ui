@@ -94,3 +94,22 @@ alternatives. This verifies the selected baseline adapter only. The tests
 for intervention effects use synthetic schedules. The installed runner,
 models and advice selection remain unchanged. For source rollback revert
 the change that introduced this section. No service rollback is needed.
+
+## December 24 entity conflicts
+
+Use the exact registered spelling for lookups. For protection and overlap
+checks, compare names with Unicode case folding. A case variant cannot
+spend a second discretionary budget in the same interval or bypass an
+owner exclusion. Reject padded declarations. Untimed actions on the same
+entity cannot be ordered, so withhold conflicting advice. This comparison
+does not map arbitrary aliases to a physical device.
+
+The previous capability-aware reader, policy and three coordinator forms
+are pinned together for replay. Retain their exact-name comparison only for
+those historical receipts. Current decisions still require original capability
+evidence, no manual override and complete safety inputs.
+
+Before replacing a writer, check advice receipt interoperability in both
+directions with the rollback release. An older reader may reject the new
+manifest. Keep the existing writer selected until a compatible rollback
+is verified. No equipment commissioning or effect qualification follows.

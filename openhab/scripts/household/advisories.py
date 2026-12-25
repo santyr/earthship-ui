@@ -65,7 +65,7 @@ def _storage_selection(bundle, now):
     return product, None
 
 
-def _action_eligible(action, registry, policy, *, historical):
+def _action_eligible(action, registry, policy, *, historical, legacy_protection):
     if not isinstance(action, dict) or action.get('effect_qualified') is not True:
         return False
     entity = action.get('entity_id')
@@ -76,12 +76,12 @@ def _action_eligible(action, registry, policy, *, historical):
     capability = registry.get(entity)
     return (isinstance(capability, dict) and capability.get('commissioned') is True
             and capability.get('manual_override') is False and capability.get('protected') is False
-            and entity not in policy.get('protected_entities', []))
+            and (not (historical or legacy_protection) or entity not in policy.get('protected_entities', [])))
 
 
-def _candidate_deadline(scenario, actions, registry, snapshot, now):
+def _candidate_deadline(scenario, actions, registry, snapshot, now, policy, *, exact_names):
     """Check current evidence separately from the forecast's original snapshot."""
-    from .advice.policy import EXCLUDED
+    from .advice.policy import protected_entity_keys
     from .state_fields import DIGEST
 
     current = snapshot.get('snapshot_id')
@@ -109,13 +109,20 @@ def _candidate_deadline(scenario, actions, registry, snapshot, now):
     t = clock(now)
     windows = {}
     try:
+        if exact_names:
+            from .advice.policy import EXCLUDED
+            protected = EXCLUDED
+        else:
+            protected = protected_entity_keys(policy.get('protected_entities', []))
         deadline = clock(scenario.get('valid_until'))
         if not clock(scenario.get('available_at')) <= t < deadline:
             return None
         for action in actions:
             entity = action['entity_id']
             capability = registry[entity]
-            if (entity in EXCLUDED or capability.get('status') != 'available'
+            key = entity if exact_names else entity.casefold()
+            if (key in protected or (not exact_names and entity.strip() != entity)
+                    or capability.get('status') != 'available'
                     or capability.get('snapshot_id') != current
                     or capability.get('safety_inputs_complete') is not True):
                 return None
@@ -124,7 +131,7 @@ def _candidate_deadline(scenario, actions, registry, snapshot, now):
                 return None
             deadline = min(deadline, until)
             # An untimed prescription cannot be ordered against another.
-            occupied = windows.setdefault(entity, [])
+            occupied = windows.setdefault(key, [])
             if 'start' not in action and 'end' not in action:
                 if occupied:
                     return None
@@ -142,7 +149,7 @@ def _candidate_deadline(scenario, actions, registry, snapshot, now):
     return deadline
 
 
-def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False,_replay_v3=False,_replay_unbound=False,_inclusive_age=INCLUSIVE_AGE_DEADLINE,_explain_thermal=EXPLAIN_THERMAL_TRANSITIONS):
+def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False,_replay_v3=False,_replay_unbound=False,_replay_exact_names=False,_inclusive_age=INCLUSIVE_AGE_DEADLINE,_explain_thermal=EXPLAIN_THERMAL_TRANSITIONS):
     if type(baseline_thermal_enabled) is not bool:raise ValueError('explicit baseline advice selection required')
     if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
     policy_active=policy.get('approved') is True and (not policy.get('valid_until') or clock(now)<clock(policy['valid_until']))
@@ -165,12 +172,12 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
             if any(v is not True for v in constraints.values()):continue
             actions=scenario.get('actions', [] if historical else None)
             if not isinstance(actions,list) or len(actions)>32:continue
-            if not all(_action_eligible(a, capability_registry, policy, historical=historical)
+            if not all(_action_eligible(a, capability_registry, policy, historical=historical, legacy_protection=(_replay_unbound or _replay_exact_names))
                        for a in actions):
                 continue
             deadline = None
             if not historical and not _replay_unbound:
-                deadline = _candidate_deadline(scenario, actions, capability_registry, snapshot, now)
+                deadline = _candidate_deadline(scenario, actions, capability_registry, snapshot, now, policy, exact_names=_replay_exact_names)
                 if deadline is None:
                     continue
             elif scenario.get('available_at') is None or scenario.get('valid_until') is None or not clock(scenario['available_at'])<=clock(now)<clock(scenario['valid_until']):continue

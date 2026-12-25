@@ -153,3 +153,19 @@ def test_two_supported_requests_can_exceed_joint_budget():
     expired = compare_selected_demand(state, **args, now=load['valid_until'])
     assert expired['baseline'] is None
     assert all(r['result']['intervals'] is None for r in expired['alternatives'].values())
+
+
+def test_ambiguous_entity_budgets_refused():
+    state, _, assumptions, request = case()
+    budget = assumptions['budgets'][0]
+    budget['included_discretionary_kwh'] = {'optional': 0.15, 'OPTIONAL': 0.15}
+    with pytest.raises(ValueError, match='entity'):
+        run(state, assumptions, dict(request, kwh=0.15),
+            dict(request, entity='OPTIONAL', kwh=0.15))
+
+
+def test_padded_protection_cannot_be_bypassed():
+    state, _, assumptions, request = case()
+    assumptions['protected_entities'] = [' OPTIONAL ']
+    with pytest.raises(ValueError, match='protected'):
+        run(state, assumptions, request)

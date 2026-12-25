@@ -620,3 +620,41 @@ def test_issued_suggestion_replay_requires_original_capability_and_protected_pol
         altered['evidence_id'] = identity({k:v for k,v in altered.items() if k != 'evidence_id'})
         with pytest.raises(ValueError, match='replay differs|context/runtime differs'):
             replay_advice_original(altered, state=state)
+
+
+def test_exact_name_replay_requires_matching_reader_and_policy(tmp_path, monkeypatch):
+    from household import advisories, state_advice_originals as originals
+    state, receipt = issued_suggestion(tmp_path)
+    calls = []
+
+    def record(**kwargs):
+        calls.append((kwargs['_replay_exact_names'], kwargs['_inclusive_age'],
+                      kwargs['_explain_thermal'], kwargs['_replay_unbound']))
+        return advisories.coordinate_advice(**kwargs)
+
+    monkeypatch.setattr(originals, 'coordinate_advice', record)
+    for peer in originals._EXACT_COORDINATORS:
+        for damage in (*originals._EXACT_FILES, 'codec.py', None):
+            candidate = deepcopy(receipt)
+            manifest = candidate['runtime_manifest']
+            manifest.update(originals._EXACT_FILES)
+            manifest['advisories.py'] = peer
+            if damage:
+                manifest[damage] = 'f' * 64
+            candidate['evidence_id'] = identity({k:v for k,v in candidate.items() if k != 'evidence_id'})
+            if damage:
+                with pytest.raises(ValueError, match='context/runtime differs'):
+                    originals.replay_advice_original(candidate, state=state)
+            else:
+                assert originals.replay_advice_original(candidate, state=state) == state['advisories']
+    assert calls == [(True, True, True, False), (True, False, True, False), (True, True, False, False)]
+
+
+def test_exact_name_replay_preserves_prior_conflict_rule():
+    from test_household_advice_arbitration import Arbitration
+    args = Arbitration().args()
+    args['policy']['protected_entities'] = ['FAN1']
+    assert not coordinate_advice(**args)['suggestions']
+    assert coordinate_advice(**args, _replay_exact_names=True)['suggestions']
+    args['capability_registry']['fan1']['manual_override'] = True
+    assert not coordinate_advice(**args, _replay_exact_names=True)['suggestions']

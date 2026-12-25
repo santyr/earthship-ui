@@ -319,3 +319,15 @@ class ComparisonTests(unittest.TestCase):
                     self.assertEqual(calls, [] if missing=='baseline' else [2,'explain'])
                     self.assertEqual(set(result['change']),{'weather','joint_effect'})
                     self.assertIsNone(result['change']['joint_effect']['value'])
+
+
+def test_case_variant_cannot_overlap_same_window():
+    import pytest
+    action = dict(entity_id='fan1', domain='fan', start='2026-10-31T12:00:00Z',
+                  end='2026-10-31T13:00:00Z', effect_qualified=True, value='ON')
+    specs = [dict(scenario_id='baseline', input_snapshot_id='a'*64, inputs={}),
+             dict(scenario_id='change', input_snapshot_id='a'*64,
+                  inputs=dict(action_schedule=[action, dict(action, entity_id='FAN1', value='OFF')]))]
+    with pytest.raises(ValueError, match='overlapping'):
+        evaluate_household_scenarios(snapshot={'snapshot_id':'a'*64}, selected_inputs={},
+            scenario_specs=specs, models={}, policy={}, cache={}, guard=lambda: None)

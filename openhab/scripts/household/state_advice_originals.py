@@ -20,12 +20,24 @@ FIELDS={'schema','state_id','state_bytes_sha256','bundle_id','input_snapshot_id'
 # The paired source forms differ by one constant in advisories.py.
 # These pins are replay identifiers. Neither a file path nor an environment
 # variable can select a policy. All other manifest entries must match exactly.
-INCLUSIVE_ADVISORIES_SHA256 = 'c80b79175d55ad7132dee69e3fadbd222b5a06cc7fb22f5e9a1837b9343042df'
-WITHDRAWN_ADVISORIES_SHA256 = 'cf687c8328a5a6559331c3c1158d11f6e6152de4ad4711f5c977b6e99abd6c62'
+INCLUSIVE_ADVISORIES_SHA256 = 'fa720bf808edc272fb8ffa5826ec35d44d6cb5567593075d015278a0e1c6fa4e'
+WITHDRAWN_ADVISORIES_SHA256 = '409f7b559d57dbc2c2da171835205aa368a04e0c18517917c5fbaac240a242b8'
 _DEADLINE_PAIR = (INCLUSIVE_ADVISORIES_SHA256, WITHDRAWN_ADVISORIES_SHA256)
 # Withdraw explanations independently, without changing battery deadlines.
-_NO_EXPLANATIONS = 'cb9781dfc23779924ec763eff77b663972280676366e956d86e281014f3f1fb1'
+_NO_EXPLANATIONS = '548ddfc4f8c4fea870a734694f282a23ff15b4d1cee468f2fe084bdd937455c0'
 _CURRENT_COORDINATORS = (*_DEADLINE_PAIR, _NO_EXPLANATIONS)
+
+
+# Capability-aware receipts before case-insensitive entity conflict checks.
+_EXACT_COORDINATORS = (
+    'c80b79175d55ad7132dee69e3fadbd222b5a06cc7fb22f5e9a1837b9343042df',
+    'cf687c8328a5a6559331c3c1158d11f6e6152de4ad4711f5c977b6e99abd6c62',
+    'cb9781dfc23779924ec763eff77b663972280676366e956d86e281014f3f1fb1',
+)
+_EXACT_FILES = {
+    'state_advice_originals.py': 'c381a69ada6ab2141f0dffdfa09ba3290b534496b5bc2c282fdba15704e6db86',
+    'advice/policy.py': '084f3a44ff8d08c339e441f056fa01e8254629721644438638ec5232526c5e96',
+}
 
 
 # Before action capability evidence and the protected policy import.
@@ -84,6 +96,9 @@ def _same_advice_runtime(original, state):
     if current['advisories.py'] in _CURRENT_COORDINATORS:
         for peer in _CURRENT_COORDINATORS:
             if original == {**current, 'advisories.py': peer}:
+                return True
+        for peer in _EXACT_COORDINATORS:
+            if original == {**current, **_EXACT_FILES, 'advisories.py': peer}:
                 return True
         for peer in _UNBOUND_COORDINATORS:
             if original == {**legacy, 'advisories.py': peer, 'state_advice_originals.py': _UNBOUND_READER}:
@@ -145,9 +160,10 @@ def replay_advice_original(value,*,state):
     previous_selection = value['runtime_manifest']['advisories.py'] == FIRST_STORAGE_RUNTIME['advisories.py']
     previous_scenarios = value['runtime_manifest']['advisories.py'] == SCOPED_STORAGE_RUNTIME['advisories.py']
     coordinator = value['runtime_manifest']['advisories.py']
-    inclusive_age = coordinator in (_NO_EXPLANATIONS, INCLUSIVE_ADVISORIES_SHA256, _PRIOR_INCLUSIVE_ADVISORIES_SHA256,
+    inclusive_age = coordinator in (_EXACT_COORDINATORS[0], _EXACT_COORDINATORS[2], _NO_EXPLANATIONS, INCLUSIVE_ADVISORIES_SHA256, _PRIOR_INCLUSIVE_ADVISORIES_SHA256,
                                     _UNBOUND_INCLUSIVE, _UNBOUND_NO_EXPLANATIONS)
-    report=coordinate_advice(_explain_thermal=coordinator in (*_DEADLINE_PAIR, _UNBOUND_INCLUSIVE, _UNBOUND_WITHDRAWN),
+    report=coordinate_advice(_explain_thermal=coordinator in (*_DEADLINE_PAIR, *_EXACT_COORDINATORS[:2], _UNBOUND_INCLUSIVE, _UNBOUND_WITHDRAWN),
+        _replay_exact_names=coordinator in _EXACT_COORDINATORS,
         _replay_unbound=coordinator in (*_UNBOUND_COORDINATORS, *_PRIOR_DEADLINE_PAIR),
         _inclusive_age=inclusive_age,_replay_v1=legacy,_replay_v2=previous_selection,_replay_v3=previous_scenarios,snapshot=state['snapshot'],forecast_bundle=b,policy=policy,
         candidate_scenarios=inputs['candidate_scenarios'],capability_registry=inputs['capability_registry'],

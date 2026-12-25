@@ -2,7 +2,7 @@
 from decimal import Decimal
 from math import isfinite
 
-from .advice.policy import EXCLUDED
+from .advice.policy import protected_entity_keys
 from .codec import canonical, identity
 from .forecast_views import select_state_product
 from .state_fields import clock
@@ -66,11 +66,7 @@ def _adjust(state, product, assumptions, adjustments, now):
     budgets = assumptions['budgets']
     if not isinstance(budgets,list) or len(budgets)>len(rows):
         raise ValueError('bounded interval declarations required')
-    protected = assumptions['protected_entities']
-    if (not isinstance(protected,list) or len(protected)>128
-            or any(not isinstance(name,str) or not 1<=len(name)<=128 for name in protected)):
-        raise ValueError('explicit bounded protected entity list required')
-    protected = {name.casefold() for name in (*protected, *EXCLUDED)}
+    protected = protected_entity_keys(assumptions['protected_entities'])
     remaining = {}
     for budget in budgets:
         if set(budget) != {'start','end','essential_kwh','included_discretionary_kwh'}:
@@ -81,6 +77,9 @@ def _adjust(state, product, assumptions, adjustments, now):
         loads = budget['included_discretionary_kwh']
         if i in remaining or not isinstance(loads,dict) or len(loads)>32:
             raise ValueError('unique native budget with bounded entity declarations required')
+        if (any(not isinstance(k, str) or not 1 <= len(k) <= 128 or k.strip() != k for k in loads)
+                or len({k.casefold() for k in loads}) != len(loads)):
+            raise ValueError('unambiguous entity names required within each budget')
         remaining[i] = {entity:_kwh(value) for entity,value in loads.items()}
         if _kwh(budget['essential_kwh']) + sum(remaining[i].values()) > projected[i]:
             return result('discretionary_budget_exceeds_baseline')

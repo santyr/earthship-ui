@@ -12,6 +12,14 @@ class Arbitration(unittest.TestCase):
   for key,value in [('manual_override',None),('commissioned','yes'),('protected',None),('protected',True)]:
    a=self.args();a['capability_registry']['fan1'][key]=value
    self.assertEqual(coordinate_advice(**a)['suggestions'],[])
+ def test_case_variant_cannot_bypass_protection(self):
+  for protected in (["FAN1"], [" fan1 "], "fan1", None, 1):
+   a=self.args();a["policy"]["protected_entities"]=protected
+   self.assertEqual(coordinate_advice(**a)["suggestions"],[])
+ def test_aliases_cannot_prescribe_two_untimed_actions(self):
+  a=self.args();a["capability_registry"]["FAN1"]=a["capability_registry"]["fan1"]
+  a["candidate_scenarios"][0]["actions"].append(dict(entity_id="FAN1",effect_qualified=True))
+  self.assertEqual(coordinate_advice(**a)["suggestions"],[])
  def test_policy_cannot_remove_mandatory_constraints_or_protected_entities(self):
   a=self.args();a['policy']['required_constraints']=['policy'];a['candidate_scenarios'][0]['constraint_results']={'policy':True}
   self.assertEqual(coordinate_advice(**a)['suggestions'],[])
