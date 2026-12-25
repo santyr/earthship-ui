@@ -66,6 +66,7 @@ def send_data_to_flask(data):
         response = session.get(FLASK_URL, params=data, timeout=HTTP_TIMEOUT)
         response.raise_for_status()
         logging.debug(f"Sent to Flask: {data}")
+        return response.status_code // 100 == 2
     except requests.RequestException as e:
         logging.error(f"Failed to send data: {e}")
 
@@ -179,7 +180,33 @@ def packet_payload(data):
     return result
 
 
+class RelayCounts:
+    """One fixed-size UTC bucket. Count known WH31E frames without logging payloads."""
+
+    def __init__(self):
+        self.start = None
+        self.counts = {}
+
+    def observe(self, at, data, has_temp, attempted, success):
+        bucket = int(at) // 300 * 300
+        if bucket != self.start:
+            if self.start is not None:
+                logging.info("WH31E window_start=%d fields=decoded,temp,attempt,http_ok id193=%s id223=%s",
+                             self.start, *self.counts.values())
+            self.start = bucket
+            self.counts = {193: [0]*4, 223: [0]*4}
+        sid = data.get('id')
+        if data.get('model') != 'AmbientWeather-WH31E' or type(sid) is not int or sid not in self.counts:
+            return
+        row = self.counts[sid]
+        row[0] += 1
+        row[1] += int(has_temp)
+        row[2] += int(attempted)
+        row[3] += int(success)
+
+
 def main():
+    counts = RelayCounts()
     # Note: Use -F json so we get the data, but we merged stderr to see errors
     rtl_433_command = [
         "rtl_433",
@@ -229,12 +256,19 @@ def main():
                 if data.get('model') == 'Fineoffset-WH32B':
                     _log_wh32b_id(data)
                 try:
+                    at = time.time()
                     payload = packet_payload(data)
                 except (ValueError, TypeError, OverflowError):
                     logging.warning('Invalid decoder measurements')
-                    continue
+                    payload = None
+                attempted = success = False
                 if payload is not None and _should_send(payload['model'], payload['id']):
-                    send_data_to_flask(payload)
+                    attempted = True
+                    success = bool(send_data_to_flask(payload))
+                try:
+                    counts.observe(at, data, payload is not None and 'tempinf' in payload, attempted, success)
+                except Exception:
+                    logging.warning('WH31E counters unavailable')
 
             # Once the loop exits, check why the process stopped
             rc = process.poll()

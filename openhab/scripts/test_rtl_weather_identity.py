@@ -10,7 +10,7 @@ import pytest
 SOURCE = Path(__file__).with_name('rtl_weather.py')
 
 
-def relay(packet, observer=None, following=None):
+def relay(packet, observer=None, following=None, *, counts=None, allowed=True, success=True):
     tree = ast.parse(SOURCE.read_text())
     main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'main')
     normalize = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
@@ -24,10 +24,12 @@ def relay(packet, observer=None, following=None):
         return SimpleNamespace(stdout=[json.dumps(p) for p in [packet,*(following or [])]], poll=lambda: 0)
     namespace = {
         'subprocess': SimpleNamespace(Popen=popen, PIPE=-1, STDOUT=-2),
-        'json': json, 'math': math, 'time': SimpleNamespace(sleep=lambda _: None),
+        'json': json, 'math': math, 'time': SimpleNamespace(sleep=lambda _: None, time=lambda: 0),
         'logging': SimpleNamespace(**{name: lambda *a, **kw: None for name in ['info', 'warning', 'error', 'exception']}),
         'WH65B_STATION_ID': ast.literal_eval(station),
-        '_should_send': lambda *a: True, 'send_data_to_flask': lambda payload: sent.append(payload.copy()),
+        'RelayCounts': lambda: counts or SimpleNamespace(observe=lambda *a: None),
+        '_should_send': lambda *a: allowed,
+        'send_data_to_flask': lambda payload: sent.append(payload.copy()) or success,
         '_log_wh32b_id': lambda _: None,
         # The separately deployed project observer must never perform DB I/O
         # in this AST-only household forwarding fixture.
@@ -118,3 +120,33 @@ def test_decoder_label_normalization_matches_at_tip_counter_edges(tips):
     assert outputs[0]['totalrainin'] == tips * 0.254 * 0.03937
     assert outputs[0]['windspeedmph'] == outputs[1]['windspeedmph']
     assert outputs[0]['windgustmph'] == outputs[1]['windgustmph']
+
+
+def test_counts_distinguish_decode_temperature_send_and_response():
+    messages = []
+    scope = {'logging': SimpleNamespace(info=lambda fmt, *args: messages.append(fmt % args))}
+    cls = next(n for n in ast.parse(SOURCE.read_text()).body
+               if isinstance(n, ast.ClassDef) and n.name == 'RelayCounts')
+    exec(compile(ast.Module(body=[cls], type_ignores=[]), str(SOURCE), 'exec'), scope)
+    counts = scope['RelayCounts']()
+    wh = packet('AmbientWeather-WH31E', 193)
+    relay(wh, counts=counts)
+    relay(wh, allowed=False, counts=counts)
+    relay(wh, success=False, counts=counts)
+    relay(dict(wh, id=223, temperature_C=200), counts=counts)
+    relay(dict(wh, id=999), counts=counts)
+    relay(dict(wh, id=193.0), counts=counts)
+    assert not messages
+    counts.observe(300, {}, False, False, False)
+    counts.observe(600, {}, False, False, False)
+    assert messages == [
+        'WH31E window_start=0 fields=decoded,temp,attempt,http_ok id193=[3, 3, 2, 1] id223=[1, 0, 1, 1]',
+        'WH31E window_start=300 fields=decoded,temp,attempt,http_ok id193=[0, 0, 0, 0] id223=[0, 0, 0, 0]',
+    ]
+
+
+def test_counter_failure_cannot_interrupt_forwarding():
+    wh = packet('AmbientWeather-WH31E', 193)
+    def broken(*args):
+        raise RuntimeError
+    assert relay(wh, following=[wh], counts=SimpleNamespace(observe=broken)) == relay(wh, following=[wh])
