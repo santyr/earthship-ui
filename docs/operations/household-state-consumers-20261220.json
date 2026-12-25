@@ -156,7 +156,7 @@
       "replacement": "same-state advisories and household-advice presentation",
       "gate": "Verify external consumers and historical replay before retiring the legacy branch.",
       "writer": "household_advice.publish_cycle_advice",
-      "rollback": "Reverse the complete paired cycle and reader selection with timers drained. Preserve original expiry and human-only policy.",
+      "rollback": "Preserve a reader compatible with advice written since the December 25 switch. The earlier 10f731f6 reader rejects these records. Drain triggers and verify a fresh paired successor against retained advice before switching. Preserve original expiry and human-only policy.",
       "consumers": [
         {
           "consumer": "legacy advice server"
@@ -174,8 +174,8 @@
   "inventory_complete": false,
   "retirement_actions_performed": false,
   "forecast_issuer": "household-calibrated-energy.service",
-  "selected_writer_revision": "10f731f6c189c8fb6ad1c65d11cd7f3d1b9d466b",
-  "selection_checked_at": "2026-12-25T02:03:35+00:00",
+  "selected_writer_revision": "bc7222d8d0eee797bc83729fe6b203ce1ea0e796",
+  "selection_checked_at": "2026-12-25T16:28:54+00:00",
   "earlier_writer_revisions": [
     "6d7129a6a73879d04c1645138076cf2d6e9ea239",
     "3781994a7714740fd9a3fe9f03b3567d18fd3a3d",
@@ -187,8 +187,9 @@
     "b9185eb4635c30f7734604352d6a7e326a909d45",
     "687b215069a88e5182d17c59df33dd98bc3bb13d",
     "87847401dc4a2d7fc0c769f33b601c334bdb055c",
-    "99b8d5c55b2b279161caf75bf60a52e771f02fb5"
+    "99b8d5c55b2b279161caf75bf60a52e771f02fb5",
+    "10f731f6c189c8fb6ad1c65d11cd7f3d1b9d466b"
   ],
-  "selected_deployment_sha256": "c117df9700ce87fbe92cb37e0722ae451a712a14fa9c605e4f7028829c98f1e8",
-  "issuer_deployment_sha256": "c27e1679f05da2c5dd3b49652d9d5bddac165b02dafe9dcae865348484c0954d"
+  "selected_deployment_sha256": "20d4cc4a2e00035e96cb4593e5356df6df9c538f7e5ea1ddffd6cdcce4a5128e",
+  "issuer_deployment_sha256": "8c1dc8d5472a16e123a02628fcdb1a6a87c32975ade416bc7d866e6b6e964f61"
 }

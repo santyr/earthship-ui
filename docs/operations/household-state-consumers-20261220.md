@@ -7,6 +7,38 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
+## Selection checked December 25 at 16:28 UTC
+
+The [worker measurements](household-worker-accounting.md) separate parent
+service dispatches, worker CPU and per-issue numerical evaluations.
+
+HOME selected writer `bc7222d8` with the provisional thermal fit from the
+06:52 MST learner. The selected deployment starts with `20d4cc4a` and the
+issuer deployment with `8c1dc8d5`. The two source manifests agreed.
+The effective command and trigger check covered 22 units, 11 active links
+and two parked links. The [inventory](household-state-consumers-20261220.json)
+retains the full pins and previous writer identities. Repeat the ownership
+check after every learner handoff because the selected deployment can change.
+
+**Advice recovery requires a compatible reader.** The earlier reader at
+`10f731f6` rejected all six new advice records in the retained test.
+Keep it for historical replay only. Before a managed recovery, use a fresh
+stage against the then-current selection. Replay both generations of
+advice, check the controller, probe without switching and verify exclusive
+writer selection with the triggers drained. After switching, verify the
+restored triggers, ordinary publication, the five views and the openHAB
+Item against one confirmed state. Preserve deadlines and existing gates.
+The tested alternative that withdraws thermal explanations while keeping
+load protection is offline only. It cannot address a problem shared by
+both readers.
+
+The UI invocation in the earlier review continued through 15:58 UTC on
+December 25. Across 36 hourly snapshots spanning 35 hours it received
+69,704 loopback and 77 other presentation GET attempts. All 26 remaining
+tracked counters were zero. The first 25 records matched the previously
+retained day. Older invocations had compatibility requests, and these
+counters cannot identify all clients. Keep all compatibility routes.
+
 ## Selection checked December 25 at 02:03 UTC
 
 The December 24 evening check on HOME found writer 10f731f6. The issuer
