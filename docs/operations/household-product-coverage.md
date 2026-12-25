@@ -54,3 +54,22 @@ next slot. A late confirmation can still contribute carried time. The
 maximum first-confirmation delay includes only timely slots. Check the
 per-product gaps separately because an available bundle can lack a
 specific product. These counts alone cannot explain a missed issue.
+
+### Product cadence
+
+With `cadence=True`, inspect `cadence.by_target` for every requested target.
+For each confirmed generation the usable interval starts at the later of
+confirmation and product availability. It ends at the earliest of the next
+confirmation, product expiry, bundle expiry and review end. A missing or
+inapplicable product leaves a gap even when the bundle is current.
+For a product, `max_first_confirmation_seconds` includes any wait until
+the product itself becomes usable. All timing is relative to the original
+bundle issue. A carried product cannot fill a missed issue on this metric.
+
+The December 24 HOME replay covered 43 consecutive five-minute slots
+from 17:25:15 through 21:00:15 MST, exclusive of the end. Every slot had
+a timely forecast. The 19:05:15 issue lacked thermal inputs. Air and mass
+temperature, outdoor temperature and solar radiation each had 310.799392
+seconds without coverage. The five selected power, demand and storage
+products had continuous coverage. Weather detail remained available on
+that issue. A successful dispatch alone cannot establish product coverage.

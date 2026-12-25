@@ -89,6 +89,22 @@ def review(chain, rows, *, begin, end):
                 retirement_authorized=False)
 
 
+def _usable_interval(row, left, right, target):
+    """Intersect the confirmed generation, bundle and optional product clocks."""
+    if left >= right or not row['available']:
+        return None
+    right = min(right, instant(row['until']))
+    if target is not None:
+        window = row['windows'].get(target)
+        if window is None:
+            return None
+        available, expires = map(instant, window)
+        if expires <= available:
+            raise ValueError('invalid product window')
+        left, right = max(left, available), min(right, expires)
+    return (left, right) if left < right else None
+
+
 def confirmed_coverage(chain, *, begin, end, target=None):
     """Measure validity of the latest confirmed state, independent of capture cadence.
 
@@ -116,26 +132,12 @@ def confirmed_coverage(chain, *, begin, end, target=None):
 
     for row, left, right in zip(chain, times, times[1:]):
         left, right = max(left, start), min(right, stop)
-        if left >= right:
-            continue
-        # A physical update may carry an old forecast with its original
-        # deadline. Neither reconfirmation nor analytics capture extends it.
-        if not row['available']:
+        interval = _usable_interval(row, left, right, target)
+        if interval is None:
             missing(left, right)
-            continue
-        until = instant(row['until'])
-        if target is not None:
-            window = row['windows'].get(target)
-            if window is None:
-                missing(left, right)
-                continue
-            available, expires = map(instant, window)
-            if expires <= available:
-                raise ValueError('invalid product window')
-            missing(left, min(available, right))
-            left = max(left, available)
-            until = min(until, expires)
-        missing(max(left, until), right)
+        else:
+            missing(left, interval[0])
+            missing(interval[1], right)
     duration = sum((b-a for a, b in gaps), timedelta())
     return dict(begin=start.isoformat(), end=stop.isoformat(),
                 unavailable_seconds=duration.total_seconds(),
@@ -143,13 +145,13 @@ def confirmed_coverage(chain, *, begin, end, target=None):
                            seconds=(b-a).total_seconds()) for a, b in gaps])
 
 
-def confirmed_cadence(chain, *, begin, end):
+def confirmed_cadence(chain, *, begin, end, target=None):
     """Partition complete five-minute slots into new, carried and unavailable time.
 
     The caller pins the first scheduled origin. A confirmation at the next
     boundary is already late, even if its original deadline is still ahead.
     """
-    coverage = confirmed_coverage(chain, begin=begin, end=end)
+    coverage = confirmed_coverage(chain, begin=begin, end=end, target=target)
     start, stop = instant(begin), instant(end)
     count, remainder = divmod(stop - start, STEP)
     if remainder:
@@ -159,13 +161,12 @@ def confirmed_cadence(chain, *, begin, end):
     first = {}
     current = carried = timedelta()
     for row, successor in zip(chain, chain[1:]):
-        if not row['available']:
+        interval = _usable_interval(row, max(start, instant(row['confirmed'])),
+                                    min(stop, instant(successor['confirmed'])), target)
+        if interval is None:
             continue
+        left, right = interval
         origin = instant(row['origin'])
-        left = max(start, instant(row['confirmed']))
-        right = min(stop, instant(row['until']), instant(successor['confirmed']))
-        if left >= right:
-            continue
         # A generation can be current only in its own slot. The remainder
         # may cover multiple later slots, always up to the original expiry.
         boundary = min(origin + STEP, right)
@@ -236,4 +237,8 @@ def review_confirmations(store, latest_id, *, begin, end, targets, guard, cadenc
     if cadence:
         guard()
         result['cadence'] = confirmed_cadence(chain, begin=begin, end=end)
+        by_target = result['cadence']['by_target'] = {}
+        for target in targets:
+            guard()
+            by_target[target] = confirmed_cadence(chain, begin=begin, end=end, target=target)
     return result

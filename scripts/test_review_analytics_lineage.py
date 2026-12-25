@@ -199,6 +199,10 @@ class ProductCoverage(unittest.TestCase):
             calls.clear()
             timed = review_confirmations('fixture', self.rows[-1]['state'], begin=t(0), end=t(20),
                                          targets=['air', 'mass'], guard=lambda: None, cadence=True)
+        targets = timed['cadence']['by_target']
+        self.assertEqual(targets['air']['no_timely_issue'], [t(0), t(15)])
+        self.assertEqual(targets['mass']['no_timely_issue'], [t(i) for i in (0, 5, 10, 15)])
+        self.assertEqual(targets['mass']['unavailable_seconds'], 1200)
         self.assertEqual(timed.pop('cadence')['no_timely_issue'], [t(0), t(15)])
         self.assertEqual(timed, result)
         self.assertEqual(calls, list(reversed(inputs)))
@@ -257,3 +261,19 @@ class Cadence(unittest.TestCase):
             self.measure([state(1, -1, -5), state(2, 15, 15)], 12)
         with self.assertRaises(ValueError):
             self.measure(rows[1:])
+
+    def test_product_missing_delayed_and_expired_within_available_bundle(self):
+        from review_analytics_lineage import confirmed_cadence
+        rows = [state(1, -1, -5), state(2, 1, 0), state(3, 6, 5), state(4, 11, 10), state(5, 15, 10)]
+        for row in rows:
+            row['windows'] = {}
+        rows[0]['windows']['air'] = (t(-5), t(10))
+        rows[1]['windows']['air'] = (t(2), t(6))
+        rows[3]['windows']['air'] = (t(15), t(20))
+        result = confirmed_cadence(rows, begin=t(0), end=t(15), target='air')
+        self.assertEqual(result['no_timely_issue'], [t(5), t(10)])
+        self.assertEqual(result['current_slot_seconds'], 180)
+        self.assertEqual(result['carried_seconds'], 126)
+        self.assertEqual(result['unavailable_seconds'], 594)
+        self.assertEqual(result['max_first_confirmation_seconds'], 120)
+        self.assertEqual(self.measure(rows)['no_timely_issue'], [])
