@@ -1,5 +1,6 @@
 """Offline fixtures for the effective HOME issuer and trigger inventory."""
 import json
+import re
 from pathlib import Path
 import pytest
 import check_household_authority as audit
@@ -33,6 +34,11 @@ def test_inventory_and_selected_issuer():
     assert len(result["active"]) == 11
     assert not record['automatic_actuation'] and not record['retirement_actions_performed']
     assert len({entry['surface'] for entry in record['entries']}) == 8
+    revisions = [*record["earlier_writer_revisions"], record["selected_writer_revision"]]
+    assert len(set(revisions)) == len(revisions)
+    assert all(re.fullmatch(r"[0-9a-f]{40}", revision) for revision in revisions)
+    for field in ("selected_deployment_sha256", "issuer_deployment_sha256"):
+        assert re.fullmatch(r"[0-9a-f]{64}", record[field])
     for entry in record['entries']:
         assert all(entry[key] for key in ('consumers', 'writer', 'replacement', 'gate', 'rollback'))
 

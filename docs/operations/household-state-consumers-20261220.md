@@ -7,6 +7,25 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
+## Selection checked December 25 at 02:03 UTC
+
+The December 24 evening check on HOME found writer 10f731f6. The issuer
+kept deployment c27e1679 after the scheduled learner selected c117df97.
+The inventory now records both deployment hashes. The earlier writer
+99b8d5c5 remains available for replay. The controller and rollback checks
+covered both sides of the switch. Generation 27192 matched the 2,187-byte
+openHAB projection. After training, generation 27230 matched the 2,184-byte
+projection and all five forecast views. The thermal model remains provisional.
+
+The active UI invocation recorded 41,924 presentation attempts between 22
+snapshots over 21 hours. All other counters stayed constant. The seven-day
+query included 120 snapshots across 13 invocations and covered 98.792
+process hours between snapshots. It still included 64 state, six daily PV
+and two PV performance requests from loopback. Initial totals and unobserved
+tails are outside those differences. See the [reader review procedure](household-reader-counts.md).
+These counters cannot identify forwarded clients. Keep the compatibility
+routes until the consumer, parity and rollback checks are complete.
+
 ## Reader review through December 23 at 21:08 UTC
 
 One UI invocation reported 69 consecutive hourly samples from December 21
@@ -79,10 +98,11 @@ identifier from the installed manifest, even across a Git history rewrite.
     inventory=docs/operations/household-state-consumers-20261220.json
     python3 -IB scripts/check_household_authority.py \
       --check-routes-at-revision "$(jq -er .selected_writer_revision "$inventory")" \
-      --check-deployment-sha256 "$(jq -er .selected_deployment_sha256 "$inventory")"
+      --check-deployment-sha256 "$(jq -er .selected_deployment_sha256 "$inventory")" \
+      --check-issuer-deployment-sha256 "$(jq -er .issuer_deployment_sha256 "$inventory")"
 
-The effective command check found one configured issuer in 20 named
-services. Nine active and two parked trigger links matched. Capture and
+The December 25 UTC check found one configured issuer in 22 named
+services. Eleven active and two parked trigger links matched. Capture and
 issuer agreed on the store and the same 658 source files verified.
 This checks configuration and file identity. Delivery still requires an
 independent comparison of the confirmed archive and the openHAB projection.
@@ -98,7 +118,7 @@ pins. This example applies while the issuer still uses the recorded release.
     python3 -IB scripts/check_household_authority.py \
       --check-routes-at-revision "$(jq -er .selected_writer_revision "$inventory")" \
       --check-deployment-sha256 "$MODEL_SHA256" \
-      --check-issuer-deployment-sha256 "$(jq -er .selected_deployment_sha256 "$inventory")"
+      --check-issuer-deployment-sha256 "$(jq -er .issuer_deployment_sha256 "$inventory")"
 
 The two source trees must match. Stop on any mismatch and review the
 paired release and activation evidence before changing the inventory.
