@@ -97,3 +97,24 @@ still match the activation record. With collection idle, reverse only
 this override using the retained selector, reload the user manager and
 verify the previous selection on the next timer run. Preserve the
 original weather archive and all published forecasts.
+
+### Scheduled download and downstream checks
+
+At 12:41 MST the same release downloaded a new 48-hour profile and
+reused the 360-hour original. Eight requests returned 1,028,946 bytes.
+Read-only archive checks verified both short-range originals and the
+extended original against their digests, completion times, run IDs,
+site and twelve forecast fields. The 12:45 issue referenced the new
+short-range profile and unchanged extended profile. The service
+diagnostic's extended-profile match alone cannot establish this.
+Check both sources in the confirmed issue.
+
+At 11:50 and 12:45 the daily PV endpoint and energy presentation
+agreed with the confirmed array DC intervals. An independent elapsed
+time integration checked ten calendar totals, the remainder to Denver
+midnight and eight rolling three-hour labels per issue. At 12:45 the
+remaining potential was 7.56 kWh. The next 24 hours had 22.43 kWh
+potential and 6.47 kWh modeled capture. These are conditional forecasts.
+Both issues showed rain on the two days that met the 0.01 inch
+threshold. The checks covered server responses. Five Node tests and
+twelve Python tests passed, including synthetic Denver DST cases.
