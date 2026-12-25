@@ -181,7 +181,7 @@ def packet_payload(data):
 
 
 class RelayCounts:
-    """One fixed-size UTC bucket. Count known WH31E frames without logging payloads."""
+    """One fixed-size UTC bucket. Count known WH31E and WH32B frames without logging payloads."""
 
     def __init__(self):
         self.start = None
@@ -192,11 +192,16 @@ class RelayCounts:
         if bucket != self.start:
             if self.start is not None:
                 logging.info("WH31E window_start=%d fields=decoded,temp,attempt,http_ok id193=%s id223=%s",
-                             self.start, *self.counts.values())
+                             self.start, self.counts[193], self.counts[223])
+                logging.info("WH32B window_start=%d fields=decoded,temp,attempt,http_ok id235=%s",
+                             self.start, self.counts[235])
             self.start = bucket
-            self.counts = {193: [0]*4, 223: [0]*4}
+            self.counts = {key: [0]*4 for key in (193, 223, 235)}
         sid = data.get('id')
-        if data.get('model') != 'AmbientWeather-WH31E' or type(sid) is not int or sid not in self.counts:
+        if type(sid) is not int or sid not in self.counts:
+            return
+        expected = 'Fineoffset-WH32B' if sid == 235 else 'AmbientWeather-WH31E'
+        if data.get('model') != expected:
             return
         row = self.counts[sid]
         row[0] += 1
@@ -268,7 +273,7 @@ def main():
                 try:
                     counts.observe(at, data, payload is not None and 'tempinf' in payload, attempted, success)
                 except Exception:
-                    logging.warning('WH31E counters unavailable')
+                    logging.warning('Weather relay counters unavailable')
 
             # Once the loop exits, check why the process stopped
             rc = process.poll()

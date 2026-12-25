@@ -14,3 +14,13 @@ Each sensor has four counts in order.
 Compare with distinct accepted OpenHAB receipt timestamps for the same interval and adjacent buckets. Retransmissions, transport latency and partial measurements can affect counts. Zero decoded frames cannot distinguish radio interference from transmitter or decoder behavior. Never use counts to extend freshness.
 
 When installing on HOME, preserve the local rtl_433 pulse gate and other host changes. Apply only the diagnostic diff to a copy of the installed script. Run test_rtl_weather_identity.py and test_weather_relay_fields.py against it before replacing the relay. Restart only rtl_weather.service and verify the decoder process and fresh OpenHAB receipts. To roll back, restore the saved pre-change script and restart the same unit.
+
+## Hallway receiver
+
+The same five-minute window also emits a separate WH32B line for the
+indoor sensor (Fineoffset-WH32B, integer ID 235). The four fields have
+the same meanings. Compare adjacent windows with distinct indoor receipt
+times, especially when other sensors still report. The first window after
+a restart may be partial. The relay writes a completed window only when
+another decoder object arrives. An absent line cannot establish zero frames.
+The counter does not change forwarding, timestamps or freshness.

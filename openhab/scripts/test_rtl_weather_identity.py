@@ -136,12 +136,22 @@ def test_counts_distinguish_decode_temperature_send_and_response():
     relay(dict(wh, id=223, temperature_C=200), counts=counts)
     relay(dict(wh, id=999), counts=counts)
     relay(dict(wh, id=193.0), counts=counts)
+    indoor = packet("Fineoffset-WH32B", 235)
+    relay(indoor, counts=counts)
+    relay(indoor, success=False, counts=counts)
+    relay(indoor, allowed=False, counts=counts)
+    relay(dict(indoor, temperature_C=200), counts=counts)
+    relay(dict(indoor, id=193), counts=counts)
+    relay(dict(indoor, id=235.0), counts=counts)
+    relay(dict(wh, id=235), counts=counts)
     assert not messages
     counts.observe(300, {}, False, False, False)
     counts.observe(600, {}, False, False, False)
     assert messages == [
         'WH31E window_start=0 fields=decoded,temp,attempt,http_ok id193=[3, 3, 2, 1] id223=[1, 0, 1, 1]',
+        "WH32B window_start=0 fields=decoded,temp,attempt,http_ok id235=[4, 3, 3, 2]",
         'WH31E window_start=300 fields=decoded,temp,attempt,http_ok id193=[0, 0, 0, 0] id223=[0, 0, 0, 0]',
+        "WH32B window_start=300 fields=decoded,temp,attempt,http_ok id235=[0, 0, 0, 0]",
     ]
 
 
