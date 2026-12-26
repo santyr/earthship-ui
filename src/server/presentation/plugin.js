@@ -47,7 +47,7 @@ import { SKY_PRESENTATION_ITEMS } from './mainUiStationConditions.js'
 import { createPresentationSnapshots } from './snapshots.js'
 import { projectedSnapshotSource } from './projectedSnapshotSource.js'
 import { createSharedWeatherSources } from './sharedWeatherScopes.js'
-import { householdAdviceHeaderSource, householdAdviceSource } from './householdAdvice.js'
+import { householdAdviceHeaderSource, householdAdviceSource, prepareHouseholdAdvice } from './householdAdvice.js'
 import { createPresentationHttp } from './http.js'
 import { createInlineHistoryOwner, INLINE_HISTORY_ITEMS, INLINE_BATTERY_ITEMS } from './inlineHistory.js'
 import { createInlineHistoryHttp, createRegisteredChartHttp } from './inlineHistoryHttp.js'
@@ -55,10 +55,13 @@ import { createInlineHistoryHttp, createRegisteredChartHttp } from './inlineHist
 // The same owner is mounted by development, preview and the production HTTP
 // host. Construction/build alone never starts acquisition.
 export function householdPresentationPlugin({ upstream, authorization, scopes = [], presentationSources = new Map(), fetchImpl, terrainReader, releaseMode = 'maintenance', sharedStateEnabled = process.env.VITE_HOUSEHOLD_SHARED_STATE === 'true', householdStatePath, sharedStateReader, sharedThermalPerformancePath = process.env.EARTHSHIP_SHARED_THERMAL_PERFORMANCE_PATH, lastWeatherPath = null }) {
-  const snapshots = createPresentationSnapshots({ maxScopes: 48 })
+  const snapshots = createPresentationSnapshots({ maxScopes: 49 })
   presentationSources = new Map(presentationSources)
-  presentationSources.set('household-advice', householdAdviceSource(snapshots))
-  presentationSources.set('household-advice-header', householdAdviceHeaderSource(snapshots))
+  const adviceSource = sharedStateEnabled ? 'forecast-advice' : 'thermal-model'
+  presentationSources.set('household-advice', householdAdviceSource(snapshots, adviceSource))
+  if (sharedStateEnabled) presentationSources.set('energy-outlook',
+    projectedSnapshotSource(snapshots, adviceSource, 'energy-outlook', 'energyOutlook'))
+  presentationSources.set('household-advice-header', householdAdviceHeaderSource(snapshots, adviceSource))
   presentationSources.set('shared-summary', projectedSnapshotSource(snapshots, 'shared-embeddings', 'shared-summary', 'summary'))
   presentationSources.set('shared-temperature-difference', projectedSnapshotSource(snapshots, 'telemetry-alerts',
     'shared-temperature-difference', 'temperatureDifference', ['temperatures', 'station', 'automaticActuation']))
@@ -156,6 +159,7 @@ export function householdPresentationPlugin({ upstream, authorization, scopes = 
   const forecast = createForecastProducer({
     reader: forecastReader, snapshots, lastWeather, additionalScopes: [...FORECAST_DETAIL_SCOPES, ...weatherScopes],
     projectPresentation: (input, options) => prepareForecastWithDetails(input, { ...options, sharedStateEnabled }),
+    projectAdvice: sharedStateEnabled ? ({ core }, nowMs) => prepareHouseholdAdvice(core, nowMs) : null,
     companionViews: sharedStateEnabled ? {
       'shared-forecast-panels': ({ core, energyPerformance }, options) =>
         prepareSharedForecastPanels(core, { ...options, performance: energyPerformance }),

@@ -7,7 +7,7 @@ import { parseThermalModelResult } from '../../lib/thermal/modelResult.js'
 import { sharedThermalForecast } from '../../lib/household/stateViews.js'
 import { selectForecastProduct } from '../../lib/household/state.js'
 import { prepareThermalModelCard } from './thermalModelCard.js'
-export function prepareThermalModel(input, { sharedStateEnabled, nowMs = Date.now(), dailySnapshot = null, performance = null } = {}) {
+export function prepareThermalModel(input, { sharedStateEnabled, nowMs = Date.now(), dailySnapshot = null, performance = null, advice: preparedAdvice } = {}) {
   let result, sourceDeadline = Infinity, provenance
   const currentPerformance = sharedStateEnabled && performance?.generated <= nowMs && nowMs < performance.expiry
   if (sharedStateEnabled) {
@@ -30,7 +30,9 @@ export function prepareThermalModel(input, { sharedStateEnabled, nowMs = Date.no
     provenance = { source: 'Thermal_Model_JSON', sha256: createHash('sha256').update(input).digest('hex'), conditional: false }
   }
   const climate = prepareClimateAdvice(sharedStateEnabled ? { state: 'unavailable' } : result, input, nowMs)
-  const advice = prepareHouseholdAdvice(sharedStateEnabled ? input : null, nowMs)
+  const advice = preparedAdvice === undefined
+    ? prepareHouseholdAdvice(sharedStateEnabled ? input : null, nowMs)
+    : preparedAdvice ?? prepareHouseholdAdvice(null, nowMs)
   const card = prepareThermalModelCard(result, nowMs)
   if (sharedStateEnabled) {
     const { modelTiming, ...display } = performance ?? {}

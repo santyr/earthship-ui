@@ -8,7 +8,7 @@
   const preparedEnergy = $derived($energyPresentation.snapshot?.data ?? null);
   import {SHARED_STATE_ENABLED} from '../lib/household/stateModeFlag.js';
   import EnergyOutlook from '../lib/ui/EnergyOutlook.svelte';
-  const thermalPresentation = presentationScope('thermal-model');
+  const outlookPresentation = presentationScopeWithLegacy('energy-outlook', 'thermal-model');
   // Task 4.1 — Energy console: battery + solar + forecast story with
   // history charts. Reuses Home's dark instrument-panel aesthetic (Tile /
   // StatTile chrome, tokens.colors) but favors inline HistoryChart panels
@@ -52,7 +52,7 @@
         {#if preparedStorage?.lastForecastLabel}
           <p class="cutoff-estimate" role="status" title={preparedStorage.lastForecastTitle}>{preparedStorage.lastForecastLabel}</p>
         {/if}
-        {#if SHARED_STATE_ENABLED}<EnergyOutlook presentation={$thermalPresentation.snapshot?.data?.energyOutlook}/>{/if}
+        {#if SHARED_STATE_ENABLED}<EnergyOutlook presentation={$outlookPresentation.snapshot?.data?.energyOutlook}/>{/if}
         {#if preparedStorage?.cutoffEstimate}
           {#if preparedStorage.cutoffEstimate.horizons}
             <div class="cutoff-estimate">

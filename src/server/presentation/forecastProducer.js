@@ -1,12 +1,14 @@
 // One bounded acquisition and projection for every client. Historical weather
 // is display-only and never participates in the current companion projections.
-export function createForecastProducer({ reader, snapshots, projectPresentation, additionalScopes = [], companionViews = {}, lastWeather = null, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
+export function createForecastProducer({ reader, snapshots, projectPresentation, projectAdvice = null, additionalScopes = [], companionViews = {}, lastWeather = null, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
   if (!Array.isArray(additionalScopes) || additionalScopes.length > 24 || new Set(additionalScopes).size !== additionalScopes.length || additionalScopes.some(scope => scope !== 'shared-weather' && !/^forecast-(detail|verification)-[0-9]$/.test(scope))) throw Error('Invalid forecast detail scopes')
   const companions = Object.entries(companionViews)
   if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model', 'shared-forecast-panels'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
   const weatherScopes = ['forecast-daily', 'forecast-hourly', ...additionalScopes]
-  const scopes = [...weatherScopes, ...companions.map(([scope]) => scope)]
-  const expiredFallback = lastWeather ? scope => lastWeather.read(scope) : undefined
+  const scopes = [...weatherScopes, ...(projectAdvice ? ['forecast-advice'] : []), ...companions.map(([scope]) => scope)]
+  // Advice has no historical display. Only the original state can supply it.
+  const historical = scope => scope === 'forecast-advice' ? null : lastWeather?.read(scope)
+  const expiredFallback = lastWeather ? historical : undefined
   let running = false, startup = null, pending = null, poll = null, stopExpiryRefresh = null, latest = null, generations = {}
   const later = (fn, delay) => { const timer = schedule(fn, delay); timer?.unref?.(); return timer }
   function change(name, value, reason) {
@@ -14,7 +16,7 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
   }
   function withdraw(reason) {
     latest = null
-    snapshots.publishBatch(scopes.map(scope => change(scope, lastWeather?.read(scope) ?? null, reason)))
+    snapshots.publishBatch(scopes.map(scope => change(scope, historical(scope) ?? null, reason)))
   }
   function project(retryOnExpiry = true) {
     if (!running || !latest) return
@@ -46,9 +48,26 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
       return value ? { ...view, value, reason } : view
     })
     const dailySnapshot = daily?.data != null && Date.parse(daily.validUntil) > at ? { ...daily, status: 'available' } : null
+    // Compute once per projection. A stale or failed thermal card must never
+    // own the current battery outlook, header or advice details.
+    let advice
+    if (projectAdvice) {
+      try {
+        advice = projectAdvice(latest.state, at)
+        const deadline = Math.min(lease, advice.nextEvaluationAt)
+        pendingViews.push(change('forecast-advice', {
+          data: { sharedAdvice: advice.views, energyOutlook: advice.energyOutlook },
+          provenance: { advice: advice.provenance },
+          validUntil: new Date(deadline).toISOString(),
+        }))
+      } catch {
+        advice = null
+        pendingViews.push(change('forecast-advice', null, 'invalid-presentation'))
+      }
+    }
     for (const [scope, prepareView] of companions) {
       try {
-        const value = prepared(prepareView(latest.state, { nowMs: at, dailySnapshot }))
+        const value = prepared(prepareView(latest.state, { nowMs: at, dailySnapshot, advice }))
         // A current envelope can describe unavailable thermal products. Preserve
         // the last trajectory in that case, while withdrawing any live advice.
         const current = scope === 'thermal-model' && value?.data.card?.state !== 'ready' ? null : value
@@ -62,7 +81,7 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
     // A clock boundary can pass while preparing or serializing the group.
     // Re-evaluate once from the same acquisition at the current server clock.
     if (snapshots.publishBatch(pendingViews, { retryOnExpiry, expiredFallback }) === null) return project(false)
-    lastWeather?.remember(pendingViews.filter(({ name, value }) => (hasWeather || !weatherScopes.includes(name))
+    lastWeather?.remember(pendingViews.filter(({ name, value }) => name !== 'forecast-advice' && (hasWeather || !weatherScopes.includes(name))
       && Date.parse(value?.validUntil) > now()))
   }
   let stopChanges = null, changed = false, lastRead = -Infinity
@@ -106,7 +125,7 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
       if (!lastWeather) return refresh()
       startup = lastWeather.load().then(() => {
         if (!running) return
-        if (scopes.some(scope => lastWeather.read(scope))) withdraw('source-unavailable')
+        if (scopes.some(scope => historical(scope))) withdraw('source-unavailable')
         return refresh()
       }).finally(() => { startup = null })
       return startup

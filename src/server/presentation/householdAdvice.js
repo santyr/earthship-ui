@@ -85,17 +85,17 @@ export function prepareHouseholdAdvice(state, nowMs) {
   const transitions = [state?.advisories?.evaluated_at, state?.advisories?.valid_until, state?.forecast?.valid_until]
     .map(value => Date.parse(value)).filter(value => Number.isFinite(value) && value > nowMs)
   return { views, energyOutlook, nextEvaluationAt: Math.min(basis?.expires ?? Infinity, ...transitions),
-    provenance: { ...(advice && advice.scenario_id === 'baseline' ? {
+    provenance: { ...(advice && (advice.scenario_id === 'baseline' || advice.scenario_id === null) ? {
       stateId: state.state_id, bundleId: advice.bundle_id, scenarioId: advice.scenario_id,
       inputSnapshotId: advice.input_snapshot_id,
     } : {}), advisoryId: state?.advisories?.advisory_id ?? null, evaluatedAt: state?.advisories?.evaluated_at ?? null } }
 }
 
-export function householdAdviceSource(snapshots) {
-  return projectedSnapshotSource(snapshots, 'thermal-model', 'household-advice', 'sharedAdvice')
+export function householdAdviceSource(snapshots, source = 'thermal-model') {
+  return projectedSnapshotSource(snapshots, source, 'household-advice', 'sharedAdvice')
 }
 
-export function householdAdviceHeaderSource(snapshots) {
-  return projectedSnapshotSource(snapshots, 'thermal-model', 'household-advice-header',
+export function householdAdviceHeaderSource(snapshots, source = 'thermal-model') {
+  return projectedSnapshotSource(snapshots, source, 'household-advice-header',
     data => ({ text: data.sharedAdvice?.all?.text ?? 'Awaiting fresh evidence' }), ['advice'])
 }

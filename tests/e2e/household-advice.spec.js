@@ -51,7 +51,8 @@ function scopes(state, at = now) {
   return {
     'household-advice-header': { text: views.all.text },
     'household-advice': { sharedAdvice: views },
-    'thermal-model': { energyOutlook, sharedAdvice: views },
+    'energy-outlook': { energyOutlook },
+    'thermal-model': { card: { state: 'stale' } },
   }
 }
 
@@ -109,6 +110,8 @@ for (const [width,height] of [[1340,800],[1280,720]]) {
       await expect(details).toHaveCount(0)
       if (route !== 'earthship') await expect.poll(active).not.toContain('household-advice')
     }
+    await expect.poll(active).toContain('energy-outlook')
+    await expect.poll(active).not.toContain('thermal-model')
     const outlook = page.locator('.energy-outlook')
     const actual = page.locator('.hero-soc')
     await expect(actual).toHaveText('SoC 89%')

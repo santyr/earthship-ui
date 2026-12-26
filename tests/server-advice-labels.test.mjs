@@ -251,3 +251,66 @@ test('battery horizon uses elapsed time and both Denver offsets over fall-back',
   const { basisLabel } = prepareHouseholdAdvice(state, now).energyOutlook
   assert.match(basisLabel, /24 hours.*1:30 AM MDT.*12:30 AM MST/)
 })
+
+test('thermal failure cannot hide or renew independent advice through replay, expiry and disconnect', async t => {
+  const { createPresentationSnapshots } = await import('../src/server/presentation/snapshots.js')
+  const { createForecastProducer } = await import('../src/server/presentation/forecastProducer.js')
+  const { projectedSnapshotSource } = await import('../src/server/presentation/projectedSnapshotSource.js')
+  const state = sample()
+  state.state_id = 'e'.repeat(64)
+  state.advisories.suggestions = [{ domains: ['energy'], text: 'Protect essential loads.' }]
+  state.advisories.outlook.status = 'plan_ahead'
+  const end = Date.parse(deadline)
+  let at = end - 10000, connected = true, broken = false, projections = 0
+  const snapshots = createPresentationSnapshots({ now: () => at })
+  const archived = { historical: true, data: { card: { state: 'stale' } }, provenance: { bundleId: 'previous' } }
+  const producer = createForecastProducer({
+    snapshots, now: () => at, reader: { async read() {
+      if (!connected) throw Error('unreachable')
+      return { core: state }
+    } },
+    lastWeather: {
+      async load() {},
+      read(name) { return name === 'thermal-model' ? archived : null },
+      remember(changes) { assert.ok(!changes.some(change => change.name === 'forecast-advice')) },
+    },
+    projectPresentation: () => null,
+    projectAdvice({ core }, time) {
+      projections++
+      return prepareHouseholdAdvice(core, time)
+    },
+    companionViews: { 'thermal-model': (_, { advice }) => {
+      if (broken) throw Error('thermal unavailable')
+      return { data: { card: { state: 'unavailable' }, sharedAdvice: advice.views },
+        provenance: {}, validUntil: deadline }
+    } },
+  })
+  t.after(() => { producer.close(); snapshots.close() })
+  const details = householdAdviceSource(snapshots, 'forecast-advice')
+  const header = householdAdviceHeaderSource(snapshots, 'forecast-advice')
+  const energy = projectedSnapshotSource(snapshots, 'forecast-advice', 'energy-outlook', 'energyOutlook')
+  await producer.start()
+  for (const [index, time] of [end - 10000, end - 1].entries()) {
+    if (index) { at = time; broken = true; state.advisories.scenario_id = null; await producer.refresh() }
+    const thermal = JSON.parse(snapshots.read('thermal-model'))
+    assert.equal(thermal.status, 'stale')
+    assert.equal(thermal.provenance.bundleId, 'previous')
+    assert.equal(thermal.data.sharedAdvice, undefined)
+    assert.equal(JSON.parse(details.read()).data.sharedAdvice.energy.text, 'Protect essential loads.')
+    assert.equal(JSON.parse(header.read()).data.text, 'Protect essential loads.')
+    const view = JSON.parse(energy.read())
+    assert.equal(view.data.energyOutlook.status, 'plan_ahead')
+    assert.equal(view.provenance.advice.bundleId, state.forecast.bundle_id)
+    assert.equal(view.provenance.advice.scenarioId, state.advisories.scenario_id)
+    assert.equal(Date.parse(view.validUntil), end)
+    assert.equal(projections, index + 1)
+  }
+  at = end
+  assert.equal(JSON.parse(energy.read()).data.energyOutlook.status, 'unavailable')
+  assert.equal(JSON.parse(header.read()).data.text, 'Awaiting fresh evidence')
+  await producer.refresh()
+  assert.equal(JSON.parse(details.read()).data.sharedAdvice.energy.available, false)
+  connected = false
+  await producer.refresh()
+  for (const source of [energy, details, header]) assert.equal(JSON.parse(source.read()).data, null)
+})
