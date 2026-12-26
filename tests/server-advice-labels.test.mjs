@@ -318,3 +318,18 @@ test('thermal failure cannot hide or renew independent advice through replay, ex
   await producer.refresh()
   for (const source of [energy, details, header]) assert.equal(JSON.parse(source.read()).data, null)
 })
+
+test('reserve basis carries the selected storage parents only until product expiry', () => {
+  const state = withStorage()
+  state.forecast.selection_id = '1'.repeat(64)
+  const [storage] = state.forecast.products
+  const until = now + 30000
+  Object.assign(storage, { product_id: '2'.repeat(64), parent_ids: ['3'.repeat(64)],
+    input_snapshot_id: state.forecast.input_snapshot_id, valid_until: new Date(until).toISOString() })
+  const result = prepareHouseholdAdvice(state, now)
+  assert.deepEqual(result.parents.lineage.products, [{ productId: storage.product_id, parentIds: storage.parent_ids }])
+  assert.equal(result.nextEvaluationAt, until)
+  const expired = prepareHouseholdAdvice(state, until)
+  assert.deepEqual(expired.parents.lineage.products, [])
+  assert.equal(expired.energyOutlook.basisLabel, null)
+})

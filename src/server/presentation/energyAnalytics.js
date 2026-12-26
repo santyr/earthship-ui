@@ -1,3 +1,4 @@
+import { forecastLineage } from './forecastLineage.js'
 import { createHash } from 'node:crypto'
 import { nextHistoryDay } from './outdoorExtrema.js'
 import { parseEnergyAnalyticsResult, ENERGY_ANALYTICS_MAX_BYTES, ENERGY_ANALYTICS_STALE_MS } from '../../lib/energy/analyticsResult.js'
@@ -19,6 +20,10 @@ export function prepareEnergyAnalytics({ raw, state = null } = {}, { nowMs = Dat
   const result = parseEnergyAnalyticsResult(raw, nowMs)
   const forecast = sharedStateEnabled ? sharedAnalyticsForecast(state, nowMs) : result.forecast
   const data = presentEnergyAnalyticsResult(result, forecast)
+  const selected = forecast?.shared
+  const ids = [selected?.pv, selected?.storage, selected?.thermal].filter(Boolean).map(p => p.product_id)
+  const lineage = sharedStateEnabled && selected?.bundle_id
+    ? forecastLineage(state.forecast, state.forecast.products.filter(p => ids.includes(p.product_id))) : {}
   // Re-evaluate original report/product deadlines, not a fresh TTL substituted for
   // their validity. Denver calendar rollover is scheduled independently.
   let deadline = Math.min(nowMs + 30000, nextHistoryDay(nowMs))
@@ -31,6 +36,7 @@ export function prepareEnergyAnalytics({ raw, state = null } = {}, { nowMs = Dat
   if (sharedStateEnabled) { consider(state?.published_at); consider(state?.forecast?.available_at) }
   if (Buffer.byteLength(JSON.stringify(data)) > ENERGY_ANALYTICS_PRESENTATION_MAX_BYTES) throw Error('Energy analytics presentation bound exceeded')
   return { data, validUntil: new Date(deadline).toISOString(), nextEvaluationAt: deadline, provenance: {
+    ...lineage,
     reportSha256: typeof raw === 'string' && Buffer.byteLength(raw) < ENERGY_ANALYTICS_MAX_BYTES ? createHash('sha256').update(raw).digest('hex') : null,
     generatedAt: result.generatedAtMs === null ? null : new Date(result.generatedAtMs).toISOString(),
     sourceValidUntil: result.generatedAtMs === null ? null : new Date(result.generatedAtMs + ENERGY_ANALYTICS_STALE_MS + 1).toISOString(),

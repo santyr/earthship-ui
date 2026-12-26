@@ -86,7 +86,7 @@ export function prepareHouseholdAdvice(state, nowMs) {
   const transitions = [state?.advisories?.evaluated_at, state?.advisories?.valid_until, state?.forecast?.valid_until]
     .map(value => Date.parse(value)).filter(value => Number.isFinite(value) && value > nowMs)
   return { views, energyOutlook,
-    parents: { ...forecastLineage(state?.forecast), stateId: state?.state_id ?? null, bundleId: state?.forecast?.bundle_id ?? null },
+    parents: { ...forecastLineage(state?.forecast, basis ? [storage] : []), stateId: state?.state_id ?? null, bundleId: state?.forecast?.bundle_id ?? null },
     nextEvaluationAt: Math.min(basis?.expires ?? Infinity, ...transitions),
     provenance: { ...(advice && (advice.scenario_id === 'baseline' || advice.scenario_id === null) ? {
       stateId: state.state_id, bundleId: advice.bundle_id, scenarioId: advice.scenario_id,

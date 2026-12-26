@@ -1,25 +1,54 @@
+import { ENERGY_ANALYTICS_MAX_BYTES } from '../../lib/energy/analyticsResult.js'
+import { prepareEnergyAnalytics } from './energyAnalytics.js'
+
 // One bounded acquisition and projection for every client. Historical weather
 // is display-only and never participates in the current companion projections.
-export function createForecastProducer({ reader, snapshots, projectPresentation, projectAdvice = null, additionalScopes = [], companionViews = {}, lastWeather = null, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
+export function createForecastProducer({ reader, snapshots, projectPresentation, projectAdvice = null, readAnalytics = null, additionalScopes = [], companionViews = {}, lastWeather = null, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
   if (!Array.isArray(additionalScopes) || additionalScopes.length > 24 || new Set(additionalScopes).size !== additionalScopes.length || additionalScopes.some(scope => scope !== 'shared-weather' && !/^forecast-(detail|verification)-[0-9]$/.test(scope))) throw Error('Invalid forecast detail scopes')
   const companions = Object.entries(companionViews)
   if (companions.some(([scope, project]) => !['energy-forecast', 'storage-forecast', 'thermal-model', 'shared-forecast-panels'].includes(scope) || typeof project !== 'function')) throw Error('Invalid companion forecast scopes')
   const weatherScopes = ['forecast-daily', 'forecast-hourly', ...additionalScopes]
-  const scopes = [...weatherScopes, ...(projectAdvice ? ['forecast-advice'] : []), ...companions.map(([scope]) => scope)]
-  // Advice has no historical display. Only the original state can supply it.
-  const historical = scope => scope === 'forecast-advice' ? null : lastWeather?.read(scope)
+  const scopes = [...weatherScopes, ...(readAnalytics ? ['energy-analytics'] : []), ...(projectAdvice ? ['forecast-advice'] : []), ...companions.map(([scope]) => scope)]
+  // Advice and accounting never use the last-weather cache.
+  const historical = scope => scope === 'forecast-advice' || scope === 'energy-analytics' ? null : lastWeather?.read(scope)
   const expiredFallback = lastWeather ? historical : undefined
   let running = false, startup = null, pending = null, poll = null, stopExpiryRefresh = null, latest = null, generations = {}
   const later = (fn, delay) => { const timer = schedule(fn, delay); timer?.unref?.(); return timer }
   function change(name, value, reason) {
     return { name, value, reason, generation: generations[name] }
   }
+  // Accounting has its own lease. Its asynchronous Item read must neither
+  // block the forecast batch nor retain the core from the start of the read.
+  let report = null, reportPoll = null
+  function analyticsChange(at) {
+    try {
+      const current = latest && at < latest.acquiredAt + 30000
+      const fresh = report && at < report.until
+      const result = prepareEnergyAnalytics({ raw: fresh ? report.raw : null, state: current ? latest.state.core : null },
+        { sharedStateEnabled: true, nowMs: at })
+      const deadline = Math.min(result.nextEvaluationAt, fresh ? report.until : Infinity, current ? latest.acquiredAt + 30000 : Infinity)
+      return change('energy-analytics', { ...result, validUntil: new Date(deadline).toISOString() })
+    } catch { return change('energy-analytics', null, 'invalid-presentation') }
+  }
+  async function refreshReport() {
+    const until = now() + 30000
+    let raw = null
+    try { raw = await readAnalytics() } catch { /* withdraw only the report */ }
+    if (!running) return
+    report = typeof raw === 'string' && Buffer.byteLength(raw) < ENERGY_ANALYTICS_MAX_BYTES ? { raw, until } : null
+    snapshots.publishBatch([analyticsChange(now())])
+    if (running) reportPoll = later(refreshReport, 15000)
+  }
   function withdraw(reason) {
     latest = null
-    snapshots.publishBatch(scopes.map(scope => change(scope, historical(scope) ?? null, reason)))
+    snapshots.publishBatch(scopes.map(scope => scope === 'energy-analytics' ? analyticsChange(now()) : change(scope, historical(scope) ?? null, reason)))
   }
   function project(retryOnExpiry = true) {
-    if (!running || !latest) return
+    if (!running) return
+    if (!latest) {
+      if (readAnalytics) snapshots.publishBatch([analyticsChange(now())])
+      return
+    }
     const at = now(), lease = latest.acquiredAt + 30000
     if (at >= lease) { withdraw('source-expired'); return }
     function prepared(result) {
@@ -78,10 +107,11 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
         pendingViews.push(change(scope, lastWeather?.read(scope) ?? null, 'invalid-presentation'))
       }
     }
+    if (readAnalytics) pendingViews.push(analyticsChange(at))
     // A clock boundary can pass while preparing or serializing the group.
     // Re-evaluate once from the same acquisition at the current server clock.
     if (snapshots.publishBatch(pendingViews, { retryOnExpiry, expiredFallback }) === null) return project(false)
-    lastWeather?.remember(pendingViews.filter(({ name, value }) => name !== 'forecast-advice' && (hasWeather || !weatherScopes.includes(name))
+    lastWeather?.remember(pendingViews.filter(({ name, value }) => name !== 'forecast-advice' && name !== 'energy-analytics' && (hasWeather || !weatherScopes.includes(name))
       && Date.parse(value?.validUntil) > now()))
   }
   let stopChanges = null, changed = false, lastRead = -Infinity
@@ -121,6 +151,7 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
       if (running) return startup ?? pending ?? Promise.resolve()
       stopExpiryRefresh = snapshots.refreshOnExpiry(scopes, project, { expiredFallback })
       running = true
+      if (readAnalytics) void refreshReport()
       stopChanges = reader.onChange?.(onChange)
       if (!lastWeather) return refresh()
       startup = lastWeather.load().then(() => {
@@ -131,6 +162,12 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
       return startup
     },
     refresh,
-    close() { running = false; stopChanges?.(); stopChanges = null; stopExpiryRefresh?.(); stopExpiryRefresh = null; cancel(poll); poll = null; latest = null },
+    close() {
+      running = false
+      cancel(reportPoll); reportPoll = null; report = null
+      stopChanges?.(); stopChanges = null
+      stopExpiryRefresh?.(); stopExpiryRefresh = null
+      cancel(poll); poll = null; latest = null
+    },
   }
 }
