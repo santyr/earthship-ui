@@ -7,6 +7,15 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
+## Selection checked December 26 at 02:01 UTC
+
+The [forecast snapshot check](forecast-snapshot-binding.md) covers the
+writer change to `eb1a0af7` and the subsequent evening learner. At the
+time of the check the provisional deployment began with `1efc466b`
+and its issuer deployment with `dcff7489`. Repeat the route checks
+against the current selection before using these historical pins.
+The old writer cannot read new advice receipts on its own.
+
 ## Selection checked December 25 at 16:28 UTC
 
 The [worker measurements](household-worker-accounting.md) separate parent
@@ -17,7 +26,7 @@ HOME selected writer `bc7222d8` with the provisional thermal fit from the
 issuer deployment with `8c1dc8d5`. The two source manifests agreed.
 The effective command and trigger check covered 22 units, 11 active links
 and two parked links. The [inventory](household-state-consumers-20261220.json)
-retains the full pins and previous writer identities. Repeat the ownership
+now records the later pins and previous writer identities. Repeat the ownership
 check after every learner handoff because the selected deployment can change.
 
 **Advice recovery requires a compatible reader.** The earlier reader at
