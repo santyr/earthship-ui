@@ -7,6 +7,51 @@ the original rollout observations. The disabled flags in the December
 inventory describe the legacy branches at the recorded baseline. They do
 not prove that a service, Item, endpoint or external client is inactive.
 
+## Selection checked December 26 at 06:03 UTC
+
+HOME selected writer `a7452cf5` and controller `6177c277`. The issuer
+and selected deployment both began with `eb16706f`. All 658 source
+files and routes across 22 units verified. The inventory pins are dated.
+The next scheduled fit can advance the selected deployment independently.
+
+### Publication recovery
+
+Change `1501691b` reserves one private scratch file for the current
+pointer. The publisher writes the immutable object first. Only the
+publication lock holder can reuse the scratch file. Readers retry once
+if the file identity changed during a failed private read. Malformed
+content and in-place mutations still fail validation.
+
+Run `openhab/scripts/test_household_state_publication_race.py` with
+pytest using the household test environment. A disposable child exits
+immediately before or after rename. The parent checks the old or new
+pointer, retained objects, lock contention, restart and rejection of
+a late candidate. This tests process death on a running host. Sudden
+loss of power was outside this experiment.
+
+### Managed release and verification
+
+The switch finished at 23:03 MST on December 25 with eight triggers
+restored. Six consecutive five-minute issues from 22:45 through 23:10
+had 11 confirmed states with contiguous generations 27896 through
+27906. One writer transition occurred. Observation and issue clocks
+never regressed and repeated issues retained identical forecast bodies.
+Generation 27904 matched five presentation endpoints and all 2,188
+bytes of the openHAB Item. Original advice replay crossed the switch.
+The provisional model, thermal settings and actuation gates stayed
+unchanged.
+
+If recovery is needed, use the managed recovery for an interrupted
+operation. After a completed operation, prepare a fresh managed
+successor against the then-selected deployment. Revert only the
+publication delta to the previous writer `eb1a0af7` behavior, retain
+the compatible advice reader and update the PV runtime digest. Check
+the selected model, history, trigger ownership and selector preimages.
+Repeat cold verification, recovery rehearsal and preflight before
+switching. Verify the next ordinary issue and exact Item readback.
+Do not rewind the state pointer, remove originals or reuse a completed
+operation. The recovery exercises used disposable replicas.
+
 ## Selection checked December 26 at 02:01 UTC
 
 The [forecast snapshot check](forecast-snapshot-binding.md) covers the
