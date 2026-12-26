@@ -111,6 +111,30 @@ function withFreshSocEndpoint(source, rows, policy, rawEvidence, nowMs) {
   return [...rows, ...endpoint];
 }
 
+function validStorageOverlay(forecast) {
+  const { schema, points, issuedAtMs, horizonHours, horizonEndMs } = forecast;
+  if (!Array.isArray(points)) return false;
+  const legacy = schema === undefined && horizonHours === undefined;
+  const native = schema === 'earthship-shared-storage-display/v3' && horizonHours === 24;
+  const multiday = schema === 'earthship-shared-storage-display/v2' && horizonHours === 72;
+  const hours = legacy ? 24 : horizonHours;
+  if (!legacy && (!(native || multiday) || forecast.source !== 'shared_selected_baseline'
+    || horizonEndMs !== issuedAtMs + hours * 3600000
+    || !['stateId', 'bundleId', 'productId'].every(key => /^[a-f0-9]{64}$/.test(forecast[key] ?? '')))) return false;
+  if (native ? points.length < 26 || points.length > 28 : points.length !== hours + 1) return false;
+  // A native point can supplement an hourly target but never replace it.
+  let next = issuedAtMs;
+  let previous = -Infinity;
+  for (const point of points) {
+    if (!Array.isArray(point) || point.length !== 2 || !Number.isFinite(point[0])
+      || point[0] <= previous || point[0] > next || !Number.isFinite(point[1]) || point[1] < 0 || point[1] > 100) return false;
+    if (point[0] === next) next += 3600000;
+    previous = point[0];
+  }
+  return points[0][0] === issuedAtMs && previous === issuedAtMs + hours * 3600000
+    && next === previous + 3600000;
+}
+
 export function buildHistoryOption({
   series = [],
   pointsPerSeries = [],
@@ -175,19 +199,11 @@ export function buildHistoryOption({
     }
   });
 
-  const multidaySoc = socForecast?.schema === 'earthship-shared-storage-display/v2'
-    && socForecast.source === 'shared_selected_baseline' && socForecast.horizonHours === 72
-    && socForecast.horizonEndMs === socForecast.issuedAtMs + 72 * 3600000
-    && ['stateId', 'bundleId', 'productId'].every(key => /^[a-f0-9]{64}$/.test(socForecast[key] ?? ''));
-  const legacySoc = socForecast && socForecast.schema === undefined && socForecast.horizonHours === undefined;
   const showSocForecast = series.some(source => source.name === 'BMS_SOC')
     && socForecast && Number.isFinite(socForecast.issuedAtMs)
     && socForecast.issuedAtMs <= nowMs && socForecast.validUntilMs > nowMs
     && socForecast.validUntilMs > socForecast.issuedAtMs && socForecast.validUntilMs - socForecast.issuedAtMs <= 15 * 60000
-    && Array.isArray(socForecast.points) && (multidaySoc && socForecast.points.length === 73 || legacySoc && socForecast.points.length === 25)
-    && socForecast.points.every((point, i) => Array.isArray(point) && point.length === 2
-      && point[0] === socForecast.issuedAtMs + i * 3600000
-      && Number.isFinite(point[1]) && point[1] >= 0 && point[1] <= 100);
+    && validStorageOverlay(socForecast);
   if (showSocForecast) {
     renderedSeries.push(lineOption(
       { name: 'Predicted_SoC', label: 'Predicted SoC', color: colors.advisory },

@@ -78,7 +78,7 @@ def evaluate_selected_component_nodes(*, owner, forecast, positions, storage_inp
     from datetime import timedelta
     from .control_contracts import instant
     from household_pv_model import simulate_storage
-    from household_profiled_storage import simulate_profiled_storage,storage_steps
+    from household_profiled_storage import simulate_profiled_storage,storage_steps,storage_turns
     origin = instant(forecast['origin'])
     initial = storage_inputs
     runtime = owner.profile['runtime_sha256']
@@ -113,9 +113,12 @@ def evaluate_selected_component_nodes(*, owner, forecast, positions, storage_inp
             return None if raw else dict(status='unavailable',reason=reason)
         if instant(load['origin']) != origin:
             raise ValueError('same original component and learned-load origin required')
-        return charging(dict(simulate_profiled_storage(steps=dependencies[steps_key],
+        result=simulate_profiled_storage(steps=dependencies[steps_key],
             initial_soc_pct=initial['initial_soc_pct'],nominal_bank_kwh=initial['nominal_bank_kwh'],
-            load_forecast=load),status='conditional_nominal_simulation',reason=None),initial)
+            load_forecast=load,include_native_points=not raw)
+        if not raw:
+            result['native_turns']=storage_turns(result.pop('native_points'))
+        return charging(dict(result,status='conditional_nominal_simulation',reason=None),initial)
     def node(name, dependencies, evaluate):
         return dict(model_id=name+'/v1',runtime_id=runtime,dependencies=dependencies,evaluate=evaluate)
     def aligned(rows):
@@ -132,7 +135,7 @@ def evaluate_selected_component_nodes(*, owner, forecast, positions, storage_inp
             lambda d:aligned(d['component_pv']['raw_projection']['steps'])),
         constant_storage=node('existing_constant_load_storage',
             ['calibrated_steps','constant_initial'],constant),
-        profiled_storage=node('existing_profiled_load_storage',
+        profiled_storage=node('profiled_load_storage_with_extrema',
             ['calibrated_steps','profiled_initial','load_forecast'],
             lambda d:profiled(d,'calibrated_steps')),
         raw_profiled_storage=node('existing_raw_profiled_load_storage',

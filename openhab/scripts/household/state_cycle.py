@@ -257,9 +257,10 @@ def bundle_from_independent_energy(*,snapshot,energy_snapshot,energy,available_a
             rows.append(dict(start=start,end=row['at'],value=row['ac_kwh']));start=row['at']
         product('household_demand','household','inverter_ac_output','kWh','interval_total',rows,'load',load['model_sha256'])
     if derived['storage']:
-        rows=[];captured=[];start=origin;prior=0.
+        from household_profiled_storage import storage_point_intervals
+        rows=storage_point_intervals(storage,origin)
+        captured=[];start=origin;prior=0.
         for row in storage['trajectory']:
-            rows.append(dict(start=start,end=row['at'],value=row['nominal_soc_pct']))
             total=row['cumulative_modeled_captured_pv_kwh'];captured.append(dict(start=start,end=row['at'],value=total-prior));start=row['at'];prior=total
         bank=private['energy_configuration_context']['bank']
         assumptions=dict(nominal_bank_kwh=storage['nominal_bank_kwh'],charge_completion_modeled=False,bank_epoch_id=bank.get('epoch_id'))

@@ -18,7 +18,7 @@ async function createOffer(t, change = () => {}) {
   t.after(() => rm(directory, { recursive: true, force: true }))
   const forecasts = join(directory, 'forecasts')
   await mkdir(forecasts, { mode: 0o700 })
-  const core = originalState
+  const core = structuredClone(originalState)
   const forecast = core.forecast
   const offer = {
     status: 'retained',
@@ -159,4 +159,27 @@ test('a different discharge policy cannot be presented as the owner cutoff', asy
     original.candidate.cutoff_unmet_demand.discharge_floor_soc_pct=12
   })
   assert.equal(await createMultidayCutoffReader({directory,now:()=>nowMs})(core),null)
+})
+
+test('native lows and first crossings must use selected PV or elapsed load boundaries', async t => {
+  for (const damage of ['none', 'hourly', 'foreign', 'unknown', 'off-grid']) {
+    const { directory, core } = await createOffer(t, original => {
+      const pv = original.inputs.state.forecast.products.find(p => p.target === 'potential_pv')
+      const [row] = pv.intervals
+      const crossing = '2026-10-31T12:15:00Z'
+      const low = '2026-10-31T12:30:00Z'
+      pv.intervals.splice(0, 1, { ...row, end: crossing }, { ...row, start: crossing, end: low }, { ...row, start: low })
+      original.candidate.pv_product_id = damage === 'foreign' ? 'a'.repeat(64) : pv.product_id
+      const summary = original.candidate.horizons[72]
+      if (damage !== 'hourly') summary.extrema_grid = damage === 'unknown' ? 'other' : 'pv_and_load_boundaries/v1'
+      summary.minimum_at = damage === 'off-grid' ? '2026-10-31T12:29:00Z' : low
+      summary.first_cutoff_at = crossing
+    })
+    const view = await createMultidayCutoffReader({ directory, now: () => nowMs })(core)
+    if (damage !== 'none') assert.equal(view, null)
+    else {
+      assert.match(view.nominal.minimumLabel, /6:30 AM MDT/)
+      assert.match(view.nominal.firstCutoffLabel, /6:15 AM MDT/)
+    }
+  }
 })

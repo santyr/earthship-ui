@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { buildHistoryOption } from '../src/lib/charts/options.js'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { calibratedEnergy, CALIBRATED_NOW } from './fixtures/calibrated-energy.js'
@@ -64,4 +65,44 @@ test('shared low includes the starting point even with immediate recovery and ke
 test('legacy low remains future-only', () => {
   const now = 5000
   assert.deepEqual(predictedLowSoc({ validUntilMs: 9000, points: [[3000, 9], [7000, 95]] }, now), [7000,95])
+})
+
+test('a native low before recovery supplements every hourly target and requires a selected PV boundary', async () => {
+  const nowMs = Date.parse('2026-10-31T12:01:00Z')
+  const state = structuredClone(await parseHouseholdState(await readFile(new URL('./fixtures/shared-state-multiday.json', import.meta.url), 'utf8'), { nowMs }))
+  const p = state.forecast.products.find(row => row.target === 'reported_soc')
+  const pv = state.forecast.products.find(row => row.target === 'potential_pv')
+  p.initial_value = 85
+  p.intervals.length = 24
+  for (const r of p.intervals) r.value = 95
+  p.horizon_end = p.intervals.at(-1).end
+  const view = () => prepareStorageForecast(state, { sharedStateEnabled: true, nowMs })
+  const at = '2026-10-31T12:30:00Z'
+  function split(rows, value) {
+    const r = rows[0]
+    rows.splice(0, 1, { ...r, end: at, value }, { ...r, start: at })
+  }
+  split(p.intervals, 9)
+  assert.equal(view(), null)
+  split(pv.intervals, 0)
+  const { data } = view()
+  assert.match(data.lowLabel, /9\.0%.*6:30 AM MDT/)
+  assert.equal(data.forecast.points.length, 26)
+  const overlay = socForecast => buildHistoryOption({ socForecast, nowMs, widthPx: 500,
+    series: [{ name: 'BMS_SOC', label: 'SoC' }], pointsPerSeries: [[{ time: nowMs - 60000, state: 70 }]] }).series
+  const series = overlay(data.forecast)
+  assert.equal(series.length, 2)
+  assert.equal(series[1].lineStyle.type, 'dashed')
+  assert.deepEqual(series[1].data, data.forecast.points.map(([at, value]) => [at, value, value]))
+  for (const invalid of [{ productId: null }, { schema: undefined }, { points: data.forecast.points.filter((_, i) => i !== 2) },
+    { points: data.forecast.points.toReversed() }, { validUntilMs: nowMs }]) {
+    assert.equal(overlay({ ...data.forecast, ...invalid }).length, 1)
+  }
+  assert.equal(data.forecast.points.at(-1)[1], 95)
+  p.intervals[0].value = 90
+  assert.equal(view(), null)
+  p.intervals[0].value = 9
+  p.intervals.splice(1, 1)
+  p.intervals[1].start = at
+  assert.equal(view(), null)
 })

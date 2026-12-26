@@ -67,12 +67,20 @@ def _profiled_storage_grid(steps,load_forecast):
     return groups,loads_w
 
 
-def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast):
+def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast,include_native_points=False):
+    """Optionally keep the origin and every native endpoint in the same pass.
+
+    Each step holds a constant net rate. Its extrema occur at a boundary.
+    A threshold time here is the first qualifying endpoint, without interpolation.
+    Default output preserves historical receipt bytes.
+    """
     groups,loads_w=_profiled_storage_grid(steps,load_forecast)
     hours=len(groups)
+    native=[dict(at=load_forecast['origin'],soc_pct=initial_soc_pct)] if include_native_points else None
     total={key:0. for key in TOTALS};trajectory=[];soc=initial_soc_pct;first=None
     for hour,rows in enumerate(groups):
-        part=simulate_storage(steps=rows,initial_soc_pct=soc,nominal_bank_kwh=nominal_bank_kwh,load_ac_w=loads_w[hour])
+        part=simulate_storage(steps=rows,initial_soc_pct=soc,nominal_bank_kwh=nominal_bank_kwh,load_ac_w=loads_w[hour],include_native_points=include_native_points)
+        if include_native_points:native.extend(part.pop('native_points'))
         if first is None:first=part
         if len(part['trajectory'])!=1:raise ValueError('one complete original storage hour required')
         point=dict(part['trajectory'][0]);soc=point['nominal_soc_pct']
@@ -82,6 +90,7 @@ def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_fore
     result.update(model_rule='array_potential_profiled_AC_load_nominal_storage_v1' if hours==24 else 'array_potential_profiled_AC_load_nominal_storage_v2',load_assumption='profiled_mean_held_within_each_elapsed_hour',
         load_forecast_sha256=load_forecast['forecast_sha256'],load_model_sha256=load_forecast['model_sha256'],
         household_ac_load_w_assumptions=loads_w,trajectory=trajectory,**total)
+    if include_native_points:result['native_points']=native
     if hours==72:result['horizon_hours']=72
     return loads(canonical(result))
 
@@ -111,3 +120,30 @@ def project_cutoff_unmet_demand(*,steps,initial_soc_pct,nominal_bank_kwh,load_fo
             unserved+=part['modeled_unserved_dc_kwh']
         cumulative.append(unserved)
     return cumulative
+
+
+def storage_turns(points, *, floor=10.):
+    """Extra endpoints for the first floor hit and earliest low and high."""
+    start=instant(points[0]['at'])
+    low=min(points,key=lambda p:p['soc_pct'])
+    high=max(points,key=lambda p:p['soc_pct'])
+    hit=next((p for p in points if p['soc_pct']<=floor),None)
+    return [p for p in points if p in (low,high,hit)
+            and (instant(p['at'])-start)%timedelta(hours=1)]
+
+
+def storage_point_intervals(storage, origin):
+    """Merge at most three native observations into the hourly point grid."""
+    turns=storage.get('native_turns',[])
+    if not isinstance(turns,list) or len(turns)>3:
+        raise ValueError('bounded storage extrema required')
+    values=[(r['at'],r['nominal_soc_pct']) for r in storage['trajectory']]
+    values.extend((p['at'],p['soc_pct']) for p in turns)
+    rows=[]
+    start=origin
+    for end,value in sorted(values,key=lambda p:instant(p[0])):
+        if not instant(start)<instant(end)<=instant(storage['trajectory'][-1]['at']):
+            raise ValueError('distinct in-horizon storage endpoints required')
+        rows.append(dict(start=start,end=end,value=value))
+        start=end
+    return rows

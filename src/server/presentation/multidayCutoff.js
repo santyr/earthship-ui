@@ -13,15 +13,26 @@ const timeLabel = new Intl.DateTimeFormat('en-US', {
   timeZone: HOUSEHOLD_TIMEZONE, weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
 })
 
-function nominalRiskLabels(candidate, floor) {
+function nominalRiskLabels(candidate, floor, forecast) {
   const summary = candidate.horizons?.[nominalHours]
   const minimum = summary?.minimum_soc_pct
   const origin = Date.parse(candidate.origin)
   const minimumAt = Date.parse(summary?.minimum_at)
   const firstCutoff = summary?.first_cutoff_at
   const firstAt = Date.parse(firstCutoff)
+  // Older receipts used elapsed hours only. New ones can also report a
+  // turning point at an endpoint of the selected PV product.
+  const native = summary?.extrema_grid === 'pv_and_load_boundaries/v1'
+  if (!native && summary?.extrema_grid !== undefined) return null
+  let pv
+  if (native) {
+    pv = forecast.products?.find(p => p.target === 'potential_pv' && p.product_id === candidate.pv_product_id)
+    if (!digest(candidate.pv_product_id) || !Array.isArray(pv?.intervals) || pv.intervals.length > 576
+        || Date.parse(pv.origin) !== origin || !(Date.parse(pv.intervals.at(-1)?.end) >= origin + nominalHours * hourMs)) return null
+  }
   const withinTrajectory = at => Number.isFinite(at)
-    && at >= origin && at <= origin + nominalHours * hourMs && (at - origin) % hourMs === 0
+    && at >= origin && at <= origin + nominalHours * hourMs
+    && ((at - origin) % hourMs === 0 || (native && pv.intervals.some(row => Date.parse(row.end) === at)))
   if (summary?.predictive_qualification !== 'not_established'
     || !Number.isFinite(minimum) || minimum < 0 || minimum > 100 || !withinTrajectory(minimumAt)
     || (minimum <= floor
@@ -91,7 +102,7 @@ export function createMultidayCutoffReader({ directory = resolve(homedir(), '.lo
       || cutoff.discharge_floor_soc_pct !== receipt.inputs.cutoff_soc_pct || cutoff.discharge_floor_soc_pct !== candidate.cutoff_soc_pct
       || !values || Object.keys(values).sort().join(',') !== '24,48,72'
       || !horizons.every((hour, i) => Number.isFinite(values[hour]) && values[hour] >= (i ? values[horizons[i - 1]] : 0))) return null
-    const nominal = nominalRiskLabels(candidate, cutoff.discharge_floor_soc_pct)
+    const nominal = nominalRiskLabels(candidate, cutoff.discharge_floor_soc_pct, forecast)
     if (!nominal) return null
     const labels = horizons.map(hour => {
       const amount = values[hour]

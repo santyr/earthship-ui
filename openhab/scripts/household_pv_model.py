@@ -201,7 +201,7 @@ STORAGE_ASSUMPTIONS=MappingProxyType(dict(inverter_efficiency=.95,charge_efficie
     system_dc_overhead_w=0.,charging_power_limit_w=None,charging_taper_modeled=False))
 
 
-def simulate_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_ac_w):
+def simulate_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_ac_w,include_native_points=False):
     """Conditional nominal-energy scenario, with current AC load held constant.
 
     Zero overhead, fixed efficiencies, no controller/BMS rate limit or taper
@@ -212,6 +212,7 @@ def simulate_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_ac_w):
     load=_number(load_ac_w,0,100000);p=dict(STORAGE_ASSUMPTIONS)
     if not isinstance(steps,list) or not 1<=len(steps)<=576:raise ValueError('bounded PV integration steps required')
     energy=capacity*soc/100;pv_total=captured=unaccepted=unserved=0.;trajectory=[];origin=last=None
+    native_points=[]
     for row in steps:
         if not isinstance(row,dict) or set(row)!={'start','end','potential_pv_kwh'}:raise ValueError('closed PV integration step required')
         start,end=instant(row['start']),instant(row['end']);pv=_number(row['potential_pv_kwh'],0,100000)
@@ -227,16 +228,23 @@ def simulate_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_ac_w):
             drain=-net/p['discharge_efficiency'];used=min(energy,drain);energy-=used
             unserved+=(drain-used)*p['discharge_efficiency']
         pv_total+=pv;unaccepted+=excess;captured+=pv-excess;last=end
-        if (end-origin).total_seconds()%3600==0:
-            trajectory.append(dict(at=end.isoformat(),nominal_soc_pct=min(100.,max(0.,100*energy/capacity)),
+        hourly=(end-origin).total_seconds()%3600==0
+        if hourly or include_native_points:
+            point_soc=min(100.,max(0.,100*energy/capacity))
+        if include_native_points:
+            native_points.append(dict(at=end.isoformat(),soc_pct=point_soc))
+        if hourly:
+            trajectory.append(dict(at=end.isoformat(),nominal_soc_pct=point_soc,
                 nominal_energy_kwh=energy,cumulative_potential_pv_kwh=pv_total,cumulative_modeled_captured_pv_kwh=captured,
                 cumulative_modeled_unaccepted_pv_kwh=unaccepted,cumulative_modeled_unserved_dc_kwh=unserved))
     if (last-origin).total_seconds()%3600:raise ValueError('complete elapsed-hour storage horizon required')
-    return dict(model_rule='array_potential_constant_AC_load_nominal_storage_v1',initial_soc_pct=soc,
+    result=dict(model_rule='array_potential_constant_AC_load_nominal_storage_v1',initial_soc_pct=soc,
         nominal_bank_kwh=capacity,household_ac_load_w_assumption=load,assumptions=p,trajectory=trajectory,
         potential_pv_kwh=pv_total,modeled_captured_pv_kwh=captured,modeled_unaccepted_pv_kwh=unaccepted,
         modeled_unserved_dc_kwh=unserved,system_dc_overhead_measured=False,balance_closed=False,
         physical_calibration_qualified=False,action_effects_qualified=False,automatic_actuation=False)
+    if include_native_points:result['native_points']=native_points
+    return result
 
 
 def project_pv(*,weather,system_source,now,horizon_source=None):

@@ -1138,3 +1138,35 @@ Verify the restored `advice-isolation-20261226/candidate/release`
 working directory, served index, live battery evidence and next issued
 forecast. The former server resumes independent analytics polling.
 Rollback does not change the scheduled publisher or daily aggregate.
+
+### Storage lows between hourly targets
+
+The battery model integrates selected PV intervals split at load-hour
+boundaries. Net power is constant over each step. A low can occur at a
+boundary between two hourly targets. The first qualifying endpoint is
+the first modeled observation at or below 10%. The exact instant inside
+the preceding step is unknown.
+
+The 24-hour selected nominal storage product keeps the initial value and
+all 24 hourly targets. Up to three additional point timestamps retain the
+earliest minimum, earliest maximum and first cutoff. A shared timestamp
+appears once. Match hourly scoring targets by elapsed time from the
+original issue. Array position is unreliable when extra points precede
+a target. An extra point must coincide with a selected PV boundary.
+The original hourly load and captured-energy totals remain unchanged.
+
+The conditional 72-hour candidate identifies summaries calculated over
+the full integration grid with `extrema_grid=pv_and_load_boundaries/v1`.
+Its retained trajectory stays hourly. Older summaries without this marker
+have hourly resolution. Reproduce each receipt using its original runtime.
+The separate 10% floor simulation reports unmet demand at inverter input.
+Nominal charge below that floor conveys risk and cannot establish delivered
+energy. The independent measured alarm still takes precedence at or below 12%.
+
+For deployment, verify readers first with an old issue and an isolated
+between-hour recovery. Include the scoring reader in the paired HOME
+release. Verify a new confirmed issue against the openHAB projection,
+advice, analytics, storage card and original scoring targets. For rollback,
+restore the previous paired forecast owner first. Keep compatible readers
+until the last new-format issue expires or is superseded. Preserve the
+original clocks, receipts and scoring cohorts throughout.

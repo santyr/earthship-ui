@@ -24,11 +24,29 @@ export function sharedStorageForecast(state,nowMs){
  if(!p||p.entity_id!=='battery_bank'||p.physical_scope!=='nominal_storage'||p.unit!=='percent'||p.temporal_kind!=='point'
   ||!Number.isFinite(p.initial_value)||p.initial_value<0||p.initial_value>100||Date.parse(p.available_at)>nowMs)return null;
  const origin=Date.parse(p.origin),end=Date.parse(p.horizon_end),hours=(end-origin)/3600000;
- if(![24,72].includes(hours)||p.intervals.length!==hours||p.intervals.some((r,i)=>Date.parse(r.start)!==origin+i*3600000
-  ||Date.parse(r.end)!==origin+(i+1)*3600000||!Number.isFinite(r.value)||r.value<0||r.value>100))return null;
+ // Every elapsed hour remains mandatory. A 24-hour issue may also
+ // include the first cutoff and the minimum and maximum between hours.
+ if(![24,72].includes(hours)||p.intervals.length<hours||p.intervals.length>hours+(hours===24?3:0))return null;
+ let cursor=origin,next=origin+3600000;
+ const extra=[];
+ for(const r of p.intervals){
+  const stop=Date.parse(r.end);
+  if(Date.parse(r.start)!==cursor||!(cursor<stop&&stop<=next)||!Number.isFinite(r.value)||r.value<0||r.value>100)return null;
+  if(stop===next)next+=3600000;
+  else extra.push(r);
+  cursor=stop;
+ }
+ if(cursor!==end)return null;
+ if(extra.length){
+  const pv=state.forecast.products.find(product=>product.target==='potential_pv');
+  const rows=[{value:p.initial_value},...p.intervals];
+  const allowed=new Set([rows.find(r=>r.value<=10),rows.reduce((a,r)=>r.value<a.value?r:a),rows.reduce((a,r)=>r.value>a.value?r:a)]);
+  if(!pv||pv.origin!==p.origin||extra.some(r=>!allowed.has(r)||!pv.intervals.some(i=>Date.parse(i.end)===Date.parse(r.end))))return null;
+ }
  const view={source:'shared_selected_baseline',basis:'Shared selected forecast · conditional nominal storage',issuedAtMs:origin,validUntilMs:Date.parse(p.valid_until),
   points:[[origin,p.initial_value],...p.intervals.map(r=>[Date.parse(r.end),r.value])]};
- return hours===24?view:{...view,schema:'earthship-shared-storage-display/v2',horizonHours:72,horizonEndMs:end,
+ return hours===24&&!extra.length?view:{...view,
+  schema:hours===24?'earthship-shared-storage-display/v3':'earthship-shared-storage-display/v2',horizonHours:hours,horizonEndMs:end,
   stateId:state.state_id,bundleId:state.forecast.bundle_id,productId:p.product_id};
 }
 

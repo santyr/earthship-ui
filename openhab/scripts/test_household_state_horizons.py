@@ -15,7 +15,7 @@ import json
 ORIGIN=datetime(2026,10,31,12,tzinfo=timezone.utc)
 
 
-def case(*,hours=72,initial=80.,pv=None):
+def case(*,hours=72,initial=80.,pv=None,delayed_sun=False):
     cutoff=ORIGIN.replace(hour=6)
     rows=[]
     for i in range(72):
@@ -33,15 +33,21 @@ def case(*,hours=72,initial=80.,pv=None):
     for i,row in enumerate(template['intervals']):row['value']=0. if pv is None else pv[i]
     def product(**values):
         return seal_product({**{k:v for k,v in template.items() if k not in ('schema','product_id')},**values})
+    if delayed_sun:
+        row=template['intervals'][0]
+        half=(ORIGIN+timedelta(minutes=30)).isoformat()
+        template['intervals'][:1]=[dict(row,end=half,value=0.),dict(row,start=half)]
     potential=product()
-    steps=[dict(start=r['start'],end=r['end'],potential_pv_kwh=r['value']) for r in potential['intervals'][:24]]
-    storage=simulate_profiled_storage(steps=steps,initial_soc_pct=initial,nominal_bank_kwh=20.48,load_forecast=near)
+    steps=[dict(start=r['start'],end=r['end'],potential_pv_kwh=r['value']) for r in potential['intervals'][:24+int(delayed_sun)]]
+    storage=simulate_profiled_storage(steps=steps,initial_soc_pct=initial,nominal_bank_kwh=20.48,load_forecast=near,include_native_points=delayed_sun)
+    from household_profiled_storage import storage_point_intervals,storage_turns
+    if delayed_sun:storage['native_turns']=storage_turns(storage.pop('native_points'))
     demand=product(target='household_demand',entity_id='household',physical_scope='inverter_ac_output',unit='kWh',
         intervals=[dict(start=(ORIGIN+timedelta(hours=i)).isoformat(),end=r['at'],value=r['ac_kwh']) for i,r in enumerate(near['trajectory'])],
         horizon_end=near['trajectory'][-1]['at'],model_id=profile['model_sha256'])
     soc=product(target='reported_soc',entity_id='battery_bank',physical_scope='nominal_storage',unit='percent',temporal_kind='point',initial_value=initial,
         uncertainty=dict(qualification='provisional',assumptions=dict(nominal_bank_kwh=20.48,charge_completion_modeled=False,bank_epoch_id='discover_4_module_2026')),
-        intervals=[dict(start=(ORIGIN+timedelta(hours=i)).isoformat(),end=r['at'],value=r['nominal_soc_pct']) for i,r in enumerate(storage['trajectory'])],
+        intervals=storage_point_intervals(storage,ORIGIN.isoformat()),
         horizon_end=near['trajectory'][-1]['at'])
     prior=0.;captured=[]
     for i,r in enumerate(storage['trajectory']):
@@ -141,7 +147,9 @@ def test_prefix_parity_and_original_input_custody():
     # The independent unmet-demand calculation also owns a cache entry.
     from household.codec import loads
     assert sorted(identity(loads(raw)['value']) for raw in cache.values())==sorted(
-        identity(first[k]) for k in ('load','storage','cutoff_unmet_demand'))
+        [identity(first['load']),identity(first['cutoff_unmet_demand']),
+         identity(dict(storage=first['storage'],horizons=first['horizons'],near_turns=[]))])
+    assert 'native_points' not in first['storage']
     assert (state,source)==before and first['near_term_parity_verified']
     assert first['state_id']==state['state_id'] and first['bundle_id']==state['forecast']['bundle_id']
     assert first['valid_until']==state['forecast']['valid_until']
@@ -252,3 +260,25 @@ def test_initial_float_context_is_retained_without_a_future_phase_schedule():
     assert result['initial_charge_context']['kind']=='derived_estimate'
     assert result['future_charge_phase']=='unknown' and result['charge_completion_modeled'] is False
     assert result['promotion_allowed'] is False and state==before
+
+
+def test_between_hour_cutoff_matches_item_analytics_and_multiday_prefix():
+    from household.state_views import openhab_projection
+    from household.state_analytics import analytics_projection
+    state,source=case(initial=11.,pv=[1.]*72,delayed_sun=True)
+    result=evaluate(state,source)
+    assert result['near_term_parity_verified']
+    assert result['cutoff_unmet_demand']['cumulative_modeled_unserved_dc_kwh']['24']>0
+    earliest=(ORIGIN+timedelta(minutes=30)).isoformat()
+    item=openhab_projection(state,now=state['published_at'],version=2)
+    assert item['minimum_at']==earliest and item['minimum_soc_pct']<10
+    analytics=analytics_projection(state)['storage']
+    assert analytics['minimum_at']==earliest and analytics['minimum']==item['minimum_soc_pct']
+    for h in result['horizons'].values():
+        assert h['minimum_at']==h['first_cutoff_at']==earliest
+        assert h['minimum_soc_pct']==item['minimum_soc_pct']
+    assert all(p['nominal_soc_pct']>11 for p in result['storage']['trajectory'])
+    soc=next(p for p in state['forecast']['products'] if p['target']=='reported_soc')
+    soc['intervals'][0]['value']+=.01
+    rebind_snapshot(state)
+    assert evaluate(state,source)['reason']=='near_term_storage_parity_failed'

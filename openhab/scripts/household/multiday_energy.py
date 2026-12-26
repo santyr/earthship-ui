@@ -11,18 +11,26 @@ from .state_fields import clock,DIGEST
 from .state_contracts import validate_household_state
 from .forecast_views import select_state_product
 from .forecast_graph import evaluate_forecast_products
-from household_profiled_storage import storage_steps
+from household_profiled_storage import storage_steps,storage_turns,storage_point_intervals
 
 SCHEMA='earthship-multiday-energy-candidate/v1'
 
 
-def _summaries(storage,origin,cutoff):
-    result={};initial=storage['initial_soc_pct']
+def _summaries(storage,origin,cutoff,native_points):
+    # Keep the integration grid private to this evaluation. The hourly energy
+    # totals stay on their original grid, even if the lowest SoC was earlier.
+    result={}
+    start=clock(origin)
     for horizon in (24,48,72):
-        points=[dict(at=origin,nominal_soc_pct=initial),*storage['trajectory'][:horizon]]
-        low=min(points,key=lambda r:r['nominal_soc_pct']);last=points[-1]
-        crossing=next((r['at'] for r in points if cutoff is not None and r['nominal_soc_pct']<=cutoff),None)
-        result[str(horizon)]=dict(minimum_soc_pct=low['nominal_soc_pct'],minimum_at=low['at'],final_soc_pct=last['nominal_soc_pct'],
+        end=start+timedelta(hours=horizon)
+        points=[p for p in native_points if clock(p['at'])<=end]
+        last=storage['trajectory'][horizon-1]
+        if clock(points[-1]['at'])!=end or points[-1]['soc_pct']!=last['nominal_soc_pct']:
+            raise ValueError('native storage endpoints differ from hourly trajectory')
+        low=min(points,key=lambda r:r['soc_pct'])
+        crossing=next((r['at'] for r in points if cutoff is not None and r['soc_pct']<=cutoff),None)
+        result[str(horizon)]=dict(extrema_grid='pv_and_load_boundaries/v1',
+            minimum_soc_pct=low['soc_pct'],minimum_at=low['at'],final_soc_pct=last['nominal_soc_pct'],
             first_cutoff_at=crossing,potential_pv_kwh=last['cumulative_potential_pv_kwh'],
             modeled_captured_pv_kwh=last['cumulative_modeled_captured_pv_kwh'],
             modeled_unaccepted_pv_kwh=last['cumulative_modeled_unaccepted_pv_kwh'],
@@ -123,22 +131,43 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
     steps=storage_steps(pv['intervals'],origin=origin,hours=72)
     selected=dict(profile=profile,original_load_assessment=near['assessed_at'],origin=bundle['origin'],pv_steps=steps,
         storage_initial=dict(initial_soc_pct=soc['initial_value'],nominal_bank_kwh=bank['nominal_usable_kwh']))
+    selected['discharge_floor_soc_pct']=cutoff_soc_pct
+    def storage_projection(d):
+        value=simulate_profiled_storage(steps=d['pv_steps'],load_forecast=d['load'],
+            include_native_points=True,**d['storage_initial'])
+        native=value.pop('native_points')
+        near_end=clock(d['origin'])+timedelta(hours=24)
+        near_turns=storage_turns([p for p in native if clock(p['at'])<=near_end])
+        return dict(storage=value,near_turns=near_turns,
+                    horizons=_summaries(value,d['origin'],d['discharge_floor_soc_pct'],native))
+
     models=dict(load=dict(model_id='existing_AC_profile_72h/v2',runtime_id=runtime_id,dependencies=['profile','origin','original_load_assessment'],
         evaluate=lambda d:project_extended_load(d['profile'],origin=clock(d['origin']),now=clock(d['original_load_assessment']),horizon_hours=72)),
-        storage=dict(model_id='existing_nominal_profiled_storage_72h/v2',runtime_id=runtime_id,dependencies=['pv_steps','storage_initial','load'],
-            evaluate=lambda d:simulate_profiled_storage(steps=d['pv_steps'],load_forecast=d['load'],**d['storage_initial'])))
+        storage=dict(model_id='existing_nominal_profiled_storage_72h/v3',runtime_id=runtime_id,dependencies=['pv_steps','storage_initial','load','origin','discharge_floor_soc_pct'],
+            evaluate=storage_projection))
     if cutoff_soc_pct is not None:
-        selected['discharge_floor_soc_pct']=cutoff_soc_pct
         models['cutoff_unmet_demand']=dict(model_id='earthship-cutoff-unmet-demand/v1',runtime_id=runtime_id,
             dependencies=['pv_steps','storage_initial','load','discharge_floor_soc_pct'],evaluate=_cutoff_unmet_demand)
     computed=evaluate_forecast_products(selected_inputs=selected,initial_state={},scenarios=[dict(scenario_id='baseline',inputs={})],
         configuration={},models=models,cache=cache,guard=guard)['baseline']
     if any(row['status']!='available' for row in computed.values()):return finish('multiday_graph_unavailable')
-    load=computed['load']['value'];storage=computed['storage']['value']
-    for product,values in [(demand,[r['ac_kwh'] for r in load['trajectory'][:24]]),(soc,[r['nominal_soc_pct'] for r in storage['trajectory'][:24]])]:
-        if (len(product['intervals'])!=24 or any(clock(r['start'])!=origin+timedelta(hours=i) or clock(r['end'])!=origin+timedelta(hours=i+1)
-                or not isclose(r['value'],value,rel_tol=0,abs_tol=1e-8) for i,(r,value) in enumerate(zip(product['intervals'],values)))):
-            return finish('near_term_storage_parity_failed')
+    load=computed['load']['value'];storage=computed['storage']['value']['storage']
+    # A legacy issue has only hourly points. For newer products also
+    # require exact native extrema and crossing times in the shared prefix.
+    near=dict(trajectory=storage['trajectory'][:24])
+    if len(soc['intervals'])!=24:
+        near['native_turns']=computed['storage']['value']['near_turns']
+    expected=storage_point_intervals(near,bundle['origin'])
+    if len(soc['intervals'])!=len(expected) or any(
+            clock(r['start'])!=clock(p['start']) or clock(r['end'])!=clock(p['end'])
+            or not isclose(r['value'],p['value'],rel_tol=0,abs_tol=1e-8)
+            for r,p in zip(soc['intervals'],expected)):
+        return finish('near_term_storage_parity_failed')
+    if len(demand['intervals'])!=24 or any(
+            clock(r['start'])!=origin+timedelta(hours=i) or clock(r['end'])!=origin+timedelta(hours=i+1)
+            or not isclose(r['value'],load['trajectory'][i]['ac_kwh'],rel_tol=0,abs_tol=1e-8)
+            for i,r in enumerate(demand['intervals'])):
+        return finish('near_term_storage_parity_failed')
     if len(captured['intervals'])!=24:return finish('near_term_storage_parity_failed')
     prior=0.
     for i,(row,point) in enumerate(zip(captured['intervals'],storage['trajectory'][:24])):
@@ -149,4 +178,4 @@ def evaluate_multiday_energy(*,state,load_source,now,runtime_id,cache,guard,cuto
         prior=total
     if cutoff_soc_pct is not None:
         result['cutoff_unmet_demand']=computed['cutoff_unmet_demand']['value']
-    return finish(status='conditional',load=load,storage=storage,near_term_parity_verified=True,horizons=_summaries(storage,bundle['origin'],cutoff_soc_pct))
+    return finish(status='conditional',load=load,storage=storage,near_term_parity_verified=True,horizons=computed['storage']['value']['horizons'])

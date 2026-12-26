@@ -46,7 +46,10 @@ def read_shared_energy_origin(store,state_id,*,guard):
             if soc_product is not None:
                 if storage is None or storage['status']!='conditional_nominal_simulation' or raw is None:
                     raise ValueError('selected SoC lacks its original matched simulations')
-                a,b,p=storage['trajectory'][h-1],raw['trajectory'][h-1],soc_product['intervals'][h-1]
+                # Native extrema can precede this hour without moving its scoring target.
+                p=next((row for row in soc_product['intervals'] if clock(row['end'])==target),None)
+                if p is None:raise ValueError('original selected SoC target missing')
+                a,b=storage['trajectory'][h-1],raw['trajectory'][h-1]
                 if any(clock(r['at'])!=target for r in (a,b)) or clock(p['end'])!=target or p['value']!=a['nominal_soc_pct']:
                     raise ValueError('same original selected SoC and target required')
                 soc=dict(calibrated_pv=a['nominal_soc_pct'],raw_pv=b['nominal_soc_pct'],hold_soc=storage['initial_soc_pct'])
