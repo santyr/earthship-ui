@@ -258,6 +258,7 @@ test('thermal failure cannot hide or renew independent advice through replay, ex
   const { projectedSnapshotSource } = await import('../src/server/presentation/projectedSnapshotSource.js')
   const state = sample()
   state.state_id = 'e'.repeat(64)
+  state.forecast.selection_id = 'f'.repeat(64)
   state.advisories.suggestions = [{ domains: ['energy'], text: 'Protect essential loads.' }]
   state.advisories.outlook.status = 'plan_ahead'
   const end = Date.parse(deadline)
@@ -301,6 +302,9 @@ test('thermal failure cannot hide or renew independent advice through replay, ex
     const view = JSON.parse(energy.read())
     assert.equal(view.data.energyOutlook.status, 'plan_ahead')
     assert.equal(view.provenance.advice.bundleId, state.forecast.bundle_id)
+    assert.equal(view.provenance.stateId, state.state_id)
+    assert.equal(view.provenance.bundleId, state.forecast.bundle_id)
+    assert.equal(view.provenance.lineage.selectionId, state.forecast.selection_id)
     assert.equal(view.provenance.advice.scenarioId, state.advisories.scenario_id)
     assert.equal(Date.parse(view.validUntil), end)
     assert.equal(projections, index + 1)

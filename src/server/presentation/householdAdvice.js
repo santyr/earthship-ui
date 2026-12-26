@@ -1,3 +1,4 @@
+import { forecastLineage } from './forecastLineage.js'
 import { projectedSnapshotSource } from './projectedSnapshotSource.js'
 import { prepareEnergyOutlook, prepareStorageBasis } from './energyOutlook.js'
 import { selectHouseholdAdvice, selectForecastProduct } from '../../lib/household/state.js'
@@ -84,7 +85,9 @@ export function prepareHouseholdAdvice(state, nowMs) {
   if (Buffer.byteLength(JSON.stringify(views)) > 65536) throw Error('Advice presentation bound exceeded')
   const transitions = [state?.advisories?.evaluated_at, state?.advisories?.valid_until, state?.forecast?.valid_until]
     .map(value => Date.parse(value)).filter(value => Number.isFinite(value) && value > nowMs)
-  return { views, energyOutlook, nextEvaluationAt: Math.min(basis?.expires ?? Infinity, ...transitions),
+  return { views, energyOutlook,
+    parents: { ...forecastLineage(state?.forecast), stateId: state?.state_id ?? null, bundleId: state?.forecast?.bundle_id ?? null },
+    nextEvaluationAt: Math.min(basis?.expires ?? Infinity, ...transitions),
     provenance: { ...(advice && (advice.scenario_id === 'baseline' || advice.scenario_id === null) ? {
       stateId: state.state_id, bundleId: advice.bundle_id, scenarioId: advice.scenario_id,
       inputSnapshotId: advice.input_snapshot_id,

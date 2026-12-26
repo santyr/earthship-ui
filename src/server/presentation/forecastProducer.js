@@ -57,7 +57,7 @@ export function createForecastProducer({ reader, snapshots, projectPresentation,
         const deadline = Math.min(lease, advice.nextEvaluationAt)
         pendingViews.push(change('forecast-advice', {
           data: { sharedAdvice: advice.views, energyOutlook: advice.energyOutlook },
-          provenance: { advice: advice.provenance },
+          provenance: { ...advice.parents, advice: advice.provenance },
           validUntil: new Date(deadline).toISOString(),
         }))
       } catch {
