@@ -55,6 +55,47 @@ let browser, page
 const mode = process.argv[7]
 assert([undefined, '--browser', '--silent-stream'].includes(mode))
 const silent = mode === '--silent-stream'
+const checkAdvice = process.argv[8] === '--check-advice'
+async function checkAdviceViews(expected) {
+  const views = await Promise.all(['household-advice', 'household-advice-header', 'energy-outlook'].map(async scope => {
+    const res = await fetch(url(app.server) + '/api/presentation/v1/' + scope, { signal: AbortSignal.timeout(2500) })
+    assert.equal(res.status, 200)
+    const v = await res.json()
+    assert.equal(v.scope, scope)
+    return v
+  }))
+  const [details, header, energy] = views
+  if (!expected) {
+    // Expiry may leave a prepared, explicit unavailable label. Never retain
+    // a prior suggestion or minimum in that response.
+    for (const v of views) assert(v.data == null || v.status === 'available')
+    const advice = details.data?.sharedAdvice
+    if (advice) {
+      for (const view of Object.values(advice)) assert.equal(view.available, false)
+      assert.equal(advice.all.text, 'Awaiting fresh evidence')
+    }
+    if (header.data) assert.equal(header.data.text, 'Awaiting fresh evidence')
+    if (energy.data) {
+      assert.equal(energy.data.energyOutlook.status, 'unavailable')
+      assert.equal(energy.data.energyOutlook.minimumLabel, null)
+    }
+    return
+  }
+  const state = JSON.parse(expected === first.marker ? first.raw : next.raw)
+  const advisory = state.advisories
+  for (const v of views) {
+    const parent = v.provenance.advice
+    assert.equal(v.status, 'available')
+    assert.equal(parent.advisoryId, advisory.advisory_id)
+    assert.equal(parent.stateId, expected.state_id)
+    assert.equal(parent.bundleId, expected.bundle_id)
+    assert.equal(parent.inputSnapshotId, state.forecast.input_snapshot_id)
+    assert(Date.now() < Date.parse(v.validUntil) && Date.parse(v.validUntil) <= Date.parse(advisory.valid_until))
+  }
+  assert.equal(header.data.text, details.data.sharedAdvice.all.text)
+  assert.equal(energy.data.energyOutlook.status, advisory.outlook.status)
+  assert.equal(details.data.sharedAdvice.energy.available, true)
+}
 const errors = []
 const streams = new Set()
 let streamStarts = 0
@@ -124,6 +165,7 @@ try {
       } else assert(['stale', 'unavailable'].includes(view.status), scope)
       if (scope === 'forecast-daily') daily = view
     }
+    if (checkAdvice) await checkAdviceViews(expected)
     if (page) {
       const status = daily.status
       const label = daily.data?.lastForecastLabel
@@ -158,6 +200,12 @@ try {
   }
   await check('initial', first.marker, false)
   if (!silent) {
+    if (checkAdvice) {
+      const damaged = JSON.parse(first.raw)
+      damaged.state_id = damaged.state_id.replace(/^./, digit => digit === '0' ? '1' : '0')
+      stage(JSON.stringify(damaged), Date.now(), 12)
+      await check('corrupt identity', null, true)
+    }
     stage('{', Date.now(), 12)
     await check('malformed', null, true)
     assert(Date.parse(next.marker.confirmed_at) > Date.now())

@@ -1010,3 +1010,66 @@ parameter references. None of these references supplied another Item
 selector. This closes the local parameter question only. The analysis
 cannot exclude indirect access through the host or unknown clients.
 Retain the compatibility interfaces.
+
+## Independent battery advice on December 26, 2026
+
+At 03:37 MST HOME selected UI release `403261d1` in shared safe-compat
+mode. The scheduled 00:52 learner had already selected a provisional fit
+under writer `a7452cf5`. The selected deployment at the learner check
+began with `1e1750c8`, with issuer `eb16706f`. Recheck these pins
+after a subsequent handoff.
+
+### Component ownership
+
+The server prepares the advice once per projection from the current
+shared state. The header, advice details and Energy outlook use that
+projection independently of the thermal chart. `energy-outlook` carries
+the outlook and original parent references without sending the chart.
+The browser can use the legacy thermal scope if an older server explicitly
+rejects the new scope. No advice is restored from a stored curve.
+
+The startup registry allows 96 names. Adding the outlook had exceeded
+the previous 78-name ceiling. The internal snapshot limit increased by
+one for the separate projection. Stream, client and payload limits are
+unchanged.
+
+### Evidence
+
+- Replaying confirmed states 27806, 27808, 27810 and 27812 on both
+  packages reproduced loss of the current battery outlook on the previous
+  package at 27808. With thermal inputs unavailable, the new package kept
+  the stale curve and the current on-track battery outlook with separate
+  parents. Repeated delivery after expiry withheld the advice.
+- The production switch verified six forecast responses, the measured
+  battery receipt, analytics and inherited configuration. Generation
+  28014 matched the five primary forecasts, all three advice views and
+  all 2,187 bytes of the openHAB projection. Chromium at 1280 and 1340
+  pixels verified the live outlook and the absence of a thermal chart
+  subscription on Energy. Neither browser issued writes.
+- In an isolated replay of that Item the original bytes and a new
+  wrapper were available one millisecond before the original deadline.
+  Both became unavailable at the deadline and stayed unavailable one
+  millisecond and 90 seconds later. Repeating the original delivery did
+  not restore availability.
+- For packages with the independent outlook, append `--check-advice`
+  after `--browser` or `--silent-stream` in the isolated rehearsal above.
+  Use two confirmed issues with available energy advice. The browser run
+  also replaces the state ID with an incorrect digest before the malformed
+  JSON case. Both failures retained ten stale daily cards while a simulated
+  12% alarm stayed visible. A silent connection withdrew the display after
+  44.9 seconds and recovered in one reconnect. These were private loopback
+  tests with no upstream writes. No physical alarm was induced.
+
+### Recovery
+
+Use the private selection plan and its matching selector in
+`artifacts/advice-isolation-20261226/candidate` only while this exact
+release is selected. Verify the selection and both manifests. From the
+parent evidence directory the rollback command is
+
+    candidate/release/bin/node candidate/select.mjs "$PWD/source" "$PWD/candidate" rollback
+
+Verify the previous package at `ui-after-reader-20261223/candidate/release`,
+the served index, measured alerts, Item, advice and expiry. That version
+couples the Energy outlook to the thermal card. No live reversal was
+performed.
