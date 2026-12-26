@@ -158,11 +158,11 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
   candidate=archive.read_candidate(state,marker_path,marker_sha256,verify)
   return None if candidate is None else canonical(candidate[1])
  retry_reader=None if multiday_receipt_selection is None else read_retained_receipt
- def check():
+ def operational_check(limit):
   guard();pressure.check()
-  if time.monotonic()-started>80:raise TimeoutError('component household publication opportunity elapsed')
+  if time.monotonic()-started>limit:raise TimeoutError('component household publication opportunity elapsed')
  from household.forecast_graph import ForecastOpportunity
- operational_check=check  # Keep the original worker budget after numerical preparation.
+ def check():operational_check(80)
  publication_owner=ForecastOpportunity(clock=clock,guard=check)
  from household.state_monitoring import attach_worker_execution
  def observed(result):return attach_worker_execution(result,publication_owner)
@@ -265,7 +265,10 @@ def run(*,state,view,profile_path,profile_sha256,observation_path,producer=None,
    with selection_context as read_selection,input_scope:
     def delivery_guard():
      if shared_common_prepare:owner_exclusion.require_held()
-     operational_check()
+     # Common dispatch allows 90 s. Leave six for reporting and exit.
+     # Only delivery, retention and acknowledgement share this allowance.
+     # Computation keeps its original guard and all source clocks still apply.
+     operational_check(84 if shared_common_prepare else 80)
      if read_selection()!=selected:raise ValueError('selected source-only owner changed')
     def source_guard():
      if shared_common_prepare:owner_exclusion.verify()

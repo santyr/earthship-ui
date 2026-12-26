@@ -1180,3 +1180,46 @@ emit its endpoint without adding or removing charge. Only the percentage
 at the original timestamp is used. All energy totals and hourly targets
 come from the unchanged original calculation. Test against unequal steps,
 zero PV, the maximum grid, and the retained production calibration.
+
+### HOME verification on December 26, 2026
+
+The compatible production UI used `cfe93f22`. The publisher and controller
+used the corrected storage calculation from `4f5bc23f`. The first attempt
+to stage the backend stopped at the original PV fit check. Restoring the
+calibrated module resolved all 27 fit checks. The selected model stayed
+the same. No equipment settings changed.
+
+The corrected source passed 75 tests. Each paired role passed 192 focused
+tests plus 20 subtests, 140 resource tests and 34 cycle tests. Controlled
+cases included a 9% low before recovery, a 10% crossing, and 0.095 kWh
+of modeled unmet demand. The candidate and hourly computations agreed
+at every original hourly endpoint in the retained examples.
+
+The managed transaction finished at 11:03 MST and restored eight triggers.
+Six consecutive forecast issues spanning the switch were confirmed. The
+11:05 issue retained all 24 hourly targets and two additional points. Its
+hourly low was 84.76%. The lower 84.32% point at 07:30 MST on December 27
+matched the openHAB projection. Chromium showed 84.3% in both the battery
+card and the outlook at widths of 1280 and 1340 pixels. This checks delivery.
+Predictive accuracy requires later observations.
+
+The 11:20 issue showed a 72-hour nominal low of 84.26%, a final 100%,
+and zero conditional unmet demand at each horizon. Operational selection
+remained limited to 24 hours. The separate 72-hour candidate archive missed
+three saves at 11:00, 11:05 and 11:15 when the worker reached 80 seconds.
+The primary forecast published in each case. Check the retention marker
+and dispatch acknowledgement separately from the primary forecast.
+
+The common dispatch launcher allows 90 seconds. The proposed worker budget
+allows delivery, candidate retention and acknowledgement through second
+84 from the original start. The six remaining seconds allow reporting and
+exit. Numerical work retains its 80-second upper bound and all earlier
+deadlines. There is no new attempt or extension of a forecast's validity.
+Verify the installed revision before relying on the additional four seconds.
+
+The scheduled outcome scorer uses an independent release directory. At
+12:06 MST that reader could no longer reconstruct the original bundle for
+the first new-format scoring cohort. Verify its effective working directory
+and replay both sides of a format transition before enabling extra points.
+A successful publisher change alone cannot establish scorer compatibility.
+Keep the retained originals and require full bundle equality on replay.

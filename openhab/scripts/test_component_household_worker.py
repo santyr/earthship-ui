@@ -153,6 +153,8 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
  import household.forecast_opportunity as opportunities
  import household.source_handoff as handoff
  import household.source_handoff_worker as source
+ elapsed=[0.]
+ monkeypatch.setattr(worker,'time',SimpleNamespace(monotonic=lambda:elapsed[0]))
  selection=worker.effective_selection();calls=[]
  class Reader:
   def __init__(self,**kw):pass
@@ -196,7 +198,13 @@ def test_common_numerical_mode_never_falls_back_to_completed_native_predictions(
     if abort:raise RuntimeError('synthetic abort')
   assert binding._source_operation is original
   assert reuse._job_temperature_frame.get() is None
-  kw['delivery_guard']()
+  for seconds in (80.01,84.):
+   elapsed[0]=seconds
+   with pytest.raises(TimeoutError,match='publication opportunity elapsed'):kw['preparation'].publication_owner.guard()
+   kw['delivery_guard']()
+  elapsed[0]=84.01
+  with pytest.raises(TimeoutError,match='publication opportunity elapsed'):kw['delivery_guard']()
+  elapsed[0]=0.
   # A completed preparation can expire before observational delivery/ack.
   owner=kw['preparation'].publication_owner
   owner._verification_refusal=ValueError('original numerical opportunity expired')
