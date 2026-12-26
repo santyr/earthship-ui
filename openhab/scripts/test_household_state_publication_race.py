@@ -69,3 +69,123 @@ def test_atomic_state_commit(tmp_path):
     with pytest.raises(ValueError, match='predecessor changed'):
         commit(tmp_path, competitor)
     assert publication.read_current(tmp_path) == update
+
+
+def _interrupt_writer(store, update, after_replace, ready, resume):
+    """Only the disposable child skips normal finally blocks."""
+    import os
+    replace = os.replace
+
+    def boundary(src, dst):
+        if Path(dst) != store / 'current.json':
+            return replace(src, dst)
+        if after_replace:
+            replace(src, dst)
+        ready.set()
+        if not resume.wait(10):
+            os._exit(2)
+        os._exit(71)
+
+    os.replace = boundary
+    commit(store, update)
+
+
+@pytest.mark.parametrize('after_replace', [False, True])
+def test_old_job_cannot_replace_newer(tmp_path, after_replace, monkeypatch):
+    import multiprocessing
+    monkeypatch.setattr("household.state_storage.MAX_READER_DRAIN_SECONDS", 0.05)
+    ctx = multiprocessing.get_context('spawn')
+    original = state(70)
+    commit(tmp_path, original)
+    update = state(71, original)
+    late = state(72, original)
+    ready, resume = ctx.Event(), ctx.Event()
+    writer = ctx.Process(target=_interrupt_writer,
+                         args=(tmp_path, update, after_replace, ready, resume))
+    writer.start()
+    expected = update if after_replace else original
+    try:
+        assert ready.wait(10)
+        assert publication.read_current(tmp_path) == expected
+        with pytest.raises(BlockingIOError):
+            commit(tmp_path, late)
+    finally:
+        resume.set()
+        writer.join(10)
+        if writer.is_alive():
+            writer.kill()
+            writer.join(5)
+    assert writer.exitcode == 71
+    assert publication.read_current(tmp_path) == expected
+    for candidate in (original, update):
+        archive = tmp_path / 'objects' / (candidate['state_id'] + '.json')
+        assert archive.read_bytes() == publication.canonical(candidate)
+    if not after_replace:
+        commit(tmp_path, update)
+    with pytest.raises(ValueError, match='predecessor changed'):
+        commit(tmp_path, late)
+    assert publication.read_current(tmp_path) == update
+    assert not list(tmp_path.glob('.state-*'))
+
+
+def test_reader_survives_pointer_replacement(tmp_path, monkeypatch):
+    import os
+    original = state(70)
+    commit(tmp_path, original)
+    update = state(71, original)
+    read = os.read
+    pointer = tmp_path / 'current.json'
+    old = pointer.stat().st_ino
+    events = []
+
+    def read_during_commit(fd, size):
+        if not events and os.fstat(fd).st_ino == old:
+            events.append('replace')
+            commit(tmp_path, update)
+        return read(fd, size)
+
+    monkeypatch.setattr(os, 'read', read_during_commit)
+    assert publication.read_current(tmp_path) in (original, update)
+    assert events == ['replace']
+    assert publication.read_current(tmp_path) == update
+
+
+def test_unexpected_pointer_stage_preserved(tmp_path):
+    original = state(70)
+    commit(tmp_path, original)
+    stage = tmp_path / publication._POINTER_STAGE
+    stage.symlink_to(tmp_path / 'current.json')
+    with pytest.raises(ValueError):
+        commit(tmp_path, state(71, original))
+    assert stage.is_symlink()
+    assert publication.read_current(tmp_path) == original
+
+
+def test_unrelated_state_files_untouched(tmp_path):
+    legacy = tmp_path / ('.state-' + 'a' * 32)
+    legacy.write_bytes(b'prior release evidence')
+    stage = tmp_path / publication._POINTER_STAGE
+    stage.write_bytes(b'{"partial":')
+    stage.chmod(0o600)
+    candidate = state(70)
+    commit(tmp_path, candidate)
+    assert publication.read_current(tmp_path) == candidate
+    assert not stage.exists()
+    assert legacy.read_bytes() == b'prior release evidence'
+
+
+def test_reader_refuses_in_place_mutation(tmp_path, monkeypatch):
+    import os
+    original = state(70)
+    commit(tmp_path, original)
+    pointer = tmp_path / 'current.json'
+    read = os.read
+
+    def mutate(fd, size):
+        raw = read(fd, size)
+        pointer.write_bytes(raw + b' ')
+        return raw
+
+    monkeypatch.setattr(os, 'read', mutate)
+    with pytest.raises(ValueError, match='private file changed'):
+        publication.read_current(tmp_path)

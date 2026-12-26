@@ -12,6 +12,9 @@ from .state_outcome_checkpoint import STATUS as OUTCOME_STATUS, OutcomeAttachmen
 from household_observation import _private_file,_directory,_move_no_replace
 
 # One archive-charged staging slot under the common publication lock.
+# Only the publication lock holder may recycle this scratch copy. The
+# immutable candidate already exists in objects before this write starts.
+_POINTER_STAGE = '.state-current.next'
 _ADVICE_PARENT_STAGE='.state-'+sha256(b'earthship advice state parent').hexdigest()[:32]
 
 def assemble_household_state(*,snapshot,forecast,advisories,history,applicability,previous_state,now,producer_revision=None,history_checkpoint=False,outcome_update=None,withdraw_outcome_checkpoint=False):
@@ -64,8 +67,20 @@ def assemble_household_state(*,snapshot,forecast,advisories,history,applicabilit
 
 def read_current(store):
     p=Path(store)/'current.json'
-    try:v=loads(_private_file(p,MAX_STATE_BYTES)[0])
-    except FileNotFoundError:return None
+    try:
+        before = p.lstat()
+    except FileNotFoundError:
+        return None
+    try:
+        raw = _private_file(p, MAX_STATE_BYTES)[0]
+    except ValueError:
+        # A rename unlinks an open reader's old inode and changes its ctime.
+        # Retry once only across an actual replacement, never for in-place
+        # mutation or for malformed content in a successfully read file.
+        if os.path.samestat(before, p.lstat()):
+            raise
+        raw = _private_file(p, MAX_STATE_BYTES)[0]
+    v=loads(raw)
     return validate_household_state(v,now=v['published_at'])
 
 def _write(path,encoded):
@@ -188,7 +203,7 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
     root=Path(store);root.mkdir(mode=0o700,parents=True,exist_ok=True);_directory(root)
     objects=root/'objects';objects.mkdir(mode=0o700,exist_ok=True);_directory(objects)
     lockfd=os.open(root/'publication.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
-    temp=root/('.state-'+secrets.token_hex(16))
+    temp = None
     outcome_locks=ExitStack()
     try:
         _acquire_publication_lock(lockfd,guard=guard)
@@ -327,7 +342,17 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
                 try:os.fsync(fd)
                 finally:os.close(fd)
             finally:object_temp.unlink(missing_ok=True)
-        _write(temp,encoded);guard()
+        stage = root / _POINTER_STAGE
+        try:
+            _private_file(stage, MAX_STATE_BYTES)
+        except FileNotFoundError:
+            pass
+        else:
+            # A prior writer exited before rename, possibly mid-write.
+            stage.unlink()
+        _write(stage, encoded)
+        temp = stage
+        guard()
         if independent:read_original(root,v['forecast'])
         guard()
         if advice_raw is not None:
@@ -363,4 +388,9 @@ def publish_household_state(state,*,store,expected_current_id,guard,maximum_stor
         return v
     finally:
         try:outcome_locks.close()
-        finally:temp.unlink(missing_ok=True);os.close(lockfd)
+        finally:
+            try:
+                if temp is not None:
+                    temp.unlink(missing_ok=True)
+            finally:
+                os.close(lockfd)
