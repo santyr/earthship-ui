@@ -1170,3 +1170,13 @@ advice, analytics, storage card and original scoring targets. For rollback,
 restore the previous paired forecast owner first. Keep compatible readers
 until the last new-format issue expires or is superseded. Preserve the
 original clocks, receipts and scoring cohorts throughout.
+
+The original solar fit pins the entire PV module, including the storage
+kernel. Preserve those source bytes and verify the selected calibration
+before staging. The profiled storage caller asks the same kernel for
+interior boundary values in batches of at most 24. Each original interval
+retains its duration and energy. A balanced remainder makes the kernel
+emit its endpoint without adding or removing charge. Only the percentage
+at the original timestamp is used. All energy totals and hourly targets
+come from the unchanged original calculation. Test against unequal steps,
+zero PV, the maximum grid, and the retained production calibration.

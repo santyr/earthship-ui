@@ -87,3 +87,28 @@ def test_multiday_extrema_keep_the_first_crossing_and_ignore_a_later_recovery():
         assert summary['minimum_soc_pct'] == pytest.approx(9.)
         assert summary['first_cutoff_at'] == summary['minimum_at'] == points[1]['at']
         assert summary['final_soc_pct'] > 95
+
+
+@pytest.mark.parametrize('count',[13,24,25,26,553])
+def test_trace_preserves_energy_and_real_clocks_on_split_hours(count):
+    data = inputs(initial=85.)
+    rows = data['steps']
+    start = datetime.fromisoformat(rows[0]['start'])
+    # A short first step followed by uneven intervals, including a chunk
+    # boundary and the 576-step whole-forecast limit.
+    offsets = [0,1]+[1+(3599*i)//(count-1) for i in range(1,count)]
+    rows[:2] = [dict(start=(start+timedelta(seconds=a)).isoformat(),
+                     end=(start+timedelta(seconds=b)).isoformat(),potential_pv_kwh=0.)
+                for a,b in zip(offsets,offsets[1:])]
+    original = simulate_profiled_storage(**data)
+    traced = simulate_profiled_storage(**data,include_native_points=True)
+    points = traced.pop('native_points')
+    assert canonical(original) == canonical(traced)
+    assert len(points) == len(rows)+1
+    for point,offset in zip(points[:count+1],offsets,strict=True):
+        assert datetime.fromisoformat(point['at']) == start+timedelta(seconds=offset)
+        # 361 W AC at .95 inverter and .95 discharge efficiency drains
+        # four percentage points from the 10 kWh bank per elapsed hour.
+        assert point['soc_pct'] == pytest.approx(85-4*offset/3600,abs=1e-10)
+    assert traced['trajectory'][0]['cumulative_potential_pv_kwh'] == 0
+    assert traced['trajectory'][0]['cumulative_modeled_captured_pv_kwh'] == 0

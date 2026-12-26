@@ -67,8 +67,42 @@ def _profiled_storage_grid(steps,load_forecast):
     return groups,loads_w
 
 
+def _interior_points(rows,initial,capacity,watts):
+    """Read the otherwise unreported interior endpoints from the pinned model.
+
+    The calibrated kernel emits only at whole elapsed hours. Give each
+    interior interval its own output boundary by appending an exactly
+    balanced remainder. No power, timestamps or totals from the expanded
+    grid enter the forecast. Only the charge percentage is read back.
+    Keep the original hourly calculation for byte-exact energy accounting.
+    """
+    if len(rows)<2:return []
+    points=[]
+    demand_w=watts/STORAGE_ASSUMPTIONS['inverter_efficiency']+STORAGE_ASSUMPTIONS['system_dc_overhead_w']
+    # Each kernel invocation accepts at most 24 elapsed hours.
+    for offset in range(0,len(rows)-1,24):
+        chunk=rows[offset:min(offset+24,len(rows)-1)]
+        cursor=instant(chunk[0]['start'])
+        expanded=[]
+        for row in chunk:
+            duration=instant(row['end'])-instant(row['start'])
+            split=cursor+duration
+            end=cursor+timedelta(hours=1)
+            remainder=(end-split).total_seconds()/3600
+            expanded.append(dict(row,start=cursor.isoformat(),end=split.isoformat()))
+            expanded.append(dict(start=split.isoformat(),end=end.isoformat(),
+                                 potential_pv_kwh=demand_w*remainder/1000))
+            cursor=end
+        trace=simulate_storage(steps=expanded,initial_soc_pct=initial,
+                               nominal_bank_kwh=capacity,load_ac_w=watts)
+        for row,point in zip(chunk,trace['trajectory'],strict=True):
+            initial=point['nominal_soc_pct']
+            points.append(dict(at=row['end'],soc_pct=initial))
+    return points
+
+
 def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_forecast,include_native_points=False):
-    """Optionally keep the origin and every native endpoint in the same pass.
+    """Optionally keep the origin and every native endpoint using the original kernel.
 
     Each step holds a constant net rate. Its extrema occur at a boundary.
     A threshold time here is the first qualifying endpoint, without interpolation.
@@ -79,8 +113,11 @@ def simulate_profiled_storage(*,steps,initial_soc_pct,nominal_bank_kwh,load_fore
     native=[dict(at=load_forecast['origin'],soc_pct=initial_soc_pct)] if include_native_points else None
     total={key:0. for key in TOTALS};trajectory=[];soc=initial_soc_pct;first=None
     for hour,rows in enumerate(groups):
-        part=simulate_storage(steps=rows,initial_soc_pct=soc,nominal_bank_kwh=nominal_bank_kwh,load_ac_w=loads_w[hour],include_native_points=include_native_points)
-        if include_native_points:native.extend(part.pop('native_points'))
+        part=simulate_storage(steps=rows,initial_soc_pct=soc,nominal_bank_kwh=nominal_bank_kwh,load_ac_w=loads_w[hour])
+        if include_native_points:
+            native.extend(_interior_points(rows,soc,nominal_bank_kwh,loads_w[hour]))
+            endpoint=part['trajectory'][0]
+            native.append(dict(at=endpoint['at'],soc_pct=endpoint['nominal_soc_pct']))
         if first is None:first=part
         if len(part['trajectory'])!=1:raise ValueError('one complete original storage hour required')
         point=dict(part['trajectory'][0]);soc=point['nominal_soc_pct']
