@@ -122,13 +122,33 @@ def test_decoder_label_normalization_matches_at_tip_counter_edges(tips):
     assert outputs[0]['windgustmph'] == outputs[1]['windgustmph']
 
 
-def test_counts_distinguish_decode_temperature_send_and_response():
+def counter_log():
     messages = []
     scope = {'logging': SimpleNamespace(info=lambda fmt, *args: messages.append(fmt % args))}
     cls = next(n for n in ast.parse(SOURCE.read_text()).body
                if isinstance(n, ast.ClassDef) and n.name == 'RelayCounts')
     exec(compile(ast.Module(body=[cls], type_ignores=[]), str(SOURCE), 'exec'), scope)
-    counts = scope['RelayCounts']()
+    return scope['RelayCounts'](), messages
+
+
+def test_wh31e_clock_frames_never_refresh_temperature_or_log_payloads():
+    counts, messages = counter_log()
+    clock = dict(model='AmbientWeather-WH31E', id=193, radio_clock='private-time', data='private-data')
+    assert not relay(clock, counts=counts)
+    relay(dict(clock, id=999), counts=counts)
+    relay(dict(clock, id=223, temperature_C=200), counts=counts)
+    relay(dict(clock, id=223, humidity=80), counts=counts)
+    relay(dict(clock, temperature_C=22), counts=counts)
+    counts.observe(300, {}, False, False, False)
+    counts.observe(600, {}, False, False, False)
+    assert [s for s in messages if s.startswith('WH31E_missing')] == [
+        'WH31E_missing window_start=0 fields=clock_only,temp_rejected,other id193=[1, 0, 0] id223=[0, 1, 1]'
+    ]
+    assert 'private' not in str(messages)
+
+
+def test_counts_distinguish_decode_temperature_send_and_response():
+    counts, messages = counter_log()
     wh = packet('AmbientWeather-WH31E', 193)
     relay(wh, counts=counts)
     relay(wh, allowed=False, counts=counts)
@@ -150,6 +170,7 @@ def test_counts_distinguish_decode_temperature_send_and_response():
     assert messages == [
         'WH31E window_start=0 fields=decoded,temp,attempt,http_ok id193=[3, 3, 2, 1] id223=[1, 0, 1, 1]',
         "WH32B window_start=0 fields=decoded,temp,attempt,http_ok id235=[4, 3, 3, 2]",
+        'WH31E_missing window_start=0 fields=clock_only,temp_rejected,other id193=[0, 0, 0] id223=[0, 1, 0]',
         'WH31E window_start=300 fields=decoded,temp,attempt,http_ok id193=[0, 0, 0, 0] id223=[0, 0, 0, 0]',
         "WH32B window_start=300 fields=decoded,temp,attempt,http_ok id235=[0, 0, 0, 0]",
     ]

@@ -195,6 +195,10 @@ class RelayCounts:
                              self.start, self.counts[193], self.counts[223])
                 logging.info("WH32B window_start=%d fields=decoded,temp,attempt,http_ok id235=%s",
                              self.start, self.counts[235])
+                if any(any(row) for row in self.missing.values()):
+                    logging.info("WH31E_missing window_start=%d fields=clock_only,temp_rejected,other id193=%s id223=%s",
+                                 self.start, self.missing[193], self.missing[223])
+            self.missing = {193: [0]*3, 223: [0]*3}
             self.start = bucket
             self.counts = {key: [0]*4 for key in (193, 223, 235)}
         sid = data.get('id')
@@ -208,6 +212,16 @@ class RelayCounts:
         row[1] += int(has_temp)
         row[2] += int(attempted)
         row[3] += int(success)
+        if sid in self.missing and not has_temp:
+            # A WH31E radio-clock message carries the same ID as weather.
+            # Count only the field shape. Never use its time as a reading.
+            if 'temperature_C' in data:
+                index = 1
+            elif 'humidity' not in data and isinstance(data.get('radio_clock'), str) and data['radio_clock']:
+                index = 0
+            else:
+                index = 2
+            self.missing[sid][index] += 1
 
 
 def main():

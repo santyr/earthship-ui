@@ -24,3 +24,29 @@ times, especially when other sensors still report. The first window after
 a restart may be partial. The relay writes a completed window only when
 another decoder object arrives. An absent line cannot establish zero frames.
 The counter does not change forwarding, timestamps or freshness.
+
+## Distinguishing clock messages from temperature failures
+
+On December 25 from 19:00 through 19:05 MST the relay decoded six frames
+from the north wall and eight from Mushrooms. Neither yielded a usable
+temperature or an HTTP attempt. In that window the hallway relay had five
+successful sends and openHAB retained five distinct hallway receipts and
+18 outdoor receipts. The thermal view was stale for the 19:05 issue and
+available again at 19:10. Four other forecast views remained available.
+
+The installed rtl_433 25.02 decoder emits the same model name for WH31E
+weather and radio clock frames. An offline check of protocol 113 using its
+two example packet types verified that only the weather example supplied
+temperature. The old counts do not identify the missing frames' type.
+
+A completed window with missing WH31E temperatures now emits one extra
+`WH31E_missing` line. For each of the two IDs, the three counts are
+
+* `clock_only` for a nonempty radio clock string with neither temperature nor humidity
+* `temp_rejected` for a temperature field that supplied no accepted temperature
+* `other` for remaining frames without usable temperature
+
+Their sum should equal decoded minus usable temperature for each ID.
+No raw data or clock values are logged by this counter. A clock frame
+does not refresh a reading. Keep the original weather and advice deadlines.
+Compare the next complete gap against the relay and openHAB receipt counts.
