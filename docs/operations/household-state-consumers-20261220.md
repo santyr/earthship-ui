@@ -1073,3 +1073,57 @@ Verify the previous package at `ui-after-reader-20261223/candidate/release`,
 the served index, measured alerts, Item, advice and expiry. That version
 couples the Energy outlook to the thermal card. No live reversal was
 performed.
+
+## Energy Analytics and reserve provenance on December 26, 2026
+
+The shared UI previously polled the state again after fetching
+`Energy_Analytics_JSON`. That read could straddle a change in the
+household pointer. A baseline GET showed matching state IDs at the time
+of sampling and no product references on the analytics projection.
+It did not establish how often a mismatch occurred.
+
+Server revision `d7f60d20` now publishes the forecast section of
+`energy-analytics` in the same batch as Energy, storage, thermal and
+weather. The accounting report is an independent openHAB input with a
+single bounded read every 15 seconds after completion. A late result
+uses the latest accepted core. Each input retains its own acquisition
+lease and source deadlines. A failed core read removes the forecast
+without deleting the accounting report. Neither accounting nor advice
+uses the historical forecast cache. Legacy mode retains its separate
+report path.
+
+The forecast lineage identifies the actual array potential, reported
+SoC and air temperature products used by the selected summary. Compare
+their input snapshot, selection, scenario and parent IDs to the issued
+bundle. The observation snapshot can legitimately be newer. The Energy
+outlook also carries the selected battery reference when its reserve
+basis is available. A lack of source coverage can still degrade daily
+accounting while the forecast remains current.
+
+The December 26 production package changed four server modules and
+preserved all browser assets. A replay of generation 28030 matched the
+prior analytics labels and report provenance. On HOME the first checked
+new issue after activation, generation 28038 at 04:40:15 MST, matched
+the original openHAB projection byte for byte. Five forecast scopes,
+three advice views and the analytics report agreed on the selected
+issue. No equipment command or policy change was involved.
+
+Run `node tests/server-analytics-batch.test.mjs` for pending, late and
+failed Item reads, expiry, teardown and selected product references.
+Run `node tests/server-forecast-projection-boundary.test.mjs` to check
+transitive imports and direct transport and model calls. This static
+test covers the named projection modules. It cannot prove the behavior
+of injected dependencies, arbitrary computed names, the separate terrain
+projection, or external consumers. Keep compatibility routes available.
+
+While the December 26 selection is current, verify the manifest and
+service preimage under the private HOME evidence directory
+`artifacts/analytics-batch-20261226`. From that directory the rollback
+command is
+
+    candidate/release/bin/node candidate/select.mjs "$PWD/source" "$PWD/candidate" rollback
+
+Verify the restored `advice-isolation-20261226/candidate/release`
+working directory, served index, live battery evidence and next issued
+forecast. The former server resumes independent analytics polling.
+Rollback does not change the scheduled publisher or daily aggregate.
