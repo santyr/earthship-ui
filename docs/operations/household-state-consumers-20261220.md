@@ -886,6 +886,17 @@ behavior on failure, or operation with persisted fallback weather.
 
 ### Rendering during forecast outages
 
+To rehearse silent publisher expiry, append `--publisher-stopped --check-advice`
+to the same isolated command. Select a second confirmed issue after the
+first forecast expires, leaving at least two minutes of simulated time
+between expiry and recovery. This mode keeps the first file intact and
+advances only the test clocks and synthetic telemetry. It checks the
+critical alert at 13%, 12%, 10% and back at 13%, then restores a new
+issue at 12% without reloading Home. The accuracy panel may still serve
+independent history after expiry. In that case all six forecast rows
+must be unavailable with no points or product references. Never send
+these readings to live openHAB or pause the household publisher for this test.
+
 The separate Chromium runs at revision 9b196f75 exercised the Home screen
 on both packages with the same historical issues and synthetic battery.
 Each displayed ten daily cards throughout. Malformed input and expiry

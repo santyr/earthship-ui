@@ -1,4 +1,5 @@
 // Run inside the offline replay window with a read-only root and disposable /tmp.
+import { energyAnalyticsFixture } from '../tests/fixtures/energyAnalytics.js'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
@@ -30,21 +31,26 @@ const next = load(successor, nextConfirmation)
 assert.notEqual(first.marker.bundle_id, next.marker.bundle_id)
 let start, at, receipt, writes = 0, app
 Date.now = () => at + Math.floor(performance.now() - start)
-function stage(raw, time, soc) {
+function observe(time, soc) {
   start = performance.now()
   at = time
   receipt = JSON.stringify({ version: 1, streamEpoch: '123e4567-e89b-42d3-a456-426614174000',
     observedAt: time, recordedAt: time, scaleObservedAt: time, validUntil: time + 120000,
     status: 'valid', reason: 'ok', soc })
+}
+function stage(raw, time, soc) {
+  observe(time, soc)
   writeFileSync(path + '.tmp', raw, { flag: 'wx', mode: 0o600 })
   renameSync(path + '.tmp', path)
 }
 stage(first.raw, Date.parse(first.marker.confirmed_at), 80)
 const { createProductionServer } = await import(root + '/src/server/productionServer.js')
+const stopped = process.argv[7] === '--publisher-stopped'
+const report = stopped ? JSON.stringify(energyAnalyticsFixture()) : undefined
 const upstream = createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') writes++
   const name = req.url.split('/').at(-1)
-  const state = { BMS_SOC_Evidence_JSON: receipt, BMS_Comms_Status: 'OK', BMS_DevicePresent: '1' }[name]
+  const state = { Energy_Analytics_JSON: report, BMS_SOC_Evidence_JSON: receipt, BMS_Comms_Status: 'OK', BMS_DevicePresent: '1' }[name]
   if (state === undefined) return res.writeHead(503).end()
   res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ name, state }))
 })
@@ -53,7 +59,7 @@ const url = s => 'http://127.0.0.1:' + s.address().port
 const scopes = ['energy-forecast', 'storage-forecast', 'shared-forecast-panels', 'thermal-model', 'forecast-daily', 'forecast-hourly']
 let browser, page
 const mode = process.argv[7]
-assert([undefined, '--browser', '--silent-stream'].includes(mode))
+assert([undefined, '--browser', '--silent-stream', '--publisher-stopped'].includes(mode))
 const silent = mode === '--silent-stream'
 const checkAdvice = process.argv[8] === '--check-advice'
 async function checkAdviceViews(expected) {
@@ -134,6 +140,19 @@ try {
     }, Date.now())
     await page.goto(url(app.server), { waitUntil: 'domcontentloaded', timeout: 5000 })
   }
+  function withdrawn(scope, view) {
+    if (['stale', 'unavailable'].includes(view.status)) return true
+    // The panel can still serve independent accuracy history after expiry.
+    if (!stopped || scope !== 'shared-forecast-panels' || view.status !== 'available') return false
+    if (!(Date.parse(view.provenance.validUntil) <= Date.now())) return false
+    assert.deepEqual(view.provenance.products, [])
+    assert.deepEqual(view.provenance.lineage.products, [])
+    const labels = { weather: ['Outdoor', 'Solar forcing'], thermal: ['Room air', 'Mass proxy'], energy: ['Nominal SoC', 'Array potential'] }
+    for (const [domain, names] of Object.entries(labels)) {
+      assert.deepEqual(view.data.panels[domain].rows, names.map(label => ({ label, available: false, points: [] })))
+    }
+    return true
+  }
   async function check(phase, expected, critical) {
     if (page) await page.evaluate(now => window.alignClock(now), Date.now())
     let daily, alarm
@@ -147,7 +166,7 @@ try {
         if (scope === 'telemetry-alerts') {
           if (view.status === 'available' && view.provenance.socReceiptSha256 === hash(receipt)) break
         } else if (expected ? view.status === 'available' && view.provenance.stateId === expected.state_id
-          : ['stale', 'unavailable'].includes(view.status)) break
+          : withdrawn(scope, view)) break
         await delay(100)
       } while (performance.now() < until)
       if (scope === 'telemetry-alerts') {
@@ -162,7 +181,7 @@ try {
         assert.equal(view.provenance.stateId, expected.state_id)
         assert.equal(view.provenance.bundleId, expected.bundle_id)
         assert(Date.parse(view.validUntil) > Date.now())
-      } else assert(['stale', 'unavailable'].includes(view.status), scope)
+      } else assert(withdrawn(scope, view), scope)
       if (scope === 'forecast-daily') daily = view
     }
     if (checkAdvice) await checkAdviceViews(expected)
@@ -199,7 +218,48 @@ try {
     console.log(phase, scopes.length, 'forecast scopes, critical alert', critical, 'verified after ms', Math.round(performance.now()-began))
   }
   await check('initial', first.marker, false)
-  if (!silent) {
+  if (stopped) {
+    // Advance the simulated clock beyond validity with the original file
+    // still in place. Only the independent measured receipts change.
+    const expiry = Date.parse(JSON.parse(first.raw).forecast.valid_until)
+    const documentStart = await page.evaluate(() => performance.timeOrigin)
+    for (const soc of [13, 12, 10, 13]) {
+      observe(Math.max(expiry + 1, Date.now() + 1), soc)
+      await check('publisher stopped at ' + soc + '%', null, soc <= 12)
+      assert.deepEqual(readFileSync(path), first.raw)
+      // Home and alerts publish independently. Bound the wait for the
+      // same receipt before comparing the value and the rendered arc.
+      const recordedAt = JSON.parse(receipt).recordedAt
+      const started = performance.now()
+      let home
+      do {
+        const res = await fetch(url(app.server) + '/api/presentation/v1/home-metrics', { signal: AbortSignal.timeout(2500) })
+        assert.equal(res.status, 200)
+        home = await res.json()
+        if (home.data?.battery?.provenance?.receiptRecordedAt === recordedAt) break
+        await delay(100)
+      } while (performance.now() - started < 5000)
+      console.log('Home receipt after alert check ms', Math.round(performance.now() - started))
+      assert.equal(home.status, 'available')
+      const battery = home.data.battery
+      assert.equal(battery.held, false)
+      assert.equal(battery.value, soc)
+      assert.equal(battery.provenance.receiptRecordedAt, recordedAt)
+      await page.waitForFunction(label => document.querySelector('.battery-arc')?.textContent.includes(label)
+        && !document.querySelector('.batt-held'), battery.valueLabel, { timeout: 4000 })
+      const analytics = await fetch(url(app.server) + '/api/presentation/v1/energy-analytics').then(r => r.json())
+      assert.equal(analytics.status, 'available')
+      assert.equal(analytics.provenance.reportSha256, hash(report))
+      const section = analytics.data.sections.find(s => s.title === 'Forecast')
+      assert(section && !section.rows.some(r => /PV |Predicted|forecast range/.test(r.label)))
+      assert.equal(analytics.provenance.lineage?.products.length ?? 0, 0)
+      assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart)
+    }
+    assert(Date.parse(next.marker.confirmed_at) > Date.now())
+    stage(next.raw, Date.parse(next.marker.confirmed_at), 12)
+    await check('publisher restarted', next.marker, true)
+    assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart)
+  } else if (!silent) {
     if (checkAdvice) {
       const damaged = JSON.parse(first.raw)
       damaged.state_id = damaged.state_id.replace(/^./, digit => digit === '0' ? '1' : '0')
@@ -212,7 +272,7 @@ try {
     stage(next.raw, Date.parse(next.marker.confirmed_at), 12)
     await check('recovered', next.marker, true)
   }
-  if (page) {
+  if (page && !stopped) {
     const starts = streamStarts
     assert.equal(streams.size, 1)
     const documentStart = await page.evaluate(() => performance.timeOrigin)
@@ -251,7 +311,7 @@ try {
     assert.equal(streamStarts, starts + 1)
     assert.equal(streams.size, 1)
   }
-  if (!silent) {
+  if (!silent && !stopped) {
     const deadline = Date.parse(JSON.parse(next.raw).forecast.valid_until)
     assert(deadline > Date.now())
     stage(next.raw, deadline + 1000, 13)
