@@ -1223,3 +1223,36 @@ the first new-format scoring cohort. Verify its effective working directory
 and replay both sides of a format transition before enabling extra points.
 A successful publisher change alone cannot establish scorer compatibility.
 Keep the retained originals and require full bundle equality on replay.
+
+### Independent reader repair and delivery rollout
+
+The separate HOME scoring release now includes the point formatter,
+bundle reconstruction and exact timestamp lookup. All other 596 files
+match the preceding signed scorer. The previous reader rejected both
+new-format samples. The new reader returned the same result for the
+hourly-only sample and matched all four scoring targets for each of
+the three samples. The isolated scorer rehearsal took 58.649 seconds
+with no production writes or live measurement connections. Its 61
+admission tests passed.
+
+The first automatic score after selection completed at 15:11 MST and
+retained shared and multiday outcomes. This confirms resumed scoring.
+It does not establish that every earlier missed scoring opportunity was
+recovered. For future format changes, replay a retained hourly issue and
+a candidate issue in the standalone scorer before updating the writer.
+Verify the timer's effective working directory and a newly retained
+outcome after the switch.
+
+HOME activated the delivery allowance from `92a36bed` at 17:03 MST.
+The 17:05 and 17:10 issues both retained their multiday candidates and
+acknowledged dispatch. The 17:05 openHAB Item matched the 2,183 expected
+bytes. The 17:11 scheduled score retained both outcomes. These two
+issues alone cannot establish a sustained reduction in timeouts.
+
+To undo only the allowance, select the previous paired publisher and
+controller through a new managed transaction against the current model.
+Preserve the compatible readers. To undo the forecast format, restore
+the hourly writer and wait for a confirmed hourly issue before reverting
+the UI. Keep the updated scoring reader as long as any retained
+subhourly issue remains eligible for replay. Its signed rollback removes
+only the new scorer override. Do not rewrite past issues or score inputs.
