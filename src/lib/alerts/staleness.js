@@ -29,7 +29,11 @@ export function computeStaleEssentials(evidence = {}, nowMs = Date.now(), { valu
             : 'Local station readings are unavailable or incomplete. Forecasts have their own source and freshness.' });
         continue;
       }
-      if (station.current[item.name] != null) continue;
+      if (!Number.isFinite(station.current[item.name])) {
+        stale.push({ name: item.name, label: item.label, route: item.route, severity: 'warning',
+          unavailable: true, fullText: `${item.label} freshness is unavailable.` });
+      }
+      continue;
     }
     const limit = item.thresholdMs ?? ESSENTIAL_STALE_THRESHOLD_MS;
     let timestamp;

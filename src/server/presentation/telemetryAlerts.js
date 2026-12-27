@@ -13,10 +13,13 @@ const [outdoorTemperature, indoorTemperature] = TEMPERATURE_ITEMS.map(item => it
 
 function temperatureDifference(states, evidence, station, nowMs) {
   const readings = [indoorTemperature, outdoorTemperature].map(name => {
+    // The station producer has already checked field identity, bounds and
+    // expiry. Never mix its current snapshot with independently read Items.
+    if (station) return Number.isFinite(station.current[name]) ? station.current[name] : null
     const source = evidence[name]
     const value = states[name]
     const at = source?.available && source.state === value ? parseSourceTimestamp(source.lastKnown, nowMs) : null
-    if (at === null || nowMs - at > ESSENTIAL_STALE_THRESHOLD_MS || station && station.current[name] == null) return null
+    if (at === null || nowMs - at > ESSENTIAL_STALE_THRESHOLD_MS) return null
     if (typeof value !== 'string' || !/^[+-]?[0-9]+(?:\.[0-9]+)?(?: °F)?$/.test(value)) return null
     const fahrenheit = Number(value.replace(/ °F$/, ''))
     return Number.isFinite(fahrenheit) ? fahrenheit : null

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createHash } from 'node:crypto'
 import { createHomeLiveProducer } from '../src/server/presentation/homeLive.js'
 import { createPresentationSnapshots } from '../src/server/presentation/snapshots.js'
-import { createTelemetryAlertProducer } from '../src/server/presentation/telemetryAlerts.js'
+import { createTelemetryAlertPresentation, createTelemetryAlertProducer } from '../src/server/presentation/telemetryAlerts.js'
 
 const SOC = 'BMS_SOC_Evidence_JSON'
 const start = Date.parse('2026-12-16T05:00:00Z')
@@ -608,4 +608,53 @@ test('a second expiry during serialization also rechecks every power source', as
     assert.ok(Date.parse(seen.at(-1).validUntil) > s.now())
     assert.equal(s.home.statistics.timers, 2)
   } finally { stop() }
+})
+
+const outdoor = 'AmbientWeatherWS2902A_WeatherDataWs2902a_Temperature'
+const indoor = 'AmbientWeatherWS2902A_IndoorSensor_Temperature'
+
+function temperatureFixture() {
+  let station = { scope: 'station-status', status: 'available',
+    validUntil: new Date(start + 8000).toISOString(),
+    provenance: { reportPresent: true, reportSha256: 'a'.repeat(64) },
+    data: { status: 'fresh', station: { mode: 'v2', current: { [outdoor]: 18.5, [indoor]: 63 } } } }
+  const states = { [outdoor]: '25 °F', [indoor]: '55 °F', BMS_Comms_Status: 'OK',
+    BMS_DevicePresent: '1', [SOC]: receipt(80, start) }
+  const evidence = Object.fromEntries([outdoor, indoor].map(k =>
+    [k, { available: true, lastKnown: start, state: states[k] }]))
+  const acquisition = Object.fromEntries(Object.keys(states).map(k => [k, start]))
+  const project = createTelemetryAlertPresentation({ stationSnapshot: () => station })
+  return { station, evidence, present: (nowMs = start) => project({ states, evidence, acquisition }, { nowMs }) }
+}
+
+test('the difference uses both temperatures from one validated station snapshot', () => {
+  const { station, evidence, present } = temperatureFixture()
+  assert.equal(present().data.temperatureDifference.label, '44.5 °F inside minus outside')
+  evidence[indoor].available = false
+  station.data.status = 'partial'
+  station.data.station.current[indoor] = 61
+  assert.equal(present().data.temperatureDifference.label, '42.5 °F inside minus outside')
+  assert.equal(present().validUntil, station.validUntil)
+  assert.equal(present(start + 8000).data.temperatureDifference.label, 'Unavailable')
+})
+
+test('a fresh legacy Item cannot hide a missing station temperature or delay recovery', () => {
+  const { station, present } = temperatureFixture()
+  station.data.station.current[indoor] = null
+  const lost = present()
+  assert.equal(lost.data.temperatureDifference.label, 'Unavailable')
+  assert.deepEqual(lost.data.full.ordered.map(a => a.id), ['telemetry-stale:' + indoor])
+  station.data.station.current[indoor] = 62
+  assert.deepEqual(present().data.full.ordered, [])
+  assert.equal(present().data.temperatureDifference.label, '43.5 °F inside minus outside')
+})
+
+test('only an explicitly absent report permits the paired legacy temperatures', () => {
+  const { station, present } = temperatureFixture()
+  station.data.station.mode = 'legacy'
+  assert.equal(present().data.temperatureDifference.label, 'Unavailable')
+  station.provenance.reportPresent = false
+  assert.equal(present().data.temperatureDifference.label, '30.0 °F inside minus outside')
+  station.status = 'unavailable'
+  assert.equal(present().data.temperatureDifference.label, 'Unavailable')
 })
