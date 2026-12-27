@@ -112,6 +112,8 @@ for (const [width,height] of [[1340,800],[1280,720]]) {
     }
     await expect.poll(active).toContain('energy-outlook')
     await expect.poll(active).not.toContain('thermal-model')
+    await expect.poll(active).toContain('energy-forecast')
+    await expect.poll(active).not.toContain('forecast-daily')
     const outlook = page.locator('.energy-outlook')
     const actual = page.locator('.hero-soc')
     await expect(actual).toHaveText('SoC 89%')

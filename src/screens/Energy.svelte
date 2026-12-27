@@ -29,7 +29,7 @@
   const pvAccuracyBadge = $derived(preparedEnergy?.accuracyBadge ?? 'Potential estimate unavailable');
   const curtailPct = $derived(preparedEnergy?.curtailmentPct ?? 0);
   const curtailText = $derived(preparedEnergy?.curtailmentDisplay ?? 'Unavailable');
-  const pvOutlook = $derived(preparedEnergy?.periods ?? $dailyPresentation.snapshot?.data?.energyOutlook ?? []);
+  const pvOutlook = $derived(preparedEnergy?.periods ?? (SHARED_STATE_ENABLED ? [] : $dailyPresentation.snapshot?.data?.energyOutlook ?? []));
 
   // ---- Battery vitals ------------------------------------------------------
   const battTemp = $derived(live?.temperatureLabel ?? '—');
