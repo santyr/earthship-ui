@@ -130,6 +130,7 @@ class Arbitration(unittest.TestCase):
   args=self.args()
   scenario=args['candidate_scenarios'][0]
   scenario['actions'].append(dict(entity_id='fan2',effect_qualified=True))
+  scenario['joint_effect'] = dict(status='available', value=0)
   args['capability_registry']['fan2']=dict(args['capability_registry']['fan1'],
       valid_until='2026-10-31T12:03:00Z')
   before=copy.deepcopy(args)
@@ -151,6 +152,7 @@ class Arbitration(unittest.TestCase):
  def test_no_overlapping_or_ambiguous_actions_for_one_device(self):
   args=self.args()
   action=args['candidate_scenarios'][0]['actions'][0]
+  args['candidate_scenarios'][0]['joint_effect'] = dict(status='available', value=0)
   args['candidate_scenarios'][0]['actions'].append(dict(action))
   self.assert_abstains(args)
   action.update(start=NOW,end='2026-10-31T12:05:00Z')
@@ -185,5 +187,27 @@ class Arbitration(unittest.TestCase):
    args=self.args()
    args['capability_registry']['fan1'][key]=value
    self.assert_abstains(args)
+
+ def test_combined_actions_require_a_joint_result_even_when_individually_qualified(self):
+  args = self.args()
+  candidate = args['candidate_scenarios'][0]
+  candidate['actions'].append(dict(entity_id='fan2', effect_qualified=True))
+  args['capability_registry']['fan2'] = dict(args['capability_registry']['fan1'])
+  self.assert_abstains(args)
+  self.assertIn('joint_effect_unqualified', coordinate_advice(**args)['reasons'])
+  for invalid in [False, '', {}, [], float('nan'), float('inf'),
+                  {'status':'unavailable','value':0}, {'status':'available','value':None}]:
+   with self.subTest(invalid=invalid):
+    candidate['joint_effect'] = {'status':'available','value':invalid}
+    self.assert_abstains(args)
+  for valid in [0, -0.25, {'status':'available','value':0}]:
+   candidate['joint_effect'] = {'status':'available','value':valid}
+   self.assertEqual(coordinate_advice(**args)['suggestions'], candidate['suggestions'])
+
+ def test_nested_missing_effect_cannot_be_replaced_by_a_successful_envelope(self):
+  args = self.args()
+  args['candidate_scenarios'][0]['joint_effect'] = {
+      'status':'available','value':{'status':'unavailable','value':None}}
+  self.assert_abstains(args)
 
 if __name__=='__main__':unittest.main()

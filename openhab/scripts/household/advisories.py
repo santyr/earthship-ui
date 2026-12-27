@@ -79,6 +79,22 @@ def _action_eligible(action, registry, policy, *, historical, legacy_protection)
             and (not (historical or legacy_protection) or entity not in policy.get('protected_entities', [])))
 
 
+def _joint_result_available(scenario, actions):
+    # Individual qualifications do not establish how a combined schedule
+    # behaves. Keep measured zero distinct from an absent or failed model.
+    if 'joint_effect' not in scenario:
+        return len(actions) == 1
+    effect = scenario['joint_effect']
+    if not isinstance(effect, dict) or effect.get('status') != 'available':
+        return False
+    value = effect.get('value')
+    if isinstance(value, dict):
+        if value.get('status', 'available') != 'available':
+            return False
+        value = value.get('value')
+    return type(value) is int or (type(value) is float and isfinite(value))
+
+
 def _candidate_deadline(scenario, actions, registry, snapshot, now, policy, *, exact_names):
     """Check current evidence separately from the forecast's original snapshot."""
     from .advice.policy import protected_entity_keys
@@ -149,7 +165,7 @@ def _candidate_deadline(scenario, actions, registry, snapshot, now, policy, *, e
     return deadline
 
 
-def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False,_replay_v3=False,_replay_unbound=False,_replay_exact_names=False,_inclusive_age=INCLUSIVE_AGE_DEADLINE,_explain_thermal=EXPLAIN_THERMAL_TRANSITIONS):
+def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_registry,policy,previous_report,now,baseline_thermal_enabled=True,forecast_snapshot=None,_replay_v1=False,_replay_v2=False,_replay_v3=False,_replay_unbound=False,_replay_exact_names=False,_replay_individual_effects=False,_inclusive_age=INCLUSIVE_AGE_DEADLINE,_explain_thermal=EXPLAIN_THERMAL_TRANSITIONS):
     if type(baseline_thermal_enabled) is not bool:raise ValueError('explicit baseline advice selection required')
     if not isinstance(candidate_scenarios,list) or len(candidate_scenarios)>8:raise ValueError('bounded scenarios required')
     policy_active=policy.get('approved') is True and (not policy.get('valid_until') or clock(now)<clock(policy['valid_until']))
@@ -177,6 +193,10 @@ def coordinate_advice(*,snapshot,forecast_bundle,candidate_scenarios,capability_
                 continue
             deadline = None
             if not historical and not _replay_unbound:
+                if not (_replay_exact_names or _replay_individual_effects) and actions and not _joint_result_available(scenario, actions):
+                    if 'joint_effect_unqualified' not in reasons:
+                        reasons.append('joint_effect_unqualified')
+                    continue
                 deadline = _candidate_deadline(scenario, actions, capability_registry, snapshot, now, policy, exact_names=_replay_exact_names)
                 if deadline is None:
                     continue

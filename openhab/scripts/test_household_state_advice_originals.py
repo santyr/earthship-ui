@@ -678,7 +678,8 @@ def test_previous_reader_requires_previous_validator(tmp_path, monkeypatch):
     strict = 'cc92604395f8dfa7000342c15bb684fdeaa379b4f32fb4516951fc85ec87b58c'
     assert current['state_contracts.py'] in (strict, PRE_BINDING_CONTRACT)
     previous = {**current, 'state_contracts.py': PRE_BINDING_CONTRACT,
-                'state_advice_originals.py': previous_reader}
+                'state_advice_originals.py': previous_reader,
+                'advisories.py': originals._INDIVIDUAL_COORDINATORS[0]}
     forward = {**current, 'state_contracts.py': strict}
     rollback = {**current, 'state_contracts.py': PRE_BINDING_CONTRACT}
     for installed in (forward, rollback):
@@ -694,3 +695,31 @@ def test_previous_reader_requires_previous_validator(tmp_path, monkeypatch):
             else:
                 with pytest.raises(ValueError, match='context/runtime differs'):
                     originals.replay_advice_original(receipt, state=state)
+
+
+def test_only_exact_previous_runtime_preserves_issued_multi_action_without_joint_result(tmp_path):
+    from household import state_advice_originals as originals
+    state, receipt = issued_suggestion(tmp_path)
+    # Same expiry and text, but two individually qualified actions.
+    inputs = receipt['inputs']
+    registry = inputs['capability_registry']
+    registry['fan2'] = dict(registry['fan1'])
+    inputs['candidate_scenarios'][0]['actions'].append(dict(entity_id='fan2', effect_qualified=True))
+
+    def with_manifest(**files):
+        candidate = {**receipt, 'runtime_manifest': {**receipt['runtime_manifest'], **files}}
+        candidate['evidence_id'] = identity({k:v for k,v in candidate.items() if k != 'evidence_id'})
+        return originals.replay_advice_original(candidate, state=state)
+
+    with pytest.raises(ValueError, match='replay differs'):
+        with_manifest()
+    reader = {'state_advice_originals.py': originals._INDIVIDUAL_READER}
+    with pytest.raises(ValueError, match='context/runtime differs'):
+        with_manifest(**reader)
+    for peer in originals._INDIVIDUAL_COORDINATORS:
+        coordinator = {'advisories.py': peer}
+        with pytest.raises(ValueError, match='context/runtime differs'):
+            with_manifest(**coordinator)
+        assert with_manifest(**reader, **coordinator) == state['advisories']
+        with pytest.raises(ValueError, match='context/runtime differs'):
+            with_manifest(**reader, **coordinator, **{'codec.py': 'e' * 64})

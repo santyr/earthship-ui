@@ -20,12 +20,22 @@ FIELDS={'schema','state_id','state_bytes_sha256','bundle_id','input_snapshot_id'
 # The paired source forms differ by one constant in advisories.py.
 # These pins are replay identifiers. Neither a file path nor an environment
 # variable can select a policy. All other manifest entries must match exactly.
-INCLUSIVE_ADVISORIES_SHA256 = 'fa720bf808edc272fb8ffa5826ec35d44d6cb5567593075d015278a0e1c6fa4e'
-WITHDRAWN_ADVISORIES_SHA256 = '409f7b559d57dbc2c2da171835205aa368a04e0c18517917c5fbaac240a242b8'
+INCLUSIVE_ADVISORIES_SHA256 = '2b6d3359b9a19c4fd279d2a31079522c919e63fb9c9d17588130be5b2d75f5dc'
+WITHDRAWN_ADVISORIES_SHA256 = 'b103aa8133dc113432f35342735a995dea51774dbc5b16ddfce74c544e8435de'
 _DEADLINE_PAIR = (INCLUSIVE_ADVISORIES_SHA256, WITHDRAWN_ADVISORIES_SHA256)
 # Withdraw explanations independently, without changing battery deadlines.
-_NO_EXPLANATIONS = '548ddfc4f8c4fea870a734694f282a23ff15b4d1cee468f2fe084bdd937455c0'
+_NO_EXPLANATIONS = '96bf1460e9250da3b3a412c209df59ad7a547e7ce164180aa333f93eaea27180'
 _CURRENT_COORDINATORS = (*_DEADLINE_PAIR, _NO_EXPLANATIONS)
+
+
+# Earlier advice accepted individual flags without a combined result.
+# Replay these only with the archived reader and its matching validator.
+_INDIVIDUAL_READER = 'd16720376a9079fac9df38bf2d09a0a35ebccf0f7c6b5641d4eb7538c7f4b639'
+_INDIVIDUAL_COORDINATORS = (
+    'fa720bf808edc272fb8ffa5826ec35d44d6cb5567593075d015278a0e1c6fa4e',
+    '409f7b559d57dbc2c2da171835205aa368a04e0c18517917c5fbaac240a242b8',
+    '548ddfc4f8c4fea870a734694f282a23ff15b4d1cee468f2fe084bdd937455c0',
+)
 
 
 # The previous reader requires its original validator.
@@ -120,6 +130,11 @@ def _same_advice_runtime(original, state):
         for peer in _CURRENT_COORDINATORS:
             if original == {**current, 'advisories.py': peer}:
                 return True
+        for peer in _INDIVIDUAL_COORDINATORS:
+            for contract in _BINDING_CONTRACTS:
+                if original == {**current, 'advisories.py': peer, 'state_contracts.py': contract,
+                                'state_advice_originals.py': _INDIVIDUAL_READER}:
+                    return True
             if original == {**previous, 'advisories.py': peer}:
                 return True
         for peer in _EXACT_COORDINATORS:
@@ -185,9 +200,11 @@ def replay_advice_original(value,*,state):
     previous_selection = value['runtime_manifest']['advisories.py'] == FIRST_STORAGE_RUNTIME['advisories.py']
     previous_scenarios = value['runtime_manifest']['advisories.py'] == SCOPED_STORAGE_RUNTIME['advisories.py']
     coordinator = value['runtime_manifest']['advisories.py']
-    inclusive_age = coordinator in (_EXACT_COORDINATORS[0], _EXACT_COORDINATORS[2], _NO_EXPLANATIONS, INCLUSIVE_ADVISORIES_SHA256, _PRIOR_INCLUSIVE_ADVISORIES_SHA256,
+    inclusive_age = coordinator in (_INDIVIDUAL_COORDINATORS[0], _INDIVIDUAL_COORDINATORS[2],
+                                    _EXACT_COORDINATORS[0], _EXACT_COORDINATORS[2], _NO_EXPLANATIONS, INCLUSIVE_ADVISORIES_SHA256, _PRIOR_INCLUSIVE_ADVISORIES_SHA256,
                                     _UNBOUND_INCLUSIVE, _UNBOUND_NO_EXPLANATIONS)
-    report=coordinate_advice(_explain_thermal=coordinator in (*_DEADLINE_PAIR, *_EXACT_COORDINATORS[:2], _UNBOUND_INCLUSIVE, _UNBOUND_WITHDRAWN),
+    report=coordinate_advice(_explain_thermal=coordinator in (*_DEADLINE_PAIR, *_INDIVIDUAL_COORDINATORS[:2], *_EXACT_COORDINATORS[:2], _UNBOUND_INCLUSIVE, _UNBOUND_WITHDRAWN),
+        _replay_individual_effects=coordinator in _INDIVIDUAL_COORDINATORS,
         _replay_exact_names=coordinator in _EXACT_COORDINATORS,
         _replay_unbound=coordinator in (*_UNBOUND_COORDINATORS, *_PRIOR_DEADLINE_PAIR),
         _inclusive_age=inclusive_age,_replay_v1=legacy,_replay_v2=previous_selection,_replay_v3=previous_scenarios,snapshot=state['snapshot'],forecast_bundle=b,policy=policy,
