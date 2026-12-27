@@ -62,10 +62,11 @@ replacing those checks or changing either installed writer.
 
 ## Candidate capacity-only handoff
 
-This source adds an opt-in three-to-four transition to the existing managed
-source activation. Both stages must already use this same revision and source
+Managed activation supports three to four or four to five segments, one
+step per operation. Both directions require the smaller catalog to be full.
+Both stages must already use this same revision and source
 manifest. A normal source upgrade must therefore carry these capabilities
-with the old three-segment setting first. Separately qualify the independent
+with the current segment setting first. Separately qualify the independent
 writer and the recovery pair before scheduling any count change.
 
 For a capacity-only operation the sealed activation input needs both
@@ -78,12 +79,12 @@ and unchanged observation flags. It reconstructs and binds a fresh confirmed
 predecessor at handoff preparation and verification. If the state changes
 between checks, abandon the stale proposal and prepare from fresh evidence.
 
-Reverting the count to three requires the same paired procedure with an
-unchanged three-ledger head and compatible source. Selecting a fourth ledger
+Reverting the allowance requires the same paired procedure with the
+unchanged smaller head and compatible source. Selecting another ledger
 is a separate maintenance operation. Once selected, the smaller reader cannot
 open the head. Even before any write, reverse the empty catalog selection
 first if the original reversal guards still accept it. After the first
-checkpoint or event only a four-capable recovery writer may take over.
+checkpoint or event the recovery writer must support the larger catalog.
 No permission to remove history or to control equipment is conveyed.
 
 ## Check an existing spare slot

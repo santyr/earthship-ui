@@ -37,6 +37,13 @@ def verify_same_model(previous, selected, old_config_raw, new_config_raw):
         raise ValueError('source upgrade requires an explicit changed source package')
 
 
+def supported_capacity_step(old, new):
+    """One segment at a time within the qualified membership inventory."""
+    from household.state_history_catalog import MEMBERSHIP_SEGMENT_BUDGET
+    return (type(old) is int and type(new) is int and abs(old - new) == 1
+            and 3 <= min(old, new) <= MEMBERSHIP_SEGMENT_BUDGET)
+
+
 def verify_capacity_reselection(previous, selected, old_config_raw, new_config_raw, *,
                                 previous_capture, selected_capture, catalog_sha256, guard):
     """Only change the shared segment allowance, with both readers still compatible."""
@@ -53,15 +60,13 @@ def verify_capacity_reselection(previous, selected, old_config_raw, new_config_r
     before, after = [read_config(ref['path'], ref['sha256'])[0]
                      for ref in (previous_capture, selected_capture)]
     old, new = (capture['history_catalog']['max_segments'] for capture in (before, after))
-    # Qualify only HOME's first expansion. A reversal is possible until the
-    # first four-ledger generation is selected, never past that boundary.
     expected = dict(before, history_catalog=dict(before['history_catalog'], max_segments=new))
-    if {old, new} != {3, 4} or canonical(expected) != canonical(after):
-        raise ValueError('only the paired three/four history allowance may change')
-    lower = before if old == 3 else after
+    if not supported_capacity_step(old, new) or canonical(expected) != canonical(after):
+        raise ValueError('only one supported paired history segment may change')
+    lower = before if old < new else after
     spec = lower['history_catalog']
-    with open_history_catalog(spec['path'], max_segments=3, guard=guard) as (pin, layout):
-        if (pin != catalog_sha256 or len(layout['retained']) != 2
+    with open_history_catalog(spec['path'], max_segments=spec["max_segments"], guard=guard) as (pin, layout):
+        if (pin != catalog_sha256 or len(layout['retained']) + 1 != spec['max_segments']
                 or layout['retained'][0]['directory'] != spec['legacy_ledger']):
             raise ValueError('exact full predecessor catalog required')
         guard()

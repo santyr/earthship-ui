@@ -8,17 +8,17 @@ from household_native_source_upgrade import verify_capacity_reselection
 from household_history_transition import predecessor
 from household.state_history import HistoryStore
 from household import state_history_catalog as history
-from test_household_history_transition import full, guard
+from test_household_history_transition import full_catalog, guard
 from test_native_source_upgrade import original
 
 
-@pytest.fixture
-def pair(full, monkeypatch):
-    root, low, state, _ = full
+@pytest.fixture(params=[3, 4])
+def pair(tmp_path, request, monkeypatch):
+    root, low, state, _ = full_catalog(tmp_path, request.param)
     low.update(shared_state_store='/store', weather_config='/weather')
     state['state_id'] = '4'*64
     high = deepcopy(low)
-    high['history_catalog']['max_segments'] = 4
+    high['history_catalog']['max_segments'] = request.param + 1
     captures = {'small': low, 'large': high}
     monkeypatch.setattr(common, 'read_config', lambda path, pin: (captures[path], b''))
     model = dict(original(), code_revision='2'*40)
@@ -76,7 +76,7 @@ def test_forbid_combined_transitions(pair, drift):
     elif drift == 'catalog':
         high['history_catalog']['path'] = '/other'
     elif drift == 'allowance':
-        high['history_catalog']['max_segments'] = 5
+        high['history_catalog']['max_segments'] += 1
     elif drift == 'head':
         params['catalog_sha256'] = 'c'*64
     elif drift == 'weather':
@@ -85,10 +85,10 @@ def test_forbid_combined_transitions(pair, drift):
         verify_capacity_reselection(model, target, b'config', b'other' if drift == 'config' else b'config', **params)
 
 
-def test_never_shrink_after_fourth_selection(pair, tmp_path):
+def test_never_shrink_after_next_selection(pair, tmp_path):
     root, model, _, params, _, proof = pair
-    pin = history.publish_history_catalog(root, active=HistoryStore(tmp_path/'four').directory,
-        previous_history=proof['active_history'], expected=proof['catalog_sha256'], max_segments=4, guard=guard)
+    pin = history.publish_history_catalog(root, active=HistoryStore(tmp_path/'next').directory,
+        previous_history=proof['active_history'], expected=proof['catalog_sha256'], max_segments=proof["proposed_limit"], guard=guard)
     params['previous_capture'], params['selected_capture'] = params['selected_capture'], params['previous_capture']
     for head in (proof['catalog_sha256'], pin):
         with pytest.raises(ValueError, match='bounded history catalog'):
@@ -163,7 +163,25 @@ def test_paired_handoff_reconstructs_proof_and_rejects_later_append(pair, tmp_pa
         handoff.verify(output, guard=guard)
     receipt.write_bytes(raw)
     from test_household_history_transition import event
-    HistoryStore(tmp_path/'2').append_fact(event(3))
+    count = proof['previous_limit']
+    HistoryStore(tmp_path/str(count - 1)).append_fact(event(count))
     with pytest.raises(ValueError, match='ledger differs'):
         handoff.verify(output, guard=guard)
     assert all((base/name).read_bytes() == b'small' for name in family.OBSERVATION_FILES.values())
+
+
+@pytest.mark.parametrize('old,new', [(2, 3), (3, 5), (4, 4), (5, 6), (6, 5), (4.0, 5), (4, '5')])
+def test_reject_unsupported_capacity_steps(old, new):
+    from household_native_source_upgrade import supported_capacity_step
+    assert not supported_capacity_step(old, new)
+
+
+@pytest.mark.parametrize('key', ['previous_limit', 'proposed_limit', 'catalog_sha256'])
+def test_require_matching_proof_even_for_unchanged_state(pair, key):
+    _, model, _, params, state, proof = pair
+    approved = verify_capacity_reselection(model, model, b'config', b'config', **params)
+    approved['proof'] = dict(proof, **{key: 'f'*64 if key == 'catalog_sha256' else proof[key] + 1})
+    with pytest.raises(ValueError, match='confirmed predecessor'):
+        handoff._require_history_custody(dict(common_capture=params['selected_capture']),
+                                         dict(common_capture=params['previous_capture']),
+                                         state, guard=guard, capacity=approved)

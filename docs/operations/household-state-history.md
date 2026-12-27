@@ -147,23 +147,23 @@ packs. Before rotation, verify each required loose original and retain the
 previous manifest. Continue charging its bytes. The active and standby
 directories have their own physical footprints.
 
-The first ledger uses legacy references. Three subsequent ledgers at 32,768
-events per ledger can contribute up to 98,304 immutable prefix versions.
-The reader and writer admit up to 192 pack ranges with a 128 KiB manifest.
+The first ledger uses legacy references. Four subsequent ledgers at 32,768
+events per ledger can contribute up to 131,072 immutable prefix versions.
+The reader and writer admit up to 256 pack ranges with a 128 KiB manifest.
 The reader still holds at most two open packs per archive. The separate
 weather custody contract stays at 64 packs. The byte allowance for membership
-data on disk is 768 MiB including retained packs, loose pages and standby.
+data on disk is 1 GiB including retained packs, loose pages and standby.
 This allowance is independent of the worker's memory budget. A rollover
-intent can describe two inventories, so its byte limit is 16 MiB. The bound
-covers two maps of 98,304 SHA-256 keys with byte counts of up to seven
+intent can describe two inventories, so its byte limit is 20 MiB. The bound
+covers two maps of 131,072 SHA-256 keys with byte counts of up to seven
 decimal digits each and additional room for the catalog identity and paths.
 Checkpoint and record deadlines, privacy checks and maximum page size
 are unchanged.
 
 A successful pack write alone is insufficient. Reopen the exact manifest
 and verify every payload with both the selected and the recovery reader
-before considering a change. Older releases accept at most 64 ranges.
+before considering a change. Earlier releases can be limited to 64 or 192 ranges.
 If a selection uses a larger archive, preserve a compatible fallback.
-Changing capacity in the source does not allocate a fourth ledger, authorize
+Changing capacity in the source does not allocate another ledger, authorize
 a different observation writer or clear any archive files. For the
 paired allowance procedure see history-transition.md.

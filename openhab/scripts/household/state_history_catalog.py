@@ -22,11 +22,11 @@ LEGACY_CHECKPOINT_SCHEMA = 'earthship-household-history-checkpoint/v1'
 CHECKPOINT_SCHEMA = 'earthship-household-history-checkpoint/v2'
 MAX_CHECKPOINT_BYTES = 24 * 1024
 MAX_MEMBERSHIP_PAGE_BYTES = MAX_HISTORY_PROFILE_OBJECTS * 67 + 16
-# A legacy ledger and up to three checkpointed successors share one
+# A legacy ledger and up to four checkpointed successors share one
 # membership namespace. Each added fact can introduce one prefix version.
 # This is a retention bound only. The signed writer pair selects how
 # many segments may actually be used and the ledger limits are unchanged.
-MEMBERSHIP_SEGMENT_BUDGET = 3
+MEMBERSHIP_SEGMENT_BUDGET = 4
 MAX_MEMBERSHIP_STORE_BYTES = MEMBERSHIP_SEGMENT_BUDGET * 256 * 1024**2
 MAX_MEMBERSHIP_STORE_PAGES = MEMBERSHIP_SEGMENT_BUDGET * MAX_HISTORY_PROFILE_OBJECTS
 MEMBERSHIP_PREFIXES = frozenset(format(i, '02x') for i in range(256))

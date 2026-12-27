@@ -30,9 +30,14 @@ def _require_history_custody(selected,previous,state,*,guard,capacity=None):
     """Changing the numerical source cannot change the selected history owner."""
     history,original=_history_settings(selected),_history_settings(previous)
     if capacity is not None:
+        from household_native_source_upgrade import supported_capacity_step
+        old, new = capacity['previous'], capacity['selected']
         if (not history or not original or original['max_segments'] != capacity['previous']
                 or history != dict(original, max_segments=capacity['selected'])
-                or {capacity['previous'], capacity['selected']} != {3,4}
+                or not supported_capacity_step(old, new)
+                or capacity['proof']['previous_limit'] != min(old, new)
+                or capacity['proof']['proposed_limit'] != max(old, new)
+                or capacity['proof']['catalog_sha256'] != capacity['catalog_sha256']
                 or state is None or state['state_id'] != capacity['proof']['state_id']):
             raise ValueError('capacity custody differs from confirmed predecessor')
         original=dict(original, max_segments=capacity['selected'])
@@ -59,7 +64,7 @@ def _require_history_custody(selected,previous,state,*,guard,capacity=None):
                                         manifest_sha256=next_archive['sha256'])
     options=dict(max_segments=history['max_segments'],guard=guard)
     with open_history_catalog(history['path'],**options) as (pin,layout):
-        if capacity is not None and (pin != capacity['catalog_sha256'] or len(layout['retained']) != 2):
+        if capacity is not None and (pin != capacity['catalog_sha256'] or len(layout['retained']) + 1 != min(old, new)):
             raise ValueError('capacity catalog changed during handoff')
         ancestry=layout['retained']
         oldest=ancestry[0]['directory'] if ancestry else layout['active']
@@ -285,7 +290,7 @@ def _assemble(family,previous_forecast_stage,previous_score_stage,*,guard,previo
         capacity=verify_capacity_reselection(records[1],records[0],forecast_bytes(forecast),
             forecast_bytes(stage),previous_capture=old_selected['common_capture'],
             selected_capture=selected['common_capture'],catalog_sha256=capacity_catalog_sha256,guard=guard)
-        ref=(old_selected if capacity['previous']==3 else selected)['common_capture']
+        ref=(old_selected if capacity['previous'] < capacity['selected'] else selected)['common_capture']
         proof=inspect(ref['path'],ref['sha256'],guard=guard)
         if proof['catalog_sha256'] != capacity_catalog_sha256:
             raise ValueError('capacity predecessor generation changed')

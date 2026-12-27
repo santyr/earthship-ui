@@ -19,12 +19,16 @@ def event(i):
 
 @pytest.fixture
 def full(tmp_path):
+    return full_catalog(tmp_path, 3)
+
+
+def full_catalog(tmp_path, count):
     root = tmp_path/'catalog'
     root.mkdir(mode=0o700)
     pin = refs = None
     marks = []
-    opts = dict(max_segments=3, guard=guard)
-    for i in range(3):
+    opts = dict(max_segments=count, guard=guard)
+    for i in range(count):
         store = HistoryStore(tmp_path/str(i))
         pin = history.publish_history_catalog(root, active=store.directory, expected=pin,
                                               previous_history=refs, **opts)
@@ -34,7 +38,7 @@ def full(tmp_path):
             if i:
                 marks.append(published['event_watermark'])
         refs = store.references()
-    settings = dict(history_catalog=dict(path=str(root), max_segments=3, legacy_ledger=str(tmp_path/'0')))
+    settings = dict(history_catalog=dict(path=str(root), max_segments=count, legacy_ledger=str(tmp_path/'0')))
     state = dict(component_status=dict(history_checkpoint=dict(available=True, reason=None)),
                  history=dict(published, outcome_count=7, outcome_watermark='b'*64))
     return root, settings, state, marks

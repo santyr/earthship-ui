@@ -57,7 +57,7 @@ def manifest_for(catalog, n):
 @pytest.mark.parametrize('extra', [0,1])
 def test_manifest_bound_matches_full_ledger_allowance(tmp_path, extra):
     catalog, _ = make_source(tmp_path, 1)
-    expected = 3 * MAX_HISTORY_PROFILE_OBJECTS
+    expected = 4 * MAX_HISTORY_PROFILE_OBJECTS
     assert history.MAX_MEMBERSHIP_STORE_PAGES == expected <= MAX_DIRECTORY_OBJECTS
     dest = tmp_path / 'archive'
     dest.mkdir(mode=0o700)
@@ -91,7 +91,7 @@ def test_rollover_intent_can_hold_two_inventory_maps():
     # A saved intent holds a map of original files and a map of the tail.
     entry=len(canonical({'a'*64:history.MAX_MEMBERSHIP_PAGE_BYTES}))-1
     assert 2 * entry * history.MAX_MEMBERSHIP_STORE_PAGES + 65536 <= exchange.MAX_JOURNAL_BYTES
-    assert exchange.MAX_JOURNAL_BYTES <= 16*1024**2
+    assert exchange.MAX_JOURNAL_BYTES <= 20*1024**2
 
 
 

@@ -20,7 +20,7 @@ SCHEMA = 'earthship-history-membership-rollover/v1'
 # A recovery intent can contain two full digest-to-byte-count maps.
 # A 64-hex key plus JSON delimiters and up to seven digits costs 75 bytes.
 # Keep the entire canonical intent bounded, including paths and metadata.
-MAX_JOURNAL_BYTES = 16 * 1024**2
+MAX_JOURNAL_BYTES = 20 * 1024**2
 
 
 def _entry_size(path):
