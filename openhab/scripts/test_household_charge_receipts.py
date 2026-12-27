@@ -29,3 +29,60 @@ def test_epoch_mismatch_withholds_energy_and_empty_window_is_unknown():
 def test_future_ingestion_excluded_and_unordered_originals_refused():
  r=run([row(),dict(persisted_at=(NOW+timedelta(seconds=181)).isoformat(),raw='{}')]);assert r['late_receipts_excluded']==1
  with pytest.raises(ValueError):run([row(),row()])
+
+
+def shifted(seconds, epoch, watts):
+    import json
+    receipt = row()
+    data = json.loads(receipt['raw'])
+    data['streamEpoch'] = epoch
+    data['recordedAt'] += seconds * 1000
+    for field in data['fields'].values():
+        field['observedAt'] += seconds * 1000
+        field['validUntil'] += seconds * 1000
+    data['fields']['battery.dc_power_w']['watts'] = watts
+    return dict(persisted_at=(NOW + timedelta(seconds=seconds)).isoformat(),
+                raw=json.dumps(data))
+
+
+@pytest.mark.parametrize('offset', [-5, 0, 1, 2])
+def test_epoch_is_bound_to_actual_terminal_support(offset):
+    # The first stream expires 85 seconds into the window. Its actual
+    # support ends at the next recording, one second before persistence.
+    old = '00000000-0000-0000-0000-000000000009'
+    receipts = [shifted(-30, old, -500), shifted(offset, POWER_EPOCH, 900)]
+    result = reconcile_charge_receipts(
+        observations=receipts, start=NOW.isoformat(),
+        end=(NOW + timedelta(seconds=60)).isoformat(),
+        known_at=(NOW + timedelta(seconds=60)).isoformat(),
+        cutover=(NOW - timedelta(seconds=90)).isoformat(),
+        terminal_epoch=POWER_EPOCH)
+    if offset > 1:
+        assert result['coverage'] == 'censored_epoch_mismatch'
+        assert result['terminal_charge_kwh'] is result['terminal_discharge_kwh'] is None
+        assert result['covered_seconds'] == 0
+    else:
+        seconds = 60 - max(offset, 0)
+        assert result['covered_seconds'] == seconds
+        assert result['missing_seconds'] == 60 - seconds
+        assert result['terminal_charge_kwh'] == pytest.approx(seconds * 900 / 3600000)
+        assert result['terminal_discharge_kwh'] == 0
+    assert result['recoverable_storage_kwh'] is None
+
+
+def test_invalidated_foreign_reading_cannot_censor_later_epoch():
+    old = '00000000-0000-0000-0000-000000000009'
+    receipts = [shifted(-8, old, -500),
+                dict(persisted_at=NOW.isoformat(), raw='{}'),
+                shifted(10, POWER_EPOCH, 1200)]
+    result = reconcile_charge_receipts(
+        observations=receipts, start=NOW.isoformat(),
+        end=(NOW + timedelta(seconds=60)).isoformat(),
+        known_at=(NOW + timedelta(seconds=60)).isoformat(),
+        cutover=(NOW - timedelta(seconds=90)).isoformat(),
+        terminal_epoch=POWER_EPOCH)
+    assert result['coverage'] == 'censored'
+    assert result['covered_seconds'] == 50
+    assert result['missing_seconds'] == 10
+    assert result['terminal_charge_kwh'] == pytest.approx(50 * 1200 / 3600000)
+    assert result['terminal_discharge_kwh'] == 0

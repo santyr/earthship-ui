@@ -94,19 +94,32 @@ def reconcile_charge_receipts(*,observations,start,end,known_at,cutover,terminal
         raise ValueError('mature window and original terminal stream epoch required')
     if not isinstance(observations,list) or len(observations)>4096:
         raise ValueError('bounded original receipt window required')
-    rows=[];refs=[];epochs=set();late=0
+    rows=[];refs=[];late=0
     for row in observations:
         if not isinstance(row,dict) or set(row)!={'persisted_at','raw'} or not isinstance(row['raw'],str) or len(row['raw'].encode())>4096:
             raise ValueError('original bounded power receipts required')
         persisted=clock(row['persisted_at'])
         if persisted>known:late+=1;continue
-        record=parse_power_evidence(row['raw'],persisted)
-        reading=None if record is None else record.fields['battery.dc_power_w']
-        if reading is not None and min(reading.valid_until,b)>max(a,persisted,floor):epochs.add(record.stream_epoch)
         rows.append((persisted,row['raw']));refs.append(sha256(row['raw'].encode()).hexdigest())
-    # Do not pool separate stream epochs or silently reinterpret their sign.
-    mismatch=bool(epochs-{terminal_epoch})
-    intervals=build_power_intervals(rows,'battery.dc_power_w',a,b,cutover=floor)
+
+    # The interval builder ends prior support at a new recording, even
+    # when the old reading would otherwise remain valid. A replacement
+    # can only contribute from its persistence time onward.
+    from bisect import bisect_right
+    transitions = []
+    def track_stream(raw, persisted):
+        record = parse_power_evidence(raw, persisted)
+        if record is not None and (not transitions or transitions[-1][1] != record.stream_epoch):
+            transitions.append((persisted, record.stream_epoch))
+        return record
+
+    intervals = build_power_intervals(rows, 'battery.dc_power_w', a, b,
+                                      cutover=floor, parser=track_stream)
+    def wrong_stream(interval):
+        index = bisect_right(transitions, interval.start, key=lambda change: change[0]) - 1
+        return index < 0 or transitions[index][1] != terminal_epoch
+
+    mismatch = any(wrong_stream(interval) for interval in intervals)
     accounting=account_power_intervals(intervals,window_start=a,window_end=b)
     supported=accounting.covered_seconds>0 and not mismatch
     result=dict(schema='earthship-terminal-receipt-accounting/v1',start=start,end=end,known_at=known_at,cutover=cutover,

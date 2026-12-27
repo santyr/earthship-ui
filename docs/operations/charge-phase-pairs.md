@@ -89,3 +89,25 @@ For power and light, use the returned start times to look up the original
 bins. Average within date before averaging dates. For forecast errors
 count each participating date once, irrespective of the number of pairs.
 The comparison runs offline and has no promotion or equipment authority.
+
+### Restart boundaries in terminal receipt replay
+
+When a replay window includes a lead-in, the preceding power stream
+can have a nominal expiry inside the window even after a restart.
+Use the stream at the start of each qualified held interval. The
+Solar_PV builder ends the prior interval at the replacement recording
+and starts new support no earlier than persistence. Preserve the gap.
+If any supported interval belongs to another stream, withhold energy
+for the whole window. An invalidation or a superseded reading with
+no support in the window cannot by itself disqualify the new stream.
+
+The December 27 replay checked six openHAB windows beginning at
+absorption entry or exit on December 12, 19 and 20. Each lasted five
+minutes or until the first observed drop below 100%, whichever came
+first. The December 19 exit window ended after 287.115 seconds. Across
+these windows the original and updated accounting agreed on 1,786.997
+supported seconds, 0.52235 kWh entering and 0.07920 kWh leaving the
+battery terminals. These are partial observations of held power. The
+unsupported time stays missing and recoverable capacity remains unknown.
+The restart cases use controlled fixtures. No physical restart was
+required.
