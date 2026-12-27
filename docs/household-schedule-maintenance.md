@@ -214,3 +214,81 @@ To withdraw, verify the installed drop-in matches the rendered release,
 move only that file outside the unit directory during an idle window,
 reload the user manager and check the next run. Retain both maintenance
 packages, all archive evidence and the existing timer.
+
+## Check shared outcome coverage after an interruption
+
+Use the audit from a qualified checkout with the existing analytics import
+path and Python environment. Run in a read-only scope with a private output
+directory. The window starts at the first **issuance** hour. Include the
+preceding 24 hours to find long-lead targets due during an outage. For example,
+this selects 30 elapsed hours starting at noon in Denver on December 25.
+
+```sh
+umask 077
+"$python" -BP openhab/scripts/household_state_audit.py \
+  --shared-score-owner "$owner" --score-continuity-store "$shared" \
+  --score-hour-start 2026-12-25T12:00:00-07:00 --score-hours 30
+```
+
+The shared store must match the selected score index. Choose 1 to 48 hours
+within the retained week. The audit validates the immutable score digest,
+origin, cohort and outcome arithmetic with the schedule reader. It checks the
+index again before returning. Discard a failed attempt and retry between
+writes. The 30-second deadline and 64 KiB output bound apply to one check.
+
+Compare each target's `due_at` with the interruption interval. A target
+matures five minutes after its endpoint. `not_indexed` means there is no
+selected sample in that UTC hour. `awaiting_assessment` means an assessment
+covering a mature target is still missing. Load and battery coverage can
+differ. The assessment clock belongs to the retained score version and can
+change as later horizons mature. It cannot prove when a particular target
+was first scored. The audit neither acquires readings nor changes retries.
+
+On December 26 the ordinary scorer failed 37 times between the successful
+12:02 and 15:11 MST runs. At 17:16 MST, all 16 shared targets due in that
+interval had both load and battery scores. There were four at each of 1, 6,
+12 and 24 hours. This check concerns retained coverage. It cannot establish
+the predictive accuracy of those forecasts.
+
+### Keep reader releases coordinated
+
+The December 26 change exposed two additional dependencies on the scorer's
+exact argument vector. Preserve both signed trees and the original protocol.
+Verify the owner, policy, receipt selection, archive implementation and
+command before each change. Check the effective selection in both the
+scheduled maintenance package and the prospective comparison controller.
+A successful scoring run alone leaves those dependencies untested.
+
+The reviewed collector requires the exact replacement command, resolves
+both changed path arguments back to the frozen command and checks its
+original digest too. Trial jobs still import the original scorer. For
+native-grid receipts, the offline adapter verifies the full trajectory and
+the native summaries against the recorded PV, storage and load inputs before
+using the original hourly checks. It leaves the hourly levels, acquisition
+rules, trial dates, formula and selected issues unchanged. A rehearsal
+matched all six pre-existing issue bindings. No prospective result was
+calculated. The scheduled maintenance package changes only the selected
+scorer path, command digest and associated manifest. Keep the optional
+discovery priority unset throughout the comparison.
+
+### Check the history worker on every publisher change
+
+The same timer also runs a separate history worker. A below-threshold
+schedule result can coexist with a failed history check. Inspect the child
+scope and the parent service. On December 26 the history worker rejected
+the predecessor publisher binding when the active ledger reached its
+rollover threshold. Updating just the code revision, source directory and
+manifest still failed the paired writer check. Resolve the common capture
+reference from the selected family's manifest and verify the profile bytes
+and digest too. Compare all settings with the previous binding. In this
+case only the profile path and digest changed.
+
+Rehearse the versioned package without `--apply` through its existing
+isolated launcher. Require the selected publisher, fresh confirmed
+checkpoint, spare ledger, membership proof and predecessor to agree.
+Check the response for a decision even on exit zero, since a busy window
+can defer the worker. Preserve the journal and prior ledgers. After a
+switch, verify the selected head, resolution of the previous checkpoint
+and a new confirmed publication. Prepare a separate capacity review before
+the last segment fills. Reusing a consumed spare or reverting the catalog
+head can lose observations.

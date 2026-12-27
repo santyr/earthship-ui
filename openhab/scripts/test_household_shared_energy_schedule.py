@@ -136,3 +136,20 @@ def test_report_timeout_preserves_acquisition_for_retry(energy_case,monkeypatch,
     assert read_score(store,row)['output']['by_horizon']['1']['load']['status']=='scored'
     assert run(**args)['source_queries']==0 and len(calls)==2
     assert json.loads(args['view'].read_bytes())['by_horizon']['1']['load']['count']==1
+
+
+def test_continuity_audit_reads_the_selected_score_without_refresh(energy_case,monkeypatch,tmp_path):
+    from household_state_audit import score_continuity
+
+    state,source,obs,owner,store,calls,_,args=setup(energy_case,monkeypatch,tmp_path)
+    run(**args)
+    before={p:p.read_bytes() for p in store.iterdir() if p.is_file()}
+    query_count=len(calls)
+    start=clock(source['origin']['issued_at']).replace(minute=0,second=0,microsecond=0)
+    report=score_continuity(owner,args['shared_store'],start=start,hours=1,
+                            now=obs['assessed_at'],guard=lambda:None)
+    row,=report['rows']
+    assert row['state_id']==state['state_id'] and row['origin_id']==source['origin_id']
+    assert row['targets']['1']['soc']==row['targets']['1']['load']=='scored'
+    assert before=={p:p.read_bytes() for p in store.iterdir() if p.is_file()}
+    assert len(calls)==query_count

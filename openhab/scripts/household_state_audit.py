@@ -54,6 +54,67 @@ def history_write_capacity(root, *, max_segments, guard, membership_pack=None):
     )
 
 
+def score_continuity(owner, shared_store, *, start, hours, now, guard):
+    """Inspect indexed UTC samples. Never fill missing hours from newer forecasts."""
+    from datetime import timedelta
+    from hashlib import sha256
+    from household import shared_energy_schedule as schedule
+    from household.state_fields import clock
+    from household.state_storage import read_private_file, require_private_directory
+
+    if (type(hours) is not int or not 1 <= hours <= 48 or
+            start.tzinfo is None or now.tzinfo is None):
+        raise ValueError('bounded offset-aware score window required')
+    start = start.astimezone(timezone.utc)
+    if (start != start.replace(minute=0, second=0, microsecond=0) or
+            start + timedelta(hours=hours-1) > now or start < now-timedelta(days=7)):
+        raise ValueError('use whole UTC issuance hours within the retained week')
+    outcomes = owner / 'outcomes'
+    require_private_directory(outcomes)
+    path = outcomes / 'shared-index.json'
+    original = read_private_file(path, schedule.INDEX_MAX)[0]
+    guard()
+    index = schedule._index(path, shared_store, now)
+    if canonical(index) != original:
+        raise ValueError('score index changed or noncanonical')
+    rows = []
+    for i in range(hours):
+        guard()
+        hour = (start + timedelta(hours=i)).isoformat()
+        row = index['origins'].get(hour)
+        if row is None:
+            rows.append(dict(hour=hour, status='not_indexed'))
+            continue
+        issue = clock(row['issued_at'])
+        assessed = None
+        if row['score_file_sha256'] is not None:
+            score = schedule.read_score(outcomes, row)
+            assessed = clock(score['inputs']['assessed_at'])
+            if assessed > now:
+                raise ValueError('future score assessment')
+        targets = {}
+        for h in schedule.HORIZONS:
+            due = issue + timedelta(hours=h, minutes=5)
+            if assessed is None or assessed < due:
+                status = 'not_mature' if now < due else 'awaiting_assessment'
+                soc = load = status
+            else:
+                target = score['output']['by_horizon'][str(h)]
+                soc, load = target['soc']['status'], target['load']['status']
+            targets[str(h)] = dict(due_at=due.isoformat(), soc=soc, load=load)
+        rows.append(dict(hour=hour, status='indexed', **row, targets=targets,
+                         assessed_at=assessed.isoformat() if assessed else None))
+    guard()
+    if read_private_file(path, schedule.INDEX_MAX)[0] != original:
+        raise ValueError('score index changed during audit')
+    report = dict(schema='earthship-shared-score-continuity/v1',
+                  sampling_policy=index['sampling_policy'], inspected_at=now.isoformat(),
+                  index_sha256=sha256(original).hexdigest(), rows=rows)
+    if len(canonical(report)) > 65536:
+        raise ValueError('bounded score continuity report required')
+    return report
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--plan',type=Path);p.add_argument('--energy',type=Path);p.add_argument('--component',type=Path)
@@ -83,7 +144,27 @@ def main(argv=None):
     p.add_argument('--candidate-schedule-receipt-selection', type=Path)
     p.add_argument('--candidate-schedule-receipt-selection-sha256')
     p.add_argument('--retention-seconds',type=int,help='deadline for pinned candidate schedule inspection (default 150s, maximum 180s)')
+    p.add_argument('--score-continuity-store', type=Path, help='shared state store for private hourly coverage audit')
+    p.add_argument('--score-hour-start', help='first issuance hour with UTC offset')
+    p.add_argument('--score-hours', type=int, help='1 to 48 elapsed issuance hours')
     a=p.parse_args(argv);os.umask(0o077)
+    continuity = {'score_continuity_store', 'score_hour_start', 'score_hours'}
+    if any(getattr(a, key) is not None for key in continuity):
+        from time import monotonic
+        from household.state_fields import clock
+        required = continuity | {'shared_score_owner'}
+        if (any(getattr(a, key) is None for key in required) or
+                any(v is not None and v is not False for k,v in vars(a).items() if k not in required)):
+            p.error('score continuity needs only the score owner, shared store, start and hour count')
+        deadline = monotonic() + 30
+        def score_guard():
+            if monotonic() >= deadline:
+                raise TimeoutError('score continuity audit deadline')
+        report = score_continuity(a.shared_score_owner, a.score_continuity_store,
+                                  start=clock(a.score_hour_start), hours=a.score_hours,
+                                  now=datetime.now(timezone.utc), guard=score_guard)
+        print(canonical(report).decode())
+        return 0
     schedule_options = {'candidate_schedule_store', 'candidate_schedule_index_sha256',
                         'candidate_schedule_receipt_selection', 'candidate_schedule_receipt_selection_sha256'}
     if a.unmarked_receipt_store is not None:
