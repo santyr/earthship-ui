@@ -1256,3 +1256,35 @@ the hourly writer and wait for a confirmed hourly issue before reverting
 the UI. Keep the updated scoring reader as long as any retained
 subhourly issue remains eligible for replay. Its signed rollback removes
 only the new scorer override. Do not rewrite past issues or score inputs.
+
+### BMS alarms during publisher silence
+
+Use the same offline setup as the stopped-publisher test. Run
+`--bms-faults --check-advice` and `--bms-recovery --check-advice` in
+separate quiet windows. Use confirmed issues with distinct bundles
+and the full isolated browser setup described above. Never inject test
+states into openHAB. Rerun `--publisher-stopped --check-advice` separately
+to verify the gauge and forecast restart.
+
+The fault cases keep the first issue on disk past its expiry. Check
+all six forecast scopes, the stale label and daily cards, the complete
+ordered list of critical battery alerts, and the visible header winner.
+Home can forward a newer charge receipt before the alert reader polls
+communication status and device presence again. Compare recovery only
+after both health acquisitions reach the simulated change and the
+charge receipt digest matches. Keep the 21-second limit per transition.
+The two-second simulated step separates transitions from the shared
+one-second Item cache. It does not shorten the real polling interval.
+
+| Communications | Device present | Simulated charge | Expected critical alerts in order |
+| --- | --- | ---: | --- |
+| Error | No | 12% | Communication fault, device absent |
+| OK | No | 12% | Device absent |
+| Error | Yes | 12% | Communication fault |
+| OK | Yes | 12% | Low charge |
+| OK | Yes | 13% | None |
+
+A healthy battery reading at 12% remains critical even after a new
+forecast arrives. A projected minimum at 10% is a separate operational
+cutoff risk. These tests leave all device settings and owner controls
+untouched. They do not measure a physical inverter trip.

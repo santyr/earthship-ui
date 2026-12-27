@@ -46,11 +46,18 @@ function stage(raw, time, soc) {
 stage(first.raw, Date.parse(first.marker.confirmed_at), 80)
 const { createProductionServer } = await import(root + '/src/server/productionServer.js')
 const stopped = process.argv[7] === '--publisher-stopped'
-const report = stopped ? JSON.stringify(energyAnalyticsFixture()) : undefined
+const recovery = process.argv[7] === '--bms-recovery'
+const faults = recovery || process.argv[7] === '--bms-faults'
+if (stopped) {
+  const expiry = Date.parse(JSON.parse(first.raw).forecast.valid_until)
+  assert(Date.parse(next.marker.confirmed_at) > expiry, 'Restart requires a confirmed issue after original expiry')
+}
+const report = stopped || faults ? JSON.stringify(energyAnalyticsFixture()) : undefined
+let comms = 'OK', present = '1'
 const upstream = createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') writes++
   const name = req.url.split('/').at(-1)
-  const state = { Energy_Analytics_JSON: report, BMS_SOC_Evidence_JSON: receipt, BMS_Comms_Status: 'OK', BMS_DevicePresent: '1' }[name]
+  const state = { Energy_Analytics_JSON: report, BMS_SOC_Evidence_JSON: receipt, BMS_Comms_Status: comms, BMS_DevicePresent: present }[name]
   if (state === undefined) return res.writeHead(503).end()
   res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ name, state }))
 })
@@ -59,7 +66,7 @@ const url = s => 'http://127.0.0.1:' + s.address().port
 const scopes = ['energy-forecast', 'storage-forecast', 'shared-forecast-panels', 'thermal-model', 'forecast-daily', 'forecast-hourly']
 let browser, page
 const mode = process.argv[7]
-assert([undefined, '--browser', '--silent-stream', '--publisher-stopped'].includes(mode))
+assert([undefined, '--browser', '--silent-stream', '--publisher-stopped', '--bms-faults', '--bms-recovery'].includes(mode))
 const silent = mode === '--silent-stream'
 const checkAdvice = process.argv[8] === '--check-advice'
 async function checkAdviceViews(expected) {
@@ -143,7 +150,7 @@ try {
   function withdrawn(scope, view) {
     if (['stale', 'unavailable'].includes(view.status)) return true
     // The panel can still serve independent accuracy history after expiry.
-    if (!stopped || scope !== 'shared-forecast-panels' || view.status !== 'available') return false
+    if (!(stopped || faults) || scope !== 'shared-forecast-panels' || view.status !== 'available') return false
     if (!(Date.parse(view.provenance.validUntil) <= Date.now())) return false
     assert.deepEqual(view.provenance.products, [])
     assert.deepEqual(view.provenance.lineage.products, [])
@@ -153,7 +160,9 @@ try {
     }
     return true
   }
-  async function check(phase, expected, critical) {
+  const lowSoc = ['battery-soc-critical']
+  async function check(phase, expected, batteryIds) {
+    const critical = batteryIds.length > 0
     if (page) await page.evaluate(now => window.alignClock(now), Date.now())
     let daily, alarm
     const began = performance.now()
@@ -164,17 +173,27 @@ try {
         const res = await fetch(url(app.server) + '/api/presentation/v1/' + scope, { signal: AbortSignal.timeout(2500) })
         view = await res.json()
         if (scope === 'telemetry-alerts') {
-          if (view.status === 'available' && view.provenance.socReceiptSha256 === hash(receipt)) break
+          // Home can forward a new SoC before the alert reader polls health.
+          // Compare fault transitions only after both health reads catch up.
+          const acquisition = view.provenance?.acquisition
+          const healthRead = !faults || ['BMS_Comms_Status', 'BMS_DevicePresent']
+            .every(name => acquisition?.[name] >= at)
+          if (view.status === 'available' && view.provenance.socReceiptSha256 === hash(receipt) && healthRead) break
         } else if (expected ? view.status === 'available' && view.provenance.stateId === expected.state_id
           : withdrawn(scope, view)) break
         await delay(100)
       } while (performance.now() < until)
       if (scope === 'telemetry-alerts') {
-        alarm = view.data.full.ordered.find(a => a.id === 'battery-soc-critical')
         assert.equal(view.status, 'available')
         assert.equal(view.provenance.socReceiptSha256, hash(receipt))
         assert.equal(view.provenance.automaticActuation, false)
-        assert.equal(view.data.full.ordered.some(a => a.id === 'battery-soc-critical' && a.severity === 'critical'), critical)
+        if (faults) {
+          assert(view.provenance.acquisition.BMS_Comms_Status >= at)
+          assert(view.provenance.acquisition.BMS_DevicePresent >= at)
+        }
+        const battery = view.data.full.ordered.filter(a => a.id.startsWith('battery-') && a.severity === 'critical')
+        assert.deepEqual(battery.map(a => a.id), batteryIds)
+        alarm = battery[0]
         assert(Date.parse(view.validUntil) > Date.now())
       } else if (expected) {
         assert.equal(view.status, 'available')
@@ -217,15 +236,37 @@ try {
     }
     console.log(phase, scopes.length, 'forecast scopes, critical alert', critical, 'verified after ms', Math.round(performance.now()-began))
   }
-  await check('initial', first.marker, false)
-  if (stopped) {
+  await check('initial', first.marker, [])
+  if (faults) {
+    const expiry = Date.parse(JSON.parse(first.raw).forecast.valid_until)
+    const documentStart = await page.evaluate(() => performance.timeOrigin)
+    // Faults withdraw trust in an otherwise fresh low SoC. Exercise each
+    // independently, both together and recovery without a new forecast.
+    const transitions = recovery ? [
+      ['ERROR', '1', 12, ['battery-comms-critical']],
+      ['OK', '1', 12, lowSoc],
+      ['OK', '1', 13, []],
+    ] : [
+      ['ERROR', '0', 12, ['battery-comms-critical', 'battery-device-critical']],
+      ['OK', '0', 12, ['battery-device-critical']],
+      ['OK', '1', 12, lowSoc],
+    ]
+    for (const [status, device, soc, ids] of transitions) {
+      comms = status
+      present = device
+      observe(Math.max(expiry + 1, Date.now() + 2000), soc)
+      await check(`BMS ${status} present=${device} SoC=${soc}`, null, ids)
+      assert.deepEqual(readFileSync(path), first.raw)
+      assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart)
+    }
+  } else if (stopped) {
     // Advance the simulated clock beyond validity with the original file
     // still in place. Only the independent measured receipts change.
     const expiry = Date.parse(JSON.parse(first.raw).forecast.valid_until)
     const documentStart = await page.evaluate(() => performance.timeOrigin)
     for (const soc of [13, 12, 10, 13]) {
       observe(Math.max(expiry + 1, Date.now() + 1), soc)
-      await check('publisher stopped at ' + soc + '%', null, soc <= 12)
+      await check('publisher stopped at ' + soc + '%', null, soc <= 12 ? lowSoc : [])
       assert.deepEqual(readFileSync(path), first.raw)
       // Home and alerts publish independently. Bound the wait for the
       // same receipt before comparing the value and the rendered arc.
@@ -257,22 +298,22 @@ try {
     }
     assert(Date.parse(next.marker.confirmed_at) > Date.now())
     stage(next.raw, Date.parse(next.marker.confirmed_at), 12)
-    await check('publisher restarted', next.marker, true)
+    await check('publisher restarted', next.marker, lowSoc)
     assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart)
   } else if (!silent) {
     if (checkAdvice) {
       const damaged = JSON.parse(first.raw)
       damaged.state_id = damaged.state_id.replace(/^./, digit => digit === '0' ? '1' : '0')
       stage(JSON.stringify(damaged), Date.now(), 12)
-      await check('corrupt identity', null, true)
+      await check('corrupt identity', null, lowSoc)
     }
     stage('{', Date.now(), 12)
-    await check('malformed', null, true)
+    await check('malformed', null, lowSoc)
     assert(Date.parse(next.marker.confirmed_at) > Date.now())
     stage(next.raw, Date.parse(next.marker.confirmed_at), 12)
-    await check('recovered', next.marker, true)
+    await check('recovered', next.marker, lowSoc)
   }
-  if (page && !stopped) {
+  if (page && !stopped && !faults) {
     const starts = streamStarts
     assert.equal(streams.size, 1)
     const documentStart = await page.evaluate(() => performance.timeOrigin)
@@ -306,16 +347,16 @@ try {
     await page.waitForFunction(() =>
       document.querySelector('[data-header-alert-winner]')?.dataset.severity === 'critical',
       null, { timeout: 9000 })
-    await check('reconnected', next.marker, true)
+    await check('reconnected', next.marker, lowSoc)
     assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart)
     assert.equal(streamStarts, starts + 1)
     assert.equal(streams.size, 1)
   }
-  if (!silent && !stopped) {
+  if (!silent && !stopped && !faults) {
     const deadline = Date.parse(JSON.parse(next.raw).forecast.valid_until)
     assert(deadline > Date.now())
     stage(next.raw, deadline + 1000, 13)
-    await check('expired', null, false)
+    await check('expired', null, [])
   }
 } finally {
   await browser?.close()
