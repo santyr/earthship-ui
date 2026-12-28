@@ -148,3 +148,74 @@ def test_optional_captured_PV_failure_preserves_existing_battery_result(tmp_path
     assert result['battery_outcomes']['count']==2 and result['status']=='monitoring_refreshed'
     assert result['captured_pv_outcomes']['status']==('deferred' if fails else 'captured_pv_performance_refreshed')
     assert 'private meter connection details' not in str(result) and result['automatic_actuation'] is False
+
+
+def test_staggered_native_score_preserves_legacy_and_battery_calendars(tmp_path):
+    import household_native_family as family
+    stage = tmp_path / 'stage'
+    scripts = stage / 'sources/openhab/scripts'
+    scripts.mkdir(parents=True)
+    scorer = scripts / 'household_forecast_score.py'
+    legacy = ('SCORE_LIFETIME_SECONDS = 120\nSCORE_CURRENT_PERIOD_MINUTES = 10\n'
+              'BATTERY_SCORE_PERIOD_MINUTES = 10\nBATTERY_SCORE_OFFSET_MINUTE = 8\n'
+              'BATTERY_SCORE_OFFSET_SECOND = 20\n')
+    (scripts / 'household_battery_score.py').write_text('# pinned producer\n')
+    (scripts / 'household_cycle.py').write_text('# driver\n')
+    template = stage / 'service.conf'
+    template.write_text(f'[Service]\nExecStart=/usr/bin/python3 driver.py --stage {stage}\n')
+    template.chmod(0o600)
+
+    def render(text):
+        scorer.write_text(text)
+        return family._render(stage, stage / 'config.json', stage / 'libraries.json',
+                              deployment_sha256='a'*64)
+
+    original = render(legacy)
+    marker = 'NATIVE_SCORE_OFFSET_SECOND = 40\n'
+    changed = render(legacy + marker)
+    assert changed.pop('score-timer.conf') == (
+        b'[Timer]\nOnCalendar=\nOnCalendar=*-*-* *:01/5:40 UTC\nOnCalendar=*-*-* *:08/10:20 UTC\n')
+    assert {**changed, 'score-timer.conf': original['score-timer.conf']} == original
+    for invalid in (marker * 2, marker.replace('40', '59')):
+        with pytest.raises(ValueError, match='scoring offset'):
+            render(legacy + invalid)
+    assert render(legacy) == original
+
+
+def test_delayed_start_keeps_score_rotation_and_issue_boundary(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    import household_forecast_score as score
+    import household_native_family as family
+    from thermal_model.native_operational_io import _next_issue
+    from pathlib import Path
+    scripts = tmp_path / 'sources/openhab/scripts'
+    scripts.mkdir(parents=True)
+    for name in ('household_forecast_score.py', 'household_battery_score.py'):
+        (scripts / name).write_bytes(Path(score.__file__).with_name(name).read_bytes())
+    assert family._score_calendars(tmp_path) == [
+        '*-*-* *:01/5:40 UTC', '*-*-* *:08/10:20 UTC']
+    dispatch = dict(historical=list(range(39)))
+    start = datetime(2026, 11, 1, 7, 1, tzinfo=timezone.utc)
+    for slot in range(96):
+        old = start + timedelta(minutes=5*slot)
+        new = old + timedelta(seconds=score.NATIVE_SCORE_OFFSET_SECOND)
+        assert score.score_role(old) == score.score_role(new)
+        assert score.native_score_selection(dispatch, old) == score.native_score_selection(dispatch, new)
+        assert _next_issue(old) == _next_issue(new)
+        assert _next_issue(new) - timedelta(seconds=135) - new == timedelta(seconds=80)
+
+
+def test_effective_timer_rejects_previous_offset_on_new_family(tmp_path, monkeypatch):
+    import household_native_family as family
+    from test_native_serving_effective import fixture as effective
+    monkeypatch.setattr(family, '_extended_score_window', lambda stage: True)
+    desired = ['*-*-* *:01/5:40 UTC', '*-*-* *:08/10:20 UTC']
+    monkeypatch.setattr(family, '_score_calendars', lambda stage: desired)
+    install, output, pin, states = effective(tmp_path, monkeypatch)
+    states['thermal-provisional-score.service']['TimeoutStartUSec'] = '2min 10s'
+    target = states['thermal-provisional-score.timer']
+    target['TimersCalendar'] = desired.copy()
+    assert install._verify_effective_family(output, guard=lambda: None)['deployment_sha256'] == pin
+    target['TimersCalendar'][0] = '*-*-* *:01/5:00 UTC'
+    with pytest.raises(ValueError):
+        install._verify_effective_family(output, guard=lambda: None)

@@ -91,6 +91,21 @@ def _native_only_scores(stage):
     return b'\nSCORE_HISTORY_PERIOD_MINUTES = 10\n' in b'\n'+deploy._bytes(source)
 
 
+def _score_calendars(stage):
+    """Derive both rendered and effective timers from the sealed scorer."""
+    import household_cycle_deploy as deploy
+    source = stage/'sources/openhab/scripts/household_forecast_score.py'
+    lines = deploy._bytes(source).splitlines()
+    offsets = [line for line in lines if line.startswith(b'NATIVE_SCORE_OFFSET_SECOND')]
+    if offsets and offsets != [b'NATIVE_SCORE_OFFSET_SECOND = 40']:
+        raise ValueError('unsupported native scoring offset')
+    # Earlier stages must reproduce their original timer bytes on rollback.
+    calendars = ['*-*-* *:01/5:40 UTC' if offsets else '*-*-* *:01/5:00 UTC']
+    if _independent_battery_slot(stage):
+        calendars.append('*-*-* *:08/10:20 UTC')
+    return calendars
+
+
 def _independent_battery_slot(stage):
     import household_cycle_deploy as deploy
     scripts=stage/'sources/openhab/scripts';raw=b'\n'+deploy._bytes(scripts/'household_forecast_score.py')
@@ -251,8 +266,7 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
         score_timer=('[Timer]\nOnCalendar=\n'+''.join('OnCalendar=*-*-* *:'+minute+'/5:10 UTC\n' for minute in ('00','01','02','03')))
     if deployment_sha256 is not None and _extended_score_window(stage):
         score+='TimeoutStartSec=130\n'
-        score_timer='[Timer]\nOnCalendar=\nOnCalendar=*-*-* *:01/5:00 UTC\n'
-        if _independent_battery_slot(stage):score_timer+='OnCalendar=*-*-* *:08/10:20 UTC\n'
+        score_timer='[Timer]\nOnCalendar=\n'+''.join('OnCalendar='+slot+'\n' for slot in _score_calendars(stage))
     if deployment_sha256 is not None and _forecast_cpu_quota(stage)=='100%':
         forecast+=b'CPUQuota=100%\n'
     if deployment_sha256 is not None and _score_cpu_quota(stage)=='100%':

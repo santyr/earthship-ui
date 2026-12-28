@@ -328,8 +328,7 @@ def _verify_effective_family(family,*,guard):
             raise ValueError('effective native service definition differs')
     score_calendars=['*-*-* *:'+minute+'/5:10 UTC' for minute in ('00','01','02','03')] if serving else ['*-*-* *:01/5:00 UTC','*-*-* *:02/5:00 UTC']
     if serving and selected['score_service_timeout_seconds']==130:
-        score_calendars=['*-*-* *:01/5:00 UTC']
-        if family_api._independent_battery_slot(stage):score_calendars.append('*-*-* *:08/10:20 UTC')
+        score_calendars=family_api._score_calendars(stage)
     timers=(('thermal-provisional-forecast.timer',[selected.get('forecast_capture_clock',selected['original_forecast_warm_clock'])],
         ['zzzz-household-native-forecast-timer.conf'] if selected.get('common_capture') is not None else []),
         ('thermal-provisional-score.timer',score_calendars,['zzzz-household-native-timer.conf']),

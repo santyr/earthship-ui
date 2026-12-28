@@ -14,6 +14,9 @@ SCORE_MEMORY_MIB = (256, 768)
 SCORE_CPU_QUOTA = '100%'
 SCORE_CURRENT_PERIOD_MINUTES = 10
 SCORE_HISTORY_PERIOD_MINUTES = 10
+# Begin after the usual calibrated energy publication. Keep the original
+# role minutes and the hard boundary 135 seconds before the next issue.
+NATIVE_SCORE_OFFSET_SECOND = 40
 BATTERY_SCORE_PERIOD_MINUTES = 10
 BATTERY_SCORE_OFFSET_MINUTE = 8
 BATTERY_SCORE_OFFSET_SECOND = 20
