@@ -99,6 +99,12 @@ def _score_calendars(stage):
     offsets = [line for line in lines if line.startswith(b'NATIVE_SCORE_OFFSET_SECOND')]
     if offsets and offsets != [b'NATIVE_SCORE_OFFSET_SECOND = 40']:
         raise ValueError('unsupported native scoring offset')
+    launch = [line for line in lines if line.startswith(b'NATIVE_SCORE_LAUNCH_SECOND')]
+    if launch:
+        if offsets or launch != [b'NATIVE_SCORE_LAUNCH_SECOND = 40'] or not _shared_job_pool(stage):
+            raise ValueError('unsupported native score launch offset')
+        if b"parser.add_argument('--native-score-launch-second'" not in deploy._bytes(source.with_name('household_job_run.py')):
+            raise ValueError('staged native score launcher required')
     # Earlier stages must reproduce their original timer bytes on rollback.
     calendars = ['*-*-* *:01/5:40 UTC' if offsets else '*-*-* *:01/5:00 UTC']
     if _independent_battery_slot(stage):
@@ -127,7 +133,7 @@ def _shared_job_pool(stage):
     return True
 
 
-def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512, geometry_wait=False):
+def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512, geometry_wait=False, score_wait=False):
     rows=raw.decode().splitlines()
     commands=[i for i,line in enumerate(rows) if line.startswith('ExecStart=') and line!='ExecStart=']
     if len(commands)!=1:raise ValueError('one shared worker command required')
@@ -135,7 +141,8 @@ def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512
     rows[i]='ExecStart=/usr/bin/python3 '+str(scripts/'household_job_run.py')+(
         f' --production --minimum-mib {minimum_mib} --preferred-mib {preferred_mib}'
         f' --tasks 24 --seconds {seconds}')+(
-        ' --admission-wait-seconds 7' if geometry_wait else '')+' -- '+rows[i][10:]
+        ' --admission-wait-seconds 7' if geometry_wait else '')+(
+        ' --native-score-launch-second 40' if score_wait else '')+' -- '+rows[i][10:]
     return ('\n'.join(rows)+'\n').encode()
 
 
@@ -316,6 +323,10 @@ def _render(stage,config,libraries,*,deployment_sha256=None,interpreter=None,sha
                     if b"parser.add_argument('--admission-wait-seconds'" not in launcher:
                         raise ValueError('staged geometry admission wait launcher required')
                     memory['geometry_wait'] = True
+            if name == 'score.conf' and _extended_score_window(stage):
+                # Keep timer ownership fixed across a source-only handoff.
+                scorer = deploy._bytes(scripts/'household_forecast_score.py')
+                memory['score_wait'] = b'NATIVE_SCORE_LAUNCH_SECOND = 40' in scorer.splitlines()
             files[name]=_shared_command(files[name],scripts,seconds,**memory)
     return files
 

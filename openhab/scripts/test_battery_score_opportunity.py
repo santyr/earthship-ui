@@ -192,13 +192,14 @@ def test_delayed_start_keeps_score_rotation_and_issue_boundary(tmp_path):
     scripts.mkdir(parents=True)
     for name in ('household_forecast_score.py', 'household_battery_score.py'):
         (scripts / name).write_bytes(Path(score.__file__).with_name(name).read_bytes())
+    _add_shared_launcher(scripts)
     assert family._score_calendars(tmp_path) == [
-        '*-*-* *:01/5:40 UTC', '*-*-* *:08/10:20 UTC']
+        '*-*-* *:01/5:00 UTC', '*-*-* *:08/10:20 UTC']
     dispatch = dict(historical=list(range(39)))
     start = datetime(2026, 11, 1, 7, 1, tzinfo=timezone.utc)
     for slot in range(96):
         old = start + timedelta(minutes=5*slot)
-        new = old + timedelta(seconds=score.NATIVE_SCORE_OFFSET_SECOND)
+        new = old + timedelta(seconds=score.NATIVE_SCORE_LAUNCH_SECOND)
         assert score.score_role(old) == score.score_role(new)
         assert score.native_score_selection(dispatch, old) == score.native_score_selection(dispatch, new)
         assert _next_issue(old) == _next_issue(new)
@@ -219,3 +220,64 @@ def test_effective_timer_rejects_previous_offset_on_new_family(tmp_path, monkeyp
     target['TimersCalendar'][0] = '*-*-* *:01/5:00 UTC'
     with pytest.raises(ValueError):
         install._verify_effective_family(output, guard=lambda: None)
+
+
+def _add_shared_launcher(scripts):
+    from pathlib import Path
+    for name in ('cycle_resources', 'job_run', 'job_launch', 'job_pool', 'job_budget', 'job_start'):
+        source = Path(__file__).with_name('household_' + name + '.py')
+        (scripts / source.name).write_bytes(source.read_bytes())
+
+
+def test_new_score_release_keeps_archive_trigger_bytes(tmp_path):
+    from pathlib import Path
+    import household_native_family as family
+    scripts = tmp_path / 'sources/openhab/scripts'
+    scripts.mkdir(parents=True)
+    _add_shared_launcher(scripts)
+    for name in ('household_battery_score.py', 'household_cycle.py'):
+        (scripts / name).write_bytes(Path(__file__).with_name(name).read_bytes())
+    template = tmp_path / 'service.conf'
+    template.write_text(f'[Service]\nExecStart=/usr/bin/python3 driver.py --stage {tmp_path}\n')
+    template.chmod(0o600)
+    scorer = scripts / 'household_forecast_score.py'
+    def render(marker):
+        scorer.write_text('SCORE_LIFETIME_SECONDS = 120\nSCORE_CURRENT_PERIOD_MINUTES = 10\n'
+                          'BATTERY_SCORE_PERIOD_MINUTES = 10\nBATTERY_SCORE_OFFSET_MINUTE = 8\n'
+                          'BATTERY_SCORE_OFFSET_SECOND = 20\n' + marker)
+        return family._render(tmp_path, tmp_path/'config.json', tmp_path/'libs.json', deployment_sha256='a'*64)
+    before = render('')
+    marker = 'NATIVE_SCORE_LAUNCH_SECOND = 40\n'
+    after = render(marker)
+    option = b' --native-score-launch-second 40'
+    assert after['score.conf'].count(option) == 1
+    after['score.conf'] = after['score.conf'].replace(option, b'')
+    assert before == after
+    for invalid in (marker*2, marker.replace('40', '41'), marker+'NATIVE_SCORE_OFFSET_SECOND = 40\n'):
+        with pytest.raises(ValueError):
+            render(invalid)
+    (scripts/'household_job_run.py').write_bytes(b'# old launcher\n')
+    with pytest.raises(ValueError, match='launcher'):
+        render(marker)
+
+
+@pytest.mark.parametrize('start,delay', [(60,40), (375.5,24.5), (100,0), (110,0), (500,0), (0,0)])
+def test_wait_targets_only_thermal_minutes(start, delay):
+    from pathlib import Path
+    from household_job_run import _wait_for_native_score
+    command = ['python', str(Path(__file__).with_name('household_forecast_score.py')), '--config']
+    waits = []
+    _wait_for_native_score(command, 40, clock=lambda: start+sum(waits), sleep=waits.append)
+    assert waits == ([delay] if delay else [])
+
+
+def test_wait_rejects_wrong_job_and_clock_jumps():
+    from pathlib import Path
+    from household_job_run import _wait_for_native_score
+    with pytest.raises(ValueError):
+        _wait_for_native_score(['python','other.py','--config'], 40)
+    for end in (50,120):
+        clock = iter([60,end])
+        with pytest.raises(ValueError, match='slot changed'):
+            _wait_for_native_score(['python',str(Path(__file__).with_name('household_forecast_score.py')),'--config'],
+                                   40, clock=lambda: next(clock), sleep=lambda delay: None)
