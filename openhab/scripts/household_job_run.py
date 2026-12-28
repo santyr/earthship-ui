@@ -19,6 +19,19 @@ from household_job_pool import HostPressureDeferred, POOL_NAME
 from household_job_launch import launch_job, start_scope
 
 
+def _check_wait(command, wait_seconds, *, production=False, collection=False,
+                child_minimum_bytes=0, seconds=0, **_):
+    # Only the long-running native learner can wait through a complete
+    # five-minute publication cycle. No budget is granted during this wait.
+    learner = (production and child_minimum_bytes > 0 and seconds >= 1800
+               and len(command) == 7 and command[1] == '-B'
+               and Path(command[2]).name == 'run-native-cleanup-learner.py'
+               and command[3] == '--serving-root' and command[5] == '--config')
+    limit = 0 if collection else (420 if learner else 120)
+    if type(wait_seconds) is not int or not 0 <= wait_seconds <= limit:
+        raise ValueError(f'admission wait must be an integer from 0 to {limit} seconds')
+
+
 def launch_with_admission_wait(command, *, wait_seconds=0, launch=None,
                                spawn=None, clock=None, sleep=None, **kwargs):
     """Wait unreserved before a first spawn; never retry executed work.
@@ -26,8 +39,7 @@ def launch_with_admission_wait(command, *, wait_seconds=0, launch=None,
     Every attempt uses the normal serialized admission and fresh kernel
     counters. The caller's outer deadline continues to apply while waiting.
     """
-    if type(wait_seconds) is not int or not 0 <= wait_seconds <= 120:
-        raise ValueError('admission wait must be an integer from 0 to 120 seconds')
+    _check_wait(command, wait_seconds, **kwargs)
     launch = launch_job if launch is None else launch
     spawn = start_scope if spawn is None else spawn
     clock = time.monotonic if clock is None else clock
@@ -65,7 +77,7 @@ def main():
     parser.add_argument('--tasks',type=int,default=96)
     parser.add_argument('--seconds',type=int,default=600)
     parser.add_argument('--admission-wait-seconds',type=int,default=0,
-        help='optional unreserved pre-spawn wait, at most 120 seconds; outer deadlines remain unchanged')
+        help='optional unreserved pre-spawn wait, 120 seconds maximum or 420 for the native learner; outer deadlines still apply')
     parser.add_argument('command',nargs=argparse.REMAINDER)
     args=parser.parse_args()
     command=args.command
@@ -73,8 +85,9 @@ def main():
     def interrupted(signum,frame):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,interrupted)
     try:
-        if not 0 <= args.admission_wait_seconds <= 120 or (args.collection and args.admission_wait_seconds):
-            raise ValueError('bounded non-collection admission wait required')
+        _check_wait(command, args.admission_wait_seconds, production=args.production,
+                    collection=args.collection, child_minimum_bytes=args.child_minimum_mib * MiB,
+                    seconds=args.seconds)
         relative=subprocess.check_output(['systemctl','--user','show',POOL_NAME,
             '--value','-p','ControlGroup'],text=True,timeout=5).strip()
         prefix=f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/'

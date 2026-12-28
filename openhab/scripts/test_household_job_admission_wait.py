@@ -206,3 +206,59 @@ def test_geometry_pressure_before_lock_cutoff(clears_at):
             prepare()
         assert clock()==7 and not starts
     assert checks==[0,2,4,6]
+
+
+LEARNER = ['/usr/bin/python3', '-B', '/controller/scripts/run-native-cleanup-learner.py',
+           '--serving-root', '/source', '--config', '/config.json']
+LEARNER_OPTIONS = dict(production=True, child_minimum_bytes=256*MiB, seconds=1800)
+
+
+@pytest.mark.parametrize('clears_at', [172, 314, 374, 418, 420])
+def test_native_learner_wait_respects_deadline_and_spawns_once(clears_at):
+    clock = Clock()
+    started = []
+
+    def launch(command, *, spawn, **kwargs):
+        assert kwargs == LEARNER_OPTIONS
+        if clock() < clears_at:
+            raise AdmissionDeferred('insufficient shared RAM headroom')
+        spawn(command)
+        raise AdmissionDeferred('running job stopped')
+
+    with pytest.raises(AdmissionDeferred):
+        run(LEARNER, wait_seconds=420, clock=clock, sleep=clock.sleep,
+            launch=launch, spawn=started.append, **LEARNER_OPTIONS)
+    assert clock() == clears_at
+    assert started == ([LEARNER] if clears_at < 420 else [])
+
+
+@pytest.mark.parametrize('change', [dict(command=['other']), dict(production=False),
+    dict(child_minimum_bytes=0), dict(seconds=600), dict(collection=True), dict(wait_seconds=421)])
+def test_extended_wait_is_limited_to_native_learning(change):
+    def forbidden(*args, **kwargs):
+        raise AssertionError('invalid wait attempted admission')
+    args = dict(command=LEARNER, wait_seconds=420, launch=forbidden, **LEARNER_OPTIONS)
+    with pytest.raises(ValueError):
+        run(**{**args, **change})
+
+
+def test_long_wait_cli_keeps_native_worker_budget(monkeypatch):
+    import os
+    import sys
+    import household_job_run as module
+    seen = []
+    prefix = f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/earthship.slice/'
+    monkeypatch.setattr(module.subprocess, 'check_output', lambda *a, **kw: prefix + module.POOL_NAME)
+    monkeypatch.setattr(module, 'launch_with_admission_wait',
+                        lambda command, **kwargs: seen.append((command, kwargs)) or 75)
+    monkeypatch.setattr(module.signal, 'signal', lambda *args: None)
+    monkeypatch.setattr(sys, 'argv', ['job', '--production', '--minimum-mib', '1088',
+        '--preferred-mib', '1152', '--tasks', '48', '--child-minimum-mib', '256',
+        '--seconds', '1800', '--admission-wait-seconds', '420', '--', *LEARNER])
+    assert module.main() == 75
+    (command, opts), = seen
+    assert command == LEARNER
+    assert opts['wait_seconds'] == 420 and opts['seconds'] == 1800
+    assert (opts['minimum_bytes'], opts['preferred_bytes'], opts['child_minimum_bytes']) == (
+        1088*MiB, 1152*MiB, 256*MiB)
+    assert opts['tasks'] == 48 and opts['production'] and not opts['collection']
