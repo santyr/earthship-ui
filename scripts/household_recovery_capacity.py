@@ -6,7 +6,7 @@ early refusal only. Each real job still needs its serialized admission.
 import re
 
 PARENT_MIB = 512
-WORKER_MIB = 640
+WORKER_MIB = 768
 OWNER_MIB = 256
 FAMILY_CHECK_MIB = 256
 COLD_RUNTIME_MIB = 256

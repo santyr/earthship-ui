@@ -16,7 +16,7 @@ class HandoffCapacity(unittest.TestCase):
         self.jobs = {}
         self.snapshot = dict(pool_limit_bytes=6144 * MiB, pool_used_bytes=0, jobs=self.jobs)
         self.health = self.mock('check_host_pressure')
-        self.available = self.mock('available_memory', 4992 * MiB)
+        self.available = self.mock('available_memory', 5120 * MiB)
         self.read = self.mock('read_pool', self.snapshot)
 
     def mock(self, name, result=None):
@@ -26,11 +26,11 @@ class HandoffCapacity(unittest.TestCase):
 
     def test_before_dispatch_and_after_drain(self):
         first = capacity.check_capacity('pool')
-        self.assertEqual(first['pending_mib'], 1920)
+        self.assertEqual(first['pending_mib'], 2048)
         self.jobs[self.parent] = dict(used_bytes=491 * MiB, limit_bytes=512 * MiB)
         self.snapshot['pool_used_bytes'] = 491 * MiB
         second = capacity.check_capacity('pool', parent=self.parent)
-        self.assertEqual(second['pending_mib'], 1408)
+        self.assertEqual(second['pending_mib'], 1536)
         self.assertEqual(first['host_minimum_bytes'], second['host_minimum_bytes'])
         self.assertEqual(self.read.call_count, 2)
         self.available.return_value -= 1
@@ -39,8 +39,17 @@ class HandoffCapacity(unittest.TestCase):
 
     def test_observed_shortfall_with_no_other_jobs(self):
         self.available.return_value = 5166960640
-        with self.assertRaisesRegex(AdmissionDeferred, 'host minimum 5234491392 B'):
+        with self.assertRaisesRegex(AdmissionDeferred, 'host minimum 5368709120 B'):
             capacity.check_capacity('pool')
+
+    def test_previous_worker_budget_is_insufficient(self):
+        self.available.return_value = 4992 * MiB
+        with self.assertRaises(AdmissionDeferred):
+            capacity.check_capacity('pool')
+        self.jobs[self.parent] = dict(used_bytes=128 * MiB, limit_bytes=512 * MiB)
+        self.snapshot['pool_used_bytes'] = 128 * MiB
+        with self.assertRaises(AdmissionDeferred):
+            capacity.check_capacity('pool', parent=self.parent)
 
     def test_unrelated_jobs_are_charged_in_full(self):
         self.jobs['other.scope'] = dict(used_bytes=0, limit_bytes=256 * MiB)
@@ -50,7 +59,7 @@ class HandoffCapacity(unittest.TestCase):
         capacity.check_capacity('pool')
 
     def test_unattributed_pool_memory_cannot_be_borrowed(self):
-        self.snapshot['pool_used_bytes'] = (6144 - 1920) * MiB + 1
+        self.snapshot['pool_used_bytes'] = (6144 - 2048) * MiB + 1
         with self.assertRaises(AdmissionDeferred):
             capacity.check_capacity('pool')
 
