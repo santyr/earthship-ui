@@ -103,7 +103,7 @@ def _score_calendars(stage):
     if launch:
         if offsets or launch != [b'NATIVE_SCORE_LAUNCH_SECOND = 40'] or not _shared_job_pool(stage):
             raise ValueError('unsupported native score launch offset')
-        if b"parser.add_argument('--native-score-launch-second'" not in deploy._bytes(source.with_name('household_job_run.py')):
+        if not any(line.startswith(b'def _launch_native_score(') for line in lines):
             raise ValueError('staged native score launcher required')
     # Earlier stages must reproduce their original timer bytes on rollback.
     calendars = ['*-*-* *:01/5:40 UTC' if offsets else '*-*-* *:01/5:00 UTC']
@@ -141,8 +141,12 @@ def _shared_command(raw, scripts, seconds, *, minimum_mib=256, preferred_mib=512
     rows[i]='ExecStart=/usr/bin/python3 '+str(scripts/'household_job_run.py')+(
         f' --production --minimum-mib {minimum_mib} --preferred-mib {preferred_mib}'
         f' --tasks 24 --seconds {seconds}')+(
-        ' --admission-wait-seconds 7' if geometry_wait else '')+(
-        ' --native-score-launch-second 40' if score_wait else '')+' -- '+rows[i][10:]
+        ' --admission-wait-seconds 7' if geometry_wait else '')+' -- '+rows[i][10:]
+    if score_wait:
+        # The weather release pins the unmodified job launcher. Delay only
+        # its invocation for this service, preserving every launcher argument.
+        entry = scripts/'household_forecast_score.py'
+        rows[i] = f'ExecStart=/usr/bin/python3 {entry} --defer-admission ' + rows[i][10:]
     return ('\n'.join(rows)+'\n').encode()
 
 

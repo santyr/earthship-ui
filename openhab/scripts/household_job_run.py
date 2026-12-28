@@ -67,23 +67,6 @@ def launch_with_admission_wait(command, *, wait_seconds=0, launch=None,
                 raise
 
 
-def _wait_for_native_score(command, second, *, clock=time.time, sleep=time.sleep):
-    """Delay only UTC current/history slots, before requesting any pool resources."""
-    if second != 40 or len(command) < 3 or command[2] != '--config' or (
-            Path(command[1]) != Path(__file__).with_name('household_forecast_score.py')):
-        raise ValueError('only the paired native scorer can delay launch')
-    now = clock()
-    minute = int(now // 60)
-    if minute % 5 != 1:
-        return
-    target = minute * 60 + second
-    if now < target:
-        sleep(target - now)
-        resumed = clock()
-        if not target <= resumed < (minute + 1) * 60:
-            raise ValueError('native score slot changed while waiting')
-
-
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--minimum-mib',type=int,default=256)
@@ -93,7 +76,6 @@ def main():
     parser.add_argument('--collection',action='store_true',help='strict compatible acquisition leaf profile')
     parser.add_argument('--tasks',type=int,default=96)
     parser.add_argument('--seconds',type=int,default=600)
-    parser.add_argument('--native-score-launch-second',type=int,choices=(40,))
     parser.add_argument('--admission-wait-seconds',type=int,default=0,
         help='optional unreserved pre-spawn wait, 120 seconds maximum or 420 for the native learner; outer deadlines still apply')
     parser.add_argument('command',nargs=argparse.REMAINDER)
@@ -106,10 +88,6 @@ def main():
         _check_wait(command, args.admission_wait_seconds, production=args.production,
                     collection=args.collection, child_minimum_bytes=args.child_minimum_mib * MiB,
                     seconds=args.seconds)
-        if args.native_score_launch_second is not None:
-            if not args.production or args.collection or args.admission_wait_seconds or args.child_minimum_mib:
-                raise ValueError('expected standalone production scoring')
-            _wait_for_native_score(command, args.native_score_launch_second)
         relative=subprocess.check_output(['systemctl','--user','show',POOL_NAME,
             '--value','-p','ControlGroup'],text=True,timeout=5).strip()
         prefix=f'/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/'

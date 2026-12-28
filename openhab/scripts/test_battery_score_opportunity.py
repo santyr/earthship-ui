@@ -247,37 +247,57 @@ def test_new_score_release_keeps_archive_trigger_bytes(tmp_path):
                           'BATTERY_SCORE_OFFSET_SECOND = 20\n' + marker)
         return family._render(tmp_path, tmp_path/'config.json', tmp_path/'libs.json', deployment_sha256='a'*64)
     before = render('')
-    marker = 'NATIVE_SCORE_LAUNCH_SECOND = 40\n'
+    marker = 'NATIVE_SCORE_LAUNCH_SECOND = 40\ndef _launch_native_score(command): pass\n'
     after = render(marker)
-    option = b' --native-score-launch-second 40'
+    option = f'/usr/bin/python3 {scorer} --defer-admission '.encode()
     assert after['score.conf'].count(option) == 1
     after['score.conf'] = after['score.conf'].replace(option, b'')
     assert before == after
     for invalid in (marker*2, marker.replace('40', '41'), marker+'NATIVE_SCORE_OFFSET_SECOND = 40\n'):
         with pytest.raises(ValueError):
             render(invalid)
-    (scripts/'household_job_run.py').write_bytes(b'# old launcher\n')
     with pytest.raises(ValueError, match='launcher'):
-        render(marker)
+        render(marker.splitlines()[0] + '\n')
 
 
 @pytest.mark.parametrize('start,delay', [(60,40), (375.5,24.5), (100,0), (110,0), (500,0), (0,0)])
-def test_wait_targets_only_thermal_minutes(start, delay):
-    from pathlib import Path
-    from household_job_run import _wait_for_native_score
-    command = ['python', str(Path(__file__).with_name('household_forecast_score.py')), '--config']
-    waits = []
-    _wait_for_native_score(command, 40, clock=lambda: start+sum(waits), sleep=waits.append)
+def test_wait_targets_only_thermal_minutes(start, delay, monkeypatch):
+    import os
+    import household_forecast_score as score
+    calls, waits = [], []
+    monkeypatch.setattr(os, 'execv', lambda path, args: calls.append((path,args)))
+    command = _score_command()
+    score._launch_native_score(command, clock=lambda: start+sum(waits), sleep=waits.append)
     assert waits == ([delay] if delay else [])
+    assert calls == [('/usr/bin/python3', _score_command())]
 
 
-def test_wait_rejects_wrong_job_and_clock_jumps():
+def _score_command():
     from pathlib import Path
-    from household_job_run import _wait_for_native_score
-    with pytest.raises(ValueError):
-        _wait_for_native_score(['python','other.py','--config'], 40)
+    return ['/usr/bin/python3',str(Path(__file__).with_name('household_job_run.py')),
+            '--production','--minimum-mib','256','--preferred-mib','768','--tasks','24',
+            '--seconds','120','--','/opt/python',str(Path(__file__).with_name('household_forecast_score.py')),
+            '--config','/config','--stage','/stage']
+
+
+def test_wait_rejects_wrong_job_and_clock_jumps(monkeypatch):
+    import os
+    import household_forecast_score as score
+    monkeypatch.setattr(os,'execv',lambda *a: pytest.fail('unexpected launch'))
+    for index in (0,1,2,11,13,14):
+        command = _score_command()
+        command[index] = 'other'
+        with pytest.raises(ValueError):
+            score._launch_native_score(command,clock=lambda:100)
     for end in (50,120):
         clock = iter([60,end])
         with pytest.raises(ValueError, match='slot changed'):
-            _wait_for_native_score(['python',str(Path(__file__).with_name('household_forecast_score.py')),'--config'],
-                                   40, clock=lambda: next(clock), sleep=lambda delay: None)
+            score._launch_native_score(_score_command(), clock=lambda: next(clock), sleep=lambda delay: None)
+
+
+def test_entrypoint_passes_full_launcher_command(monkeypatch):
+    import household_forecast_score as score
+    seen = []
+    monkeypatch.setattr(score, '_launch_native_score', seen.append)
+    score.main(['--defer-admission', *_score_command()])
+    assert seen == [_score_command()]

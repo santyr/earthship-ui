@@ -769,8 +769,32 @@ def run_retained_worker(script,config,*,stage,deployment_sha256,retained_native,
         source_guard();return result
 
 
+def _launch_native_score(command, *, clock=time.time, sleep=time.sleep):
+    """Wait outside the pool, then replace this process with the pinned launcher."""
+    import os
+    here = Path(__file__)
+    prefix = ['/usr/bin/python3', str(here.with_name('household_job_run.py')), '--production']
+    if command[:3] != prefix or command.count('--') != 1:
+        raise ValueError('expected paired production launcher')
+    worker = command[command.index('--')+1:]
+    if len(worker) < 3 or worker[1:3] != [str(here), '--config']:
+        raise ValueError('expected paired score worker')
+    now = clock()
+    minute = int(now // 60)
+    target = minute * 60 + NATIVE_SCORE_LAUNCH_SECOND
+    if minute % 5 == 1 and now < target:
+        sleep(target - now)
+        if not target <= clock() < (minute + 1) * 60:
+            raise ValueError('native score slot changed while waiting')
+    os.execv(command[0], command)
+
+
 def main(argv=None):
-    import argparse,json
+    import argparse,json,sys
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv[:1] == ['--defer-admission']:
+        return _launch_native_score(argv[1:])
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',required=True,type=Path);parser.add_argument('--stage',type=Path);parser.add_argument('--deployment-sha256');parser.add_argument('--retained-native',action='store_true')
     parser.add_argument('--worker-script',type=Path);parser.add_argument('--worker-deployment-sha256')
