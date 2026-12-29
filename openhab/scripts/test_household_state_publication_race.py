@@ -71,7 +71,7 @@ def test_atomic_state_commit(tmp_path):
     assert publication.read_current(tmp_path) == update
 
 
-def _interrupt_writer(store, update, after_replace, ready, resume):
+def _interrupt_writer(store, update, after_replace, gate):
     """Only the disposable child skips normal finally blocks."""
     import os
     replace = os.replace
@@ -81,8 +81,8 @@ def _interrupt_writer(store, update, after_replace, ready, resume):
             return replace(src, dst)
         if after_replace:
             replace(src, dst)
-        ready.set()
-        if not resume.wait(10):
+        gate.send_bytes(b'ready')
+        if not gate.poll(10) or gate.recv_bytes() != b'resume':
             os._exit(2)
         os._exit(71)
 
@@ -99,23 +99,30 @@ def test_old_job_cannot_replace_newer(tmp_path, after_replace, monkeypatch):
     commit(tmp_path, original)
     update = state(71, original)
     late = state(72, original)
-    ready, resume = ctx.Event(), ctx.Event()
-    writer = ctx.Process(target=_interrupt_writer,
-                         args=(tmp_path, update, after_replace, ready, resume))
-    writer.start()
+    # This child exits abruptly on purpose. A pipe avoids leaving named
+    # synchronization semaphores to the multiprocessing resource tracker.
+    parent, child = ctx.Pipe()
     expected = update if after_replace else original
-    try:
-        assert ready.wait(10)
-        assert publication.read_current(tmp_path) == expected
-        with pytest.raises(BlockingIOError):
-            commit(tmp_path, late)
-    finally:
-        resume.set()
-        writer.join(10)
-        if writer.is_alive():
-            writer.kill()
-            writer.join(5)
-    assert writer.exitcode == 71
+    with parent, child:
+        writer = ctx.Process(target=_interrupt_writer,
+                             args=(tmp_path, update, after_replace, child))
+        writer.start()
+        child.close()
+        try:
+            assert parent.poll(10) and parent.recv_bytes() == b'ready'
+            assert publication.read_current(tmp_path) == expected
+            with pytest.raises(BlockingIOError):
+                commit(tmp_path, late)
+            parent.send_bytes(b'resume')
+        finally:
+            parent.close()
+            writer.join(10)
+            if writer.is_alive():
+                writer.kill()
+                writer.join(5)
+            exitcode = writer.exitcode
+            writer.close()
+    assert exitcode == 71
     assert publication.read_current(tmp_path) == expected
     for candidate in (original, update):
         archive = tmp_path / 'objects' / (candidate['state_id'] + '.json')
