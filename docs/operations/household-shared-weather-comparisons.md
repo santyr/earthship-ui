@@ -38,3 +38,29 @@ Check subgroup regressions and date support even when average errors fall.
 No score confers independence, probability calibration or promotion approval.
 Expired admissions remain expired. Renewals require new evidence and the
 existing selection owner's authorization.
+
+## Queued coverage at a fixed cutoff
+
+For the denominator, use `household.shared_weather_coverage.queued_coverage`
+with a read-only scoring database connection, a bounded loader for decoded
+confirmation receipts keyed by emission ID, one scoring scope, and offset
+timestamps. The confirmation window includes `first` and excludes `end`.
+Use the same `cutoff` as the comparison. Check `score_digest` against the
+SHA-256 of the ordered score IDs concatenated in queue target time and ID
+order. Split windows over 31 days or scans over 100,000 rows. Compare
+distinct hours only after accounting for overlap across split windows.
+
+Counts describe the retained queue. Discovery omissions require separate
+reconciliation with the publication archive. Each target binds its issue,
+row, policy and confirmation receipt. This check does not replay forecast
+inference or independently validate the original state graph. A later
+assessment cannot fill a historical gap. Two minutes after target time an
+unscored target is mature. Beyond seven days a missing score may still be
+recoverable from an observation acquired on time. Retry reasons can change,
+so the report makes no inference about historical failure causes.
+
+Daily counts use Denver target dates. Each distinct hour per measurement
+counts once under its best available evidence in descending order of
+matched, raw fallback, incompatible and unscored. Immature hours are separate.
+Repeated forecast origins count separately in the queued totals. Neither
+count measures independent episodes or changes model selection.
