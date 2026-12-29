@@ -14,16 +14,23 @@ def build_features(*,snapshot,history_reader,feature_specs,origin,known_at):
         return build_window_features(snapshot=snapshot,history_reader=history_reader,feature_specs=feature_specs,origin=origin,known_at=known_at)
     if not isinstance(feature_specs,list) or len(feature_specs)>64:raise ValueError('bounded explicit feature set required')
     t,k=clock(origin),clock(known_at);values={};refs=set()
+    if k > t:
+        raise ValueError('historical features cannot use knowledge after origin')
     for spec in feature_specs:
         if set(spec)!=SPEC_KEYS or spec['transform_id'] not in ('latest/v1','mean/v1','delta/v1') or spec['permitted_use'] not in ('predictive','effect-analysis','diagnostic'):raise ValueError('registered transform required')
         if type(spec['window_seconds']) is not int or not 0<=spec['window_seconds']<=7*86400 or spec['feature_id'] in values:raise ValueError('bounded unique feature required')
         start=t-timedelta(seconds=spec['window_seconds'])
-        rows=history_reader(keys=[spec['key']],as_of=origin,known_at=known_at,policy={'limit':4096})
-        # Recheck even when the history owner already filters. Imported retrospective
-        # rows can never gain as-known status from their event timestamp alone.
-        rows=[r for r in rows if r['key']==spec['key'] and start<=clock(r['event_at'])<=t and clock(r['available_at'])<=k and r.get('valid_until') is not None and clock(r['valid_until'])>t and r.get('kind') in ('measurement','operator_report','derived_estimate')]
-        superseded={r['supersedes_id'] for r in rows if r.get('supersedes_id')}
-        rows=[r for r in rows if r['fact_id'] not in superseded]
+        rows=history_reader(keys=[spec['key']],as_of=origin,known_at=known_at,
+                            policy={'limit':4096, 'event_from':start.isoformat()})
+        # A known correction withdraws its predecessor even when the correction
+        # itself has expired. Resolve the visible chain before testing usability.
+        visible = [r for r in rows if r['key'] == spec['key']
+                   and start <= clock(r['event_at']) <= t and clock(r['available_at']) <= k]
+        superseded = {r['supersedes_id'] for r in visible if r.get('supersedes_id')}
+        rows = [r for r in visible if r['fact_id'] not in superseded
+                and clock(r['event_at']) <= clock(r['available_at'])
+                and r.get('valid_until') is not None and clock(r['valid_until']) > t
+                and r.get('kind') in ('measurement','operator_report','derived_estimate')]
         rows.sort(key=lambda r:(clock(r['event_at']),clock(r['available_at']),r['fact_id']))
         reason=None;value=None
         epochs={r.get('epoch') for r in rows}

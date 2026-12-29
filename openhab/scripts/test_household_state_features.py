@@ -125,3 +125,33 @@ class LabelChronology(unittest.TestCase):
         self.assertEqual(len(self.dataset()['rows']),1)
         self.assertEqual(len(self.dataset(target_end='2026-10-31T12:00:00Z',
             label_available_at='2026-10-31T12:01:00Z')['rows']),1)
+
+
+class LegacyFeatureVisibility(unittest.TestCase):
+    def read(self, rows, *, known=ORIGIN):
+        registry = dict(feature_id='hall', version='v1', key=KEY, unit='degF',
+                        window_seconds=3600, transform_id='latest/v1',
+                        permitted_use='predictive', epoch_policy='single')
+        return build_features(snapshot={'snapshot_id': 'b'*64}, history_reader=lambda **kw: rows,
+                              feature_specs=[registry], origin=ORIGIN, known_at=known)
+
+    def test_legacy_future_knowledge_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'knowledge after origin'):
+            self.read([], known='2026-10-31T11:00:01Z')
+
+    def test_expired_correction_never_revives_longer_lived_original(self):
+        first = sample(30, valid_until='2026-10-31T12:00:00Z')
+        update = dict(first, fact_id='d'*64, value=65, supersedes_id=first['fact_id'],
+                      available_at='2026-10-31T10:45:00Z', valid_until='2026-10-31T10:55:00Z')
+        rows = [update, first]
+        earlier = self.read(rows, known='2026-10-31T10:44:59Z')
+        self.assertEqual(earlier['source_ids'], [first['fact_id']])
+        self.assertEqual(self.read(rows)['source_ids'], [])
+        self.assertIsNone(self.read(rows)['values']['hall']['value'])
+        final = dict(update, fact_id='e'*64, supersedes_id=update['fact_id'], value=66,
+                     available_at=ORIGIN, valid_until=first['valid_until'])
+        self.assertEqual(self.read([first, final, update])['source_ids'], [final['fact_id']])
+
+    def test_legacy_measurement_cannot_arrive_before_observation(self):
+        row = sample(30, available_at='2026-10-31T10:29:59Z', valid_until='2026-10-31T12:00:00Z')
+        self.assertIsNone(self.read([row])['values']['hall']['value'])
