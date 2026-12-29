@@ -961,6 +961,16 @@ independent history after expiry. In that case all six forecast rows
 must be unavailable with no points or product references. Never send
 these readings to live openHAB or pause the household publisher for this test.
 
+For a cold start use `--publisher-absent --check-advice` in its own
+isolated run with the same two originals. The first original supplies a
+test clock only. No state file is installed at startup. The mock battery
+starts at the 12% alarm threshold. Home must show no day cards, continue
+to report the four measured charge transitions above, and recover on the
+second issue without a navigation. Check that the alert remains active
+when the second issue appears at 12%. These checks exercise the released
+software with simulated readings. They cannot establish that a real BMS
+alarm occurred or that an equipment protection operated.
+
 The separate Chromium runs at revision 9b196f75 exercised the Home screen
 on both packages with the same historical issues and synthetic battery.
 Each displayed ten daily cards throughout. Malformed input and expiry

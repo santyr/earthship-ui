@@ -2,7 +2,7 @@
 import { energyAnalyticsFixture } from '../tests/fixtures/energyAnalytics.js'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -43,9 +43,11 @@ function stage(raw, time, soc) {
   writeFileSync(path + '.tmp', raw, { flag: 'wx', mode: 0o600 })
   renameSync(path + '.tmp', path)
 }
-stage(first.raw, Date.parse(first.marker.confirmed_at), 80)
+const absent = process.argv[7] === '--publisher-absent'
+if (absent) observe(Date.parse(first.marker.confirmed_at), 12)
+else stage(first.raw, Date.parse(first.marker.confirmed_at), 80)
 const { createProductionServer } = await import(root + '/src/server/productionServer.js')
-const stopped = process.argv[7] === '--publisher-stopped'
+const stopped = absent || process.argv[7] === '--publisher-stopped'
 const recovery = process.argv[7] === '--bms-recovery'
 const faults = recovery || process.argv[7] === '--bms-faults'
 if (stopped) {
@@ -66,7 +68,7 @@ const url = s => 'http://127.0.0.1:' + s.address().port
 const scopes = ['energy-forecast', 'storage-forecast', 'shared-forecast-panels', 'thermal-model', 'forecast-daily', 'forecast-hourly']
 let browser, page
 const mode = process.argv[7]
-assert([undefined, '--browser', '--silent-stream', '--publisher-stopped', '--bms-faults', '--bms-recovery'].includes(mode))
+assert([undefined, '--browser', '--silent-stream', '--publisher-absent', '--publisher-stopped', '--bms-faults', '--bms-recovery'].includes(mode))
 const silent = mode === '--silent-stream'
 const checkAdvice = process.argv[8] === '--check-advice'
 async function checkAdviceViews(expected) {
@@ -151,9 +153,16 @@ try {
     if (['stale', 'unavailable'].includes(view.status)) return true
     // The panel can still serve independent accuracy history after expiry.
     if (!(stopped || faults) || scope !== 'shared-forecast-panels' || view.status !== 'available') return false
-    if (!(Date.parse(view.provenance.validUntil) <= Date.now())) return false
+    if (absent) {
+      assert.equal(view.provenance.validUntil, null)
+      assert.equal(view.provenance.stateId, null)
+      assert.equal(view.provenance.bundleId, null)
+      assert.equal(view.provenance.lineage, undefined)
+    } else {
+      if (!(Date.parse(view.provenance.validUntil) <= Date.now())) return false
+      assert.deepEqual(view.provenance.lineage.products, [])
+    }
     assert.deepEqual(view.provenance.products, [])
-    assert.deepEqual(view.provenance.lineage.products, [])
     const labels = { weather: ['Outdoor', 'Solar forcing'], thermal: ['Room air', 'Mass proxy'], energy: ['Nominal SoC', 'Array potential'] }
     for (const [domain, names] of Object.entries(labels)) {
       assert.deepEqual(view.data.panels[domain].rows, names.map(label => ({ label, available: false, points: [] })))
@@ -209,8 +218,11 @@ try {
       const label = daily.data?.lastForecastLabel
       const days = daily.data?.days?.map(({ date, ariaLabel }) => ({ date, ariaLabel })) ?? []
       const count = days.length
-      assert(count > 0)
-      if (!expected) {
+      if (absent && !expected) {
+        assert.equal(status, 'unavailable')
+        assert.equal(count, 0)
+      } else assert(count > 0)
+      if (!expected && !absent) {
         assert.equal(status, 'stale')
         assert(label?.trim())
       }
@@ -236,7 +248,8 @@ try {
     }
     console.log(phase, scopes.length, 'forecast scopes, critical alert', critical, 'verified after ms', Math.round(performance.now()-began))
   }
-  await check('initial', first.marker, [])
+  if (absent) await check('cold start', null, lowSoc)
+  else await check('initial', first.marker, [])
   if (faults) {
     const expiry = Date.parse(JSON.parse(first.raw).forecast.valid_until)
     const documentStart = await page.evaluate(() => performance.timeOrigin)
@@ -261,13 +274,16 @@ try {
     }
   } else if (stopped) {
     // Advance the simulated clock beyond validity with the original file
-    // still in place. Only the independent measured receipts change.
+    // still in place or with no publication since startup. Only the
+    // independent measured receipts change.
     const expiry = Date.parse(JSON.parse(first.raw).forecast.valid_until)
     const documentStart = await page.evaluate(() => performance.timeOrigin)
     for (const soc of [13, 12, 10, 13]) {
       observe(Math.max(expiry + 1, Date.now() + 1), soc)
-      await check('publisher stopped at ' + soc + '%', null, soc <= 12 ? lowSoc : [])
-      assert.deepEqual(readFileSync(path), first.raw)
+      const scenario = absent ? 'publisher absent' : 'publisher stopped'
+      await check(scenario + ' at ' + soc + '%', null, soc <= 12 ? lowSoc : [])
+      if (absent) assert.equal(existsSync(path), false)
+      else assert.deepEqual(readFileSync(path), first.raw)
       // Home and alerts publish independently. Bound the wait for the
       // same receipt before comparing the value and the rendered arc.
       const recordedAt = JSON.parse(receipt).recordedAt
