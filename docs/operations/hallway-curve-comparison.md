@@ -174,3 +174,29 @@ Only aggregate `error_f`. When coverage is partial, the retained maximum
 is a lower bound on the complete grid maximum. Subtracting it from the
 forecast gives `error_upper_bound_f`. A positive bound leaves the error
 direction uncertain. No reading means no bound.
+
+## Weather sample timing
+
+The training window starts at the origin and includes minute 55.
+The forecast consumes twelve five-minute steps ending at minutes 5
+through 60. Both paths call the same hourly response function. They
+sample different endpoints, which matters when sunlight changes quickly.
+
+Use `scripts/hallway_forcing_alignment.py` offline on a verified UTC native
+history grid. Supply fixed coefficients fitted before the evaluation
+period. Compare the two windows on identical observed initial conditions
+and the same measured hallway endpoint. Require weather at all thirteen
+instants to keep coverage identical. Report missing support separately.
+
+The shifted window deliberately uses a later measurement. It measures
+sensitivity to sampling time and cannot be used as an as-issued input.
+A change to production would require a separately identified fit and
+comparison against subsequent forecasts with original weather and clocks.
+
+In the December 20–28 UTC replay, the direct-wall coefficients frozen
+on December 14 were used for both variants. All 216 hours had training
+support. The stricter paired comparison retained 205 and excluded eleven
+with incomplete forcing. The mean absolute change to the one-hour
+hallway prediction was 0.0313°F and the maximum was 0.2805°F. Measured
+one-hour MAE was 1.0151°F with start samples and 1.0047°F with end samples.
+These results do not quantify accumulated error over a day.
