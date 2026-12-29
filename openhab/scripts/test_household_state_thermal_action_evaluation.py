@@ -33,7 +33,8 @@ def test_original_baseline_and_two_direction_tails():
 def test_better_mean_cannot_hide_overheating_miss():
     d,p,policy=fixture();p[0]=change(p[0],value=68)
     r=run(d,p,policy)
-    assert r['comparison']['promotion_allowed']
+    assert r['comparison']['declared_criteria_met']
+    assert not r['comparison']['promotion_allowed']
     assert r['directional_tails_f']['underprediction']==dict(baseline=0,candidate=2)
     assert r['decision']=='retain_baseline'
 

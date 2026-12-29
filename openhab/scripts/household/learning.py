@@ -48,30 +48,50 @@ def score_candidate(*,baseline,candidate,dataset_manifest,evaluation_policy,incl
     # cannot qualify a forecast candidate, even with excellent apparent skill.
     predictive=dataset_manifest.get('classification') in ('as_served','as_known_reconstruction')
     finite_nonnegative=lambda value:type(value) in (int,float) and isfinite(value) and value>=0
-    fixed=(policy_document is not None and policy_keys<=set(evaluation_policy)
-      and evaluation_policy['fixed_before_evaluation'] is True
-      and isinstance(evaluation_policy['policy_id'],str) and bool(evaluation_policy['policy_id'].strip())
-      and isinstance(evaluation_policy['target'],str) and bool(evaluation_policy['target'].strip())
-      and evaluation_policy['target']==dataset_manifest.get('target')
-      and type(evaluation_policy['minimum_episodes']) is int and evaluation_policy['minimum_episodes']>=1
-      and all(finite_nonnegative(evaluation_policy[k]) for k in ('minimum_improvement','tail_non_regression','coverage_floor'))
-      and evaluation_policy['coverage_floor']<=1
-      and type(evaluation_policy['resource_limit_passed']) is bool)
+    fixed=(policy_document is not None and policy_keys<=set(policy_document)
+      and policy_document['fixed_before_evaluation'] is True
+      and isinstance(policy_document['policy_id'],str) and bool(policy_document['policy_id'].strip())
+      and isinstance(policy_document['target'],str) and bool(policy_document['target'].strip())
+      and policy_document['target']==dataset_manifest.get('target')
+      and type(policy_document['minimum_episodes']) is int and policy_document['minimum_episodes']>=1
+      and all(finite_nonnegative(policy_document[k]) for k in ('minimum_improvement','tail_non_regression','coverage_floor'))
+      and policy_document['coverage_floor']<=1
+      and type(policy_document['resource_limit_passed']) is bool)
     tail_base=max((r[3] for r in matched),default=None);tail_candidate=max((r[4] for r in matched),default=None)
-    allowed=bool(predictive and fixed and n and support>=evaluation_policy['minimum_episodes'] and base-cand>=evaluation_policy['minimum_improvement']
-      and tail_candidate-tail_base<=evaluation_policy['tail_non_regression'] and coverage>=evaluation_policy['coverage_floor'] and evaluation_policy['resource_limit_passed'] is True)
+    # Passing caller-declared criteria conveys no authority. This scorer
+    # cannot establish when a policy was frozen or who approved selection.
+    failures = []
+    if not predictive:
+        failures.append('dataset_not_predictive')
+    if not fixed:
+        failures.append('explicit_policy_not_fixed')
+    if not n:
+        failures.append('no_matched_targets')
+    if fixed:
+        if support < policy_document['minimum_episodes']:
+            failures.append('insufficient_episodes')
+        if coverage < policy_document['coverage_floor']:
+            failures.append('insufficient_coverage')
+        if n and base - cand < policy_document['minimum_improvement']:
+            failures.append('insufficient_improvement')
+        if n and tail_candidate - tail_base > policy_document['tail_non_regression']:
+            failures.append('tail_regression')
+        if not policy_document['resource_limit_passed']:
+            failures.append('resource_limit_not_met')
     slices={}
     for regime in sorted({r[5] for r in matched}):
         s=[r for r in matched if r[5]==regime];slices[regime]={'count':len(s),'baseline_mae':fsum(r[1] for r in s)/len(s),'candidate_mae':fsum(r[2] for r in s)/len(s)}
-    body=dict(schema='earthship-household-learning-comparison/v2',dataset_id=dataset_manifest['dataset_id'],classification=dataset_manifest['classification'],
+    body=dict(schema='earthship-household-learning-comparison/v4',dataset_id=dataset_manifest['dataset_id'],classification=dataset_manifest['classification'],
       evaluation_policy=policy_document,evaluation_policy_id=None if policy_document is None else identity(policy_document),
       policy_freeze_custody_verified=False,
       matched_count=n,independent_episode_count=support,excluded=excluded,coverage=coverage,baseline_mae=base,candidate_mae=cand,
-      baseline_max_overprediction=tail_base,candidate_max_overprediction=tail_candidate,slices=slices,promotion_allowed=allowed,
-      decision='eligible_for_review' if allowed else 'retain_baseline',reason='dataset_not_predictive' if not predictive else 'explicit_policy_not_fixed' if not fixed else 'comparison_complete',
+      baseline_max_overprediction=tail_base,candidate_max_overprediction=tail_candidate,slices=slices,
+      declared_criteria_met=not failures,criteria_failures=failures,
+      promotion_allowed=False,selected_model_changed=False,decision='retain_baseline',
+      reason=failures[0] if failures else 'policy_freeze_unverified',
       action_effect_qualified=False,automatic_actuation=False)
     if include_bias:
-        body.update(schema='earthship-household-learning-comparison/v3',
+        body.update(
             baseline_bias=fsum(row[3] for row in matched)/n if n else None,
             candidate_bias=fsum(row[4] for row in matched)/n if n else None)
     return {**body,'comparison_id':identity(body)}

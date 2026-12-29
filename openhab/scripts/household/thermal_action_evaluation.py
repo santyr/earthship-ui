@@ -82,7 +82,7 @@ def evaluate_thermal_candidate(*,dataset,predictions,evaluation_policy):
         episode_boundary='America/Denver local midnight',
         support=support, comparison=comparison,prediction_receipts=sorted(receipts),directional_tails_f=tails,
         directional_tail_policy_valid=fixed,directional_tail_passed=tail_pass,
-        statistical_criteria_met=bool(comparison['promotion_allowed'] and tail_pass
+        statistical_criteria_met=bool(comparison['declared_criteria_met'] and tail_pass
             and coverage>=evaluation_policy['coverage_floor']
             and any(role['days']>=evaluation_policy['minimum_episodes'] for role in roles.values())),
         predictive_eligible_for_review=False,decision='retain_baseline',
