@@ -948,6 +948,24 @@ These results cover the HTTP server and simulated telemetry. They do
 not demonstrate physical protection, live systemd reversal, browser
 behavior on failure, or operation with persisted fallback weather.
 
+### Concurrent state requests
+
+In shared mode one server reader owns the household pointer. Simultaneous
+GET requests to `/api/household-state` and presentation consumers share
+one in-flight acquisition. Direct responses return the validated original
+JSON text so verification of the publisher's digest works even for
+numbers with trailing decimal zeros. The next direct request performs a
+new read, including file metadata and byte checks, even when the short
+presentation cache has a prior result. Watcher notifications invalidate
+that cache. Replacement during a read schedules one follow-up for later
+callers. Each projection still evaluates the original source deadlines.
+
+Exercise replacement, closure and failed reads using
+`node --test tests/shared-state-original.test.mjs tests/shared-forecast-notify.test.mjs`.
+These checks run against disposable files and injected clocks. On a release
+compare the returned bytes with the confirmed state object and marker
+and verify availability and lineage in the presentation scopes.
+
 ### Rendering during forecast outages
 
 To rehearse silent publisher expiry, append `--publisher-stopped --check-advice`

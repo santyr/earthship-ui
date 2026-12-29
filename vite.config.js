@@ -1,3 +1,4 @@
+import { createSharedStateReader } from './src/server/presentation/sharedStateReader.js'
 import { createTerrainDaylightReader } from './src/lib/weather/terrainDaylightServer.js'
 import { householdPresentationPlugin } from './src/server/presentation/plugin.js'
 import { buildIdentityPlugin } from './src/server/buildIdentity.js'
@@ -17,7 +18,7 @@ import { HOUSEHOLD_FS_DENY } from './src/lib/household/observationServer.js'
 // Same-origin dev proxy: the browser calls relative /rest paths (config
 // openhabUrl = ''), and Vite forwards them to openHAB — avoiding the CORS
 // wall a direct cross-origin browser->openHAB call hits. The household server
-// uses this same Vite process and proxy. SSE (/rest/events) is forwarded too.
+// uses the production server. Vite forwards SSE (/rest/events) for development.
 const OPENHAB = process.env.OPENHAB_PROXY_TARGET || 'http://ogsatoth:8080'
 
 // Timezone the console is deployed in. Tests assert local-calendar output, so
@@ -50,7 +51,8 @@ export default defineConfig(({ mode }) => {
     throw new Error(`Control catalog invalid: ${catalogErrors.join('; ')}`)
   }
   const terrainReader = createTerrainDaylightReader()
-  const ownerPlugins = householdMiddlewarePlugins({ releaseMode, upstream: OPENHAB, authorization: proxyAuthorization, profilePath: process.env.EARTHSHIP_SHADE_OWNER_PROFILE, sharedStateEnabled, terrainReader })
+  const sharedStateReader = sharedStateEnabled ? createSharedStateReader() : null
+  const ownerPlugins = householdMiddlewarePlugins({ releaseMode, upstream: OPENHAB, authorization: proxyAuthorization, profilePath: process.env.EARTHSHIP_SHADE_OWNER_PROFILE, sharedStateEnabled, sharedStateReader, terrainReader })
   const presentationSources = new Map(ownerPlugins.flatMap(plugin => [...(plugin.presentationSources ?? [])]))
   return {
     cacheDir: mode === 'test' ? '.superpowers/test-cache/vitest' : undefined,
@@ -66,7 +68,7 @@ export default defineConfig(({ mode }) => {
           return fileURLToPath(new URL('./src/lib/ui/HouseholdAdvice.svelte', import.meta.url))
         }
       },
-    }, chartRenderingTransportPlugin(), svelteEventLifecyclePlugin(), ...ownerPlugins, householdPresentationPlugin({ upstream: OPENHAB, authorization: proxyAuthorization, presentationSources, releaseMode, sharedStateEnabled, terrainReader }), svelte(), buildIdentityPlugin(releaseMode, sharedStateEnabled)],
+    }, chartRenderingTransportPlugin(), svelteEventLifecyclePlugin(), ...ownerPlugins, householdPresentationPlugin({ upstream: OPENHAB, authorization: proxyAuthorization, presentationSources, releaseMode, sharedStateEnabled, sharedStateReader, terrainReader }), svelte(), buildIdentityPlugin(releaseMode, sharedStateEnabled)],
     define: {
       'import.meta.env.VITE_HOUSEHOLD_SHARED_STATE': JSON.stringify(sharedStateEnabled ? 'true' : 'false'),
       __EARTHSHIP_RELEASE_MODE__: JSON.stringify(releaseMode),

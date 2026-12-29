@@ -163,6 +163,11 @@ export function householdObservationPlugin({
     if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); res.writeHead(405).end('{"status":"unavailable"}'); return; }
     if (url.search) { res.writeHead(400).end('{"status":"unavailable"}'); return; }
     try {
+      if (url.pathname === '/api/household-state' && sharedStateEnabled && sharedStateReader) {
+        const body = await sharedStateReader.readOriginal();
+        if (typeof body !== 'string' || !body || Buffer.byteLength(body) > HOUSEHOLD_STATE_MAX_BYTES) throw Error('unavailable');
+        res.writeHead(200).end(body); return;
+      }
       if (url.pathname === '/api/daily-pv-potential' && sharedStateEnabled) {
         const body = await readDailyPv();
         res.writeHead(200).end(body); return;
